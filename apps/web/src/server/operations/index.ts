@@ -116,7 +116,10 @@ import {
   getCredits,
   topUpCredits,
 } from "./credits";
-import { getPortalPreview } from "./customize";
+import {
+  getContentActionsPreview,
+  getPortalPreview,
+} from "./customize";
 import type {
   Operation,
   PublicOperation,
@@ -579,6 +582,7 @@ export const all = [
   getBoardTranslations,
   updateBoardTranslation,
   getPortalPreview,
+  getContentActionsPreview,
   // Before screenshots.get: /screenshots/settings isn't a run's id.
   getAiModelSetting,
   getScreenshotSettings,

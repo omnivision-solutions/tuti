@@ -94,7 +94,10 @@ test("the team sets what readers can do with an article and the docs' home, seei
   await expect(preview.getByRole("button", { name: "Page actions" })).toBeVisible();
   await owner.getByRole("switch", { name: "Last updated date", exact: true }).uncheck();
   await expect(preview.getByText(/^Updated /)).toHaveCount(0);
+  // Saved through tRPC (branding.update), not a server action.
+  const actionsSaved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/branding.update"));
   await owner.getByRole("button", { name: "Save changes" }).click();
+  await actionsSaved;
   await expect(owner.getByText("Content actions saved")).toBeVisible();
 
   // Readers get the same.
