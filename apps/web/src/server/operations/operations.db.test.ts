@@ -250,6 +250,9 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // Like branding.update: admins only in the app. The team's keys keep working on a private portal (portal-access.db.test.ts).
   "portal.get": () => ({}),
   "portal.update": () => ({ access: "private", home: "docs" }),
+  "portalFiles.robots": () => ({}),
+  "portalFiles.rss": () => ({}),
+  "portalFiles.sitemap": () => ({}),
   "portalReaders.add": () => ({ emails: ["e2e-matrix-reader@example.com"] }),
   // Like portal.update: admins only in the app.
   "portalReaders.list": () => ({}),

@@ -2,8 +2,10 @@ import { prisma } from "@tuti/db";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { isArticleSlug } from "@/server/docs-queries";
-import { actAs, createProject, signUp } from "@/test/helpers";
+import { actAs, createProject, onPortal, signUp } from "@/test/helpers";
+import { request as nextRequest } from "@/test/next-headers";
 
+import { GET as feed } from "./changelog/rss.xml/route";
 import { GET as entryMarkdown } from "./changelog/[number]/md/route";
 import { generateMetadata as entryMetadata } from "./changelog/[number]/page";
 import { GET as markdown } from "./docs/[slug]/md/route";
@@ -370,4 +372,66 @@ test("robots.txt welcomes crawlers and points to the sitemap", async () => {
   const response = await robots(request, { params: Promise.resolve({ project: project.slug }) });
   expect(await response.text()).toBe(`User-agent: *\nAllow: /\n\nSitemap: http://${project.slug}.localhost:3100/sitemap.xml\n`);
   expect((await robots(request, { params: Promise.resolve({ project: "no-such-project" }) })).status).toBe(404);
+});
+
+test("a private portal's files are its readers': someone else gets no sitemap or feed, and robots.txt keeps crawlers out", async () => {
+  const project = await docsContents();
+  await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+  const params = { params: Promise.resolve({ project: project.slug }) };
+  const [reader, stranger] = [await signUp("Rae Reader"), await signUp("Sam Stranger")];
+  await prisma.portalReader.create({ data: { projectId: project.id, email: reader.email } });
+  await prisma.user.updateMany({ where: { id: { in: [reader.id, stranger.id] } }, data: { emailVerified: true } });
+  const as = async (who: typeof reader) => {
+    await onPortal(who, project);
+    return new Request("http://x", { headers: { host: `${project.slug}.localhost:3100`, cookie: who.cookie } });
+  };
+
+  for (const asked of [request, await as(stranger)]) {
+    // Refused for this request alone: never kept in a shared cache, where it could reach a reader.
+    for (const refused of [await sitemap(asked, params), await feed(asked, params)]) {
+      expect([refused.status, refused.headers.get("cache-control")]).toEqual([404, "private, no-store"]);
+    }
+    const kept = await robots(asked, params);
+    expect([await kept.text(), kept.headers.get("cache-control")]).toEqual(["User-agent: *\nDisallow: /\n", "private, no-store"]);
+  }
+  const asReader = await as(reader);
+  const [map, readersFeed] = [await sitemap(asReader, params), await feed(asReader, params)];
+  expect(await map.text()).toContain("/docs/billing");
+  expect(readersFeed.status).toBe(200);
+  // For this reader only, whatever is in front of the route: never kept in a shared cache.
+  expect([map.headers.get("cache-control"), readersFeed.headers.get("cache-control")]).toEqual(["private, no-store", "private, no-store"]);
+  expect(await (await robots(asReader, params)).text()).toBe("User-agent: *\nDisallow: /\n");
+});
+
+test("a public portal's files don't depend on who asks: a client header without its token still gets them", async () => {
+  const project = await docsContents();
+  const params = { params: Promise.resolve({ project: project.slug }) };
+  const tokenless = new Request("http://x", { headers: { "tuti-client": "ios" } });
+  expect(await (await robots(tokenless, params)).text()).toContain("Allow: /\n");
+  expect((await sitemap(tokenless, params)).status).toBe(200);
+  expect((await feed(tokenless, params)).status).toBe(200);
+});
+
+test("reading a portal's files doesn't extend the session asking: no Set-Cookie on a file shared caches keep", async () => {
+  const project = await docsContents();
+  const params = { params: Promise.resolve({ project: project.slug }) };
+  const bo = await signUp("Bo");
+  await onPortal(bo, project);
+  // A day-old session, due for Better Auth's refresh.
+  const dayOld = { expiresAt: new Date(Date.now() + 6 * 86_400_000), updatedAt: new Date(Date.now() - 2 * 86_400_000) };
+  await prisma.session.updateMany({ where: { userId: bo.id }, data: dayOld });
+  const written = nextRequest.written.length;
+  const asBo = new Request("http://x", { headers: { host: `${project.slug}.localhost:3100`, cookie: bo.cookie } });
+  for (const file of [robots, sitemap, feed]) {
+    const response = await file(asBo, params);
+    expect([response.status, response.headers.get("set-cookie")]).toEqual([200, null]);
+  }
+  expect(nextRequest.written.slice(written)).toEqual([]);
+  expect((await prisma.session.findFirstOrThrow({ where: { userId: bo.id } })).expiresAt).toEqual(dayOld.expiresAt);
+});
+
+test("robots.txt says keep out only to a refused reader: a request the router turns down for another reason gets that error, not Disallow", async () => {
+  // No project named: a bad request, not an answer about any portal.
+  const response = await robots(request, { params: Promise.resolve({ project: "" }) });
+  expect([response.status, await response.text(), response.headers.get("cache-control")]).toEqual([400, expect.not.stringContaining("Disallow"), "private, no-store"]);
 });
