@@ -11,8 +11,8 @@ export async function GET(request: Request, { params }: RouteContext<"/portal/[p
     request,
     (caller) => caller.portalFiles.robots({ project }),
     (code) =>
-      code === "NOT_FOUND"
-        ? new Response("Not found", { status: 404 })
-        : new Response("User-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "private, no-store" } }),
+      code === "FORBIDDEN"
+        ? new Response("User-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "private, no-store" } })
+        : new Response("Not found", { status: 404 }),
   );
 }

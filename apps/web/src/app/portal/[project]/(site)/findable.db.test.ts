@@ -427,3 +427,9 @@ test("reading a portal's files doesn't extend the session asking: no Set-Cookie 
   expect(nextRequest.written.slice(written)).toEqual([]);
   expect((await prisma.session.findFirstOrThrow({ where: { userId: bo.id } })).expiresAt).toEqual(dayOld.expiresAt);
 });
+
+test("robots.txt says keep out only to a refused reader: a request the router turns down for another reason gets that error, not Disallow", async () => {
+  // No project named: a bad request, not an answer about any portal.
+  const response = await robots(request, { params: Promise.resolve({ project: "" }) });
+  expect([response.status, await response.text(), response.headers.get("cache-control")]).toEqual([400, expect.not.stringContaining("Disallow"), "private, no-store"]);
+});
