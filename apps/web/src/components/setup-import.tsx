@@ -15,7 +15,7 @@ import { SettingBlock, SettingRow, SettingsCard } from "@/components/settings-ca
 import { Segmented } from "@/components/ui/segmented";
 import { IMPORT_PARTS, IMPORT_SOURCES, type ImportPart, type ImportSourceInfo, type ImportSourceKey, importNote, importProgress, importSummary, importTitle, partBrings, partDescription, pickPart } from "@/lib/import-parts";
 import { cn } from "@/lib/utils";
-import { startImport } from "@/server/imports";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import type { ImportView } from "@/server/operations/imports";
 
 /** The invitations an import made that wait to be sent, and where to send them (nothing when there are none). */
@@ -188,6 +188,7 @@ export function SetupImport({
   skip?: ReactNode;
 }) {
   const router = useRouter();
+  const trpc = useTRPCClient();
   const [pending, startTransition] = useTransition();
   const [from, setFrom] = useState<"fresh" | ImportSourceKey>(latest?.source ?? (next ? "fresh" : (Object.keys(IMPORT_SOURCES)[0] as ImportSourceKey)));
   const source: ImportSourceInfo | null = from === "fresh" ? null : IMPORT_SOURCES[from];
@@ -240,10 +241,17 @@ export function SetupImport({
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    // Starting fresh has no form to send.
+    if (from === "fresh") {
+      return;
+    }
     const field = event.currentTarget.elements.namedItem("key") as HTMLInputElement;
     const key = field.value;
     startTransition(async () => {
-      const result = await startImport(projectSlug, from, key, chosen, asksPublish ? publishArticles : undefined, asksVisibility ? publicPosts : undefined);
+      // The page's refresh below runs inside this transition: Start stays off till the page shows the import running.
+      const result: { error?: string; import?: ImportView } = await trpc.imports.start
+        .mutate({ project: projectSlug, source: from, key, parts: chosen, publishArticles: asksPublish ? publishArticles : undefined, publicPosts: asksVisibility ? publicPosts : undefined })
+        .then((started) => ({ import: started }), (error: unknown) => ({ error: errorMessage(error) }));
       setError(result.error ?? null);
       if (result.import) {
         // Kept on the server while it runs, not in the page.

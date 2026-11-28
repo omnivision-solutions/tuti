@@ -189,6 +189,7 @@ import {
 import { generateImageOperation } from "./images";
 import {
   getImport,
+  getImportSettings,
   startImport,
 } from "./imports";
 import {
@@ -464,6 +465,7 @@ export const all = [
   verifyAll,
   startImport,
   getImport,
+  getImportSettings,
   reorderArticle,
   listCollections,
   createCollection,

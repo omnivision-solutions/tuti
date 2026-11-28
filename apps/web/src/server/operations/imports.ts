@@ -2,6 +2,7 @@ import { type ImportSource, prisma, type Prisma } from "@tuti/db";
 import { continueImport, failStaleImports, type ImportCounts, IMPORT_KEY, IMPORT_SOURCES as SOURCES, type ImportSourceDefinition, importStale, importDue, lockProject, nextStep, resumeImport } from "@tuti/jobs";
 import { boardLimit, log, planDisplay, type PlanKey, plansAbove } from "@tuti/shared";
 import { sealValue } from "@tuti/shared/signed";
+import { mediaStorage } from "@tuti/shared/storage";
 import { z } from "zod";
 
 import { IMPORT_PARTS, IMPORT_SOURCES, type ImportPart, type ImportSourceInfo, type ImportSourceKey, missingNeed } from "@/lib/import-parts";
@@ -166,6 +167,26 @@ function refusal(source: ImportSourceDefinition, error: unknown, cant: { code: s
   }
   throw error;
 }
+
+/**
+ * Settings → Import, page-shaped (internal): what the screen shows beside the latest import (imports.get): whether this
+ * server keeps uploads (images come across with them), and the plan's note on how many boards it takes, per source.
+ */
+export const getImportSettings = defineOperation({
+  name: "settings.import",
+  title: "Get the import settings",
+  summary: "Settings → Import: whether uploads are set up, and the plan's note on how many boards an import brings.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({ mediaStorage: z.boolean(), boardsNotes: z.record(z.string(), z.string()).nullable() }),
+  run: async ({ projectId }) => {
+    const { plan } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true } });
+    return { mediaStorage: mediaStorage() !== null, boardsNotes: boardsNotes(plan as PlanKey) };
+  },
+});
 
 export const startImport = defineOperation({
   name: "imports.start",
