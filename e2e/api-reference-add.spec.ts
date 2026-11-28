@@ -6,7 +6,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
-import { apiFor, createProject, signUp } from "./helpers";
+import { apiFor, createProject, isSave, signUp } from "./helpers";
 
 const file = (name: string, text: string) => ({ name, mimeType: "application/yaml", buffer: Buffer.from(text) });
 const SPEC = `openapi: 3.1.0
@@ -61,8 +61,8 @@ async function hold(page: Page, holds: (request: Request) => boolean) {
     },
   };
 }
-/** A server action's request. */
-const isAction = (request: Request) => request.method() === "POST" && Boolean(request.headers()["next-action"]);
+/** A save's or a fetch's request (a tRPC mutation). */
+const isAction = isSave;
 /** The page's server components asked for again (a refresh), or another page's ahead of a visit. */
 const isRefresh = (request: Request) => request.method() === "GET" && Boolean(request.headers()["rsc"]);
 

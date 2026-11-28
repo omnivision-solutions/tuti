@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
-import * as actions from "./api-references";
+import * as actions from "@/test/api-reference-actions";
 import {
   createApiReference,
   deleteApiReference,

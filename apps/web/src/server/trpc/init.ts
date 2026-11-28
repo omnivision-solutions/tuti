@@ -30,7 +30,13 @@ const t = initTRPC.context<TrpcContext>().create({
   errorFormatter: ({ shape, error }) => ({
     ...shape,
     message: error.code === "INTERNAL_SERVER_ERROR" ? "Something went wrong" : shape.message,
-    data: { ...shape.data, code: error.cause instanceof OperationError ? error.cause.code : shape.data.code, stack: undefined },
+    data: {
+      ...shape.data,
+      code: error.cause instanceof OperationError ? error.cause.code : shape.data.code,
+      // The input field it's about, for a form to show it there (OperationError's `field`).
+      ...(error.cause instanceof OperationError && error.cause.field && { field: error.cause.field }),
+      stack: undefined,
+    },
   }),
 });
 

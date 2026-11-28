@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { SIGNED_OUT } from "@/lib/read-access";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
-import * as actions from "./api-references";
+import * as actions from "@/test/api-reference-actions";
 import { searchDocs } from "./docs-search";
 import {
   countSpecFetch,
@@ -202,7 +202,7 @@ describe("added from a URL", () => {
     expect(await actions.previewApiReferenceUrl(project.slug, `${site.origin}/preview.json`)).toEqual({ suggests: "Acme API" });
     expect(await actions.previewApiReferenceUrl(project.slug, `${site.origin}/nothing.json`)).toEqual({ error: "The address answered 404 Not Found." });
     expect(await actions.previewApiReferenceUrl(project.slug, "not an address")).toEqual({ error: "Enter a full address, like https://example.com/openapi.json" });
-    const { addApiReference } = await import("./docs");
+    const { addApiReference } = actions;
     const form = new FormData();
     form.set("name", "Acme API");
     form.set("url", `${site.origin}/nothing.json`);

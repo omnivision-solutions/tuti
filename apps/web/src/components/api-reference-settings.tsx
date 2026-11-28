@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { unstable_rethrow } from "next/navigation";
 import { type DragEvent, type FormEvent, useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
@@ -17,7 +16,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { useEditorSlot } from "@/components/use-editor-slot";
 import { keptEdit } from "@/lib/follow-stored";
-import { type ApiReferenceSettings as Changes, changeApiReferenceGithub, changeApiReferenceUrl, saveApiReferenceSettings } from "@/server/api-references";
+import { useApiReferenceSaves } from "@/components/api-reference-saves";
+
+/** What Settings changed: only those are saved (apiReferences.update checks each). */
+type Changes = { name?: string; newSlug?: string; baseUrl?: string | null; treeStyle?: "folders" | "headings" | "entry"; groupOrder?: string[]; tryIt?: boolean };
 
 /**
  * An API reference's Settings (docs/plan.md, A9). Its name, address and base address share one Save, in the
@@ -31,8 +33,6 @@ const TREE_STYLES: [TreeStyle, string, string][] = [
   ["headings", "Groups as headings", "Each group is a heading with its endpoints under it. Nothing folds."],
   ["entry", "One entry", "The reference is one row in the tree that opens to its groups."],
 ];
-
-const SAVE_FAILED = { error: "Couldn't save that. Try again." };
 
 /**
  * A URL source's address, changed here: the new one is read before it's kept (as adding one reads it), so one that
@@ -50,6 +50,7 @@ export function SourceUrl({ projectSlug, slug, url }: { projectSlug: string; slu
   const value = edited ?? url;
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
+  const saves = useApiReferenceSaves(projectSlug);
   const next = value.trim();
   const change = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -58,7 +59,7 @@ export function SourceUrl({ projectSlug, slug, url }: { projectSlug: string; slu
     }
     setError(undefined);
     startTransition(async () => {
-      const result = await changeApiReferenceUrl(projectSlug, slug, next).catch(() => SAVE_FAILED as Awaited<ReturnType<typeof changeApiReferenceUrl>>);
+      const result = await saves.changeUrl(slug, next);
       if (result.error) {
         setError(result.error);
         document.getElementById("reference-source-url")?.focus();
@@ -142,6 +143,7 @@ function SourceGithub({ projectSlug, slug, file, repositories }: { projectSlug: 
   const [edits, setEdits] = useState<Partial<Record<keyof GithubFile, string>>>({});
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
+  const saves = useApiReferenceSaves(projectSlug);
   const next = { repoId: Number(edits.repoId ?? file.repoId), path: (edits.path ?? file.path).trim(), ref: (edits.ref ?? file.ref).trim() };
   const moved = next.repoId !== file.repoId || next.path !== file.path || next.ref !== file.ref;
   const edit = (field: keyof GithubFile, value: string) => {
@@ -168,7 +170,7 @@ function SourceGithub({ projectSlug, slug, file, repositories }: { projectSlug: 
         ...(edits.path !== undefined && { path: next.path }),
         ...(edits.ref !== undefined && { ref: next.ref }),
       };
-      const result = await changeApiReferenceGithub(projectSlug, slug, typed).catch(() => SAVE_FAILED as Awaited<ReturnType<typeof changeApiReferenceGithub>>);
+      const result = await saves.changeGithub(slug, typed);
       if (result.error) {
         setError(result.error);
         document.getElementById("reference-source-path")?.focus();
@@ -254,12 +256,9 @@ export function ApiReferenceSettings({
   warnings: { code: string; message: string; count: number; where: string[] }[];
   maxBytes: number;
 }) {
-  // A new address's redirect comes back as a rejection for the router to follow, not a failure.
-  const save = (changes: Changes) =>
-    saveApiReferenceSettings(projectSlug, reference.slug, changes).catch((error: unknown) => {
-      unstable_rethrow(error);
-      return SAVE_FAILED;
-    });
+  // Saved at a new address: the router goes to its Settings there.
+  const saves = useApiReferenceSaves(projectSlug);
+  const save = (changes: Changes) => saves.saveSettings(reference.slug, changes);
 
   // What's typed in each field, over what's saved: one left alone shows what the page has now (a teammate's change
   // too, once another save refreshes it), and Save sends only the ones typed in that differ, never one left alone.
@@ -278,11 +277,7 @@ export function ApiReferenceSettings({
     };
     const sent = { ...edits };
     startSaving(async () => {
-      const result = await save(changes).catch((redirect: unknown) => {
-        // Saved at a new address: the router goes to its Settings.
-        toast.success("Settings saved");
-        throw redirect;
-      });
+      const result = await save(changes);
       if (result.error) {
         toast.error(result.error);
         return;

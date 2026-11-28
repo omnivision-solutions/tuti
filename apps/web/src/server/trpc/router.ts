@@ -27,7 +27,9 @@ function inputOf(operation: Operation) {
     delete rest.project;
     const parsed = operation.input.safeParse(rest);
     if (!parsed.success) {
-      throw new OperationError(400, "invalid_input", parsed.error.issues[0]?.message ?? "Invalid input");
+      // With the field its first issue is about, for a form to show the reason there (OperationError's `field`).
+      const [issue] = parsed.error.issues;
+      throw new OperationError(400, "invalid_input", issue?.message ?? "Invalid input", typeof issue?.path[0] === "string" ? issue.path[0] : undefined);
     }
     return parsed.data as unknown;
   };

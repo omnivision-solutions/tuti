@@ -162,6 +162,8 @@ export class OperationError extends Error {
     readonly status: 400 | 401 | 402 | 403 | 404 | 409 | 429 | 502 | 503,
     readonly code: string,
     message: string,
+    /** The input field it's about, when it's one (a form shows the reason there): the input check's first issue's. */
+    readonly field?: string,
   ) {
     super(message);
   }
@@ -245,7 +247,8 @@ export async function authorize<C extends Context>(
 function parsed<I extends z.ZodType>(operation: Operation<I, unknown>, input: unknown): z.infer<I> {
   const result = operation.input.safeParse(input);
   if (!result.success) {
-    throw new OperationError(400, "invalid_input", result.error.issues[0]?.message ?? "Invalid input");
+    const [issue] = result.error.issues;
+    throw new OperationError(400, "invalid_input", issue?.message ?? "Invalid input", typeof issue?.path[0] === "string" ? issue.path[0] : undefined);
   }
   return result.data;
 }

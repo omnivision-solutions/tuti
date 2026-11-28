@@ -6,7 +6,6 @@ import { ApiReferenceTabs } from "@/components/api-reference-endpoints";
 import { ApiReferenceSettings } from "@/components/api-reference-settings";
 import { DocsPageHeader } from "@/components/docs-page-header";
 import { timeAgo } from "@/lib/format";
-import { portalAddress } from "@/server/custom-domains";
 
 import { loadReference, loadRepositories } from "../load";
 
@@ -15,8 +14,7 @@ export const metadata: Metadata = { title: "API reference settings · Docs" };
 /** An API reference's Settings (docs/plan.md, A9): its name and address, where it's read from, what couldn't be read, and how it shows on the help center. */
 export default async function ApiReferenceSettingsPage(props: PageProps<"/app/[project]/docs/references/[reference]/settings">) {
   const { project: slug, reference: referenceSlug } = await props.params;
-  const reference = await loadReference(slug, referenceSlug);
-  const portal = await portalAddress(slug);
+  const { reference, portal } = await loadReference(slug, referenceSlug);
   const repositories = reference.source === "github" ? await loadRepositories(slug) : [];
   const github = reference.source === "github" && reference.repoId !== null ? { repoId: reference.repoId, path: reference.path ?? "", ref: reference.ref ?? "" } : undefined;
   // Read from somewhere: tried every 6 hours (and a repository's on a merge), so when it last was, and when one last worked.

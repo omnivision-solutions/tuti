@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
-import { apiFor, createProject, signUp } from "./helpers";
+import { apiFor, createProject, signUp, trpcRequest } from "./helpers";
 
 /** An OpenAPI spec: each operation as "GET /posts" with its tag and summary. */
 function spec(operations: Record<string, [tag: string, summary: string]>) {
@@ -49,7 +49,9 @@ test("An API reference's Endpoints: switches for the help center, a new version'
   await expect(posts.getByRole("listitem").filter({ hasText: "List posts" })).toContainText("GET/posts");
 
   // One operation off, then a whole group: its operations' switches grey, keeping their own choice.
+  const switched = trpcRequest(team, "apiReferences.update");
   await team.getByRole("switch", { name: "Create a post (POST /posts): on the help center" }).uncheck();
+  await switched;
   await expect(team.getByText("2 of 3 on the help center")).toBeVisible();
   await team.getByRole("switch", { name: "Admin: on the help center" }).uncheck();
   await expect(team.getByText("1 of 3 on the help center")).toBeVisible();
@@ -89,8 +91,10 @@ test("An API reference's Endpoints: switches for the help center, a new version'
   const uploadButton = team.getByRole("button", { name: "Upload new version" });
   let release = () => {};
   let held: Promise<void> | null = new Promise((resolve) => (release = resolve));
-  await team.route(`**/docs/references/api-reference`, async (route) => {
-    if (route.request().method() === "POST" && held) {
+  // The upload: apiReferences.replace, by name in its (possibly batched) path, as isUpdate below.
+  const isReplace = (url: string) => new URL(url).pathname.split("/api/trpc/")[1]?.split(",").includes("apiReferences.replace") ?? false;
+  await team.route("**/api/trpc/**", async (route) => {
+    if (route.request().method() === "POST" && isReplace(route.request().url()) && held) {
       const until = held;
       held = null;
       await until;
@@ -134,7 +138,9 @@ test("An API reference's Endpoints: switches for the help center, a new version'
 
   // Unpublishing under More: a draft, with no page on the help center to open.
   await team.getByRole("button", { name: "More actions" }).click();
+  const unpublished = trpcRequest(team, "apiReferences.update");
   await team.getByRole("menuitem", { name: "Unpublish" }).click();
+  await unpublished;
   await expect(team.getByText("API reference unpublished")).toBeVisible();
   // On its page, and on its row in the tree.
   await expect(team.locator('[data-slot="badge"]').getByText("Draft", { exact: true })).toBeVisible();
@@ -171,12 +177,13 @@ test("An API reference's Endpoints: a group that's only a second tag has its swi
   let release = () => {};
   let held: Promise<void> | null = new Promise((resolve) => (release = resolve));
   let saves = 0;
-  // What each of this switch's saves asked for, in the order they were sent (an action's arguments end with `on`).
+  // What each of this switch's saves asked for, in the order they were sent (apiReferences.update's `show` or `hide`).
   const sent: string[] = [];
-  await team.route(`**/docs/references/api-reference`, async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
+  const isUpdate = (url: string) => new URL(url).pathname.split("/api/trpc/")[1]?.split(",").includes("apiReferences.update") ?? false;
+  await team.route("**/api/trpc/**", async (route) => {
+    if (route.request().method() !== "POST" || !isUpdate(route.request().url())) return route.continue();
     const body = route.request().postData() ?? "";
-    if (body.includes("GET /things/2")) sent.push(/true\]\s*$/.test(body) ? "on" : "off");
+    if (body.includes("GET /things/2")) sent.push(body.includes('"show"') ? "on" : "off");
     if (held) {
       const until = held;
       held = null;
@@ -185,7 +192,7 @@ test("An API reference's Endpoints: a group that's only a second tag has its swi
     await route.continue();
   });
   team.on("response", (response) => {
-    if (response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/docs/references/api-reference")) saves += 1;
+    if (response.request().method() === "POST" && isUpdate(response.url()) && (response.request().postData() ?? "").includes("GET /things/2")) saves += 1;
   });
   const second = team.getByRole("switch", { name: "Read thing 2 (GET /things/2): on the help center" });
   await second.click();

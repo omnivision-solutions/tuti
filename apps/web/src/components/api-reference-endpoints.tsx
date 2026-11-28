@@ -22,14 +22,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import {
-  deleteApiReference,
-  markApiReferenceSeen,
-  replaceApiReferenceSpec,
-  setApiReferencePublished,
-  setApiReferenceShown,
-  syncApiReferenceNow,
-} from "@/server/api-references";
+import { useApiReferenceSaves } from "@/components/api-reference-saves";
 
 /** An API reference's page in the app (docs/plan.md, A8): its header's actions and its Endpoints. */
 
@@ -87,9 +80,10 @@ const HEADER_SYNC = "api-reference-sync-now";
  */
 export function SyncNow({ projectSlug, slug, compact, inHeader }: { projectSlug: string; slug: string; compact?: boolean; inHeader?: boolean }) {
   const [pending, startTransition] = useTransition();
+  const saves = useApiReferenceSaves(projectSlug);
   const sync = () =>
     startTransition(async () => {
-      const result = await syncApiReferenceNow(projectSlug, slug).catch(() => ({ error: "Couldn't sync. Try again." }) as Awaited<ReturnType<typeof syncApiReferenceNow>>);
+      const result = await saves.syncNow(slug);
       if (result.error) {
         toast.error(result.error);
       } else {
@@ -134,6 +128,7 @@ export function ApiReferenceSync({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
+  const saves = useApiReferenceSaves(projectSlug);
   if (source === "url" || source === "github") {
     return <SyncNow projectSlug={projectSlug} slug={slug} inHeader={inHeader} />;
   }
@@ -148,7 +143,7 @@ export function ApiReferenceSync({
     const data = new FormData();
     data.set("spec", file);
     startTransition(async () => {
-      const result = await replaceApiReferenceSpec(projectSlug, slug, data).catch(() => ({ error: "Couldn't upload that file. Try again." }) as Awaited<ReturnType<typeof replaceApiReferenceSpec>>);
+      const result = await saves.replaceSpec(slug, data);
       if (result.error) {
         toast.error(result.error);
       } else {
@@ -194,6 +189,7 @@ export function ApiReferenceSyncError({ projectSlug, slug, error, lastSynced }: 
 export function ApiReferenceMore({ projectSlug, slug, name, published }: { projectSlug: string; slug: string; name: string; published: boolean }) {
   const moreFocus = useDocsMoreFocus();
   const [pending, startTransition] = useTransition();
+  const saves = useApiReferenceSaves(projectSlug);
   const [open, setOpen] = useState(false);
   const run = (action: () => Promise<{ error?: string }>, done: string) =>
     startTransition(async () => {
@@ -206,7 +202,7 @@ export function ApiReferenceMore({ projectSlug, slug, name, published }: { proje
     });
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
-      <DropdownMenuItem disabled={pending} onClick={() => run(() => setApiReferencePublished(projectSlug, slug, !published), published ? `${name} unpublished` : `${name} published`)}>
+      <DropdownMenuItem disabled={pending} onClick={() => run(() => saves.setPublished(slug, !published), published ? `${name} unpublished` : `${name} published`)}>
         {published ? <EyeOffIcon /> : <EyeIcon />}
         {published ? "Unpublish" : "Publish"}
       </DropdownMenuItem>
@@ -221,7 +217,7 @@ export function ApiReferenceMore({ projectSlug, slug, name, published }: { proje
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={pending} focusableWhenDisabled onClick={() => run(() => deleteApiReference(projectSlug, slug), `${name} deleted`)}>
+          <AlertDialogAction variant="destructive" disabled={pending} focusableWhenDisabled onClick={() => run(() => saves.remove(slug), `${name} deleted`)}>
             Delete
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -259,6 +255,7 @@ export function ApiReferenceEndpoints({
   // it brings is drawn: dropped then, a switch would show the old page meanwhile (a group back on, its switches live).
   // `page`: the page drawn as the save answered; the next one is as saved (or as a teammate changed it since).
   const [clicked, setClicked] = useState<Record<string, { on: boolean; saved?: boolean; page?: Group[] }>>({});
+  const referenceSaves = useApiReferenceSaves(projectSlug);
   const [query, setQuery] = useState("");
   const onPage = new Map<string, boolean>([
     ...groups.map((group) => [`group ${group.key}`, group.onHelpCenter] as const),
@@ -294,8 +291,10 @@ export function ApiReferenceEndpoints({
   useEffect(() => {
     if (unseen !== "[]") {
       // Not saved: they're New again on the next visit.
-      void markApiReferenceSeen(projectSlug, slug, JSON.parse(unseen) as string[]).catch(() => undefined);
+      void referenceSaves.markSeen(slug, JSON.parse(unseen) as string[]);
     }
+    // Once per page's list of new ones: the saves are new each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unseen, projectSlug, slug]);
 
   // Each switch's saves, one after another, and how often it was clicked: the last click is what's saved, whatever order
@@ -310,7 +309,7 @@ export function ApiReferenceEndpoints({
     queue.last = queue.last.then(async () => {
       // Clicked again while the save before was on its way: that click's save is the one to send.
       if (queue.clicks !== click) return;
-      const result = await setApiReferenceShown(projectSlug, slug, what, key, on).catch(() => SAVE_FAILED);
+      const result = await referenceSaves.setShown(slug, what, key, on);
       if (result.error) {
         toast.error(result.error);
       }

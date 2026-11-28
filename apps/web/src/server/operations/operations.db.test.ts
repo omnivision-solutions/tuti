@@ -43,6 +43,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "apiReferences.delete": () => ({ slug: "matrix-reference" }),
   "apiReferences.get": () => ({ slug: "matrix-reference", spec: true }),
   "apiReferences.list": () => ({}),
+  // Internal (tRPC only): through the caller, below. The spec the URL reference is read from.
+  "apiReferences.preview": () => ({ url: `${site.origin}/matrix-openapi.json` }),
   "apiReferences.replace": () => ({ slug: "matrix-reference", spec: MATRIX_SPEC.replace("List matrix", "List them") }),
   "apiReferences.sync": () => ({ slug: "matrix-url-reference" }),
   // Try it on the help center: the fixture's published reference, its one operation.
