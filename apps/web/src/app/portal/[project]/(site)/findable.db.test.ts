@@ -387,8 +387,10 @@ test("a private portal's files are its readers': someone else gets no sitemap or
   };
 
   for (const asked of [request, await as(stranger)]) {
-    expect((await sitemap(asked, params)).status).toBe(404);
-    expect((await feed(asked, params)).status).toBe(404);
+    // Refused for this request alone: never kept in a shared cache, where it could reach a reader.
+    for (const refused of [await sitemap(asked, params), await feed(asked, params)]) {
+      expect([refused.status, refused.headers.get("cache-control")]).toEqual([404, "private, no-store"]);
+    }
     const kept = await robots(asked, params);
     expect([await kept.text(), kept.headers.get("cache-control")]).toEqual(["User-agent: *\nDisallow: /\n", "private, no-store"]);
   }

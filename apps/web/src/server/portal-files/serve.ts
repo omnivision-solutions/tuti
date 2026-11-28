@@ -35,7 +35,10 @@ export async function servePortalFile(
     return new Response(body, { headers });
   } catch (error) {
     if (error instanceof TRPCError && (error.code === "FORBIDDEN" || error.code === "NOT_FOUND")) {
-      return refused(error.code);
+      // An answer for this request's reader alone (a 404 may be kept heuristically): no shared cache may give it to another.
+      const answer = refused(error.code);
+      answer.headers.set("cache-control", "private, no-store");
+      return answer;
     }
     // Anything else (a bad request, a limit) is an error of its own, never an answer about the portal; kept by no cache.
     if (error instanceof TRPCError && error.code !== "INTERNAL_SERVER_ERROR") {
