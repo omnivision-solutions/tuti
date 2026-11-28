@@ -19,8 +19,8 @@ async function warnings(path: string, code: string) {
 
 test('no server actions: no "use server", and no import of a "use server" module or operations/run.ts', { timeout: 60_000 }, async () => {
   expect(await warnings("src/server/example.ts", '"use server";\n\nexport async function save() {}\n')).toEqual(["tuti/no-server-actions"]);
-  // server/screenshots.ts is a "use server" module.
-  expect(await warnings("src/server/example.ts", 'import { saveScreenshotSettings } from "./screenshots";\n\nvoid saveScreenshotSettings;\n')).toEqual(["tuti/no-server-actions"]);
+  // server/languages.ts is a "use server" module (until Settings → Languages moves, last of T3).
+  expect(await warnings("src/server/example.ts", 'import { addLanguage } from "./languages";\n\nvoid addLanguage;\n')).toEqual(["tuti/no-server-actions"]);
   expect(await warnings("src/server/example.db.test.ts", 'import { call } from "@/server/operations/run";\n\nvoid call;\n')).toEqual(["tuti/no-server-actions"]);
   expect(await warnings("src/server/example.ts", 'import { runOperation } from "./operations/define";\n\nvoid runOperation;\n')).toEqual([]);
 });
