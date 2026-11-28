@@ -133,8 +133,13 @@ export async function projectOf(ctx: TrpcContext, slug: string | undefined, acce
       throw new TRPCError({ code: "UNAUTHORIZED", message: "Sign in to do this" });
     }
     const project = await prisma.project.findUnique({ where: { slug }, select: { id: true } });
-    if (!project) {
+    // An SSO token's person acts in the project it was signed for only.
+    if (!project || (who?.kind === "sso" && who.projectId !== project.id)) {
       throw notFound();
+    }
+    // Signed in by the customer's site (its SSO token, on /api/widget/seen): as the widget's person, a reader whatever their role.
+    if (who?.kind === "sso") {
+      return { actor: { kind: "user", userId: who.userId, viaWidget: true } as Actor, projectId: project.id, role: null, mayRead: mayRead(project.id) };
     }
     let actor: Actor = { kind: "visitor", visitorHash: who?.kind === "visitor" ? visitorHash(project.id, who.token) : null };
     if (who?.kind === "widget") {

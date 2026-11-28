@@ -1,13 +1,9 @@
-import { prisma } from "@tuti/db";
+import { TRPCError } from "@trpc/server";
+import { getHTTPStatusCodeFromError } from "@trpc/server/http";
 
 import { SLUG_PATTERN } from "@/lib/project-slugs";
-import { verifySsoToken } from "@/server/auth/sso";
-import { changelogSeenAt, latestAnnouncedAt, markChangelogSeen } from "@/server/operations/changelog-seen";
-import { OperationError } from "@/server/operations/define";
-import { call } from "@/server/operations/run";
-import { readerOf } from "@/server/portal-access";
-import { canReadPortal } from "@/server/auth/portal-readers";
-import { unseenRepliesOf } from "@/server/widget-person";
+import { ssoContext } from "@/server/trpc/context";
+import { createCaller, unlessRefused } from "@/server/trpc/server";
 
 /**
  * What's new per person, for the widget script on customers' sites when the page signs
@@ -25,59 +21,35 @@ import { unseenRepliesOf } from "@/server/widget-person";
  */
 const headers = { "access-control-allow-origin": "*", "cache-control": "no-store" };
 
+/** The caller a fresh SSO token from the customer's app says (ssoContext), for the project `?project=` names; else null. */
 async function signedIn(request: Request) {
   const slug = new URL(request.url).searchParams.get("project") ?? "";
   const token = /^Bearer (\S{1,8192})$/.exec(request.headers.get("authorization") ?? "")?.[1];
-  if (!SLUG_PATTERN.test(slug) || !token) {
-    return null;
-  }
-  const project = await prisma.project.findUnique({ where: { slug }, select: { id: true, ssoSecret: true, supportInbox: true } });
-  if (!project?.ssoSecret) {
-    return null;
-  }
-  const verified = await verifySsoToken({ id: project.id, ssoSecret: project.ssoSecret }, token);
-  return "error" in verified
-    ? null
-    : {
-        actor: { kind: "user" as const, userId: verified.userId },
-        projectId: project.id,
-        inbox: project.supportInbox,
-      };
+  const context = SLUG_PATTERN.test(slug) && token ? await ssoContext(slug, token) : null;
+  return context && { caller: createCaller(context), slug };
 }
 
 const refused = () => Response.json({ error: "Sign in with a fresh token from your app" }, { status: 401, headers });
 
 export async function GET(request: Request) {
-  const context = await signedIn(request);
-  if (!context) {
-    return refused();
-  }
-  const [seen, messages, latest] = await Promise.all([
-    changelogSeenAt(context.projectId, context.actor.userId),
-    // As the panel's Messages counts them (with those by email from their address).
-    context.inbox ? unseenRepliesOf(context.projectId, context.actor.userId) : 0,
-    canReadPortal({ id: context.projectId }, context.actor.userId).then(async (may) =>
-      may ? latestAnnouncedAt({ id: context.projectId }, await readerOf(context.projectId, context.actor.userId)) : null,
-    ),
-  ]);
-  return Response.json(
-    { seen: seen?.toISOString() ?? null, messages, latest: latest ? latest.toISOString() : null },
-    { headers },
-  );
+  const signed = await signedIn(request);
+  const seen = signed && (await unlessRefused(signed.caller.widget.seen({ project: signed.slug })));
+  return seen ? Response.json(seen, { headers }) : refused();
 }
 
 export async function POST(request: Request) {
-  const context = await signedIn(request);
-  if (!context) {
+  const signed = await signedIn(request);
+  if (!signed) {
     return refused();
   }
   const body = (await request.json().catch(() => null)) as { at?: unknown } | null;
   try {
-    const { seenAt } = await call(markChangelogSeen, context, { at: body?.at as string | undefined });
+    const { seenAt } = await signed.caller.changelog.seen({ project: signed.slug, at: body?.at as string | undefined });
     return Response.json({ seen: seenAt }, { headers });
   } catch (error) {
-    if (error instanceof OperationError) {
-      return Response.json({ error: error.message }, { status: error.status, headers });
+    // The operation's own refusal, with its status and words (a bad `at`, say); anything unexpected stays an error.
+    if (error instanceof TRPCError && error.code !== "INTERNAL_SERVER_ERROR") {
+      return Response.json({ error: error.message }, { status: getHTTPStatusCodeFromError(error), headers });
     }
     throw error;
   }

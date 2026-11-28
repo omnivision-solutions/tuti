@@ -57,7 +57,10 @@ import {
   listChangelogComments,
   updateChangelogComment,
 } from "./changelog-comments";
-import { markChangelogSeen } from "./changelog-seen";
+import {
+  getWidgetSeen,
+  markChangelogSeen,
+} from "./changelog-seen";
 import {
   addChangelogSubscribers,
   listChangelogSubscribers,
@@ -425,6 +428,7 @@ export const all = [
   updateChangelogComment,
   deleteChangelogComment,
   markChangelogSeen,
+  getWidgetSeen,
   createChangelogEntry,
   updateChangelogEntry,
   editChangelogSection,

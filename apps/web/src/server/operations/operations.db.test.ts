@@ -326,6 +326,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "users.sync": () => ({ users: [{ id: "matrix-user", properties: { plan: "pro" } }, { id: "matrix-new", email: "e2e-matrix-user@example.com" }] }),
   "votes.set": () => ({ number: 1, voted: true }),
   "widget.get": () => ({}),
+  // What's new for the widget's person (/api/widget/seen, by the site's SSO token).
+  "widget.seen": () => ({}),
   // Keys act as the team (only owners and admins create them); in the app, widget.update is admins only (see the authorization matrix).
   "widget.update": () => ({ label: "Matrix", color: "#5b21b6", links: [{ label: "Status", url: "https://status.example.com" }] }),
   // For a group the fixture has. Owners and admins only in the app (see the authorization matrix).

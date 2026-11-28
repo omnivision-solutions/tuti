@@ -76,6 +76,15 @@ test("someone the page signs in: what they've seen is kept and read back, from a
   expect((await ask(await ssoToken("app-user-2"))).body).toEqual({ seen: "2026-10-19T10:00:00.000Z", messages: 0, latest: null });
 });
 
+test("a POST the router refuses for what it says (an `at` that isn't a time) gets that status and its words", async () => {
+  const before = await rows();
+  const response = await ask(await ssoToken("app-user-1"), { at: "yesterday" });
+  expect(response.status).toBe(400);
+  expect(response.body.error).toEqual(expect.any(String));
+  expect(response.headers.get("access-control-allow-origin")).toBe("*");
+  expect(await rows()).toEqual(before);
+});
+
 test("each person and project has their own; nobody else's changes", async () => {
   await ask(await ssoToken("app-user-1"), { at: "2026-10-18T10:00:00.000Z" });
   expect((await ask(await ssoToken("app-user-2"))).body).toEqual({ seen: null, messages: 0, latest: null });
@@ -198,9 +207,13 @@ test("it says when the latest announcement they may read was; on a private porta
   // Private on a plan with private portals: people signed in by its SSO may read it.
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE", plan: "business" } });
   expect((await ask(await ssoToken("app-user-1"))).body).toEqual({ seen: null, messages: 0, latest: publishedAt.toISOString() });
-  // Without one, only the team may: someone signed in by SSO hears nothing of it.
+  // Without one, only the team may: someone signed in by SSO may not act there (the router's rule for anyone), so they're
+  // told nothing, as the panel shows them its locked view.
   await prisma.project.update({ where: { id: project.id }, data: { plan: "pro" } });
-  expect((await ask(await ssoToken("app-user-1"))).body).toEqual({ seen: null, messages: 0, latest: null });
+  expect((await ask(await ssoToken("app-user-1"))).status).toBe(401);
+  // Saying they've seen it there is refused too, with the router's status and words (and what's kept stays as it was).
+  const refused = await ask(await ssoToken("app-user-1"), { at: new Date().toISOString() });
+  expect({ status: refused.status, said: !!refused.body.error }).toEqual({ status: 403, said: true });
   // And nobody without a token is told anything.
   expect((await ask(null)).status).toBe(401);
 });

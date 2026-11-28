@@ -209,6 +209,10 @@ test("a private portal's widget tells a reader the newest announcement they may 
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PUBLIC" } });
   expect(await latestFor(ada)).toBe(await at(enterprise));
   expect(await latestFor(bob)).toBe(await at(everyone));
+  // A teammate the customer's site signs in is a reader there, whatever their role: not the team's view (every entry), but
+  // what their own groups (none here) may read.
+  await prisma.ssoIdentity.create({ data: { projectId: project.id, externalId: `user-${owner.id}`, userId: owner.id } });
+  expect(await latestFor(owner)).toBe(await at(everyone));
 
   // Signed out on a public portal (a card kept in shared caches): everyone's only.
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PUBLIC" } });
