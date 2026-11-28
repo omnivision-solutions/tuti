@@ -384,7 +384,7 @@ test("Feedback comes across with Contacts: the posts with their dates, votes and
   await checkpoint(owner, "app-post-imported-admin");
 });
 
-test("on a plan with a board limit, the setup step says before starting what happens to Featurebase's boards past it, and which plan has room", async ({ browser }, testInfo) => {
+test("on a plan with a board limit, the setup step and Settings → Import say before starting what happens to Featurebase's boards past it, and which plan has room", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
@@ -401,6 +401,12 @@ test("on a plan with a board limit, the setup step says before starting what hap
   await checkpoint(owner, "setup-featurebase-board-limit");
   await owner.getByRole("checkbox", { name: /^Feedback/ }).uncheck();
   await expect(note).toHaveCount(0);
+
+  // Settings → Import says the same.
+  await owner.goto(`/app/${slug}/settings/import`);
+  await owner.getByRole("radio", { name: /^Featurebase/ }).check();
+  await owner.getByRole("checkbox", { name: /^Feedback/ }).check();
+  await expect(note).toBeVisible();
 });
 
 test("the help center comes across from Featurebase: the portal's docs have its collections, and its articles with their formatting, images and links to each other", async ({ browser }, testInfo) => {
