@@ -7,16 +7,29 @@ import { toast } from "sonner";
 
 import { etaToast, formatMonth } from "@/lib/format";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { setPostEta, setPostOwner, setPostVisibility } from "@/server/manage-posts";
+import { useRefreshingSave } from "@/components/refreshing-save";
 import { POST_VISIBILITIES, VISIBILITY_DESCRIPTIONS, VISIBILITY_LABELS } from "@/lib/visibility-labels";
 import type { PostVisibility } from "@tuti/db";
 
 /** "*" can't be a user's id: it stands for nobody. */
 const NOBODY = "*";
 
-/** Team-only: who on the team looks after a post, saved as it's picked. */
-export function PostOwnerSelect({ projectSlug, postId, ownerId, team, className }: { projectSlug: string; postId: string; ownerId: string | null; team: { id: string; name: string }[]; className?: string }) {
+/** Team-only: who on the team looks after a post (`number`), saved as it's picked (posts.update takes them by email). */
+export function PostOwnerSelect({
+  projectSlug,
+  number,
+  ownerId,
+  team,
+  className,
+}: {
+  projectSlug: string;
+  number: number;
+  ownerId: string | null;
+  team: { id: string; name: string; email: string }[];
+  className?: string;
+}) {
   const [pending, startTransition] = useTransition();
+  const { client, save } = useRefreshingSave();
   const items: Record<string, string> = { [NOBODY]: "Nobody", ...Object.fromEntries(team.map((member) => [member.id, member.name])) };
   return (
     <Select
@@ -26,7 +39,8 @@ export function PostOwnerSelect({ projectSlug, postId, ownerId, team, className 
       onValueChange={(value) =>
         startTransition(async () => {
           const id = value === NOBODY ? null : String(value);
-          const result = await setPostOwner(projectSlug, postId, id);
+          const owner = id === null ? null : (team.find((member) => member.id === id)?.email ?? null);
+          const result = await save(() => client.posts.update.mutate({ project: projectSlug, number, owner }));
           if (result.error) {
             toast.error(result.error);
           } else {
@@ -70,8 +84,9 @@ function months(keep: string | null): Record<string, string> {
 }
 
 /** The month the team expects a post (shown on the portal's post), picked from the next two years and saved as it's picked. */
-export function PostEtaSelect({ projectSlug, postId, eta, status, className }: { projectSlug: string; postId: string; eta: string | null; status: string; className?: string }) {
+export function PostEtaSelect({ projectSlug, number, eta, status, className }: { projectSlug: string; number: number; eta: string | null; status: string; className?: string }) {
   const [pending, startTransition] = useTransition();
+  const { client, save } = useRefreshingSave();
   const items = months(eta);
   return (
     <Select
@@ -81,7 +96,7 @@ export function PostEtaSelect({ projectSlug, postId, eta, status, className }: {
       onValueChange={(value) =>
         startTransition(async () => {
           const month = value === NO_ETA ? null : String(value);
-          const result = await setPostEta(projectSlug, postId, month);
+          const result = await save(() => client.posts.update.mutate({ project: projectSlug, number, eta: month }));
           if (result.error) {
             toast.error(result.error);
           } else {
@@ -107,14 +122,15 @@ export function PostEtaSelect({ projectSlug, postId, eta, status, className }: {
 /** Who sees a post besides the team, saved as it's picked; its votes and comments go with it. */
 export function PostVisibilitySelect({
   projectSlug,
-  postId,
+  number,
   visibility,
   boardOff = false,
   className,
   quietHint = false,
 }: {
   projectSlug: string;
-  postId: string;
+  /** The post's number. */
+  number: number;
   visibility: PostVisibility;
   boardOff?: boolean;
   className?: string;
@@ -122,6 +138,7 @@ export function PostVisibilitySelect({
   quietHint?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
+  const { client, save } = useRefreshingSave();
   return (
     <div className="flex flex-col gap-1">
       <Select
@@ -131,7 +148,7 @@ export function PostVisibilitySelect({
         onValueChange={(value) =>
           startTransition(async () => {
             const picked = value as PostVisibility;
-            const result = await setPostVisibility(projectSlug, postId, picked.toLowerCase());
+            const result = await save(() => client.posts.update.mutate({ project: projectSlug, number, visibility: picked.toLowerCase() as Lowercase<PostVisibility> }));
             if (result.error) {
               toast.error(result.error);
             } else {
@@ -144,7 +161,7 @@ export function PostVisibilitySelect({
           size="sm"
           className={cn("w-full", className)}
           aria-label="Visibility"
-          aria-describedby={`visibility-${postId}`}
+          aria-describedby={`visibility-${number}`}
           title={quietHint ? (boardOff ? "Its board is off, so only the team sees it until the board is turned on." : VISIBILITY_DESCRIPTIONS[visibility]) : undefined}
         >
           <SelectValue />
@@ -157,7 +174,7 @@ export function PostVisibilitySelect({
           ))}
         </SelectContent>
       </Select>
-      <p id={`visibility-${postId}`} className={quietHint ? "sr-only" : "text-xs text-muted-foreground"}>
+      <p id={`visibility-${number}`} className={quietHint ? "sr-only" : "text-xs text-muted-foreground"}>
         {/* Its board turned off (Board.off): only the team sees it for now, whatever it's set to. */}
         {boardOff ? "Its board is off, so only the team sees it until the board is turned on." : VISIBILITY_DESCRIPTIONS[visibility]}
       </p>

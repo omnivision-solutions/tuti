@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { type PickablePost, PostPicker } from "@/components/post-picker";
 import { mergeExposure } from "@/lib/visibility-labels";
-import { mergePost } from "@/server/manage-posts";
+import { useRefreshingSave } from "@/components/refreshing-save";
 
 /** Team-only: pick the original post and merge this one into it. */
 export function MergePostDialog({
@@ -47,6 +47,7 @@ export function MergePostDialog({
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState<PickablePost>();
   const [pending, startTransition] = useTransition();
+  const { client, save } = useRefreshingSave();
 
   const close = (next: boolean) => {
     setOpen(next);
@@ -91,7 +92,7 @@ export function MergePostDialog({
                 disabled={pending}
                 onClick={() =>
                   startTransition(async () => {
-                    const result = await mergePost(projectSlug, post.id, target.id);
+                    const result = await save(() => client.posts.merge.mutate({ project: projectSlug, number: post.number, into: target.number }));
                     if (result.error) {
                       toast.error(result.error);
                       return;

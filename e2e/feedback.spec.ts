@@ -67,7 +67,9 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   await team.getByRole("button", { name: "Merge into…" }).click();
   await team.getByRole("button", { name: /Dark mode/ }).click();
   await checkpoint(team, "team-merge-confirm", { fullPage: false });
+  const merged = trpcRequest(team, "posts.merge");
   await team.getByRole("dialog").getByRole("button", { name: "Merge", exact: true }).click();
+  await merged;
   await team.waitForURL(`**/app/${slug}/p/1`);
   // The merged duplicate no longer waits for triage.
   await expect(feedbackItem).toContainText("1 to triage");
@@ -106,12 +108,16 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   // Its properties, beside it: who looks after it, and when it's expected.
   const properties = team.getByRole("complementary", { name: "Properties" });
   await properties.getByRole("combobox", { name: "Owner" }).click();
+  const ownerSaved = trpcRequest(team, "posts.update");
   await team.getByRole("option", { name: "Tess Team" }).click();
+  await ownerSaved;
   await expect(team.getByText("Owner: Tess Team")).toBeVisible();
   // The month after this one: always among the next two years'.
   const next = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
   await properties.getByRole("combobox", { name: "ETA" }).click();
+  const etaSaved = trpcRequest(team, "posts.update");
   await team.getByRole("option", { name: next }).click();
+  await etaSaved;
   // Readers see it too: the toast says so.
   await expect(team.getByText(`ETA: ${next}, shown on the portal`)).toBeVisible();
   // Who asked for it: its voters, Bo (the duplicate's vote, moved over) and Ada, the latest first.

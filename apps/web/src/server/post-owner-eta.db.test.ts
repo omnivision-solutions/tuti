@@ -1,14 +1,13 @@
 import { prisma } from "@tuti/db";
 import { expect, test } from "vitest";
 
-import { setPostEta, setPostOwner } from "@/server/manage-posts";
 import { removeMember } from "@/server/team";
 import { createPost } from "@/server/operations/create";
 import { updatePost } from "@/server/operations/manage";
 import { getPost } from "@/server/operations/read";
 import { recentlyShipped } from "@/server/post-lists";
 import { call } from "@/server/operations/run";
-import { actAs, createProject, signUp } from "@/test/helpers";
+import { actAs, createProject, setPostEta, setPostOwner, signUp } from "@/test/helpers";
 import { SIGNED_OUT_VIEWER } from "./post-visibility";
 
 test("a post's owner (someone on the team) and ETA (a month): set and cleared, and read only by the team", async () => {

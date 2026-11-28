@@ -2,7 +2,6 @@
 
 import { cn } from "cn";
 import { EllipsisIcon, PlusIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useActionState, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -37,27 +36,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { BOARD_VISIBILITY_DESCRIPTIONS, POST_VISIBILITIES, VISIBILITY_LABELS } from "@/lib/visibility-labels";
 import type { PostVisibility } from "@tuti/db";
 import { BOARD_TEXT_DEFAULTS, BOARD_TEXT_LIMITS, boardTexts } from "@/lib/board-texts";
-import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
+import { useRefreshingSave } from "@/components/refreshing-save";
 
 type FormState = { error?: string };
-
-/** A save through the router, in the page's order (useInOrder), then the page again: nothing, or what it refused with. */
-function useBoardSave() {
-  const client = useTRPCClient();
-  const inOrder = useInOrder();
-  const router = useRouter();
-  return {
-    client,
-    save: (call: () => Promise<unknown>): Promise<FormState> =>
-      inOrder(call).then(
-        () => {
-          router.refresh();
-          return {};
-        },
-        (error: unknown) => ({ error: errorMessage(error) }),
-      ),
-  };
-}
 
 /** A form's text field ("" when it's missing). */
 const field = (form: FormData, name: string) => {
@@ -108,7 +89,7 @@ function CreateBoardForm({ projectSlug, onCreated }: { projectSlug: string; onCr
   const formRef = useRef<HTMLFormElement>(null);
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
-  const { client, save } = useBoardSave();
+  const { client, save } = useRefreshingSave();
   const [state, action, pending] = useActionState<FormState, FormData>(async (_prev, formData) => {
     const visibility = field(formData, "postVisibility");
     const result = await save(() =>
@@ -224,7 +205,7 @@ export function EditBoardDialog({
     value: draft[field],
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft({ ...draft, [field]: event.target.value }),
   });
-  const { client, save } = useBoardSave();
+  const { client, save } = useRefreshingSave();
   const [state, action, pending] = useActionState<FormState, FormData>(
     async (_prev, formData) => {
       const visibility = field(formData, "postVisibility");
@@ -385,7 +366,7 @@ function BoardPreview(draft: { name: string; description: string; postButton: st
 function useBoardOff({ projectSlug, boardId, name, off, teamOnly, stuck }: BoardOffProps) {
   const [pending, startTransition] = useTransition();
   const [asking, setAsking] = useState(false);
-  const { client, save } = useBoardSave();
+  const { client, save } = useRefreshingSave();
   const turn = () =>
     startTransition(async () => {
       const result = await save(() => client.boards.setOff.mutate({ project: projectSlug, board: boardId, off: !off }));
@@ -454,7 +435,7 @@ export function BoardMenu({ deletable, ...props }: BoardOffProps & { deletable: 
   const off = useBoardOff(props);
   const [deleting, setDeleting] = useState(false);
   const [pending, startTransition] = useTransition();
-  const { client, save } = useBoardSave();
+  const { client, save } = useRefreshingSave();
   // Always there (a board that's off has Turn on in it too), so the focus has somewhere to stay as Turn on comes and goes.
   return (
     <>

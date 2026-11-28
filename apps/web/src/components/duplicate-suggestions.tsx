@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { VisibilityBadge } from "@/components/visibility-badge";
 import { mergeExposure } from "@/lib/visibility-labels";
-import { dismissDuplicate, mergePost } from "@/server/manage-posts";
+import { useRefreshingSave } from "@/components/refreshing-save";
 
 type PostRef = { id: string; number: number; title: string; voteCount: number; visibility?: PostVisibility; authorId?: string };
 
@@ -64,13 +64,14 @@ export function DuplicateSuggestions({
 function SuggestionRow({ projectSlug, postId, suggestion }: { projectSlug: string; postId: string; suggestion: Suggestion }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const { client, save } = useRefreshingSave();
   const { duplicate, original } = suggestion;
   const other = duplicate.id === postId ? original : duplicate;
   const isDuplicate = duplicate.id === postId;
 
   const merge = () =>
     startTransition(async () => {
-      const result = await mergePost(projectSlug, duplicate.id, original.id);
+      const result = await save(() => client.posts.merge.mutate({ project: projectSlug, number: duplicate.number, into: original.number }));
       if (result.error) {
         toast.error(result.error);
         return;
@@ -83,7 +84,7 @@ function SuggestionRow({ projectSlug, postId, suggestion }: { projectSlug: strin
 
   const dismiss = () =>
     startTransition(async () => {
-      const result = await dismissDuplicate(projectSlug, suggestion.id);
+      const result = await save(() => client.duplicates.dismiss.mutate({ project: projectSlug, id: suggestion.id }));
       if (result.error) {
         toast.error(result.error);
       }

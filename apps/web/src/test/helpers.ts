@@ -320,6 +320,29 @@ const visibilityOf = (form: FormData) => {
   return value ? { postVisibility: value as Visibility } : {};
 };
 
+/** A post's number in its project, as the post's page has it. */
+const numberOf = async (postId: string) => (await prisma.post.findUniqueOrThrow({ where: { id: postId }, select: { number: true } })).number;
+
+/** A post's Merge, as its page sends it (posts.merge through the router, as whoever actAs() signed in): `from` into `into`. */
+export async function mergePost(project: string, from: string, into: string): Promise<{ error?: string }> {
+  const caller = await cookieCallerNow();
+  const [number, target] = await Promise.all([numberOf(from), numberOf(into)]);
+  return asForm(() => caller.posts.merge({ project, number, into: target }));
+}
+
+/** A post's Owner, as its page sends it (posts.update with the team member's email; null: nobody). */
+export async function setPostOwner(project: string, postId: string, ownerId: string | null): Promise<{ error?: string }> {
+  const caller = await cookieCallerNow();
+  const owner = ownerId === null ? null : (await prisma.user.findUniqueOrThrow({ where: { id: ownerId }, select: { email: true } })).email;
+  return asForm(async () => caller.posts.update({ project, number: await numberOf(postId), owner }));
+}
+
+/** A post's ETA, as its page sends it (posts.update; a month as 2026-12, null: none). */
+export async function setPostEta(project: string, postId: string, eta: string | null): Promise<{ error?: string }> {
+  const caller = await cookieCallerNow();
+  return asForm(async () => caller.posts.update({ project, number: await numberOf(postId), eta }));
+}
+
 /** Feedback → Boards → New board as its form sends it (boards.create through the router, as whoever actAs() signed in). */
 export async function createBoard(project: string, _prev: unknown, form: FormData): Promise<{ error?: string }> {
   const caller = await cookieCallerNow();

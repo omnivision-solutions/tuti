@@ -50,7 +50,6 @@ import * as glossary from "./glossary";
 import * as labelTranslations from "./label-translations";
 import * as languages from "./languages";
 import * as licenseCheckout from "./license-checkout";
-import * as managePosts from "./manage-posts";
 import * as media from "./media";
 import * as portalHandoff from "./portal-handoff";
 import * as passwordReset from "./password-reset";
@@ -106,7 +105,6 @@ const modules = {
   "label-translations": labelTranslations,
   languages,
   "license-checkout": licenseCheckout,
-  "manage-posts": managePosts,
   media,
   "password-reset": passwordReset,
   "plan-licenses": planLicenses,
@@ -531,23 +529,6 @@ const matrix: Matrix = {
     // To the local SMTP fake.
     sendEmailDomainTest: { allowed: "ADMIN", call: (slug) => withSes(() => withEnv({ SMTP_HOST: mailbox.host, SMTP_PORT: String(mailbox.port) }, () => inbox.sendEmailDomainTest(slug))) },
     forgetEmailDomain: { allowed: "ADMIN", call: (slug) => withSes(() => inbox.forgetEmailDomain(slug)) },
-  },
-  "manage-posts": {
-    movePost: { allowed: "MEMBER", takesIds: true, call: (slug, f) => managePosts.movePost(slug, f.postId, "empty") },
-    setPostOwner: { allowed: "MEMBER", takesIds: true, call: (slug, f) => managePosts.setPostOwner(slug, f.postId, null) },
-    setPostEta: { allowed: "MEMBER", takesIds: true, call: (slug, f) => managePosts.setPostEta(slug, f.postId, "2026-12") },
-    setPostVisibility: { allowed: "MEMBER", takesIds: true, call: (slug, f) => managePosts.setPostVisibility(slug, f.postId, "private") },
-    mergePost: {
-      allowed: "MEMBER",
-      takesIds: true,
-      call: (slug, f) => managePosts.mergePost(slug, f.duplicateId, f.postId),
-    },
-    dismissDuplicate: {
-      allowed: "MEMBER",
-      takesIds: true,
-      call: (slug, f) => managePosts.dismissDuplicate(slug, f.suggestionId),
-    },
-    removePostLink: { allowed: "MEMBER", takesIds: true, call: (slug, f) => managePosts.removePostLink(slug, f.postId, f.linkId) },
   },
   media: {
     // Their own avatar, from their own upload.
@@ -1423,6 +1404,14 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     call: (caller, slug) => caller.conversations.upload({ project: slug, filename: "invoice.pdf", contentType: "application/pdf", size: 1000 }),
   },
   "customize.preview": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.customize.preview({ project: slug, path: "/" }) },
+  // A post's page: "Not a duplicate" (back to pending for the next caller).
+  "duplicates.dismiss": {
+    allowed: "MEMBER",
+    scope: "write",
+    takesIds: true,
+    seed: (f) => prisma.duplicateSuggestion.update({ where: { id: f.suggestionId }, data: { status: "PENDING" } }),
+    call: (caller, slug, f) => caller.duplicates.dismiss({ project: slug, id: f.suggestionId }),
+  },
   // Feedback's list, the team's.
   "feedback.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.feedback.list({ project: slug }) },
   // Feedback's menu, beside its list, the Roadmap, Boards and a post.
@@ -1468,6 +1457,19 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // The Inbox's list pane, and a teammate's own "Email me new conversations" (a key: its creator's).
   "inbox.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.inbox.list({ project: slug, q: "Post", overview: true }) },
   "inbox.newConversationEmails": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.inbox.newConversationEmails({ project: slug, on: false }) },
+  // A post's page: unlinking a GitHub link (back for the next caller).
+  "links.remove": {
+    allowed: "MEMBER",
+    scope: "write",
+    takesIds: true,
+    seed: (f) =>
+      prisma.postLink.upsert({
+        where: { id: f.linkId },
+        create: { id: f.linkId, projectId: f.projectId, postId: f.postId, kind: "ISSUE", repo: "acme/app", number: 9, url: "https://github.com/acme/app/issues/9", source: "MANUAL" },
+        update: {},
+      }),
+    call: (caller, slug, f) => caller.links.remove({ project: slug, number: 1, id: f.linkId }),
+  },
   // /api/live's check, as the stream opens and at each keepalive.
   "live.inbox": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.live.inbox({ project: slug }) },
   // The portal's gate: anyone who can read the portal, signed in or not (a private one: portal-readers.db.test.ts).
@@ -1484,8 +1486,17 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     seed: (f) => prisma.portalReader.upsert({ where: { projectId_email: { projectId: f.projectId, email: "e2e-reader@example.com" } }, create: { projectId: f.projectId, email: "e2e-reader@example.com" }, update: {} }),
     call: (caller, slug) => caller.portalReaders.remove({ project: slug, email: "e2e-reader@example.com" }),
   },
+  // A post's page, its suggestions and Feedback's bulk bar: #2 merged into #1 (unmerged again for the next caller).
+  "posts.merge": {
+    allowed: "MEMBER",
+    scope: "write",
+    seed: (f) => prisma.post.update({ where: { id: f.duplicateId }, data: { duplicateOfId: null } }),
+    call: (caller, slug) => caller.posts.merge({ project: slug, number: 2, into: 1 }),
+  },
   // Similar posts while typing a new one: anyone who can read the portal (a POST: its check may spend credits).
   "posts.similar": { allowed: "public", scope: "read", call: (caller, slug) => caller.posts.similar({ project: slug, title: "Dark mode please" }) },
+  // A post's page, Feedback's pane and bulk bar, the Roadmap: its status, board, visibility, owner and ETA.
+  "posts.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.posts.update({ project: slug, number: 1, eta: "2026-12" }) },
   "project.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.project.get({ project: slug }) },
   "project.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.project.update({ project: slug, name: "Renamed by the matrix" }) },
   // Feedback → Roadmap, the team's.

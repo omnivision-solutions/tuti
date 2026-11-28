@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { createProject, newPerson, postFeedback, signUp } from "./helpers";
+import { createProject, newPerson, postFeedback, signUp, trpcRequest } from "./helpers";
 
 test("a board's posts are private to their author and the team; the team makes one public, or keeps a board to itself", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -62,7 +62,9 @@ test("a board's posts are private to their author and the team; the team makes o
   await expect(owner.getByText("Only the person who posted it and your team.")).toBeVisible();
   await checkpoint(owner, "team-post-private");
   await visibility.click();
+  const madePublic = trpcRequest(owner, "posts.update");
   await owner.getByRole("option", { name: "Public" }).click();
+  await madePublic;
   await expect(owner.getByText("Visibility: Public")).toBeVisible();
   expect((await visitor.goto(postUrl))?.status()).toBe(200);
   await expect(visitor.getByRole("heading", { name: "Export crashes on large files", level: 1 })).toBeVisible();

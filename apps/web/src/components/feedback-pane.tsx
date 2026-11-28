@@ -49,7 +49,7 @@ export async function FeedbackPane({
         })
       : null,
     prisma.board.findMany({ where: { projectId }, orderBy: { createdAt: "asc" }, select: { slug: true, name: true } }),
-    prisma.teamMember.findMany({ where: { projectId }, orderBy: { createdAt: "asc" }, select: { userId: true, user: { select: { name: true } } } }),
+    prisma.teamMember.findMany({ where: { projectId }, orderBy: { createdAt: "asc" }, select: { userId: true, user: { select: { name: true, email: true } } } }),
   ]);
   if (!post) {
     return (
@@ -108,13 +108,13 @@ export async function FeedbackPane({
               />
             </Property>
             <Property label="Board">
-              <MovePostSelect projectSlug={projectSlug} postId={post.id} boardSlug={post.board.slug} boards={boards} className="w-full max-w-none" />
+              <MovePostSelect projectSlug={projectSlug} number={post.number} boardSlug={post.board.slug} boards={boards} className="w-full max-w-none" />
             </Property>
             <Property label="Owner">
-              <PostOwnerSelect projectSlug={projectSlug} postId={post.id} ownerId={post.owner?.id ?? null} team={team.map((m) => ({ id: m.userId, name: m.user.name }))} />
+              <PostOwnerSelect projectSlug={projectSlug} number={post.number} ownerId={post.owner?.id ?? null} team={team.map((m) => ({ id: m.userId, name: m.user.name, email: m.user.email }))} />
             </Property>
             <Property label="ETA">
-              <PostEtaSelect projectSlug={projectSlug} postId={post.id} eta={post.eta?.toISOString().slice(0, 7) ?? null} status={post.status} />
+              <PostEtaSelect projectSlug={projectSlug} number={post.number} eta={post.eta?.toISOString().slice(0, 7) ?? null} status={post.status} />
             </Property>
           </div>
           <div className="border-t pt-4">
