@@ -2473,17 +2473,22 @@ test("Feedback's picked rows go by the list as it is now: Merge keeps the one wi
   await team.setViewportSize({ width: 390, height: 844 });
   await other.getByRole("button", { name: /^Status: / }).click();
   await team.getByRole("menuitemradio", { name: "In progress" }).click();
-  // The pointer rests on its toast, which keeps it up (it closes after 4 seconds otherwise) however long the checks take.
-  await team.locator("[data-sonner-toast]").filter({ hasText: "Status: In progress" }).hover();
+  // The pointer rests on its toast, which keeps it up (it closes after 4 seconds otherwise) however long the checks take:
+  // at its right end, which the menu below doesn't cover (covered, the toast would lose the pointer, and close).
+  const progressToast = team.locator("[data-sonner-toast]").filter({ hasText: "Status: In progress" });
+  const { width: toastWidth, height: toastHeight } = (await progressToast.boundingBox())!;
+  await progressToast.hover({ position: { x: toastWidth - 12, y: toastHeight / 2 } });
   await clearOfBar("Status: In progress");
   // The bar's own menus, opening where the toasts now are, draw over them (opened from the keyboard: the pointer stays).
   await bar.getByRole("button", { name: "Set status" }).press("Enter");
   const menu = team.getByRole("menu").filter({ has: team.getByRole("menuitem") });
   await expect.poll(() => menu.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
-  // Its items over the toast, each on top where it's drawn.
+  // The toast still under the pointer, its items over it, each on top where it's drawn.
   const menuOverToast = (menu: Element) => {
-    const toast = [...document.querySelectorAll("[data-sonner-toast]")].find((t) => t.textContent?.includes("Status: In progress"))?.getBoundingClientRect();
-    if (!toast) return "no toast";
+    const held = [...document.querySelectorAll("[data-sonner-toast]")].find((t) => t.textContent?.includes("Status: In progress"));
+    if (!held) return "no toast";
+    if (!held.matches(":hover")) return "the toast lost the pointer";
+    const toast = held.getBoundingClientRect();
     const items = [...menu.querySelectorAll("[role=menuitem]")];
     const over = (box: DOMRect) => box.left < toast.right && box.right > toast.left && box.top < toast.bottom && box.bottom > toast.top;
     if (!items.some((item) => over(item.getBoundingClientRect()))) return "no menu item over the toast";
