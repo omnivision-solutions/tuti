@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 
-import { ContextError, requestContext, type TrpcContext } from "../trpc/context";
+import { ContextError, readerCookies, requestContext, sessionContext, type TrpcContext } from "../trpc/context";
 import { createCaller } from "../trpc/server";
 import type { PortalFile } from "./file";
 
@@ -8,8 +8,9 @@ type Caller = ReturnType<typeof createCaller>;
 
 /**
  * A portal file's route: its caller from the context function (the request's reader, its cookies included), the file
- * through the router, served with its headers. Refused (a private portal, to someone who isn't one of its readers) or
- * missing: `refused` answers, by default a 404.
+ * through the router, served with its headers. A request whose caller can't be read (a client header without its token,
+ * the session check's rate limit) reads as someone signed out: these files are what's for everyone anyway. Refused (a
+ * private portal, to someone who isn't one of its readers) or missing: `refused` answers, by default a 404.
  */
 export async function servePortalFile(
   request: Request,
@@ -21,9 +22,10 @@ export async function servePortalFile(
     context = await requestContext(request.headers);
   } catch (error) {
     if (error instanceof ContextError) {
-      return refused("UNAUTHORIZED");
+      context = sessionContext(null, readerCookies(request.headers));
+    } else {
+      throw error;
     }
-    throw error;
   }
   try {
     const { body, headers } = await read(createCaller(context));

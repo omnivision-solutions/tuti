@@ -388,10 +388,20 @@ test("a private portal's files are its readers': someone else gets no sitemap or
   for (const asked of [request, await as(stranger)]) {
     expect((await sitemap(asked, params)).status).toBe(404);
     expect((await feed(asked, params)).status).toBe(404);
-    expect(await (await robots(asked, params)).text()).toBe("User-agent: *\nDisallow: /\n");
+    const kept = await robots(asked, params);
+    expect([await kept.text(), kept.headers.get("cache-control")]).toEqual(["User-agent: *\nDisallow: /\n", "private, no-store"]);
   }
   const asReader = await as(reader);
   expect(await (await sitemap(asReader, params)).text()).toContain("/docs/billing");
   expect((await feed(asReader, params)).status).toBe(200);
   expect(await (await robots(asReader, params)).text()).toBe("User-agent: *\nDisallow: /\n");
+});
+
+test("a public portal's files don't depend on who asks: a client header without its token still gets them", async () => {
+  const project = await docsContents();
+  const params = { params: Promise.resolve({ project: project.slug }) };
+  const tokenless = new Request("http://x", { headers: { "tuti-client": "ios" } });
+  expect(await (await robots(tokenless, params)).text()).toContain("Allow: /\n");
+  expect((await sitemap(tokenless, params)).status).toBe(200);
+  expect((await feed(tokenless, params)).status).toBe(200);
 });
