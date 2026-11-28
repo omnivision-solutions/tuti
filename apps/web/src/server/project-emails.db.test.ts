@@ -83,7 +83,9 @@ async function sendAll(owner: TestUser, project: Awaited<ReturnType<typeof creat
   };
 }
 
-test("from the project's updates@ address under its tenant; Reply-To its support address once its inbox is on", async () => {
+// Inbox off and on are two tests: as one, the file's first test also paid for its cold start (the first sign-up's password
+// hashing, the first email) and ran past its time on a loaded runner.
+test("from the project's updates@ address under its tenant", async () => {
   const { owner, project, team } = await setup();
   const subdomain = await mailSubdomain(project.id);
   const from = `"${project.name}" <updates@${subdomain}.${DOMAIN}>`;
@@ -99,7 +101,12 @@ test("from the project's updates@ address under its tenant; Reply-To its support
   expect(before.signIn!.replyTo).toBeFalsy();
   // One-click unsubscribe as before.
   expect(before.shipped!.headers["list-unsubscribe-post"]).toBe("List-Unsubscribe=One-Click");
+});
 
+test("Reply-To the project's support address once its inbox is on", async () => {
+  const { owner, project, team } = await setup();
+  const subdomain = await mailSubdomain(project.id);
+  const from = `"${project.name}" <updates@${subdomain}.${DOMAIN}>`;
   await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
   const after = await sendAll(owner, project, team);
   for (const email of Object.values(after)) {
