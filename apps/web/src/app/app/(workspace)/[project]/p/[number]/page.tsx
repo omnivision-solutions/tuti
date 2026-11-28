@@ -23,6 +23,7 @@ import { CONVERSATIONS_SHOWN, Property, PropertyRow, PostConversations, QUIET_TR
 import { PostSteps } from "@/components/post-steps";
 import { PostStatusSelect } from "@/components/post-status-select";
 import { PostStatusBadge } from "@/components/post-status-badge";
+import { InOrderProvider } from "@/components/trpc";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { SampleBadge } from "@/components/sample-badge";
@@ -120,7 +121,7 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
       },
     }),
     prisma.board.findMany({ where: { projectId: project.id }, orderBy: { createdAt: "asc" }, select: { slug: true, name: true } }),
-    prisma.teamMember.findMany({ where: { projectId: project.id }, orderBy: { createdAt: "asc" }, select: { userId: true, user: { select: { name: true } } } }),
+    prisma.teamMember.findMany({ where: { projectId: project.id }, orderBy: { createdAt: "asc" }, select: { userId: true, user: { select: { name: true, email: true } } } }),
   ]);
   if (!post) {
     notFound();
@@ -171,6 +172,9 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
   const suggestions = suggestionRows.map((s) => ({ ...s, post: seen(s.post), original: seen(s.original) }));
 
   return (
+    // One queue for the page's saves (useInOrder): its status, board, visibility, owner, ETA, links and merges land in the
+    // order made.
+    <InOrderProvider>
     <PaneLayout>
       {menu}
       <Pane aria-label="Post">
@@ -261,16 +265,16 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
                 />
               </PropertyRow>
               <PropertyRow icon={LayoutListIcon} label="Board">
-                <MovePostSelect projectSlug={slug} postId={post.id} boardSlug={post.board.slug} boards={boards} className={cn(QUIET_TRIGGER, "max-w-none")} />
+                <MovePostSelect projectSlug={slug} number={post.number} boardSlug={post.board.slug} boards={boards} className={cn(QUIET_TRIGGER, "max-w-none")} />
               </PropertyRow>
               <PropertyRow icon={EyeIcon} label="Visibility">
-                <PostVisibilitySelect projectSlug={slug} postId={post.id} visibility={post.visibility} boardOff={post.board.off} className={QUIET_TRIGGER} quietHint />
+                <PostVisibilitySelect projectSlug={slug} number={post.number} visibility={post.visibility} boardOff={post.board.off} className={QUIET_TRIGGER} quietHint />
               </PropertyRow>
               <PropertyRow icon={UserRoundIcon} label="Owner">
-                <PostOwnerSelect projectSlug={slug} postId={post.id} ownerId={post.owner?.id ?? null} team={team.map((m) => ({ id: m.userId, name: m.user.name }))} className={QUIET_TRIGGER} />
+                <PostOwnerSelect projectSlug={slug} number={post.number} ownerId={post.owner?.id ?? null} team={team.map((m) => ({ id: m.userId, name: m.user.name, email: m.user.email }))} className={QUIET_TRIGGER} />
               </PropertyRow>
               <PropertyRow icon={CalendarIcon} label="ETA">
-                <PostEtaSelect projectSlug={slug} postId={post.id} eta={post.eta?.toISOString().slice(0, 7) ?? null} status={post.status} className={QUIET_TRIGGER} />
+                <PostEtaSelect projectSlug={slug} number={post.number} eta={post.eta?.toISOString().slice(0, 7) ?? null} status={post.status} className={QUIET_TRIGGER} />
               </PropertyRow>
               {/* Its votes in Voters' heading below; here only when nobody's voted (there's no Voters then). */}
               {voters.length === 0 && (
@@ -316,7 +320,7 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
             <RichText doc={displayDoc(post)} mediaUrls={await mediaUrls(displayDoc(post))} className="rich-text max-w-[65ch] break-words" />
           )}
 
-          {!post.duplicateOf && post.links.length > 0 && <PostLinks projectSlug={slug} postId={post.id} links={post.links} />}
+          {!post.duplicateOf && post.links.length > 0 && <PostLinks projectSlug={slug} number={post.number} links={post.links} />}
 
           {suggestions.length > 0 && (
             <DuplicateSuggestions
@@ -401,5 +405,6 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
         </PaneBody>
       </Pane>
     </PaneLayout>
+    </InOrderProvider>
   );
 }

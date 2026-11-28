@@ -6,9 +6,8 @@ import { DUPLICATE_CANDIDATE_MIN_SIMILARITY, DUPLICATE_MIN_SIMILARITY, DEFAULT_D
 import { configFile, FAKE_OPENAI_KEY, type ModelFake, type OpenAIFake, startModelFake, startOpenAIFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { actAs, createProject, findSimilarPosts, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, findSimilarPosts, mergePost, signUp, type TestUser } from "@/test/helpers";
 
-import { mergePost } from "./manage-posts";
 import { createPost } from "./posts";
 
 /**

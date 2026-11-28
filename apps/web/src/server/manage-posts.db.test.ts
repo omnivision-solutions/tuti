@@ -1,9 +1,8 @@
 import { prisma } from "@tuti/db";
 import { beforeEach, describe, expect, test } from "vitest";
 
-import { actAs, addComment, callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addComment, callerAs, callerNow, createProject, mergePost, signUp, type TestUser } from "@/test/helpers";
 
-import { mergePost } from "./manage-posts";
 import { createPost } from "./posts";
 
 let owner: TestUser;
@@ -137,15 +136,18 @@ describe("refuses", () => {
     expect(await merge(b.id, c.id)).toEqual({ error: "This post was already merged" });
   });
 
-  test("a post from another project as the target", async () => {
+  test("another project's post as the target: a post is named by its number, which is this project's", async () => {
     const a = await post(owner, "First");
     const otherOwner = await signUp();
     const other = await createProject(otherOwner);
+    // Their #2: this project has no #2, so merging into #2 finds none here, never theirs.
     const theirs = await prisma.post.create({
-      data: { projectId: other.id, boardId: other.boards[0]!.id, authorId: otherOwner.id, number: 1, title: "Theirs", body: "" },
+      data: { projectId: other.id, boardId: other.boards[0]!.id, authorId: otherOwner.id, number: 2, title: "Theirs", body: "" },
     });
-    expect(await merge(a.id, theirs.id)).toEqual({ error: "Post not found" });
+    actAs(owner);
+    await expect((await callerNow()).posts.merge({ project: project.slug, number: 1, into: 2 })).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect((await state(a.id)).duplicateOfId).toBeNull();
+    expect((await prisma.post.findUniqueOrThrow({ where: { id: theirs.id }, select: { voteCount: true } })).voteCount).toBe(0);
   });
 
   test("votes and comments on a merged post", async () => {

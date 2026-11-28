@@ -5,23 +5,25 @@ import { useTransition } from "react";
 import { toast } from "sonner";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { movePost } from "@/server/manage-posts";
+import { useRefreshingSave } from "@/components/refreshing-save";
 
 /** Team-only: shows a post's board and moves it to another one. */
 export function MovePostSelect({
   projectSlug,
-  postId,
+  number,
   boardSlug,
   boards,
   className,
 }: {
   projectSlug: string;
-  postId: string;
+  /** The post's number. */
+  number: number;
   boardSlug: string;
   boards: { slug: string; name: string }[];
   className?: string;
 }) {
   const [pending, startTransition] = useTransition();
+  const { client, save } = useRefreshingSave();
   const labels = Object.fromEntries(boards.map((b) => [b.slug, b.name]));
 
   return (
@@ -32,7 +34,7 @@ export function MovePostSelect({
       onValueChange={(value) =>
         startTransition(async () => {
           const target = String(value);
-          const result = await movePost(projectSlug, postId, target);
+          const result = await save(() => client.posts.update.mutate({ project: projectSlug, number, board: target }));
           if (result.error) {
             toast.error(result.error);
           } else {

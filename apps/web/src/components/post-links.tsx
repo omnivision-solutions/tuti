@@ -6,7 +6,7 @@ import { useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { removePostLink } from "@/server/manage-posts";
+import { useRefreshingSave } from "@/components/refreshing-save";
 
 export type PostLinkView = {
   id: string;
@@ -27,8 +27,9 @@ const ICONS: Record<PostLinkView["kind"], LucideIcon> = {
 };
 
 /** The team's view of a post's GitHub links, each with remove. */
-export function PostLinks({ projectSlug, postId, links }: { projectSlug: string; postId: string; links: PostLinkView[] }) {
+export function PostLinks({ projectSlug, number, links }: { projectSlug: string; /** The post's number. */ number: number; links: PostLinkView[] }) {
   const [pending, startTransition] = useTransition();
+  const { client, save } = useRefreshingSave();
 
   return (
     <section aria-label="GitHub links" className="flex flex-col gap-2">
@@ -57,7 +58,7 @@ export function PostLinks({ projectSlug, postId, links }: { projectSlug: string;
                 disabled={pending}
                 onClick={() =>
                   startTransition(async () => {
-                    const result = await removePostLink(projectSlug, postId, link.id);
+                    const result = await save(() => client.links.remove.mutate({ project: projectSlug, number, id: link.id }));
                     if (result.error) {
                       toast.error(result.error);
                     }

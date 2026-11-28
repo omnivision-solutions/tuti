@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { createProject, postFeedback, signUp } from "./helpers";
+import { createProject, postFeedback, signUp, trpcRequest } from "./helpers";
 import { similar } from "./openai";
 
 test("duplicates are suggested while typing, and flagged for the team to settle", async ({ browser }, testInfo) => {
@@ -60,7 +60,9 @@ test("duplicates are suggested while typing, and flagged for the team to settle"
   await expect(owner.waitForURL((url) => url.pathname !== here, { timeout: 1500 })).rejects.toThrow();
   await owner.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
   await expect(owner.getByRole("alertdialog")).toHaveCount(0);
+  const dismissed = trpcRequest(owner, "duplicates.dismiss");
   await panel.getByRole("button", { name: "Not a duplicate" }).click();
+  await dismissed;
   await expect(owner.getByText("Possible duplicates")).toHaveCount(0);
 
   await owner.goto(`/app/${slug}/feedback?show=duplicates`);
