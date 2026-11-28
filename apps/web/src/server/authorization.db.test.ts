@@ -1473,6 +1473,16 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "inbox.newConversationEmails": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.inbox.newConversationEmails({ project: slug, on: false }) },
   // /api/live's check, as the stream opens and at each keepalive.
   "live.inbox": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.live.inbox({ project: slug }) },
+  // The widget's Messages stream: the widget's person, a visitor by their token, or someone signed in who may act here
+  // (Messages on); never a key.
+  "live.widget": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    peopleOnly: true,
+    scope: "read",
+    seed: (f) => prisma.project.update({ where: { id: f.projectId }, data: { supportInbox: true } }),
+    call: (caller, slug) => caller.live.widget({ project: slug }),
+  },
   // The portal's gate: anyone who can read the portal, signed in or not (a private one: portal-readers.db.test.ts).
   "portal.access": { allowed: "public", scope: "read", call: (caller, slug) => caller.portal.access({ project: slug }) },
   "portal.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.portal.get({ project: slug }) },

@@ -164,3 +164,17 @@ test("the stream ends at the next keepalive once they may no longer hear: Messag
   await vi.advanceTimersByTimeAsync(KEEPALIVE_MS);
   expect(await asReader.next()).toBeNull();
 });
+
+test("a portal session that can't act here is refused, and no longer falls back to a visitor token sent beside it", async () => {
+  // Another project's single sign-on user, signed in on this portal: they may not act in it.
+  const elsewhere = await createProject(owner);
+  const theirs = await signUp("From another app");
+  await prisma.ssoIdentity.create({ data: { projectId: elsewhere.id, externalId: "app-user-1", userId: theirs.id } });
+  await onPortal(theirs, project);
+  const visitor = newVisitor(project.id);
+  expect((await open({ cookie: theirs.cookie })).status).toBe(401);
+  // The session decides who's calling (as on /api/trpc), so the visitor token beside it isn't heard either.
+  expect((await open({ cookie: theirs.cookie, authorization: `Visitor ${visitor.token}` })).status).toBe(401);
+  // Alone, the same visitor token is.
+  expect((await open({ authorization: `Visitor ${visitor.token}` })).status).toBe(200);
+});
