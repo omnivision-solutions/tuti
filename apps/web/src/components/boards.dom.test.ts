@@ -3,15 +3,18 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-// A save that never answers: the dialog stays in its saving state.
-const update = vi.fn(() => new Promise(() => {}));
-// Turning a board on or off: each answers when the test says so.
+// Each save answers when the test says so (Edit's Save left unanswered stays in its saving state); any left are
+// answered after each test, so no async transition outlives it (React holds every one pending till all have settled).
 const answers: (() => void)[] = [];
+const update = vi.fn(() => new Promise<object>((resolve) => answers.push(() => resolve({}))));
 const setOff = vi.fn(() => new Promise<object>((resolve) => answers.push(() => resolve({}))));
 // One client for the page, as the provider's.
 const client = { boards: { update: { mutate: update }, setOff: { mutate: setOff } } };
 vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/components/trpc")>()), useTRPCClient: () => client }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+// What showed the save under way as the page was refreshed: AGENTS.md's refresh inside the save's transition or action.
+const busyAtRefresh: string[] = [];
+const refresh = vi.fn(() => busyAtRefresh.push([...document.querySelectorAll("button")].filter((button) => button.getAttribute("aria-disabled") === "true" || button.textContent === "Saving…").map((button) => button.textContent ?? "").join(",")));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/server/label-translations", () => ({}));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 
@@ -21,12 +24,14 @@ const { InOrderProvider } = await import("./trpc");
 beforeEach(() => {
   vi.clearAllMocks();
   answers.length = 0;
+  busyAtRefresh.length = 0;
 });
 
 /** Feedback → Boards → Edit: its Save, after the board's Translations (outside its form). */
 
 const roots: Root[] = [];
 afterEach(async () => {
+  await act(async () => answers.splice(0).forEach((answer) => answer()));
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   document.body.replaceChildren();
 });
@@ -67,4 +72,21 @@ test("Turn on, then Turn off from the board's menu before it's done: the second 
   expect(setOff.mock.calls).toEqual([[{ project: "acme", board: "b1", off: false }]]);
   await act(async () => answers.shift()!());
   expect(setOff.mock.calls).toEqual([[{ project: "acme", board: "b1", off: false }], [{ project: "acme", board: "b1", off: true }]]);
+});
+
+test("saved, the page refreshes inside the save: Turn on and Save still show it under way as it does, and are free once it's done", async () => {
+  const box = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(box);
+  roots.push(root);
+  const props = { projectSlug: "acme", boardId: "b1", name: "Ideas", off: true, teamOnly: false, stuck: false };
+  await act(async () => root.render(h(InOrderProvider, null, h(BoardOnButton, props), h(EditBoardDialog, { projectSlug: "acme", board }))));
+  const turnOn = [...document.querySelectorAll("button")].find((button) => button.textContent === "Turn on")!;
+  await act(async () => turnOn.click());
+  await act(async () => answers.shift()!());
+  expect(busyAtRefresh).toEqual(["Turn on"]);
+  expect(turnOn.getAttribute("aria-disabled")).not.toBe("true");
+  await act(async () => [...document.querySelectorAll("button")].find((button) => button.textContent === "Edit")!.click());
+  await act(async () => [...document.querySelectorAll<HTMLButtonElement>('button[type="submit"]')].find((button) => button.textContent === "Save")!.click());
+  await act(async () => answers.shift()!());
+  expect(busyAtRefresh).toEqual(["Turn on", "Saving…"]);
 });
