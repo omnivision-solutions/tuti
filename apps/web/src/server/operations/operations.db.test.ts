@@ -252,6 +252,13 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // Like branding.update: admins only in the app. The team's keys keep working on a private portal (portal-access.db.test.ts).
   "portal.get": () => ({}),
   "portal.update": () => ({ access: "private", home: "docs" }),
+  // What the portal's pages show, as Markdown: the fixture's published article, entry, post (308 to its current path) and reference.
+  "portalFiles.article": () => ({ slug: "matrix-article" }),
+  "portalFiles.entry": () => ({ number: "1" }),
+  "portalFiles.llms": () => ({}),
+  "portalFiles.llmsFull": () => ({}),
+  "portalFiles.operation": () => ({ reference: "matrix-reference", operation: "list-matrix" }),
+  "portalFiles.post": () => ({ board: "feature-requests", post: "1" }),
   "portalFiles.robots": () => ({}),
   "portalFiles.rss": () => ({}),
   "portalFiles.sitemap": () => ({}),

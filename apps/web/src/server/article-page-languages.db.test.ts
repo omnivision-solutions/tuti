@@ -13,6 +13,8 @@ import { GET as shareImage } from "@/app/portal/[project]/(site)/og/[[...path]]/
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { OnThisPage } from "@/components/on-this-page";
 import { DocsArticle, DocsCollectionPage, DocsLayout } from "@/components/portal-docs";
+import { PREVIEW_READER_COOKIE } from "@/server/auth/portal-readers";
+import { previewToken } from "@/server/auth/preview-session";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
@@ -263,8 +265,15 @@ test("a tab other than the docs home showing a translated article in its place: 
 test("the team's preview of a language not live yet: its Markdown's canonical is the default language's, as its page's is", async () => {
   await call(updateLanguages, as(), { languages: [{ code: "de", live: false, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }] });
   at("de");
-  const md = await markdown(new Request("http://x"), params("abrechnung"));
-  expect(md.headers.get("link")).toBe(`<${portal}/docs/billing>; rel="canonical"`);
+  // Not the team's preview: a language that isn't live is none of theirs.
+  expect((await markdown(new Request("http://x"), params("abrechnung"))).status).toBe(404);
+  request.cookie = `${PREVIEW_READER_COOKIE}=${previewToken(project.id, owner.id)}`;
+  try {
+    const md = await markdown(new Request("http://x"), params("abrechnung"));
+    expect(md.headers.get("link")).toBe(`<${portal}/docs/billing>; rel="canonical"`);
+  } finally {
+    request.cookie = "";
+  }
 });
 
 test("\"On this page\" beside an article on wide screens: its list of headings in the article's text's language", async () => {

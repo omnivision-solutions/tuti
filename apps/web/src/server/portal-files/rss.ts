@@ -1,11 +1,9 @@
 import { toPlainText } from "@tuti/content";
 import { prisma } from "@tuti/db";
-import { cookies, headers } from "next/headers";
 
 import type { PortalFile } from "./file";
 
 import { SIGNED_OUT } from "@/lib/read-access";
-import { PREVIEW_READER_COOKIE, teamPreview } from "@/server/auth/portal-readers";
 import { portalAddress } from "@/server/custom-domains";
 import { pageLanguages } from "@/server/language-addresses";
 import { entryLanguageAsked, publishedEntries } from "@/server/changelog-queries";
@@ -38,11 +36,6 @@ export async function rssFile(slug: string): Promise<PortalFile | null> {
   // The team's preview of a language that isn't live: its translations aren't released, so no shared cache may keep them
   // (proxy.ts sets this too; here it holds whatever's in front of the route).
   const preview = !!asked && !languages?.live.some((code) => code === asked);
-  // Only the team may preview one, as proxy.ts checks before it says the language; asked through /api/trpc, which proxy.ts
-  // passes as it came, the language headers are the caller's own.
-  if (preview && !(await teamPreview(slug, await headers(), (await cookies()).get(PREVIEW_READER_COOKIE)?.value))) {
-    return null;
-  }
   const portal = `${address}${prefix}`;
   // Not sample content (Home's "Add sample content"): feed readers keep what they're sent. For everyone only: no feed
   // reader signs in, and it's kept in shared caches. Each entry in the address's language where its version there is

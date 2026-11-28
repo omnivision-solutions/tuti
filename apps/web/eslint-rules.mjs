@@ -100,9 +100,13 @@ const EXEMPT = [
   // The widget script's What's new on a customer's site: its caller from the site's SSO token (ssoContext), the one place
   // that token counts as a caller.
   { files: /^src\/app\/api\/widget\/seen\/route\.ts$/, imports: /^server\/trpc\/context\.ts$/ },
-  // The portal's site-wide files (robots.txt, the changelog's feed, the sitemap): read through the router from the
-  // context function (server/portal-files/serve.ts).
-  { files: /^src\/app\/portal\/\[project\]\/\(site\)\/(robots\.txt|sitemap\.xml|changelog\/rss\.xml)\/route\.ts$/, imports: /^server\/portal-files\/serve\.ts$/ },
+  // The portal's files (robots.txt, the changelog's feed, the sitemap, llms.txt and llms-full.txt, its pages' Markdown):
+  // read through the router from the context function (server/portal-files/serve.ts).
+  {
+    files:
+      /^src\/app\/portal\/\[project\]\/\(site\)\/(robots\.txt|sitemap\.xml|changelog\/rss\.xml|llms\.txt|llms-full\.txt|docs\/\[slug\]\/md|docs\/\[slug\]\/\[operation\]\/md|changelog\/\[number\]\/md|feedback\/\[board\]\/\[post\]\/md)\/route\.ts$/,
+    imports: /^server\/portal-files\/serve\.ts$/,
+  },
   // Signing in itself, built from server/auth: Better Auth's handler and the hand-offs on both sides.
   { files: /^src\/app\/(api\/auth\/|portal\/\[project\]\/\(site\)\/(continue|sso)\/route\.ts$|app\/\(account-pages\)\/auth\/continue\/page\.tsx$)/, imports: /^server\/auth\// },
   // proxy.ts: its gate in front of a private portal (the reader and team function, server/auth/portal-readers.ts) and

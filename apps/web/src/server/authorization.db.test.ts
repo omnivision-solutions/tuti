@@ -1472,6 +1472,12 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "portal.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.portal.get({ project: slug }) },
   "portal.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.portal.update({ project: slug, home: "docs" }) },
   // The portal's files for crawlers and feed readers: anyone who can read the portal (a private one: route.db.test.ts beside each).
+  "portalFiles.article": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.article({ project: slug, slug: "matrix-article" }) },
+  "portalFiles.entry": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.entry({ project: slug, number: "1" }) },
+  "portalFiles.llms": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.llms({ project: slug }) },
+  "portalFiles.llmsFull": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.llmsFull({ project: slug }) },
+  "portalFiles.operation": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.operation({ project: slug, reference: "matrix-api", operation: "list-posts" }) },
+  "portalFiles.post": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.post({ project: slug, board: "feature-requests", post: "1" }) },
   "portalFiles.robots": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.robots({ project: slug }) },
   "portalFiles.rss": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.rss({ project: slug }) },
   "portalFiles.sitemap": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.sitemap({ project: slug }) },
