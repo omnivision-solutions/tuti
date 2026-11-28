@@ -309,4 +309,15 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
     await expect(visitor.getByRole("contentinfo").getByText("Powered by")).toBeVisible();
     await visitor.context().close();
   }
+
+  // An image removed and "Links to" cleared, then saved: readers get neither, not the ones saved before.
+  await owner.getByRole("button", { name: "Remove favicon" }).click();
+  await owner.getByLabel("Links to").fill("");
+  await save.click();
+  await expect(owner.getByText("Branding saved")).toBeVisible();
+  const reader = await (await browser.newContext({ storageState, baseURL: portalUrl(slug) })).newPage();
+  await reader.goto("/feedback/feature-requests");
+  await expect(reader.locator('link[rel="icon"][href*="/media/"]')).toHaveCount(0);
+  await expect(reader.getByRole("banner").getByRole("link", { name: "Acme Help" })).toHaveAttribute("href", "/");
+  await reader.context().close();
 });
