@@ -523,7 +523,7 @@ export function useImageUpload({
   const inputs = (
     <>
       <input ref={field} type="hidden" name={name} value={image?.id ?? ""} />
-      {/* For the preview only (saveBranding reads the id). */}
+      {/* For the preview only (lookInput sends the id). */}
       <input type="hidden" name={`${name}Url`} value={image?.url ?? ""} />
       {/* Opened by pick (the file input itself stays out of sight and out of the tab order). */}
       <input
