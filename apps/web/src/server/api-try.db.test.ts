@@ -4,7 +4,7 @@ import { type ApiFake, startApiFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { POST } from "@/app/portal/[project]/(site)/docs/[slug]/[operation]/try/route";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, callerAs, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
 
 import { TRIES_PER_CLIENT_PER_MINUTE, TRIES_PER_PROJECT_PER_HOUR, TRY_MAX_RESPONSE_BYTES, TRY_TIMEOUT_MS, type TryAnswer } from "./api-try";
 import { clientHash } from "./email-link-limits";
@@ -363,6 +363,31 @@ describe("which operations", () => {
     await call(updateApiReference, as(), { slug: "reference", published: false });
     expect((await send(input(local()))).status).toBe(404);
     expect(fake.requests).toHaveLength(1);
+  });
+
+  test("on a private portal, someone who isn't one of its readers can't try anything (404, nothing sent); a reader can", async () => {
+    await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+    expect((await send(input(local()))).status).toBe(404);
+    const stranger = await signUp("Sam Stranger");
+    await onPortal(stranger, project);
+    actAs(stranger);
+    expect((await send(input(local()), { headers: { host: `${project.slug}.localhost:3100`, cookie: stranger.cookie } })).status).toBe(404);
+    expect(fake.requests).toHaveLength(0);
+    // One of its readers (by their verified address), signed in on the portal.
+    const reader = await signUp("Rae Reader");
+    await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: true } });
+    await prisma.portalReader.create({ data: { projectId: project.id, email: reader.email } });
+    await onPortal(reader, project);
+    actAs(reader);
+    expect((await send(input(local()), { headers: { host: `${project.slug}.localhost:3100`, cookie: reader.cookie } })).status).toBe(200);
+    expect(fake.requests).toHaveLength(1);
+  });
+
+  test("what the router gives for an operation (apiReferences.tryTarget, served to readers) is what the console reads: never what the team hid", async () => {
+    const target = JSON.stringify(await (await callerAs(null)).apiReferences.tryTarget({ project: project.slug, reference: "reference", operation: "update-a-post" }));
+    expect(target).toContain("update-a-post");
+    expect(target).not.toContain("purge");
+    expect(target).not.toContain("Internal");
   });
 
   test("with Try it switched off in the reference's Settings, every operation is a 404, counted nowhere", async () => {

@@ -45,6 +45,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "apiReferences.list": () => ({}),
   "apiReferences.replace": () => ({ slug: "matrix-reference", spec: MATRIX_SPEC.replace("List matrix", "List them") }),
   "apiReferences.sync": () => ({ slug: "matrix-url-reference" }),
+  // Try it on the help center: the fixture's published reference, its one operation.
+  "apiReferences.tryTarget": () => ({ reference: "matrix-reference", operation: "list-matrix" }),
   "apiReferences.update": () => ({ slug: "matrix-reference", name: "Renamed by the matrix", hide: ["GET /matrix"] }),
   "articles.create": () => ({ title: "From the matrix", body: "Read me", collection: "basics" }),
   "articles.delete": () => ({ slug: "matrix-article" }),
@@ -466,7 +468,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
   // An API reference in the tab, as apiReferences.create stores one.
   const reference = JSON.parse(JSON.stringify(settle(null, (readSpec(MATRIX_SPEC) as { doc: ApiDoc }).doc))) as { doc: object; state: object };
   await prisma.apiReference.create({
-    data: { projectId: project.id, tabId: docs.id, slug: "matrix-reference", name: "Matrix reference", format: "OPENAPI", spec: MATRIX_SPEC, doc: reference.doc, state: reference.state, operationCount: 1, shownCount: 1 },
+    data: { projectId: project.id, tabId: docs.id, slug: "matrix-reference", name: "Matrix reference", format: "OPENAPI", spec: MATRIX_SPEC, doc: reference.doc, state: reference.state, operationCount: 1, shownCount: 1, publishedAt: new Date() },
   });
   // And one read from a URL (the local site), to sync.
   site.answer("/matrix-openapi.json", MATRIX_SPEC.replace("List matrix", "List them"));

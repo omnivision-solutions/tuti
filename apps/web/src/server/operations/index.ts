@@ -16,6 +16,7 @@ import {
   syncApiReference,
   updateApiReference,
 } from "./api-references";
+import { getTryTarget } from "./api-try";
 import {
   getAssistantSettings,
   updateAssistantSettings,
@@ -491,6 +492,7 @@ export const all = [
   reorderTab,
   deleteTab,
   listApiReferences,
+  getTryTarget,
   getApiReference,
   createApiReference,
   updateApiReference,

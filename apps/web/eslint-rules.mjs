@@ -92,6 +92,9 @@ const EXEMPT = [
   // Routes that stay routes (T10): the caller from the context function (the cookie session, and until T11 the mobile
   // app's token as api-auth.ts reads it), then createCaller; the streams also need the stream itself.
   { files: /^src\/app\/api\/live\/route\.ts$/, imports: /^server\/(api-auth|live|session|trpc\/context)\.ts$/ },
+  // The API reference's Try it: what a reader may try is the router's (its caller from the context function); the route
+  // sends it, with its own limits and checks (server/api-try.ts).
+  { files: /^src\/app\/portal\/\[project\]\/\(site\)\/docs\/\[slug\]\/\[operation\]\/try\/route\.ts$/, imports: /^server\/(api-try|trpc\/context)\.ts$/ },
   // The widget's Messages stream: its caller from the context function, the stream itself, and who hears a change.
   { files: /^src\/app\/api\/widget\/live\/route\.ts$/, imports: /^server\/(live|trpc\/context|widget-person)\.ts$/ },
   // The widget script's What's new on a customer's site: its caller from the site's SSO token (ssoContext), the one place
