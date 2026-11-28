@@ -2473,18 +2473,27 @@ test("Feedback's picked rows go by the list as it is now: Merge keeps the one wi
   await team.setViewportSize({ width: 390, height: 844 });
   await other.getByRole("button", { name: /^Status: / }).click();
   await team.getByRole("menuitemradio", { name: "In progress" }).click();
-  await expect(team.getByText("Status: In progress")).toBeVisible();
+  // The pointer rests on its toast, which keeps it up (it closes after 4 seconds otherwise) however long the checks take.
+  await team.locator("[data-sonner-toast]").filter({ hasText: "Status: In progress" }).hover();
   await clearOfBar("Status: In progress");
-  // The bar's own menus, opening where the toasts now are, draw over them.
-  await bar.getByRole("button", { name: "Set status" }).click();
-  const menu = team.getByRole("menu");
+  // The bar's own menus, opening where the toasts now are, draw over them (opened from the keyboard: the pointer stays).
+  await bar.getByRole("button", { name: "Set status" }).press("Enter");
+  const menu = team.getByRole("menu").filter({ has: team.getByRole("menuitem") });
   await expect.poll(() => menu.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
-  const itemsOnTop = () =>
-    [...document.querySelectorAll("[role=menu] [role=menuitem]")].every((item) => {
+  // Its items over the toast, each on top where it's drawn.
+  const menuOverToast = (menu: Element) => {
+    const toast = [...document.querySelectorAll("[data-sonner-toast]")].find((t) => t.textContent?.includes("Status: In progress"))?.getBoundingClientRect();
+    if (!toast) return "no toast";
+    const items = [...menu.querySelectorAll("[role=menuitem]")];
+    const over = (box: DOMRect) => box.left < toast.right && box.right > toast.left && box.top < toast.bottom && box.bottom > toast.top;
+    if (!items.some((item) => over(item.getBoundingClientRect()))) return "no menu item over the toast";
+    const under = items.filter((item) => {
       const box = item.getBoundingClientRect();
-      return item.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      return !item.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
     });
-  expect(await team.evaluate(itemsOnTop)).toBe(true);
+    return under.length ? `under the toast: ${under.map((item) => item.textContent).join(", ")}` : "menu on top";
+  };
+  expect(await menu.evaluate(menuOverToast)).toBe("menu on top");
   await team.keyboard.press("Escape");
   await team.setViewportSize({ width: 1280, height: 720 });
   // Its vote count, first in the row (not its number, #2): its author's and the two new ones.
