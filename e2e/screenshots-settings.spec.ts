@@ -89,10 +89,36 @@ test("an owner sets up screenshots of their app, signing in with a password kept
   await owner.setViewportSize({ width: 1280, height: 720 });
 
   // A password the app refuses (Browser Use's fake can't sign in when the notes say so): the Test says why, instead of a screen.
+  // Test clicked while that save is on its way waits for it, so it tests what's being saved: the update is held, and
+  // no Test request goes out until it's let through.
   await owner.getByLabel("About your app").fill(FAKE_CANT_SIGN_IN);
+  let letThrough!: () => void;
+  const held = new Promise<void>((resolve) => (letThrough = resolve));
+  let updateHeld = false;
+  let testWhileHeld = false;
+  // By procedure name: a call may be batched with another (the sign-in domains read again after a save).
+  const calls = (procedure: string) => (url: URL) => url.pathname.split("/").at(-1)!.split(",").includes(procedure);
+  await owner.route(calls("screenshotSettings.update"), async (route) => {
+    updateHeld = true;
+    await held;
+    updateHeld = false;
+    await route.continue();
+  });
+  await owner.route(calls("screenshotSettings.test"), async (route) => {
+    testWhileHeld ||= updateHeld;
+    await route.continue();
+  });
+  const updating = owner.waitForRequest((request) => calls("screenshotSettings.update")(new URL(request.url())));
+  const testing = owner.waitForRequest((request) => calls("screenshotSettings.test")(new URL(request.url())));
   await save.click();
-  await expect(owner.getByText("Screenshot settings saved")).toBeVisible();
+  await updating;
   await testButton.click();
+  await expect(owner.getByRole("button", { name: "Testing…" })).toBeVisible();
+  letThrough();
+  await testing;
+  expect(testWhileHeld).toBe(false);
+  await expect(owner.getByText("Screenshot settings saved")).toBeVisible();
+  await owner.unrouteAll();
   const refused = owner.getByText(`The agent couldn't sign in: ${FAKE_SIGN_IN_REFUSED}`, { exact: true });
   await expect(refused).toBeVisible();
   await refused.scrollIntoViewIfNeeded();
