@@ -59,7 +59,7 @@ export async function proxy(request: NextRequest) {
 
   if (target.kind === "portal") {
     if (isSharedApi(pathname)) {
-      return NextResponse.next();
+      return NextResponse.next({ request: { headers: withoutLanguage(request.headers) } });
     }
     // "Check setup" for a portal under a path of the team's site: the site forwards <path>/.well-known/tuti-site here.
     if (pathname.endsWith(CHECK_PATH)) {
@@ -128,7 +128,7 @@ export async function proxy(request: NextRequest) {
     if (pathname === "/portal" || pathname.startsWith("/portal/")) {
       return new NextResponse(null, { status: 404 });
     }
-    const response = NextResponse.next();
+    const response = NextResponse.next({ request: { headers: withoutLanguage(request.headers) } });
     const project = /^\/app\/([^/]+)/.exec(pathname)?.[1];
     if (project && SLUG_PATTERN.test(project) && isUsableSlug(project)) {
       response.cookies.set(LAST_PROJECT_COOKIE, project, {
@@ -148,13 +148,25 @@ export async function proxy(request: NextRequest) {
 /** The API, on every host: but not its reference (/api/docs), a page of the app's own. */
 const isSharedApi = (path: string) => path.startsWith("/api/") && path !== "/api/docs";
 
+/**
+ * The request's headers without the portal language's: only servePortal says them (a page's address decides its
+ * language), so anywhere else, /api/trpc included, the ones a request brings are dropped, never read as the page's.
+ */
+function withoutLanguage(headers: Headers): Headers {
+  const own = new Headers(headers);
+  for (const name of Object.values(LANGUAGE)) {
+    own.delete(name);
+  }
+  return own;
+}
+
 /** A request under a portal's path on a site (`path`: the portal's own path of it). */
 function mounted(request: NextRequest, slug: string, mount: { origin: string; path: string }, path: string) {
   // Signing in there: the auth API, under the path too; and Tuti's icon.
   if (isSharedApi(path) || path === "/icon.svg") {
     const url = request.nextUrl.clone();
     url.pathname = path;
-    return NextResponse.rewrite(url, { request: { headers: fromSite(request, mount) } });
+    return NextResponse.rewrite(url, { request: { headers: withoutLanguage(fromSite(request, mount)) } });
   }
   return servePortal(request, slug, `${mount.origin}${mount.path}`, path, mount);
 }

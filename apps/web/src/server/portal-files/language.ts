@@ -6,8 +6,9 @@ import { portalLanguage } from "@/server/portal-base";
 
 /**
  * Whether this request may have the portal's files in the language it asks for: the default or a live one, or another
- * for the team's preview only, as proxy.ts checks before it says the language. Asked through /api/trpc, which proxy.ts
- * passes as it came, the language headers are the caller's own.
+ * for the team's preview only, as proxy.ts checks before it says the language. proxy.ts sets the language headers only on
+ * the portal's pages and files (servePortal) and drops a request's own anywhere else, /api/trpc included; this holds
+ * whatever is in front of the router all the same.
  */
 export async function mayReadLanguage(slug: string): Promise<boolean> {
   // Against the project's own default, never the request's: that's a header too.

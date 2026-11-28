@@ -469,7 +469,7 @@ test("in a language that isn't live, the portal's files are the team's preview o
   await call(updateLanguages, { actor: { kind: "user", userId: owner }, projectId: project.id }, { languages: [{ code: "de", live: false, newPages: "manual" }] });
   const signedOut = createCaller(sessionContext(null));
   try {
-    // The language's headers sent by the caller itself, as /api/trpc lets them.
+    // The language's headers reaching the router by whatever way (proxy.ts drops a request's own on /api).
     // With the default language's header, without it, or saying the asked language is the default: none of them counts.
     for (const headers of [{ "x-tuti-language-default": "en" }, {}, { "x-tuti-language-default": "de" }] as Record<string, string>[]) {
       nextRequest.headers = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de", ...headers };
