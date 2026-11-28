@@ -255,6 +255,29 @@ export function FeedbackBulk({ projectSlug, boards, children }: { projectSlug: s
       row.removeEventListener("focusin", focusClearOfFade);
     };
   }, [picked.length]);
+  // Toasts appear top-center, where the bar is: while it shows, they go below it, off its actions (globals.css). Its
+  // bottom edge, kept as the page or its pane scrolls and the bar resizes.
+  const barRef = useRef<HTMLDivElement>(null);
+  const showing = picked.length > 0;
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!showing || !bar) return;
+    const root = document.documentElement;
+    const place = () => root.style.setProperty("--selection-bar-bottom", `${bar.getBoundingClientRect().bottom}px`);
+    place();
+    root.dataset.selectionBar = "";
+    const observer = new ResizeObserver(place);
+    observer.observe(bar);
+    window.addEventListener("scroll", place, { passive: true, capture: true });
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", place, { capture: true });
+      window.removeEventListener("resize", place);
+      delete root.dataset.selectionBar;
+      root.style.removeProperty("--selection-bar-bottom");
+    };
+  }, [showing]);
   // The bar over the header's first row (its title, views and actions hidden, out of reach), so the list doesn't move;
   // the views' own row under it (the statuses' pills) stays usable.
   const toolbar = (bar?: ReactNode) => (
@@ -298,6 +321,7 @@ export function FeedbackBulk({ projectSlug, boards, children }: { projectSlug: s
   // bar stays one row.
   return toolbar(
     <div
+      ref={barRef}
       role="toolbar"
       aria-label="Selected posts"
       onFocus={() => (barHeld.current = true)}
