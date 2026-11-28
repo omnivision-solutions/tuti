@@ -25,7 +25,8 @@ vi.mock("@/server/share-card", async (original) => {
   return { ...actual, shareCard: vi.fn(actual.shareCard) };
 });
 
-const image = (slug: string, path: string[]) => shareImage(new Request("http://x"), { params: Promise.resolve({ project: slug, path }) });
+const image = (slug: string, path: string[], headers: Record<string, string> = {}) =>
+  shareImage(new Request("http://x", { headers }), { params: Promise.resolve({ project: slug, path }) });
 
 async function portalWithPost(visibility: "PUBLIC" | "PRIVATE" = "PUBLIC") {
   const owner = await signUp("Owner");
@@ -116,7 +117,8 @@ test("a post only its author may see has no title in its metadata and no card fo
 test("a post only its author may see: their card isn't kept by shared caches", async () => {
   const { owner, project, board } = await portalWithPost("PRIVATE");
   actAs(owner);
-  const response = await image(project.slug, ["feedback", board.slug, "dark-mode-7"]);
+  // The request carries their session, as a browser's does (the router reads the request's own cookie).
+  const response = await image(project.slug, ["feedback", board.slug, "dark-mode-7"], { cookie: owner.cookie });
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toBe("private, no-store");
 });
@@ -221,7 +223,8 @@ test("a private portal's card, previewed as people signed out see it, isn't kept
   onTestFinished(() => {
     request.headers = {};
   });
-  const response = await image(project.slug, ["feedback", board.slug, "dark-mode-7"]);
+  // The request carries their session, as a browser's does (the router reads the request's own cookie).
+  const response = await image(project.slug, ["feedback", board.slug, "dark-mode-7"], { cookie: owner.cookie });
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toBe("private, no-store");
 });

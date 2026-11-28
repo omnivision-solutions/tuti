@@ -261,6 +261,7 @@ import {
 } from "./portal";
 import {
   getArticleFile,
+  getCardFile,
   getEntryFile,
   getLlmsFile,
   getLlmsFullFile,
@@ -584,6 +585,7 @@ export const all = [
   getRobotsFile,
   getRssFile,
   getSitemapFile,
+  getCardFile,
   getLlmsFile,
   getLlmsFullFile,
   getArticleFile,
