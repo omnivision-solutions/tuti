@@ -2448,23 +2448,37 @@ test("Feedback's picked rows go by the list as it is now: Merge keeps the one wi
   const team = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(team, "Acme", slug);
   const api = await apiFor(team, slug);
-  for (const title of ["Dark mode", "Night theme", "Export to PDF"]) {
+  // Older ideas first, so the list is long enough to scroll on a phone; the newest three at its top.
+  for (let n = 1; n <= 6; n++) {
+    await api("/posts", { board: "feature-requests", title: `Idea ${n}` });
+  }
+  const { number: nightTheme } = await api("/posts", { board: "feature-requests", title: "Night theme" });
+  for (const title of ["Dark mode", "Export to PDF"]) {
     await api("/posts", { board: "feature-requests", title });
   }
+  // On a phone, the rows picked with the page scrolled (the list's header higher up), then back at the top: the toasts
+  // go below the header where it is now.
+  await team.setViewportSize({ width: 390, height: 844 });
   await team.goto(`/app/${slug}/feedback?status=all`);
+  const statuses = team.getByRole("navigation", { name: "Statuses" });
+  const atTop = (await statuses.boundingBox())!.y;
+  await team.evaluate(() => window.scrollTo(0, 100));
+  await expect.poll(async () => (await statuses.boundingBox())!.y).toBeLessThan(atTop);
   await team.getByRole("checkbox", { name: "Select Dark mode" }).check();
   await team.getByRole("checkbox", { name: "Select Night theme" }).check();
+  expect(await team.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await team.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(async () => (await statuses.boundingBox())!.y).toBe(atTop);
   // Meanwhile Night theme gets votes; the list refreshes (another post's status set from its row).
-  await api("/posts/2/vote", { voted: true, author: { id: "user-1" } });
-  await api("/posts/2/vote", { voted: true, author: { id: "user-2" } });
+  await api(`/posts/${nightTheme}/vote`, { voted: true, author: { id: "user-1" } });
+  await api(`/posts/${nightTheme}/vote`, { voted: true, author: { id: "user-2" } });
   const other = team.getByRole("main").getByRole("listitem").filter({ hasText: "Export to PDF" });
   await other.getByRole("button", { name: /^Status: / }).click();
   await team.getByRole("menuitemradio", { name: "Planned" }).click();
   await expect(team.getByText("Status: Planned")).toBeVisible();
   // Its toast shows below the pane's header, not over Merge (a pointer resting on a toast keeps it open) or the
-  // statuses' pills under the bar; on a phone too.
+  // statuses' pills under the bar; on a laptop too (below).
   const bar = team.getByRole("toolbar", { name: "Selected posts" });
-  const statuses = team.getByRole("navigation", { name: "Statuses" });
   const clearOfBar = async (text: string) => {
     const toast = team.locator("[data-sonner-toast]").filter({ hasText: text });
     const bottom = async (locator: Locator) => ((box) => box.y + box.height)((await locator.boundingBox())!);
@@ -2473,9 +2487,16 @@ test("Feedback's picked rows go by the list as it is now: Merge keeps the one wi
     await expect.poll(async () => (await toast.boundingBox())!.y).toBeGreaterThanOrEqual(headerBottom);
   };
   await clearOfBar("Status: Planned");
-  await team.setViewportSize({ width: 390, height: 844 });
-  await other.getByRole("button", { name: /^Status: / }).click();
+  // The list refreshed: Night theme's vote count, first in the row, its author's and the two new ones (before another
+  // row's menu opens, which the refresh would close).
+  await expect(team.getByRole("main").getByRole("listitem").filter({ hasText: "Night theme" })).toContainText(/^\s*3 votes\s*Feature requests\s*Night theme/);
+  // The next statuses on rows still at the top (Export to PDF went to Planned's group, down the list).
+  const row = (title: string) => team.getByRole("main").getByRole("listitem").filter({ hasText: title });
+  await row("Idea 6").getByRole("button", { name: /^Status: / }).click();
   await team.getByRole("menuitemradio", { name: "In progress" }).click();
+  // Back at the top, where the bar's menu (below) keeps the page: the toast doesn't move from under the pointer.
+  await team.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(async () => (await statuses.boundingBox())!.y).toBe(atTop);
   // The pointer rests on its toast, which keeps it up (it closes after 4 seconds otherwise) however long the checks take:
   // at its right end, which the menu below doesn't cover (covered, the toast would lose the pointer, and close).
   const progressToast = team.locator("[data-sonner-toast]").filter({ hasText: "Status: In progress" });
@@ -2504,8 +2525,11 @@ test("Feedback's picked rows go by the list as it is now: Merge keeps the one wi
   expect(await menu.evaluate(menuOverToast)).toBe("menu on top");
   await team.keyboard.press("Escape");
   await team.setViewportSize({ width: 1280, height: 720 });
-  // Its vote count, first in the row (not its number, #2): its author's and the two new ones.
-  await expect(team.getByRole("main").getByRole("listitem").filter({ hasText: "Night theme" })).toContainText(/^\s*3 votes\s*Feature requests\s*Night theme/);
+  await row("Idea 5").getByRole("button", { name: /^Status: / }).click();
+  await team.getByRole("menuitemradio", { name: "Under review" }).click();
+  await team.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(() => team.evaluate(() => window.scrollY)).toBe(0);
+  await clearOfBar("Status: Under review");
   await bar.getByRole("button", { name: "Merge…" }).click();
   await expect(team.getByRole("alertdialog").getByRole("radio", { name: /Night theme/ })).toBeChecked();
 });
