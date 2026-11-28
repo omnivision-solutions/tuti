@@ -36,8 +36,12 @@ import { pageTitle } from "@/lib/page-title";
 export async function generateMetadata(props: PageProps<"/app/[project]/p/[number]">): Promise<Metadata> {
   const { project: slug, number: param } = await props.params;
   const number = Number(param);
-  // The team's (others get a 404, as the page does).
-  const post = Number.isInteger(number) && number > 0 && number <= 2_147_483_647 ? await (await serverCaller()).posts.get({ project: slug, number }) : null;
+  const caller = await serverCaller();
+  // The team's only (project.get: others get a 404, as the page does; posts.get alone answers anyone who may post here).
+  const [, post] = await Promise.all([
+    caller.project.get({ project: slug }),
+    Number.isInteger(number) && number > 0 && number <= 2_147_483_647 ? caller.posts.get({ project: slug, number }) : null,
+  ]);
   return { title: post?.title ? pageTitle(post.title) : "Feedback" };
 }
 

@@ -32,4 +32,7 @@ test("a post's page is titled with the post for the team; an address with no pos
   expect(await title("1")).toMatch(/^Dark mode/);
   expect(await title("x")).toBe("Feedback");
   expect(await title(String(2 ** 31))).toBe("Feedback");
+  // Someone off the team, though they may post here (a public post): not its title, a page that isn't there.
+  actAs(await signUp("Outsider"));
+  await expect(title("1")).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
 });
