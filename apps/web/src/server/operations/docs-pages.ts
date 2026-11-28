@@ -154,9 +154,9 @@ async function contentsOf(projectId: string, docs: TeamDocs, tab: string | null,
   };
 }
 
-const named = z.object({ slug: z.string(), name: z.string() });
-/** "Who can read"'s choices (accessChoices), `levels` as they are. */
-const accessChoicesOutput = z.object({
+export const named = z.object({ slug: z.string(), name: z.string() });
+/** "Who can read"'s choices (accessChoices), `levels` as they are: each level with everything above it. */
+export const accessChoicesOutput = z.object({
   groups: z.array(z.object({ key: z.string(), name: z.string() })),
   levels: z.record(z.string(), z.array(z.unknown())),
   inherits: z.record(z.string(), z.string()),

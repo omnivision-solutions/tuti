@@ -192,12 +192,14 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "docs.ask": () => ({ q: "How do I invite my team?" }),
   // Internal (tRPC only): the Docs pages' reads.
   "docs.collection": () => ({ slug: "basics" }),
+  "docs.collectionSettings": () => ({ slug: "basics" }),
   "docs.dismissGap": () => ({ question: "How do I invite?" }),
   // A question the read and write key asked (another key's question is refused: see docs-escalate.db.test.ts).
   "docs.escalate": (f) => ({ questionId: f.questionId, email: `e2e-${crypto.randomUUID()}@example.com`, note: "From the matrix" }),
   "docs.home": () => ({}),
   "docs.insights": () => ({}),
   "docs.tab": () => ({ slug: "docs" }),
+  "docs.tree": () => ({}),
   "domain.get": () => ({}),
   "domain.remove": () => ({}),
   // Like portal.update: admins only in the app.
