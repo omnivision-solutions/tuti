@@ -5,6 +5,7 @@ import { CollectionIcon } from "@/components/collection-icon";
 import { githubConfig } from "@/lib/github";
 import { isAdminRole } from "@/lib/roles";
 import { DocsWorkspace } from "@/components/docs-tree";
+import { InOrderProvider } from "@/components/trpc";
 import { portalAddress } from "@/server/custom-domains";
 import { accessChoices } from "@/server/docs-queries";
 import { getMembership } from "@/server/membership";
@@ -25,6 +26,8 @@ export default async function TeamDocsLayout({ children, params }: LayoutProps<"
     prisma.article.count({ where: { projectId, deletedAt: { gte: restorableSince() } } }),
   ]);
   return (
+    // One queue for every docs page's saves (useInOrder): the tree's moves, the page's forms and lists land in the order made.
+    <InOrderProvider>
     <DocsWorkspace
       portal={await portalAddress(slug)}
       projectSlug={slug}
@@ -47,5 +50,6 @@ export default async function TeamDocsLayout({ children, params }: LayoutProps<"
     >
       {children}
     </DocsWorkspace>
+    </InOrderProvider>
   );
 }

@@ -10,6 +10,10 @@ import { apiFor, createProject, isSave, newPerson, signUp, trpcRequest } from ".
 import { modelRequests, nextModelReply } from "./model";
 import { similar } from "./openai";
 
+/** A collection's settings saved: collections.update, by name in its (possibly batched) /api/trpc path. */
+const isCollectionSave = (request: { method(): string; url(): string }) =>
+  request.method() === "POST" && (new URL(request.url()).pathname.split("/api/trpc/")[1]?.split(",").includes("collections.update") ?? false);
+
 /** A Docs page's search box (the one shown: the header's, or on the docs home its big one; or `where`'s): opens its dialog and types `query` in it. */
 async function typeSearch(page: Page, query: string, where: Page | Locator = page) {
   await where.getByRole("button", { name: "Search or ask AI" }).click();
@@ -2282,8 +2286,8 @@ test("a collection's settings are one page: its name, description, icon and plac
   // Changed elsewhere again, then a save of the description alone: it doesn't undo it.
   await api("/collections/invoices", { access: "inherit" }, "PATCH");
   await details.getByLabel("Description").fill("Downloading invoices.");
-  // The save (a server action: a POST to the page) done, then the page as stored.
-  const saved = team.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/invoices/settings"));
+  // The save (collections.update, through /api/trpc) done, then the page as stored.
+  const saved = team.waitForResponse((response) => isCollectionSave(response.request()));
   await save.click();
   await saved;
   await team.reload();
@@ -2292,12 +2296,12 @@ test("a collection's settings are one page: its name, description, icon and plac
 
   // Moved elsewhere after a save, a description-only save keeps it where it was moved.
   await details.getByLabel("Description").fill("Invoices, paid and to pay.");
-  const savedOnce = team.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/invoices/settings"));
+  const savedOnce = team.waitForResponse((response) => isCollectionSave(response.request()));
   await save.click();
   await savedOnce;
   await api("/collections/invoices", { parent: null }, "PATCH");
   await details.getByLabel("Description").fill("Paying and downloading invoices.");
-  const savedAgain = team.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/invoices/settings"));
+  const savedAgain = team.waitForResponse((response) => isCollectionSave(response.request()));
   await save.click();
   await savedAgain;
   await team.reload();
@@ -2314,7 +2318,7 @@ test("a collection's settings are one page: its name, description, icon and plac
   await expect(team.getByText("Invoices moved")).toBeVisible();
   await expect(tree.getByRole("link", { name: "Invoices" }).locator("svg.lucide-wallet")).toBeVisible();
   await expect(details.getByLabel("Description")).toHaveValue("Typed, not saved yet.");
-  const savedTyped = team.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/invoices/settings"));
+  const savedTyped = team.waitForResponse((response) => isCollectionSave(response.request()));
   await save.click();
   await savedTyped;
   await team.reload();
@@ -2332,7 +2336,7 @@ test("a collection's settings are one page: its name, description, icon and plac
   await team.getByRole("option", { name: "Getting started" }).click();
   await details.getByRole("combobox", { name: "Parent collection" }).click();
   await team.getByRole("option", { name: "None (top level)" }).click();
-  const savedPlace = team.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/invoices/settings"));
+  const savedPlace = team.waitForResponse((response) => isCollectionSave(response.request()));
   await save.click();
   await savedPlace;
   await team.reload();
@@ -2341,21 +2345,21 @@ test("a collection's settings are one page: its name, description, icon and plac
   // Typed while a save is on its way: the next save sends it.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  await team.route("**/invoices/settings", async (route) => {
-    if (route.request().method() === "POST") {
+  await team.route("**/api/trpc/**", async (route) => {
+    if (isCollectionSave(route.request())) {
       await held;
     }
     await route.continue();
   });
   await details.getByLabel("Description").fill("Saving this.");
-  const savedHeld = team.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/invoices/settings"));
+  const savedHeld = team.waitForResponse((response) => isCollectionSave(response.request()));
   await save.click();
   await details.getByLabel("Description").fill("Typed while saving.");
   release();
   await savedHeld;
-  await team.unroute("**/invoices/settings");
+  await team.unroute("**/api/trpc/**");
   await expect(team.getByText("Collection saved").first()).toBeVisible();
-  const savedLater = team.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/invoices/settings"));
+  const savedLater = team.waitForResponse((response) => isCollectionSave(response.request()));
   await save.click();
   await savedLater;
   await team.reload();
