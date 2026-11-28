@@ -305,19 +305,19 @@ export const deleteBoard = defineOperation({
   input: z.object({ board: boardId }),
   output: z.object({}),
   run: async ({ projectId }, { board: id }) => {
-    const board = await prisma.board.findFirst({ where: { id, projectId }, select: { id: true } });
-    if (!board) {
-      throw notFound();
-    }
     await prisma.$transaction(async (tx) => {
       // The project's row locked (createBoard's lock waits on it too), so two deletes can't both leave it without a board. Not
       // FOR UPDATE: that would block the key-share lock a post insert takes on it while holding the board's, a deadlock.
       await tx.$executeRaw`SELECT 1 FROM project WHERE id = ${projectId} FOR NO KEY UPDATE`;
+      // The board's row locked, read under the project's lock: a delete at the same time that went first leaves none, so
+      // this one is not found. Its lock holds off posts moved or added to it; its posts' rows, merges and unmerges of them.
+      const [board] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM board WHERE id = ${id} AND "projectId" = ${projectId} FOR UPDATE`;
+      if (!board) {
+        throw notFound();
+      }
       if ((await tx.board.count({ where: { projectId } })) <= 1) {
         throw new OperationError(409, "conflict", "A project needs at least one board");
       }
-      // The board's row locked holds off posts moved or added to it; its posts' rows, merges and unmerges of them.
-      await tx.$executeRaw`SELECT 1 FROM board WHERE id = ${board.id} FOR UPDATE`;
       const posts = await tx.$queryRaw<{ duplicateOfId: string | null }[]>`
         SELECT "duplicateOfId" FROM post WHERE "boardId" = ${board.id} ORDER BY id FOR UPDATE`;
       if (posts.some((post) => !post.duplicateOfId)) {

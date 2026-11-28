@@ -98,6 +98,32 @@ test("two renames at once: the second reads the URL the first gave it, so every 
   expect(await redirects()).toEqual({ "feature-requests": slug, [other]: slug });
 });
 
+test("two deletes of a board at once: one deletes it, the other finds it gone (not found, not a server error)", async () => {
+  await createBoard(project.slug, {}, board({ slug: "bugs" }));
+  const bugs = await prisma.board.findFirstOrThrow({ where: { projectId: project.id, slug: "bugs" }, select: { id: true } });
+  // The project's row held, so both deletes are under way before either reads the board.
+  let release!: () => void;
+  let locked!: () => void;
+  const lockTaken = new Promise<void>((resolve) => (locked = resolve));
+  const held = prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM project WHERE id = ${project.id} FOR NO KEY UPDATE`;
+      locked();
+      await new Promise<void>((resolve) => (release = resolve));
+    },
+    { timeout: 30_000 },
+  );
+  await lockTaken;
+  const first = deleteBoard(project.slug, bugs.id);
+  await untilWaitingOnLock(1);
+  const second = deleteBoard(project.slug, bugs.id);
+  await untilWaitingOnLock(2);
+  release();
+  await held;
+  expect((await Promise.all([first, second])).sort((a, b) => (a.error ?? "").localeCompare(b.error ?? ""))).toEqual([{}, { error: "Board not found" }]);
+  expect(await prisma.board.count({ where: { projectId: project.id } })).toBe(1);
+});
+
 test("an edit that leaves fields out keeps them; one that sends them empty clears them", async () => {
   const caller = await callerNow();
   const texts = { description: "What to build", postButton: "Ask for it", titlePlaceholder: "Your idea", detailsPlaceholder: "Why it helps" };
