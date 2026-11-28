@@ -20,7 +20,12 @@ import { call } from "./operations/run";
 import { reportingPage } from "./reporting";
 
 // The pages render here outside Next's router, where the search params a client component reads (FilterPills') are none.
-vi.mock("next/navigation", async (original) => ({ ...(await original<typeof import("next/navigation")>()), useSearchParams: () => new URLSearchParams() }));
+// Its own over the setup's (src/test/setup.ts): the page's search params too, and the same stand-in router.
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {}, back: () => {}, forward: () => {}, prefetch: () => {} }),
+}));
 
 /** Reporting: the help center's, the AI's and the inbox's days, by day and in total, for this project only. */
 

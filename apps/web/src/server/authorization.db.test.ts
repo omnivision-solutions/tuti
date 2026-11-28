@@ -294,7 +294,6 @@ const matrix: Matrix = {
     saveTab: { allowed: "MEMBER", call: (slug) => docs.saveTab(slug, null, {}, form({ name: "API" })) },
     moveTab: { allowed: "MEMBER", call: (slug) => docs.moveTab(slug, "docs", 0) },
     deleteTab: { allowed: "MEMBER", call: (slug) => docs.deleteTab(slug, "docs") },
-    dismissDocsGap: { allowed: "MEMBER", call: (slug) => docs.dismissDocsGap(slug, "How do I invite?") },
   },
   // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
   "reader-language": {
@@ -1385,6 +1384,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     call: (caller, slug) => caller.conversations.upload({ project: slug, filename: "invoice.pdf", contentType: "application/pdf", size: 1000 }),
   },
   "customize.preview": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.customize.preview({ project: slug, path: "/" }) },
+  // "Dismiss" on a question in Reporting's Unanswered questions and Searches.
+  "docs.dismissGap": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.docs.dismissGap({ project: slug, question: "How do I invite?" }) },
   // A post's page: "Not a duplicate" (back to pending for the next caller).
   "duplicates.dismiss": {
     allowed: "MEMBER",

@@ -5,10 +5,9 @@ import { createPost } from "@/server/operations/create";
 import { getProject } from "@/server/operations/more";
 import { call } from "@/server/operations/run";
 import { addSampleContent, setProjectUses } from "@/server/projects";
-import { actAs, createProject, signUp } from "@/test/helpers";
+import { actAs, callerNow, createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 
-import { dismissDocsGap } from "./docs";
 import { homeOverview } from "./home";
 import { mailSubdomain, supportAddress } from "./inbound";
 
@@ -300,7 +299,8 @@ test("searches that found nothing, the most searched first as Insights lists the
 
   // Dismissed (as Insights' Gaps do, whatever the case and spacing).
   actAs(owner);
-  expect(await dismissDocsGap(project.slug, "  Hellp ")).toEqual({});
+  // As its Dismiss button sends it (docs.dismissGap through the router).
+  expect(await (await callerNow()).docs.dismissGap({ project: project.slug, question: "  Hellp " })).toEqual({ dismissed: "Hellp" });
   // Today, by the test's clock (the database's may have passed midnight).
   await prisma.docsGapDismissal.updateMany({ where: { projectId: project.id }, data: { dismissedAt: new Date() } });
   expect(await searches()).toEqual({ titles: ["“refund” found nothing (3 times)", "“other 0” found nothing (1 time)"], total: 22 });

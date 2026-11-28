@@ -34,7 +34,6 @@ import {
   updateCollection,
   updateTab,
 } from "./operations/docs";
-import { dismissDocsGap as dismissGapOperation } from "./operations/docs-insights";
 import { asAdmin, asTeam, call } from "./operations/run";
 import { takeArticleScreenshots as takeScreenshotsOperation } from "./operations/screenshots";
 import { actingUserId } from "./operations/define";
@@ -374,7 +373,3 @@ export async function deleteCollection(projectSlug: string, slug: string): Promi
   return asTeam(projectSlug, DENIED, (context) => call(deleteCollectionOperation, context, { slug: String(slug) }));
 }
 
-/** "Dismiss" on a gap in the docs' insights (see docs.dismissGap). */
-export async function dismissDocsGap(projectSlug: string, question: string): Promise<FormState> {
-  return asTeam(projectSlug, DENIED, (context) => call(dismissGapOperation, context, { question: String(question) }));
-}
