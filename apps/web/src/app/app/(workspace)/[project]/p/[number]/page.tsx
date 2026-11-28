@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { mediaStorage } from "@tuti/shared/storage";
 import { CalendarIcon, ChevronUpIcon, CircleDotIcon, EyeIcon, LayoutListIcon, UserRoundIcon } from "lucide-react";
 import Link from "next/link";
+import { cache } from "react";
 import { notFound } from "next/navigation";
 
 import { CommentForm } from "@/components/comment-form";
@@ -36,14 +37,16 @@ import { pageTitle } from "@/lib/page-title";
 export async function generateMetadata(props: PageProps<"/app/[project]/p/[number]">): Promise<Metadata> {
   const { project: slug, number: param } = await props.params;
   const number = Number(param);
-  const caller = await serverCaller();
-  // The team's only (project.get: others get a 404, as the page does; posts.get alone answers anyone who may post here).
-  const [, post] = await Promise.all([
-    caller.project.get({ project: slug }),
-    Number.isInteger(number) && number > 0 && number <= 2_147_483_647 ? caller.posts.get({ project: slug, number }) : null,
-  ]);
-  return { title: post?.title ? pageTitle(post.title) : "Feedback" };
+  if (!Number.isInteger(number) || number < 1 || number > 2_147_483_647) {
+    return { title: "Feedback" };
+  }
+  // The page's own read (team only: others get a 404, as the page does), shared with the page for this request.
+  const { post } = await teamPost(slug, number);
+  return { title: pageTitle(post.title) };
 }
+
+/** posts.team once per request, for the tab title and the page. */
+const teamPost = cache(async (project: string, number: number) => (await serverCaller()).posts.team({ project, number }));
 
 /** The team's view of a post: reply as the team, change status, move board, merge duplicates. */
 export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[number]">) {
@@ -55,7 +58,7 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
   // The team's (others get a 404), with Feedback's menu beside it only where it leaves the post's pane room for its two
   // columns (48rem of it, with its padding).
   const [page, menu] = await Promise.all([
-    (await serverCaller()).posts.team({ project: slug, number }),
+    teamPost(slug, number),
     feedbackMenu({ project: { slug }, className: "@max-[76rem]/app:hidden!" }),
   ]);
   const { post, boards, team, voters, shipped, like, neighbours, emails, toEmail, candidates, suggestions, askingProperty } = page;
