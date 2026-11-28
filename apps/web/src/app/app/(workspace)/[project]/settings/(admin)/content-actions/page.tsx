@@ -1,33 +1,20 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
-import { notFound } from "next/navigation";
 
 import { PortalSettingsPane } from "@/components/portal-settings-pane";
 import { ContentActionsSettings } from "@/components/docs-look-settings";
-import { portalPreview } from "@/server/customize";
-import { listedArticle } from "@/server/docs-queries";
-import { getAdminProject } from "@/server/membership";
-import { branding } from "@/server/operations/branding";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Content actions · Settings" };
 
 /** Settings → Portal → Content actions: what readers can do with an article, beside one of the docs' articles. */
 export default async function ContentActionsPage(props: PageProps<"/app/[project]/settings/content-actions">) {
   const { project: slug } = await props.params;
-  const project = await getAdminProject(slug);
-  if (!project) {
-    notFound();
-  }
-  const [brand, article] = await Promise.all([
-    branding({ id: project.id }),
-    prisma.article.findFirst({ where: { ...listedArticle, projectId: project.id }, orderBy: [{ order: "asc" }, { title: "asc" }], select: { slug: true } }),
-  ]);
+  const trpc = await serverCaller();
+  // Owners and admins only (settings.contentActions): anyone else gets a 404.
+  const [brand, preview] = await Promise.all([trpc.branding.get({ project: slug }), trpc.settings.contentActions({ project: slug })]);
   return (
-    <PortalSettingsPane
-      page="content-actions"
-      preview={await portalPreview(slug, article ? `/docs/${article.slug}` : "/docs")}
-    >
-      <ContentActionsSettings projectSlug={slug} actions={brand!.contentActions} />
+    <PortalSettingsPane page="content-actions" preview={preview}>
+      <ContentActionsSettings projectSlug={slug} actions={brand.contentActions} />
     </PortalSettingsPane>
   );
 }

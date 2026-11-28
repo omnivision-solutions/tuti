@@ -48,7 +48,7 @@ function ActionRow({ name, label, info, on }: { name: string; label: string; inf
  * "Updated" date (see branding.update's contentActions), one switch a row in one card. The preview shows what each does.
  */
 export function ContentActionsSettings({ projectSlug, actions }: { projectSlug: string; actions: ContentActions }) {
-  const { state, form } = useBrandingForm(projectSlug, "Content actions saved", (data) => ({
+  const contentActions = (data: FormData) => ({
     contentActions: {
       menu: on(data, "menu"),
       copyMarkdown: on(data, "copyMarkdown"),
@@ -56,10 +56,10 @@ export function ContentActionsSettings({ projectSlug, actions }: { projectSlug: 
       claude: on(data, "claude"),
       updatedDate: on(data, "updatedDate"),
     },
-  }));
+  });
+  const { state, form } = useBrandingForm(projectSlug, "Content actions saved", contentActions, false, contentActions);
   return (
     <form {...form} className="flex flex-col gap-3">
-      <input type="hidden" name="part" value="contentActions" />
       <SettingsCard>
         <ActionRow name="menu" label="Page actions menu" on={actions.menu} />
         <div role="group" aria-label="In the page actions menu" className="flex flex-col divide-y pl-6 *:py-2.5">

@@ -2,6 +2,7 @@ import { prisma } from "@tuti/db";
 import { z } from "zod";
 
 import { previewOf } from "../customize";
+import { listedArticle } from "../docs-queries";
 import { defineOperation } from "./define";
 
 /**
@@ -22,5 +23,25 @@ export const getPortalPreview = defineOperation({
   run: async ({ actor, projectId }, { path }) => {
     const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
     return previewOf({ id: projectId, slug }, actor.kind === "user" ? actor.userId : null, path);
+  },
+});
+
+/** Internal: Settings → Content actions' preview, framing the docs' first listed article (or the docs' home if none). */
+export const getContentActionsPreview = defineOperation({
+  name: "settings.contentActions",
+  title: "Get the content actions preview",
+  summary: "Customize's preview of the docs' first listed article, where its content actions show.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: getPortalPreview.output,
+  run: async ({ actor, projectId }) => {
+    const [{ slug }, article] = await Promise.all([
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } }),
+      prisma.article.findFirst({ where: { ...listedArticle, projectId }, orderBy: [{ order: "asc" }, { title: "asc" }], select: { slug: true } }),
+    ]);
+    return previewOf({ id: projectId, slug }, actor.kind === "user" ? actor.userId : null, article ? `/docs/${article.slug}` : "/docs");
   },
 });

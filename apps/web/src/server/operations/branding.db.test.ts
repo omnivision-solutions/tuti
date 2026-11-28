@@ -430,15 +430,11 @@ test("what readers can do with an article, and the docs' home: on by default (no
     }
     return data;
   };
-  expect(await saveBranding(project.slug, {}, form({ part: "contentActions", menu: "on", copyMarkdown: "on" }))).toEqual({});
   expect(await saveBranding(project.slug, {}, form({ part: "docsHome", title: "Help", subtitle: "Answers, fast." }))).toEqual({});
   expect(await saveBranding(project.slug, {}, form({ part: "seo", seoImage: "", seoTitle: "Acme Help", seoDescription: "Answers." }))).toEqual({});
   expect(await saveBranding(project.slug, {}, form({ part: "look", color: "#5b21b6", colorScheme: "light", logoText: "Acme", logoLink: "" }))).toEqual({});
   expect(await get()).toMatchObject({ seo: { title: "Acme Help", description: "Answers." }, colorScheme: "light", logoText: "Acme", logoLink: null });
-  expect(await get()).toMatchObject({
-    contentActions: { menu: true, copyMarkdown: true, chatGpt: false, claude: false, updatedDate: false },
-    docsHome: { title: "Help", subtitle: "Answers, fast.", popular: false },
-  });
+  expect(await get()).toMatchObject({ docsHome: { title: "Help", subtitle: "Answers, fast.", popular: false } });
 });
 
 test("branding is a project setting: members can't change it, admins can", async () => {
