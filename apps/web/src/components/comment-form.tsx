@@ -49,8 +49,9 @@ const drafts = {
  *
  * `replyTo`: a reply to that comment (its box opened by Reply, focused, `onDone` once posted, with Cancel: `onCancel`).
  *
- * `post`: the post it comments on (comments.create through /api/trpc), the page refreshed once it's saved. `action`: where
- * it's sent instead (a changelog entry's); `postId` then only keys the kept draft.
+ * `post`: the post it comments on (comments.create through /api/trpc), the page refreshed once it's saved; `entry`, a
+ * changelog entry's (changelogComments.create). `action`: where it's sent instead (the widget's); `postId` then only keys
+ * the kept draft.
  */
 export function CommentForm({
   postId,
@@ -64,11 +65,14 @@ export function CommentForm({
   onDone,
   onCancel,
   post,
+  entry,
   action: sendTo,
   waiting = false,
 }: {
   postId: string;
   post?: { project: string; number: number };
+  /** A changelog entry it comments on instead (changelogComments.create), the page refreshed once it's saved. */
+  entry?: { project: string; number: number };
   action?: (prev: FormState, formData: FormData) => Promise<FormState>;
   /** It can't be sent yet (the widget's, while the page trades a token): what's typed stays, Comment waits. */
   waiting?: boolean;
@@ -94,6 +98,12 @@ export function CommentForm({
         const field = formData.get(name);
         return typeof field === "string" ? field : undefined;
       };
+      if (entry) {
+        return client.changelogComments.create.mutate({ project: entry.project, number: entry.number, content: value("content") || undefined, body: value("body") }).then(
+          () => (router.refresh(), {}),
+          (error: unknown) => ({ error: errorMessage(error) }),
+        );
+      }
       return client.comments.create
         .mutate({
           project: post!.project,

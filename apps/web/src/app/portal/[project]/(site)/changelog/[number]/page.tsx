@@ -15,7 +15,6 @@ import { CommentList } from "@/components/comments";
 import { PortalAvatar } from "@/components/portal-avatar";
 import { SignInLink } from "@/components/sign-in-link";
 import { buttonVariants } from "@/components/ui/button";
-import { commentOnChangelogEntry } from "@/server/changelog";
 import { displayDoc } from "@/server/content";
 import { canActIn } from "@/server/membership";
 import { ChangelogMenu, changelogByEmail } from "@/components/changelog-pages";
@@ -169,7 +168,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
           <div className="flex gap-3 border-b pb-5">
             <PortalAvatar person={{ name: session.user.name, image: session.user.image ?? null }} className="size-8 text-[0.8125rem]" />
             <div className="min-w-0 flex-1">
-              <CommentForm postId={entry.id} action={commentOnChangelogEntry.bind(null, slug, entry.number)} signedIn uploads={uploads} />
+              <CommentForm postId={entry.id} entry={{ project: slug, number: entry.number }} signedIn uploads={uploads} />
             </div>
           </div>
         ) : (
