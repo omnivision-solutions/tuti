@@ -23,7 +23,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { SampleBadge } from "@/components/sample-badge";
 import { initial, timeAgo } from "@/lib/format";
-import { storedPropertyFormats } from "@/lib/property-formats";
 import { cn } from "@/lib/utils";
 import { sortFilter } from "@/lib/post-filter-options";
 import { nextPageHref, parsePostFilters, STATUS_PARAMS, TEAM_SORTS } from "@/lib/post-filters";
@@ -75,7 +74,6 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
   ]);
   const { posts, more } = list;
   const board = list.board ?? undefined;
-  const formats = storedPropertyFormats(list.propertyFormats);
   // Who's asking: the posts a reader group voted for.
   const group = list.groups.find((g) => g.key === list.group);
   const counts = { ...list.counts, of: (status: PostStatus) => list.counts.statuses[status] };
@@ -373,7 +371,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
       {open !== null && (
         <Pane className="@min-[48rem]/app:w-[22rem] @min-[48rem]/app:flex-none @min-[60rem]/app:w-[26rem] @min-[76rem]/app:w-[30rem]">
           <PaneBody key={open} className="p-4 @min-[48rem]/app:p-5">
-            <FeedbackPane projectSlug={slug} projectId={list.projectId} askingProperty={list.askingProperty} formats={formats} number={open} close={withPost(null)} />
+            <FeedbackPane projectSlug={slug} number={open} close={withPost(null)} />
           </PaneBody>
         </Pane>
       )}

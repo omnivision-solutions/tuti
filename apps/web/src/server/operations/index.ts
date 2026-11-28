@@ -317,6 +317,10 @@ import {
   summarizeConversation,
 } from "./support-ai";
 import {
+  getPostPane,
+  getTeamPost,
+} from "./team-post";
+import {
   getTranslation,
   keepTranslationUpToDate,
   publishTranslation,
@@ -515,6 +519,8 @@ export const all = [
   deleteUser,
   listPosts,
   getPost,
+  getTeamPost,
+  getPostPane,
   similarPosts,
   listComments,
   createPost,
