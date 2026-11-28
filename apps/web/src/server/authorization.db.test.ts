@@ -1330,6 +1330,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "aiFirst.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiFirst.update({ project: slug, widget: false, email: true, name: "Ada" }) },
   "aiModels.setting": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.setting({ project: slug, group: "changelog" }) },
   "aiModels.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiModels.update({ project: slug, levels: { changelog: "balanced" } }) },
+  // Try it on the help center (the route sends it): anyone who can read the portal and the reference's tab.
+  "apiReferences.tryTarget": { allowed: "public", scope: "read", call: (caller, slug) => caller.apiReferences.tryTarget({ project: slug, reference: "matrix-api", operation: "list-posts" }) },
   "articles.screenshotsStatus": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.screenshotsStatus({ project: slug, slug: "matrix-article" }) },
   // Feedback → Boards: the team reads it; owners and admins change boards.
   "boards.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.boards.create({ project: slug, name: "Ideas", slug: `ideas-${crypto.randomUUID().slice(0, 8)}` }) },

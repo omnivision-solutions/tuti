@@ -11,7 +11,6 @@ import { appPortalMount } from "@/lib/app-portal";
 import { appUrl } from "@/lib/hosts";
 import { BASE_HEADER } from "@/lib/portal-base";
 
-import { apiReferencePage } from "./api-reference-queries";
 import { clientHash } from "./email-link-limits";
 
 /**
@@ -143,17 +142,22 @@ async function readUpTo(stream: ReadableStream<Uint8Array> | null, max: number):
   return { bytes: Buffer.concat(chunks).subarray(0, max), cut: true };
 }
 
-/** POST /docs/<reference>/<operation>/try: the reader's filled-in request, sent on (see above); the answer as `TryAnswer`, or `{ error }`. */
-export async function sendTry(request: Request, projectSlug: string, referenceSlug: string, operationSlug: string): Promise<Response> {
+/** What may be tried, as the router says it for this reader (apiReferences.tryTarget): null where it refuses. */
+export type TryTarget = { projectId: string; baseUrl: string | null; doc: unknown; operation: unknown };
+
+/**
+ * POST /docs/<reference>/<operation>/try: the reader's filled-in request, sent on (see above); the answer as `TryAnswer`,
+ * or `{ error }`. `target`: what this reader may try there (the router's word), asked once the request is JSON.
+ */
+export async function sendTry(request: Request, projectSlug: string, target: () => Promise<TryTarget | null>): Promise<Response> {
   // JSON only: a form posted from another site (no preflight) can't make one.
   if (!/^application\/json\s*(;|$)/i.test(request.headers.get("content-type") ?? "")) {
     return refuse(415, "Send the request as JSON");
   }
-  // Only what's on the help center, for whoever may read its tab, as its page; and only while the team lets readers
-  // try requests (Settings' Try it): off, it's as if nothing could be tried, before any lookup or count.
-  const page = await apiReferencePage(projectSlug, referenceSlug);
-  const operation = page?.kind === "reference" && page.reference.tryIt ? page.operations.find((o) => o.slug === operationSlug) : undefined;
-  if (page?.kind !== "reference" || !operation) {
+  // Only what's on the help center, for whoever may read its tab; and only while the team lets readers try requests
+  // (Settings' Try it): off, it's as if nothing could be tried, before any count.
+  const page = await target();
+  if (!page) {
     return refuse(404, "Not found");
   }
   const raw = await readUpTo(request.body, MAX_INPUT_BYTES);
@@ -169,7 +173,7 @@ export async function sendTry(request: Request, projectSlug: string, referenceSl
   if (!parsed?.success) {
     return refuse(400, "That isn't a request this console makes");
   }
-  const made = tryRequest(page.doc, operation, page.reference.baseUrl, parsed.data);
+  const made = tryRequest(page.doc as Parameters<typeof tryRequest>[0], page.operation as Parameters<typeof tryRequest>[1], page.baseUrl, parsed.data);
   if ("error" in made) {
     return refuse(made.error === "The body is over 1 MB" ? 413 : 400, made.error);
   }
