@@ -4,8 +4,11 @@ import { z } from "zod";
 import type { Reader } from "@/lib/read-access";
 import { visibleEntry } from "@/lib/reader-groups";
 
+import { canReadPortal } from "../auth/portal-readers";
+import { readerOf } from "../portal-access";
+import { unseenRepliesOf } from "../widget-person";
 import { author, authorId } from "./create";
-import { defineOperation } from "./define";
+import { actingUserId, defineOperation } from "./define";
 
 /**
  * What's new per person (Phase 9): how far someone has read the project's
@@ -76,5 +79,33 @@ export const markChangelogSeen = defineOperation({
     await prisma.changelogSeen.createMany({ data: { ...key, seenAt: at }, skipDuplicates: true });
     await prisma.changelogSeen.updateMany({ where: { ...key, seenAt: { lt: at } }, data: { seenAt: at } });
     return { seenAt: (await changelogSeenAt(context.projectId, userId))!.toISOString() };
+  },
+});
+
+/**
+ * What the widget script on a customer's site asks for its signed-in person (/api/widget/seen, by the site's SSO token):
+ * up to when they've seen the project's announcements, on any device; how many of the team's messages to them they
+ * haven't seen in the support inbox (as the panel's Messages counts them; 0 with the inbox off); and when the latest
+ * announcement they may read was (with entries for their reader groups; null on a private portal they may not read).
+ */
+export const getWidgetSeen = defineOperation({
+  name: "widget.seen",
+  title: "What's new for them",
+  summary: "Up to when the widget's person has seen the announcements, their unseen messages, and the latest announcement for them.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "anyone",
+  input: z.object({}),
+  output: z.object({ seen: z.string().nullable(), messages: z.number().int(), latest: z.string().nullable() }),
+  run: async ({ actor, projectId }) => {
+    const userId = actingUserId(actor);
+    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportInbox: true } });
+    const [seen, messages, latest] = await Promise.all([
+      changelogSeenAt(projectId, userId),
+      project.supportInbox ? unseenRepliesOf(projectId, userId) : 0,
+      canReadPortal({ id: projectId }, userId).then(async (may) => (may ? latestAnnouncedAt({ id: projectId }, await readerOf(projectId, userId, undefined, true)) : null)),
+    ]);
+    return { seen: seen?.toISOString() ?? null, messages, latest: latest?.toISOString() ?? null };
   },
 });

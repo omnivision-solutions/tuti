@@ -6,6 +6,7 @@ import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import type { OperationError } from "../operations/define";
 import { type ApiKey, authenticateSession, sendsSession, type Teammate } from "../api-auth";
 import { PREVIEW_READER_COOKIE, WIDGET_READER_COOKIE } from "../auth/portal-readers";
+import { verifySsoToken } from "../auth/sso";
 import { sessionFrom } from "../session";
 
 /**
@@ -21,6 +22,8 @@ export type Who =
   | { kind: "apiKey"; key: ApiKey }
   | { kind: "widget"; token: string }
   | { kind: "visitor"; token: string }
+  /** Someone the customer's site signed in by a fresh SSO token, for one project: only /api/widget/seen (ssoContext). */
+  | { kind: "sso"; userId: string; projectId: string }
   | null;
 
 /**
@@ -194,4 +197,18 @@ export async function stillContext(who: Extract<Who, { kind: "session" }>, proje
     .findUnique({ where: { projectId_userId: { projectId: project.id, userId: who.userId } }, select: { role: true } })
     .then((member) => member && { projectId: project.id, role: member.role });
   return { who, reader: {}, sameSite: true, memberships: new Map([[project.slug, membership]]) };
+}
+
+/**
+ * The context for /api/widget/seen, the one place the customer site's SSO token counts as a caller (docs/plan.md, "One
+ * way in": everything else uses the widget session it's traded for): the token checked as /sso checks it (the project's
+ * secret, its lifetime, used once), for the project `slug` names. Null when it doesn't check out.
+ */
+export async function ssoContext(slug: string, token: string): Promise<TrpcContext | null> {
+  const project = await prisma.project.findUnique({ where: { slug }, select: { id: true, ssoSecret: true } });
+  if (!project?.ssoSecret) {
+    return null;
+  }
+  const verified = await verifySsoToken({ id: project.id, ssoSecret: project.ssoSecret }, token);
+  return "error" in verified ? null : { who: { kind: "sso", userId: verified.userId, projectId: project.id }, reader: {}, sameSite: true, memberships: new Map() };
 }

@@ -94,6 +94,9 @@ const EXEMPT = [
   { files: /^src\/app\/api\/live\/route\.ts$/, imports: /^server\/(api-auth|live|session|trpc\/context)\.ts$/ },
   // The widget's Messages stream: its caller from the context function, the stream itself, and who hears a change.
   { files: /^src\/app\/api\/widget\/live\/route\.ts$/, imports: /^server\/(live|trpc\/context|widget-person)\.ts$/ },
+  // The widget script's What's new on a customer's site: its caller from the site's SSO token (ssoContext), the one place
+  // that token counts as a caller.
+  { files: /^src\/app\/api\/widget\/seen\/route\.ts$/, imports: /^server\/trpc\/context\.ts$/ },
   // Signing in itself, built from server/auth: Better Auth's handler and the hand-offs on both sides.
   { files: /^src\/app\/(api\/auth\/|portal\/\[project\]\/\(site\)\/(continue|sso)\/route\.ts$|app\/\(account-pages\)\/auth\/continue\/page\.tsx$)/, imports: /^server\/auth\// },
   // proxy.ts: its gate in front of a private portal (the reader and team function, server/auth/portal-readers.ts) and
