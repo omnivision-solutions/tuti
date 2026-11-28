@@ -1,9 +1,9 @@
 import { prisma } from "@tuti/db";
-import { plansEnabled } from "@tuti/shared";
+import { badgeOffered, plansEnabled } from "@tuti/shared";
 import { z } from "zod";
 
 import { attachMedia, MEDIA_GONE } from "../content";
-import { badgeLicensed, installation as thisInstallation, poweredByShown } from "../license";
+import { badgeLicensed, installation as thisInstallation, poweredByShown, projectLicense } from "../license";
 import { type LastingImage, lastingImage, shareImage } from "../media-urls";
 import { isPortalFont, PORTAL_FONTS, type PortalFont } from "@/lib/portal-fonts";
 import {
@@ -281,6 +281,34 @@ export const getBranding = defineOperation({
   input: z.object({}),
   output: brandingOutput.describe("The portal's branding"),
   run: async ({ projectId }) => (await branding({ id: projectId }))!,
+});
+
+/** Internal: Settings → Branding's "Powered by tuti" row: the project's licence and where to buy one, and the add-on where plans are sold. */
+export const getBrandingBadge = defineOperation({
+  name: "settings.branding",
+  title: "Get the badge's licence and add-on",
+  summary: "Settings → Branding's \"Powered by tuti\": until when the project is licensed, where to buy a licence, and where plans are sold the add-on on its plan.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({
+    licensedUntil: z.string().nullable(),
+    buyLicenseUrl: z.string(),
+    plan: z.object({ addOn: z.boolean(), perMonth: z.number().nullable() }).nullable(),
+  }),
+  run: async ({ projectId }) => {
+    const [license, { badgeAddOn, planStatus, planInterval }] = await Promise.all([
+      projectLicense(projectId),
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { badgeAddOn: true, planStatus: true, planInterval: true } }),
+    ]);
+    return {
+      licensedUntil: license.licensedUntil,
+      buyLicenseUrl: license.buyUrl,
+      plan: plansEnabled() ? { addOn: badgeAddOn, perMonth: badgeOffered({ planStatus, planInterval }) } : null,
+    };
+  },
 });
 
 export const updateBranding = defineOperation({

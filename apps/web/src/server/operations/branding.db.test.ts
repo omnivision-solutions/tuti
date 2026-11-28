@@ -5,10 +5,9 @@ import { billingFile, type S3Fake, startS3Fake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 
-import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
+import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { issueLicense } from "@/test/license";
 
-import { saveBranding } from "../branding";
 import { installationId } from "../license";
 import { lastingMediaUrl } from "../media-urls";
 import { brandCss, getBranding, updateBranding } from "./branding";
@@ -111,17 +110,9 @@ test("fonts for headings and text: one of the portal fonts, or null for the page
   await expect(update({ fonts: { heading: "comic-sans" as never } })).rejects.toMatchObject({ status: 400 });
   await update({ fonts: { heading: null } });
   expect((await get()).fonts).toEqual({ heading: null, body: "inter" });
-  // Customize's form: a font field it doesn't send stays as it is.
-  actAs(owner);
-  const data = new FormData();
-  data.set("part", "look");
-  data.set("color", "#12804a");
-  data.set("headingFont", "lora");
-  expect(await saveBranding(project.slug, {}, data)).toEqual({});
-  expect((await get()).fonts).toEqual({ heading: "lora", body: "inter" });
   // A font no longer offered reads as the page's own.
   await prisma.project.update({ where: { id: project.id }, data: { bodyFont: "gone" } });
-  expect((await get()).fonts).toEqual({ heading: "lora", body: null });
+  expect((await get()).fonts).toEqual({ heading: null, body: null });
 });
 
 test("the colour scheme, the logo's text and link, sidebar links and the search listing", async () => {
@@ -144,20 +135,6 @@ test("the colour scheme, the logo's text and link, sidebar links and the search 
   // The readers' light/dark switch: on until the team turns it off.
   expect((await update({ themeSwitch: false })).themeSwitch).toBe(false);
   expect((await update({ themeSwitch: true })).themeSwitch).toBe(true);
-  // Customize's form sends an empty field beside the switch, then "on" if it's on; a form without it leaves it as it is.
-  actAs(owner);
-  const look = new FormData();
-  look.set("part", "look");
-  look.set("color", "#12804a");
-  look.set("colorScheme", "dark");
-  await saveBranding(project.slug, {}, look);
-  expect((await get()).themeSwitch).toBe(true);
-  look.append("themeSwitch", "");
-  await saveBranding(project.slug, {}, look);
-  expect((await get()).themeSwitch).toBe(false);
-  look.append("themeSwitch", "on");
-  await saveBranding(project.slug, {}, look);
-  expect((await get()).themeSwitch).toBe(true);
   await expect(update({ seo: { description: "x".repeat(161) } })).rejects.toMatchObject({ message: expect.stringContaining("up to 160 characters") });
   await update({ logoLink: null, seo: { title: "" } });
   expect(await get()).toMatchObject({ logoLink: null, seo: { title: "", description: "Answers about Acme." } });
@@ -361,55 +338,7 @@ test('where plans are sold, hiding "Powered by tuti" takes the add-on, and the e
   expect(await get()).toMatchObject({ poweredBy: false });
 });
 
-test("Customize's forms each save their part:an empty image field removes it, empty link rows are skipped", async () => {
-  actAs(owner);
-  const logo = await uploaded();
-  const form = (fields: Record<string, string>, rows: [string, string][] = []) => {
-    const data = new FormData();
-    for (const [name, value] of Object.entries(fields)) {
-      data.set(name, value);
-    }
-    for (const [label, url] of rows) {
-      data.append("headerLinkLabel", label);
-      data.append("headerLinkUrl", url);
-    }
-    return data;
-  };
-  expect(await saveBranding(project.slug, {}, form({ part: "look", logo: logo.id, logoDark: "", favicon: "", color: "#5b21b6" }))).toEqual({});
-  expect(
-    await saveBranding(project.slug, {}, form({ part: "links" }, [
-      ["Docs", "https://docs.example.com"],
-      ["", ""],
-    ])),
-  ).toEqual({});
-  // Each part leaves the others as they are.
-  expect(await get()).toMatchObject({ logo: { id: logo.id }, color: "#5b21b6", headerLinks: [{ label: "Docs" }], footerLinks: [], poweredBy: true });
-
-  // An unchecked checkbox isn't sent: Powered by is off (with a licence).
-  await license();
-  expect(await saveBranding(project.slug, {}, form({ part: "poweredBy" }))).toEqual({});
-  expect(await get()).toMatchObject({ logo: { id: logo.id }, headerLinks: [{ label: "Docs" }], poweredBy: false });
-  expect(await saveBranding(project.slug, {}, form({ part: "look", logo: "", color: "#5b21b6" }))).toEqual({});
-  expect(await saveBranding(project.slug, {}, form({ part: "links" }))).toEqual({});
-  expect(await get()).toMatchObject({ logo: null, headerLinks: [], poweredBy: false });
-  // Branding's own form sends the switch with the look once it was changed there ("on" or "off"), else an empty field.
-  expect(await saveBranding(project.slug, {}, form({ part: "look", logo: "", color: "#5b21b6", poweredBy: "on" }))).toEqual({});
-  expect(await get()).toMatchObject({ poweredBy: true });
-  expect(await saveBranding(project.slug, {}, form({ part: "look", logo: "", color: "#5b21b6", poweredBy: "" }))).toEqual({});
-  expect(await get()).toMatchObject({ poweredBy: true });
-  expect(await saveBranding(project.slug, {}, form({ part: "look", logo: "", color: "#5b21b6", poweredBy: "off" }))).toEqual({});
-  expect(await get()).toMatchObject({ poweredBy: false });
-  await releaseADayLater();
-  expect(await attached(logo.id)).toBeNull();
-  expect(await saveBranding(project.slug, {}, form({ part: "links" }, [["Docs", ""]]))).toEqual({ error: "Links need a full https:// address" });
-  // Without a part, nothing is taken as one (a colour alone would otherwise remove the images).
-  await saveBranding(project.slug, {}, form({ part: "look", logo: logo.id, color: "#5b21b6" }));
-  expect(await saveBranding(project.slug, {}, form({ color: "#5b21b6" }))).toEqual({ error: "Unknown branding form" });
-  expect(await get()).toMatchObject({ logo: { id: logo.id } });
-});
-
 test("what readers can do with an article, and the docs' home: on by default (no title, popular articles listed), each saved on its own", async () => {
-  actAs(owner);
   expect(await get()).toMatchObject({
     contentActions: { menu: true, copyMarkdown: true, chatGpt: true, claude: true, updatedDate: true },
     docsHome: { title: "", subtitle: "", popular: true },
@@ -421,36 +350,6 @@ test("what readers can do with an article, and the docs' home: on by default (no
     docsHome: { title: "How can we help?", subtitle: "", popular: false },
   });
   await expect(update({ docsHome: { title: "x".repeat(81) } })).rejects.toMatchObject({ status: 400, message: expect.stringContaining("up to 80 characters") });
-
-  // Customize's forms: switches left off aren't sent.
-  const form = (fields: Record<string, string>) => {
-    const data = new FormData();
-    for (const [name, value] of Object.entries(fields)) {
-      data.set(name, value);
-    }
-    return data;
-  };
-  expect(await saveBranding(project.slug, {}, form({ part: "docsHome", title: "Help", subtitle: "Answers, fast." }))).toEqual({});
-  expect(await saveBranding(project.slug, {}, form({ part: "seo", seoImage: "", seoTitle: "Acme Help", seoDescription: "Answers." }))).toEqual({});
-  expect(await saveBranding(project.slug, {}, form({ part: "look", color: "#5b21b6", colorScheme: "light", logoText: "Acme", logoLink: "" }))).toEqual({});
-  expect(await get()).toMatchObject({ seo: { title: "Acme Help", description: "Answers." }, colorScheme: "light", logoText: "Acme", logoLink: null });
-  expect(await get()).toMatchObject({ docsHome: { title: "Help", subtitle: "Answers, fast.", popular: false } });
-});
-
-test("branding is a project setting: members can't change it, admins can", async () => {
-  const form = () => {
-    const data = new FormData();
-    data.set("part", "look");
-    data.set("color", "#5b21b6");
-    return data;
-  };
-  actAs(await addMember(project.id, "MEMBER"));
-  expect(await saveBranding(project.slug, {}, form())).toEqual({ error: "Only project owners and admins can change the branding" });
-  expect(await get()).toMatchObject({ color: null, poweredBy: true });
-
-  actAs(await addMember(project.id, "ADMIN"));
-  expect(await saveBranding(project.slug, {}, form())).toEqual({});
-  expect(await get()).toMatchObject({ color: "#5b21b6" });
 });
 
 test("links stored some other way never reach the portal unless they're valid", async () => {

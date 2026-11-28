@@ -10,7 +10,6 @@ const draftChangelogEntry = vi.fn(() => new Promise<object>((resolve) => (answer
 vi.mock("@/server/changelog", () => ({ draftChangelogEntry }));
 vi.mock("@/server/images", () => ({}));
 vi.mock("@/server/rewrite", () => ({}));
-vi.mock("@/server/branding", () => ({}));
 vi.mock("@/server/widget", () => ({}));
 vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));

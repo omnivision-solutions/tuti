@@ -1,32 +1,24 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
-import { badgeOffered, plansEnabled } from "@tuti/shared";
-import { notFound } from "next/navigation";
 
 import { BrandingSettings, PoweredBySettings } from "@/components/branding-settings";
 import { PortalSettingsPane } from "@/components/portal-settings-pane";
-import { portalPreview } from "@/server/customize";
-import { projectLicense } from "@/server/license";
-import { getAdminProject } from "@/server/membership";
-import { branding } from "@/server/operations/branding";
 import { DEFAULT_WIDGET_COLOR } from "@/server/operations/widget";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Branding · Settings" };
 
 /** Settings → Portal → Branding: the colour scheme and accent colour, the logos and their text and link, the favicon, and "Powered by tuti". */
 export default async function BrandingPage(props: PageProps<"/app/[project]/settings/branding">) {
   const { project: slug } = await props.params;
-  const project = await getAdminProject(slug);
-  if (!project) {
-    notFound();
-  }
-  const [brand, license, { badgeAddOn, planStatus, planInterval }] = await Promise.all([
-    branding({ id: project.id }).then((found) => found!),
-    projectLicense(project.id),
-    prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { badgeAddOn: true, planStatus: true, planInterval: true } }),
+  const trpc = await serverCaller();
+  // Owners and admins only (settings.branding): anyone else gets a 404.
+  const [brand, badge, preview] = await Promise.all([
+    trpc.branding.get({ project: slug }),
+    trpc.settings.branding({ project: slug }),
+    trpc.customize.preview({ project: slug, path: "/" }),
   ]);
   return (
-    <PortalSettingsPane page="branding" preview={await portalPreview(slug, "/")}>
+    <PortalSettingsPane page="branding" preview={preview}>
       <BrandingSettings
         projectSlug={slug}
         logo={brand.logo}
@@ -43,9 +35,9 @@ export default async function BrandingPage(props: PageProps<"/app/[project]/sett
         <PoweredBySettings
           projectSlug={slug}
           poweredBy={brand.poweredBy}
-          licensedUntil={license.licensedUntil}
-          buyLicenseUrl={license.buyUrl}
-          plan={plansEnabled() ? { addOn: badgeAddOn, billingUrl: `/app/${slug}/settings/billing`, perMonth: badgeOffered({ planStatus, planInterval }) } : null}
+          licensedUntil={badge.licensedUntil}
+          buyLicenseUrl={badge.buyLicenseUrl}
+          plan={badge.plan && { ...badge.plan, billingUrl: `/app/${slug}/settings/billing` }}
         />
       </BrandingSettings>
     </PortalSettingsPane>

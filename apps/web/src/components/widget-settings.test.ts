@@ -7,7 +7,6 @@ import type { WidgetIcon } from "@/lib/widget-icons";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/server/widget", () => ({ saveWidgetSettings: vi.fn() }));
-vi.mock("@/server/branding", () => ({}));
 vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
 
 const { saveWidgetSettings } = await import("@/server/widget");

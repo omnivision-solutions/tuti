@@ -24,7 +24,6 @@ import { COLOR_SCHEMES, type ColorScheme, LOGO_TEXT_MAX } from "@/lib/portal-loo
 import { uploadImage } from "@/lib/upload-image";
 import { cn } from "@/lib/utils";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
-import { checkBrandingLicense, saveBranding } from "@/server/branding";
 import type { updateBranding } from "@/server/operations/branding";
 import type { InputOf } from "@/server/operations/define";
 
@@ -32,30 +31,20 @@ type Image = { id: string; url: string } | null;
 
 /**
  * One part of the branding's form (see branding.update), saved with the panel's "Save changes" (with a toast, and then
- * the preview shows what's saved), and shown in the preview as it's changed (`toDraft`). With `input`, it saves through
- * tRPC; without, through saveBranding until each screen moves (docs/plan.md, "One way in", T3).
+ * the preview shows what's saved), and shown in the preview as it's changed (`toDraft`), through tRPC: `input` is what
+ * branding.update gets.
  */
 export function useBrandingForm(
   projectSlug: string,
   message: string,
   toDraft: (data: FormData) => Draft,
-  busy = false,
-  input?: (data: FormData) => Omit<InputOf<typeof updateBranding>, "project">,
+  busy: boolean,
+  input: (data: FormData) => BrandingInput,
 ) {
   const preview = usePreview();
   const trpc = useTRPCClient();
   return useCustomizeForm({
-    save: async (prev, formData) => {
-      if (!input) {
-        return saveBranding(projectSlug, prev, formData);
-      }
-      try {
-        await trpc.branding.update.mutate({ project: projectSlug, ...input(formData) });
-      } catch (error) {
-        return { error: errorMessage(error) };
-      }
-      return {};
-    },
+    save: (_prev, formData) => saveBranding(trpc, projectSlug, input(formData)),
     onSaved: () => {
       toast.success(message);
       // Refreshes the page too (usePreviewPage's reload), so what it shows is what's saved: one refresh a save.
@@ -65,6 +54,15 @@ export function useBrandingForm(
     busy,
   });
 }
+
+type BrandingInput = Omit<InputOf<typeof updateBranding>, "project">;
+
+/** Saves through branding.update: the form's state, its error if refused. */
+const saveBranding = (trpc: ReturnType<typeof useTRPCClient>, projectSlug: string, input: BrandingInput) =>
+  trpc.branding.update.mutate({ project: projectSlug, ...input }).then(
+    () => ({}),
+    (error: unknown) => ({ error: errorMessage(error) }),
+  );
 
 const text = (data: FormData, name: string) => {
   const value = data.get(name);
@@ -77,6 +75,26 @@ const fontOf = (data: FormData, name: string): PortalFont | null => {
 const image = (data: FormData, name: string) => (text(data, `${name}Url`) ? { url: text(data, `${name}Url`) } : null);
 /** Links as the portal would show them: rows with both a label and an address. */
 const shownLinks = (data: FormData, prefix: string) => linksFrom(data, prefix).filter((link) => link.label.trim() && link.url.trim());
+
+/**
+ * Branding's form as branding.update's input: an empty image field removes that image, an empty font is the page's
+ * own, and "Powered by tuti" only once switched here ("on" or "off"; empty leaves it as saved, see PoweredBySettings).
+ */
+function lookInput(data: FormData): BrandingInput {
+  return {
+    logo: text(data, "logo") || null,
+    logoDark: text(data, "logoDark") || null,
+    favicon: text(data, "favicon") || null,
+    color: text(data, "color"),
+    colorScheme: text(data, "colorScheme") as ColorScheme,
+    // A switch that's off isn't sent: an empty field beside it says the form has it.
+    themeSwitch: data.getAll("themeSwitch").includes("on"),
+    logoText: text(data, "logoText"),
+    logoLink: text(data, "logoLink").trim() || null,
+    fonts: { heading: fontOf(data, "headingFont"), body: fontOf(data, "bodyFont") },
+    ...(["on", "off"].includes(text(data, "poweredBy")) && { poweredBy: text(data, "poweredBy") === "on" }),
+  };
+}
 
 /** The default theme's options: an icon each (the column is narrow), named for screen readers. */
 const SCHEMES = [
@@ -125,9 +143,10 @@ export function BrandingSettings({
 }) {
   const [uploading, setUploading] = useState(0);
   const preview = usePreview();
+  const trpc = useTRPCClient();
   const { state, form } = useCustomizeForm({
-    save: async (prev, data) => {
-      const result = await saveBranding(projectSlug, prev, data);
+    save: async (_prev, data) => {
+      const result: { error?: string } = await saveBranding(trpc, projectSlug, lookInput(data));
       if (!result.error && data.has("poweredBy")) {
         // The badge's change is saved, so the form holds none (see PoweredBySettings): what it sent, for "Save changes".
         data.set("poweredBy", "");
@@ -156,13 +175,12 @@ export function BrandingSettings({
 
   return (
     <form {...form} className="flex flex-col gap-4">
-      <input type="hidden" name="part" value="look" />
       <SettingsCard title="Theme">
         <SettingRow label={<span id={`${id}-theme`}>Default theme</span>} inline>
           <Segmented name="colorScheme" aria-labelledby={`${id}-theme`} defaultValue={colorScheme} options={SCHEMES} className="@max-[20rem]/settings:*:px-2" />
         </SettingRow>
         <SettingRow label="Readers can switch" htmlFor={`${id}-switch`} inline>
-          {/* Sent off or on (see saveBranding). */}
+          {/* Sent off or on (see lookInput). */}
           <input type="hidden" name="themeSwitch" value="" />
           <Switch id={`${id}-switch`} name="themeSwitch" defaultChecked={themeSwitch} />
         </SettingRow>
@@ -505,7 +523,7 @@ export function useImageUpload({
   const inputs = (
     <>
       <input ref={field} type="hidden" name={name} value={image?.id ?? ""} />
-      {/* For the preview only (saveBranding reads the id). */}
+      {/* For the preview only (lookInput sends the id). */}
       <input type="hidden" name={`${name}Url`} value={image?.url ?? ""} />
       {/* Opened by pick (the file input itself stays out of sight and out of the tab order). */}
       <input
@@ -676,6 +694,7 @@ export function PoweredBySettings({
   // The preview shows it as it's switched (the form's own draft only has what it sends).
   const { setDraft, saving } = usePreview();
   useEffect(() => setDraft({ poweredBy: shown }), [setDraft, shown]);
+  const trpc = useTRPCClient();
   const [licensedUntil, setLicensedUntil] = useState(initial);
   const [open, setOpen] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -684,11 +703,12 @@ export function PoweredBySettings({
   const check = async () => {
     setChecking(true);
     setMessage(null);
-    let result: Awaited<ReturnType<typeof checkBrandingLicense>>;
+    let result: Parameters<typeof licenseCheckOutcome>[0];
     try {
-      result = await checkBrandingLicense(projectSlug);
-    } catch {
-      setMessage(LICENSE_UNREACHABLE);
+      result = await trpc.license.check.mutate({ project: projectSlug });
+    } catch (error) {
+      // Refused (its message), or no answer at all.
+      setMessage(errorMessage(error, LICENSE_UNREACHABLE));
       return;
     } finally {
       setChecking(false);
