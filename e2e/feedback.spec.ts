@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { expect, test } from "./fixtures";
+import { expect, type Locator, test } from "./fixtures";
 import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
@@ -2461,13 +2461,16 @@ test("Feedback's picked rows go by the list as it is now: Merge keeps the one wi
   await other.getByRole("button", { name: /^Status: / }).click();
   await team.getByRole("menuitemradio", { name: "Planned" }).click();
   await expect(team.getByText("Status: Planned")).toBeVisible();
-  // Its toast shows below the bar, not over Merge (a pointer resting on a toast keeps it open); on a phone too.
+  // Its toast shows below the pane's header, not over Merge (a pointer resting on a toast keeps it open) or the
+  // statuses' pills under the bar; on a phone too.
   const bar = team.getByRole("toolbar", { name: "Selected posts" });
+  const statuses = team.getByRole("navigation", { name: "Statuses" });
   const clearOfBar = async (text: string) => {
     const toast = team.locator("[data-sonner-toast]").filter({ hasText: text });
-    const { y, height } = (await bar.boundingBox())!;
+    const bottom = async (locator: Locator) => ((box) => box.y + box.height)((await locator.boundingBox())!);
+    const headerBottom = Math.max(await bottom(bar), await bottom(statuses));
     // (polled: it slides in from above)
-    await expect.poll(async () => (await toast.boundingBox())!.y).toBeGreaterThanOrEqual(y + height);
+    await expect.poll(async () => (await toast.boundingBox())!.y).toBeGreaterThanOrEqual(headerBottom);
   };
   await clearOfBar("Status: Planned");
   await team.setViewportSize({ width: 390, height: 844 });
