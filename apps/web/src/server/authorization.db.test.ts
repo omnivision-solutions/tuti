@@ -1470,6 +1470,10 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "portal.access": { allowed: "public", scope: "read", call: (caller, slug) => caller.portal.access({ project: slug }) },
   "portal.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.portal.get({ project: slug }) },
   "portal.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.portal.update({ project: slug, home: "docs" }) },
+  // The portal's files for crawlers and feed readers: anyone who can read the portal (a private one: route.db.test.ts beside each).
+  "portalFiles.robots": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.robots({ project: slug }) },
+  "portalFiles.rss": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.rss({ project: slug }) },
+  "portalFiles.sitemap": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.sitemap({ project: slug }) },
   "portalReaders.add": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.portalReaders.add({ project: slug, emails: ["e2e-matrix-reader@example.com"] }) },
   "portalReaders.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.portalReaders.list({ project: slug }) },
   // The fixture's reader, by address; put back before the key's call, after the allowed one removed it.

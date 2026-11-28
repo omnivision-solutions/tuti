@@ -2,8 +2,9 @@ import { prisma } from "@tuti/db";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { isArticleSlug } from "@/server/docs-queries";
-import { actAs, createProject, signUp } from "@/test/helpers";
+import { actAs, createProject, onPortal, signUp } from "@/test/helpers";
 
+import { GET as feed } from "./changelog/rss.xml/route";
 import { GET as entryMarkdown } from "./changelog/[number]/md/route";
 import { generateMetadata as entryMetadata } from "./changelog/[number]/page";
 import { GET as markdown } from "./docs/[slug]/md/route";
@@ -370,4 +371,27 @@ test("robots.txt welcomes crawlers and points to the sitemap", async () => {
   const response = await robots(request, { params: Promise.resolve({ project: project.slug }) });
   expect(await response.text()).toBe(`User-agent: *\nAllow: /\n\nSitemap: http://${project.slug}.localhost:3100/sitemap.xml\n`);
   expect((await robots(request, { params: Promise.resolve({ project: "no-such-project" }) })).status).toBe(404);
+});
+
+test("a private portal's files are its readers': someone else gets no sitemap or feed, and robots.txt keeps crawlers out", async () => {
+  const project = await docsContents();
+  await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+  const params = { params: Promise.resolve({ project: project.slug }) };
+  const [reader, stranger] = [await signUp("Rae Reader"), await signUp("Sam Stranger")];
+  await prisma.portalReader.create({ data: { projectId: project.id, email: reader.email } });
+  await prisma.user.updateMany({ where: { id: { in: [reader.id, stranger.id] } }, data: { emailVerified: true } });
+  const as = async (who: typeof reader) => {
+    await onPortal(who, project);
+    return new Request("http://x", { headers: { host: `${project.slug}.localhost:3100`, cookie: who.cookie } });
+  };
+
+  for (const asked of [request, await as(stranger)]) {
+    expect((await sitemap(asked, params)).status).toBe(404);
+    expect((await feed(asked, params)).status).toBe(404);
+    expect(await (await robots(asked, params)).text()).toBe("User-agent: *\nDisallow: /\n");
+  }
+  const asReader = await as(reader);
+  expect(await (await sitemap(asReader, params)).text()).toContain("/docs/billing");
+  expect((await feed(asReader, params)).status).toBe(200);
+  expect(await (await robots(asReader, params)).text()).toBe("User-agent: *\nDisallow: /\n");
 });

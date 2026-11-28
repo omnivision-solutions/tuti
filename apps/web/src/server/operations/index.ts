@@ -259,6 +259,11 @@ import {
   updatePortal,
 } from "./portal";
 import {
+  getRobotsFile,
+  getRssFile,
+  getSitemapFile,
+} from "./portal-files";
+import {
   getPost,
   getRoadmap,
   listBoards,
@@ -568,6 +573,9 @@ export const all = [
   setBadgeAddOn,
   getPortal,
   updatePortal,
+  getRobotsFile,
+  getRssFile,
+  getSitemapFile,
   listPortalReaders,
   addPortalReaders,
   removePortalReader,
