@@ -5,7 +5,7 @@ import pg from "pg";
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { expect, test } from "./fixtures";
-import { apiFor, createProject, newPerson, signUp } from "./helpers";
+import { apiFor, createProject, newPerson, signUp, trpcRequest } from "./helpers";
 
 /** Groups Posts, Comments and Admin, a server with no host, and four kinds of things the reader can't read (two of one). */
 const SPEC = JSON.stringify({
@@ -79,7 +79,9 @@ test("An API reference's Settings: its name and address, base address, tree, gro
   await team.getByRole("textbox", { name: "Name", exact: true }).fill("Acme API");
   await team.getByRole("textbox", { name: "Address", exact: true }).fill("acme-api");
   await expect(team.getByText("2 unsaved changes")).toBeVisible();
+  const saved = trpcRequest(team, "apiReferences.update");
   await team.getByRole("button", { name: "Save" }).click();
+  await saved;
   await team.waitForURL(`**/docs/references/acme-api/settings`);
   await expect(team.getByRole("heading", { name: "Acme API", level: 1 })).toBeVisible();
   await expect(team.getByRole("textbox", { name: "Base address", exact: true })).toHaveValue("http://api.acme.example");
@@ -87,6 +89,8 @@ test("An API reference's Settings: its name and address, base address, tree, gro
   await expect(team.getByText("Settings saved")).toBeVisible();
   await expect(team.getByText("Couldn't save that")).toBeHidden();
   await expect(team.getByText("unsaved change")).toBeHidden();
+  // The docs' tree, which the move to the new address keeps, has its new name and links to its new address.
+  await expect(team.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Acme API" })).toHaveAttribute("href", /\/docs\/references\/acme-api$/);
 
   // A teammate renames it meanwhile: once another save refreshes the page, the name shows theirs, not as a change of
   // ours, and the next Save doesn't put ours back.
@@ -154,9 +158,10 @@ test("An API reference's Settings: its name and address, base address, tree, gro
   const first = new Promise<void>((resolve) => (failFirst = resolve));
   const second = new Promise<void>((resolve) => (releaseSecond = resolve));
   let saves = 0;
-  const settingsPage = `**/docs/references/acme-api/settings`;
+  // Its saves (apiReferences.update, through /api/trpc).
+  const settingsPage = "**/api/trpc/**";
   await team.route(settingsPage, async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
+    if (route.request().method() !== "POST" || !route.request().url().includes("apiReferences.update")) return route.continue();
     if (saves++ === 0) {
       await first;
       return route.abort();

@@ -91,7 +91,8 @@ test("An API reference's Endpoints: switches for the help center, a new version'
   const uploadButton = team.getByRole("button", { name: "Upload new version" });
   let release = () => {};
   let held: Promise<void> | null = new Promise((resolve) => (release = resolve));
-  await team.route(`**/docs/references/api-reference`, async (route) => {
+  // The upload (apiReferences.replace, through /api/trpc).
+  await team.route("**/api/trpc/**", async (route) => {
     if (route.request().method() === "POST" && held) {
       const until = held;
       held = null;
@@ -175,12 +176,13 @@ test("An API reference's Endpoints: a group that's only a second tag has its swi
   let release = () => {};
   let held: Promise<void> | null = new Promise((resolve) => (release = resolve));
   let saves = 0;
-  // What each of this switch's saves asked for, in the order they were sent (an action's arguments end with `on`).
+  // What each of this switch's saves asked for, in the order they were sent (apiReferences.update's `show` or `hide`).
   const sent: string[] = [];
-  await team.route(`**/docs/references/api-reference`, async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
+  const isUpdate = (url: string) => new URL(url).pathname.split("/api/trpc/")[1]?.split(",").includes("apiReferences.update") ?? false;
+  await team.route("**/api/trpc/**", async (route) => {
+    if (route.request().method() !== "POST" || !isUpdate(route.request().url())) return route.continue();
     const body = route.request().postData() ?? "";
-    if (body.includes("GET /things/2")) sent.push(/true\]\s*$/.test(body) ? "on" : "off");
+    if (body.includes("GET /things/2")) sent.push(body.includes('"show"') ? "on" : "off");
     if (held) {
       const until = held;
       held = null;
@@ -189,7 +191,7 @@ test("An API reference's Endpoints: a group that's only a second tag has its swi
     await route.continue();
   });
   team.on("response", (response) => {
-    if (response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/docs/references/api-reference")) saves += 1;
+    if (response.request().method() === "POST" && isUpdate(response.url()) && (response.request().postData() ?? "").includes("GET /things/2")) saves += 1;
   });
   const second = team.getByRole("switch", { name: "Read thing 2 (GET /things/2): on the help center" });
   await second.click();

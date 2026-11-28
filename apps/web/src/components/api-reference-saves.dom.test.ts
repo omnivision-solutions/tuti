@@ -45,18 +45,23 @@ test("Add's refusal is shown at the field it's about: the name or the tab when t
   expect(await saves.add({ name: "API", url: "https://example.com/openapi.json" })).toEqual({ error: "The address answered 404 Not Found.", field: "url" });
   create.mockRejectedValueOnce(refused("Pick a file", "github"));
   expect(await saves.add({ name: "API", github: { repoId: 1, path: "openapi.json" } })).toEqual({ error: "Pick a file", field: "github" });
+  expect(refresh).not.toHaveBeenCalled();
   create.mockResolvedValueOnce({ slug: "api" });
   expect(await saves.add({ name: "API", spec: "openapi: 3.1.0" })).toEqual({ slug: "api" });
+  // Added: the page again (the docs' tree has its row), before the dialog goes to it.
+  expect(refresh).toHaveBeenCalledTimes(1);
 });
 
 test("Settings saved at a new address go to its Settings there; at the same one, the page is refreshed", async () => {
   update.mockResolvedValueOnce({ slug: "public-api" });
   expect(await saves.saveSettings("api", { newSlug: "public-api" })).toEqual({});
   expect(push).toHaveBeenCalledWith("/app/acme/docs/references/public-api/settings");
-  expect(refresh).not.toHaveBeenCalled();
+  // Refreshed first: the docs' tree, which the navigation keeps, has its new name and address.
+  expect(refresh.mock.invocationCallOrder[0]).toBeLessThan(push.mock.invocationCallOrder[0]!);
   update.mockResolvedValueOnce({ slug: "api" });
   expect(await saves.saveSettings("api", { name: "API" })).toEqual({});
-  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(refresh).toHaveBeenCalledTimes(2);
+  expect(push).toHaveBeenCalledTimes(1);
 });
 
 test("a sync that read nothing says why (its failure, or another sync finished first); one that read says what changed", async () => {
