@@ -1485,8 +1485,11 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     seed: (f) => prisma.post.update({ where: { id: f.duplicateId }, data: { duplicateOfId: null } }),
     call: (caller, slug) => caller.posts.merge({ project: slug, number: 2, into: 1 }),
   },
+  // Feedback's pane beside the list, and a post's page: the team's.
+  "posts.pane": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.posts.pane({ project: slug, number: 1 }) },
   // Similar posts while typing a new one: anyone who can read the portal (a POST: its check may spend credits).
   "posts.similar": { allowed: "public", scope: "read", call: (caller, slug) => caller.posts.similar({ project: slug, title: "Dark mode please" }) },
+  "posts.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.posts.team({ project: slug, number: 1 }) },
   // A post's page, Feedback's pane and bulk bar, the Roadmap: its status, board, visibility, owner and ETA.
   "posts.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.posts.update({ project: slug, number: 1, eta: "2026-12" }) },
   "project.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.project.get({ project: slug }) },

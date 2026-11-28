@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import { type PostVisibility, prisma } from "@tuti/db";
 import { mediaStorage } from "@tuti/shared/storage";
-import { historySince, seenAs, visibleConversations } from "@tuti/jobs";
 import { CalendarIcon, ChevronUpIcon, CircleDotIcon, EyeIcon, LayoutListIcon, UserRoundIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,7 +9,6 @@ import { CommentList } from "@/components/comments";
 import { CommentSortMenu } from "@/components/comment-actions";
 import { commentSort } from "@/lib/comment-threads";
 import { DuplicateSuggestions } from "@/components/duplicate-suggestions";
-import type { PickablePost } from "@/components/post-picker";
 import { MovePostSelect } from "@/components/move-post-select";
 import { PhoneFold, PostEtaSelect, PostOwnerSelect, PostVisibilitySelect } from "@/components/post-planning";
 import { VisibilityBadge } from "@/components/visibility-badge";
@@ -19,7 +16,7 @@ import { feedbackMenu } from "@/components/feedback-menu";
 import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
 import { PostActions } from "@/components/post-actions";
 import { PostLinks } from "@/components/post-links";
-import { CONVERSATIONS_SHOWN, Property, PropertyRow, PostConversations, QUIET_TRIGGER, PostShipped, PostsLike, PostVoters } from "@/components/post-sidebar";
+import { Property, PropertyRow, PostConversations, QUIET_TRIGGER, PostShipped, PostsLike, PostVoters } from "@/components/post-sidebar";
 import { PostSteps } from "@/components/post-steps";
 import { PostStatusSelect } from "@/components/post-status-select";
 import { PostStatusBadge } from "@/components/post-status-badge";
@@ -29,28 +26,18 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { SampleBadge } from "@/components/sample-badge";
 import { formatMonth, timeAgo } from "@/lib/format";
 import { storedPropertyFormats } from "@/lib/property-formats";
-import { portalAddress } from "@/server/custom-domains";
-import { postPath } from "@/lib/post-urls";
-import { getMembership } from "@/server/membership";
-import { emailedOnMove } from "@/server/operations/code-changes";
-import { conversationPerson } from "@/server/operations/conversations";
-import { isEmptyDoc } from "@tuti/content";
+import { type Doc, isEmptyDoc } from "@tuti/content";
+import type { MediaUrls } from "@tuti/content/media";
 import { RichText } from "@tuti/content/react";
-import { displayDoc } from "@/server/content";
-import { mediaUrls } from "@/server/media-urls";
-import { TEAM_VIEWER } from "@/server/post-visibility";
-import { howShipped, likeFirst, postNeighbours, postsLike, postVoters, votersToEmail, voterTotals } from "@/server/post-lists";
+import { serverCaller } from "@/server/trpc/server";
 import { pageTitle } from "@/lib/page-title";
 
 /** The tab: the post's title. */
 export async function generateMetadata(props: PageProps<"/app/[project]/p/[number]">): Promise<Metadata> {
   const { project: slug, number: param } = await props.params;
   const number = Number(param);
-  const membership = await getMembership(slug);
-  const post =
-    membership && Number.isInteger(number) && number > 0
-      ? await prisma.post.findUnique({ where: { projectId_number: { projectId: membership.project.id, number } }, select: { title: true } })
-      : null;
+  // The team's (others get a 404, as the page does).
+  const post = Number.isInteger(number) && number > 0 && number <= 2_147_483_647 ? await (await serverCaller()).posts.get({ project: slug, number }) : null;
   return { title: post?.title ? pageTitle(post.title) : "Feedback" };
 }
 
@@ -58,118 +45,21 @@ export async function generateMetadata(props: PageProps<"/app/[project]/p/[numbe
 export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[number]">) {
   const { project: slug, number: param } = await props.params;
   const number = Number(param);
-  const membership = await getMembership(slug);
-  if (!membership || !Number.isInteger(number) || number < 1) {
+  if (!Number.isInteger(number) || number < 1 || number > 2_147_483_647) {
     notFound();
   }
-  const { project } = membership;
-  const formats = storedPropertyFormats(project.propertyFormats);
-
-  const linked = { spam: false, AND: [visibleConversations(await historySince(project.id))] };
-  const [post, boards, team] = await Promise.all([
-    prisma.post.findUnique({
-      where: { projectId_number: { projectId: project.id, number } },
-      include: {
-        board: { select: { slug: true, off: true } },
-        author: { select: { name: true } },
-        owner: { select: { id: true } },
-        duplicateOf: { select: { number: true, title: true } },
-        duplicates: { orderBy: { createdAt: "asc" }, select: { number: true, title: true } },
-        links: {
-          orderBy: { createdAt: "asc" },
-          select: { id: true, kind: true, repo: true, number: true, tag: true, url: true, title: true, codeChangeId: true },
-        },
-        // The latest linked, and how many there are (not those past the plan's history).
-        _count: { select: { conversations: { where: { conversation: linked } } } },
-        conversations: {
-          where: { conversation: linked },
-          orderBy: { createdAt: "desc" },
-          take: CONVERSATIONS_SHOWN,
-          select: {
-            conversation: {
-              select: {
-                number: true,
-                subject: true,
-                status: true,
-                email: true,
-                name: true,
-                emailVerified: true,
-                user: { select: { name: true, email: true, deletedAt: true, ssoIdentity: { select: { externalId: true, email: true } } } },
-              },
-            },
-          },
-        },
-        events: { orderBy: { createdAt: "asc" }, select: { id: true, from: true, to: true, emailed: true, createdAt: true, actor: { select: { name: true } } } },
-        comments: {
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          select: {
-            id: true,
-            body: true,
-            content: true,
-            createdAt: true,
-            asReader: true,
-            parentId: true,
-            author: { select: { id: true, name: true, image: true } },
-            _count: { select: { likes: true } },
-            likes: { where: { userId: membership.userId }, select: { userId: true } },
-          },
-        },
-        notes: {
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          select: { id: true, body: true, content: true, createdAt: true, author: { select: { id: true, name: true, image: true } } },
-        },
-      },
-    }),
-    prisma.board.findMany({ where: { projectId: project.id }, orderBy: { createdAt: "asc" }, select: { slug: true, name: true } }),
-    prisma.teamMember.findMany({ where: { projectId: project.id }, orderBy: { createdAt: "asc" }, select: { userId: true, user: { select: { name: true, email: true } } } }),
+  // The team's (others get a 404), with Feedback's menu beside it only where it leaves the post's pane room for its two
+  // columns (48rem of it, with its padding).
+  const [page, menu] = await Promise.all([
+    (await serverCaller()).posts.team({ project: slug, number }),
+    feedbackMenu({ project: { slug }, className: "@max-[76rem]/app:hidden!" }),
   ]);
-  if (!post) {
-    notFound();
-  }
-  const [totals, voters, shipped, like, neighbours, emails, toEmail, menu] = await Promise.all([
-    voterTotals(project.id, project.askingProperty, [post.id]),
-    postVoters(project.id, project.askingProperty, post.id),
-    howShipped(post.id),
-    post.duplicateOf ? [] : postsLike(project.id, post, TEAM_VIEWER),
-    postNeighbours(project.id, post.number),
-    emailedOnMove(project.id, [post]),
-    // Only for the reply form, which a merged post doesn't have.
-    post.duplicateOf ? 0 : votersToEmail(project.id, post.id),
-    // Feedback's menu, its queries alongside the post's.
-    // Only where it leaves the post's pane room for its two columns (48rem of it, with its padding).
-    feedbackMenu({ project, className: "@max-[76rem]/app:hidden!" }),
-  ]);
-  const total = totals.get(post.id);
+  const { post, boards, team, voters, shipped, like, neighbours, emails, toEmail, candidates, suggestions, askingProperty } = page;
+  const formats = storedPropertyFormats(page.propertyFormats);
+  const total = page.total ?? undefined;
+  const doc = post.doc as Doc;
   const sort = commentSort((await props.searchParams).sort);
   const uploads = mediaStorage() ? { projectSlug: slug, mediaUrls: {} } : undefined;
-  const postRef = { id: true, number: true, title: true, voteCount: true, sample: true, visibility: true, authorId: true, board: { select: { off: true } } } as const;
-  // Who sees each, as merging warns of it: a post on a board turned off is the team's only (seenAs).
-  const seen = <T extends { visibility: PostVisibility; board: { off: boolean } }>(row: T) => ({ ...row, visibility: seenAs(row) });
-  const [candidateRows, suggestionRows] = post.duplicateOf
-    ? [[], []]
-    : await Promise.all([
-        prisma.post.findMany({
-          // Sample posts merge with sample ones only, the team's with theirs (mergePosts refuses the rest).
-          where: { projectId: project.id, duplicateOfId: null, id: { not: post.id }, sample: post.sample },
-          orderBy: [{ voteCount: "desc" }, { createdAt: "desc" }],
-          take: 500,
-          select: postRef,
-        }),
-        prisma.duplicateSuggestion.findMany({
-          where: {
-            projectId: project.id,
-            status: "PENDING",
-            OR: [
-              { postId: post.id, original: { duplicateOfId: null } },
-              { originalId: post.id, post: { duplicateOfId: null } },
-            ],
-          },
-          orderBy: { similarity: "desc" },
-          select: { id: true, similarity: true, post: { select: postRef }, original: { select: postRef } },
-        }),
-      ]);
-  const candidates = candidateRows.map(seen);
-  const suggestions = suggestionRows.map((s) => ({ ...s, post: seen(s.post), original: seen(s.original) }));
 
   return (
     // One queue for the page's saves (useInOrder): its status, board, visibility, owner, ETA, links and merges land in the
@@ -186,8 +76,17 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
             <>
               <PostSteps projectSlug={slug} {...neighbours} />
               <PostActions
-                portal={`${await portalAddress(slug)}${postPath(post)}`}
-                merge={post.duplicateOf ? undefined : { projectSlug: slug, post: seen(post), candidates: likeFirst<PickablePost>(like, candidates) }}
+                portal={page.portal}
+                merge={
+                  post.duplicateOf
+                    ? undefined
+                    : {
+                        projectSlug: slug,
+                        post: { id: post.id, number: post.number, title: post.title, visibility: post.seen, authorId: post.authorId },
+                        // Those like it first: the one it duplicates is likely among them.
+                        candidates: [...like, ...candidates.filter((candidate) => !like.some((liked) => liked.id === candidate.id))],
+                      }
+                }
               />
             </>
           }
@@ -205,7 +104,7 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
             </p>
             <p className="text-sm text-muted-foreground">
               {/* Its status is in its properties, beside it. */}
-              {post.sample && <SampleBadge />} <VisibilityBadge visibility={seenAs(post)} /> #{post.number} · {post.author.name} · {timeAgo(post.createdAt)}
+              {post.sample && <SampleBadge />} <VisibilityBadge visibility={post.seen} /> #{post.number} · {post.author.name} · {timeAgo(post.createdAt)}
               {/* A merged post's votes moved with it. */}
               {!post.duplicateOf && (
                 <>
@@ -249,7 +148,7 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
                     <span className="sr-only">Properties: </span>
                     <PostStatusBadge status={post.status} />
                     <span className="min-w-0 truncate text-muted-foreground">
-                      {post.owner ? team.find((m) => m.userId === post.owner!.id)?.user.name : "No owner"}
+                      {post.ownerId ? team.find((m) => m.userId === post.ownerId)?.name : "No owner"}
                       {post.eta && ` · ${formatMonth(post.eta)}`}
                     </span>
                   </>
@@ -260,7 +159,7 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
                   projectSlug={slug}
                   number={post.number}
                   status={post.status}
-                  completing={{ title: post.title, emails: emails.get(post.id) ?? {} }}
+                  completing={{ title: post.title, emails }}
                   className={QUIET_TRIGGER}
                 />
               </PropertyRow>
@@ -271,7 +170,7 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
                 <PostVisibilitySelect projectSlug={slug} number={post.number} visibility={post.visibility} boardOff={post.board.off} className={QUIET_TRIGGER} quietHint />
               </PropertyRow>
               <PropertyRow icon={UserRoundIcon} label="Owner">
-                <PostOwnerSelect projectSlug={slug} number={post.number} ownerId={post.owner?.id ?? null} team={team.map((m) => ({ id: m.userId, name: m.user.name, email: m.user.email }))} className={QUIET_TRIGGER} />
+                <PostOwnerSelect projectSlug={slug} number={post.number} ownerId={post.ownerId} team={team.map((m) => ({ id: m.userId, name: m.name, email: m.email }))} className={QUIET_TRIGGER} />
               </PropertyRow>
               <PropertyRow icon={CalendarIcon} label="ETA">
                 <PostEtaSelect projectSlug={slug} number={post.number} eta={post.eta?.toISOString().slice(0, 7) ?? null} status={post.status} className={QUIET_TRIGGER} />
@@ -285,14 +184,11 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
               </PhoneFold>
             </div>
             <div className="flex flex-col gap-6 empty:hidden @max-[48rem]/post:hidden @min-[48rem]/post:border-t @min-[48rem]/post:pt-5">
-            <PostVoters voters={voters} voteCount={post.voteCount} property={project.askingProperty} formats={formats} total={total} />
+            <PostVoters voters={voters} voteCount={post.voteCount} property={askingProperty} formats={formats} total={total} />
             <PostConversations
               projectSlug={slug}
-              count={post._count.conversations}
-              conversations={post.conversations.map(({ conversation }) => {
-                const person = conversationPerson(conversation);
-                return { ...conversation, person: person.name ?? person.email ?? "Unknown" };
-              })}
+              count={post.conversationCount}
+              conversations={post.conversations}
             />
             {post.duplicates.length > 0 && (
               <Property label="Merged into it">
@@ -314,10 +210,10 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
           </aside>
         )}
           <div className="flex min-w-0 flex-col gap-6 @min-[48rem]/post:col-start-1 @min-[48rem]/post:row-start-2">
-          {isEmptyDoc(displayDoc(post)) ? (
+          {isEmptyDoc(doc) ? (
             <p className="text-sm text-muted-foreground italic">No description.</p>
           ) : (
-            <RichText doc={displayDoc(post)} mediaUrls={await mediaUrls(displayDoc(post))} className="rich-text max-w-[65ch] break-words" />
+            <RichText doc={doc} mediaUrls={page.media.post as MediaUrls | null} className="rich-text max-w-[65ch] break-words" />
           )}
 
           {!post.duplicateOf && post.links.length > 0 && <PostLinks projectSlug={slug} number={post.number} links={post.links} />}
@@ -326,7 +222,7 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
             <DuplicateSuggestions
               projectSlug={slug}
               postId={post.id}
-              suggestions={suggestions.map(({ post: duplicate, ...s }) => ({ ...s, duplicate }))}
+              suggestions={suggestions}
             />
           )}
 
@@ -354,10 +250,10 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
               <CommentList
                 sort={sort}
                 ability={post.duplicateOf ? undefined : { can: "act", postId: post.id, project: slug, number: post.number, uploads }}
-                comments={[...post.comments.map(({ _count, likes, ...comment }) => ({ ...comment, likes: _count.likes, liked: likes.length > 0 })), ...post.notes.map((note) => ({ ...note, internal: true }))].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())}
+                comments={[...post.comments, ...post.notes.map((note) => ({ ...note, internal: true }))].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())}
                 teamUserIds={new Set(team.map((m) => m.userId))}
-                events={post.events.map(({ actor, ...event }) => ({ ...event, by: actor?.name ?? null }))}
-                mediaUrls={await mediaUrls(...post.comments.map(displayDoc), ...post.notes.map(displayDoc))}
+                events={post.events}
+                mediaUrls={page.media.comments as MediaUrls | null}
               />
               {!post.duplicateOf && <CommentForm
                   postId={post.id}
@@ -374,14 +270,11 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
               too (beside it, from laptop width up, it's the aside's). */}
           {!post.duplicateOf && (
             <div className="flex flex-col gap-6 text-sm empty:hidden @min-[48rem]/post:hidden">
-              <PostVoters voters={voters} voteCount={post.voteCount} property={project.askingProperty} formats={formats} total={total} />
+              <PostVoters voters={voters} voteCount={post.voteCount} property={askingProperty} formats={formats} total={total} />
               <PostConversations
                 projectSlug={slug}
-                count={post._count.conversations}
-                conversations={post.conversations.map(({ conversation }) => {
-                  const person = conversationPerson(conversation);
-                  return { ...conversation, person: person.name ?? person.email ?? "Unknown" };
-                })}
+                count={post.conversationCount}
+                conversations={post.conversations}
               />
               {post.duplicates.length > 0 && (
                 <Property label="Merged into it">
