@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 
 import { ScreenshotSettings } from "@/components/screenshot-settings";
 import { SettingBlock, SettingsCard, SettingsPane } from "@/components/settings-card";
-import { getAdminProject } from "@/server/membership";
-import { MAX_ABOUT, SCREENSHOTS_UNAVAILABLE, settingsView } from "@/server/operations/screenshots";
+import { MAX_ABOUT, SCREENSHOTS_UNAVAILABLE } from "@/server/operations/screenshots";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Screenshots · Settings" };
 
@@ -14,11 +13,9 @@ export const metadata: Metadata = { title: "Screenshots · Settings" };
  */
 export default async function ScreenshotsSettingsPage(props: PageProps<"/app/[project]/settings/screenshots">) {
   const { project: slug } = await props.params;
-  const project = await getAdminProject(slug);
-  if (!project) {
-    notFound();
-  }
-  const settings = await settingsView(project.id);
+  const trpc = await serverCaller();
+  // Owners and admins only (screenshotSettings.get): anyone else gets a 404.
+  const settings = await trpc.screenshotSettings.get({ project: slug });
   return (
     <SettingsPane title="Screenshots" description="Screenshots of your app, taken by an agent that signs in to it">
       {settings.available ? (

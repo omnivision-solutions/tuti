@@ -14,11 +14,10 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
-import { useTRPCClient } from "@/components/trpc";
+import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { settingsView } from "@/server/operations/screenshots";
-import { saveScreenshotSettings, testScreenshots } from "@/server/screenshots";
 
 type Settings = Awaited<ReturnType<typeof settingsView>>;
 type SignIn = Settings["signIn"];
@@ -45,6 +44,32 @@ const CHECK_EVERY_MS = 2_000;
 // The server's SCAN_STALE_MS, which its POLL_GRACE_MS (how long a lost read still says checking) covers: raise them together.
 const CHECK_FOR_MS = 3 * 60_000;
 
+/** The form's fields as screenshotSettings.update's input: only the picked sign-in's fields; a password or sign-in link left empty keeps the saved one. */
+function settingsInput(formData: FormData) {
+  const text = (name: string) => {
+    const field = formData.get(name);
+    return typeof field === "string" ? field : undefined;
+  };
+  const signIn = text("signIn") as SignIn | undefined;
+  // The form keeps every sign-in's fields: only the one picked is sent (what's typed in the others is left behind).
+  return {
+    appUrl: text("appUrl") ?? "",
+    signIn,
+    username: signIn === "password" ? text("username") : undefined,
+    // Or the box under Other domains, there when one is added and a password is saved: the password all the same.
+    password: signIn === "password" ? text("password") || text("domainPassword") : undefined,
+    signInLink: signIn === "link" ? text("signInLink") : undefined,
+    about: text("about")?.replace(/\r\n/g, "\n"),
+    window: text("window") as Settings["window"] | undefined,
+    // A checkbox: sent only when it's on.
+    residentialProxy: formData.get("residentialProxy") === "on",
+    // One per line (or separated by commas or spaces); empty clears them.
+    // The chips, and what's typed after them, not a chip yet.
+    otherDomains: [...new Set(`${text("otherDomains") ?? ""} ${text("otherDomainsDraft") ?? ""}`.split(/[\s,]+/).filter(Boolean))],
+    skippedDomains: (text("skippedDomains") ?? "").split(/[\s,]+/).filter(Boolean),
+  };
+}
+
 /**
  * Settings → Screenshots: the team's app (its address, how the agent signs in, what it should know, the window), saved
  * by the page's "Save changes", then a Test of the saved settings: the screen the agent lands on after signing in.
@@ -54,18 +79,24 @@ export function ScreenshotSettings({ projectSlug, settings, aboutMax }: { projec
   const [signIn, setSignIn] = useState<SignIn>(settings.signIn);
   const [found, setFound] = useState<Found[]>([]);
   const trpc = useTRPCClient();
+  const router = useRouter();
+  // The page's queue: a Test clicked while a save is on its way tests what it saves.
+  const inOrder = useInOrder();
   // Saves that went through: each reads the sign-in domains again (the address may have changed).
   const [saves, setSaves] = useState(0);
   const { state, pending, form } = useCustomizeForm({
     onSaved: () => setSaves((count) => count + 1),
     // Saved, they're never shown again, nor sent again: an address changed next to another site must get new ones.
     clearOnSave: ["password", "signInLink", "domainPassword"],
-    save: async (prev, formData) => {
-      const result = await saveScreenshotSettings(projectSlug, prev, formData);
-      if (!result.error) {
-        toast.success("Screenshot settings saved");
+    save: async (_prev, formData) => {
+      try {
+        await inOrder(() => trpc.screenshotSettings.update.mutate({ project: projectSlug, ...settingsInput(formData) }));
+      } catch (error) {
+        return { error: errorMessage(error) };
       }
-      return result;
+      toast.success("Screenshot settings saved");
+      router.refresh();
+      return {};
     },
   });
   // What the domains shown were read for. Found by the server from the app's page (once per address, kept): read again
@@ -391,6 +422,8 @@ function Chip({ host, provider, onRemove }: { host: string; provider?: string; o
 /** The Test: the agent signs in with the saved settings and shows where it lands; read again while it runs. */
 function TestCard({ projectSlug, settings }: { projectSlug: string; settings: Settings }) {
   const router = useRouter();
+  const trpc = useTRPCClient();
+  const inOrder = useInOrder();
   const [starting, startTransition] = useTransition();
   // Only a Test started here is announced: a refused one (no run) mustn't read out the last one's result.
   const [clicked, setClicked] = useState(false);
@@ -422,12 +455,17 @@ function TestCard({ projectSlug, settings }: { projectSlug: string; settings: Se
           onClick={() =>
             startTransition(async () => {
               setClicked(false);
-              const result = await testScreenshots(projectSlug);
+              const result: { error?: string } = await inOrder(() => trpc.screenshotSettings.test.mutate({ project: projectSlug })).then(
+                () => ({}),
+                (error: unknown) => ({ error: errorMessage(error) }),
+              );
               if (result.error) {
                 // Said by the toast.
                 toast.error(result.error);
               } else {
                 setClicked(true);
+                // Shows the Test running: the button stays busy until it does.
+                router.refresh();
               }
             })
           }

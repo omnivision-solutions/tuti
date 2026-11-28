@@ -48,7 +48,10 @@ test("an owner sets up screenshots of their app, signing in with a password kept
   await domains.fill("acme.auth0.com,");
   await expect(owner.getByRole("button", { name: "Remove acme.auth0.com" })).toBeVisible();
   await domains.fill("cdn.example.net");
+  // Saved through tRPC (screenshotSettings.update), not a server action.
+  const saved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/screenshotSettings.update"));
   await save.click();
+  await saved;
   await expect(owner.getByText("Screenshot settings saved")).toBeVisible();
 
   // Saved, the field is emptied at once: moving the app to another site and saving doesn't send it again for there.
@@ -67,8 +70,10 @@ test("an owner sets up screenshots of their app, signing in with a password kept
   await expect(owner.getByRole("button", { name: "Remove acme.auth0.com" })).toBeVisible();
   await expect(owner.getByRole("button", { name: "Remove cdn.example.net" })).toBeVisible();
 
-  // The Test: the agent signs in and shows the screen it lands on.
+  // The Test: the agent signs in and shows the screen it lands on (screenshotSettings.test, through tRPC).
+  const tested = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/screenshotSettings.test"));
   await testButton.click();
+  await tested;
   const landed = owner.getByRole("img", { name: /^The screen: The screen you're on right after opening the app and signing in/ });
   await expect(landed).toBeVisible();
   await expect(owner.getByText("https://app.example.com/dashboard")).toBeVisible();

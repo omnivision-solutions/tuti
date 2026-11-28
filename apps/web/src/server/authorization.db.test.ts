@@ -60,7 +60,6 @@ import * as posts from "./posts";
 import * as projects from "./projects";
 import * as readerLanguage from "./reader-language";
 import * as rewrite from "./rewrite";
-import * as screenshots from "./screenshots";
 import * as signInLink from "./sign-in-link";
 import * as team from "./team";
 import * as webhooks from "./webhooks";
@@ -116,7 +115,6 @@ const modules = {
   projects,
   "reader-language": readerLanguage,
   rewrite,
-  screenshots,
   "sign-in-link": signInLink,
   team,
   webhooks,
@@ -810,14 +808,6 @@ const matrix: Matrix = {
       },
     },
   },
-  screenshots: {
-    saveScreenshotSettings: {
-      allowed: "ADMIN",
-      call: (slug) => screenshots.saveScreenshotSettings(slug, {}, form({ appUrl: "https://app.example.com", signIn: "password", username: "e2e-demo@example.com", password: "demo", window: "phone" })),
-    },
-    // Browser Use (the fake) signs in and takes the screen it lands on, inline; the fixture's project is set up for it.
-    testScreenshots: { allowed: "ADMIN", call: (slug) => withEnv(browserUse.env, () => screenshots.testScreenshots(slug)) },
-  },
   rewrite: {
     // An article's selection (the model fake answers); nothing is saved.
     rewriteText: {
@@ -1493,6 +1483,15 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "project.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.project.update({ project: slug, name: "Renamed by the matrix" }) },
   // Feedback → Roadmap, the team's.
   "roadmap.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.roadmap.team({ project: slug }) },
+  "screenshotSettings.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.screenshotSettings.get({ project: slug }) },
+  // Browser Use (the fake) signs in and takes the screen it lands on, inline; the fixture's project is set up for it.
+  "screenshotSettings.test": { allowed: "ADMIN", scope: "write", call: (caller, slug) => withEnv(browserUse.env, () => caller.screenshotSettings.test({ project: slug })) },
+  "screenshotSettings.update": {
+    allowed: "ADMIN",
+    scope: "write",
+    call: (caller, slug) =>
+      caller.screenshotSettings.update({ project: slug, appUrl: "https://app.example.com", signIn: "password", username: "e2e-demo@example.com", password: "demo", window: "phone" }),
+  },
   // Settings' gate: each settings page asks it.
   "settings.access": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.access({ project: slug }) },
   "settings.asking": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.asking({ project: slug }) },
