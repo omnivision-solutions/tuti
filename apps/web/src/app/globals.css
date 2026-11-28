@@ -3,7 +3,9 @@
 @import "shadcn/tailwind.css";
 @import "@tuti/ui/globals.css";
 
-/* While Feedback's selection bar shows (feedback-selection.tsx), top toasts appear below it, not over its actions. */
+/* While Feedback's selection bar shows (feedback-selection.tsx), top toasts appear below it, not over its actions, and
+   under menus (z-50), so its own menus, opening where the toasts now are, draw over them. */
 html[data-selection-bar] [data-sonner-toaster][data-y-position="top"] {
   top: max(calc(var(--selection-bar-bottom) + 0.5rem), 1rem) !important;
+  z-index: 40 !important;
 }

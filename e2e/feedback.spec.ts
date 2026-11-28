@@ -2461,10 +2461,35 @@ test("Feedback's picked rows go by the list as it is now: Merge keeps the one wi
   await other.getByRole("button", { name: /^Status: / }).click();
   await team.getByRole("menuitemradio", { name: "Planned" }).click();
   await expect(team.getByText("Status: Planned")).toBeVisible();
+  // Its toast shows below the bar, not over Merge (a pointer resting on a toast keeps it open); on a phone too.
+  const bar = team.getByRole("toolbar", { name: "Selected posts" });
+  const clearOfBar = async (text: string) => {
+    const toast = team.locator("[data-sonner-toast]").filter({ hasText: text });
+    const { y, height } = (await bar.boundingBox())!;
+    // (polled: it slides in from above)
+    await expect.poll(async () => (await toast.boundingBox())!.y).toBeGreaterThanOrEqual(y + height);
+  };
+  await clearOfBar("Status: Planned");
+  await team.setViewportSize({ width: 390, height: 844 });
+  await other.getByRole("button", { name: /^Status: / }).click();
+  await team.getByRole("menuitemradio", { name: "In progress" }).click();
+  await expect(team.getByText("Status: In progress")).toBeVisible();
+  await clearOfBar("Status: In progress");
+  // The bar's own menus, opening where the toasts now are, draw over them.
+  await bar.getByRole("button", { name: "Set status" }).click();
+  const menu = team.getByRole("menu");
+  await expect.poll(() => menu.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  const itemsOnTop = () =>
+    [...document.querySelectorAll("[role=menu] [role=menuitem]")].every((item) => {
+      const box = item.getBoundingClientRect();
+      return item.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    });
+  expect(await team.evaluate(itemsOnTop)).toBe(true);
+  await team.keyboard.press("Escape");
+  await team.setViewportSize({ width: 1280, height: 720 });
   // Its vote count, first in the row (not its number, #2): its author's and the two new ones.
   await expect(team.getByRole("main").getByRole("listitem").filter({ hasText: "Night theme" })).toContainText(/^\s*3 votes\s*Feature requests\s*Night theme/);
-  // The status's toast shows below the bar, not over Merge (a pointer resting on a toast keeps it open).
-  await team.getByRole("toolbar", { name: "Selected posts" }).getByRole("button", { name: "Merge…" }).click();
+  await bar.getByRole("button", { name: "Merge…" }).click();
   await expect(team.getByRole("alertdialog").getByRole("radio", { name: /Night theme/ })).toBeChecked();
 });
 
