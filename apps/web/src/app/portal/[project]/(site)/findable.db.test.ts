@@ -398,6 +398,15 @@ test("a private portal's files are its readers': someone else gets no sitemap or
   const [map, readersFeed] = [await sitemap(asReader, params), await feed(asReader, params)];
   expect(await map.text()).toContain("/docs/billing");
   expect(readersFeed.status).toBe(200);
+  // The files for AI tools too: refused to someone else, served to its reader, for them only.
+  const article = { params: Promise.resolve({ project: project.slug, slug: "billing" }) };
+  const forAi = (asked: Request) => Promise.all([llms(asked, params), llmsFull(asked, params), markdown(asked, article)]);
+  for (const refused of await forAi(await as(stranger))) {
+    expect([refused.status, refused.headers.get("cache-control")]).toEqual([404, "private, no-store"]);
+  }
+  for (const served of await forAi(await as(reader))) {
+    expect([served.status, served.headers.get("cache-control")]).toEqual([200, "private, no-store"]);
+  }
   // For this reader only, whatever is in front of the route: never kept in a shared cache.
   expect([map.headers.get("cache-control"), readersFeed.headers.get("cache-control")]).toEqual(["private, no-store", "private, no-store"]);
   expect(await (await robots(asReader, params)).text()).toBe("User-agent: *\nDisallow: /\n");

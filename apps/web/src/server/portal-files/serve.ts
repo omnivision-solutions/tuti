@@ -31,8 +31,8 @@ export async function servePortalFile(
     }
   }
   try {
-    const { body, headers } = await read(createCaller(context));
-    return new Response(body, { headers });
+    const { body, headers, status } = await read(createCaller(context));
+    return new Response(status === 308 ? null : body, { status, headers });
   } catch (error) {
     if (error instanceof TRPCError && (error.code === "FORBIDDEN" || error.code === "NOT_FOUND")) {
       // An answer for this request's reader alone (a 404 may be kept heuristically): no shared cache may give it to another.

@@ -1,19 +1,26 @@
 import { prisma } from "@tuti/db";
 import { z } from "zod";
 
+import { articleFile } from "../portal-files/article-md";
+import { entryFile } from "../portal-files/entry-md";
 import type { PortalFile } from "../portal-files/file";
+import { llmsFile } from "../portal-files/llms";
+import { llmsFullFile } from "../portal-files/llms-full";
+import { operationFile } from "../portal-files/operation-md";
+import { postFile } from "../portal-files/post-md";
 import { robotsFile } from "../portal-files/robots";
 import { rssFile } from "../portal-files/rss";
 import { sitemapFile } from "../portal-files/sitemap";
 import { defineOperation, OperationError } from "./define";
 
 /**
- * The portal's site-wide files for readers (robots.txt, the changelog's feed, the sitemap), read through the router as
- * a reader, so a private portal's stay private. Each is what's for everyone (no feed reader or crawler signs in), in the
- * language its address asks for; the route serves it with the headers it says.
+ * The portal's files for readers, read through the router as a reader, so a private portal's stay private: its site-wide
+ * files (robots.txt, the changelog's feed, the sitemap), its files for AI tools (llms.txt, llms-full.txt) and its pages'
+ * Markdown. Each is what its page shows (the site-wide ones: what's for everyone, as no feed reader or crawler signs in),
+ * in the language its address asks for; the route serves it with the headers it says, or the redirect it says.
  */
 
-const file = z.object({ body: z.string(), headers: z.record(z.string(), z.string()) });
+const file = z.object({ body: z.string(), headers: z.record(z.string(), z.string()), status: z.literal(308).optional() });
 
 /** The file, for the project as its slug has it. A private portal's is for this reader only: no shared cache may keep it. */
 async function read(projectId: string, make: (slug: string) => Promise<PortalFile | null>): Promise<PortalFile> {
@@ -24,6 +31,90 @@ async function read(projectId: string, make: (slug: string) => Promise<PortalFil
   }
   return portalAccess === "PRIVATE" ? { ...made, headers: { ...made.headers, "cache-control": "private, no-store" } } : made;
 }
+
+export const getLlmsFile = defineOperation({
+  name: "portalFiles.llms",
+  title: "Read llms.txt",
+  summary: "The portal for AI tools (llmstxt.org): what it is, and links to its docs', changelog's and boards' pages.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "reader",
+  errors: [404],
+  input: z.object({}),
+  output: file,
+  run: ({ projectId }) => read(projectId, llmsFile),
+});
+
+export const getLlmsFullFile = defineOperation({
+  name: "portalFiles.llmsFull",
+  title: "Read llms-full.txt",
+  summary: "Every docs article and API operation llms.txt links, with its full text.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "reader",
+  errors: [404],
+  input: z.object({}),
+  output: file,
+  run: ({ projectId }) => read(projectId, llmsFullFile),
+});
+
+export const getArticleFile = defineOperation({
+  name: "portalFiles.article",
+  title: "Read an article's Markdown",
+  summary: "A published docs article as Markdown, by its slug (at a language's address, its slug there).",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "reader",
+  errors: [404],
+  input: z.object({ slug: z.string() }),
+  output: file,
+  run: ({ projectId }, { slug }) => read(projectId, (project) => articleFile(project, slug)),
+});
+
+export const getOperationFile = defineOperation({
+  name: "portalFiles.operation",
+  title: "Read an operation's Markdown",
+  summary: "An API reference's operation as Markdown, for whoever may read its page.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "reader",
+  errors: [404],
+  input: z.object({ reference: z.string(), operation: z.string() }),
+  output: file,
+  run: ({ projectId }, { reference, operation }) => read(projectId, (project) => operationFile(project, reference, operation)),
+});
+
+export const getEntryFile = defineOperation({
+  name: "portalFiles.entry",
+  title: "Read an entry's Markdown",
+  summary: "A published changelog entry as Markdown: its title, date and content.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "reader",
+  errors: [404],
+  input: z.object({ number: z.string() }),
+  output: file,
+  run: ({ projectId }, { number }) => read(projectId, (project) => entryFile(project, number)),
+});
+
+export const getPostFile = defineOperation({
+  name: "portalFiles.post",
+  title: "Read a post's Markdown",
+  summary: "A post as Markdown, by its board and its path's last part: what its page shows a signed-out visitor.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "reader",
+  errors: [404],
+  input: z.object({ board: z.string(), post: z.string() }),
+  output: file,
+  run: ({ projectId }, { board, post }) => read(projectId, (project) => postFile(project, board, post)),
+});
 
 export const getRobotsFile = defineOperation({
   name: "portalFiles.robots",
