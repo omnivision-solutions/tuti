@@ -5,7 +5,7 @@ import { articleFile } from "../portal-files/article-md";
 import { cardFile } from "../portal-files/card";
 import { entryFile } from "../portal-files/entry-md";
 import type { PortalFile } from "../portal-files/file";
-import { mayReadLanguage } from "../portal-files/language";
+import { askedLanguageLive, mayReadLanguage } from "../portal-files/language";
 import { llmsFile } from "../portal-files/llms";
 import { llmsFullFile } from "../portal-files/llms-full";
 import { operationFile } from "../portal-files/operation-md";
@@ -58,7 +58,8 @@ export const getCardFile = defineOperation({
     if (!found) {
       throw new OperationError(404, "not_found", "Not found");
     }
-    return found;
+    // The team's preview of a language that isn't live: its words aren't released, so no shared cache may keep them.
+    return (await askedLanguageLive(slug)) ? found : { ...found, cacheControl: "private, no-store" };
   },
 });
 

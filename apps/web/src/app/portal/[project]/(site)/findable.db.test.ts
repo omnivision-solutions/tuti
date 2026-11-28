@@ -481,7 +481,9 @@ test("in a language that isn't live, the portal's files are the team's preview o
     // The team's preview has them.
     nextRequest.cookie = `${PREVIEW_READER_COOKIE}=${previewToken(project.id, owner)}`;
     expect((await signedOut.portalFiles.llmsFull({ project: project.slug })).body).toContain("Billing");
-    expect((await signedOut.portalFiles.card({ project: project.slug, path: ["docs", "billing"] })).card.title).toBe("Billing");
+    // Its card too, for the team alone: never kept in a shared cache.
+    const card = await signedOut.portalFiles.card({ project: project.slug, path: ["docs", "billing"] });
+    expect([card.card.title, card.cacheControl]).toEqual(["Billing", "private, no-store"]);
   } finally {
     nextRequest.headers = {};
     nextRequest.cookie = "";
