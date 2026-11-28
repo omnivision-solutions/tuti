@@ -107,7 +107,10 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   await expect(preview.getByRole("banner").getByRole("link", { name: /Acme Help/ })).toHaveAttribute("href", "https://acme.example");
   // Saved from the keyboard: focus stays on "Save changes" while it saves and once it's disabled again.
   await save.focus();
+  // Saved through tRPC (branding.update), not a server action.
+  const brandingSaved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/branding.update"));
   await save.press("Enter");
+  await brandingSaved;
   await expect(owner.getByText("Branding saved")).toBeVisible();
   await expect(save).toBeDisabled();
   await expect(save).toBeFocused();
@@ -245,7 +248,10 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   const [tutiSo] = await Promise.all([owner.waitForEvent("popup"), dialog.getByRole("link", { name: "Get a licence" }).click()]);
   await tutiSo.close();
   await expect(dialog.getByText("No licence for this project yet. Once you've bought one, check again.")).toBeVisible();
+  // Asked through tRPC (license.check), not a server action.
+  const checked = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/license.check"));
   await dialog.getByRole("button", { name: "Check now" }).click();
+  await checked;
   await expect(dialog.getByText("Checked a moment ago. Try again in a minute.")).toBeVisible();
   await dialog.getByRole("button", { name: "Keep the badge" }).click();
   await expect(dialog).toBeHidden();

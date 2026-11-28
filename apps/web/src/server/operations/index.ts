@@ -30,6 +30,7 @@ import {
 } from "./boards";
 import {
   getBranding,
+  getBrandingBadge,
   updateBranding,
 } from "./branding";
 import {
@@ -539,6 +540,7 @@ export const all = [
   getWidgetSettings,
   updateWidgetSettings,
   getBranding,
+  getBrandingBadge,
   updateBranding,
   checkLicense,
   getUsage,

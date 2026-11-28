@@ -30,7 +30,6 @@ import * as apiReferences from "./api-references";
 import * as appSearch from "./app-search";
 import * as appWidget from "./app-widget";
 import * as assistant from "./assistant";
-import * as branding from "./branding";
 import * as changelog from "./changelog";
 import * as changelogSeen from "./changelog-seen";
 import * as changelogSubscribe from "./changelog-subscribe";
@@ -89,7 +88,6 @@ const modules = {
   "app-search": appSearch,
   "app-widget": appWidget,
   assistant,
-  branding,
   github,
   docs,
   "docs-readers": docsReaders,
@@ -190,14 +188,6 @@ const matrix: Matrix = {
       allowed: "ADMIN",
       call: (slug) => assistant.saveAssistantSettings(slug, {}, form({ length: "short", instructions: "Say hi", offLimits: "refund" })),
     },
-  },
-  branding: {
-    saveBranding: {
-      allowed: "ADMIN",
-      call: (slug) => branding.saveBranding(slug, {}, form({ part: "links", headerLinkLabel: "Docs", headerLinkUrl: "https://docs.example.com" })),
-    },
-    // Asks the local site, which has no licence server (LICENSE_SERVER_URL below): "unreachable".
-    checkBrandingLicense: { allowed: "ADMIN", call: (slug) => branding.checkBrandingLicense(slug) },
   },
   changelog: {
     saveChangelogEntry: {
@@ -1447,6 +1437,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // The Inbox's list pane, and a teammate's own "Email me new conversations" (a key: its creator's).
   "inbox.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.inbox.list({ project: slug, q: "Post", overview: true }) },
   "inbox.newConversationEmails": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.inbox.newConversationEmails({ project: slug, on: false }) },
+  // Asks the local site, which has no licence server (LICENSE_SERVER_URL): "unreachable".
+  "license.check": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.license.check({ project: slug }) },
   // A post's page: unlinking a GitHub link (back for the next caller).
   "links.remove": {
     allowed: "MEMBER",
@@ -1513,6 +1505,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // Settings' gate: each settings page asks it.
   "settings.access": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.access({ project: slug }) },
   "settings.asking": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.asking({ project: slug }) },
+  "settings.branding": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.branding({ project: slug }) },
   "settings.contentActions": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.contentActions({ project: slug }) },
   "settings.groups": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.groups({ project: slug }) },
   "settings.import": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.import({ project: slug }) },

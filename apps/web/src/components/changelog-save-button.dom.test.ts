@@ -5,7 +5,6 @@ import { afterEach, expect, test, vi } from "vitest";
 
 vi.mock("@/server/changelog", () => ({}));
 vi.mock("@/server/rewrite", () => ({}));
-vi.mock("@/server/branding", () => ({}));
 vi.mock("@/server/images", () => ({ generateImage: vi.fn() }));
 vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
 vi.mock("@/lib/upload-image", () => ({ uploadImage: vi.fn(), uploadFile: vi.fn() }));

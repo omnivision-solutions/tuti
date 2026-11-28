@@ -280,6 +280,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "screenshots.take": () => ({ shots: [{ show: "The dashboard" }] }),
   "settings.access": () => ({}),
   "settings.asking": () => ({}),
+  "settings.branding": () => ({}),
   "settings.contentActions": () => ({}),
   "settings.groups": () => ({}),
   "settings.import": () => ({}),
