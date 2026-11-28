@@ -6,7 +6,7 @@ import { seedAiConversations, seedViewsLastMonth } from "./articles";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, newPerson, signUp } from "./helpers";
+import { apiFor, createProject, newPerson, signUp, trpcRequest } from "./helpers";
 import { modelRequests, nextModelReply } from "./model";
 import { similar } from "./openai";
 
@@ -1959,7 +1959,9 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await expect(gap(followUp)).toContainText(`Asked after “${question}”`);
   await checkpoint(team, "team-docs-gaps");
   // Dismissing one hides it, as a search too (and from Home).
+  const dismissed = trpcRequest(team, "docs.dismissGap");
   await gap(another).getByRole("button", { name: "Dismiss" }).click();
+  await dismissed;
   await expect(team.getByText("Dismissed")).toBeVisible();
   await expect(gap(another)).toHaveCount(0);
   // "Write an article" starts one with the question as its title.

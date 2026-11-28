@@ -9,14 +9,20 @@ import DocsInsightsPage from "@/app/app/(workspace)/[project]/docs/insights/page
 import ReportingSearchesPage from "@/app/app/(workspace)/[project]/reporting/searches/page";
 import ReportingUnansweredPage from "@/app/app/(workspace)/[project]/reporting/unanswered/page";
 import { SIGNED_OUT } from "@/lib/read-access";
-import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addMember, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
-import { dismissDocsGap } from "./docs";
 import { answerArticle, countArticleView, logDocsSearch, searchDocsAsTyped } from "./docs-readers";
 import { searchDocs } from "./docs-search";
 import { answerArticle as answerOperation, getDocsInsights } from "./operations/docs-insights";
 import { call } from "./operations/run";
+
+/** "Dismiss" on a question, as its button sends it (docs.dismissGap through the router, as whoever actAs() signed in): nothing, or why not. */
+const dismissDocsGap = async (project: string, question: string) =>
+  (await callerNow()).docs.dismissGap({ project, question }).then(
+    () => ({}),
+    (error: Error) => ({ error: error.message }),
+  );
 
 /** Readers' answers under docs articles, article views, search logging and the team's insights. */
 
@@ -453,9 +459,9 @@ describe("gaps", () => {
 
     // Not by someone outside the team.
     actAs(await signUp("Outsider"));
-    expect(await dismissDocsGap(project.slug, "Can I pay with crypto?")).toEqual({ error: "Only the project's team can edit the docs" });
+    expect(await dismissDocsGap(project.slug, "Can I pay with crypto?")).toEqual({ error: "No such project, or it isn't yours" });
     actAs(null);
-    expect(await dismissDocsGap(project.slug, "Can I pay with crypto?")).toEqual({ error: "Only the project's team can edit the docs" });
+    await expect((await callerNow()).docs.dismissGap({ project: project.slug, question: "Can I pay with crypto?" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     expect(await prisma.docsGapDismissal.count({ where: { projectId: { in: [project.id, other.id] } } })).toBe(0);
 
     actAs(await addMember(project.id, "MEMBER"));

@@ -52,7 +52,6 @@ import {
   deleteCollection,
   deleteTab,
   discardArticleChanges,
-  dismissDocsGap,
   publishArticle,
   publishArticleChanges,
   restoreArticle,
@@ -63,6 +62,7 @@ import {
   unpublishArticle,
 } from "@/server/docs";
 import type { LineScreenshots } from "@/server/operations/screenshots";
+import { useRefreshingSave } from "@/components/refreshing-save";
 
 type Article = {
   slug: string;
@@ -1573,6 +1573,7 @@ export function DeleteTabButton({
 /** "Dismiss" on a gap or a failed search in the insights: hides the question (from Home too) until someone asks it again. */
 export function DismissGapButton({ projectSlug, question }: { projectSlug: string; question: string }) {
   const [pending, startTransition] = useTransition();
+  const { client, save } = useRefreshingSave();
   return (
     <Button
       variant="ghost"
@@ -1581,7 +1582,7 @@ export function DismissGapButton({ projectSlug, question }: { projectSlug: strin
       disabled={pending}
       onClick={() =>
         startTransition(async () => {
-          const result = await dismissDocsGap(projectSlug, question);
+          const result = await save(() => client.docs.dismissGap.mutate({ project: projectSlug, question }));
           if (result.error) {
             toast.error(result.error);
           } else {
