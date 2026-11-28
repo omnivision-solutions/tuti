@@ -44,7 +44,6 @@ import * as emailPause from "./email-pause";
 import * as emailPreferences from "./email-preferences";
 import * as groups from "./groups";
 import * as images from "./images";
-import * as imports from "./imports";
 import * as inbox from "./inbox";
 import * as invitations from "./invitations";
 import * as glossary from "./glossary";
@@ -101,7 +100,6 @@ const modules = {
   "email-preferences": emailPreferences,
   groups,
   images,
-  imports,
   inbox,
   invitations,
   glossary,
@@ -402,17 +400,6 @@ const matrix: Matrix = {
         } finally {
           request.cookie = cookie;
         }
-      },
-    },
-  },
-  // Against the Featurebase fake; its pages come across in the background, waited for so the next case starts clean.
-  imports: {
-    startImport: {
-      allowed: "ADMIN",
-      call: async (slug) => {
-        const started = await imports.startImport(slug, "featurebase", FAKE_FEATUREBASE_KEY, ["contacts"]);
-        await importsSettled();
-        return started;
       },
     },
   },
@@ -1462,6 +1449,19 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "groups.update": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug) => caller.groups.update({ project: slug, group: "beta", name: "Beta testers" }) },
   // The values the project's SSO users have, like the preview.
   "groups.values": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.groups.values({ project: slug, property: "plan" }) },
+  "imports.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.imports.get({ project: slug }) },
+  // Against the Featurebase fake; its pages come across in the background, waited for so the next case starts clean. A
+  // person's only: a key that holds another tool's key isn't something to start an import with.
+  "imports.start": {
+    allowed: "ADMIN",
+    scope: "write",
+    peopleOnly: true,
+    call: async (caller, slug) => {
+      const started = await caller.imports.start({ project: slug, source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["contacts"] });
+      await importsSettled();
+      return started;
+    },
+  },
   // The Inbox's conversation page: what it reads, and its buttons (status, assignee, snooze, spam, priority, take over and
   // hand back are all conversations.update), Summarize, Try again on a translation, and marking it read.
   "inbox.conversation": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.inbox.conversation({ project: slug, number: 1 }) },
@@ -1495,6 +1495,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "settings.access": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.access({ project: slug }) },
   "settings.asking": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.asking({ project: slug }) },
   "settings.groups": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.groups({ project: slug }) },
+  "settings.import": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.import({ project: slug }) },
   "settings.portal": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.portal({ project: slug }) },
   "spam.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.spam.get({ project: slug }) },
   "spam.try": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.spam.try({ project: slug, name: "Kim", sender: "e2e-matrix-kim@example.com", subject: "Hi", text: "Hello" }) },

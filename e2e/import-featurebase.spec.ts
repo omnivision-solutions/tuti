@@ -45,7 +45,10 @@ test("in the first run the team comes from Featurebase: a bad key is refused, a 
   // A good one (Featurebase holding its pages until the journey lets them go, so the import is running when the page looks): it starts,
   // and its progress shows here until it's done.
   await key.fill(FAKE_FEATUREBASE_SLOW_KEY);
+  // Started through tRPC (imports.start), not a server action.
+  const started = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/imports.start"));
   await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await started;
   const status = owner.getByRole("status").filter({ hasText: "Featurebase" });
   const continueLink = owner.getByRole("link", { name: "Continue" });
   // Started, focus is on Continue, the way on; screen readers hear only that it's importing, not each page's count.

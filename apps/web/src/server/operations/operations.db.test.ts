@@ -275,6 +275,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "settings.access": () => ({}),
   "settings.asking": () => ({}),
   "settings.groups": () => ({}),
+  "settings.import": () => ({}),
   "settings.portal": () => ({}),
   "site.get": () => ({}),
   "site.remove": () => ({}),
