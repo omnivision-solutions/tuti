@@ -56,8 +56,9 @@ test("Settings saved at a new address go to its Settings there; at the same one,
   update.mockResolvedValueOnce({ slug: "public-api" });
   expect(await saves.saveSettings("api", { newSlug: "public-api" })).toEqual({});
   expect(push).toHaveBeenCalledWith("/app/acme/docs/references/public-api/settings");
-  // Refreshed first: the docs' tree, which the navigation keeps, has its new name and address.
-  expect(refresh.mock.invocationCallOrder[0]).toBeLessThan(push.mock.invocationCallOrder[0]!);
+  // Refreshed after the move, at the new address (the old one would send the page to Docs): the docs' tree, which the
+  // navigation keeps, has its new name and address.
+  expect(push.mock.invocationCallOrder[0]).toBeLessThan(refresh.mock.invocationCallOrder[0]!);
   update.mockResolvedValueOnce({ slug: "api" });
   expect(await saves.saveSettings("api", { name: "API" })).toEqual({});
   expect(refresh).toHaveBeenCalledTimes(2);

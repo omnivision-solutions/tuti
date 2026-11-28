@@ -80,12 +80,13 @@ export function useApiReferenceSaves(projectSlug: string) {
     saveSettings: (slug: string, changes: { name?: string; newSlug?: string; baseUrl?: string | null; treeStyle?: "folders" | "headings" | "entry"; groupOrder?: string[]; tryIt?: boolean }) =>
       inOrder(() => client.apiReferences.update.mutate({ project, slug, ...changes })).then(
         (saved): Refused => {
-          // The page again (the docs' tree too, kept by a navigation: its row's name and link); a new address leaves none at
-          // the old one: its Settings are at the new one.
-          router.refresh();
+          // A new address leaves none at the old one: its Settings are at the new one, the refresh after it (the router runs
+          // them in turn), so the docs' tree, which the navigation keeps, has its new name and link, and the old address is
+          // never asked for again (it would send the page to Docs). Both before the save answers, inside its action.
           if (saved.slug !== slug) {
             router.push(`/app/${project}/docs/references/${saved.slug}/settings`);
           }
+          router.refresh();
           return {};
         },
         (error: unknown) => ({ error: errorMessage(error, UNREACHED.save) }),

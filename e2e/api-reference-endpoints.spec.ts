@@ -91,9 +91,10 @@ test("An API reference's Endpoints: switches for the help center, a new version'
   const uploadButton = team.getByRole("button", { name: "Upload new version" });
   let release = () => {};
   let held: Promise<void> | null = new Promise((resolve) => (release = resolve));
-  // The upload (apiReferences.replace, through /api/trpc).
+  // The upload: apiReferences.replace, by name in its (possibly batched) path, as isUpdate below.
+  const isReplace = (url: string) => new URL(url).pathname.split("/api/trpc/")[1]?.split(",").includes("apiReferences.replace") ?? false;
   await team.route("**/api/trpc/**", async (route) => {
-    if (route.request().method() === "POST" && held) {
+    if (route.request().method() === "POST" && isReplace(route.request().url()) && held) {
       const until = held;
       held = null;
       await until;
