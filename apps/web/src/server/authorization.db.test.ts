@@ -26,7 +26,6 @@ import * as apiKeys from "./api-keys";
 import * as articleVersions from "./article-versions";
 import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
-import * as apiReferences from "./api-references";
 import * as appSearch from "./app-search";
 import * as appWidget from "./app-widget";
 import * as assistant from "./assistant";
@@ -84,7 +83,6 @@ const modules = {
   "code-changes-tuning": codeChangesTuning,
   credits,
   "api-keys": apiKeys,
-  "api-references": apiReferences,
   "app-search": appSearch,
   "app-widget": appWidget,
   assistant,
@@ -292,39 +290,11 @@ const matrix: Matrix = {
     saveCollection: { allowed: "MEMBER", call: (slug) => docs.saveCollection(slug, null, {}, form({ name: "Billing" })) },
     deleteCollection: { allowed: "MEMBER", call: (slug) => docs.deleteCollection(slug, "basics") },
     moveCollection: { allowed: "MEMBER", call: (slug) => docs.moveCollection(slug, "guides", "basics", 0) },
-    addApiReference: {
-      allowed: "MEMBER",
-      call: (slug) => docs.addApiReference(slug, form({ name: "API reference", spec: "openapi: 3.1.0\ninfo:\n  title: Acme\n  version: '1'\npaths:\n  /posts:\n    get:\n      summary: List posts\n" })),
-    },
     moveArticle: { allowed: "MEMBER", call: (slug) => docs.moveArticle(slug, "matrix-draft", "basics", 0) },
     saveTab: { allowed: "MEMBER", call: (slug) => docs.saveTab(slug, null, {}, form({ name: "API" })) },
     moveTab: { allowed: "MEMBER", call: (slug) => docs.moveTab(slug, "docs", 0) },
     deleteTab: { allowed: "MEMBER", call: (slug) => docs.deleteTab(slug, "docs") },
     dismissDocsGap: { allowed: "MEMBER", call: (slug) => docs.dismissDocsGap(slug, "How do I invite?") },
-  },
-  "api-references": {
-    setApiReferenceShown: { allowed: "MEMBER", call: (slug) => apiReferences.setApiReferenceShown(slug, "matrix-api", "operation", "GET /posts", false) },
-    markApiReferenceSeen: { allowed: "MEMBER", call: (slug) => apiReferences.markApiReferenceSeen(slug, "matrix-api", ["GET /posts"]) },
-    setApiReferencePublished: { allowed: "MEMBER", call: (slug) => apiReferences.setApiReferencePublished(slug, "matrix-api", false) },
-    replaceApiReferenceSpec: { allowed: "MEMBER", call: (slug) => apiReferences.replaceApiReferenceSpec(slug, "matrix-api", form({ spec: MATRIX_SPEC.replace("List posts", "Every post") })) },
-    saveApiReferenceSettings: { allowed: "MEMBER", call: (slug) => apiReferences.saveApiReferenceSettings(slug, "matrix-api", { name: "Renamed API", baseUrl: "https://api.example.com", tryIt: false }) },
-    syncApiReferenceNow: { allowed: "MEMBER", call: (slug) => apiReferences.syncApiReferenceNow(slug, "matrix-url-api") },
-    previewApiReferenceUrl: { allowed: "MEMBER", call: (slug) => apiReferences.previewApiReferenceUrl(slug, `${site.origin}/matrix-openapi.json`) },
-    changeApiReferenceUrl: { allowed: "MEMBER", call: (slug) => apiReferences.changeApiReferenceUrl(slug, "matrix-url-api", `${site.origin}/matrix-openapi-2.json`) },
-    listApiReferenceRepositories: { allowed: "MEMBER", call: (slug) => apiReferences.listApiReferenceRepositories(slug) },
-    // The repository is the fixture's: another project's team naming it from their own project is refused.
-    previewApiReferenceGithub: {
-      allowed: "MEMBER",
-      takesIds: true,
-      call: (slug, f) => withEnv(githubFake.env, () => apiReferences.previewApiReferenceGithub(slug, { repoId: f.specRepoId, path: "openapi.json" })),
-    },
-    // The repository too: another project's team naming it for their own reference is refused.
-    changeApiReferenceGithub: {
-      allowed: "MEMBER",
-      takesIds: true,
-      call: (slug, f) => withEnv(githubFake.env, () => apiReferences.changeApiReferenceGithub(slug, "matrix-github-api", { repoId: f.specRepoId, path: "openapi-2.json", ref: "main" })),
-    },
-    deleteApiReference: { allowed: "MEMBER", call: (slug) => apiReferences.deleteApiReference(slug, "matrix-api") },
   },
   // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
   "reader-language": {
@@ -1320,8 +1290,37 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "aiFirst.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiFirst.update({ project: slug, widget: false, email: true, name: "Ada" }) },
   "aiModels.setting": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.setting({ project: slug, group: "changelog" }) },
   "aiModels.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiModels.update({ project: slug, levels: { changelog: "balanced" } }) },
+  // Docs → API reference: the add dialog, the page's switches, Publish and its spec, its Settings and Delete.
+  "apiReferences.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.apiReferences.create({ project: slug, name: `API ${crypto.randomUUID().slice(0, 8)}`, spec: MATRIX_SPEC }) },
+  "apiReferences.delete": {
+    allowed: "MEMBER",
+    scope: "write",
+    // Back for the next caller once one deleted it.
+    seed: async (f) => {
+      if (!(await prisma.apiReference.findFirst({ where: { projectId: f.projectId, slug: "matrix-api" } }))) {
+        await call(createApiReference, { actor: { kind: "user", userId: users.OWNER.id }, projectId: f.projectId }, { name: "Matrix API", spec: MATRIX_SPEC });
+      }
+    },
+    call: (caller, slug) => caller.apiReferences.delete({ project: slug, slug: "matrix-api" }),
+  },
+  // The add dialog's Fetch, from an address; and from GitHub, the fixture's repository: another project's team naming it is refused.
+  "apiReferences.preview": {
+    allowed: "MEMBER",
+    scope: "read",
+    takesIds: true,
+    call: (caller, slug, f) => withEnv(githubFake.env, () => caller.apiReferences.preview({ project: slug, github: { repoId: f.specRepoId, path: "openapi.json" } })),
+  },
+  "apiReferences.replace": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.apiReferences.replace({ project: slug, slug: "matrix-api", spec: MATRIX_SPEC.replace("List posts", "Every post") }) },
+  // Settings' Source moved to another file on GitHub: the fixture's repository, refused to another project's team.
+  "apiReferences.sync": {
+    allowed: "MEMBER",
+    scope: "write",
+    takesIds: true,
+    call: (caller, slug, f) => withEnv(githubFake.env, () => caller.apiReferences.sync({ project: slug, slug: "matrix-github-api", github: { repoId: f.specRepoId, path: "openapi-2.json", ref: "main" } })),
+  },
   // Try it on the help center (the route sends it): anyone who can read the portal and the reference's tab.
   "apiReferences.tryTarget": { allowed: "public", scope: "read", call: (caller, slug) => caller.apiReferences.tryTarget({ project: slug, reference: "matrix-api", operation: "list-posts" }) },
+  "apiReferences.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.apiReferences.update({ project: slug, slug: "matrix-api", hide: ["GET /posts"], published: false }) },
   "articles.screenshotsStatus": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.screenshotsStatus({ project: slug, slug: "matrix-article" }) },
   // Feedback → Boards: the team reads it; owners and admins change boards.
   "boards.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.boards.create({ project: slug, name: "Ideas", slug: `ideas-${crypto.randomUUID().slice(0, 8)}` }) },
@@ -1402,6 +1401,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // finishes nothing, for whoever may.
   "githubConnect.finish": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.githubConnect.finish({ project: slug, state: "not-a-state" }) },
   "githubConnect.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.githubConnect.get({ project: slug }) },
+  // The add dialog's GitHub panel: the repositories to pick from.
+  "githubRepositories.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.githubRepositories.list({ project: slug }) },
   "groups.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.groups.create({ project: slug, name: "Enterprise", conditions: inGroupNamed("enterprise") }) },
   // The fixture's Beta, by its key; put back before the key's call, after the allowed one deleted it.
   "groups.delete": {

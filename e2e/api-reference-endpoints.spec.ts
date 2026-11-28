@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
-import { apiFor, createProject, signUp } from "./helpers";
+import { apiFor, createProject, signUp, trpcRequest } from "./helpers";
 
 /** An OpenAPI spec: each operation as "GET /posts" with its tag and summary. */
 function spec(operations: Record<string, [tag: string, summary: string]>) {
@@ -49,7 +49,9 @@ test("An API reference's Endpoints: switches for the help center, a new version'
   await expect(posts.getByRole("listitem").filter({ hasText: "List posts" })).toContainText("GET/posts");
 
   // One operation off, then a whole group: its operations' switches grey, keeping their own choice.
+  const switched = trpcRequest(team, "apiReferences.update");
   await team.getByRole("switch", { name: "Create a post (POST /posts): on the help center" }).uncheck();
+  await switched;
   await expect(team.getByText("2 of 3 on the help center")).toBeVisible();
   await team.getByRole("switch", { name: "Admin: on the help center" }).uncheck();
   await expect(team.getByText("1 of 3 on the help center")).toBeVisible();
@@ -134,7 +136,9 @@ test("An API reference's Endpoints: switches for the help center, a new version'
 
   // Unpublishing under More: a draft, with no page on the help center to open.
   await team.getByRole("button", { name: "More actions" }).click();
+  const unpublished = trpcRequest(team, "apiReferences.update");
   await team.getByRole("menuitem", { name: "Unpublish" }).click();
+  await unpublished;
   await expect(team.getByText("API reference unpublished")).toBeVisible();
   // On its page, and on its row in the tree.
   await expect(team.locator('[data-slot="badge"]').getByText("Draft", { exact: true })).toBeVisible();

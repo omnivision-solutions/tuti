@@ -13,8 +13,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SPEC_TOO_LARGE } from "@/lib/api-reference";
-import { listApiReferenceRepositories, previewApiReferenceGithub, previewApiReferenceUrl } from "@/server/api-references";
-import { addApiReference } from "@/server/docs";
+import { useApiReferenceSaves } from "@/components/api-reference-saves";
 
 /** Where focus goes when the server refuses an add, by the field its reason is about and shown under. */
 const FOCUS = { spec: "api-reference-file-button", url: "api-reference-url", github: "api-reference-path", name: "api-reference-name", tab: "api-reference-tab" } as const;
@@ -48,6 +47,7 @@ function UrlSource({
 }) {
   const [url, setUrl] = useState("");
   const [pending, startTransition] = useTransition();
+  const saves = useApiReferenceSaves(projectSlug);
   const [fetched, setFetched] = useState<string | null>(null);
   // The latest Fetch: an answer for an address typed over since, or one arriving after the team picked another source
   // (this panel gone), is dropped.
@@ -71,7 +71,7 @@ function UrlSource({
     const turn = ++latest.current;
     onReading(1);
     startTransition(async () => {
-      const result = await previewApiReferenceUrl(projectSlug, address).catch(() => ({ error: "Couldn't read that address. Try again.", suggests: undefined }));
+      const result = await saves.previewUrl(address);
       if (asking.current === address) {
         asking.current = null;
       }
@@ -160,6 +160,7 @@ function GithubSource({
   const [path, setPath] = useState("");
   const [ref, setRef] = useState("");
   const [pending, startTransition] = useTransition();
+  const saves = useApiReferenceSaves(projectSlug);
   // What was read, as `key` writes it: an edit to any field asks again.
   const [fetched, setFetched] = useState<string | null>(null);
   // The latest Fetch, and the file one is on its way for, as UrlSource's.
@@ -175,9 +176,7 @@ function GithubSource({
   useEffect(() => {
     let open = true;
     onReading(1);
-    listApiReferenceRepositories(projectSlug)
-      .catch(() => ({ error: "Couldn't list the repositories. Try again.", repositories: undefined }))
-      .then((result) => {
+    void saves.listRepositories().then((result: { error?: string; repositories?: { id: number; fullName: string }[] }) => {
         if (open) {
           setRepositories(result.repositories ?? []);
           setListError(result.error);
@@ -210,7 +209,7 @@ function GithubSource({
     const turn = ++latest.current;
     onReading(1);
     startTransition(async () => {
-      const result = await previewApiReferenceGithub(projectSlug, file).catch(() => ({ error: "Couldn't read that file. Try again.", suggests: undefined, ref: undefined }));
+      const result: { error?: string; suggests?: string; ref?: string } = await saves.previewGithub(file);
       if (asking.current === asked) {
         asking.current = null;
       }
@@ -455,6 +454,7 @@ export function ApiReferenceDialog({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const saves = useApiReferenceSaves(projectSlug);
   const [source, setSource] = useState<Source>("url");
   const [spec, setSpec] = useState<Spec | null>(null);
   // What's wrong, and the field it's about: shown under it.
@@ -510,20 +510,21 @@ export function ApiReferenceDialog({
     if (!spec || pending || !name.trim()) {
       return;
     }
-    const formData = new FormData(event.currentTarget);
-    if ("url" in spec) {
-      formData.set("url", spec.url);
-    } else if ("github" in spec) {
-      formData.set("repoId", String(spec.github.repoId));
-      formData.set("path", spec.github.path);
-      formData.set("ref", spec.github.ref);
-    } else {
-      // As a file: a form's text has its line breaks rewritten on the way (to CRLF), and the spec is kept as it was written.
-      formData.set("spec", new Blob([spec.text]));
-    }
+    const form = new FormData(event.currentTarget);
+    const tab = form.get("tab");
+    const input = {
+      name: String(form.get("name") ?? ""),
+      ...(typeof tab === "string" && tab && { tab }),
+      // A spec's text as it was written, its address, or its file on GitHub.
+      ...("url" in spec
+        ? { url: spec.url }
+        : "github" in spec
+          ? { github: { repoId: spec.github.repoId, path: spec.github.path, ...(spec.github.ref && { ref: spec.github.ref }) } }
+          : { spec: spec.text }),
+    };
     setError(undefined);
     startTransition(async () => {
-      const result = await addApiReference(projectSlug, formData);
+      const result = await saves.add(input);
       if (result.slug) {
         onClose();
         toast.success("API reference added");

@@ -4,7 +4,13 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 const setApiReferenceShown = vi.fn();
-vi.mock("@/server/api-references", () => ({ setApiReferenceShown, markApiReferenceSeen: async () => ({}) }));
+// The page's saves (components/api-reference-saves.ts), a switch's as it's sent for project "acme".
+vi.mock("@/components/api-reference-saves", () => ({
+  useApiReferenceSaves: (project: string) => ({
+    setShown: (slug: string, what: string, key: string, on: boolean) => setApiReferenceShown(project, slug, what, key, on),
+    markSeen: async () => ({}),
+  }),
+}));
 vi.mock("sonner", () => ({ toast: { error: () => {} } }));
 
 const { ApiReferenceEndpoints } = await import("./api-reference-endpoints");

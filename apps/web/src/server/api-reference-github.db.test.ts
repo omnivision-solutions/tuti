@@ -9,7 +9,7 @@ import TeamDocsLayout from "@/app/app/(workspace)/[project]/docs/layout";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
-import * as actions from "./api-references";
+import * as actions from "@/test/api-reference-actions";
 import { searchDocs } from "./docs-search";
 import { countSpecFetch, createApiReference, FETCHES_PER_MEMBER_PER_MINUTE, getApiReference, syncApiReference } from "./operations/api-references";
 import { listGithubRepositories } from "./operations/github";

@@ -7,7 +7,7 @@ import { expect, test } from "./fixtures";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL } from "./env";
-import { apiFor, createProject, signUp } from "./helpers";
+import { apiFor, createProject, isSave, signUp } from "./helpers";
 import { siteAnswers, siteUrl } from "./site";
 
 /** An OpenAPI spec: each operation as "GET /posts" with its tag and summary. */
@@ -38,11 +38,12 @@ test("An API reference read from a URL: added from its address, Sync now brings 
   const dialog = team.getByRole("dialog", { name: "Add API reference" });
   await expect(dialog.getByRole("radio", { name: /From a URL/ })).toBeChecked();
   const add = dialog.getByRole("button", { name: "Add reference" });
-  // Server actions the page sends, counted from the start and never unhooked: one sent late is counted too.
-  const isAction = (request: Request) => request.method() === "POST" && Boolean(request.headers()["next-action"]);
+  // The saves and fetches the page sends (tRPC mutations: a request can carry more than one), counted from the start and
+  // never unhooked: one sent late is counted too.
+  const isAction = isSave;
   let actions = 0;
   team.on("request", (request) => {
-    if (isAction(request)) actions++;
+    if (isAction(request)) actions += new URL(request.url()).pathname.split("/api/trpc/")[1]?.split(",").length ?? 1;
   });
   /**
    * A read whose answer arrives after the team switched source changes nothing. The form says while a read's answer

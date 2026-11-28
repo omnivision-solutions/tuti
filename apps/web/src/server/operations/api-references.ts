@@ -773,3 +773,39 @@ export const deleteApiReference = defineOperation({
     return { deleted: input.slug };
   },
 });
+
+/**
+ * The add dialog's Fetch: reads a spec as adding it would (its address, or a file in one of the project's repositories on
+ * GitHub, 5 MB), for the name it suggests (and, from GitHub, the branch it read: the repository's default one when none
+ * is given), or says why it can't be added. Nothing is stored. A POST: reading a spec counts against the project's fetches.
+ */
+export const previewApiReference = defineOperation({
+  name: "apiReferences.preview",
+  title: "Preview an API spec",
+  summary: "Read an OpenAPI spec from its address or GitHub as adding it would, for the name it suggests; nothing is stored.",
+  method: "POST",
+  internal: true,
+  scope: "read",
+  access: "team",
+  input: z
+    .object({ url: sourceUrl.optional(), github: githubSource.optional() })
+    .refine((input) => (input.url === undefined) !== (input.github === undefined), "Give the spec's address (url) or its file on GitHub (github)"),
+  output: z.object({ suggests: z.string(), ref: z.string().optional() }),
+  run: async (context, input) => {
+    // Refused before anything's fetched, it isn't counted (`fetched`).
+    if (input.github) {
+      const file = await fetchedFromGithub(input.github, context);
+      const read = readStorable(file.text);
+      if ("error" in read) {
+        throw new OperationError(400, "invalid_input", read.error);
+      }
+      return { suggests: read.doc.title || input.github.path.replace(/^.*\//, "").replace(/\.[^.]+$/, ""), ref: file.ref };
+    }
+    const spec = await fetched(input.url!, context);
+    const read = readStorable(spec.text, spec.url);
+    if ("error" in read) {
+      throw new OperationError(400, "invalid_input", read.error);
+    }
+    return { suggests: read.doc.title || new URL(input.url!).hostname };
+  },
+});

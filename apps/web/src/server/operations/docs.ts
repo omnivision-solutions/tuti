@@ -1840,7 +1840,7 @@ export async function tabFor(
   if (slug !== undefined) {
     const tab = tabs.find((s) => s.slug === slug);
     if (!tab) {
-      throw new OperationError(400, "invalid_input", `There's no tab “${slug}”`);
+      throw new OperationError(400, "invalid_input", `There's no tab “${slug}”`, "tab");
     }
     return tab.id;
   }

@@ -6,7 +6,6 @@ import { ApiReferenceEndpoints, ApiReferenceMore, ApiReferenceSync, ApiReference
 import { ArticleStateBadge } from "@/components/docs-article-rows";
 import { DocsPageHeader } from "@/components/docs-page-header";
 import { timeAgo } from "@/lib/format";
-import { portalAddress } from "@/server/custom-domains";
 
 import { loadReference } from "./load";
 
@@ -18,8 +17,7 @@ export const metadata: Metadata = { title: "API reference · Docs" };
  */
 export default async function ApiReferencePage(props: PageProps<"/app/[project]/docs/references/[reference]">) {
   const { project: slug, reference: referenceSlug } = await props.params;
-  const reference = await loadReference(slug, referenceSlug);
-  const portal = await portalAddress(slug);
+  const { reference, portal } = await loadReference(slug, referenceSlug);
 
   return (
     <>
