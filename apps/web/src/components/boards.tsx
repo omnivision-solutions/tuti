@@ -2,7 +2,7 @@
 
 import { cn } from "cn";
 import { EllipsisIcon, PlusIcon } from "lucide-react";
-import { useActionState, useRef, useState, useTransition } from "react";
+import { startTransition, useActionState, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import {
@@ -223,7 +223,9 @@ export function EditBoardDialog({
         }),
       );
       if (!result.error) {
-        setOpen(false);
+        // Closed in a transition, so it commits with save's refresh: opened again, the dialog reads the saved board, not
+        // the one from before (a close straight after the await lands first).
+        startTransition(() => setOpen(false));
         toast.success("Board updated");
       }
       return result;
