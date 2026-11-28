@@ -6,7 +6,7 @@ import { seedAiConversations, seedViewsLastMonth } from "./articles";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, newPerson, signUp, trpcRequest } from "./helpers";
+import { apiFor, createProject, isSave, newPerson, signUp, trpcRequest } from "./helpers";
 import { modelRequests, nextModelReply } from "./model";
 import { similar } from "./openai";
 
@@ -560,7 +560,7 @@ test("the team reviews article history, changes visibility and restores a delete
   await team.waitForURL(`**/app/${slug}/docs/collections/getting-started`);
   await expect(team.getByRole("region", { name: "Getting started" }).getByRole("listitem")).toHaveText([/^Inviting your team/, "New articleNew collection"]);
   await team.route("**/*", async (route) => {
-    if (route.request().method() === "POST" && route.request().headers()["next-action"]) {
+    if (isSave(route.request())) {
       await new Promise((resolve) => setTimeout(resolve, 1500));
     }
     await route.continue();
@@ -1468,9 +1468,10 @@ test("a tab's landing page: the overview's cards, or a page the team picks in th
   await expect(settings.getByRole("radio", { name: /^A page you choose/ })).toBeChecked();
   await settings.getByText("Overview", { exact: true }).click();
   await expect(settings.getByRole("combobox", { name: "Page" })).toHaveCount(0);
-  const saved = team.waitForResponse((response) => response.request().headers()["next-action"] !== undefined);
+  const saved = trpcRequest(team, "tabs.update");
   await settings.getByRole("button", { name: "Save" }).click();
   await saved;
+  await expect(team.getByText("Tab saved")).toBeVisible();
   await visitor.goto("/docs/api");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("API");
   await expect(cards).toHaveText([/^Endpoints/]);

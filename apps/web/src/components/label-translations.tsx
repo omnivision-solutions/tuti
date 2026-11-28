@@ -11,7 +11,7 @@ import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { saveBoardTranslation, saveCollectionTranslation, saveTabTranslation } from "@/server/label-translations";
+import { useDocsSaves } from "@/components/docs-saves";
 
 export type LabelTranslationRow = { language: string; native: string; name: string | null; description?: string | null; keepUpToDate: boolean };
 /** What's translated: a collection or a board (a name and description), or a tab (a name). */
@@ -118,6 +118,7 @@ function TranslationDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const [pending, startTransition] = useTransition();
+  const saves = useDocsSaves(projectSlug);
   const [error, setError] = useState<string | null>(null);
   const [keep, setKeep] = useState(row.keepUpToDate && ai);
   // Opened again: from the row as it is now (saved elsewhere meanwhile, another tab's save), not as it was last time.
@@ -147,14 +148,11 @@ function TranslationDialog({
             const form = new FormData(event.currentTarget);
             startTransition(async () => {
               const name = String(form.get("name") ?? "");
-              const result =
-                kind === "tab"
-                  ? await saveTabTranslation(projectSlug, slug, row.language, { keepUpToDate: keep, name })
-                  : await (kind === "collection" ? saveCollectionTranslation : saveBoardTranslation)(projectSlug, slug, row.language, {
-                      keepUpToDate: keep,
-                      name,
-                      description: String(form.get("description") ?? ""),
-                    });
+              const result = await saves.saveTranslation(kind, slug, row.language, {
+                keepUpToDate: keep,
+                name,
+                ...(kind !== "tab" && { description: String(form.get("description") ?? "") }),
+              });
               if (result.error) {
                 setError(result.error);
                 return;

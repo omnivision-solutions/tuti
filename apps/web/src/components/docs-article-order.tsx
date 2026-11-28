@@ -2,7 +2,7 @@
 
 import { type DragEvent, type ReactNode, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { moveArticle } from "@/server/docs";
+import { useDocsSaves } from "@/components/docs-saves";
 
 /** The collection and tree use the same saved reading order. Keyboard moves remain in the tree's row menus. */
 export function DocsArticleOrder({
@@ -19,6 +19,7 @@ export function DocsArticleOrder({
   const [moving, setMoving] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const saves = useDocsSaves(projectSlug);
   const row = (event: DragEvent) =>
     (event.target as Element).closest<HTMLElement>("[data-article-slug]");
   return (
@@ -65,12 +66,7 @@ export function DocsArticleOrder({
         setOver(null);
         if (!moving || !slug || moving === slug) return;
         start(async () => {
-          const result = await moveArticle(
-            projectSlug,
-            moving,
-            collection,
-            articles.indexOf(slug),
-          );
+          const result = await saves.moveArticle(moving, collection, articles.indexOf(slug));
           if (result.error) toast.error(result.error);
           else toast.success("Article order saved");
         });

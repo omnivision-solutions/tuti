@@ -49,20 +49,17 @@ import type { FormState } from "@/server/form-state";
 import type { DocsLanding } from "@/server/operations/docs";
 import {
   deleteArticle,
-  deleteCollection,
-  deleteTab,
   discardArticleChanges,
   publishArticle,
   publishArticleChanges,
   restoreArticle,
   saveArticle,
-  saveCollection,
-  saveTab,
   takeArticleScreenshots,
   unpublishArticle,
 } from "@/server/docs";
 import type { LineScreenshots } from "@/server/operations/screenshots";
 import { useRefreshingSave } from "@/components/refreshing-save";
+import { useDocsSaves } from "@/components/docs-saves";
 
 type Article = {
   slug: string;
@@ -960,6 +957,7 @@ export function CollectionSettingsForm({
   backHref: string;
   level: { access: Access; groups: string[]; noAccess: WithoutAccess };
 }) {
+  const saves = useDocsSaves(projectSlug);
   const actionsHost = useEditorSlot("collection-actions");
   const nameId = `collection-name-${collection.slug}`;
   const descriptionId = `collection-description-${collection.slug}`;
@@ -990,7 +988,7 @@ export function CollectionSettingsForm({
     }
     // Cleared as it's sent, so a field changed while it saves is marked anew; back if it fails.
     sent.forEach((key) => touched.current.delete(key));
-    const result = await saveCollection(projectSlug, collection.slug, prev, formData);
+    const result = await saves.saveCollection(collection.slug, formData);
     if (result.error) {
       sent.forEach((key) => touched.current.add(key));
     } else {
@@ -1120,8 +1118,9 @@ export function AccessForm({
   above: string;
   level: { access: Access; groups: string[]; noAccess: WithoutAccess };
 }) {
+  const saves = useDocsSaves(projectSlug);
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const result = await saveTab(projectSlug, slug, prev, formData);
+    const result = await saves.saveTab(slug, formData);
     if (!result.error) {
       toast.success("Tab saved");
     }
@@ -1174,8 +1173,9 @@ export function CollectionDialog({
   defaultParent: string | null;
   defaultTab?: string;
 }) {
+  const saves = useDocsSaves(projectSlug);
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const result = await saveCollection(projectSlug, null, prev, formData);
+    const result = await saves.saveCollection(null, formData);
     if (!result.error) {
       onOpenChange(false);
       toast.success("Collection added");
@@ -1254,6 +1254,7 @@ export function DeleteCollectionButton({
   hasChildren?: boolean;
   standalone?: boolean;
 }) {
+  const saves = useDocsSaves(projectSlug);
   const moreFocus = useDocsMoreFocus();
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
@@ -1281,7 +1282,7 @@ export function DeleteCollectionButton({
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                const result = await deleteCollection(projectSlug, slug);
+                const result = await saves.deleteCollection(slug);
                 if (result.error) {
                   toast.error(result.error);
                 } else {
@@ -1450,8 +1451,9 @@ function TabLandingFields({ id, tab, home }: { id: string; tab: TabSettings; hom
 
 /** A tab page's Settings: its name, address and landing page (`home`: it's the first tab). */
 export function TabSettingsForm({ projectSlug, tab, home }: { projectSlug: string; tab: TabSettings; home: boolean }) {
+  const saves = useDocsSaves(projectSlug);
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const result = await saveTab(projectSlug, tab.slug, prev, formData);
+    const result = await saves.saveTab(tab.slug, formData);
     if (!result.error) {
       toast.success("Tab saved");
     }
@@ -1474,11 +1476,12 @@ export function TabSettingsForm({ projectSlug, tab, home }: { projectSlug: strin
 
 /** "New tab": adds one, after the others (`first`: the first one, which takes the collections there are, as the dialog says). */
 export function TabDialog({ projectSlug, first = false, open: controlledOpen, onOpenChange, renderTrigger = true }: { projectSlug: string; first?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void; renderTrigger?: boolean }) {
+  const saves = useDocsSaves(projectSlug);
   const [ownOpen, setOwnOpen] = useState(false);
   const open = controlledOpen ?? ownOpen;
   const setOpen = onOpenChange ?? setOwnOpen;
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const result = await saveTab(projectSlug, null, prev, formData);
+    const result = await saves.saveTab(null, formData);
     if (!result.error) {
       setOpen(false);
       toast.success("Tab added");
@@ -1528,6 +1531,7 @@ export function DeleteTabButton({
   /** The tab its collections go to (null: it's the last one). */
   movesTo: string | null;
 }) {
+  const saves = useDocsSaves(projectSlug);
   const moreFocus = useDocsMoreFocus();
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
@@ -1553,7 +1557,7 @@ export function DeleteTabButton({
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                const result = await deleteTab(projectSlug, tab.slug);
+                const result = await saves.deleteTab(tab.slug);
                 if (result.error) {
                   toast.error(result.error);
                 } else {

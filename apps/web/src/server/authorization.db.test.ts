@@ -45,7 +45,6 @@ import * as images from "./images";
 import * as inbox from "./inbox";
 import * as invitations from "./invitations";
 import * as glossary from "./glossary";
-import * as labelTranslations from "./label-translations";
 import * as languages from "./languages";
 import * as licenseCheckout from "./license-checkout";
 import * as media from "./media";
@@ -64,6 +63,7 @@ import * as widget from "./widget";
 import * as widgetInbox from "./widget-inbox";
 import * as workflows from "./workflows";
 import { createApiReference } from "./operations/api-references";
+import { createCollection, createTab } from "./operations/docs";
 import { call } from "./operations/run";
 
 /**
@@ -97,7 +97,6 @@ const modules = {
   inbox,
   invitations,
   glossary,
-  "label-translations": labelTranslations,
   languages,
   "license-checkout": licenseCheckout,
   media,
@@ -287,13 +286,6 @@ const matrix: Matrix = {
     unpublishArticle: { allowed: "MEMBER", call: (slug) => docs.unpublishArticle(slug, "matrix-article") },
     deleteArticle: { allowed: "MEMBER", call: (slug) => docs.deleteArticle(slug, "matrix-article") },
     restoreArticle: { allowed: "MEMBER", takesIds: true, call: (slug, f) => docs.restoreArticle(slug, "matrix-draft", f.revisionId) },
-    saveCollection: { allowed: "MEMBER", call: (slug) => docs.saveCollection(slug, null, {}, form({ name: "Billing" })) },
-    deleteCollection: { allowed: "MEMBER", call: (slug) => docs.deleteCollection(slug, "basics") },
-    moveCollection: { allowed: "MEMBER", call: (slug) => docs.moveCollection(slug, "guides", "basics", 0) },
-    moveArticle: { allowed: "MEMBER", call: (slug) => docs.moveArticle(slug, "matrix-draft", "basics", 0) },
-    saveTab: { allowed: "MEMBER", call: (slug) => docs.saveTab(slug, null, {}, form({ name: "API" })) },
-    moveTab: { allowed: "MEMBER", call: (slug) => docs.moveTab(slug, "docs", 0) },
-    deleteTab: { allowed: "MEMBER", call: (slug) => docs.deleteTab(slug, "docs") },
   },
   // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
   "reader-language": {
@@ -490,18 +482,6 @@ const matrix: Matrix = {
   media: {
     // Their own avatar, from their own upload.
     setAvatar: { allowed: "signed in", call: () => media.setAvatar(null) },
-  },
-  "label-translations": {
-    // German, which the fixture adds: the team's own name there.
-    saveCollectionTranslation: {
-      allowed: "MEMBER",
-      call: (slug) => labelTranslations.saveCollectionTranslation(slug, "guides", "de", { keepUpToDate: false, name: "Anleitungen", description: "" }),
-    },
-    saveTabTranslation: { allowed: "MEMBER", call: (slug) => labelTranslations.saveTabTranslation(slug, "docs", "de", { keepUpToDate: false, name: "Dokumentation" }) },
-    saveBoardTranslation: {
-      allowed: "ADMIN",
-      call: (slug) => labelTranslations.saveBoardTranslation(slug, "feature-requests", "de", { keepUpToDate: false, name: "Funktionswünsche", description: "" }),
-    },
   },
   glossary: {
     saveGlossary: { allowed: "ADMIN", call: (slug) => glossary.saveGlossary(slug, [{ term: "Acme", keep: true, translations: {} }]) },
@@ -1320,6 +1300,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // Try it on the help center (the route sends it): anyone who can read the portal and the reference's tab.
   "apiReferences.tryTarget": { allowed: "public", scope: "read", call: (caller, slug) => caller.apiReferences.tryTarget({ project: slug, reference: "matrix-api", operation: "list-posts" }) },
   "apiReferences.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.apiReferences.update({ project: slug, slug: "matrix-api", hide: ["GET /posts"], published: false }) },
+  // The docs' tree: an article dropped into a collection.
+  "articles.reorder": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.reorder({ project: slug, slug: "matrix-draft", collection: "basics", position: 0 }) },
   "articles.screenshotsStatus": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.screenshotsStatus({ project: slug, slug: "matrix-article" }) },
   // Feedback → Boards: the team reads it; owners and admins change boards.
   "boards.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.boards.create({ project: slug, name: "Ideas", slug: `ideas-${crypto.randomUUID().slice(0, 8)}` }) },
@@ -1334,6 +1316,12 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "boards.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.boards.page({ project: slug }) },
   "boards.setOff": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug, f) => caller.boards.setOff({ project: slug, board: f.emptyBoardId, off: true }) },
   "boards.update": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug, f) => caller.boards.update({ project: slug, board: f.boardId, name: "Ideas", slug: "ideas" }) },
+  // Feedback → Boards → a board's Translations (owners and admins, as its settings): German, which the fixture adds.
+  "boards.updateTranslation": {
+    allowed: "ADMIN",
+    scope: "write",
+    call: (caller, slug) => caller.boards.updateTranslation({ project: slug, slug: "feature-requests", language: "de", keepUpToDate: false, name: "Funktionswünsche", description: "" }),
+  },
   "branding.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.branding.get({ project: slug }) },
   "branding.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.branding.update({ project: slug, seo: { title: "Matrix" } }) },
   "changelog.cover": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.cover({ project: slug, number: 1, design: "title" }) },
@@ -1348,6 +1336,26 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "codeChanges.button": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.codeChanges.button({ project: slug, id: "none", actions: [] }) },
   // Owners only (plans are off here, so every project has Advanced tuning).
   "codeChangesTuning.update": { allowed: "OWNER", scope: "write", call: (caller, slug) => caller.codeChangesTuning.update({ project: slug, "decide.rounds": 6 }) },
+  // Docs: a collection's and a tab's New, settings, Who can read, moves, Delete and Translations.
+  "collections.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.collections.create({ project: slug, name: `Billing ${crypto.randomUUID().slice(0, 8)}` }) },
+  "collections.delete": {
+    allowed: "MEMBER",
+    scope: "write",
+    // Back for the next caller once one deleted it.
+    seed: async (f) => {
+      if (!(await prisma.collection.findFirst({ where: { projectId: f.projectId, slug: "basics" } }))) {
+        await call(createCollection, { actor: { kind: "user", userId: users.OWNER.id }, projectId: f.projectId }, { name: "Basics" });
+      }
+    },
+    call: (caller, slug) => caller.collections.delete({ project: slug, slug: "basics" }),
+  },
+  "collections.reorder": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.collections.reorder({ project: slug, slug: "guides", parent: "basics", position: 0 }) },
+  "collections.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.collections.update({ project: slug, slug: "basics", description: "By the matrix" }) },
+  "collections.updateTranslation": {
+    allowed: "MEMBER",
+    scope: "write",
+    call: (caller, slug) => caller.collections.updateTranslation({ project: slug, slug: "guides", language: "de", keepUpToDate: false, name: "Anleitungen", description: "" }),
+  },
   // A post's comment and its like, from the portal's and the team's post pages: anyone who may act in the project.
   "comments.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.comments.create({ project: slug, number: 1, body: "Me too" }) },
   "comments.like": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug, f) => caller.comments.like({ project: slug, number: 1, id: f.commentId, liked: true }) },
@@ -1542,6 +1550,21 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "sso.rotate": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.sso.rotate({ project: slug }) },
   "sso.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.sso.update({ project: slug, signInUrl: "https://app.example.com/login" }) },
   "support.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.support.get({ project: slug }) },
+  "tabs.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.create({ project: slug, name: `API ${crypto.randomUUID().slice(0, 8)}` }) },
+  "tabs.delete": {
+    allowed: "MEMBER",
+    scope: "write",
+    // Back for the next caller once one deleted it.
+    seed: async (f) => {
+      if (!(await prisma.docsTab.findFirst({ where: { projectId: f.projectId, slug: "docs" } }))) {
+        await call(createTab, { actor: { kind: "user", userId: users.OWNER.id }, projectId: f.projectId }, { name: "Docs" });
+      }
+    },
+    call: (caller, slug) => caller.tabs.delete({ project: slug, slug: "docs" }),
+  },
+  "tabs.reorder": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.reorder({ project: slug, slug: "docs", position: 0 }) },
+  "tabs.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.update({ project: slug, slug: "docs", access: "signed_in" }) },
+  "tabs.updateTranslation": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.updateTranslation({ project: slug, slug: "docs", language: "de", keepUpToDate: false, name: "Dokumentation" }) },
   "team.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.team.list({ project: slug }) },
   // Anyone who may post in the project may upload; finishing and status are the uploader's own. A person's, never a key's.
   "uploads.create": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, scope: "write", call: (caller, slug) => caller.uploads.create({ project: slug, type: "image/png", size: 1000 }) },

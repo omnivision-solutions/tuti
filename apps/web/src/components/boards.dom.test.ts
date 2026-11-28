@@ -15,7 +15,6 @@ vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOrigin
 const busyAtRefresh: string[] = [];
 const refresh = vi.fn(() => busyAtRefresh.push([...document.querySelectorAll("button")].filter((button) => button.getAttribute("aria-disabled") === "true" || button.textContent === "Saving…").map((button) => button.textContent ?? "").join(",")));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
-vi.mock("@/server/label-translations", () => ({}));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 
 const { BoardMenu, BoardOnButton, EditBoardDialog } = await import("./boards");

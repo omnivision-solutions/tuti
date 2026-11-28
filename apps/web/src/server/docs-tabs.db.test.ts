@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { GET as llmsFull } from "@/app/portal/[project]/(site)/llms-full.txt/route";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, saveCollection, saveTab, signUp, type TestUser } from "@/test/helpers";
 
 import { collectionOptions, docsContents, publishedArticle } from "./docs-queries";
 import {
@@ -23,7 +23,6 @@ import {
   updateTab,
 } from "./operations/docs";
 import { call } from "./operations/run";
-import { saveCollection, saveTab } from "./docs";
 
 /**
  * Docs tabs: once there's one, every top-level collection is in one, the
