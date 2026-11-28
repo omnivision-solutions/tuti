@@ -4,17 +4,20 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const update = vi.fn(async () => ({}));
+const merge = vi.fn(async () => ({}));
 const remove = vi.fn(async () => ({}));
 // One client for the page, as the provider's.
-const client = { posts: { update: { mutate: update } }, links: { remove: { mutate: remove } } };
+const client = { posts: { update: { mutate: update }, merge: { mutate: merge } }, links: { remove: { mutate: remove } } };
 const refresh = vi.fn();
+const push = vi.fn();
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }));
 vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/components/trpc")>()), useTRPCClient: () => client }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push }) }));
 vi.mock("sonner", () => ({ toast }));
 
 const { MovePostSelect } = await import("./move-post-select");
 const { PostLinks } = await import("./post-links");
+const { DuplicateSuggestions } = await import("./duplicate-suggestions");
 
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => document.body.replaceChildren());
@@ -42,5 +45,19 @@ test("a GitHub link removed goes to links.remove with the post's number and the 
   await act(async () => document.querySelector<HTMLElement>('[aria-label="Remove acme/app#9"]')!.click());
   expect(remove).toHaveBeenCalledWith({ project: "acme", number: 12, id: "l1" });
   expect(refresh).toHaveBeenCalledTimes(1);
+  await act(async () => root.unmount());
+});
+
+test("a possible duplicate merged from its suggestion goes to posts.merge, the newer post's number into the original's; refreshed, and on to the original", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const duplicate = { id: "p7", number: 7, title: "Night theme", voteCount: 1 };
+  const original = { id: "p3", number: 3, title: "Dark mode", voteCount: 4 };
+  // On the newer post's page: it goes into the original.
+  await act(async () => root.render(h(DuplicateSuggestions, { projectSlug: "acme", postId: "p7", suggestions: [{ id: "s1", similarity: 0.9, duplicate, original }] })));
+  await act(async () => [...document.querySelectorAll("button")].find((button) => button.textContent === "Merge into #3")!.click());
+  await act(async () => [...document.querySelectorAll("button")].find((button) => button.textContent === "Merge")!.click());
+  expect(merge).toHaveBeenCalledWith({ project: "acme", number: 7, into: 3 });
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(push).toHaveBeenCalledWith("/app/acme/p/3");
   await act(async () => root.unmount());
 });
