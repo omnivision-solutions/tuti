@@ -35,7 +35,8 @@ export const getFeedbackList = defineOperation({
     group: z.string().max(200).optional(),
     q: z.string().max(255).optional(),
     sort: z.enum(Object.keys(TEAM_SORTS) as [keyof typeof TEAM_SORTS, ...(keyof typeof TEAM_SORTS)[]]).optional(),
-    page: z.number().int().min(1).max(1000).optional(),
+    // Any: each page reads the same few posts (upToPage keeps the last MAX_LISTED), however far Load more goes.
+    page: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
   }),
   output: z.object({
     projectId: z.string(),

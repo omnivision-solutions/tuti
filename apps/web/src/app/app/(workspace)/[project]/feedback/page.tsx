@@ -47,8 +47,6 @@ const TABS = [
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 /** A board's or group's key from the address, unless it's longer than any can be. */
 const within = (key: string | undefined) => (key && key.length <= 200 ? key : undefined);
-/** The most pages Load more reaches (feedback.list's). */
-const MAX_PAGE = 1000;
 
 export default async function FeedbackPage(props: PageProps<"/app/[project]/feedback">) {
   const { project: slug } = await props.params;
@@ -66,13 +64,12 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
       project: slug,
       status: filters.status,
       duplicates: duplicatesOnly || undefined,
-      // The address may say anything: a board or group too long for any is none (all of them), and a page past the last
-      // the list loads, the last.
+      // The address may say anything: a board or group too long for any is none (all of them).
       board: within(filters.board),
       group: within(first(searchParams.group)),
       q,
       sort: filters.sort,
-      page: Math.min(filters.page, MAX_PAGE),
+      page: filters.page,
     }),
     caller.project.get({ project: slug }),
   ]);
