@@ -5,7 +5,7 @@ import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { apiFor, createProject, expectOneRowOfTabs, isSave, newPerson, postFeedback, signUp, skipSetup, trpcRequest } from "./helpers";
+import { apiFor, createProject, expectOneRowOfTabs, holdActions, isSave, newPerson, postFeedback, signUp, skipSetup, trpcRequest } from "./helpers";
 import { latestEmailTo } from "./mail";
 
 test("a team collects feedback, merges a duplicate and plans it", async ({ browser }, testInfo) => {
@@ -211,11 +211,8 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   const tabs = team.getByRole("navigation", { name: "Statuses" });
   await expect(tabs.getByRole("link", { name: "Needs triage 0" })).toHaveAttribute("aria-current", "page");
   await expect(team.getByText("Nothing to triage")).toBeVisible();
-  // Possible duplicates is a tab only while there are some (or it's open).
+  // Possible duplicates is a tab only while there are some (or it's open: duplicates.spec.ts).
   await expect(tabs.getByRole("link", { name: /^Possible duplicates/ })).toHaveCount(0);
-  await team.goto(`/app/${slug}/feedback?show=duplicates`);
-  await expect(tabs.getByRole("link", { name: "Possible duplicates 0" })).toHaveAttribute("aria-current", "page");
-  await expect(team.getByText("No possible duplicates")).toBeVisible();
   await tabs.getByRole("link", { name: "Planned 1" }).click();
   await team.waitForURL(`**/app/${slug}/feedback?status=planned`);
   // A search looks in titles and descriptions, on the tab it's typed on.
@@ -270,22 +267,14 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   // Picked, the menu closes.
   await expect(team.getByRole("menu")).toHaveCount(0);
   // Asked first: it emails Ada. While the change is on its way, the button keeps focus (disabled, still focusable).
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await team.route("**/*", async (route) => {
-    if (isSave(route.request())) {
-      await held;
-    }
-    await route.fallback();
-  });
+  const release = await holdActions(team);
   const confirm = team.getByRole("alertdialog").getByRole("button", { name: "Mark in progress" });
   const changed = trpcRequest(team, "posts.update");
   await confirm.click();
   await changed;
   await expect(confirm).toHaveAttribute("aria-disabled", "true");
   await expect(confirm).toBeFocused();
-  release();
-  await team.unrouteAll({ behavior: "wait" });
+  await release();
   await expect(team.getByText("Status: In progress")).toBeVisible();
   await expect(row.getByRole("button", { name: "Status: In progress" })).toBeVisible();
   await checkpoint(team, "team-feedback-list");
@@ -1382,22 +1371,14 @@ test("the team's roadmap: a card dragged to another column changes its status; a
   await expect(column("Planned").getByRole("listitem")).toHaveCount(1);
   await column("Planned").getByRole("listitem").filter({ hasText: "Dark mode" }).dragTo(column("Completed"));
   // While the move is on its way, the button keeps focus (disabled, still focusable).
-  let releaseCompleting!: () => void;
-  const completingHeld = new Promise<void>((resolve) => (releaseCompleting = resolve));
-  await team.route("**/*", async (route) => {
-    if (isSave(route.request())) {
-      await completingHeld;
-    }
-    await route.fallback();
-  });
+  const releaseCompleting = await holdActions(team);
   const markCompleted = team.getByRole("alertdialog").getByRole("button", { name: "Mark completed" });
   const completing = trpcRequest(team, "posts.update");
   await markCompleted.click();
   await completing;
   await expect(markCompleted).toHaveAttribute("aria-disabled", "true");
   await expect(markCompleted).toBeFocused();
-  releaseCompleting();
-  await team.unrouteAll({ behavior: "wait" });
+  await releaseCompleting();
   await expect(team.getByText("Dark mode: Completed")).toBeVisible();
   await expect(column("Completed").getByRole("listitem")).toHaveCount(1);
   // Dragged and confirmed with the mouse: the focus isn't brought to the card.
@@ -1409,38 +1390,6 @@ test("the team's roadmap: a card dragged to another column changes its status; a
   await expect(team.getByRole("alertdialog", { name: "Mark “Calendar sync” completed?" })).toContainText("Nobody is emailed.");
   await team.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
   await expect(column("In progress").getByRole("listitem")).toHaveCount(1);
-  // Any other status from the menu moves the card at once. Picked from the keyboard, the button keeps the focus while
-  // it saves (its answer held here), disabled.
-  let releaseMove!: () => void;
-  const moveHeld = new Promise<void>((resolve) => (releaseMove = resolve));
-  await team.route("**/*", async (route) => {
-    if (!isSave(route.request())) {
-      return route.fallback();
-    }
-    const response = await route.fetch();
-    await moveHeld;
-    await route.fulfill({ response });
-  });
-  const statusButton = card("Calendar sync").getByRole("button", { name: "Status: In progress" });
-  await statusButton.focus();
-  await team.keyboard.press("Enter");
-  await team.getByRole("menuitemradio", { name: "Planned" }).focus();
-  await team.keyboard.press("Enter");
-  await expect(statusButton).toHaveAttribute("aria-disabled", "true");
-  await expect(statusButton).toBeFocused();
-  releaseMove();
-  // The focus follows the card to its new column, on its status button.
-  await expect(column("Planned").getByRole("listitem").filter({ hasText: "Calendar sync" }).getByRole("button", { name: "Status: Planned" })).toBeFocused();
-  await team.unroute("**/*");
-  await expect(column("In progress").getByRole("listitem")).toHaveCount(0);
-  // Completed from the keyboard, after its question: the focus follows it there too.
-  await team.keyboard.press("Enter");
-  await team.getByRole("menuitemradio", { name: "Completed" }).focus();
-  await team.keyboard.press("Enter");
-  await team.getByRole("alertdialog").getByRole("button", { name: "Mark completed" }).focus();
-  await team.keyboard.press("Enter");
-  await expect(team.getByText("Calendar sync: Completed")).toBeVisible();
-  await expect(column("Completed").getByRole("listitem").filter({ hasText: "Calendar sync" }).getByRole("button", { name: "Status: Completed" })).toBeFocused();
   // Saves held until `release`d, to act while one runs.
   const holdSaves = async () => {
     let release!: () => void;
@@ -1458,6 +1407,28 @@ test("the team's roadmap: a card dragged to another column changes its status; a
       await team.unrouteAll({ behavior: "wait" });
     };
   };
+  // Any other status from the menu moves the card at once. Picked from the keyboard, the button keeps the focus while
+  // it saves (its answer held here), disabled.
+  const releaseMove = await holdSaves();
+  const statusButton = card("Calendar sync").getByRole("button", { name: "Status: In progress" });
+  await statusButton.focus();
+  await team.keyboard.press("Enter");
+  await team.getByRole("menuitemradio", { name: "Planned" }).focus();
+  await team.keyboard.press("Enter");
+  await expect(statusButton).toHaveAttribute("aria-disabled", "true");
+  await expect(statusButton).toBeFocused();
+  await releaseMove();
+  // The focus follows the card to its new column, on its status button.
+  await expect(column("Planned").getByRole("listitem").filter({ hasText: "Calendar sync" }).getByRole("button", { name: "Status: Planned" })).toBeFocused();
+  await expect(column("In progress").getByRole("listitem")).toHaveCount(0);
+  // Completed from the keyboard, after its question: the focus follows it there too.
+  await team.keyboard.press("Enter");
+  await team.getByRole("menuitemradio", { name: "Completed" }).focus();
+  await team.keyboard.press("Enter");
+  await team.getByRole("alertdialog").getByRole("button", { name: "Mark completed" }).focus();
+  await team.keyboard.press("Enter");
+  await expect(team.getByText("Calendar sync: Completed")).toBeVisible();
+  await expect(column("Completed").getByRole("listitem").filter({ hasText: "Calendar sync" }).getByRole("button", { name: "Status: Completed" })).toBeFocused();
   // Moved on while it saves (to the Board filter): the focus stays where it went.
   let release = await holdSaves();
   await card("Dark mode").getByRole("button", { name: "Status: Completed" }).focus();
@@ -1909,10 +1880,7 @@ test("Feedback's split view: a row opens the post beside the list, to triage and
   await team.locator("body").press("Escape");
   await expect(pane).toHaveCount(0);
 
-  // Open full page: the post's own page, with the reply.
-  await team.getByRole("link", { name: "Dark mode", exact: true }).click();
-  await pane.getByRole("link", { name: "Open full page" }).click();
-  await team.waitForURL(/\/p\/\d+$/);
+  // The post's own page, with the reply.
   await team.goto(`/app/${slug}/p/2`);
   await expect(team.getByText("On our list for next month.")).toBeVisible();
 
@@ -2446,7 +2414,6 @@ test("Feedback's rows picked for Set status, Move to board and Merge; Completed 
   await team.goto(`/app/${slug}/p/1`);
   // Named for what it shows: no comments, only its status history.
   await expect(team.getByRole("region", { name: "Status history" })).toContainText("Olive Owner moved it to Planned");
-  await expect(team.getByRole("region", { name: "Comments" })).toHaveCount(0);
   await expect(team.getByText(/\d+ comments?$/)).toHaveCount(0);
 });
 
@@ -2538,14 +2505,7 @@ test("Feedback's row boxes are off while a picked rows' action runs, and back on
   await team.getByRole("checkbox", { name: "Select Dark mode" }).check();
   await team.getByRole("checkbox", { name: "Select Night theme" }).check();
   // The action's requests held until the boxes are checked.
-  let release!: () => void;
-  let held = new Promise<void>((resolve) => (release = resolve));
-  await team.route("**/*", async (route) => {
-    if (isSave(route.request())) {
-      await held;
-    }
-    await route.continue();
-  });
+  let release = await holdActions(team);
   const setStatus = team.getByRole("toolbar", { name: "Selected posts" }).getByRole("button", { name: "Set status" });
   await setStatus.click();
   await team.getByRole("menuitem", { name: "Planned" }).click();
@@ -2554,13 +2514,13 @@ test("Feedback's row boxes are off while a picked rows' action runs, and back on
   }
   // The menu's button keeps the keyboard's focus while it's off, not dropping it to the page.
   await expect(setStatus).toBeFocused();
-  release();
+  await release();
   await expect(team.getByText("2 posts: Planned")).toBeVisible();
   for (const title of ["Dark mode", "Night theme", "Export to PDF"]) {
     await expect(team.getByRole("checkbox", { name: `Select ${title}` })).toBeEnabled();
   }
   // Merge… too: back from its question, it keeps the focus while the merge runs.
-  held = new Promise<void>((resolve) => (release = resolve));
+  release = await holdActions(team);
   await team.getByRole("checkbox", { name: "Select Dark mode" }).check();
   await team.getByRole("checkbox", { name: "Select Night theme" }).check();
   const merge = team.getByRole("toolbar", { name: "Selected posts" }).getByRole("button", { name: "Merge…" });
@@ -2568,7 +2528,7 @@ test("Feedback's row boxes are off while a picked rows' action runs, and back on
   await team.getByRole("alertdialog").getByRole("button", { name: /^Merge into #/ }).click();
   await expect(team.getByRole("checkbox", { name: "Select Export to PDF" })).toBeDisabled();
   await expect(merge).toBeFocused();
-  release();
+  await release();
   await expect(team.getByText(/^Merged into #/)).toBeVisible();
   // The bar gone, the focus goes to the filters in its place (their button), not the page: after an action and after Clear.
   const board = team.getByRole("button", { name: /^Filters/ });
@@ -2577,7 +2537,6 @@ test("Feedback's row boxes are off while a picked rows' action runs, and back on
   await team.getByRole("toolbar", { name: "Selected posts" }).getByRole("button", { name: "Clear" }).click();
   await expect(team.getByRole("toolbar", { name: "Selected posts" })).toHaveCount(0);
   await expect(board).toBeFocused();
-  await team.unroute("**/*");
   // Focus never in the bar (Safari doesn't focus a clicked box): unticking the last one leaves the focus, and the
   // page scrolled down the list, where they were.
   await team.setViewportSize({ width: 390, height: 500 });

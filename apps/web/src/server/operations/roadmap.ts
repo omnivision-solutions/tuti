@@ -12,7 +12,7 @@ import { defineOperation } from "./define";
 import { ROADMAP, roadmapColumns } from "./read";
 
 /** How far back Completed goes on the team's roadmap. */
-export const COMPLETED_DAYS = 90;
+const COMPLETED_DAYS = 90;
 
 const STATUSES = ["OPEN", "UNDER_REVIEW", "PLANNED", "IN_PROGRESS", "COMPLETED", "CLOSED"] as const satisfies readonly PostStatus[];
 

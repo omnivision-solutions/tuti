@@ -25,7 +25,7 @@ afterEach(() => document.body.replaceChildren());
 /** A card's way to change its status: the roadmap's drag and each card's menu are such components, side by side. */
 const saves: Record<string, (status: PostStatus) => Promise<{ error?: string }>> = {};
 function Card({ name, number }: { name: string; number: number }) {
-  const save = useSavePostStatus("acme");
+  const save = useSavePostStatus("acme", (refresh) => refresh());
   useEffect(() => {
     saves[name] = (status) => save(number, status);
   });

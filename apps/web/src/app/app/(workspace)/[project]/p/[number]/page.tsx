@@ -90,8 +90,7 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
                     : {
                         projectSlug: slug,
                         post: { id: post.id, number: post.number, title: post.title, visibility: post.seen, authorId: post.authorId },
-                        // Those like it first: the one it duplicates is likely among them.
-                        candidates: [...like, ...candidates.filter((candidate) => !like.some((liked) => liked.id === candidate.id))],
+                        candidates,
                       }
                 }
               />

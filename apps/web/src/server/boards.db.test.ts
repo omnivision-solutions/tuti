@@ -25,6 +25,26 @@ const board = (fields: { name?: string; slug: string }) => {
 
 const rename = (id: string, slug: string) => updateBoard(project.slug, id, {}, board({ slug }));
 
+/** Holds the project's row (as another save would) till the returned function lets it go. */
+async function holdProject() {
+  let release!: () => void;
+  let locked!: () => void;
+  const lockTaken = new Promise<void>((resolve) => (locked = resolve));
+  const held = prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM project WHERE id = ${project.id} FOR NO KEY UPDATE`;
+      locked();
+      await new Promise<void>((resolve) => (release = resolve));
+    },
+    { timeout: 30_000 },
+  );
+  await lockTaken;
+  return () => {
+    release();
+    return held;
+  };
+}
+
 /** Old URL → the slug of the board it now leads to. */
 async function redirects() {
   const rows = await prisma.boardRedirect.findMany({
@@ -104,24 +124,12 @@ test("two deletes of a board at once: one deletes it, the other finds it gone (n
   await createBoard(project.slug, {}, board({ slug: "ideas" }));
   const bugs = await prisma.board.findFirstOrThrow({ where: { projectId: project.id, slug: "bugs" }, select: { id: true } });
   // The project's row held, so both deletes are under way before either reads the board.
-  let release!: () => void;
-  let locked!: () => void;
-  const lockTaken = new Promise<void>((resolve) => (locked = resolve));
-  const held = prisma.$transaction(
-    async (tx) => {
-      await tx.$executeRaw`SELECT 1 FROM project WHERE id = ${project.id} FOR NO KEY UPDATE`;
-      locked();
-      await new Promise<void>((resolve) => (release = resolve));
-    },
-    { timeout: 30_000 },
-  );
-  await lockTaken;
+  const release = await holdProject();
   const first = deleteBoard(project.slug, bugs.id);
   await untilWaitingOnLock(1);
   const second = deleteBoard(project.slug, bugs.id);
   await untilWaitingOnLock(2);
-  release();
-  await held;
+  await release();
   expect((await Promise.all([first, second])).sort((a, b) => (a.error ?? "").localeCompare(b.error ?? ""))).toEqual([{}, { error: "Board not found" }]);
   expect(await prisma.board.count({ where: { projectId: project.id } })).toBe(2);
 });
@@ -211,14 +219,7 @@ describe("deleting boards", () => {
     );
     await isMoved;
     const deleting = deleteBoard(project.slug, bugs.id);
-    await vi.waitFor(
-      async () => {
-        const [{ waiting }] = await prisma.$queryRaw<{ waiting: number }[]>`
-          SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-        expect(waiting).toBeGreaterThan(0);
-      },
-      { timeout: 10_000, interval: 25 },
-    );
+    await untilWaitingOnLock();
     commit();
     await moving;
     expect(await deleting).toEqual({ error: "Only empty boards can be deleted. Move its posts to another board first." });
@@ -259,14 +260,7 @@ describe("deleting boards", () => {
     );
     await isHeld;
     const deleting = deleteBoard(project.slug, boardId);
-    await vi.waitFor(
-      async () => {
-        const [{ waiting }] = await prisma.$queryRaw<{ waiting: number }[]>`
-          SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-        expect(waiting).toBeGreaterThan(0);
-      },
-      { timeout: 10_000, interval: 25 },
-    );
+    await untilWaitingOnLock();
     commit();
     await other;
     expect(await deleting).toEqual({ error: "A project needs at least one board" });
@@ -382,7 +376,12 @@ describe("how many boards a plan has (where plans are sold)", () => {
   });
 
   test("two boards at once for the last place: only one is made", async () => {
-    const results = await Promise.all([createBoard(project.slug, {}, board({ slug: "one" })), createBoard(project.slug, {}, board({ slug: "two" }))]);
+    // Both under way before either counts: they wait on the project's row together.
+    const release = await holdProject();
+    const both = Promise.all([createBoard(project.slug, {}, board({ slug: "one" })), createBoard(project.slug, {}, board({ slug: "two" }))]);
+    await untilWaitingOnLock(2);
+    await release();
+    const results = await both;
     expect(results.filter((result) => result.error)).toHaveLength(1);
     expect(await boards()).toBe(2);
   });

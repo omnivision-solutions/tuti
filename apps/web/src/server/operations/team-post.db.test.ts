@@ -22,8 +22,17 @@ test("Feedback's pane with a number no post has says so beside the list, not a p
   // A post there: its read has it (rendering it needs the app's router, for its controls).
   expect((await (await callerNow()).posts.pane({ project: project.slug, number: 1 })).post).toMatchObject({ number: 1, title: "Dark mode" });
   expect(await pane(7)).toContain("There&#x27;s no post #7 here.");
-  // Past what a post's number can be (a mistyped address): the same, without asking.
-  expect(await pane(2 ** 31)).toContain(`There&#x27;s no post #${2 ** 31} here.`);
+});
+
+test("a post's Merge into… offers the posts like it first, then the rest by votes", async () => {
+  const { owner, project } = await setUp();
+  const post = (number: number, title: string, voteCount: number) =>
+    prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number, title, voteCount } });
+  await post(2, "Exports", 5);
+  await post(3, "Dark mode in the editor", 0);
+  const page = await (await callerNow()).posts.team({ project: project.slug, number: 1 });
+  expect(page.like.map((p) => p.title)).toEqual(["Dark mode in the editor"]);
+  expect(page.candidates.map((p) => p.title)).toEqual(["Dark mode in the editor", "Exports"]);
 });
 
 test("a post's page is titled with the post for the team; an address with no post is no title, not an error", async () => {

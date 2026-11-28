@@ -32,10 +32,10 @@ export type Completing = { title: string; emails: Partial<Record<PostStatus, num
 /**
  * Saves a post's status: posts.update, the one operation the roadmap, Feedback's list and a post's page change it with,
  * in the page's order (useInOrder: tRPC calls don't wait for each other, as server actions did), then the page again
- * (in `startTransition`, the caller's, when it has one).
+ * (in the caller's `startTransition`).
  * Nothing, or what it was refused with.
  */
-export function useSavePostStatus(projectSlug: string, startTransition: TransitionStartFunction = (refresh) => refresh()) {
+export function useSavePostStatus(projectSlug: string, startTransition: TransitionStartFunction) {
   const client = useTRPCClient();
   const inOrder = useInOrder();
   const router = useRouter();

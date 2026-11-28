@@ -160,7 +160,7 @@ export async function voterTotals(projectId: string, property: string | null, po
 }
 
 /** How many voters a post's sidebar lists; past them, "N more". */
-export const VOTERS_SHOWN = 10;
+const VOTERS_SHOWN = 10;
 
 /**
  * A post's voters for its sidebar: name, face (`image`), their `company` and `property`'s number (from their identity
