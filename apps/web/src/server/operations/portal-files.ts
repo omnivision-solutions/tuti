@@ -4,6 +4,7 @@ import { z } from "zod";
 import { articleFile } from "../portal-files/article-md";
 import { entryFile } from "../portal-files/entry-md";
 import type { PortalFile } from "../portal-files/file";
+import { mayReadLanguage } from "../portal-files/language";
 import { llmsFile } from "../portal-files/llms";
 import { llmsFullFile } from "../portal-files/llms-full";
 import { operationFile } from "../portal-files/operation-md";
@@ -25,7 +26,8 @@ const file = z.object({ body: z.string(), headers: z.record(z.string(), z.string
 /** The file, for the project as its slug has it. A private portal's is for this reader only: no shared cache may keep it. */
 async function read(projectId: string, make: (slug: string) => Promise<PortalFile | null>): Promise<PortalFile> {
   const { slug, portalAccess } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, portalAccess: true } });
-  const made = await make(slug);
+  // A language that isn't live is the team's preview only.
+  const made = (await mayReadLanguage(slug)) ? await make(slug) : null;
   if (!made) {
     throw new OperationError(404, "not_found", "Not found");
   }

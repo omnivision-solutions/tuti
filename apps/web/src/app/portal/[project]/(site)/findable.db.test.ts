@@ -2,6 +2,13 @@ import { prisma } from "@tuti/db";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { isArticleSlug } from "@/server/docs-queries";
+import { postPath } from "@/lib/post-urls";
+import { PREVIEW_READER_COOKIE } from "@/server/auth/portal-readers";
+import { previewToken } from "@/server/auth/preview-session";
+import { updateLanguages } from "@/server/operations/languages";
+import { call } from "@/server/operations/run";
+import { sessionContext } from "@/server/trpc/context";
+import { createCaller } from "@/server/trpc/server";
 import { actAs, createProject, onPortal, signUp } from "@/test/helpers";
 import { request as nextRequest } from "@/test/next-headers";
 
@@ -399,8 +406,19 @@ test("a private portal's files are its readers': someone else gets no sitemap or
   expect(await map.text()).toContain("/docs/billing");
   expect(readersFeed.status).toBe(200);
   // The files for AI tools too: refused to someone else, served to its reader, for them only.
-  const article = { params: Promise.resolve({ project: project.slug, slug: "billing" }) };
-  const forAi = (asked: Request) => Promise.all([llms(asked, params), llmsFull(asked, params), markdown(asked, article)]);
+  const board = project.boards[0]!;
+  await prisma.post.create({ data: { projectId: project.id, boardId: board.id, authorId: reader.id, number: 1, title: "Dark mode" } });
+  await prisma.changelogEntry.create({ data: { projectId: project.id, number: 1, title: "Shipped", publishedAt: new Date() } });
+  const [, , postBoard, post] = postPath({ number: 1, title: "Dark mode", board }).split("/");
+  const at = <P extends object>(more: P) => ({ params: Promise.resolve({ project: project.slug, ...more }) });
+  const forAi = (asked: Request) =>
+    Promise.all([
+      llms(asked, params),
+      llmsFull(asked, params),
+      markdown(asked, at({ slug: "billing" })),
+      entryMarkdown(asked, at({ number: "1" })),
+      postMarkdown(asked, at({ board: postBoard!, post: post! })),
+    ]);
   for (const refused of await forAi(await as(stranger))) {
     expect([refused.status, refused.headers.get("cache-control")]).toEqual([404, "private, no-store"]);
   }
@@ -443,4 +461,24 @@ test("robots.txt says keep out only to a refused reader: a request the router tu
   // No project named: a bad request, not an answer about any portal.
   const response = await robots(request, { params: Promise.resolve({ project: "" }) });
   expect([response.status, await response.text(), response.headers.get("cache-control")]).toEqual([400, expect.not.stringContaining("Disallow"), "private, no-store"]);
+});
+
+test("in a language that isn't live, the portal's files are the team's preview only, however the language is asked for", async () => {
+  const project = await docsContents();
+  const owner = project.team[0]!.userId;
+  await call(updateLanguages, { actor: { kind: "user", userId: owner }, projectId: project.id }, { languages: [{ code: "de", live: false, newPages: "manual" }] });
+  const signedOut = createCaller(sessionContext(null));
+  try {
+    // The language's headers sent by the caller itself, as /api/trpc lets them.
+    nextRequest.headers = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de", "x-tuti-language-default": "en" };
+    for (const read of [() => signedOut.portalFiles.llmsFull({ project: project.slug }), () => signedOut.portalFiles.article({ project: project.slug, slug: "billing" }), () => signedOut.portalFiles.llms({ project: project.slug })]) {
+      await expect(read()).rejects.toMatchObject({ code: "NOT_FOUND" });
+    }
+    // The team's preview has them.
+    nextRequest.cookie = `${PREVIEW_READER_COOKIE}=${previewToken(project.id, owner)}`;
+    expect((await signedOut.portalFiles.llmsFull({ project: project.slug })).body).toContain("Billing");
+  } finally {
+    nextRequest.headers = {};
+    nextRequest.cookie = "";
+  }
 });

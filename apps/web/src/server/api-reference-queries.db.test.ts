@@ -13,7 +13,7 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as shareImage } from "@/app/portal/[project]/(site)/og/[[...path]]/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
 
 import { apiReferencePage, firstLine, markdownDoc } from "./api-reference-queries";
 import { createApiReference, updateApiReference } from "./operations/api-references";
@@ -860,6 +860,22 @@ describe("reach (A14)", () => {
     actAs(owner);
     await call(updateApiReference, as(), { slug: "reference", published: false });
     expect((await markdown("get-a-post")).status).toBe(404);
+  });
+
+  test("a private portal's operation .md is its readers' only, and for them alone", async () => {
+    await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+    const [reader, stranger] = [await signUp("Rae Reader"), await signUp("Sam Stranger")];
+    await prisma.portalReader.create({ data: { projectId: project.id, email: reader.email } });
+    await prisma.user.updateMany({ where: { id: { in: [reader.id, stranger.id] } }, data: { emailVerified: true } });
+    const as = async (who: TestUser) => {
+      actAs(who);
+      await onPortal(who, project);
+      const asked = new Request("http://x", { headers: { host: `${project.slug}.localhost:3100`, cookie: who.cookie } });
+      return operationMd(asked, { params: Promise.resolve({ project: project.slug, slug: "reference", operation: "get-a-post" }) });
+    };
+    const [refused, served] = [await as(stranger), await as(reader)];
+    expect([refused.status, refused.headers.get("cache-control")]).toEqual([404, "private, no-store"]);
+    expect([served.status, served.headers.get("cache-control")]).toEqual([200, "private, no-store"]);
   });
 
   test("a GraphQL operation's .md: its signature, arguments, the type it returns and the query", async () => {
