@@ -392,3 +392,15 @@ describe("language addresses (docs/plan.md, Languages: L3)", () => {
     expect(await where("/de/docs")).toBe("307 https://acme.tuti.example/docs");
   });
 });
+
+test("the portal language's headers are only ever the proxy's: a request's own are dropped on the API, on any host", async () => {
+  const forged = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de", "x-tuti-language-default": "de", "x-tuti-page-language": "de" };
+  for (const host of ["acme.tuti.example", "tuti.example"]) {
+    for (const path of ["/api/trpc/portalFiles.llmsFull", "/api/auth/sign-in/magic-link"]) {
+      const response = await proxy(new NextRequest(`http://${host}${path}`, { headers: { host, ...forged } }));
+      // Next.js passes on exactly the headers the proxy lists.
+      const passed = response.headers.get("x-middleware-override-headers")?.split(",") ?? [];
+      expect(passed.filter((name) => name.startsWith("x-tuti-")), `${host}${path}`).toEqual(["x-tuti-page-language"]);
+    }
+  }
+});
