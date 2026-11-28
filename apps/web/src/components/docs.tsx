@@ -11,7 +11,7 @@ import { useEditorSlot } from "@/components/use-editor-slot";
 import { useDocsMoreFocus } from "@/components/docs-page-header";
 import { ArticleToolButtons } from "@/components/article-tools";
 import { useRouter } from "next/navigation";
-import { createContext, type ReactNode, useActionState, useContext, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { createContext, type ReactNode, startTransition as inTransition, useActionState, useContext, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { CollectionSelect } from "@/components/collection-select";
@@ -1177,7 +1177,8 @@ export function CollectionDialog({
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
     const result = await saves.saveCollection(null, formData);
     if (!result.error) {
-      onOpenChange(false);
+      // Closed in a transition, so it commits with the save's refresh (a close straight after the await lands first).
+      inTransition(() => onOpenChange(false));
       toast.success("Collection added");
     }
     return result;
@@ -1483,7 +1484,8 @@ export function TabDialog({ projectSlug, first = false, open: controlledOpen, on
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
     const result = await saves.saveTab(null, formData);
     if (!result.error) {
-      setOpen(false);
+      // Closed in a transition, so it commits with the save's refresh (a close straight after the await lands first).
+      inTransition(() => setOpen(false));
       toast.success("Tab added");
     }
     return result;

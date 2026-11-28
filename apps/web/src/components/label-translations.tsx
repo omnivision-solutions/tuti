@@ -157,7 +157,9 @@ function TranslationDialog({
                 setError(result.error);
                 return;
               }
-              onOpenChange(false);
+              // Closed in the save's transition, so it commits with the save's refresh: opened again, the dialog reads the
+              // saved row, not the one from before (a close straight after the await lands first).
+              startTransition(() => onOpenChange(false));
               toast.success(`Saved the ${row.native} name`);
             });
           }}

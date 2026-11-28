@@ -6,7 +6,7 @@ import { seedAiConversations, seedViewsLastMonth } from "./articles";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, isSave, newPerson, signUp, trpcRequest } from "./helpers";
+import { apiFor, createProject, holdActions, newPerson, signUp, trpcRequest } from "./helpers";
 import { modelRequests, nextModelReply } from "./model";
 import { similar } from "./openai";
 
@@ -563,12 +563,8 @@ test("the team reviews article history, changes visibility and restores a delete
   await team.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Getting started", exact: true }).click();
   await team.waitForURL(`**/app/${slug}/docs/collections/getting-started`);
   await expect(team.getByRole("region", { name: "Getting started" }).getByRole("listitem")).toHaveText([/^Inviting your team/, "New articleNew collection"]);
-  await team.route("**/*", async (route) => {
-    if (isSave(route.request())) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-    }
-    await route.continue();
-  });
+  // While the delete is on its way (held here until released), Delete and Cancel can't be clicked.
+  const release = await holdActions(team);
   // Delete is behind the top bar's "More actions".
   await team.getByRole("button", { name: "More actions" }).click();
   await team.getByRole("menuitem", { name: "Delete" }).click();
@@ -577,10 +573,10 @@ test("the team reviews article history, changes visibility and restores a delete
   await deleting.getByRole("button", { name: "Delete" }).click();
   await expect(deleting.getByRole("button", { name: "Delete" })).toBeDisabled();
   await expect(deleting.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await release();
   await expect(team.getByText("Getting started deleted")).toBeVisible();
   // Its page is gone: the Docs home instead.
   await team.waitForURL(`**/app/${slug}/docs`);
-  await team.unroute("**/*");
   await expect(team.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Inviting your team" })).toBeVisible();
   await visitor.goto("/docs");
   // In the home's articles in no collection (one article read is too few for Popular articles); no card for the collection.
