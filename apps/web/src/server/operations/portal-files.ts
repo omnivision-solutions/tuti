@@ -15,14 +15,14 @@ import { defineOperation, OperationError } from "./define";
 
 const file = z.object({ body: z.string(), headers: z.record(z.string(), z.string()) });
 
-/** The file, for the project as its slug has it. */
+/** The file, for the project as its slug has it. A private portal's is for this reader only: no shared cache may keep it. */
 async function read(projectId: string, make: (slug: string) => Promise<PortalFile | null>): Promise<PortalFile> {
-  const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
+  const { slug, portalAccess } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, portalAccess: true } });
   const made = await make(slug);
   if (!made) {
     throw new OperationError(404, "not_found", "Not found");
   }
-  return made;
+  return portalAccess === "PRIVATE" ? { ...made, headers: { ...made.headers, "cache-control": "private, no-store" } } : made;
 }
 
 export const getRobotsFile = defineOperation({

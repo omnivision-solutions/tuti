@@ -3,6 +3,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 
 import { isArticleSlug } from "@/server/docs-queries";
 import { actAs, createProject, onPortal, signUp } from "@/test/helpers";
+import { request as nextRequest } from "@/test/next-headers";
 
 import { GET as feed } from "./changelog/rss.xml/route";
 import { GET as entryMarkdown } from "./changelog/[number]/md/route";
@@ -392,8 +393,11 @@ test("a private portal's files are its readers': someone else gets no sitemap or
     expect([await kept.text(), kept.headers.get("cache-control")]).toEqual(["User-agent: *\nDisallow: /\n", "private, no-store"]);
   }
   const asReader = await as(reader);
-  expect(await (await sitemap(asReader, params)).text()).toContain("/docs/billing");
-  expect((await feed(asReader, params)).status).toBe(200);
+  const [map, readersFeed] = [await sitemap(asReader, params), await feed(asReader, params)];
+  expect(await map.text()).toContain("/docs/billing");
+  expect(readersFeed.status).toBe(200);
+  // For this reader only, whatever is in front of the route: never kept in a shared cache.
+  expect([map.headers.get("cache-control"), readersFeed.headers.get("cache-control")]).toEqual(["private, no-store", "private, no-store"]);
   expect(await (await robots(asReader, params)).text()).toBe("User-agent: *\nDisallow: /\n");
 });
 
@@ -404,4 +408,22 @@ test("a public portal's files don't depend on who asks: a client header without 
   expect(await (await robots(tokenless, params)).text()).toContain("Allow: /\n");
   expect((await sitemap(tokenless, params)).status).toBe(200);
   expect((await feed(tokenless, params)).status).toBe(200);
+});
+
+test("reading a portal's files doesn't extend the session asking: no Set-Cookie on a file shared caches keep", async () => {
+  const project = await docsContents();
+  const params = { params: Promise.resolve({ project: project.slug }) };
+  const bo = await signUp("Bo");
+  await onPortal(bo, project);
+  // A day-old session, due for Better Auth's refresh.
+  const dayOld = { expiresAt: new Date(Date.now() + 6 * 86_400_000), updatedAt: new Date(Date.now() - 2 * 86_400_000) };
+  await prisma.session.updateMany({ where: { userId: bo.id }, data: dayOld });
+  const written = nextRequest.written.length;
+  const asBo = new Request("http://x", { headers: { host: `${project.slug}.localhost:3100`, cookie: bo.cookie } });
+  for (const file of [robots, sitemap, feed]) {
+    const response = await file(asBo, params);
+    expect([response.status, response.headers.get("set-cookie")]).toEqual([200, null]);
+  }
+  expect(nextRequest.written.slice(written)).toEqual([]);
+  expect((await prisma.session.findFirstOrThrow({ where: { userId: bo.id } })).expiresAt).toEqual(dayOld.expiresAt);
 });

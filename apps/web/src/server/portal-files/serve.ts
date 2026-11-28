@@ -19,7 +19,8 @@ export async function servePortalFile(
 ): Promise<Response> {
   let context: TrpcContext;
   try {
-    context = await requestContext(request.headers);
+    // Read without extending the session: a refresh would put a Set-Cookie on a file shared caches keep.
+    context = await requestContext(request.headers, { refresh: false });
   } catch (error) {
     if (error instanceof ContextError) {
       context = sessionContext(null, readerCookies(request.headers));
