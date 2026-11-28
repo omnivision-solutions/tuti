@@ -120,22 +120,6 @@ describe("merging a duplicate into the original", () => {
 });
 
 describe("refuses", () => {
-  test("merging a post into itself, directly or through earlier merges", async () => {
-    const a = await post(owner, "First");
-    const b = await post(owner, "Second");
-    expect(await merge(a.id, a.id)).toEqual({ error: "Can't merge a post into itself" });
-    await merge(b.id, a.id);
-    expect(await merge(a.id, b.id)).toEqual({ error: "Can't merge a post into itself" });
-  });
-
-  test("merging a post twice", async () => {
-    const a = await post(owner, "First");
-    const b = await post(owner, "Second");
-    const c = await post(owner, "Third");
-    await merge(b.id, a.id);
-    expect(await merge(b.id, c.id)).toEqual({ error: "This post was already merged" });
-  });
-
   test("another project's post as the target: a post is named by its number, which is this project's", async () => {
     const a = await post(owner, "First");
     const otherOwner = await signUp();

@@ -8,7 +8,7 @@ import { postPath } from "@/lib/post-urls";
 import { displayDoc } from "../content";
 import { portalAddress } from "../custom-domains";
 import { mediaUrls } from "../media-urls";
-import { howShipped, postNeighbours, postsLike, postVoters, votersToEmail, voterTotals } from "../post-lists";
+import { howShipped, likeFirst, postNeighbours, postsLike, postVoters, votersToEmail, voterTotals } from "../post-lists";
 import { TEAM_VIEWER } from "../post-visibility";
 import { emailedOnMove } from "./code-changes";
 import { conversationPerson } from "./conversations";
@@ -346,7 +346,11 @@ export const getTeamPost = defineOperation({
       shipped,
       like,
       neighbours,
-      candidates: candidates.map(seen),
+      // Those like it first: the one it duplicates is likely among them.
+      candidates: likeFirst(
+        like.map(({ id, number, title, voteCount, sample, visibility, authorId }) => ({ id, number, title, voteCount, sample, visibility, authorId })),
+        candidates.map(seen),
+      ),
       suggestions: suggestions.map(({ post: duplicate, original, ...suggestion }) => ({ ...suggestion, duplicate: seen(duplicate), original: seen(original) })),
     };
   },

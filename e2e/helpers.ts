@@ -106,11 +106,6 @@ export async function skipSetup(page: Page, slug: string) {
   await page.waitForURL(`**/app/${slug}`);
 }
 
-/** A read and write API key for project `slug`, made in its settings, and a call to the API with it (a POST unless `method` says otherwise). */
-/**
- * Posts feedback from the board's dialog and waits for it on the board. Saving runs the post's
- * jobs (inline here) before it answers, so it gets longer than an assertion's usual 5 seconds.
- */
 /** Posts an idea on the portal board that's open: its New idea, then the dialog's form. */
 export async function postFeedback(page: Page, title: string) {
   await page.getByRole("button", { name: "New post" }).click();
@@ -141,6 +136,7 @@ export async function createApiKey(team: Page, slug: string, name: string, { wri
   return key;
 }
 
+/** A read and write API key for project `slug`, made in its settings, and a call to the API with it (a POST unless `method` says otherwise). */
 export async function apiFor(team: Page, slug: string) {
   const key = await createApiKey(team, slug, "Help test");
   return async (path: string, body?: object, method = "POST") => {

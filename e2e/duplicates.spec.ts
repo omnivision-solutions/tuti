@@ -65,6 +65,9 @@ test("duplicates are suggested while typing, and flagged for the team to settle"
   await dismissed;
   await expect(owner.getByText("Possible duplicates")).toHaveCount(0);
 
+  // Settled, the tab stays while it's open, empty.
   await owner.goto(`/app/${slug}/feedback?show=duplicates`);
+  await expect(owner.getByRole("navigation", { name: "Statuses" }).getByRole("link", { name: "Possible duplicates 0" })).toHaveAttribute("aria-current", "page");
+  await expect(owner.getByText("No possible duplicates")).toBeVisible();
   await expect(owner.getByRole("listitem").filter({ hasText: "Possible duplicate" })).toHaveCount(0);
 });

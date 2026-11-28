@@ -155,7 +155,7 @@ describe("suggestions while typing a title", () => {
   });
 
   test("falls back to title matches when OpenAI fails", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     openai.setVector("Night theme", along(1));
     openai.setVector("Dark mode please", along(1));
     await post("Night theme");

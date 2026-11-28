@@ -10,8 +10,11 @@ import { parsePostFilters, TEAM_SORTS } from "@/lib/post-filters";
 import { numberPropertyNames } from "@/server/operations/groups";
 import { actAs, callerNow, createProject, signUp } from "@/test/helpers";
 
-import { boardPosts, boardStatusCounts, boardsWithCounts, howShipped, likeFirst, MAX_LISTED, postNeighbours, postsLike, postsLikeConversation, postVoters, teamPostCounts, teamPosts, VOTERS_SHOWN, voterTotals } from "./post-lists";
+import { boardPosts, boardStatusCounts, boardsWithCounts, howShipped, MAX_LISTED, postNeighbours, postsLike, postsLikeConversation, postVoters, teamPostCounts, teamPosts, voterTotals } from "./post-lists";
 import { SIGNED_OUT_VIEWER, TEAM_VIEWER } from "./post-visibility";
+
+/** How many voters a post's sidebar lists. */
+const VOTERS_SHOWN = 10;
 
 test("lists of 120 posts are read in full, a page of 50 at a time", async () => {
   const owner = await signUp("Owner");
@@ -94,27 +97,40 @@ test("Feedback and a portal board: a tab's posts, words found in titles and desc
       { projectId: project.id, postId: dark.id, userId: voters[1]!.id, createdAt: new Date(Date.now() - 10 * 86_400_000) },
     ],
   });
-  const titles = async (params: Record<string, string>, scope = {}) => (await teamPosts(project.id, parsePostFilters(params, TEAM_SORTS), scope)).posts.map((p) => p.title);
+  // Feedback's list, as its page reads it.
+  actAs(owner);
+  const caller = await callerNow();
+  type ListInput = Omit<Parameters<typeof caller.feedback.list>[0], "project">;
+  const list = (input: ListInput = {}) => caller.feedback.list({ project: project.slug, ...input });
+  const titles = async (input: ListInput = {}) => (await list(input)).posts.map((p) => p.title);
 
-  expect(await titles({ status: "open" })).toEqual(["Dark mode", "Exports", "Crash on save"]);
+  expect(await titles({ status: "OPEN" })).toEqual(["Dark mode", "Exports", "Crash on save"]);
   expect(await titles({ sort: "trending" })).toEqual(["SSO", "Exports", "Dark mode", "Crash on save"]);
-  expect(await titles({ sort: "trending", status: "open" }, { board: ideas.slug })).toEqual(["Exports", "Dark mode"]);
+  expect(await titles({ sort: "trending", status: "OPEN", board: ideas.slug })).toEqual(["Exports", "Dark mode"]);
+  // A board the project has no longer (an old link): every board's.
+  expect(await titles({ status: "OPEN", board: "gone" })).toEqual(["Dark mode", "Exports", "Crash on save"]);
   // In the description, any case; % is the character, not "anything".
-  expect(await titles({}, { q: "csv" })).toEqual(["Exports"]);
-  expect(await titles({}, { q: "50%" })).toEqual(["Exports"]);
-  expect(await titles({}, { q: "5%" })).toEqual([]);
-  expect(await titles({ sort: "trending" }, { q: "50%" })).toEqual(["Exports"]);
+  expect(await titles({ q: "csv" })).toEqual(["Exports"]);
+  expect(await titles({ q: "50%" })).toEqual(["Exports"]);
+  expect(await titles({ q: "5%" })).toEqual([]);
+  expect(await titles({ sort: "trending", q: "50%" })).toEqual(["Exports"]);
   // Each word on its own, in the title or the description: "exports" in one, "reports" in the other.
-  expect(await titles({}, { q: "exports reports" })).toEqual(["Exports"]);
-  expect(await titles({}, { q: "  reports   EXPORTS " })).toEqual(["Exports"]);
-  expect(await titles({}, { q: "exports dark" })).toEqual([]);
-  expect(await titles({}, { duplicatesOnly: true })).toEqual(["Crash on save"]);
-  expect(await titles({ sort: "trending" }, { duplicatesOnly: true })).toEqual(["Crash on save"]);
+  expect(await titles({ q: "exports reports" })).toEqual(["Exports"]);
+  expect(await titles({ q: "  reports   EXPORTS " })).toEqual(["Exports"]);
+  expect(await titles({ q: "exports dark" })).toEqual([]);
+  expect(await titles({ duplicates: true })).toEqual(["Crash on save"]);
+  expect(await titles({ sort: "trending", duplicates: true })).toEqual(["Crash on save"]);
+  expect((await list()).posts.map((p) => [p.title, p.possibleDuplicate])).toEqual([
+    ["Dark mode", false],
+    ["Exports", false],
+    ["SSO", false],
+    ["Crash on save", true],
+  ]);
 
-  const counts = await teamPostCounts(project.id, {});
-  expect([counts.of("OPEN"), counts.of("PLANNED"), counts.of("COMPLETED"), counts.all, counts.duplicates]).toEqual([3, 1, 0, 4, 1]);
-  const searched = await teamPostCounts(project.id, { q: "O", board: ideas.slug });
-  expect([searched.of("OPEN"), searched.of("PLANNED"), searched.all, searched.duplicates]).toEqual([2, 1, 3, 0]);
+  const { counts } = await list();
+  expect([counts.statuses.OPEN, counts.statuses.PLANNED, counts.statuses.COMPLETED, counts.all, counts.duplicates]).toEqual([3, 1, 0, 4, 1]);
+  const searched = (await list({ q: "O", board: ideas.slug })).counts;
+  expect([searched.statuses.OPEN, searched.statuses.PLANNED, searched.all, searched.duplicates]).toEqual([2, 1, 3, 0]);
 
   // A portal board: its own posts in the same orders, searched in the statuses it lists.
   const listed = async (params: Record<string, string>, options = {}) => (await boardPosts(ideas, parsePostFilters(params, TEAM_SORTS), SIGNED_OUT_VIEWER, options)).posts.map((p) => p.title);
@@ -389,9 +405,6 @@ test("posts like a post: by meaning (its kept embedding), by its title's words, 
   expect(text).toContain("|Open|");
   expect(text).toContain("0 votes");
   expect(renderToStaticMarkup(createElement(PostsLike, { projectSlug: project.slug, posts: like }))).toContain(`href="/app/${project.slug}/p/3"`);
-  // And "Merge into…" offers them first.
-  const others = [{ id: "a" }, { id: darkEditor.id }, { id: "b" }];
-  expect(likeFirst([{ id: darkEditor.id }, { id: night.id }], others).map((p) => p.id)).toEqual([darkEditor.id, night.id, "a", "b"]);
 });
 
 test("similar ideas under a portal post: those like it still open to votes, with their board; not itself, merged, completed or closed ones, nor another project's", async () => {

@@ -255,13 +255,15 @@ describe("changing", () => {
 
     expect(await send("POST", "/posts/2/merge", { into: 1 }, writeKey)).toMatchObject({
       status: 409,
-      body: { error: { code: "already_merged" } },
+      body: { error: { code: "already_merged", message: "This post was already merged" } },
     });
-    // Merging #1 into #2 would go to #2's original: #1 itself.
-    expect(await send("POST", "/posts/1/merge", { into: 2 }, writeKey)).toMatchObject({
-      status: 409,
-      body: { error: { code: "merge_into_itself" } },
-    });
+    // Into itself, directly or through earlier merges: merging #1 into #2 would go to #2's original, #1 itself.
+    for (const into of [1, 2]) {
+      expect(await send("POST", "/posts/1/merge", { into }, writeKey)).toMatchObject({
+        status: 409,
+        body: { error: { code: "merge_into_itself", message: "Can't merge a post into itself" } },
+      });
+    }
   });
 });
 
