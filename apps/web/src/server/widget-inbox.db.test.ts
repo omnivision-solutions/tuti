@@ -12,7 +12,7 @@ import { call } from "./operations/run";
 import { upsertProjectUser } from "./project-users";
 import { listening, notifyInboxNow, subscribeInbox } from "./live";
 import { widgetConversation, widgetConversations, widgetHere, widgetSendMessage, widgetStartConversation } from "./widget-inbox";
-import { hears, widgetPerson } from "./widget-person";
+import { hears, listener } from "./widget-person";
 
 async function setup(inbox = true) {
   const owner = await signUp("Olive Owner");
@@ -399,8 +399,9 @@ test("someone the page signs in also has the project's conversations from their 
 });
 
 test("someone the page signs in hears live of changes to conversations from their address", async () => {
-  const { project, team, auth, userId } = await setup();
-  const who = (await widgetPerson(project.slug, auth))!;
+  const { project, team, userId } = await setup();
+  // Who the stream hears for (/api/widget/live builds it with listener): their SSO address included.
+  const who = await listener(project.id, { userId });
   const change = { projectId: project.id, conversationId: "c", userId: null, visitorHash: null };
   expect(hears(who, { ...change, email: "e2e-sam@example.com" })).toBe(true);
   expect(hears(who, { ...change, userId })).toBe(true);
