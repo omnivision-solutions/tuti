@@ -79,7 +79,7 @@ test("the team's preview of a language that isn't live is for them only: private
   try {
     request.headers = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de", "x-tuti-language-default": "en" };
     await languages(false);
-    // Asked by someone who isn't the team (the language's headers sent by the caller itself, as /api/trpc lets them): none.
+    // Asked by someone who isn't the team (the language's headers in front of the route all the same): none.
     expect((await GET(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).status).toBe(404);
     await expect(createCaller(sessionContext(null)).portalFiles.rss({ project: project.slug })).rejects.toMatchObject({ code: "NOT_FOUND" });
     request.cookie = `${PREVIEW_READER_COOKIE}=${previewToken(project.id, owner.id)}`;
