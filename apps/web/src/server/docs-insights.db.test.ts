@@ -461,7 +461,7 @@ describe("gaps", () => {
     actAs(await signUp("Outsider"));
     expect(await dismissDocsGap(project.slug, "Can I pay with crypto?")).toEqual({ error: "No such project, or it isn't yours" });
     actAs(null);
-    expect(await dismissDocsGap(project.slug, "Can I pay with crypto?")).toMatchObject({ error: expect.any(String) });
+    await expect((await callerNow()).docs.dismissGap({ project: project.slug, question: "Can I pay with crypto?" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     expect(await prisma.docsGapDismissal.count({ where: { projectId: { in: [project.id, other.id] } } })).toBe(0);
 
     actAs(await addMember(project.id, "MEMBER"));
