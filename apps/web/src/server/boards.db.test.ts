@@ -99,7 +99,9 @@ test("two renames at once: the second reads the URL the first gave it, so every 
 });
 
 test("two deletes of a board at once: one deletes it, the other finds it gone (not found, not a server error)", async () => {
+  // Three boards, so the second delete still has two left: past "A project needs at least one board", to the board itself.
   await createBoard(project.slug, {}, board({ slug: "bugs" }));
+  await createBoard(project.slug, {}, board({ slug: "ideas" }));
   const bugs = await prisma.board.findFirstOrThrow({ where: { projectId: project.id, slug: "bugs" }, select: { id: true } });
   // The project's row held, so both deletes are under way before either reads the board.
   let release!: () => void;
@@ -121,7 +123,7 @@ test("two deletes of a board at once: one deletes it, the other finds it gone (n
   release();
   await held;
   expect((await Promise.all([first, second])).sort((a, b) => (a.error ?? "").localeCompare(b.error ?? ""))).toEqual([{}, { error: "Board not found" }]);
-  expect(await prisma.board.count({ where: { projectId: project.id } })).toBe(1);
+  expect(await prisma.board.count({ where: { projectId: project.id } })).toBe(2);
 });
 
 test("an edit that leaves fields out keeps them; one that sends them empty clears them", async () => {
