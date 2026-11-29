@@ -8,7 +8,7 @@ import { FAKE_CANT_SIGN_IN, FAKE_SIGN_IN_REFUSED } from "@tuti/testkit";
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
 import { expect, test } from "./fixtures";
-import { createProject, signUp } from "./helpers";
+import { createProject, holdNavigations, signUp } from "./helpers";
 
 test("an owner sets up screenshots of their app, signing in with a password kept secret, and tests it: the screen it lands on, or why it couldn't sign in", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -349,4 +349,52 @@ test("while the app is read again, the page keeps asking for as long as a read c
   await nextAsk();
   await expect(owner.getByRole("button", { name: "Remove acme.auth0.com" })).toBeVisible();
   await expect(checking).toBeHidden();
+});
+
+test("a save that changes the app's address starts one read of its sign-in, not another when the address arrives", async ({ browser }) => {
+  // The team's app, on this machine: its first page's script calls Firebase Auth, /plain has nothing to find.
+  const app = createServer((request, response) => {
+    if (request.url === "/main.js") {
+      response.writeHead(200, { "content-type": "text/javascript" }).end('const a="identitytoolkit.googleapis.com";');
+    } else {
+      response.writeHead(200, { "content-type": "text/html" }).end(request.url === "/plain" ? "<html></html>" : '<html><script src="/main.js"></script></html>');
+    }
+  });
+  await new Promise<void>((resolve) => app.listen(0, "127.0.0.1", resolve));
+  try {
+    const slug = `e2e-${randomUUID().slice(0, 8)}`;
+    const owner = await signUp(browser, APP_URL, "Sam Scan");
+    await createProject(owner, "Acme", slug);
+    await owner.goto(`/app/${slug}/settings/screenshots`);
+    const save = owner.getByRole("button", { name: "Save changes" });
+    const appAddress = owner.getByLabel("App address");
+    const identity = owner.getByRole("button", { name: "Remove identitytoolkit.googleapis.com" });
+    await appAddress.fill(`http://localhost:${(app.address() as AddressInfo).port}`);
+    await save.click();
+    await expect(identity).toBeVisible();
+
+    // The page's reads (screenshotSettings.scan) from here on, counted and held, as is the save's refresh: the saved
+    // address arrives while the read is still on its way.
+    let scans = 0;
+    let hold = true;
+    const held: Route[] = [];
+    await owner.route(/\/api\/trpc\/[^?]*screenshotSettings\.scan/, (route) => {
+      scans += 1;
+      return hold ? void held.push(route) : route.fallback();
+    });
+    const release = await holdNavigations(owner, /\/settings\/screenshots/);
+    await appAddress.fill(new URL("plain", await appAddress.inputValue()).href);
+    await save.click();
+    await expect(owner.getByText("Screenshot settings saved")).toBeVisible();
+    await release();
+    // The saved address in (the field checks for it), then the read answered: read once.
+    await expect(owner.locator('[data-domains][aria-busy="true"]')).toBeAttached();
+    hold = false;
+    await Promise.all(held.map((route) => route.fallback()));
+    await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
+    await expect(identity).toBeHidden();
+    expect(scans).toBe(1);
+  } finally {
+    await new Promise((resolve) => app.close(resolve));
+  }
 });
