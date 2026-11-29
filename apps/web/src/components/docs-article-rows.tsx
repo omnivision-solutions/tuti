@@ -179,7 +179,7 @@ export function DocsArticleRows({ projectSlug, articles, reorder = false }: { pr
           {article.helpful ? article.helpful.toLocaleString("en") : "–"}
           <span className="sr-only"> {article.helpful} found it helpful</span>
         </span>
-        <span className="docs-updated hidden w-20 shrink-0 text-right text-[13px] text-muted-foreground max-sm:hidden">{timeAgo(new Date(article.saved))}</span>
+        <span className="docs-updated hidden w-20 shrink-0 text-right text-[13px] text-muted-foreground max-sm:hidden">{article.saved ? timeAgo(new Date(article.saved)) : "–"}</span>
       </li>
     );
   });

@@ -71,8 +71,8 @@ const rowOutput = z.object({
   sample: z.boolean(),
   views: z.number(),
   helpful: z.number(),
-  /** Its last save. */
-  saved: z.string(),
+  /** Its last save (null: gone since the tree was read). */
+  saved: z.string().nullable(),
 });
 
 /** Article `{ slug, title }` as a list's row (the tree's title: the details may be a moment newer). */
@@ -88,7 +88,7 @@ const rowOf = (details: ArticleDetails, { slug, title }: { slug: string; title: 
     sample: d?.sample ?? false,
     views: d?.views ?? 0,
     helpful: d?.helpful ?? 0,
-    saved: (d?.savedAt ?? new Date()).toISOString(),
+    saved: d?.savedAt.toISOString() ?? null,
   };
 };
 
