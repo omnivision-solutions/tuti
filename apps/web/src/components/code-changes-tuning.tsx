@@ -101,6 +101,12 @@ export function CodeChangesTuningSettings({
   const cards = useRef<HTMLDivElement>(null);
   // While it saves, nothing is reset: the form starts again once saved, and a reset made meanwhile would be lost.
   const [saving, setSaving] = useState(false);
+  // The form starts again from what's stored, but not while it saves: a refresh landing meanwhile (another owner's change)
+  // would unlock it and show what was stored before; the save's own refresh starts it again.
+  const [formKey, setFormKey] = useState(stored);
+  if (formKey !== stored && !saving) {
+    setFormKey(stored);
+  }
   /** Puts the server's value back in each field, for Save. */
   const putBack = (keys: Key[], row = false) => {
     const fields = cards.current?.querySelector("form")?.elements;
@@ -167,7 +173,7 @@ export function CodeChangesTuningSettings({
       {notice}
       <div ref={cards} className="flex flex-col gap-7" onInput={() => setTyped(offDefault().length > 0)} onChange={() => setTyped(offDefault().length > 0)}>
         {editable ? (
-          <TuningForm key={stored} {...props} resets={resets} setResets={setResets} onReset={(key) => putBack([key], true)} onPending={setSaving} />
+          <TuningForm key={formKey} {...props} resets={resets} setResets={setResets} onReset={(key) => putBack([key], true)} onPending={setSaving} />
         ) : (
           <TuningCards tuning={tuning} labels={labels} resets={resets} />
         )}
