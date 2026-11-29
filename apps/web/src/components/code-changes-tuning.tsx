@@ -265,15 +265,18 @@ function TuningForm({
   const reset = useRef<HTMLInputElement>(null);
   useFieldChanged(reset, resets.join());
   // A refresh while the form is kept (another owner's save) moves each field's default, but not what it shows: React set
-  // each radio's checked, and each number's value, as it mounted (only a hydrated number follows its default). An
-  // untouched field is moved here, or the next save would put the old value back.
-  const picked = useRef(new Set<Key>());
+  // each radio's checked, and each number's value, as it mounted (only a hydrated number follows its default). A field
+  // that still shows what was stored is moved here, or the next save would put the old value back; one typed in, even
+  // before the page's scripts loaded, stays.
+  const last = useRef<Partial<Record<Key, string>>>({});
   useEffect(() => {
     const fields = form.ref.current?.elements;
+    const before = last.current;
+    last.current = Object.fromEntries(KEYS.map((key) => [key, stored(tuning.values[key])]));
     const moved = KEYS.filter((key) => {
       const input = fields?.namedItem(key);
-      const value = stored(tuning.values[key]);
-      if (!(input instanceof RadioNodeList || input instanceof HTMLInputElement) || picked.current.has(key) || resets.includes(key) || input.value === value) {
+      const value = last.current[key]!;
+      if (!(input instanceof RadioNodeList || input instanceof HTMLInputElement) || resets.includes(key) || input.value !== before[key] || input.value === value) {
         return false;
       }
       input.value = value;
@@ -296,9 +299,6 @@ function TuningForm({
           setResets(resets.filter((key) => key !== name));
         }
       }}
-      // As soon as a field is typed in or a choice picked: React's change comes with each keystroke, and with the click
-      // before its input and the page's render.
-      onChange={(event) => picked.current.add((event.target as Element).getAttribute("name") as Key)}
       className="flex flex-col gap-7"
     >
       <input ref={reset} type="hidden" name="resets" value={resets.join()} />

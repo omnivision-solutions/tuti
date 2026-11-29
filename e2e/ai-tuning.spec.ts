@@ -474,6 +474,27 @@ test("reached through its link, a kept Advanced tuning form shows another owner'
   await expect.poll(() => stored(slug)).toEqual({ "decide.rounds": 11, "write.rounds": 3 });
 });
 
+// A server without plans: every project's tuning applies.
+test("what's typed in Advanced tuning before the page's scripts load stays a change to save", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const deciding = owner.getByRole("spinbutton", { name: "Lookups before deciding" });
+  let load!: () => void;
+  const loaded = new Promise<void>((resolve) => (load = resolve));
+  await owner.route("**/_next/static/chunks/**/*.js", async (route) => {
+    await loaded;
+    await route.fallback();
+  });
+  await owner.goto(`/app/${slug}/settings/autopilot/tuning`, { waitUntil: "commit" });
+  await deciding.fill("11");
+  await owner.getByRole("radiogroup", { name: "Thinking" }).getByText("High", { exact: true }).click();
+  load();
+  await expect(owner.getByRole("button", { name: "Save changes" })).toBeEnabled();
+  await expect(deciding).toHaveValue("11");
+  await expect(owner.getByRole("radiogroup", { name: "Thinking" }).getByRole("radio", { name: "High" })).toBeChecked();
+});
+
 // A server without plans: every project's tuning applies. Either way the form stops holding the page as it goes.
 for (const save of ["failed", "still saving"] as const) {
   test(`a page that goes read-only with a save of Advanced tuning ${save} shows what's stored, reset rows included`, async ({ browser }) => {
