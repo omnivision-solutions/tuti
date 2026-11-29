@@ -5,6 +5,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { confirmSignOut } from "~/app/inbox/projects";
 import { useNotifications } from "~/components/notifications";
+import { UpdateGate } from "~/components/update-gate";
 import { SessionProvider, useSession } from "~/lib/session";
 import { useColors, useNavigationTheme } from "~/lib/theme";
 
@@ -14,9 +15,11 @@ export default function RootLayout() {
   return (
     // The Inbox's rows swipe (react-native-gesture-handler), which needs its root.
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <SessionProvider>
-        <Navigator />
-      </SessionProvider>
+      <UpdateGate>
+        <SessionProvider>
+          <Navigator />
+        </SessionProvider>
+      </UpdateGate>
     </GestureHandlerRootView>
   );
 }

@@ -1,3 +1,4 @@
+import { busyWhile } from "./busy";
 import type { Conversation } from "./conversation";
 import { withAi } from "./inbox";
 import { type Client, type Outputs, viaTrpc } from "./trpc";
@@ -35,7 +36,9 @@ export type Change =
   | { handledBy: "ai"; ifNobodyWaits: true }
   | { priority: boolean };
 
-export const updateConversation = ({ trpc, project }: Client, number: number, change: Change) => viaTrpc(trpc.conversations.update.mutate({ project, number, ...change }));
+/** Busy for the update gate till it settles: a restart would swallow a refusal (swipes, the details sheet, the hand-back). */
+export const updateConversation = ({ trpc, project }: Client, number: number, change: Change) =>
+  busyWhile(viaTrpc(trpc.conversations.update.mutate({ project, number, ...change })));
 
 /** One conversation screen's key: its server, project and number (the sheet over it uses the same). */
 export const screenKey = (session: { server: string; project?: string }, number: number | string) => `${session.server}|${session.project ?? ""}|${number}`;

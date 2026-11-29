@@ -507,6 +507,23 @@ describe("Reply", () => {
 });
 
 describe("Close", () => {
+  it("is busy for the update gate till it settles, so a restart doesn't drop it", async () => {
+    vi.useFakeTimers();
+    try {
+      hang = true;
+      const closing = (await load()).act(response("close"));
+      const { isBusy } = await import("./conversation");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(calls.map((call) => call.procedure)).toEqual(["conversations.update"]);
+      expect(isBusy()).toBe(true);
+      await vi.advanceTimersByTimeAsync(12_000);
+      await closing;
+      expect(isBusy()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("closes the conversation and dismisses the notification", async () => {
     await (await load()).act(response("close"));
     expect(calls).toEqual([{ url: `${SERVER}/api/trpc/conversations.update`, procedure: "conversations.update", project: "acme", body: { number: 7, status: "closed" } }]);

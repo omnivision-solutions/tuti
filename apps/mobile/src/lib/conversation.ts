@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from "expo-file-system";
 
 import { ApiError } from "./api";
+import { busyCount, busyWhile } from "./busy";
 import { type Client, liveRequest, type Outputs, viaTrpc } from "./trpc";
 
 /**
@@ -320,7 +321,9 @@ export async function upload({ trpc, project }: Client, picked: Picked, now = Da
 }
 
 /** Draft with AI (`conversations.suggestReply`): the draft, or why there's none, in the web's words. */
-export async function draftWithAi({ trpc, project }: Client, number: number): Promise<{ draft: string } | { notice: string }> {
+export const draftWithAi = (client: Client, number: number) => busyWhile(suggestReply(client, number));
+
+async function suggestReply({ trpc, project }: Client, number: number): Promise<{ draft: string } | { notice: string }> {
   try {
     const answer = await viaTrpc(trpc.conversations.suggestReply.mutate({ project, number }));
     if (answer.status === "suggested" && answer.draft) {
@@ -485,6 +488,8 @@ export function attach(client: Client, key: string, picked: Picked): Promise<voi
 
 const sends = new Map<string, Promise<Sent | null>>();
 export const isSending = (id: string) => sends.has(id);
+/** Whether a reply, note, file or other `busyWhile` work is on its way: the update gate never restarts the app then. */
+export const isBusy = () => sends.size > 0 || uploads.size > 0 || busyCount() > 0;
 
 /**
  * A reply being sent from elsewhere (a notification's Reply, src/lib/notification-actions.ts) till `done` settles: a
