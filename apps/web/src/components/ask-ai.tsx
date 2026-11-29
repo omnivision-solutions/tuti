@@ -6,11 +6,10 @@ import { DOMSerializer, Fragment, Slice } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey, Selection, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Editor } from "@tiptap/react";
-import { TRPCClientError } from "@trpc/client";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { errorMessage, useTRPCClient } from "@/components/trpc";
+import { refusalOr, useTRPCClient } from "@/components/trpc";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -215,13 +214,8 @@ export function useAskAi(editor: Editor | null, setup: AskAiSetup | null | undef
       })
       .then(
         ({ content }) => ({ content: content as Doc, error: undefined }),
-        // Its refusals say why (the AI's version left out a link, AI isn't set up); an unexpected failure (a 500, which
-        // the router words "Something went wrong") is this one's own.
-        (error: unknown) => ({
-          content: undefined,
-          error:
-            error instanceof TRPCClientError && error.data?.httpStatus === 500 ? FAILED : errorMessage(error, FAILED),
-        }),
+        // Its refusals say why (the AI's version left out a link, AI isn't set up); an unexpected failure is its own words.
+        (error: unknown) => ({ content: undefined, error: refusalOr(error, FAILED) }),
       );
     // Discarded, lost or asked again since: this answer is no one's.
     const now = !editor.isDestroyed && ask(editor.state);
