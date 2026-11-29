@@ -184,7 +184,10 @@ async function startServer(url: string, env: NodeJS.ProcessEnv) {
   }
   // start.sh's keep-alive, which every response announces: idle connections outlast proxies' pools (Traefik's 90 s)
   // and Playwright's, so a request is never sent on a connection the server is closing (a reset).
-  const keepAlive = await fetch(url).then((r) => r.headers.get("keep-alive"));
+  const keepAlive = await fetch(url).then(
+    (r) => r.headers.get("keep-alive"),
+    (error: unknown) => `none: ${error}`,
+  );
   if (keepAlive !== "timeout=120") {
     server.kill();
     throw new Error(`The web app on ${url} keeps idle connections "${keepAlive}", not start.sh's "timeout=120"`);
