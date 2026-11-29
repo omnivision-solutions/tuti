@@ -15,6 +15,9 @@ const generate = async ({ project, ...input }: { project: string }) => {
   return answer.image;
 };
 vi.mock("@/server/rewrite", () => ({}));
+const refresh = vi.fn();
+const router = { refresh, push: vi.fn(), replace: vi.fn() };
+vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => router }));
 vi.mock("@/components/trpc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/trpc")>()),
   useTRPCClient: () => ({ images: { generate: { mutate: generate } }, uploads: { status: { query: async ({ mediaId: id }: { mediaId: string }) => ({ status: "READY", src: `https://media.example/${id}-full.png`, download: "x", urls: { [`m/${id}/960.webp`]: `https://media.example/${id}-960.webp` }, width: 1000, height: 500 }) } } }),

@@ -4,6 +4,7 @@ import type { MediaUrls } from "@tuti/content";
 import { MAX_IMAGE_SIZE, UPLOAD_IMAGE_TYPES } from "@tuti/content/media";
 import { cn } from "cn";
 import { DownloadIcon, ImageIcon, LoaderCircleIcon, PlusIcon, SparklesIcon, XIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 
@@ -125,6 +126,7 @@ export function ImageGenerator({
   finalFocus?: Parameters<typeof DialogContent>[0]["finalFocus"];
 }) {
   const trpc = useTRPCClient();
+  const router = useRouter();
   const id = useId();
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -222,6 +224,9 @@ export function ImageGenerator({
         setError(result.error ?? "The image couldn't be made. Try again.");
         return;
       }
+      // It spent credits: the page read again in this transition, so its "out of credits" banner and the editors' Ask AI
+      // and Edit with AI say so once none are left (as the server action's refresh did).
+      router.refresh();
       const { id: madeId, url, width, height } = result.image;
       // Picked and said as the list grows (above).
       const made = { id: madeId, url, width, height };
