@@ -6,7 +6,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
-import { createProject, fillSignUp, holdActions, newPerson, png, signUp, skipSetup, trpcRequest } from "./helpers";
+import { createProject, fillSignUp, holdActions, newPerson, png, signUp, trpcRequest } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 
 /** A query on the journeys' database. */
@@ -27,11 +27,7 @@ test("an owner invites someone by email, who signs up from the email and joins",
   const inviteeEmail = `e2e-${randomUUID()}@example.com`;
 
   const owner = await signUp(browser, APP_URL, "Olive Owner");
-  await owner.goto("/app/new");
-  await owner.getByLabel("Name").fill("Acme");
-  await owner.getByLabel("URL").fill(slug);
-  await owner.getByRole("button", { name: "Create project" }).click();
-  await skipSetup(owner, slug);
+  await createProject(owner, "Acme", slug);
 
   // The owner invites someone; the pending invite shows who it's for.
   await owner.goto(`/app/${slug}/team`);
@@ -228,11 +224,7 @@ test("an invite for someone else says so", async ({ browser }, testInfo) => {
   const inviteeEmail = `e2e-${randomUUID()}@example.com`;
 
   const owner = await signUp(browser, APP_URL, "Olive Owner");
-  await owner.goto("/app/new");
-  await owner.getByLabel("Name").fill("Acme");
-  await owner.getByLabel("URL").fill(slug);
-  await owner.getByRole("button", { name: "Create project" }).click();
-  await skipSetup(owner, slug);
+  await createProject(owner, "Acme", slug);
   await owner.goto(`/app/${slug}/team`);
   await owner.getByRole("button", { name: "Invite people" }).click();
   await owner.getByRole("textbox", { name: "Email of the person to invite" }).fill(inviteeEmail);
@@ -265,11 +257,7 @@ test("someone with an account sees invites on the dashboard, declines one and ac
     [first, "Acme"],
     [second, "Globex"],
   ]) {
-    await owner.goto("/app/new");
-    await owner.getByLabel("Name").fill(name!);
-    await owner.getByLabel("URL").fill(slug!);
-    await owner.getByRole("button", { name: "Create project" }).click();
-    await skipSetup(owner, slug);
+    await createProject(owner, name!, slug!);
     await owner.goto(`/app/${slug}/team`);
     await owner.getByRole("button", { name: "Invite people" }).click();
     await owner.getByRole("textbox", { name: "Email of the person to invite" }).fill(ivy.email);
@@ -293,5 +281,6 @@ test("someone with an account sees invites on the dashboard, declines one and ac
   await checkpoint(ivy, "joined-from-dashboard");
 
   await owner.goto(`/app/${second}/team`);
+  await expect(owner.getByRole("main").getByRole("listitem").filter({ hasText: owner.email })).toBeVisible();
   await expect(owner.getByText(`${ivy.email} · Member`)).toHaveCount(0); // declined: no longer pending
 });
