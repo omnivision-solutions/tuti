@@ -1,10 +1,10 @@
 "use client";
 
 import { SettingsIcon } from "lucide-react";
-import { useActionState, useContext, useState } from "react";
+import { startTransition, useActionState, useContext, useState } from "react";
 import { toast } from "sonner";
 
-import { useInOrder } from "@/components/trpc";
+import { useArticleEditorSaves } from "@/components/article-editor-saves";
 import { ToolsContext } from "@/components/article-tools";
 import { CollectionSelect } from "@/components/collection-select";
 import { CopyField } from "@/components/copy-button";
@@ -19,7 +19,6 @@ import { type GroupOption, type ReadAccessDraft, WhoCanRead } from "@/components
 import { embedNote, type Listing, LISTING_DESCRIPTIONS, LISTING_LABELS, LISTINGS } from "@/lib/article-listing";
 import { keepingFields } from "@/lib/forms";
 import type { Access, WithoutAccess } from "@/lib/read-access";
-import { saveArticleSettings } from "@/server/docs";
 import type { FormState } from "@/server/form-state";
 
 /** A checkbox with its label and a line under it, like "Show the updated date". */
@@ -190,15 +189,19 @@ function SavedSettings({
   onSaved,
   inline = false,
 }: Saved & { onSaved: () => void; inline?: boolean }) {
-  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
-  const inOrder = useInOrder();
-  const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const result = await inOrder(() => saveArticleSettings(projectSlug, article.slug, prev, formData));
+  // Through tRPC in the page's save queue, behind the tree's moves and the rest (useArticleEditorSaves).
+  const saves = useArticleEditorSaves(projectSlug);
+  const [state, action, pending] = useActionState<FormState, FormData>(async (_prev, formData) => {
+    const result = await saves.saveSettings(article.slug, formData);
     if (!result.error) {
-      onSaved();
+      // Closed with the refresh it saved with (in this transition); moved, the new address opens without it (closing it
+      // here would go back to the old one, whose page is gone).
+      if (!result.moved) {
+        startTransition(onSaved);
+      }
       toast.success("Settings saved");
     }
-    return result;
+    return { error: result.error };
   }, {});
   const tools = useContext(ToolsContext);
   const [ownDraft, setOwnDraft] = useState<ArticleSettingsDraft>(() => {

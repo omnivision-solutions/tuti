@@ -44,10 +44,9 @@ import { keepingFields } from "@/lib/forms";
 import { previewUrl } from "@/lib/portal-base";
 import type { Access, WithoutAccess } from "@/lib/read-access";
 import type { AccessChoices } from "@/server/docs-queries";
-import type { ArticleSaveState, NewestVersion as NewestVersionData } from "@/server/docs";
+import { type ArticleSaveState, type NewestVersion as NewestVersionData, useArticleEditorSaves } from "@/components/article-editor-saves";
 import type { FormState } from "@/server/form-state";
 import type { DocsLanding } from "@/server/operations/docs";
-import { saveArticle } from "@/server/docs";
 import { type ArticleActionResult, useArticleSaves } from "@/components/article-saves";
 import type { LineScreenshots } from "@/server/operations/screenshots";
 import { useRefreshingSave } from "@/components/refreshing-save";
@@ -209,6 +208,8 @@ export function ArticleForm({
   // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
   const inOrder = useInOrder();
   const saves = useArticleSaves(projectSlug);
+  // Its Save, through tRPC in that queue (useArticleEditorSaves).
+  const editorSaves = useArticleEditorSaves(projectSlug);
   const [wide] = useState(sections);
   // The text shown (`opened`) and the version its saves are made on (`base`), kept while it has edits not saved,
   // whatever is saved meanwhile (Autopilot's edit landing, a teammate's save): what was typed is never replaced, and its
@@ -266,7 +267,7 @@ export function ArticleForm({
     setSeenSaved(null);
     setOwn(null);
   }
-  const [state, action, pending] = useActionState<ArticleSaveState, FormData>(async (prev, formData) => {
+  const [state, action, pending] = useActionState<ArticleSaveState, FormData>(async (_prev, formData) => {
     const before = changes.current;
     const titleBefore = titleChanges.current;
     const sent = formData.get("content");
@@ -274,7 +275,7 @@ export function ArticleForm({
     if (had) {
       formData.set("edited", JSON.stringify(editedSections(had, text)));
     }
-    const result = await inOrder(() => saveArticle(projectSlug, article?.slug ?? null, prev, formData));
+    const result = await editorSaves.save(article?.slug ?? null, formData);
     // A save that changed nothing leaves the editor as it was, unless it has the newest exactly now (staysAsItWas).
     const unchanged = staysAsItWas(result.saved, title);
     if (!result.error) {

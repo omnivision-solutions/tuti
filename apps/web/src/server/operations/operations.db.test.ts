@@ -80,6 +80,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "articles.verify": () => ({ slug: "matrix-article" }),
   // People only: every key is refused (below).
   "articles.verifyAll": () => ({}),
+  // Internal (tRPC only): the editor's newest version, after a refused save.
+  "articles.version": () => ({ slug: "matrix-draft" }),
   "assistant.get": () => ({}),
   // Like widget.update: admins only in the app (see the authorization matrix).
   "assistant.update": () => ({ tone: "Plain", length: "short", instructions: "Say hi", offLimits: ["refund"] }),

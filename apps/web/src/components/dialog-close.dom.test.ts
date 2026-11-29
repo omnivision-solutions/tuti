@@ -14,7 +14,6 @@ vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOrigin
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ refresh }) }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 // The rest of the docs' components (not rendered here).
-vi.mock("@/server/docs", () => ({}));
 vi.mock("@/server/images", () => ({}));
 vi.mock("@/server/rewrite", () => ({}));
 
