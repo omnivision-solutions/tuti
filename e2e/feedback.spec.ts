@@ -2494,6 +2494,8 @@ test("a status change's toast shows below Feedback's header and its selection ba
   // On a phone, rows picked with the page scrolled (the header higher up), then back at the top: the toast goes below
   // the header where it is now.
   await team.setViewportSize({ width: 390, height: 844 });
+  // The live stream never opens (its changes are this tab's): opening, it refreshes the page, which could close a menu.
+  await team.route("**/api/live?*", () => {});
   await team.goto(`/app/${slug}/feedback?status=all`);
   const atTop = (await statuses.boundingBox())!.y;
   await team.evaluate(() => window.scrollTo(0, 100));
