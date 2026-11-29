@@ -371,6 +371,8 @@ test("passwords that don't match or are too short are refused, and the link stil
   const link = await linkTo(user.email);
   expect(await setPassword(link, NEW_PASSWORD, { confirm: "something else" })).toEqual({ error: "The passwords don't match." });
   expect(await setPassword(link, "short")).toEqual({ error: "Password too short" });
+  // Past what the form takes (more than 1,024 characters): said in words, before anything's checked.
+  expect(await setPassword(link, "x".repeat(1025))).toEqual({ error: "That password is too long." });
   expect(await setPassword(link)).toEqual({ location: "/app/auth/sign-in?reset=done" });
 });
 

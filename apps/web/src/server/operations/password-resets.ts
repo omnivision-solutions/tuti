@@ -118,7 +118,11 @@ export const completePasswordReset = defineOperation({
   internal: true,
   scope: "write",
   access: "public",
-  input: z.object({ token: z.string().max(512), password: z.string().max(1024), confirm: z.string().max(1024) }),
+  input: z.object({
+    token: z.string().max(512),
+    password: z.string().max(1024, "That password is too long."),
+    confirm: z.string().max(1024, "That password is too long."),
+  }),
   output: z.object({ location: z.string() }),
   run: async ({ onApp }, { token, password, confirm }) => {
     if (password !== confirm) {
