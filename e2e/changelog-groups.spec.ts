@@ -66,7 +66,7 @@ test("an entry for some groups only: their readers see it on the changelog, ever
   const ada = await newPerson(browser, portalUrl(slug));
   await ada.goto(`/sso?token=${ssoToken(secret, { sub: "user-1", name: "Ada" })}&redirect=${encodeURIComponent("/roadmap")}`);
   await expect(newDot(ada)).toBeAttached();
-  const recorded = ada.waitForResponse((response) => !!response.request().headers()["next-action"] && /^\["[^"]+","\d{4}-/.test(response.request().postData() ?? ""));
+  const recorded = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.seen"));
   await ada.goto("/changelog");
   await expect(titles(ada)).toHaveText(["Audit log export", "Dark mode"]);
   await checkpoint(ada, "changelog-enterprise");

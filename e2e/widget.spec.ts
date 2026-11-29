@@ -1514,9 +1514,9 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   await ada.goto(sitePage(`${slug}.localhost`, slug));
   await ada.getByRole("button", { name: "Feedback, new updates" }).click();
   const widget = ada.frameLocator('iframe[title="Feedback"]');
-  // Her visit is recorded on the server once What's new shows (`markChangelogSeen(slug, at)`). Still unread for the rest
-  // of this visit: that time is stored, not shown.
-  const recorded = ada.waitForResponse((response) => !!response.request().headers()["next-action"] && /^\["[^"]+","\d{4}-/.test(response.request().postData() ?? ""));
+  // Her visit is recorded on the server once What's new shows (changelog.seen). Still unread for the rest of this visit:
+  // that time is stored, not shown.
+  const recorded = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.seen"));
   await widget.getByRole("link", { name: /^What's new/ }).click();
   const unread = widget.getByRole("article", { name: "Calendar sync is here" }).getByText("Unread");
   await expect(unread).toBeAttached();
