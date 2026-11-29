@@ -60,6 +60,13 @@ const ROWS: Record<Key, { line: string; unit?: string; field?: string; info?: st
   },
 };
 const KEYS = Object.keys(ROWS) as Key[];
+/** The keys in their cards' order: the probabilities ("How sure it must be"), then the rest ("How much it reads"). */
+const cardsOf = (tuning: CodeChangesTuning) => {
+  const sure = KEYS.filter((key) => tuning.values[key].range.kind === "probability");
+  return [sure, KEYS.filter((key) => !sure.includes(key))] as const;
+};
+/** A value's own or the server's, as its field holds it. */
+const stored = (value: Value) => field(value.saved ?? value.default, value.range);
 
 type Props = {
   projectSlug: string;
@@ -92,21 +99,23 @@ export function CodeChangesTuningSettings({
 }) {
   const { tuning, labels, owner } = props;
   const editable = owner && tuning.available;
-  // What's stored: the form, and what was reset in it, start again as it changes.
-  const stored = JSON.stringify([tuning.updatedAt, KEYS.map((key) => tuning.values[key].saved)]);
-  // The values reset since the last save: Save sends "" for those, so they follow the server again.
-  const [reset, setReset] = useState<{ stored: string; keys: Key[] }>({ stored, keys: [] });
-  const resets = reset.stored === stored ? reset.keys : [];
-  const setResets = (keys: Key[]) => setReset({ stored, keys });
+  // What's stored: the form, and what was reset in it, start again as it changes (see formKey).
+  const storedNow = JSON.stringify([tuning.updatedAt, KEYS.map((key) => tuning.values[key].saved)]);
   const cards = useRef<HTMLDivElement>(null);
   // While it saves, nothing is reset: the form starts again once saved, and a reset made meanwhile would be lost.
   const [saving, setSaving] = useState(false);
   // The form starts again from what's stored, but not while it saves: a refresh landing meanwhile (another owner's change)
-  // would unlock it and show what was stored before; the save's own refresh starts it again.
-  const [formKey, setFormKey] = useState(stored);
-  if (formKey !== stored && !saving) {
-    setFormKey(stored);
+  // would unlock it and show what was stored before; the save's own refresh starts it again. Nor while it shows a save's
+  // error: that, and what was typed, stay until a save goes through (fields not typed in show what's stored meanwhile).
+  const [failed, setFailed] = useState(false);
+  const [formKey, setFormKey] = useState(storedNow);
+  if (formKey !== storedNow && !saving && !failed) {
+    setFormKey(storedNow);
   }
+  // The values reset since the form started: Save sends "" for those, so they follow the server again.
+  const [reset, setReset] = useState<{ formKey: string; keys: Key[] }>({ formKey, keys: [] });
+  const resets = reset.formKey === formKey ? reset.keys : [];
+  const setResets = (keys: Key[]) => setReset({ formKey, keys });
   /** Puts the server's value back in each field, for Save. */
   const putBack = (keys: Key[], row = false) => {
     const fields = cards.current?.querySelector("form")?.elements;
@@ -138,9 +147,9 @@ export function CodeChangesTuningSettings({
   };
   const [typed, setTyped] = useState(false);
   // Saved (the form starts again from what's saved): nothing typed is left.
-  const [typedFor, setTypedFor] = useState(stored);
-  if (typedFor !== stored) {
-    setTypedFor(stored);
+  const [typedFor, setTypedFor] = useState(formKey);
+  if (typedFor !== formKey) {
+    setTypedFor(formKey);
     setTyped(false);
   }
   /** "Reset to defaults": every field back to its default, saved or only typed; the saved ones are reset when saved. */
@@ -173,7 +182,7 @@ export function CodeChangesTuningSettings({
       {notice}
       <div ref={cards} className="flex flex-col gap-7" onInput={() => setTyped(offDefault().length > 0)} onChange={() => setTyped(offDefault().length > 0)}>
         {editable ? (
-          <TuningForm key={formKey} {...props} resets={resets} setResets={setResets} onReset={(key) => putBack([key], true)} onPending={setSaving} />
+          <TuningForm key={formKey} {...props} resets={resets} setResets={setResets} onReset={(key) => putBack([key], true)} onPending={setSaving} onFailed={setFailed} />
         ) : (
           <TuningCards tuning={tuning} labels={labels} resets={resets} />
         )}
@@ -192,10 +201,21 @@ function TuningForm({
   setResets,
   onReset,
   onPending,
-}: Props & { resets: Key[]; setResets: (keys: Key[]) => void; onReset: (key: Key) => void; /** Told while it saves. */ onPending: (pending: boolean) => void }) {
+  onFailed,
+}: Props & {
+  resets: Key[];
+  setResets: (keys: Key[]) => void;
+  onReset: (key: Key) => void;
+  /** Told while it saves. */
+  onPending: (pending: boolean) => void;
+  /** Told while it shows a save's error. */
+  onFailed: (failed: boolean) => void;
+}) {
   const trpc = useTRPCClient();
   const router = useRouter();
   const { state, pending, form } = useCustomizeForm({
+    // What "Save changes" compares with: what's stored, which a kept form follows, in the fields' order; nothing reset.
+    saved: [["resets", ""], ...cardsOf(tuning).flat().map((key): [string, string] => [key, stored(tuning.values[key])])],
     save: async (_prev, formData) => {
       // Only what differs from what's saved is sent, so a page opened earlier doesn't undo another owner's values: a field
       // typed back to the server's value clears the project's; a reset one clears it even where it only shows as the
@@ -232,9 +252,40 @@ function TuningForm({
   });
   // What was reset is a field of the form: a reset that leaves a field's text as it was (0.495 shows as the server's
   // 50%) is still a change to save, and "Save changes" hears of each reset, which no one typed.
+  // Each says false as the form goes (a project no longer editable), or the page would stop following what's stored.
   useEffect(() => onPending(pending), [onPending, pending]);
+  useEffect(() => onFailed(!!state.error), [onFailed, state.error]);
+  useEffect(
+    () => () => {
+      onPending(false);
+      onFailed(false);
+    },
+    [onPending, onFailed],
+  );
   const reset = useRef<HTMLInputElement>(null);
   useFieldChanged(reset, resets.join());
+  // A refresh while the form is kept (another owner's save) moves each field's default, but not what it shows: React set
+  // each radio's checked, and each number's value, as it mounted (only a hydrated number follows its default). A field
+  // that still shows what was stored is moved here, or the next save would put the old value back; one typed in, even
+  // before the page's scripts loaded, stays.
+  const last = useRef<Partial<Record<Key, string>>>({});
+  useEffect(() => {
+    const fields = form.ref.current?.elements;
+    const before = last.current;
+    last.current = Object.fromEntries(KEYS.map((key) => [key, stored(tuning.values[key])]));
+    const moved = KEYS.filter((key) => {
+      const input = fields?.namedItem(key);
+      const value = last.current[key]!;
+      if (!(input instanceof RadioNodeList || input instanceof HTMLInputElement) || resets.includes(key) || input.value !== before[key] || input.value === value) {
+        return false;
+      }
+      input.value = value;
+      return true;
+    });
+    if (moved.length > 0) {
+      form.ref.current?.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }, [form.ref, tuning, resets]);
   return (
     // Locked while saving: the form is new once saved, so an edit made meanwhile would be lost. `inert`, not disabled
     // fields: those would drop out of what the form holds, which "Save changes" compares with what's saved.
@@ -264,7 +315,7 @@ function TuningCards({ tuning, labels, resets, onReset }: Pick<Props, "tuning" |
     const { range } = value;
     const { line, info } = ROWS[key];
     const label = labels[key];
-    const own = value.saved ?? value.default;
+    const own = stored(value);
     const id = `tuning-${key}`;
     const changed = overridden(value) && !resets.includes(key);
     const bounds = range.kind === "probability" ? ([percent(range.min, Math.ceil), percent(range.max, Math.floor)] as const) : range.kind === "integer" ? ([range.min, range.max] as const) : null;
@@ -301,7 +352,7 @@ function TuningCards({ tuning, labels, resets, onReset }: Pick<Props, "tuning" |
           <Segmented
             name={key}
             options={range.options.map((option) => ({ value: option, label: shown(option, range) }))}
-            defaultValue={String(own)}
+            defaultValue={own}
             aria-labelledby={`${id}-label`}
             aria-describedby={`${id}-help`}
             disabled={!onReset}
@@ -319,7 +370,7 @@ function TuningCards({ tuning, labels, resets, onReset }: Pick<Props, "tuning" |
               min={bounds![0]}
               max={bounds![1]}
               step={1}
-              defaultValue={field(own, range)}
+              defaultValue={own}
               // A percentage is read out with its card's title: how sure Autopilot must be.
               aria-describedby={`${range.kind === "probability" ? "tuning-sure " : ""}${id}-help ${id}-unit`}
               // No arrows in the field: they'd take the room its number needs (the arrow keys still step it).
@@ -335,11 +386,11 @@ function TuningCards({ tuning, labels, resets, onReset }: Pick<Props, "tuning" |
       </SettingRow>
     );
   };
-  const sure = KEYS.filter((key) => tuning.values[key].range.kind === "probability");
+  const [sure, rest] = cardsOf(tuning);
   return (
     <>
       <SettingsCard title={<span id="tuning-sure">How sure it must be</span>}>{sure.map(row)}</SettingsCard>
-      <SettingsCard title="How much it reads">{KEYS.filter((key) => !sure.includes(key)).map(row)}</SettingsCard>
+      <SettingsCard title="How much it reads">{rest.map(row)}</SettingsCard>
     </>
   );
 }
