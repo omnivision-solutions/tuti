@@ -56,18 +56,24 @@ async function page(icon: WidgetIcon, iconImage: { id: string; url: string } | n
   };
 }
 
-test("the form as widget.update gets it: a colour following the accent as null, switches off as false, Home's parts switched off hidden", async () => {
+test("the form as widget.update gets it: a colour following the accent as null, switches off as false, Home's parts switched off hidden, blank link rows left out", async () => {
   saves.mockResolvedValue({});
   const { save } = await page("help");
   await act(async () => document.querySelector<HTMLInputElement>("#widget-show-messages")!.click());
   await act(async () => document.querySelector<HTMLInputElement>("#widget-popup")!.click());
+  // Two rows added, one filled in: the blank one isn't sent (it would be refused for want of a label).
+  const addLink = () => act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Add link"]')!.click());
+  await addLink();
+  await addLink();
+  document.querySelector<HTMLInputElement>('input[name="linkLabel"]')!.value = "Status";
+  document.querySelector<HTMLInputElement>('input[name="linkUrl"]')!.value = "https://status.example.com";
   await save();
   expect(saves).toHaveBeenCalledExactlyOnceWith({
     project: "acme",
     label: "Help",
     color: null,
     position: "bottom-right",
-    links: [],
+    links: [{ label: "Status", url: "https://status.example.com" }],
     onPortal: false,
     popup: true,
     icon: "help",
