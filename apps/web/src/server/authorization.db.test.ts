@@ -31,7 +31,6 @@ import * as appWidget from "./app-widget";
 import * as changelog from "./changelog";
 import * as changelogSeen from "./changelog-seen";
 import * as codeChanges from "./code-changes";
-import * as codeChangesTuning from "./code-changes-tuning";
 import * as credits from "./credits";
 import * as github from "./github";
 import * as docs from "./docs";
@@ -76,7 +75,6 @@ const modules = {
   changelog,
   "changelog-seen": changelogSeen,
   "code-changes": codeChanges,
-  "code-changes-tuning": codeChangesTuning,
   credits,
   "api-keys": apiKeys,
   "app-search": appSearch,
@@ -169,10 +167,6 @@ const matrix: Matrix = {
     manageSubscription: { allowed: "ADMIN", call: (slug) => credits.manageSubscription(slug) },
     // Off on the free plan: nothing to remove (adding it is in plans.db.test.ts).
     setBadge: { allowed: "ADMIN", call: (slug) => credits.setBadge(slug, false) },
-  },
-  // Owners only, like Autopilot's other settings (plans are off here, so every project has it).
-  "code-changes-tuning": {
-    saveCodeChangesTuning: { allowed: "OWNER", call: (slug) => codeChangesTuning.saveCodeChangesTuning(slug, {}, form({ "decide.rounds": "6" })) },
   },
   changelog: {
     saveChangelogEntry: {
@@ -1259,6 +1253,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "changelogSubscribers.request": { allowed: "public", scope: "write", call: (caller, slug) => caller.changelogSubscribers.request({ project: slug, email: "e2e-matrix-request@example.com" }) },
   // What an Autopilot email's button acts on (the act route).
   "codeChanges.button": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.codeChanges.button({ project: slug, id: "none", actions: [] }) },
+  "codeChangesTuning.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.codeChangesTuning.get({ project: slug }) },
   // Owners only (plans are off here, so every project has Advanced tuning).
   "codeChangesTuning.update": { allowed: "OWNER", scope: "write", call: (caller, slug) => caller.codeChangesTuning.update({ project: slug, "decide.rounds": 6 }) },
   // Docs: a collection's and a tab's New, settings, Who can read, moves, Delete and Translations.
@@ -1482,6 +1477,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // Settings' gate: each settings page asks it.
   "settings.access": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.access({ project: slug }) },
   "settings.asking": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.asking({ project: slug }) },
+  "settings.autopilotTuning": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.autopilotTuning({ project: slug }) },
   "settings.branding": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.branding({ project: slug }) },
   "settings.contentActions": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.contentActions({ project: slug }) },
   "settings.domain": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.domain({ project: slug }) },

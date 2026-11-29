@@ -14,7 +14,7 @@ import {
 } from "@tuti/shared";
 import { z } from "zod";
 
-import { defineOperation, OperationError } from "./define";
+import { actingUserId, defineOperation, OperationError } from "./define";
 import { requirePlan } from "./plan";
 
 /**
@@ -126,6 +126,23 @@ export const getCodeChangesTuning = defineOperation({
   input: z.object({}),
   output: tuningOut,
   run: ({ projectId }) => codeChangesTuning(projectId),
+});
+
+/** Internal: Settings → Autopilot → Advanced tuning's page: whether the caller may change it (owners; admins see it). */
+export const getTuningPage = defineOperation({
+  name: "settings.autopilotTuning",
+  title: "Get the Advanced tuning page",
+  summary: "Settings → Autopilot → Advanced tuning: whether the caller is one of the project's owners, who change it (admins see it).",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({ owner: z.boolean() }),
+  run: async ({ actor, projectId }) => {
+    const member = await prisma.teamMember.findUnique({ where: { projectId_userId: { projectId, userId: actingUserId(actor) } }, select: { role: true } });
+    return { owner: member?.role === "OWNER" };
+  },
 });
 
 /** A value, or null to go back to the server's. Probabilities are 0 to 1; each is checked against the server's range when saved. */

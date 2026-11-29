@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { PATCH } from "@/app/api/v1/[...path]/route";
 import { createApiKey } from "@/server/api-keys";
-import { saveCodeChangesTuning } from "@/server/code-changes-tuning";
 import { getCodeChangesTuning, updateCodeChangesTuning } from "@/server/operations/code-changes-tuning";
 import { call } from "@/server/operations/run";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
@@ -27,13 +26,6 @@ afterEach(() => {
 });
 
 const as = (user: TestUser) => ({ actor: { kind: "user" as const, userId: user.id }, projectId: project.id });
-const form = (fields: Record<string, string>) => {
-  const data = new FormData();
-  for (const [key, value] of Object.entries(fields)) {
-    data.set(key, value);
-  }
-  return data;
-};
 const stored = async () => (await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { codeChangesTuning: true } })).codeChangesTuning;
 
 test("each value starts as the server's; an owner changes some, says who and when, and null goes back to the server's", async () => {
@@ -56,10 +48,6 @@ test("each value starts as the server's; an owner changes some, says who and whe
   // Left out keeps its value; null is the server's again.
   await call(updateCodeChangesTuning, as(owner), { "decide.rounds": null });
   expect(await stored()).toEqual({ "propose.edit.maybe": 0.3, "decide.reasoning": "low" });
-
-  // The form: probabilities in percent, "" for the server's (Reset).
-  expect(await saveCodeChangesTuning(project.slug, {}, form({ "propose.newArticle.maybe": "35", "propose.edit.maybe": "" }))).toEqual({});
-  expect(await stored()).toEqual({ "propose.newArticle.maybe": 0.35, "decide.reasoning": "low" });
 });
 
 test("values outside the server's range, or not one of its options, are refused and nothing is saved", async () => {
@@ -76,10 +64,7 @@ test("owners only: an admin sees the values and can't change them, a member neit
   const admin = await addMember(project.id, "ADMIN");
   const member = await addMember(project.id, "MEMBER");
   await expect(call(updateCodeChangesTuning, as(admin), { "decide.rounds": 6 })).rejects.toMatchObject({ status: 403 });
-  actAs(admin);
-  expect(await saveCodeChangesTuning(project.slug, {}, form({ "decide.rounds": "6" }))).toEqual({ error: "Only project owners can change Autopilot's tuning" });
-  actAs(member);
-  expect(await saveCodeChangesTuning(project.slug, {}, form({ "decide.rounds": "6" }))).toEqual({ error: "Only project owners can change Autopilot's tuning" });
+  await expect(call(updateCodeChangesTuning, as(member), { "decide.rounds": 6 })).rejects.toMatchObject({ status: 403 });
   expect(await stored()).toEqual({});
 
   // An admin's read and write key can't do what only owners do; an owner's can.
