@@ -37,12 +37,12 @@ const tokenOf = (user: TestUser) => /session_token=([^;]+)/.exec(user.cookie)![1
 const asOwner = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectId: project.id });
 
 /** Opens the stream; `next()` is its next event or comment as sent (null once it ended). Closed after the test. */
-async function open({ token, slug = project.slug, query = "", cookie, router }: { token?: string; slug?: string | null; query?: string; cookie?: string; router?: boolean }) {
+async function open({ token, slug = project.slug, query = "", cookie, router }: { token?: string; slug?: string | null; query?: string; cookie?: string; router?: boolean | string }) {
   const client = new AbortController();
   onTestFinished(() => client.abort());
   const response = await GET(
     new Request(`${appUrl().origin}/api/live${query}`, {
-      headers: { host: appUrl().host, ...(token && { authorization: token }), ...(slug && { "tuti-project": slug }), ...(cookie && { cookie }), ...(router && { "tuti-client": "mobile" }) },
+      headers: { host: appUrl().host, ...(token && { authorization: token }), ...(slug && { "tuti-project": slug }), ...(cookie && { cookie }), ...(router !== undefined && router !== false && { "tuti-client": router === true ? "mobile" : router }) },
       signal: client.signal,
     }),
   );
@@ -116,6 +116,12 @@ test("the app's router way is refused as the router refuses: another team's proj
   // The owner's cookie, on the request and as next/headers reads it, is never the session on the app's way.
   actAs(owner);
   expect(await refusal({ cookie: owner.cookie, query: `?project=${project.slug}` })).toMatchObject({ status: 401, body: { error: { code: "unauthorized" } } });
+});
+
+test("an empty Tuti-Client is no header, as the router reads it: the web's way, its 404 for someone off the team", async () => {
+  const outsider = await signUp("Otto Outsider");
+  actAs(outsider);
+  expect((await open({ router: "", cookie: outsider.cookie, slug: null, query: `?project=${project.slug}` })).status).toBe(404);
 });
 
 test("the web app's cookie stream names the conversation too, and still answers 404 signed out", async () => {

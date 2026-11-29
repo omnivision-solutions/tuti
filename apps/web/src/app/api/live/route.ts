@@ -21,7 +21,8 @@ import { createCaller } from "@/server/trpc/server";
  * and nothing it gets back sets one.
  */
 export async function GET(request: Request) {
-  const app = request.headers.has(CLIENT_HEADER);
+  // As the context function tells it (an empty header is none).
+  const app = !!request.headers.get(CLIENT_HEADER);
   const web = !app && !request.headers.has(PROJECT_HEADER) && new URL(request.url).searchParams.has("project");
   const caller = app ? await appClient(request) : web ? await signedIn(request) : await teammate(request);
   if (caller instanceof Response) {
@@ -67,7 +68,10 @@ async function signedIn(request: Request): Promise<Caller> {
 /** The mobile app: its session token as /api/trpc takes it (with `Tuti-Client`), and the project its query names. */
 async function appClient(request: Request): Promise<Caller | Response> {
   try {
-    return { context: await requestContext(request.headers), slug: new URL(request.url).searchParams.get("project") ?? "" };
+    // Without its cookies: on the app's way a cookie is never the session.
+    const headers = new Headers(request.headers);
+    headers.delete("cookie");
+    return { context: await requestContext(headers), slug: new URL(request.url).searchParams.get("project") ?? "" };
   } catch (error) {
     if (error instanceof ContextError) {
       return apiError(error.status, error.status === 429 ? "rate_limited" : "unauthorized", error.message, error.retryAfter ? { "retry-after": error.retryAfter } : undefined);
