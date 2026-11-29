@@ -258,28 +258,7 @@ const matrix: Matrix = {
     countArticleView: { allowed: "public", call: (slug) => docsReaders.countArticleView(slug, "matrix-article") },
     searchDocsAsTyped: { allowed: "public", call: (slug) => docsReaders.searchDocsAsTyped(slug, "matr") },
     logDocsSearch: { allowed: "public", call: (slug) => docsReaders.logDocsSearch(slug, "matrix", 1) },
-    askDocs: {
-      allowed: "public",
-      // Nothing in the fixture is close to the question, so the model isn't asked.
-      call: (slug) => docsReaders.askDocs(slug, "How do I invite my team?"),
-    },
-    rateDocsAnswer: { allowed: "public", takesIds: true, call: (slug, f) => docsReaders.rateDocsAnswer(slug, f.questionId, false) },
-    // Only the asker (here the browser with MATRIX_READER's cookie; someone signed in is known by their account instead).
-    escalateDocs: {
-      allowed: "public",
-      takesIds: true,
-      // The summary of what they need.
-      before: () => model.reply("They want to pay with crypto."),
-      call: async (slug, f) => {
-        const cookie = request.cookie;
-        request.cookie = [cookie, `tuti_reader=${MATRIX_READER}`].filter(Boolean).join("; ");
-        try {
-          return await docsReaders.escalateDocs(slug, f.escalatableId, `e2e-${crypto.randomUUID()}@example.com`, "From the matrix");
-        } finally {
-          request.cookie = cookie;
-        }
-      },
-    },
+
   },
   "code-changes": {
     // Analysed inline with AI on (its repository isn't the project's, so it stops there, unread).
@@ -1410,6 +1389,41 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "project.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.project.get({ project: slug }) },
   "project.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.project.update({ project: slug, name: "Renamed by the matrix" }) },
   "propertyFormats.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.propertyFormats.update({ project: slug, formats: { mrr: { label: "MRR", format: "money" } } }) },
+  // Ask AI on the portal and in the widget: anyone who can read the portal, never a key (docs.ask and docs.escalate are theirs).
+  "readerDocs.ask": {
+    allowed: "public",
+    peopleOnly: true,
+    scope: "read",
+    // Nothing in the fixture is close to the question, so the model isn't asked.
+    call: (caller, slug) => caller.readerDocs.ask({ project: slug, q: "How do I invite my team?" }),
+  },
+  // Only the asker (here the browser with MATRIX_READER's cookie; someone signed in is known by their account instead).
+  "readerDocs.escalate": {
+    allowed: "public",
+    peopleOnly: true,
+    // The asker's own question only: anyone else (a portal's reader too) is refused.
+    uploadersOwn: true,
+    takesIds: true,
+    scope: "write",
+    // The summary of what they need.
+    before: () => model.reply("They want to pay with crypto."),
+    call: async (caller, slug, f) => {
+      const cookie = request.cookie;
+      request.cookie = [cookie, `tuti_reader=${MATRIX_READER}`].filter(Boolean).join("; ");
+      try {
+        return await caller.readerDocs.escalate({ project: slug, questionId: f.escalatableId, email: `e2e-${crypto.randomUUID()}@example.com`, note: "From the matrix" });
+      } finally {
+        request.cookie = cookie;
+      }
+    },
+  },
+  "readerDocs.rate": {
+    allowed: "public",
+    peopleOnly: true,
+    takesIds: true,
+    scope: "write",
+    call: (caller, slug, f) => caller.readerDocs.rate({ project: slug, questionId: f.questionId, helpful: false }),
+  },
   // Each caller's own old address: a second for the same one is a conflict.
   "redirects.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.redirects.create({ project: slug, from: `/hc/${crypto.randomUUID()}`, to: "/docs" }) },
   // Back for the next caller once one deleted it.

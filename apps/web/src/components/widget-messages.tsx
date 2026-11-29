@@ -25,7 +25,7 @@ import { askedBy, loadOrder } from "@/lib/load-order";
 import { WIDGET_LABEL, WIDGET_ROW } from "@/lib/portal-look";
 import { widgetSourceHref } from "@/lib/widget-docs";
 import { WIDGET_SHOWN_MESSAGE, WIDGET_UNSEEN_MESSAGES } from "@/lib/widget-messages";
-import { rateDocsAnswer } from "@/server/docs-readers";
+import { useAskAi } from "@/components/ask-ai-calls";
 import { type MessagesCalls, useMessages } from "@/components/widget-messages-calls";
 import type { WidgetAuth } from "@/server/widget-person";
 
@@ -458,7 +458,7 @@ function ConversationList({
       setConversations(result.conversations);
       tellPage(result.unseen);
     },
-    [projectSlug, auth, order],
+    [widgetConversations, projectSlug, auth, order],
   );
   const reload = usePolling(load, live, auth);
   // Trying again keeps the error and its button (not the skeleton), so the button keeps its focus.
@@ -803,7 +803,7 @@ function Conversation({
         tellPage(listed.unseen);
       }
     },
-    [projectSlug, auth, number, shown],
+    [widgetConversation, widgetConversations, projectSlug, auth, number, shown],
   );
   const reload = usePolling(load, live, auth);
   // The newest message in view as it opens, as messages come and as their images load (the panel
@@ -922,6 +922,7 @@ function Conversation({
 
 /** Under the AI's answer in the thread: its sources, and thumbs up or down. */
 function AiAnswerFooter({ projectSlug, answer }: { projectSlug: string; answer: NonNullable<Opened["messages"][number]["answer"]> }) {
+  const { rateDocsAnswer } = useAskAi();
   const t = useTranslations("widget");
   const at = usePortalHref();
   const [rated, setRated] = useState(answer.helpful);

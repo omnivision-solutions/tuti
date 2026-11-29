@@ -19,6 +19,10 @@ import { createCaller } from "@/server/trpc/server";
 import { actAs, addComment, createProject, findSimilarPosts, onPortal, redirectTarget, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
+import * as askAi from "@/test/ask-ai";
+
+/** The router's refusal of someone who may not read a private portal. */
+const PRIVATE = "This portal is private: sign in as one of its readers";
 
 import { createApiKey } from "./api-keys";
 import * as changelog from "./changelog";
@@ -159,11 +163,11 @@ const readers: { name: string; account?: true; served: (slug: string) => Promise
   ].map((path) => ({ name: `page ${path}`, served: async (slug: string) => (await visit(slug, path)) === "served" })),
   { name: "the widget's panel", served: widgetShows },
   {
-    name: "AI answers (askDocs)",
-    // Without AI set up here, a reader is told so; anyone else, that there are no such docs.
+    name: "AI answers (readerDocs.ask)",
+    // Without AI set up here, a reader is told so; anyone else is refused as the router refuses non-readers.
     served: async (slug) => {
-      const result = await docsReaders.askDocs(slug, "How do I start?");
-      return !("error" in result && result.error === "Docs not found");
+      const result = await askAi.askDocs(slug, "How do I start?");
+      return !("error" in result && result.error === PRIVATE);
     },
   },
   { name: "was this helpful (answerArticle)", served: async (slug) => !(await docsReaders.answerArticle(slug, "getting-started", true)).error },
@@ -175,11 +179,11 @@ const readers: { name: string; account?: true; served: (slug: string) => Promise
       return (await articleViews()) > before;
     },
   },
-  { name: "rating an answer (rateDocsAnswer)", served: async (slug) => !(await docsReaders.rateDocsAnswer(slug, fixture.questionId, true)).error },
+  { name: "rating an answer (readerDocs.rate)", served: async (slug) => !(await askAi.rateDocsAnswer(slug, fixture.questionId, true)).error },
   {
-    // Refused readers get "not found" before anything else is checked.
-    name: "asking a person (escalateDocs)",
-    served: async (slug) => (await docsReaders.escalateDocs(slug, fixture.questionId, "e2e-reader@example.com", "")).error !== "Docs not found",
+    // Refused readers are refused before anything else is checked.
+    name: "asking a person (readerDocs.escalate)",
+    served: async (slug) => (await askAi.escalateDocs(slug, fixture.questionId, "e2e-reader@example.com", "")).error !== PRIVATE,
   },
   {
     name: "similar posts while typing (posts.similar)",
@@ -279,7 +283,7 @@ test("in the widget on a customer's site, the person their app signs in (the rea
   const sso = visitors["SSO user"]!;
   request.cookie = `${WIDGET_READER_COOKIE}=${widgetToken(project.id, sso.id)}`;
   expect(await widgetShows(project.slug)).toBe(true);
-  expect(await docsReaders.askDocs(project.slug, "How do I start?")).not.toEqual({ error: "Docs not found" });
+  expect(await askAi.askDocs(project.slug, "How do I start?")).not.toMatchObject({ error: PRIVATE });
   request.cookie = `${WIDGET_READER_COOKIE}=${widgetToken(other.id, sso.id)}`;
   expect(await widgetShows(project.slug)).toBe(false);
   request.cookie = `${WIDGET_READER_COOKIE}=not-a-token`;

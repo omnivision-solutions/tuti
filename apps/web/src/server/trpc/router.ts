@@ -1,5 +1,6 @@
 import type { TRPCMutationProcedure, TRPCQueryProcedure } from "@trpc/server";
 
+import { checkedPageLanguage } from "./page-language";
 import { all, allOperations } from "../operations";
 import { type InputOf, type Operation, OperationError, type OutputOf, procedureFor } from "../operations/define";
 import { baseProcedure, type ProjectField, projectOf, router, signedInProcedure } from "./init";
@@ -44,7 +45,8 @@ function procedure(operation: Operation) {
       // Who may, before the input is checked (as REST always answered): a typo in the slug or a refusal, then the input.
       const { project } = ((await getRawInput()) ?? {}) as { project?: unknown };
       const { actor, projectId, role, mayRead } = await projectOf(ctx, typeof project === "string" ? project : undefined, operation.access);
-      const run = await allowed({ actor, projectId, pageLanguage: ctx.pageLanguage }, role, mayRead);
+      // The page's language, checked for the project (a live one, or the team's preview of another): never as sent.
+      const run = await allowed({ actor, projectId, pageLanguage: await checkedPageLanguage(ctx, projectId) }, role, mayRead);
       if (ctx.unreadable) {
         throw ctx.unreadable;
       }

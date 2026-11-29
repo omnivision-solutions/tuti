@@ -9,10 +9,10 @@ import ReportingUnansweredPage from "@/app/app/(workspace)/[project]/reporting/u
 import { hashSecret } from "@/server/auth/portal-handoff";
 import { widgetToken } from "@/server/auth/widget-session";
 import { SIGN_IN_LINKS_PER_ADDRESS_PER_HOUR, SIGN_IN_LINKS_PER_CLIENT_PER_HOUR, SIGN_IN_LINKS_PER_PORTAL_PER_HOUR } from "@/lib/sign-in-link";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
-import { escalateDocs } from "./docs-readers";
+import { escalateDocs } from "@/test/ask-ai";
 import { createApiReference, updateApiReference } from "./operations/api-references";
 import { askAPerson, escalateDocs as escalateOperation } from "./operations/docs-escalate";
 import { getDocsInsights } from "./operations/docs-insights";
@@ -196,6 +196,29 @@ describe("asking a person", () => {
     // Theirs whatever address is sent (the form shows theirs, read-only): replies reach their account.
     expect(await escalateDocs(project.slug, question.id, newAddress(), "")).toEqual({ conversation: 1 });
     expect((await conversations())[0]).toMatchObject({ userId: reader.id, email: null, visitorHash: null });
+  });
+
+  test("the widget's person who's signed in on the portal too: Ask a person (as the widget's person) finds the question they asked (with the portal's session)", async () => {
+    const reader = await signUp("Reader");
+    actAs(reader);
+    await onPortal(reader, project);
+    // Asked in the widget with the panel's cookies: theirs by the portal's session.
+    const question = await asked(reader.id);
+    model.reply("They want to pay in crypto.");
+    expect(await escalateDocs(project.slug, question.id, newAddress(), "", "widget", { token: widgetToken(project.id, reader.id) })).toEqual({ conversation: 1 });
+  });
+
+  test("someone signed in on the portal who can't act in the project (another project's single sign-on user) passes it on as a new visitor, with the address they typed", async () => {
+    const elsewhere = await createProject(await signUp("Elsewhere owner"));
+    const ssoUser = await signUp("From another app");
+    await prisma.ssoIdentity.create({ data: { projectId: elsewhere.id, externalId: "app-user-1", userId: ssoUser.id } });
+    actAs(ssoUser);
+    await onPortal(ssoUser, project);
+    const question = await asked(ssoUser.id);
+    model.reply("They want to pay in crypto.");
+    const address = newAddress();
+    expect(await escalateDocs(project.slug, question.id, address, "")).toEqual({ conversation: 1, visitor: expect.any(String) });
+    expect((await conversations())[0]).toMatchObject({ userId: null, email: address, visitorHash: expect.any(String) });
   });
 
   test("a follow-up goes with the questions asked before it in the conversation, in the note and the summary", async () => {

@@ -8,11 +8,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { WidgetDocs } from "@/components/widget-docs";
 import { SIGNED_OUT } from "@/lib/read-access";
-import { createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { portalAddress } from "./custom-domains";
-import { askDocs, searchDocsAsTyped } from "./docs-readers";
+import { searchDocsAsTyped } from "./docs-readers";
+import { askDocs } from "@/test/ask-ai";
 import { searchesLogged, searchForReader } from "./docs-search";
 import { answerQuestion } from "./operations/docs-ask";
 import { createArticle, publishArticle } from "./operations/docs";
@@ -156,6 +157,24 @@ test("the answer on the docs' search results page (askDocs) at a language's addr
     status: "answered",
     sources: [{ slug: "abrechnung", title: "Abrechnung", url: `${await portalAddress(project.slug)}/de/docs/abrechnung`, language: "de" }],
   });
+});
+
+test("asked at the address of a language that isn't live: answered from the English for readers; only the team's preview gets the German", async () => {
+  withAi();
+  model.embeddings.setVector("Wie zahle ich?", along(1));
+  model.embeddings.setVector(articleChunkText("Billing", { heading: "", text: "Pay by card." }, []), along(0.9));
+  model.embeddings.setVector(articleChunkText("Abrechnung", { heading: "", text: "Mit Karte zahlen." }, []), along(0.9));
+  const billing = await article("Billing", "Pay by card.", { title: "Abrechnung", slug: "abrechnung", body: "Mit Karte zahlen." });
+  await embedTranslation(billing.versionId!, log);
+  await call(updateLanguages, as(), { languages: [{ code: "de", live: false, newPages: "manual" }] });
+  at("de");
+  // A reader, signed out: the page's language isn't one they may have, so the English answers.
+  model.reply(JSON.stringify({ answer: "By card.", sources: ["s1"] }));
+  expect(await askDocs(project.slug, "Wie zahle ich?")).toMatchObject({ status: "answered", sources: [{ slug: "billing", title: "Billing" }] });
+  // The team, signed in to the app (previewing German): the German.
+  actAs(owner);
+  model.reply(JSON.stringify({ answer: "Mit Karte.", sources: ["s1"] }));
+  expect(await askDocs(project.slug, "Wie zahle ich?")).toMatchObject({ status: "answered", sources: [{ slug: "abrechnung", language: "de" }] });
 });
 
 test("the English matching a question its German translation doesn't (not close enough): answered from the English", async () => {

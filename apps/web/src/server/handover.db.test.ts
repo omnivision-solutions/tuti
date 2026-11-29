@@ -12,7 +12,7 @@ import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 
-import { escalateDocs } from "./docs-readers";
+import { escalateDocs } from "@/test/ask-ai";
 import { handOver } from "./inbox-path";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { addMessage, createConversation, replyToConversation, updateConversation } from "./operations/conversations";

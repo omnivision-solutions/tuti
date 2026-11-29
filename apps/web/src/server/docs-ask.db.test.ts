@@ -21,7 +21,12 @@ import { call } from "@/server/operations/run";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
-import { askDocs, rateDocsAnswer } from "./docs-readers";
+import { askDocs, rateDocsAnswer } from "@/test/ask-ai";
+import { request } from "@/test/next-headers";
+import { NextRequest } from "next/server";
+
+import { proxy } from "@/proxy";
+import { answerArticle } from "./docs-readers";
 
 /**
  * AI answers on the docs (docs.ask): sections found through the OpenAI fake's
@@ -505,6 +510,26 @@ describe("rate limits", () => {
 });
 
 describe("the portal's Ask AI and the question log", () => {
+  test("a browser that loaded the portal's page is one reader: its question and its article answer sent at once land under the id the page set", async () => {
+    actAs(null);
+    const slug = await write("Inviting your team", "Owners invite people.", 0.1);
+    // The page's load: proxy.ts sets the reader's cookie, there being none.
+    const host = `${project.slug}.localhost:3100`;
+    const loaded = await proxy(new NextRequest(`http://${host}/docs`, { headers: { host, "sec-fetch-dest": "document" } }));
+    const id = /^tuti_reader=([^;]+)/.exec(loaded.headers.getSetCookie().find((cookie) => cookie.startsWith("tuti_reader=")) ?? "")?.[1];
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    request.cookie = `tuti_reader=${id}`;
+    try {
+      // From the page, at once: a question (nothing close, so "I don't know") and "Was this helpful?" on the article.
+      const [asked] = await Promise.all([askDocs(project.slug, "Something else entirely"), answerArticle(project.slug, slug, true)]);
+      expect(asked).toMatchObject({ status: "no_answer" });
+      expect((await logged()).map((question) => question.askerId)).toEqual([id]);
+      expect((await prisma.articleFeedback.findMany({ where: { article: { projectId: project.id } }, select: { readerId: true } })).map((row) => row.readerId)).toEqual([id]);
+    } finally {
+      request.cookie = "";
+    }
+  });
+
   test("logs who asked, and the asker's thumbs up or down on the answer", async () => {
     const visitor = await signUp("Visitor");
     actAs(visitor);
@@ -528,7 +553,7 @@ describe("the portal's Ask AI and the question log", () => {
     expect(await rateDocsAnswer(project.slug, (unanswered as { id: string }).id, true)).toEqual({ error: "There's no such answer" });
     expect((await logged()).map((question) => question.helpful)).toEqual([true, null]);
 
-    expect(await askDocs(project.slug, " ")).toEqual({ error: "Type a question" });
+    expect(await askDocs(project.slug, " ")).toMatchObject({ error: "Type a question" });
   });
 
   test("records where each question was asked: the portal, the widget or the API", async () => {

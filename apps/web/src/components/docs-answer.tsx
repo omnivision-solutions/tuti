@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useWidgetSignIn } from "@/components/widget-feedback";
 import { useVisitor, visitorStore } from "@/components/widget-messages";
 import { answerBlocks, webPage } from "@/lib/answer-text";
-import { askDocs, escalateDocs, rateDocsAnswer } from "@/server/docs-readers";
+import { useAskAi } from "@/components/ask-ai-calls";
 import { useMessages } from "@/components/widget-messages-calls";
 import type { DocsAnswer as Answer } from "@/server/operations/docs-ask";
 import { askedFrom, useDocsAssistant } from "@/components/docs-assistant-context";
@@ -38,6 +38,7 @@ export function DocsAnswer({
   feedbackHref: string | null;
   askAPerson: { email: string } | null;
 }) {
+  const { askDocs, rateDocsAnswer } = useAskAi();
   const assistant = useDocsAssistant();
   // In the page's language on the portal; English in the widget, for now (the root layout's messages).
   const t = useTranslations("answers");
@@ -274,6 +275,7 @@ export function AskAPerson({
   /** Closes the assistant around it when "Open Messages" leaves for the Messages tab. */
   onLeave?: () => void;
 }) {
+  const { escalateDocs } = useAskAi();
   const { widgetStartConversation } = useMessages();
   const [open, setOpen] = useState(false);
   const [sentHere, setSent] = useState(false);

@@ -1745,8 +1745,10 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   expect(asked[0]!.user).toContain('"standingInstructions": "Friendly and plain\\n\\nCall the product Acme."');
   expect(asked[0]!.system).toContain("Keep it very short");
   // A rating that fails (offline) leaves the buttons, to try again.
-  const offline = () =>
-    visitor.route("**/*", (route) => (route.request().method() === "POST" && route.request().headers()["next-action"] ? route.abort() : route.fallback()));
+  // The page's saves: server actions, and Ask AI's through /api/trpc (readerDocs.*).
+  const saves = (request: { method(): string; headers(): Record<string, string>; url(): string }) =>
+    request.method() === "POST" && (!!request.headers()["next-action"] || new URL(request.url()).pathname.startsWith("/api/trpc/readerDocs."));
+  const offline = () => visitor.route("**/*", (route) => (saves(route.request()) ? route.abort() : route.fallback()));
   await offline();
   await conversation.getByRole("button", { name: "Helpful", exact: true }).click();
   await expect(conversation.getByRole("button", { name: "Helpful", exact: true })).toBeEnabled();
@@ -1755,7 +1757,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   await visitor.route("**/*", async (route) => {
-    if (route.request().method() === "POST" && route.request().headers()["next-action"]) await held;
+    if (saves(route.request())) await held;
     await route.fallback();
   });
   const helpful = conversation.getByRole("button", { name: "Helpful", exact: true });

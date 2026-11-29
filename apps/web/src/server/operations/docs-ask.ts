@@ -396,6 +396,34 @@ export async function rateAnswer(projectId: string, questionId: string, helpful:
   }
 }
 
+/** What an answer says (docs.ask, and the portal's and widget's own: readerDocs.ask). */
+export const answerOutput = z
+  .object({
+    id: z.string().describe("The question's id: pass it as `followUpTo` to ask a follow-up, or to docs.escalate to pass it to the team").meta({ examples: ["cm3q5x0a1000008l4h2gk7v9e"] }),
+    status: z
+      .enum(["answered", "no_answer", "off_limits", "failed", "unavailable"])
+      .describe(
+        "`answered`; `no_answer` (“I don't know”): the docs don't cover it; `off_limits`: it names one of the team's off-limits topics (see assistant.update), so the AI isn't asked; `failed`: the AI didn't answer in time; `unavailable`: the project is out of credits, so the AI isn't asked. With `failed` and `unavailable`, `sources` are the closest articles",
+      )
+      .meta({ examples: ["answered"] }),
+    answer: z
+      .string()
+      .nullable()
+      .describe("The answer, as plain text: paragraphs separated by blank lines, “- ” list items; null without one")
+      .meta({ examples: ["Owners and admins invite teammates from the Team page: enter their email and pick a role."] }),
+    sources: z
+      .array(
+        z.object({
+          slug: z.string().describe("The article's slug (an API reference's operation: its path under /docs)").meta({ examples: ["invite-your-team"] }),
+          title: z.string().describe("Its title").meta({ examples: ["Invite your team"] }),
+          url: z.string().nullable().describe("Its page; null for an AI-only article, which has none, so the answer names it without a link").meta({ examples: ["https://help.example.com/docs/invite-your-team"] }),
+          language: z.string().optional().describe("The language its title is in, where it's a translation; none for the default language's").meta({ examples: ["de"] }),
+        }),
+      )
+      .describe("The articles the answer cites"),
+  })
+  .describe("The answer");
+
 export const askDocs = defineOperation({
   name: "docs.ask",
   title: "Ask the docs",
@@ -406,32 +434,7 @@ export const askDocs = defineOperation({
   access: "anyone",
   errors: [404, 429, 503],
   input: askFields,
-  output: z
-    .object({
-      id: z.string().describe("The question's id: pass it as `followUpTo` to ask a follow-up, or to docs.escalate to pass it to the team").meta({ examples: ["cm3q5x0a1000008l4h2gk7v9e"] }),
-      status: z
-        .enum(["answered", "no_answer", "off_limits", "failed", "unavailable"])
-        .describe(
-          "`answered`; `no_answer` (“I don't know”): the docs don't cover it; `off_limits`: it names one of the team's off-limits topics (see assistant.update), so the AI isn't asked; `failed`: the AI didn't answer in time; `unavailable`: the project is out of credits, so the AI isn't asked. With `failed` and `unavailable`, `sources` are the closest articles",
-        )
-        .meta({ examples: ["answered"] }),
-      answer: z
-        .string()
-        .nullable()
-        .describe("The answer, as plain text: paragraphs separated by blank lines, “- ” list items; null without one")
-        .meta({ examples: ["Owners and admins invite teammates from the Team page: enter their email and pick a role."] }),
-      sources: z
-        .array(
-          z.object({
-            slug: z.string().describe("The article's slug (an API reference's operation: its path under /docs)").meta({ examples: ["invite-your-team"] }),
-            title: z.string().describe("Its title").meta({ examples: ["Invite your team"] }),
-            url: z.string().nullable().describe("Its page; null for an AI-only article, which has none, so the answer names it without a link").meta({ examples: ["https://help.example.com/docs/invite-your-team"] }),
-            language: z.string().optional().describe("The language its title is in, where it's a translation; none for the default language's").meta({ examples: ["de"] }),
-          }),
-        )
-        .describe("The articles the answer cites"),
-    })
-    .describe("The answer"),
+  output: answerOutput,
   example: { q: "And on mobile?", followUpTo: "cm3q5x0a1000008l4h2gk7v9e" },
   run: async ({ actor, projectId }, input) =>
     answerQuestion(projectId, actor.kind === "apiKey" ? actor.keyId : actingUserId(actor), input.q, "API", await actorReader(actor, projectId), {
