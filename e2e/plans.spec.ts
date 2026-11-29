@@ -20,6 +20,13 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
   await createProject(owner, "Acme", slug, cloudPortalUrl);
 
+  // The page's live stream (which refreshes the page once it opens) held until the plans are open, below.
+  let openStream!: () => void;
+  const streamHeld = new Promise<void>((resolve) => (openStream = resolve));
+  await owner.route("**/api/live?*", async (route) => {
+    await streamHeld;
+    await route.fallback();
+  });
   await owner.goto(`/app/${slug}/settings/billing`);
   // The plan is one row: its name, what it gives, and Upgrade, the page's one primary button. The plans wait behind it.
   const planRow = owner.locator('[data-slot="setting-row"]').filter({ hasText: "Your plan" });
@@ -52,6 +59,13 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   // "Choose a plan" opens the plans, no taller than the screen (they scroll inside); closed, the same link opens them again.
   const plans = owner.getByRole("dialog", { name: "Choose a plan" });
   await owner.getByRole("link", { name: "Choose a plan" }).click();
+  await expect(plans).toBeVisible();
+  await expect(owner).toHaveURL(/#plans$/);
+  // A refresh of the page (here the live stream's, as it opens: the balance it shows is new) keeps them open, and the address.
+  await spendCredits(slug);
+  openStream();
+  await expect(owner.locator('[role="group"][aria-label="Balance"]')).toContainText("No credits left.");
+  await owner.unroute("**/api/live?*");
   await expect(plans).toBeVisible();
   await expect(owner).toHaveURL(/#plans$/);
   const box = (await plans.boundingBox())!;
