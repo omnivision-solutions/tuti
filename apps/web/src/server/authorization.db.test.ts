@@ -57,7 +57,6 @@ import * as team from "./team";
 import * as webhooks from "./webhooks";
 import * as widget from "./widget";
 import * as widgetInbox from "./widget-inbox";
-import * as workflows from "./workflows";
 import { createApiReference } from "./operations/api-references";
 import { createCollection, createTab } from "./operations/docs";
 import { call } from "./operations/run";
@@ -105,7 +104,6 @@ const modules = {
   webhooks,
   widget,
   "widget-inbox": widgetInbox,
-  workflows,
 };
 
 const MATRIX_SPEC = JSON.stringify({ openapi: "3.1.0", info: { title: "Matrix", version: "1" }, paths: { "/posts": { get: { summary: "List posts", responses: { 200: { description: "OK" } } } } } });
@@ -661,16 +659,6 @@ const matrix: Matrix = {
     sendTestWebhook: { allowed: "ADMIN", takesIds: true, call: (slug, f) => webhooks.sendTestWebhook(slug, f.webhookId) },
   },
   // The inbox's workflows are settings: owners and admins only, like Settings → Inbox.
-  workflows: {
-    // Saving an existing one, so another project's workflow id is refused too (creating, with null, is the same check without an id).
-    saveWorkflow: {
-      allowed: "ADMIN",
-      takesIds: true,
-      call: (slug, f) => workflows.saveWorkflow(slug, f.workflowId, { name: "Priority", trigger: "conversation_started", actions: [{ kind: "mark_priority" }] }),
-    },
-    moveWorkflow: { allowed: "ADMIN", takesIds: true, call: (slug, f) => workflows.moveWorkflow(slug, f.workflowId, 0) },
-    deleteWorkflow: { allowed: "ADMIN", takesIds: true, call: (slug, f) => workflows.deleteWorkflow(slug, f.workflowId) },
-  },
 };
 
 const ROLES: TeamRole[] = ["MEMBER", "ADMIN", "OWNER"];
@@ -1541,6 +1529,23 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // What's new for the widget's person (/api/widget/seen): anyone who may act in the project.
   "widget.seen": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.widget.seen({ project: slug }) },
   "widget.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.widget.update({ project: slug, label: "Help", color: "#5b21b6", position: "bottom-left" }) },
+  "workflows.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.workflows.create({ project: slug, name: "Priority", trigger: "conversation_started", actions: [{ kind: "mark_priority" }] }) },
+  // Back for the next caller once one deleted it.
+  "workflows.delete": {
+    allowed: "ADMIN",
+    scope: "write",
+    takesIds: true,
+    seed: (f) =>
+      prisma.workflow.upsert({
+        where: { id: f.workflowId },
+        create: { id: f.workflowId, projectId: f.projectId, name: "Matrix workflow", trigger: "conversation_started", position: 0, actions: [{ kind: "mark_priority" }] },
+        update: {},
+      }),
+    call: (caller, slug, f) => caller.workflows.delete({ project: slug, id: f.workflowId }),
+  },
+  "workflows.list": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.workflows.list({ project: slug }) },
+  "workflows.move": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug, f) => caller.workflows.move({ project: slug, id: f.workflowId, position: 0 }) },
+  "workflows.update": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug, f) => caller.workflows.update({ project: slug, id: f.workflowId, name: "Priority" }) },
 };
 
 /** What a procedure call did: ok, or the tRPC error's code (any other failure fails the test). */

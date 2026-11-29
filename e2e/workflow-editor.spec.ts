@@ -6,7 +6,7 @@ import { expect, test } from "./fixtures";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL } from "./env";
-import { apiFor, createProject, holdActions, signUp } from "./helpers";
+import { apiFor, createProject, holdActions, signUp, trpcRequest } from "./helpers";
 
 test("an owner makes a priority workflow in its editor, a user in its group writes and is marked priority, then edits it, turns it off and deletes it, on a phone too", async ({ browser }, testInfo) => {
   test.setTimeout(120_000);
@@ -117,7 +117,10 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   await owner.getByRole("option", { name: "People in Trial" }).click();
   await expect(sentence).toHaveText("When a conversation starts, if the person is in Trial: mark priority.");
   await checkpoint(owner, "editor-edit");
+  // Saved through tRPC (workflows.update), not a server action.
+  const updating = trpcRequest(owner, "workflows.update");
   await save.click();
+  await updating;
   await expect(owner.getByText("Saved Trial first")).toBeVisible();
   saved();
   await owner.unroute("**/*", holdUntilSaved);

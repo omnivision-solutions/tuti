@@ -2,11 +2,13 @@
 
 import { GripVerticalIcon, MoreHorizontalIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type DragEvent, Fragment, type ReactNode, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { OFF_FOR } from "@/components/inbox/ai-first-settings";
 import { SettingsCard } from "@/components/settings-card";
+import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -14,7 +16,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Switch } from "@/components/ui/switch";
 import { TRIGGER_KEYS, type WorkflowAction, type WorkflowCondition, type WorkflowTrigger, workflowSummary } from "@/lib/workflows";
 import type { AiFirstSettings } from "@/server/operations/ai-first";
-import { deleteWorkflow, moveWorkflow, saveWorkflow } from "@/server/workflows";
 
 export type WorkflowRow = { id: string; name: string; trigger: WorkflowTrigger; position: number; enabled: boolean; conditions: WorkflowCondition[]; actions: WorkflowAction[] };
 
@@ -26,6 +27,20 @@ const GROUPS: Record<WorkflowTrigger, { title: string; empty: string }> = {
 };
 
 /** The AI answers first row's line: where it's on, or what keeps it off. */
+/**
+ * A workflow save through tRPC, after the page's saves before it (useInOrder: a switch turned twice, or a move then
+ * another, land in the order made, as server actions did); the error to show, if any.
+ */
+export function useWorkflowSave() {
+  const trpc = useTRPCClient();
+  const inOrder = useInOrder();
+  return (save: (client: typeof trpc) => Promise<unknown>): Promise<{ error?: string }> =>
+    inOrder(() => save(trpc)).then(
+      () => ({}),
+      (error: unknown) => ({ error: errorMessage(error) }),
+    );
+}
+
 function aiFirstLine(aiFirst: AiFirstSettings | null) {
   if (!aiFirst) {
     return OFF_FOR.no_ai_answers;
@@ -104,6 +119,8 @@ function Group({ projectSlug, trigger, workflows, groupNames }: { projectSlug: s
   const order = moved ?? ids;
   const byId = new Map(workflows.map((workflow) => [workflow.id, workflow]));
   const [saving, startSaving] = useTransition();
+  const save = useWorkflowSave();
+  const router = useRouter();
   const [dragging, setDragging] = useState<string | null>(null);
   // What to focus once the page has the change: a moved row's menu (the menu closed and the row moved), or after a
   // delete its neighbour's (or the empty group's line), as the deleted row's is gone. Only where the focus was lost
@@ -130,12 +147,15 @@ function Group({ projectSlug, trigger, workflows, groupNames }: { projectSlug: s
     // a deploy overlaps the two): the place of the row it's moved onto.
     const position = byId.get(order[to])!.position;
     startSaving(async () => {
-      const result = await moveWorkflow(projectSlug, id, position);
+      const result = await save((client) => client.workflows.move.mutate({ project: projectSlug, id, position }));
       if (result.error) {
         toast.error(result.error);
         setMoved(null);
+        // What may have changed meanwhile (one deleted elsewhere) comes in, as with every save.
+        router.refresh();
       } else {
         toast.success(`Moved ${byId.get(id)?.name ?? "the workflow"}`);
+        router.refresh();
         // The page has it now: its order, whatever the rows show. After an await a set state is no longer part of the
         // transition, so it's wrapped again, to land with the refreshed page rather than before it (no flash of the old order).
         startSaving(() => setMoved(null));
@@ -248,6 +268,8 @@ function Row({
   }
   const [confirming, setConfirming] = useState(false);
   const [deleting, startDeleting] = useTransition();
+  const save = useWorkflowSave();
+  const router = useRouter();
   const switchId = `workflow-on-${workflow.id}`;
   return (
     <li
@@ -276,12 +298,15 @@ function Row({
           const on = event.currentTarget.checked;
           setTurned(on);
           startSwitching(async () => {
-            const result = await saveWorkflow(projectSlug, workflow.id, { enabled: on });
+            const result = await save((client) => client.workflows.update.mutate({ project: projectSlug, id: workflow.id, enabled: on }));
             if (result.error) {
               toast.error(result.error);
               setTurned(null);
+              // What may have changed meanwhile (this one deleted elsewhere) comes in, as with every save.
+              router.refresh();
             } else {
               toast.success(`${workflow.name} turned ${on ? "on" : "off"}`);
+              router.refresh();
             }
           });
         }}
@@ -318,13 +343,15 @@ function Row({
               onClick={() =>
                 startDeleting(async () => {
                   onDelete(true);
-                  const result = await deleteWorkflow(projectSlug, workflow.id);
+                  const result = await save((client) => client.workflows.delete.mutate({ project: projectSlug, id: workflow.id }));
                   if (result.error) {
                     toast.error(result.error);
                     onDelete(false);
+                    router.refresh();
                   } else {
                     setConfirming(false);
                     toast.success(`Deleted ${workflow.name}`);
+                    router.refresh();
                   }
                 })
               }
