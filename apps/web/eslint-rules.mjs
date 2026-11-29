@@ -86,9 +86,15 @@ const EXEMPT = [
   // plans, the licence refresh, AppSumo's redirect, the sign-in card.
   {
     files:
-      /^src\/app\/(api\/(autopilot\/due|inbox\/due|widget\/latest|stripe\/webhook|github\/webhook|appsumo\/webhook|appsumo\/redirect|email\/events|inbound\/email|health|widget\.js|media|plans|license\/refresh)\/|portal\/\[project\]\/\(site\)\/(changelog\/subscription\/(confirm|emails-on|unsubscribe)|unsubscribe\/confirm)\/|app\/\(account-pages\)\/auth\/card\.png\/)/,
+      /^src\/app\/(api\/(autopilot\/due|inbox\/due|widget\/latest|stripe\/webhook|github\/webhook|appsumo\/webhook|appsumo\/redirect|email\/events|inbound\/email|health|widget\.js|media|plans|license\/refresh)\/|portal\/\[project\]\/\(site\)\/(changelog\/subscription\/(confirm|emails-on|unsubscribe)|unsubscribe\/confirm)\/|app\/\(account-pages\)\/(auth\/card\.png|admin\/email\/resume\/confirm)\/)/,
     imports: /./,
   },
+  // Left as they are too ("Routes that stay routes": email links with their own signed token), the pages those links
+  // open, for their token's own read only (what it names, for whoever holds it, before its route acts); their other
+  // imports warn as anywhere. The unsubscribe page: whose opt-out the token is.
+  { files: /^src\/app\/portal\/\[project\]\/\(site\)\/unsubscribe\/page\.tsx$/, imports: /^server\/unsubscribe\.ts$/ },
+  // The operator's resume page: the paused project the token names, and its portal's address.
+  { files: /^src\/app\/app\/\(account-pages\)\/admin\/email\/resume\/page\.tsx$/, imports: /^(@tuti\/db|server\/custom-domains\.ts)$/ },
   // Routes that stay routes (T10): the caller from the context function (the cookie session, and until T11 the mobile
   // app's token as api-auth.ts reads it), then createCaller; the streams also need the stream itself.
   { files: /^src\/app\/api\/live\/route\.ts$/, imports: /^server\/(api-auth|live|session|trpc\/context)\.ts$/ },
