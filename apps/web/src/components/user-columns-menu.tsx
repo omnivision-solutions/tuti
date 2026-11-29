@@ -28,6 +28,8 @@ export function UserColumnsMenu({
   // Shown as picked while it saves; back to what's saved if it fails.
   const [picked, setPicked] = useState(columns);
   const latest = useRef(columns);
+  // What the server has: the page's read, then each save it took. A failed save goes back to it.
+  const accepted = useRef(columns);
   const [saved, setSaved] = useState(columns);
   const [, startTransition] = useTransition();
   // Ticks not saved yet: while there are, a new read (the first one's refresh) isn't what the next goes from.
@@ -40,6 +42,7 @@ export function UserColumnsMenu({
   useEffect(() => {
     if (unsaved.current === 0) {
       latest.current = columns;
+      accepted.current = columns;
     }
   }, [columns]);
 
@@ -49,13 +52,20 @@ export function UserColumnsMenu({
     unsaved.current++;
     setPicked(next);
     startTransition(async () => {
-      const result = await inOrder(() =>
-        client.project.update.mutate({ project: projectSlug, userColumns: latest.current }).catch((error: unknown) => {
-          // Back to what's saved before the next queued save goes, so it can't save what this one was refused.
-          latest.current = columns;
-          throw error;
-        }),
-      )
+      const result = await inOrder(() => {
+        const sent = latest.current;
+        return client.project.update.mutate({ project: projectSlug, userColumns: sent }).then(
+          () => {
+            accepted.current = sent;
+          },
+          (error: unknown) => {
+            // Back to what the server has before the next queued save goes, so it can't save what this one was refused
+            // (nor undo an earlier one it took).
+            latest.current = accepted.current;
+            throw error;
+          },
+        );
+      })
         .then(
           () => ({ error: undefined }),
           (error: unknown) => ({ error: errorMessage(error, "Couldn't reach Tuti. Try again.") }),
@@ -63,7 +73,7 @@ export function UserColumnsMenu({
         .finally(() => unsaved.current--);
       if (result.error) {
         toast.error(result.error);
-        setPicked(columns);
+        setPicked(latest.current);
         return;
       }
       router.refresh();

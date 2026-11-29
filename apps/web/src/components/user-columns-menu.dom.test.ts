@@ -86,3 +86,21 @@ test("a new read (someone else's change) is what the next tick goes from", async
   await tick("plan");
   expect(update.mock.lastCall![0]).toEqual({ project: "acme", userColumns: ["mrr", "plan"] });
 });
+
+test("a failed save goes back to what the server took last: a save it took before stays, and one queued behind keeps it", async () => {
+  const answers: { resolve: () => void; reject: () => void }[] = [];
+  update.mockImplementation(() => new Promise<void>((resolve, reject) => answers.push({ resolve, reject: () => reject(new Error("Failed to fetch")) })));
+  await menu([]);
+  const item = (label: string) => [...document.querySelectorAll('[role="menuitemcheckbox"]')].find((el) => el.textContent === label) as HTMLElement;
+  // The first save (company) goes; plan and mrr are ticked while it's on its way.
+  await act(async () => item("company").click());
+  await act(async () => {
+    item("plan").click();
+    item("mrr").click();
+  });
+  // The first takes company; the second (all three) fails; the third, queued behind it, goes from what the server took.
+  await act(async () => answers.shift()!.resolve());
+  await act(async () => answers.shift()!.reject());
+  await act(async () => answers.shift()!.resolve());
+  expect(update.mock.calls.map(([input]) => input.userColumns)).toEqual([["company"], ["company", "plan", "mrr"], ["company"]]);
+});
