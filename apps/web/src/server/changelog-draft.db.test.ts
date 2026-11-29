@@ -366,7 +366,7 @@ test("the writing style is saved and checked: tone notes up to 4,000 characters,
   // Each field is optional: changing one keeps the others.
   await setStyle({ screenshotMarkers: true });
   expect(await setStyle({ tone: "Short sentences." })).toMatchObject({ examples: [{ number: published.number }], screenshotMarkers: true });
-  expect(await setStyle({ examples: [] })).toMatchObject({ tone: "Short sentences.", screenshotMarkers: true });
+  expect(await setStyle({ examples: [] })).toMatchObject({ tone: "Short sentences.", examples: [], screenshotMarkers: true });
   await setStyle({ examples: [published.number] });
   expect(await setStyle({ screenshotMarkers: false })).toMatchObject({ tone: "Short sentences.", examples: [{ number: published.number }] });
 

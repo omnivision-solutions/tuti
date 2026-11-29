@@ -560,7 +560,7 @@ test("an entry's posts in the editor: a merged one doesn't block saving, and unp
   await team.reload();
   await expect(completes.getByRole("link")).toHaveText(["Dark mode", "Calendar sync"]);
   await completes.getByRole("button", { name: "Remove “Calendar sync”" }).click();
-  // While it saves (its answer held here), Publish waits: publishing meanwhile would complete the post being taken off.
+  // While it saves (held here), Publish waits: publishing meanwhile would complete the post being taken off.
   const releaseSave = await holdActions(team);
   // Saved while the keyboard is on Publish (the click doesn't move focus): it stays there, and Enter does nothing yet.
   const publishButton = team.getByRole("button", { name: "Publish" });
@@ -591,7 +591,7 @@ test("an entry's posts in the editor: a merged one doesn't block saving, and unp
   await expect(team.getByText("Published", { exact: true })).toBeVisible();
   await expect(goesTo.getByRole("switch", { name: "Widget" })).not.toBeChecked();
   await expect(completes.getByRole("link")).toHaveText(["Dark mode"]);
-  // While it's taken down (its answer held here), Save waits: it would save over what that changes.
+  // While it's taken down (held here), Save waits: it would save over what that changes.
   const releaseUnpublish = await holdActions(team);
   // Taken down from the keyboard: while it runs, Unpublish is off but keeps the keyboard's focus.
   const unpublishButton = team.getByRole("button", { name: "Unpublish" });
