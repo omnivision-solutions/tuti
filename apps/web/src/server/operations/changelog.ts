@@ -1098,7 +1098,7 @@ async function withAutopilotNotes<PullRequest extends { repo: string; number: nu
 }
 
 export const MAX_INSTRUCTION_LENGTH = 200;
-/** AI edits (rewriteText: the changelog's and the help center's) a project may ask for per clock hour, all of its team together. */
+/** AI edits (askAi.rewrite: the changelog's and the help center's) a project may ask for per clock hour, all of its team together. */
 export const AI_EDITS_PER_HOUR = 60;
 
 /** Counts an AI edit (the changelog's and the help center's together) against the project's hourly cap, or refuses it (429). */

@@ -68,13 +68,14 @@ function procedure(operation: Operation) {
 
 /**
  * The account's own procedures (`access: "account"`), acting in no project: someone signed in to the app, by its cookie or
- * the mobile app's token, never a portal's session (a reader's), a key, a visitor or the widget's person.
+ * the mobile app's token, never a portal's session (a reader's), a single sign-on user, a key, a visitor or the widget's person.
  */
 function accountProcedure(operation: Operation, allowed: ReturnType<typeof procedureFor>) {
   const built = signedInProcedure
     .use(async ({ ctx, next }) => {
       const { who } = ctx;
-      if (who.kind !== "session" || who.boundTo !== "app") {
+      // Not a single sign-on user either: they exist only in their project's portal (getAccountSession's rule).
+      if (who.kind !== "session" || who.boundTo !== "app" || (await prisma.ssoIdentity.count({ where: { userId: who.userId } })) > 0) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Only someone signed in to the app can do this" });
       }
       const run = await allowed({ actor: { kind: "user", userId: who.userId }, projectId: "" }, null);

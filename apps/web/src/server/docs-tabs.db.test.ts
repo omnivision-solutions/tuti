@@ -432,7 +432,8 @@ describe("a tab's and a collection's page in the app", () => {
     expect(await collection("billing")).toMatchObject({ name: "Billing", description: "Plans.", icon: "rocket", access: "signed_in" });
 
     // Settings: the rest; who can read it stays.
-    expect(await saveTab(project.slug, "guides", {}, form({ name: "Handbook", landing: "overview" }))).toEqual({});
+    // A landing page goes only with "page".
+    expect(await saveTab(project.slug, "guides", {}, form({ name: "Handbook", landing: "overview", landingPage: "nowhere" }))).toEqual({});
     expect(await tab("handbook")).toMatchObject({ landing: "overview", access: "signed_in" });
     const settings = { name: "Billing", description: "", icon: "" };
     expect(await saveCollection(project.slug, "billing", {}, form({ ...settings, parent: "" }))).toEqual({});
@@ -442,5 +443,9 @@ describe("a tab's and a collection's page in the app", () => {
     expect(await collection("invoices")).toMatchObject({ parent: null, tab: "handbook" });
     expect(await saveCollection(project.slug, "billing", {}, form({ ...settings, parent: "invoices" }))).toEqual({});
     expect(await collection("billing")).toMatchObject({ parent: "invoices", access: "signed_in" });
+    // A new one, at the top of a tab that isn't the first: an empty icon is none.
+    await call(createTab, as(), { name: "Extras" });
+    expect(await saveCollection(project.slug, null, {}, form({ name: "Receipts", tab: "extras", icon: "" }))).toEqual({});
+    expect(await collection("receipts")).toMatchObject({ parent: null, tab: "extras", icon: null });
   });
 });

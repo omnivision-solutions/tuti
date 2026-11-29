@@ -4,7 +4,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 vi.mock("@/server/changelog", () => ({}));
-vi.mock("@/server/rewrite", () => ({}));
 vi.mock("@/server/widget", () => ({}));
 vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
 // The image generator reads the page again after making one (it spent credits).

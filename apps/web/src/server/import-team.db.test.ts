@@ -14,7 +14,7 @@ import { mailbox } from "@/test/mailbox";
 
 import { homeOverview } from "./home";
 import { pendingInvitationsFor } from "./invitation-lookup";
-import { acceptInvitation, acceptInvitationById } from "./invitations";
+import { acceptInvitation, acceptInvitationById } from "@/test/joining";
 import { createInvitation, removeMember, revokeInvitation, sendAllInvitations, sendInvitation } from "@/test/team";
 
 // The invite emails, as they are, unless a test runs something before one (to look at the database, or to fail it).

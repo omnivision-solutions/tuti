@@ -24,6 +24,7 @@ import {
   getArticleLanguageVersion,
   saveArticleLanguageVersion,
 } from "./article-versions";
+import { askAi } from "./ask-ai";
 import {
   getAssistantSettings,
   updateAssistantSettings,
@@ -270,6 +271,12 @@ import {
   sendInvitation,
 } from "./invitations";
 import {
+  acceptInvitation,
+  acceptMyInvitation,
+  declineMyInvitation,
+  listMyInvitations,
+} from "./joining";
+import {
   getBoardTranslations,
   getCollectionTranslations,
   getTabTranslations,
@@ -507,6 +514,10 @@ export const all = [
   sendInvitation,
   sendAllInvitations,
   revokeInvitation,
+  listMyInvitations,
+  acceptInvitation,
+  acceptMyInvitation,
+  declineMyInvitation,
   listInboxViews,
   getInboxList,
   getConversationLanguage,
@@ -592,6 +603,7 @@ export const all = [
   saveChangelogTranslation,
   composeChangelogCover,
   generateImageOperation,
+  askAi,
   listMissingChanges,
   getChangelogAddChanges,
   addChangelogPullRequests,

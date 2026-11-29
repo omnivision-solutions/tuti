@@ -91,6 +91,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "articles.verifyAll": () => ({}),
   // Internal (tRPC only): the editor's newest version, after a refused save.
   "articles.version": () => ({ slug: "matrix-draft" }),
+  "askAi.rewrite": () => ({ kind: "article", text: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "We shipped it today." }] }] }, instruction: "Shorter" }),
   "assistant.get": () => ({}),
   // Like widget.update: admins only in the app (see the authorization matrix).
   "assistant.update": () => ({ tone: "Plain", length: "short", instructions: "Say hi", offLimits: ["refund"] }),
@@ -268,7 +269,11 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // Internal (the app's only, through tRPC): run through the caller as a teammate, below.
   "inbox.list": () => ({ q: "matrix", overview: true }),
   "inbox.newConversationEmails": () => ({ on: false }),
+  "invitations.accept": (f) => ({ token: f.joinToken }),
+  "invitations.acceptMine": (f) => ({ id: f.ownersInvitationId }),
   "invitations.create": () => ({ email: `e2e-${crypto.randomUUID()}@example.com`, role: "MEMBER" }),
+  "invitations.decline": (f) => ({ id: f.ownersInvitationId }),
+  "invitations.mine": () => ({}),
   "invitations.revoke": (f) => ({ id: f.pendingInvitationId }),
   "invitations.send": (f) => ({ id: f.unsentInvitationId }),
   "invitations.sendAll": () => ({}),
@@ -667,6 +672,13 @@ async function createFixture(own: "domain" | "site" = "domain") {
       data: { projectId: project.id, email: `e2e-${crypto.randomUUID()}@example.com`, tokenHash: hashInvitationToken(crypto.randomUUID()), createdById: owner.id, expiresAt: new Date(Date.now() + 60_000), sentAt },
     });
   const [pendingInvitation, unsentInvitation] = [await invite(new Date()), await invite(null)];
+  // A link invite (no address: invitations.accept with its token) and one to the owner's own address
+  // (invitations.acceptMine, invitations.decline): the owner's on the team already, so accepting just opens the project.
+  const joinToken = crypto.randomUUID();
+  await prisma.invitation.create({ data: { projectId: project.id, tokenHash: hashInvitationToken(joinToken), createdById: owner.id, expiresAt: new Date(Date.now() + 60_000), sentAt: new Date() } });
+  const ownersInvitation = await prisma.invitation.create({
+    data: { projectId: project.id, email: owner.email.toLowerCase(), tokenHash: hashInvitationToken(crypto.randomUUID()), createdById: owner.id, expiresAt: new Date(Date.now() + 60_000), sentAt: new Date() },
+  });
   const workflow = await prisma.workflow.create({
     data: { projectId: project.id, name: `${marker} workflow`, trigger: "conversation_started", position: 1, actions: [{ kind: "mark_priority" }] },
   });
@@ -780,6 +792,8 @@ async function createFixture(own: "domain" | "site" = "domain") {
     workflowId: workflow.id,
     teammateMemberId: teammateMember.id,
     pendingInvitationId: pendingInvitation.id,
+    joinToken,
+    ownersInvitationId: ownersInvitation.id,
     unsentInvitationId: unsentInvitation.id,
     codeChangeId: codeChange.id,
     postId: first!.id,
@@ -938,6 +952,9 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   // The summary of what they need, for the team's note on Ask a person.
   if (operation.name === "readerDocs.escalate") {
     model.reply("They want to invite their team.");
+  }
+  if (operation.name === "askAi.rewrite") {
+    model.reply(JSON.stringify({ notes: "Shipped." }));
   }
   if (operation.name === "languages.add") {
     // Without AI: the language is added, its pages wait to be translated (what adding one translates: authorization.db.test.ts).

@@ -32,14 +32,12 @@ import * as github from "./github";
 import * as docsReaders from "./docs-readers";
 import * as emailPreferences from "./email-preferences";
 import * as groups from "./groups";
-import * as invitations from "./invitations";
 import * as licenseCheckout from "./license-checkout";
 import * as media from "./media";
 import * as portalHandoff from "./portal-handoff";
 import * as planLicenses from "./plan-licenses";
 import * as projects from "./projects";
 import * as readerLanguage from "./reader-language";
-import * as rewrite from "./rewrite";
 import * as widget from "./widget";
 import { createApiReference } from "./operations/api-references";
 import { createCollection, createTab } from "./operations/docs";
@@ -64,14 +62,12 @@ const modules = {
   "docs-readers": docsReaders,
   "email-preferences": emailPreferences,
   groups,
-  invitations,
   "license-checkout": licenseCheckout,
   media,
   "plan-licenses": planLicenses,
   "portal-handoff": portalHandoff,
   projects,
   "reader-language": readerLanguage,
-  rewrite,
   widget,
 };
 
@@ -177,25 +173,6 @@ const matrix: Matrix = {
   github: {
     setAutopilotEmails: { allowed: "signed in", call: () => github.setAutopilotEmails("OFF") },
   },
-  invitations: {
-    // The token is the permission: anyone signed in who has it may join.
-    acceptInvitation: {
-      allowed: "signed in",
-      refusesSsoUsers: true,
-      call: (_slug, f) => invitations.acceptInvitation(f.invitationToken),
-    },
-    // Only for invites addressed to the account's own verified email (see invitations.db.test.ts).
-    acceptInvitationById: {
-      allowed: "signed in",
-      refusesSsoUsers: true,
-      call: (_slug, f) => invitations.acceptInvitationById(f.emailInvitationId),
-    },
-    declineInvitation: {
-      allowed: "signed in",
-      refusesSsoUsers: true,
-      call: (_slug, f) => invitations.declineInvitation(f.emailInvitationId),
-    },
-  },
   media: {
     // Their own avatar, from their own upload.
     setAvatar: { allowed: "signed in", call: () => media.setAvatar(null) },
@@ -272,19 +249,6 @@ const matrix: Matrix = {
         const project = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true } });
         return widget.widgetReact(slug, widgetToken(project.id, users.MEMBER.id), 1, "tada", true);
       },
-    },
-  },
-  rewrite: {
-    // An article's selection (the model fake answers); nothing is saved.
-    rewriteText: {
-      allowed: "MEMBER",
-      before: () => model.reply(JSON.stringify({ notes: "Shipped." })),
-      call: (slug) =>
-        rewrite.rewriteText(slug, {
-          kind: "article",
-          text: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "We shipped it today." }] }] },
-          instruction: "Shorter",
-        }),
     },
   },
 
@@ -818,7 +782,7 @@ async function messagesOn(f: { projectId: string }) {
 
 const procedures: { [N in OperationName]?: ProcedureCase } = {
   // The account's own (no project): anyone signed in to the app; never a key, nor a portal's session.
-  "account.projects": { allowed: "signed in", peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.projects({}) },
+  "account.projects": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.projects({}) },
   "aiFirst.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiFirst.get({ project: slug }) },
   "aiFirst.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiFirst.update({ project: slug, widget: false, email: true, name: "Ada" }) },
   "aiModels.setting": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.setting({ project: slug, group: "changelog" }) },
@@ -944,6 +908,22 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     scope: "read",
     takesIds: true,
     call: (caller, slug, f) => caller.articles.version({ project: slug, slug: "matrix-draft", revision: f.revisionId, since: f.revisionId }),
+  },
+  // An article's selection (the model fake answers, twice: the teammate's call and the read and write key's); nothing is saved.
+  "askAi.rewrite": {
+    allowed: "MEMBER",
+    scope: "write",
+    before: () => {
+      model.reply(JSON.stringify({ notes: "Shipped." }));
+      model.reply(JSON.stringify({ notes: "Shipped." }));
+    },
+    call: (caller, slug) =>
+      caller.askAi.rewrite({
+        project: slug,
+        kind: "article",
+        text: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "We shipped it today." }] }] },
+        instruction: "Shorter",
+      }),
   },
   "assistant.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.assistant.get({ project: slug }) },
   "assistant.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.assistant.update({ project: slug, length: "short", instructions: "Say hi", offLimits: ["refund"] }) },
@@ -1207,7 +1187,13 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // The Inbox's list pane, and a teammate's own "Email me new conversations" (a key: its creator's).
   "inbox.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.inbox.list({ project: slug, q: "Post", overview: true }) },
   "inbox.newConversationEmails": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.inbox.newConversationEmails({ project: slug, on: false }) },
+  // Joining (the account's own, no project): the token is the permission, anyone signed in to the app who has it may join.
+  "invitations.accept": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _slug, f) => caller.invitations.accept({ token: f.invitationToken }) },
+  // Only for invites addressed to the account's own verified email (see invitations.db.test.ts).
+  "invitations.acceptMine": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _slug, f) => caller.invitations.acceptMine({ id: f.emailInvitationId }) },
   "invitations.create": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.invitations.create({ project: slug, email: `e2e-${crypto.randomUUID()}@example.com`, role: "MEMBER" }) },
+  "invitations.decline": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _slug, f) => caller.invitations.decline({ id: f.emailInvitationId }) },
+  "invitations.mine": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.invitations.mine({}) },
   "invitations.revoke": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.invitations.revoke({ project: slug, id: f.invitationId }) },
   // An invite an import made, not sent yet.
   "invitations.send": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.invitations.send({ project: slug, id: f.unsentInvitationId }) },

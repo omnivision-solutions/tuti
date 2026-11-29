@@ -1,21 +1,14 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
 import Link from "next/link";
 
 import { AcceptInvitationButton } from "@/components/invitations";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { ROLE_LABELS } from "@/lib/roles";
-import { getInvitation } from "@/server/invitation-lookup";
+import { getInvitation, onTeam } from "@/server/invitation-lookup";
 import { getSession } from "@/server/session";
 import { pageTitle } from "@/lib/page-title";
 
-const UNAVAILABLE = {
-  invalid: "This invite link isn't valid.",
-  expired: "This invite link has expired. Ask for a new one.",
-  used: "This invite link was already used. Ask for a new one.",
-  revoked: "This invite link was revoked.",
-} as const;
 
 /**
  * The tab says what the page does ("Join Acme"), for whoever has the link, like the page. A shared link's card stays
@@ -33,14 +26,13 @@ export default async function InvitePage(props: PageProps<"/app/auth/invite/[tok
   const authQuery = (email: string | null) =>
     new URLSearchParams({ next: here, ...(email && { email }) }).toString();
 
+  // Unknown, used, revoked or expired: all the same here, and no project named (getInvitation).
   if (invitation.status !== "valid") {
     return (
       <Card className="mx-auto w-full max-w-sm">
         <CardHeader>
-          <CardTitle>
-            {invitation.status === "invalid" ? "Invite not found" : `Invite to ${invitation.projectName}`}
-          </CardTitle>
-          <CardDescription>{UNAVAILABLE[invitation.status]}</CardDescription>
+          <CardTitle>Invite not available</CardTitle>
+          <CardDescription>This invite link has expired, was already used, or isn&apos;t valid. Ask for a new one.</CardDescription>
         </CardHeader>
       </Card>
     );
@@ -48,12 +40,7 @@ export default async function InvitePage(props: PageProps<"/app/auth/invite/[tok
 
   const invitedEmail = invitation.email;
   const otherAccount = session && invitedEmail && session.user.email.toLowerCase() !== invitedEmail;
-  const alreadyMember =
-    session &&
-    (await prisma.teamMember.findFirst({
-      where: { userId: session.user.id, project: { slug: invitation.projectSlug } },
-      select: { id: true },
-    }));
+  const alreadyMember = session && (await onTeam(session.user.id, invitation.projectSlug));
 
   return (
     <Card className="mx-auto w-full max-w-sm">

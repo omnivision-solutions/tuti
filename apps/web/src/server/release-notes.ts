@@ -96,7 +96,7 @@ const writingStyle = (style: ReleaseNotesInput["style"]) =>
   };
 
 /*
- * The editors' Ask AI (rewriteText): the model edits part of an entry or an
+ * The editors' Ask AI (askAi.rewrite): the model edits part of an entry or an
  * article, and Tuti builds the result with the same reader as drafts. Images and videos go to the model as {{media N}}
  * lines and come back as the original nodes; nothing else can add them.
  */

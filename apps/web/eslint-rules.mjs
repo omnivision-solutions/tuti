@@ -93,6 +93,9 @@ const EXEMPT = [
   // open, for their token's own read only (what it names, for whoever holds it, before its route acts); their other
   // imports warn as anywhere. The unsubscribe page: whose opt-out the token is.
   { files: /^src\/app\/portal\/\[project\]\/\(site\)\/unsubscribe\/page\.tsx$/, imports: /^server\/unsubscribe\.ts$/ },
+  // A team invite's link (/app/auth/invite/<token>), opened signed out too: what its token names, whether whoever opens
+  // it is signed in (and as whom), and whether they're on that team already. Accepting is invitations.accept.
+  { files: /^src\/app\/app\/\(account-pages\)\/auth\/invite\/\[token\]\/page\.tsx$/, imports: /^server\/(invitation-lookup|session)\.ts$/ },
   // The operator's resume page: the paused project the token names, and its portal's address.
   { files: /^src\/app\/app\/\(account-pages\)\/admin\/email\/resume\/page\.tsx$/, imports: /^(@tuti\/db|server\/custom-domains\.ts)$/ },
   // Routes that stay routes (T10): the caller from the context function (the cookie session, and until T11 the mobile

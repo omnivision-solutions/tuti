@@ -1,14 +1,13 @@
-"use server";
-
 import { type Doc, droppedFacts, factsIn, readNotes, toMarkdown, writable } from "@tuti/content";
 import { aiEnabled, complete, log, MAX_ARTICLE_LENGTH, MAX_ENTRY_LENGTH } from "@tuti/shared";
 
-import { readContent } from "./content";
-import { countAiEdit, MAX_INSTRUCTION_LENGTH, teamEntry, writingStyle } from "./operations/changelog";
-import { aiOrRefuse } from "./operations/credits";
-import { OperationError } from "./operations/define";
-import { asTeam } from "./operations/run";
-import { droppedMarkers, type RewriteKind, rewritePrompt } from "./release-notes";
+import { z } from "zod";
+
+import { readContent } from "../content";
+import { droppedMarkers, rewritePrompt } from "../release-notes";
+import { countAiEdit, MAX_INSTRUCTION_LENGTH, teamEntry, writingStyle } from "./changelog";
+import { aiOrRefuse } from "./credits";
+import { defineOperation, OperationError } from "./define";
 
 /**
  * Ask AI in the changelog and help center editors (docs/plan.md, AI rewrite): the text on screen, a selection or all of
@@ -30,33 +29,39 @@ const MAX_REWRITE_TOKENS = REPLY_TOKENS / 2;
  */
 const tokensIn = (text: string) => [...text].reduce((sum, char) => sum + (char.charCodeAt(0) < 128 ? 0.25 : 1), 0);
 
-export type RewriteInput = {
-  kind: RewriteKind;
+const rewriteInput = z.object({
+  kind: z.enum(["changelog", "article"]),
   /** The changelog entry's number, once saved: its own text isn't one of the style's examples (Settings → Changelog). */
-  entry?: number;
+  entry: z.number({ error: "There's no such changelog entry" }).int("There's no such changelog entry").optional(),
   /** The part to edit, as rich content (a document of its blocks). */
-  text: unknown;
+  text: z.unknown(),
   /** The whole entry or article as on screen, when `text` is part of it: context, and an article's style. */
-  whole?: unknown;
+  whole: z.unknown().optional(),
   /** What to do: a preset's words or the team's own. */
-  instruction: string;
-};
+  instruction: z.string(),
+});
+type RewriteInput = z.infer<typeof rewriteInput>;
 
-/** The edited text as rich content, to put in place of what was sent; or `error` saying why not. */
-export async function rewriteText(projectSlug: string, input: RewriteInput): Promise<{ error?: string; content?: Doc }> {
-  let content: Doc | undefined;
-  const result = await asTeam(projectSlug, "Only the project's team can edit with AI", async ({ projectId }) => {
-    content = await rewrite(projectId, input);
-  });
-  return content ? { content } : result;
-}
+/** The edited text as rich content, to put in place of what was sent. */
+export const askAi = defineOperation({
+  name: "askAi.rewrite",
+  title: "Edit text with AI",
+  summary: "A changelog entry's or an article's text, or part of it, edited by AI as the team asks: proposed, never saved.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "team",
+  input: rewriteInput,
+  output: z.object({ content: z.unknown() }),
+  run: async ({ projectId }, input) => ({ content: await rewrite(projectId, input) }),
+});
 
 async function rewrite(projectId: string, input: RewriteInput): Promise<Doc> {
-  const kind: RewriteKind = input.kind === "article" ? "article" : "changelog";
+  const { kind } = input;
   if (!aiEnabled()) {
     throw new OperationError(503, "ai_unavailable", "AI isn't set up on this server");
   }
-  const instruction = typeof input.instruction === "string" ? input.instruction.trim() : "";
+  const instruction = input.instruction.trim();
   if (instruction === "") {
     throw new OperationError(400, "invalid_input", "Say how to change the text");
   }
@@ -73,9 +78,6 @@ async function rewrite(projectId: string, input: RewriteInput): Promise<Doc> {
   };
   const blocks = (await read(input.text)).content ?? [];
   const whole = input.whole === undefined || input.whole === null ? undefined : toMarkdown(await read(input.whole));
-  if (input.entry !== undefined && !Number.isSafeInteger(input.entry)) {
-    throw new OperationError(400, "invalid_input", "There's no such changelog entry");
-  }
   // A new entry, not saved yet, has no number: the style's examples then needn't leave it out.
   const style =
     kind === "changelog" ? await writingStyle(projectId, input.entry === undefined ? "" : (await teamEntry(projectId, input.entry)).id) : undefined;

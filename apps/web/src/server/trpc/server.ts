@@ -73,6 +73,25 @@ export const serverCaller = cache(async (signIn = "/app/auth/sign-in") => {
   return new Proxy(caller, { get: (target, group) => (group === "then" ? undefined : wrap(Reflect.get(target, group) as object, signIn)) }) as typeof caller;
 });
 
+/**
+ * A page's read that it can do without: as serverCaller reads, but a refusal (not allowed, not found) is null, not the
+ * page's 404 (the /app shell's pending invites, which an account with a single sign-on identity can't list, while it
+ * still reaches its dashboard). Not signed in: the sign-in page, as serverCaller.
+ */
+export async function unlessForbidden<T>(read: (caller: ReturnType<typeof createCaller>) => Promise<T>, signIn = "/app/auth/sign-in"): Promise<T | null> {
+  try {
+    return await read(createCaller(sessionContext(await getSession(), readerCookies(await headers()))));
+  } catch (error) {
+    if (error instanceof TRPCError && error.code === "UNAUTHORIZED") {
+      redirect(signIn);
+    }
+    if (error instanceof TRPCError && (error.code === "FORBIDDEN" || error.code === "NOT_FOUND")) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 /** Each procedure of a group, its errors turned into the page's answers. */
 function wrap(group: object, signIn: string) {
   return new Proxy(group, {

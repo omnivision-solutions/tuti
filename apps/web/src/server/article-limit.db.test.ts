@@ -47,6 +47,9 @@ test("Free publishes up to 50 articles: the 50th goes live, the 51st is refused 
   // Saving it still works; it stays a draft.
   expect(await call(updateArticle, team(), { slug: extra.slug, body: "Pick Dark in Settings." })).toMatchObject({ status: "draft", body: "Pick Dark in Settings." });
   expect(await published()).toBe(50);
+  // So is a draft imported without a revision, published as it is (the queue's Publish sends `revision: null`).
+  const imported = await prisma.article.create({ data: { projectId: project.id, slug: "imported", title: "Imported draft" } });
+  await expect(call(publishArticle, team(), { slug: imported.slug, revision: null })).rejects.toMatchObject(FREE_FULL);
 });
 
 test("past its limit (a downgrade), a project saves freely but publishes nothing until it unpublishes enough", async () => {
@@ -103,8 +106,9 @@ test("Pro and Business publish without a limit, unless the operator sets one", a
 
 test("without plans (self-hosted), there's no limit", async () => {
   vi.stubEnv("BILLING_CONFIG", "");
+  await publishedArticles(50);
   await call(publishArticle, team(), { slug: (await draft("Mine")).slug });
-  expect(await published()).toBe(1);
+  expect(await published()).toBe(51);
 });
 
 test("sample articles are published only while the plan has room; the rest are drafts", async () => {

@@ -15,7 +15,6 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("next/link", () => ({ default: ({ href, ...props }: { href: string }) => h("a", { href, ...props }) }));
 vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
 // The editor's Ask AI (its server action reads the app's addresses as it loads): unused here, and kept offline.
-vi.mock("@/server/rewrite", () => ({}));
 const uploadImage = vi.fn();
 vi.mock("@/lib/upload-image", () => ({ uploadImage, uploadFile: vi.fn() }));
 const toast = Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() });
