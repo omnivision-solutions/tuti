@@ -22,9 +22,10 @@ async function caller(projectSlug: string, auth: WidgetAuth) {
   return createCaller(await requestContext(headers)).widgetMessages;
 }
 
+/** The refusal as the browser gets it: its message, and the operation's own code where it has one (init.ts's errorFormatter). */
 const refused = (error: unknown): { error: string; code?: string } => {
-  const { message, code } = error as { message: string; code?: string };
-  return { error: message, code };
+  const { message, code, cause } = error as { message: string; code?: string; cause?: { code?: unknown } };
+  return { error: message, code: typeof cause?.code === "string" ? cause.code : code };
 };
 const bare = ({ error }: { error: string }) => ({ error });
 
@@ -38,7 +39,7 @@ export async function widgetConversations(projectSlug: string, auth: WidgetAuth)
     .then(({ conversations, unseen }) => ({ conversations: conversations.map((c) => ({ ...c, lastMessageAt: new Date(c.lastMessageAt) })), unseen }))
     .catch((error) => {
       const { error: message, code } = refused(error);
-      return auth.visitor && code === "UNAUTHORIZED" ? { error: message, expired: true as const } : { error: message };
+      return auth.visitor && code === "unauthorized" ? { error: message, expired: true as const } : { error: message };
     });
 }
 

@@ -29,7 +29,7 @@ export function useMessages() {
       widgetConversations: (project: string, auth: WidgetAuth) =>
         client.widgetMessages.list.query({ project }, as(auth)).catch((error: unknown) => {
           const { error: message, code } = refused(error);
-          return auth.visitor && code === "UNAUTHORIZED" ? { error: message, expired: true as const } : { error: message };
+          return auth.visitor && code === "unauthorized" ? { error: message, expired: true as const } : { error: message };
         }),
       widgetConversation: (project: string, auth: WidgetAuth, number: number, markSeen = true) =>
         client.widgetMessages.get.query({ project, number, markSeen }, as(auth)).catch(refused),

@@ -123,7 +123,8 @@ export async function widgetPerson(projectSlug: string, auth: WidgetAuth): Promi
 /**
  * Who's here in the widget's Messages for a call through the router (its context's actor, as live.widget has them): the
  * widget's person by their token, the portal's own signed-in reader, or a visitor by their token; null for someone signed
- * out with none (or a token that's no good, which reads the same). Refused while the project's Messages are off, and for
+ * out with none (or a visitor token that's no good, which reads the same). Refused while the project's Messages are off,
+ * for a widget token that didn't check out, and for
  * anyone who isn't a person, or a portal session that can't act in the project (never a visitor token beside it instead).
  */
 export async function messagesPerson({ actor, projectId }: { actor: Actor; projectId: string }): Promise<WidgetPerson | null> {
@@ -132,6 +133,10 @@ export async function messagesPerson({ actor, projectId }: { actor: Actor; proje
     throw new OperationError(404, "not_found", "Messages are off for this project");
   }
   if (actor.kind === "visitor") {
+    // A widget token that didn't check out isn't taken as someone signed out: they were signed in, and sign in again.
+    if (actor.staleWidget) {
+      throw new OperationError(401, "unauthorized", "Sign in to message the team");
+    }
     return actor.visitorHash ? visitor(projectId, actor.visitorHash, await shownIn(projectId)) : null;
   }
   if (actor.kind !== "user") {

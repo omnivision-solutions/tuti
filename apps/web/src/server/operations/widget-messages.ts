@@ -18,6 +18,9 @@ import { type Context, defineOperation, OperationError } from "./define";
  * and saves. Refused while the project's Messages are off.
  */
 
+/** What widget-inbox.ts says of a conversation that isn't one of theirs. */
+const NOT_FOUND = "Conversation not found";
+
 const signInFirst = () => new OperationError(401, "unauthorized", "Sign in to message the team");
 
 /** Who's here; someone signed out with no visitor token (or one that's no good) is asked to sign in. */
@@ -32,7 +35,8 @@ async function here(context: Context): Promise<WidgetPerson> {
 /** What it answers, or its refusal (a limit, a missing conversation, what was typed). */
 function answered<T extends object>(result: T | { error: string }): T {
   if ("error" in result && typeof result.error === "string") {
-    throw new OperationError(400, "refused", result.error);
+    // Not one of theirs (or not there): missing, as to anyone else.
+    throw result.error === NOT_FOUND ? new OperationError(404, "not_found", result.error) : new OperationError(400, "refused", result.error);
   }
   return result as T;
 }

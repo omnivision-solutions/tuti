@@ -100,10 +100,10 @@ test("nobody reaches another person's conversations, another project's, or any w
     expect(await widgetConversations(project.slug, bad)).toMatchObject(signInFirst);
     expect(await widgetConversation(project.slug, bad, 1)).toEqual(signInFirst);
   }
-  // A widget token that doesn't check out: the panel sends no address with it (the page signed them in), so nothing is
-  // started, as nobody's. (With an address it'd be a visitor's like any other: a token proves nothing it doesn't check out.)
+  // A widget token that doesn't check out isn't taken as someone signed out either, address or not.
   const before = await prisma.conversation.count({ where: { projectId: project.id } });
-  expect(await widgetStartConversation(project.slug, { token: "not-a-token" }, "Hi")).toEqual({ error: "Enter a valid email address" });
+  expect(await widgetStartConversation(project.slug, { token: "not-a-token" }, "Hi", "e2e-kim@example.com")).toEqual(signInFirst);
+  expect(await widgetStartConversation(project.slug, { token: "not-a-token" }, "Hi")).toEqual(signInFirst);
   expect(await prisma.conversation.count({ where: { projectId: project.id } })).toBe(before);
 
   // Messages off: refused as off, for anyone.

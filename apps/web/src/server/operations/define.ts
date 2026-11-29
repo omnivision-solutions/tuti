@@ -21,7 +21,12 @@ export type Scope = "read" | "write";
 export type Actor =
   | { kind: "user"; userId: string; sessionId?: string; viaWidget?: true }
   | { kind: "apiKey"; keyId: string; projectId: string; scope: Scope; createdById: string }
-  | { kind: "visitor"; visitorHash: string | null };
+  | {
+      kind: "visitor";
+      visitorHash: string | null;
+      /** Sent as the widget's person with a token that didn't check out (expired, or not this project's): nobody, as signed out. */
+      staleWidget?: true;
+    };
 export type ApiKeyActor = Extract<Actor, { kind: "apiKey" }>;
 
 /**

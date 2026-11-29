@@ -2743,12 +2743,12 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await expect.poll(() => listRead).toBe(true);
   await team.evaluate((element) => element.setAttribute("data-kept", ""));
   // The page signs the same person in again, as it does whenever a view asks it for their token (Messages did as it
-  // opened): traded after the held reads (server actions go one at a time) and a second on, a new widget token, their
-  // list read with it. Still them: the card stays (below).
+  // opened): a second on (the held reads don't hold the trade up: they're tRPC calls, not server actions), a new widget
+  // token, their list read with it. Still them: the card stays (below).
   const tokensBefore = listTokens.size;
   const signedInBy = Math.floor(Date.now() / 1000);
-  await panel.evaluate(() => window.parent.postMessage({ type: "tuti:ready" }, "*"));
   await expect.poll(() => Math.floor(Date.now() / 1000)).toBeGreaterThan(signedInBy);
+  await panel.evaluate(() => window.parent.postMessage({ type: "tuti:ready" }, "*"));
   // The list can't be read: not a skeleton for ever, but the error and Try again (New message still there).
   reads = "fail";
   release("fail");

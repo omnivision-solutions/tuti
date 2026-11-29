@@ -1049,8 +1049,8 @@ test.each(cases)("$name", async ({ name, rule }) => {
  */
 type Caller = Awaited<ReturnType<typeof callerAs>>;
 /**
- * `peopleOnly`: a key, even a read and write one, is refused (`people_only`). `uploadersOwn`: the uploader's own (the
- * fixture's upload is the allowed actor's), so anyone else, a portal's reader too, is refused. `seed`: what the call acts
+ * `peopleOnly`: a key, even a read and write one, is refused (`people_only`). `uploadersOwn`: the allowed actor's own (the
+ * fixture's upload, or their conversation in the widget's Messages), so anyone else, a portal's reader too, is refused. `seed`: what the call acts
  * on, put there before the refused calls (so the snapshot shows they left it) and again before the read and write key's
  * call (after the allowed one took it away).
  */
@@ -1072,6 +1072,25 @@ const linkFirstPost = async (fixture: Fixture) => {
   ]);
   await prisma.conversationPost.createMany({ data: [{ conversationId: conversation.id, postId: post.id }], skipDuplicates: true });
 };
+
+/** Messages on, and conversation #900 of the account allowed to act ("signed in": the other project's owner), for the widget's Messages. */
+async function messagesOn(f: { projectId: string }) {
+  await prisma.project.update({ where: { id: f.projectId }, data: { supportInbox: true } });
+  // An earlier procedure's, on the same project: theirs now (the allowed account is made afresh with each fixture).
+  const earlier = await prisma.conversation.updateMany({ where: { projectId: f.projectId, number: 900 }, data: { userId: users.outsider.id } });
+  if (earlier.count === 0) {
+    await prisma.conversation.create({
+      data: {
+        projectId: f.projectId,
+        number: 900,
+        subject: "Matrix",
+        origin: "WIDGET",
+        userId: users.outsider.id,
+        messages: { create: { projectId: f.projectId, author: "USER", authorId: users.outsider.id, channel: "WIDGET", body: "Matrix" } },
+      },
+    });
+  }
+}
 
 const procedures: { [N in OperationName]?: ProcedureCase } = {
   "aiFirst.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiFirst.get({ project: slug }) },
@@ -1461,6 +1480,26 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "widget.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.widget.update({ project: slug, label: "Help", color: "#5b21b6", position: "bottom-left" }) },
   // The widget's Messages: the widget's person, a visitor by their token, or someone signed in who may act here (Messages
   // on); never a key. Their own conversations, and who's refused opening or adding to someone else's: widget-inbox.db.test.ts.
+  "widgetMessages.askPerson": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    peopleOnly: true,
+    // Their own conversation only: anyone else's is missing to them.
+    uploadersOwn: true,
+    scope: "write",
+    seed: messagesOn,
+    call: (caller, slug) => caller.widgetMessages.askPerson({ project: slug, number: 900 }),
+  },
+  "widgetMessages.get": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    peopleOnly: true,
+    // Their own conversation only: anyone else's is missing to them.
+    uploadersOwn: true,
+    scope: "read",
+    seed: messagesOn,
+    call: (caller, slug) => caller.widgetMessages.get({ project: slug, number: 900, markSeen: false }),
+  },
   "widgetMessages.here": {
     allowed: "signed in",
     refusesSsoUsers: true,
@@ -1476,7 +1515,33 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     scope: "read",
     seed: (f) => prisma.project.update({ where: { id: f.projectId }, data: { supportInbox: true } }),
     call: (caller, slug) => caller.widgetMessages.list({ project: slug }),
+  },  "widgetMessages.send": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    peopleOnly: true,
+    // Their own conversation only: anyone else's is missing to them.
+    uploadersOwn: true,
+    scope: "write",
+    seed: messagesOn,
+    call: (caller, slug) => caller.widgetMessages.send({ project: slug, number: 900, text: "From the matrix" }),
   },
+  // Signed out too, with their address (a visitor's first message): never a key.
+  "widgetMessages.start": {
+    allowed: "public",
+    peopleOnly: true,
+    scope: "write",
+    seed: messagesOn,
+    call: (caller, slug) => caller.widgetMessages.start({ project: slug, text: "From the matrix", email: "e2e-matrix-visitor@example.com" }),
+  },
+  "widgetMessages.upload": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    peopleOnly: true,
+    scope: "write",
+    seed: messagesOn,
+    call: (caller, slug) => caller.widgetMessages.upload({ project: slug, filename: "matrix.png", contentType: "image/png", size: 1000 }),
+  },
+
   "workflows.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.workflows.create({ project: slug, name: "Priority", trigger: "conversation_started", actions: [{ kind: "mark_priority" }] }) },
   // Back for the next caller once one deleted it.
   "workflows.delete": {
