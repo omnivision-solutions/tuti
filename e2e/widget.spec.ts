@@ -1951,13 +1951,15 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   // Sam's follow-up comes back as no longer theirs (a new reader cookie) and is asked afresh, and
   // the site signs in Kim meanwhile: Kim's conversation doesn't get Sam's question.
   await visitor.context().clearCookies({ name: "tuti_reader" });
-  const isAction = (request: { method(): string; headers(): Record<string, string> }) => request.method() === "POST" && !!request.headers()["next-action"];
+  // A question (readerDocs.ask through /api/trpc) or the panel's sign-in (a server action).
+  const isAction = (request: { method(): string; headers(): Record<string, string>; url(): string }) =>
+    request.method() === "POST" && (!!request.headers()["next-action"] || new URL(request.url()).pathname === "/api/trpc/readerDocs.ask");
   let answered = 0;
   visitor.on("response", (response) => isAction(response.request()) && (answered += 1));
   let releaseFirst!: () => void;
   const firstReleased = new Promise<void>((resolve) => (releaseFirst = resolve));
   let actions = 0;
-  const widgetPage = (url: URL) => url.pathname === "/widget";
+  const widgetPage = (url: URL) => url.pathname === "/widget" || url.pathname === "/api/trpc/readerDocs.ask";
   await visitor.route(widgetPage, async (route) => {
     if (isAction(route.request()) && ++actions === 1) {
       await firstReleased;
@@ -1987,8 +1989,8 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await panel.evaluate(() => window.parent.postMessage({ type: "tuti:ready" }, "*"));
   await panel.waitForFunction(() => (window as unknown as Counted).identified >= 1);
   releaseFirst();
-  // The question, Kim's sign-in, the question asked afresh; then one of Kim's own, which is answered
-  // after it (a page's server actions go one at a time), so by then Sam's has been and gone.
+  // The question, Kim's sign-in, the question asked afresh; then one of Kim's own, asked once those three have
+  // answered, so by then Sam's has been and gone.
   await expect.poll(() => answered).toBeGreaterThanOrEqual(3);
   const kims = "Is there a mobile app?";
   // Kim's is empty: a first question, not a follow-up.
