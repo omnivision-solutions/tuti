@@ -1588,10 +1588,10 @@ function AddChanges({ projectSlug, addsTo, saved }: { projectSlug: string; addsT
         toast.error(result.added ? `Added ${plural(result.added, "pull request")}, then: ${result.error}` : result.error);
         commit(() => {
           setFound({ ...found, error: result.error });
-          // Those added stay: the page reads them in (its form would otherwise save the text from before over them).
-          if (result.added) {
-            router.refresh();
-          }
+          // Read again whatever it said: those added stay (a later batch refused), and with no answer (the network, a 5xx)
+          // some batches may have gone in. The form would otherwise save the text from before over them; it keeps what's
+          // typed where nothing changed (the page keys it by its saved text).
+          router.refresh();
         });
         return;
       }

@@ -37,18 +37,25 @@ afterEach(() => document.body.replaceChildren());
 
 const button = (name: string) => [...document.querySelectorAll("button")].find((one) => one.textContent === name || one.getAttribute("aria-label") === name)!;
 
-async function addOne() {
+/** The pull request Add changes adds, as the entry's page lists it once it's saved. */
+const SAVED = { repo: "acme/app", number: 12, url: "https://github.com/acme/app/pull/12", title: "Add a dark theme" };
+
+/**
+ * The editor with no pull requests, Add changes opened and its one pull request added. The page read again
+ * (router.refresh) is the entry as the server has it then: with the pull request where `saved` says it went in.
+ */
+async function addOne(saved = false) {
   const box = document.createElement("div");
   document.body.append(box);
+  const root = createRoot(box);
   const entry = { number: 7, title: "Dark mode", content: { type: "doc", content: [] } as Doc, tags: [], groups: [], posts: [], published: false, cover: null, told: null, announced: false, emailedSubscribers: false, subscribersLeft: 0, subscribersSent: 0 };
-  await act(async () =>
-    createRoot(box).render(
-      h(ChangelogSaving, null, h(ChangelogForm, { projectSlug: "acme", entry, posts: [], mediaUrls: null, pullRequests: { list: [], canAdd: true, addsTo: null } })),
-    ),
-  );
+  const render = (list: (typeof SAVED)[]) => root.render(h(ChangelogSaving, null, h(ChangelogForm, { projectSlug: "acme", entry, posts: [], mediaUrls: null, pullRequests: { list, canAdd: true, addsTo: null } })));
+  router.refresh.mockImplementation(() => render(saved ? [SAVED] : []));
+  await act(async () => render([]));
   await act(async () => button("Add changes…").click());
   await act(async () => button("Add 1 pull request").click());
 }
+const listed = () => [...document.querySelectorAll("section[aria-labelledby='entry-pull-requests'] li")].map((row) => row.textContent);
 
 test("Add changes refused after some went in says both, and reads the page again with them (the form would save the text from before over them)", async () => {
   addPicked.mockResolvedValue({ number: 7, added: 1, refused: "acme/app#13 isn't a merged pull request of this project's" });
@@ -58,11 +65,13 @@ test("Add changes refused after some went in says both, and reads the page again
   expect(router.refresh).toHaveBeenCalledTimes(1);
 });
 
-test("Add changes refused before any went in reads nothing again: the form keeps what's typed", async () => {
+test("Add changes with no answer (the network, a 5xx) still reads the page again: a batch may have gone in, and the list shows it", async () => {
+  // Its answer lost after the first batch was saved.
   addPicked.mockRejectedValue(new Error("offline"));
-  await addOne();
+  await addOne(true);
   expect(toast.error).toHaveBeenCalledWith("Couldn't reach Tuti. Try again.");
-  expect(router.refresh).not.toHaveBeenCalled();
+  expect(router.refresh).toHaveBeenCalledTimes(1);
+  expect(listed().some((row) => row?.includes("Add a dark theme"))).toBe(true);
 });
 
 test("Delete goes back to the changelog's list once the entry is gone", async () => {
