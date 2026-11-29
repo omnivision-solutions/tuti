@@ -934,7 +934,7 @@ const cases = Object.entries(matrix).flatMap(([module, actions]) =>
   Object.entries(actions as Record<string, Case>).map(([name, rule]) => ({ name: `${module}.${name}`, rule })),
 );
 
-test.each(cases)("$name", async ({ name, rule }) => {
+test.each(cases)("$name", async ({ rule }) => {
   const fixture = await createFixture();
   const before = await snapshot();
 

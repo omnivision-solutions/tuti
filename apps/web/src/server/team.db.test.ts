@@ -2,7 +2,7 @@ import { prisma } from "@tuti/db";
 import { lockProject } from "@tuti/jobs";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
-import { actAs, addMember, createProject, redirectTarget, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { changeTeamRole, leaveProject, removeMember } from "@/test/team";
 
