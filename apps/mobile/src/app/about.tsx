@@ -1,5 +1,6 @@
 import * as Updates from "expo-updates";
-import { Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef } from "react";
+import { AccessibilityInfo, Alert, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 
 import { published, running, version } from "~/components/about";
 import { hostOf } from "~/lib/server";
@@ -15,6 +16,13 @@ export default function About() {
   const { session } = useSession();
   const { isUpdatePending } = Updates.useUpdates();
   const now = running();
+  // VoiceOver has no live regions: an update downloaded while the sheet is open is announced (TalkBack reads the row's).
+  const pendingAtOpen = useRef(isUpdatePending);
+  useEffect(() => {
+    if (IOS && isUpdatePending && !pendingAtOpen.current) {
+      AccessibilityInfo.announceForAccessibility("New update downloaded");
+    }
+  }, [isUpdatePending]);
   const rows: [string, string][] = [
     ["Version", version()],
     ["Update", now.kind === "update" ? now.id.slice(0, 8) : now.kind === "built-in" ? "Built-in" : "Updates off"],
@@ -48,7 +56,7 @@ export default function About() {
       </View>
       {isUpdatePending && (
         <Pressable
-          onPress={() => void Updates.reloadAsync()}
+          onPress={() => Updates.reloadAsync().catch((e: Error) => Alert.alert("Couldn't restart", e.message))}
           accessibilityRole="button"
           style={({ pressed }) => [styles.primary, { backgroundColor: colors.primary, opacity: pressed ? 0.8 : 1 }]}
         >

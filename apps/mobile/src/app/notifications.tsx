@@ -148,7 +148,7 @@ export default function NotificationSettings() {
 }
 
 const styles = StyleSheet.create({
-  page: { flexGrow: 1, padding: 16, gap: 8 },
+  page: { padding: 16, gap: 8 },
   group: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 16, paddingVertical: 12 },
   rowText: { flex: 1, gap: 2 },

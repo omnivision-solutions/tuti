@@ -44,7 +44,6 @@ export function AboutFooter() {
 }
 
 const styles = StyleSheet.create({
-  // At the bottom of the screen: its scroll view's content grows to fill it.
-  footer: { alignSelf: "center", marginTop: "auto", paddingTop: 24, paddingBottom: 8 },
+  footer: { alignSelf: "center", marginTop: 24, paddingVertical: 8 },
   text: { fontSize: 12, textAlign: "center" },
 });

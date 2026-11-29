@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Share } from "react-native";
+import { Alert, Share } from "react-native";
 
 import About from "~/app/about";
 import { AboutFooter, published } from "~/components/about";
@@ -48,7 +48,7 @@ beforeEach(() => {
 });
 
 // Each row as its label and value, the way a screen reader reads it.
-const row = (label: string) => screen.getByText(label).parent?.parent;
+const row = (label: string) => screen.getByText(label).parent;
 
 describe("the footer", () => {
   it("says the version and the update's date, and opens About", async () => {
@@ -93,6 +93,15 @@ describe("the About sheet", () => {
     expect(screen.getByText("New update downloaded")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Restart to update" }));
     expect(mockUpdates.reloadAsync).toHaveBeenCalled();
+  });
+
+  it("says why when the restart fails", async () => {
+    mockUpdates.isUpdatePending = true;
+    mockUpdates.reloadAsync.mockRejectedValueOnce(new Error("No update to launch."));
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    await render(<About />);
+    await fireEvent.press(screen.getByRole("button", { name: "Restart to update" }));
+    expect(alert).toHaveBeenCalledWith("Couldn't restart", "No update to launch.");
   });
 
   it("says Updates off in development, with what there is", async () => {
