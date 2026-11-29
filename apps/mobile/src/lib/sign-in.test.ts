@@ -216,7 +216,7 @@ describe("the server, checked before anything is sent", () => {
 
   it("signs in to a server whose reply takes a requestId, inline or as a component", async () => {
     vi.stubGlobal("fetch", serving(spec({ body: {}, requestId: {} })));
-    await expect(checkServer("https://tuti.example.com")).resolves.toBeUndefined();
+    await expect(checkServer("https://tuti.example.com")).resolves.toBe(true);
     vi.stubGlobal(
       "fetch",
       serving({
@@ -226,7 +226,7 @@ describe("the server, checked before anything is sent", () => {
         components: { schemas: { Reply: { properties: { requestId: {} } } } },
       }),
     );
-    await expect(checkServer("https://tuti.example.com")).resolves.toBeUndefined();
+    await expect(checkServer("https://tuti.example.com")).resolves.toBe(true);
     vi.unstubAllGlobals();
   });
 
@@ -299,6 +299,8 @@ describe("the server, checked before anything is sent", () => {
     await expect(signInWithPassword("https://acme.example.com", "e2e-olive@example.com", "x")).rejects.toThrow(
       "acme.example.com didn't answer like a Tuti server (404). Check the address and your connection.",
     );
+    // Not a current Tuti spec: the session's check (session.tsx) doesn't take it as one.
+    await expect(checkServer("https://acme.example.com")).resolves.toBe(false);
     vi.unstubAllGlobals();
   });
 

@@ -30,8 +30,9 @@ const Context = createContext<SessionContext | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
-  // The token of the session whose server was found too old for the app, updated since or not: checked with the session.
-  const [outdatedFor, setOutdatedFor] = useState<string | null>(null);
+  // What the session's server was last found to be (for the session with that token): too old for the app, or current.
+  // Nothing yet, or no answer since launch (offline, a Wi-Fi login page): neither.
+  const [server, setServer] = useState<{ token: string; current: boolean } | null>(null);
 
   // Storage is written one change at a time, in order: a project chosen just before signing out can't write the session
   // back after it's deleted.
@@ -110,16 +111,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       lastChecked.current = Date.now();
       const [holds, outdated] = await Promise.all([
         sessionHolds(stored),
-        // Only the server saying it's older counts: unreachable, or unchecked just now, leaves things as they are.
+        // Only Tuti's own answer counts: its spec read as current, or older. Unreachable, unchecked just now, or an answer
+        // that isn't Tuti's (a Wi-Fi login page) leaves things as they are.
         checkServer(stored.server).then(
-          () => false,
+          (current) => (current ? false : null),
           (error: unknown) => (error instanceof Error && error.message === OUTDATED_SERVER ? true : null),
         ),
       ]);
       if (!holds) {
         await ended(stored);
       } else if (outdated !== null) {
-        setOutdatedFor((now) => (outdated ? stored.token : now === stored.token ? null : now));
+        setServer({ token: stored.token, current: !outdated });
       }
     },
     [ended],
@@ -132,23 +134,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     });
   }, [check]);
-  // While its server is outdated, every time the app comes back: an update made meanwhile (in the browser, say) is seen.
-  const outdated = !!session && outdatedFor === session.token;
+  // Until its server is found current, every time the app comes back: an update made meanwhile (in the browser, say) is
+  // seen, and a launch with no answer (offline) is checked once there is one.
+  const known = !!session && server?.token === session.token;
+  const outdated = known && !server.current;
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (session && (outdated ? state === "active" : recheckOnForeground(state, true, lastChecked.current, Date.now()))) {
+      if (session && (!known || outdated ? state === "active" : recheckOnForeground(state, true, lastChecked.current, Date.now()))) {
         void check(session);
       }
     });
     return () => subscription.remove();
-  }, [session, outdated, check]);
+  }, [session, known, outdated, check]);
 
   const value = useMemo<SessionContext>(
     () => ({
       session,
       // Every sign-in starts with nothing kept, however the last session went (a restored phone, a lost keystore), and
       // owns what it keeps from then on.
-      signIn: (signedIn) => save({ ...signedIn, owner: startCache() }),
+      // Its server was checked to be current before signing in.
+      signIn: (signedIn) => save({ ...signedIn, owner: startCache() }).then(() => setServer({ token: signedIn.token, current: true })),
       signOut,
       // Shown once saved, and only if it's still the session in use (signed out meanwhile stays signed out).
       setProject: (project) => (session ? choose(session, project) : Promise.resolve()),

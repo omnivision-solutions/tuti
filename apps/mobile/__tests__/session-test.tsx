@@ -199,8 +199,12 @@ describe("the session's server", () => {
     mockStored.set("session", JSON.stringify(session));
     const asked: string[] = [];
     let served = spec;
+    let wifiLogin = false;
     jest.mocked(globalThis.fetch).mockImplementation(async (url) => {
       asked.push(String(url));
+      if (wifiLogin) {
+        return new Response("<html>Sign in to the Wi-Fi</html>", { headers: { "content-type": "text/html" } });
+      }
       return String(url).endsWith("/api/v1/openapi.json") ? served() : new Response("{}");
     });
     let comeBack: (state: AppStateStatus) => void = () => {};
@@ -220,7 +224,15 @@ describe("the session's server", () => {
     await fireEvent.press(screen.getByText("Call the router"));
     expect(asked.filter((url) => url.includes("/api/trpc/"))).toEqual([]);
 
+    // Back behind a Wi-Fi login page, which answers everything: not Tuti's answer, so still outdated.
+    wifiLogin = true;
+    await act(async () => comeBack("active"));
+    await waitFor(() => expect(asked.filter((url) => url.endsWith("/api/auth/ok")).length).toBeGreaterThan(0));
+    await act(async () => {});
+    expect(screen.getByTestId("server")).toHaveTextContent("outdated");
+
     // Updated meanwhile: seen as the app comes back to the foreground, however soon after the last check.
+    wifiLogin = false;
     served = () => spec(1);
     await act(async () => comeBack("active"));
     expect(await screen.findByText("calls")).toBeTruthy();
