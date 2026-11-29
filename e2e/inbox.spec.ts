@@ -1959,11 +1959,9 @@ test("with an address for the project, an email to it lands in the inbox without
   const addressBox = async () => (await row("Support address").getByText(address).boundingBox())!;
   expect((await addressBox()).x).toBeGreaterThan((await labelBox()).x + (await labelBox()).width);
   await checkpoint(owner, "support-email-settings");
-  // On a phone it goes under its label, and nothing is wider than the screen.
+  // On a phone it goes under its label (nothing wider than the screen: the long slug's journey below).
   await owner.setViewportSize({ width: 390, height: 844 });
   expect((await addressBox()).y).toBeGreaterThanOrEqual((await labelBox()).y + (await labelBox()).height);
-  expect(await owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
-  expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await checkpoint(owner, "support-email-settings-phone");
   await owner.setViewportSize(desktop);
   await row("Support address").getByRole("button", { name: "More about this setting" }).click();

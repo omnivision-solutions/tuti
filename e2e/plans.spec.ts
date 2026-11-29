@@ -10,7 +10,7 @@ import { seedArticles } from "./articles";
 import { checkpoints } from "./checkpoint";
 import { spendCredits } from "./credits";
 import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
-import { createProject, holdActions, signUp } from "./helpers";
+import { createProject, holdActions, signUp, trpcRequest } from "./helpers";
 
 // On Tuti's cloud, which sells plans.
 test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered by tuti\" with the add-on, and cancels the plan in Stripe's portal", async ({ browser }, testInfo) => {
@@ -490,10 +490,11 @@ test("on Tuti's cloud, the widget launcher's icon on the free plan opens the upg
   // The page, refreshed by the save, shows the icon as stored, so the next save works too.
   await expect(icons.getByRole("radio", { name: "Chat" })).toBeChecked();
   await expect(icons).toHaveAccessibleDescription("Choosing the launcher's icon needs the Pro plan.");
-  await expect(owner.getByText("Widget saved")).toBeHidden();
   await owner.getByLabel("Colour", { exact: true }).fill("#3b0764");
+  // Reloaded once it's saved (not by its toast: the last "Widget saved" may still be showing).
+  const saved = trpcRequest(owner, "widget.update").then((request) => request.response());
   await owner.getByRole("button", { name: "Save changes" }).click();
-  await expect(owner.getByText("Widget saved")).toBeVisible();
+  await saved;
   await owner.reload();
   await expect(icons.getByRole("radio", { name: "Chat" })).toBeChecked();
   await expect(owner.getByLabel("Colour", { exact: true })).toHaveValue("#3b0764");
