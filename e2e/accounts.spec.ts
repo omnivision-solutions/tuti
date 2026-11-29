@@ -263,12 +263,25 @@ test("a new account is signed in by its emailed link only; signing in before sen
   const checkpoint = checkpoints(testInfo);
   const olive = await newPerson(browser, APP_URL);
   const email = `e2e-${randomUUID()}@example.com`;
-  await olive.goto("/app/auth/sign-up");
+  // Typed before the page's scripts ran (a slow phone, a busy machine): Sign up is off until then, so the browser
+  // doesn't send the form itself (a GET, the password in the address).
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const scripts = (url: URL) => url.pathname.includes("/_next/static/chunks/") && url.pathname.endsWith(".js");
+  await olive.route(scripts, async (route) => {
+    await released;
+    await route.continue().catch(() => {});
+  });
+  await olive.goto("/app/auth/sign-up", { waitUntil: "commit" });
   await olive.getByLabel("Name").fill("Olive Owner");
   await olive.getByLabel("Email").fill(email);
   await olive.getByLabel("Password").fill(PASSWORD);
+  await expect(olive.getByRole("button", { name: "Sign up" })).toBeDisabled();
+  release();
+  // What was typed is kept, and goes once it's on.
   await olive.getByRole("button", { name: "Sign up" }).click();
   await expect(olive.getByText("Check your email")).toBeVisible();
+  await olive.unroute(scripts);
   await expect(olive.getByText(`We sent a link to ${email}. Open it to verify your email and sign in.`)).toBeVisible();
   await checkpoint(olive, "verify-email-sent");
   // Not signed in: the app sends them to sign in.

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -92,6 +92,12 @@ export function AuthForm({
   // A portal's sign-up: the name the link's account gets, sent again with "Send another link".
   const [name, setName] = useState<string>();
   const [changingEmail, setChangingEmail] = useState(false);
+  // Off until hydrated: before then the browser would submit the form itself, a GET with the password in the address.
+  const hydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   const isSignUp = mode === "sign-up";
   // Signing in or up on a portal: the emailed link, the password on the app.
   const usePassword = !linkProject;
@@ -364,7 +370,7 @@ export function AuthForm({
           </FieldGroup>
         </CardContent>
         <CardFooter className={cn("mt-6 flex flex-col gap-3", portal && "mt-4 border-t-0 bg-transparent px-6 pt-0 pb-8 sm:px-10 sm:pb-10")}>
-          <Button type="submit" disabled={pending} className={cn("w-full", portal && "h-11 rounded-lg text-[0.9375rem] font-semibold")}>
+          <Button type="submit" disabled={pending || !hydrated} className={cn("w-full", portal && "h-11 rounded-lg text-[0.9375rem] font-semibold")}>
             {pending ? "…" : submitLabel ?? (usePassword ? (isSignUp ? "Sign up" : "Sign in") : isSignUp ? t("emailSignUpLink") : t("emailSignInLink"))}
           </Button>
           {/* A portal's (links): the password way and resetting it, then a line: new here (or not), or on the team. */}

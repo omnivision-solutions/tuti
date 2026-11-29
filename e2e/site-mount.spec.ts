@@ -11,9 +11,6 @@ import { nextModelReply } from "./model";
 import { similar } from "./openai";
 import { forwardToPortal, siteUrl } from "./site";
 
-// One at a time: the site fake has one forward for /_tuti, and "Check setup" asks through it for the portal it goes to.
-test.describe.configure({ mode: "default" });
-
 test("the team puts the portal under a path of its own site: its site forwards it, Tuti checks it, and people read it there", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
