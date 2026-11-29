@@ -14,9 +14,10 @@ install it, start Metro, and open the app. Point "Self-hosted server" at a local
 on an Android emulator, forward the port with `adb reverse tcp:3100 tcp:3100`).
 
 Where things are: routes in `src/app` (signed out: `sign-in`; signed in: everything else, guarded in `_layout.tsx`),
-the API client in `src/lib/api.ts`, the session in `src/lib/session.tsx` (`useSession()`, and `useApi()` for a
-signed-in screen: `await api<{ conversations: … }>("/conversations?view=mine")` calls the operation as the teammate,
-in their chosen project), signing in in `src/lib/sign-in.ts`, the colours in `src/lib/theme.ts` (`useColors()`), the Inbox's
+the web app's router as a tRPC client typed from its source in `src/lib/trpc.ts`, the session in `src/lib/session.tsx`
+(`useSession()`, and `useClient()` for a signed-in screen: `await viaTrpc(trpc.conversations.list.query({ project, view: "mine" }))`
+calls the operation as the teammate, naming their chosen project), signing in in `src/lib/sign-in.ts` (with
+`/api/auth` in `src/lib/api.ts`), the colours in `src/lib/theme.ts` (`useColors()`), the Inbox's
 list in `src/lib/inbox.ts` (`src/app/index.tsx` is the Inbox, `src/app/inbox/projects.tsx` its project sheet on Android,
 `src/app/inbox/snooze.tsx` a swiped row's snooze choices: iOS's action sheet, Android's bottom sheet),
 a conversation in `src/app/conversation/[number].tsx` (the Inbox opens it; `tuti://conversation/12` too; in a window 600 points or more both ways, `src/lib/layout.ts`, it's shown beside the Inbox's list instead, as the Inbox route's `?c=`) with its calls,
