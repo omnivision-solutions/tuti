@@ -11,7 +11,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { plural } from "@/lib/autopilot-words";
 import { timeAgo } from "@/lib/format";
-import { readVerifications, type VerificationView } from "@/server/operations/verify";
+import { articleVerifications, type VerificationView } from "@/server/operations/verify";
 
 /** Each verdict's words and colours: still true green (soft), out of date in the highlight (it needs the team), can't tell neutral. */
 const VERDICTS = {
@@ -70,8 +70,7 @@ export async function ArticleVerify({
   unavailable: string | null;
   provider: string;
 }) {
-  // As stored (the page writes nothing as it loads): a stopped run is settled by Verify's own poll and start.
-  const runs = await readVerifications(article.id);
+  const runs = await articleVerifications(article.id);
   const fixes = await prisma.codeChangeAction.findMany({ where: { articleId: article.id, id: { in: runs.flatMap((run) => run.fix ? [run.fix.id] : []) } }, select: { id: true, payload: true } });
   const summaries = new Map(fixes.map((fix) => {
     const payload = fix.payload as { before?: string; body?: string };
