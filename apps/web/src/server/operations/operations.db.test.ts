@@ -372,6 +372,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "redirects.delete": (f) => ({ id: f.redirectId }),
   "redirects.list": () => ({}),
   "reports.get": () => ({}),
+  "reports.page": () => ({ report: "docs" }),
   "roadmap.get": () => ({}),
   // Internal (tRPC only): through the caller, below.
   "roadmap.team": () => ({ board: "feature-requests" }),

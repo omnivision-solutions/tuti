@@ -1,8 +1,7 @@
 
 import { count, countTrend, DailyChart, duration, ReportPane, Stat, Stats, timeTrend } from "@/components/reports";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { inboxReport } from "@/server/operations/reports";
-import { reportingPage, sampleInboxReport } from "@/server/reporting";
+import { reportingPage } from "@/lib/reporting-page";
 
 export const metadata = { title: "Inbox · Reporting" };
 
@@ -14,8 +13,8 @@ const ORIGINS = { widget: "Messages in the widget", email: "Email", escalation: 
  */
 export default async function ReportingInboxPage(props: PageProps<"/app/[project]/reporting/inbox">) {
   const [{ project: slug }, { range: given }] = await Promise.all([props.params, props.searchParams]);
-  const { membership, range, locked, sample, upgrade } = await reportingPage(slug, given);
-  const report = sample ? sampleInboxReport(range) : await inboxReport(membership.project.id, range);
+  const { read: reports, range, locked, upgrade } = await reportingPage(slug, "inbox", given);
+  const report = reports.inbox!;
   const { totals, before } = report;
   return (
     <ReportPane title="Conversations" range={range} locked={locked} upgrade={upgrade}>

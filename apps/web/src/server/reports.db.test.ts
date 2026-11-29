@@ -17,7 +17,7 @@ import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/h
 import { getDocsInsights } from "./operations/docs-insights";
 import { aiReport, docsReport, getReports, inboxReport } from "./operations/reports";
 import { call } from "./operations/run";
-import { reportingPage } from "./reporting";
+import { reportingPage } from "@/lib/reporting-page";
 
 // The pages render here outside Next's router, where the search params a client component reads (FilterPills') are none.
 // Its own over the setup's (src/test/setup.ts): the page's search params too, and the same stand-in router.
@@ -660,7 +660,7 @@ test("reports.get by plan: Free refused, Pro up to a month, Business every range
   // Its pages too, for no range, a locked one or one that isn't a range (an old bookmark).
   actAs(owner);
   for (const range of [undefined, "30d", "forever"]) {
-    expect((await reportingPage(project.slug, range)).range.days).toHaveLength(7);
+    expect((await reportingPage(project.slug, "docs", range)).range.days).toHaveLength(7);
   }
 });
 

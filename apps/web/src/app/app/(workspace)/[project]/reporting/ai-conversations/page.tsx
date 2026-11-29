@@ -9,9 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { PageNav } from "@/components/page-nav";
 import { timeAgo } from "@/lib/format";
 import { withRange } from "@/lib/report-range";
-import { isAdminRole } from "@/lib/roles";
-import { AI_CONVERSATION_FILTERS, type AiConversationFilter, aiReport } from "@/server/operations/reports";
-import { reportingPage, sampleAiReport } from "@/server/reporting";
+import { reportingPage } from "@/lib/reporting-page";
+import { AI_CONVERSATION_FILTERS, type AiConversationFilter } from "@/server/operations/reports";
 
 export const metadata = { title: "AI conversations · Reporting" };
 
@@ -25,12 +24,12 @@ const PER_PAGE = 20;
  */
 export default async function ReportingAiConversationsPage(props: PageProps<"/app/[project]/reporting/ai-conversations">) {
   const [{ project: slug }, { show: given, range: rangeGiven, page: pageGiven }] = await Promise.all([props.params, props.searchParams]);
-  const { membership, range, locked, sample, upgrade } = await reportingPage(slug, rangeGiven);
   const show = AI_CONVERSATION_FILTERS.find((filter) => filter === given) as AiConversationFilter | undefined;
   // Bounded only so its offset stays a whole number: 2 million conversations in a range, more than a year of any help center's.
   const page = Math.max(1, Math.min(100_000, Math.floor(Number(pageGiven)) || 1));
-  const report = sample ? sampleAiReport(range) : await aiReport(membership.project.id, range, show, { page, perPage: PER_PAGE });
-  const { plan } = membership.project;
+  const { read: reports, range, locked, upgrade } = await reportingPage(slug, "ai", rangeGiven, { show, page, perPage: PER_PAGE });
+  const report = reports.ai!;
+  const { plan } = reports;
   const { totals, before } = report;
   const conversations = report.daily.handled.map((handled, i) => handled + report.daily.escalated[i]!);
   const base = `/app/${slug}/reporting/ai-conversations`;
@@ -75,7 +74,7 @@ export default async function ReportingAiConversationsPage(props: PageProps<"/ap
             { title: "With a question unanswered", href: withRange(`${base}?show=unanswered`, range.key) },
           ]}
         />
-        {report.pastHistory > 0 && <PastHistoryNotice what="AI conversations" plan={plan} projectSlug={slug} admin={isAdminRole(membership.role)} />}
+        {report.pastHistory > 0 && <PastHistoryNotice what="AI conversations" plan={plan} projectSlug={slug} admin={reports.admin} />}
         {report.conversations.length === 0 ? (
           <p className="text-sm text-muted-foreground">No conversations here yet.</p>
         ) : (
