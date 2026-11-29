@@ -243,7 +243,13 @@ test("a private portal's cards aren't made for people who may not read it", asyn
   }
 });
 
-test("a board's and the roadmap's counts are of the posts the reader may see, as on their pages", async () => {
+// One reader and page a test: each card is drawn twice (the route's and cardImage's).
+test.each([
+  { reader: "anyone", page: "a board", path: (board: string) => ["feedback", board], facts: ["1 idea"] },
+  { reader: "anyone", page: "the roadmap", path: () => ["roadmap"], facts: ["1 planned", "1 in progress"] },
+  { reader: "the author of a private post", page: "a board", path: (board: string) => ["feedback", board], facts: ["2 ideas"] },
+  { reader: "the author of a private post", page: "the roadmap", path: () => ["roadmap"], facts: ["2 planned", "1 in progress"] },
+])("$page's counts for $reader are of the posts they may see, as on its page", async ({ reader, path, facts }) => {
   const { owner, project, board } = await portalWithPost();
   const someone = await signUp("Someone");
   const team = await prisma.board.create({ data: { projectId: project.id, slug: "team", name: "Team", postVisibility: "TEAM" } });
@@ -256,13 +262,8 @@ test("a board's and the roadmap's counts are of the posts the reader may see, as
       { projectId: project.id, boardId: team.id, authorId: owner.id, number: 9, title: "On the roadmap", status: "IN_PROGRESS" },
     ],
   });
-  actAs(null);
-  const facts = async (path: string[]) => (await drawn(project.slug, path)).facts;
-  expect(await facts(["feedback", board.slug])).toEqual(["1 idea"]);
-  expect(await facts(["roadmap"])).toEqual(["1 planned", "1 in progress"]);
-  actAs(someone);
-  expect(await facts(["feedback", board.slug])).toEqual(["2 ideas"]);
-  expect(await facts(["roadmap"])).toEqual(["2 planned", "1 in progress"]);
+  actAs(reader === "anyone" ? null : someone);
+  expect((await drawn(project.slug, path(board.slug))).facts).toEqual(facts);
 });
 
 test("the changelog's later pages have cards as far as they have entries, at one address each", async () => {
@@ -287,16 +288,18 @@ test("a page for the reader alone (signing in) isn't for search engines", async 
   expect(await signInMetadata()).toMatchObject({ title: "Sign in", robots: { index: false, follow: false } });
 });
 
-test("each kind of page has its own drawing: a page for the docs, ideas for feedback, columns for the roadmap, a timeline for the changelog, a post's votes", async () => {
+// One page a test: each card is drawn twice (the route's and cardImage's), a few hundred milliseconds apiece on a busy runner.
+test.each([
+  { page: "the portal", path: () => [], picture: "page" },
+  { page: "the docs", path: () => ["docs"], picture: "page" },
+  { page: "feedback", path: () => ["feedback"], picture: "board" },
+  { page: "a board", path: (board: string) => ["feedback", board], picture: "board" },
+  { page: "a post", path: (board: string) => ["feedback", board, "dark-mode-7"], picture: { votes: 12 } },
+  { page: "the roadmap", path: () => ["roadmap"], picture: "roadmap" },
+  { page: "the changelog", path: () => ["changelog"], picture: "changelog" },
+  { page: "a changelog entry", path: () => ["changelog", "1"], picture: "changelog" },
+])("each kind of page has its own drawing: $page's is $picture", async ({ path, picture }) => {
   const { owner, project, board } = await portalWithPost();
   await prisma.changelogEntry.create({ data: { projectId: project.id, createdById: owner.id, number: 1, title: "Dark mode", body: "", publishedAt: new Date() } });
-  const picture = async (path: string[]) => (await drawn(project.slug, path)).picture;
-  expect(await picture([])).toBe("page");
-  expect(await picture(["docs"])).toBe("page");
-  expect(await picture(["feedback"])).toBe("board");
-  expect(await picture(["feedback", board.slug])).toBe("board");
-  expect(await picture(["feedback", board.slug, "dark-mode-7"])).toEqual({ votes: 12 });
-  expect(await picture(["roadmap"])).toBe("roadmap");
-  expect(await picture(["changelog"])).toBe("changelog");
-  expect(await picture(["changelog", "1"])).toBe("changelog");
+  expect((await drawn(project.slug, path(board.slug))).picture).toEqual(picture);
 });
