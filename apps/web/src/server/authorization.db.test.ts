@@ -21,7 +21,6 @@ import { TRPCError } from "@trpc/server";
 import type { OperationName } from "./operations";
 import { request } from "@/test/next-headers";
 
-import * as articleVersions from "./article-versions";
 import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
 import * as appSearch from "./app-search";
@@ -64,7 +63,6 @@ const modules = {
   "app-widget": appWidget,
   github,
   "docs-readers": docsReaders,
-  "article-versions": articleVersions,
   "email-preferences": emailPreferences,
   groups,
   invitations,
@@ -149,34 +147,6 @@ const matrix: Matrix = {
   // Anyone may answer under a published article, count its view, search, ask the AI and rate its answer, signed in or not.
   // The article's German, from its editor's language pill: from the version read (the owner's read, so the token is the
   // fixture's as it is).
-  "article-versions": {
-    saveArticleVersion: {
-      allowed: "MEMBER",
-      call: async (slug, f) => {
-        const read = await callOperation(getTranslation, { actor: { kind: "user", userId: users.OWNER.id }, projectId: f.projectId }, { slug: "matrix-article", language: "de" });
-        const form = new FormData();
-        form.set("title", "Matrix-Artikel");
-        form.set("content", JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Von der Matrix." }] }] }));
-        form.set("version", read.version);
-        return articleVersions.saveArticleVersion(slug, "matrix-article", "de", {}, form);
-      },
-    },
-    keepArticleVersionUpToDate: {
-      allowed: "MEMBER",
-      call: async (slug, f) => {
-        const read = await callOperation(getTranslation, { actor: { kind: "user", userId: users.OWNER.id }, projectId: f.projectId }, { slug: "matrix-article", language: "de" });
-        return articleVersions.keepArticleVersionUpToDate(slug, "matrix-article", "de", false, read.version);
-      },
-    },
-    updateArticleVersionSections: {
-      allowed: "MEMBER",
-      // The fixture's German has a section behind (its English went), so there's one to update.
-      call: async (slug, f) => {
-        const read = await callOperation(getTranslation, { actor: { kind: "user", userId: users.OWNER.id }, projectId: f.projectId }, { slug: "matrix-article", language: "de" });
-        return articleVersions.updateArticleVersionSections(slug, "matrix-article", "de", ["Gone\u001f0"], read.version);
-      },
-    },
-  },
   "docs-readers": {
     answerArticle: { allowed: "public", call: (slug) => docsReaders.answerArticle(slug, "matrix-article", false, "From the matrix") },
     countArticleView: { allowed: "public", call: (slug) => docsReaders.countArticleView(slug, "matrix-article") },
@@ -918,6 +888,15 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     seed: (f) => prisma.article.update({ where: { projectId_slug: { projectId: f.projectId, slug: "matrix-article" } }, data: { deletedAt: null } }),
     call: (caller, slug) => caller.articles.delete({ project: slug, slug: "matrix-article" }) },
   "articles.discardChanges": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.discardChanges({ project: slug, slug: "matrix-article" }) },
+  // An article's version in another language, from its editor: Keep up to date, against the version as read.
+  "articles.keepTranslationUpToDate": {
+    allowed: "MEMBER",
+    scope: "write",
+    call: async (caller, slug, f) => {
+      const read = await callOperation(getTranslation, { actor: { kind: "user", userId: users.OWNER.id }, projectId: f.projectId }, { slug: "matrix-article", language: "de" });
+      return caller.articles.keepTranslationUpToDate({ project: slug, slug: "matrix-article", language: "de", keepUpToDate: false, version: read.version });
+    },
+  },
   "articles.publish": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.publish({ project: slug, slug: "matrix-draft" }) },
   "articles.publishChanges": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.publishChanges({ project: slug, slug: "matrix-article" }) },
   "articles.reorder": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.reorder({ project: slug, slug: "matrix-draft", collection: "basics", position: 0 }) },
@@ -933,6 +912,16 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     },
     call: (caller, slug, f) => caller.articles.restore({ project: slug, slug: "matrix-draft", revision: f.revisionId }) },
   "articles.restoreTakesOut": { allowed: "MEMBER", scope: "read", takesIds: true, call: (caller, slug, f) => caller.articles.restoreTakesOut({ project: slug, slug: "matrix-draft", revision: f.revisionId }) },
+  // Its Save (and Publish), in one go.
+  "articles.saveVersion": {
+    allowed: "MEMBER",
+    scope: "write",
+    call: async (caller, slug, f) => {
+      const read = await callOperation(getTranslation, { actor: { kind: "user", userId: users.OWNER.id }, projectId: f.projectId }, { slug: "matrix-article", language: "de" });
+      const content = JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Von der Matrix." }] }] });
+      return caller.articles.saveVersion({ project: slug, slug: "matrix-article", language: "de", title: "Matrix-Artikel", content, version: read.version, publish: false, take: [] });
+    },
+  },
   "articles.screenshotsStatus": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.screenshotsStatus({ project: slug, slug: "matrix-article" }) },
   // Owners and admins, as screenshots.take. Inline, by Browser Use's fake.
   // The Verify panel's ask while a run goes: settles a stopped one.
@@ -948,6 +937,29 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     call: (caller, slug) => withEnv(browserUse.env, () => caller.articles.takeScreenshots({ project: slug, slug: "matrix-screenshots", shots: [{ show: "The dashboard" }] })) },
   "articles.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.update({ project: slug, slug: "matrix-draft", listing: "unlisted", keywords: ["matrix"], description: "By the matrix" }) },
   // A version for the editor: one a merged save left (the newest, after a refused save, is the operations matrix's).
+  // Update those sections: the fixture's German has a section behind (its English went), so there's one to update.
+  "articles.updateTranslation": {
+    allowed: "MEMBER",
+    scope: "write",
+    // Behind again for the next caller once one updated it (its job, done first, took the section out).
+    seed: async (f) => {
+      await languageTranslationsDone();
+      await prisma.articleTranslation.updateMany({
+        where: { projectId: f.projectId, language: "de", article: { slug: "matrix-article" } },
+        data: {
+          automatic: false,
+          title: "Matrix-Artikel",
+          content: { type: "doc", content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Weg" }] }, { type: "paragraph", content: [{ type: "text", text: "Nicht mehr da." }] }] },
+          sections: [{ key: "Gone\u001f0", hash: "gone", own: true }],
+          draft: Prisma.DbNull,
+        },
+      });
+    },
+    call: async (caller, slug, f) => {
+      const read = await callOperation(getTranslation, { actor: { kind: "user", userId: users.OWNER.id }, projectId: f.projectId }, { slug: "matrix-article", language: "de" });
+      return caller.articles.updateTranslation({ project: slug, slug: "matrix-article", language: "de", sections: ["Gone\u001f0"], version: read.version });
+    },
+  },
   // Another project's revision id, with this team's own slug, reads nothing.
   "articles.version": {
     allowed: "MEMBER",
@@ -1121,6 +1133,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "customize.preview": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.customize.preview({ project: slug, path: "/" }) },
   // Docs' pages: a collection's, the home, a tab's, the tree beside every page and a collection's Settings: the team's.
   "docs.article": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.article({ project: slug, slug: "matrix-article", verify: true, history: true }) },
+  "docs.articleVersion": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.articleVersion({ project: slug, slug: "matrix-article", language: "de" }) },
   "docs.collection": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.collection({ project: slug, slug: "basics" }) },
   "docs.collectionSettings": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.collectionSettings({ project: slug, slug: "basics" }) },
   // "Dismiss" on a question in Reporting's Unanswered questions and Searches.

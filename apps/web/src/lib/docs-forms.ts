@@ -105,3 +105,18 @@ export function articleSettingsInput(slug: string, formData: FormData) {
     ...placeFrom(formData),
   };
 }
+
+/**
+ * An article's version editor's form (in another language) as articles.saveVersion takes it: its title, its text as the
+ * form sends it, the version it was read at, Publish (`intent`), and the sections behind whose new translation to take.
+ */
+export function articleVersionInput(formData: FormData) {
+  const content = formData.get("content");
+  return {
+    title: String(formData.get("title") ?? ""),
+    content: typeof content === "string" ? content : undefined,
+    version: String(formData.get("version") ?? ""),
+    publish: formData.get("intent") === "publish",
+    take: formData.getAll("take").map(String),
+  };
+}
