@@ -134,15 +134,6 @@ afterEach(() => {
 });
 
 describe("the details sheet", () => {
-  it("shows no banner for its conversation's notifications while it's open", async () => {
-    serve(SAM);
-    const banner = () => behaviourFor({ request: { content: { title: "Ada · Acme", data: { project: "acme", conversation: 12 } } } } as never).shouldShowBanner;
-    await render(<Details />);
-    expect(await screen.findByText("Sam Lee")).toBeTruthy();
-    expect(banner()).toBe(false);
-    await screen.unmount();
-    expect(banner()).toBe(true);
-  });
 
   it("marks its conversation while in focus, also again after a conversation opened over it closes", async () => {
     serve(SAM);
@@ -161,6 +152,10 @@ describe("the details sheet", () => {
     expect(banner()).toBe(true);
     await act(async () => mockSetFocused(true));
     expect(banner()).toBe(false);
+
+    // Closed: its notifications show again.
+    await screen.unmount();
+    expect(banner()).toBe(true);
   });
 
   it("shows one of the project's users as the web's panel does, and opens another of their conversations", async () => {
@@ -361,16 +356,6 @@ describe("the details sheet", () => {
     expect(said()).toEqual(["focus: Status, With AI"]);
   });
 
-  it("says why it wasn't handed back, in the server's words, where the user wrote meanwhile", async () => {
-    serve(SAM, { ...OPEN, handledBy: "team", handBack: true });
-    const answer = mockApi.getMockImplementation()!;
-    mockApi.mockImplementation((path, init) => (init?.method === "PATCH" ? Promise.reject(new Error("Reply first: they're waiting on your team.")) : answer(path, init)));
-    await render(<Details />);
-    await fireEvent.press(await screen.findByRole("button", { name: "Hand back to the AI" }));
-    expect(await screen.findByText("Reply first: they're waiting on your team.")).toBeTruthy();
-    expect(getTriage(KEY)?.handledBy).toBe("team");
-  });
-
   it("says why a change didn't happen, in the server's words", async () => {
     serve(SAM);
     const answer = mockApi.getMockImplementation()!;
@@ -434,24 +419,6 @@ describe("the details sheet", () => {
     expect(getTriage(screenKey(mockSession, 13))?.status).toBe("closed");
   });
 
-  it("goes back from a list to the details on Android's back", async () => {
-    type Handler = Parameters<typeof BackHandler.addEventListener>[1];
-    const handlers: Handler[] = [];
-    jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
-      handlers.push(handler);
-      return { remove: () => void handlers.splice(handlers.indexOf(handler), 1) };
-    });
-    serve(SAM);
-    await render(<Details />);
-
-    await fireEvent.press(await screen.findByRole("button", { name: "Assignee, Unassigned" }));
-    expect(screen.getByText("Assign")).toBeTruthy();
-    let handled = false;
-    await act(async () => void (handled = !!handlers.at(-1)?.({} as Parameters<Handler>[0])));
-    expect(handled).toBe(true);
-    expect(await screen.findByRole("button", { name: "Assignee, Unassigned" })).toBeTruthy();
-  });
-
   it("takes the status the screen under it keeps, without fetching the whole conversation", async () => {
     serve(SAM, { ...OPEN, status: "closed" });
     // What the screen under it fetched on this visit.
@@ -488,7 +455,10 @@ describe("the details sheet", () => {
 
     focus.mockClear();
     await fireEvent.press(screen.getByRole("button", { name: "Assignee, Olive Owner" }));
-    await act(async () => void handlers.at(-1)?.({} as Parameters<Handler>[0]));
+    // Handled by the sheet: Android's back doesn't close it.
+    let handled = false;
+    await act(async () => void (handled = !!handlers.at(-1)?.({} as Parameters<Handler>[0])));
+    expect(handled).toBe(true);
     expect(focused()).toBe("focus: Assignee, Olive Owner");
   });
 

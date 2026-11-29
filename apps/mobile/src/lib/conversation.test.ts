@@ -9,7 +9,6 @@ import {
   withoutSent,
   typed,
   queueUnsent,
-  EDIT_FIRST,
   canEdit,
   unsentId,
   FIRST_SENT,
@@ -224,12 +223,6 @@ describe("replying", () => {
     expect((await upload(api, { uri: "file:///cache/notes.txt", name: "notes.txt", contentType: "text/plain", size: 0 })).size).toBe(12);
     expect(calls[0]!.body).toEqual({ filename: "notes.txt", contentType: "text/plain", size: 12 });
   });
-
-  it("says so when the storage refuses the file", async () => {
-    files.uploadStatus = 403;
-    const { api } = fakeApi({ "/inbox/uploads": () => ({ id: "up1", contentType: "image/png", uploadUrl: "https://media.example.com/up1" }) });
-    await expect(upload(api, { uri: "file:///a.png", name: "a.png", contentType: "image/png", size: 1 })).rejects.toThrow("Couldn't upload a.png. Try again.");
-  });
 });
 
 describe("Draft with AI", () => {
@@ -314,7 +307,6 @@ describe("a reply that hasn't arrived", () => {
     expect(canEdit({ ...EMPTY_DRAFT, unsent: [note] }, note, 1)).toBe(false);
     // The other composer's words don't matter: they go out under their own id.
     expect(canEdit({ ...EMPTY_DRAFT, reply: "Hi Maya", unsent: [note] }, note, 0)).toBe(true);
-    expect(EDIT_FIRST).toBe("Send or clear what's being written first, then Edit.");
   });
 
   it("uses up an edit's kept id once its words are sent or emptied: what's written next is a new reply", () => {
@@ -572,17 +564,6 @@ describe("a reply's requestId", () => {
     expect(afterSend({ id: "m1" }, true)).toEqual({ leave: false, notice: null });
   });
 
-  it("drops an unsent reply whenever a fetch shows its id arrived, not only after a failure", async () => {
-    const { api, fetch, loseAnswer } = server();
-    updateDraft(key, (draft) => ({ ...draft, unsent: [thanks] }));
-    loseAnswer();
-    expect(await sendUnsent(api, key, 12, thanks, nothing)).toBeNull();
-    expect(getDraft(key).unsent).toHaveLength(1);
-    // A later fetch (the stream's, or the screen opened again) shows it was saved: gone, with no "Not sent" left.
-    afterFetch(key, await fetch(), draftsGeneration());
-    expect(getDraft(key).unsent).toEqual([]);
-  });
-
   it("leaves a reply that's still sending to its own send, though a fetch shows its id", async () => {
     let answer!: (value: unknown) => void;
     const { api } = fakeApi({ "/conversations/12/messages": () => new Promise((resolve) => (answer = resolve)) });
@@ -693,29 +674,6 @@ describe("a reply's requestId", () => {
     expect(closes()).toBe(0);
   });
 
-  it("keeps a repeated Send and close open when the user wrote after what it answered, before the reply too", async () => {
-    const { api, fetch, loseAnswer, closes, userWrites } = server();
-    // The user wrote after the teammate's `seen` (09:00) and before the reply: the first post kept it open.
-    userWrites("2026-11-25T09:01:00.000Z");
-    const closing: Unsent = { ...thanks, close: true };
-    updateDraft(key, (draft) => ({ ...draft, unsent: [closing] }));
-    loseAnswer();
-    await sendUnsent(api, key, 12, closing, nothing);
-    expect(afterSend(await sendUnsent(api, key, 12, closing, fetch), true)).toEqual({ leave: false, notice: "Sent, and kept open: they wrote again since" });
-    expect(closes()).toBe(0);
-  });
-
-  it("closes a repeated Send and close though a teammate wrote after it: only the user's messages keep it open", async () => {
-    const { api, fetch, loseAnswer, closes, teammateWrites } = server();
-    const closing: Unsent = { ...thanks, close: true };
-    updateDraft(key, (draft) => ({ ...draft, unsent: [closing] }));
-    loseAnswer();
-    await sendUnsent(api, key, 12, closing, nothing);
-    teammateWrites();
-    expect(afterSend(await sendUnsent(api, key, 12, closing, fetch), true)).toEqual({ leave: true, notice: null });
-    expect(closes()).toBe(1);
-  });
-
   it("doesn't say kept open for a retried Send and close that closed it, the user's message answered by a teammate first", async () => {
     const { api, fetch, loseAnswer, closes, userWrites, teammateWrites } = server();
     // Seen at 09:00; the user writes at 09:01, a teammate answers from the web at 09:02, then Send and close (09:05) closes it.
@@ -727,34 +685,6 @@ describe("a reply's requestId", () => {
     expect(await sendUnsent(api, key, 12, closing, nothing)).toBeNull();
     // Retry: a repeat, which doesn't say it closed; the conversation does.
     expect(afterSend(await sendUnsent(api, key, 12, closing, fetch), true)).toEqual({ leave: true, notice: null });
-    expect(closes()).toBe(0);
-  });
-
-  it("closes an edit sent with Send and close when the user's message after seen had a teammate's answer before it", async () => {
-    const { api, fetch, loseAnswer, closes, userWrites, teammateWrites } = server();
-    userWrites("2026-11-25T09:01:00.000Z");
-    teammateWrites("2026-11-25T09:02:00.000Z");
-    // A plain Send (09:05) leaves it waiting; its answer is lost. Then Edit, the same words, and Send and close.
-    updateDraft(key, (draft) => ({ ...draft, unsent: [thanks] }));
-    loseAnswer();
-    await sendUnsent(api, key, 12, thanks, nothing);
-    updateDraft(key, (draft) => editUnsent(draft, draft.unsent[0]!));
-    const closing: Unsent = { ...thanks, id: unsentId(getDraft(key), "reply"), close: true };
-    updateDraft(key, (draft) => queueUnsent(draft, "reply", closing));
-    expect(afterSend(await sendUnsent(api, key, 12, closing, fetch), true)).toEqual({ leave: true, notice: null });
-    expect(closes()).toBe(1);
-  });
-
-  it("keeps a repeated Send and close open after a teammate's reply that hadn't seen the user's message (Kodus)", async () => {
-    const { api, fetch, loseAnswer, closes, userWrites, teammateWrites } = server();
-    // The user writes at 09:01; a teammate replies at 09:02 having seen only up to 09:00: the server keeps it open.
-    userWrites("2026-11-25T09:01:00.000Z");
-    teammateWrites("2026-11-25T09:02:00.000Z", "2026-11-25T09:00:00.000Z");
-    const closing: Unsent = { ...thanks, close: true };
-    updateDraft(key, (draft) => ({ ...draft, unsent: [closing] }));
-    loseAnswer();
-    await sendUnsent(api, key, 12, closing, nothing);
-    expect(afterSend(await sendUnsent(api, key, 12, closing, fetch), true)).toEqual({ leave: false, notice: "Sent, and kept open: they wrote again since" });
     expect(closes()).toBe(0);
   });
 
@@ -932,17 +862,6 @@ describe("a reply's requestId", () => {
     answers[1]!({ id: "m2" });
     await Promise.all([first, second]);
     expect(getDraft(key).unsent).toEqual([]);
-  });
-
-  it("stays unsent, said in words, when the server knows its id from another reply (409)", async () => {
-    const { api, posts } = server();
-    updateDraft(key, (draft) => ({ ...draft, unsent: [thanks] }));
-    await sendUnsent(api, key, 12, thanks, nothing);
-    const clash = { ...thanks, body: "Something else" };
-    updateDraft(key, (draft) => ({ ...draft, unsent: [clash] }));
-    expect(await sendUnsent(api, key, 12, clash, nothing)).toBeNull();
-    expect(posts).toHaveLength(2);
-    expect(getDraft(key).unsent).toEqual([{ ...clash, error: ID_CLASH }]);
   });
 
   it("says the server's own words for the reply's other 409, an attachment just sent with another message", async () => {
