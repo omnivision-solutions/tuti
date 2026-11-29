@@ -352,6 +352,11 @@ import {
 } from "./portal-files";
 import { continueToPortal } from "./portal-handoff";
 import {
+  addSampleContent,
+  createProject,
+  removeSampleContent,
+} from "./projects";
+import {
   getPost,
   getRoadmap,
   listBoards,
@@ -504,6 +509,9 @@ export const all = [
   requestPasswordReset,
   completePasswordReset,
   listAccountProjects,
+  createProject,
+  addSampleContent,
+  removeSampleContent,
   getDevelopersSettings,
   createApiKey,
   revokeApiKey,

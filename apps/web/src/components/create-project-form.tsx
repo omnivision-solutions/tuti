@@ -1,17 +1,30 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 
 import { keepingFields } from "@/lib/forms";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import type { FormState } from "@/server/form-state";
-import { createProject } from "@/server/projects";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 
 /** `portalTemplate`: PORTAL_URL_TEMPLATE (e.g. https://{project}.tuti.so), to show the address being typed. */
 export function CreateProjectForm({ portalTemplate }: { portalTemplate: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(createProject, {});
+  const trpc = useTRPCClient();
+  const router = useRouter();
+  const [state, action, pending] = useActionState<{ error?: string }, FormData>(async (_prev, form) => {
+    let project: string;
+    try {
+      ({ project } = await trpc.projects.create.mutate({ name: String(form.get("name") ?? ""), slug: String(form.get("slug") ?? "") }));
+    } catch (error) {
+      return { error: errorMessage(error) };
+    }
+    // Its first run's setup, every step skippable, with the /app layout's list of your projects refreshed: the new one too.
+    router.push(`/app/${project}/setup`);
+    router.refresh();
+    return {};
+  }, {});
   const [slug, setSlug] = useState("");
   // The address as people see it: no scheme, no trailing slash.
   const address = portalTemplate.replace("{project}", slug.trim().toLowerCase() || "acme").replace(/^[a-z]+:\/\//i, "").replace(/\/$/, "");

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createPost } from "@/server/operations/create";
 import { getProject } from "@/server/operations/more";
 import { call } from "@/server/operations/run";
-import { addSampleContent, setProjectUses } from "@/server/projects";
+import { addSampleContent, setProjectUses } from "@/test/projects";
 import { actAs, callerNow, createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 

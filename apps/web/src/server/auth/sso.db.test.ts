@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 
 import { GET } from "@/app/portal/[project]/(site)/sso/route";
 import { acceptInvitation } from "@/test/joining";
-import { createProject as createProjectAction } from "@/server/projects";
+import { createProject as createProjectAction } from "@/test/projects";
 import { getSession } from "@/server/session";
 import { actAs, createProject, signUp } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
@@ -211,7 +211,7 @@ describe("SSO users only exist in their project's portal", () => {
     const form = new FormData();
     form.set("name", "Sneaky");
     form.set("slug", `sneaky-${randomUUID().slice(0, 8)}`);
-    expect(await createProjectAction({}, form)).toEqual({ error: "Sign in to create a project" });
+    expect(await createProjectAction({}, form)).toEqual({ error: "Sign in to do this" });
   });
 
   test("they can't join a team, even with an invite", async () => {

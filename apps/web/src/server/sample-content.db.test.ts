@@ -27,7 +27,7 @@ import { createArticle, createCollection, publishArticle, updateArticle, updateC
 import { mergePost, updatePost } from "./operations/manage";
 import { setVote } from "./operations/more";
 import { call } from "./operations/run";
-import { addSampleContent, removeSampleContent, setProjectUses } from "./projects";
+import { addSampleContent, removeSampleContent, setProjectUses } from "@/test/projects";
 import { lockSampleContent } from "./sample-content";
 import { ideaNews } from "./widget-home";
 import { TEAM_VIEWER } from "./post-visibility";
