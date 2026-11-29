@@ -814,6 +814,8 @@ export const markConversationRead = defineOperation({
   title: "Mark a conversation read",
   summary: "Mark a conversation read for the signed-in teammate, up to what their page showed. People only: API keys cannot mark someone else's inbox read (403).",
   method: "POST",
+  // The apps' only (their session on /api/trpc): no key may call it, so it isn't in the API or MCP.
+  internal: true,
   path: "/conversations/{number}/read",
   scope: "write",
   access: "team",
@@ -852,6 +854,8 @@ export const startReplyUpload = defineOperation({
   summary:
     "Start uploading a file for a reply: PUT the file to `uploadUrl` with `contentType` as its Content-Type, then send `id` in conversations.reply's `attachments`. Unsent, it's gone after a day. 50 uploads an hour per teammate. People only: API keys get 403.",
   method: "POST",
+  // The apps' only (their session on /api/trpc): no key may call it, so it isn't in the API or MCP.
+  internal: true,
   path: "/inbox/uploads",
   scope: "write",
   access: "team",

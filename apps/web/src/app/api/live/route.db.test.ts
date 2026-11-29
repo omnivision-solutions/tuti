@@ -15,8 +15,8 @@ import { GET } from "./route";
 
 /**
  * The team's live stream (/api/live): the web app's pages with their cookie; the mobile app with its session as
- * /api/trpc takes it (Authorization: Bearer with Tuti-Client, the project in the query), or, from an app build before
- * that, as /api/v1 takes it (Tuti-Project); never a cookie on the app's ways.
+ * /api/trpc takes it (Authorization: Bearer with Tuti-Client), the project in the query of both; never a cookie on the
+ * app's way.
  */
 
 let owner: TestUser;
@@ -37,12 +37,28 @@ const tokenOf = (user: TestUser) => /session_token=([^;]+)/.exec(user.cookie)![1
 const asOwner = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectId: project.id });
 
 /** Opens the stream; `next()` is its next event or comment as sent (null once it ended). Closed after the test. */
-async function open({ token, slug = project.slug, query = "", cookie, router }: { token?: string; slug?: string | null; query?: string; cookie?: string; router?: boolean | string }) {
+async function open({
+  token,
+  slug = project.slug,
+  query,
+  cookie,
+  router = !!token,
+  headers = {},
+}: {
+  token?: string;
+  slug?: string | null;
+  query?: string;
+  cookie?: string;
+  router?: boolean | string;
+  headers?: Record<string, string>;
+}) {
   const client = new AbortController();
   onTestFinished(() => client.abort());
+  // The app's way (`router`: its Tuti-Client, the project in the query) unless the query's given.
+  const asked = query ?? (router !== false && slug ? `?project=${slug}` : "");
   const response = await GET(
-    new Request(`${appUrl().origin}/api/live${query}`, {
-      headers: { host: appUrl().host, ...(token && { authorization: token }), ...(slug && { "tuti-project": slug }), ...(cookie && { cookie }), ...(router !== undefined && router !== false && { "tuti-client": router === true ? "mobile" : router }) },
+    new Request(`${appUrl().origin}/api/live${asked}`, {
+      headers: { host: appUrl().host, ...(token && { authorization: token }), ...(cookie && { cookie }), ...(router !== false && { "tuti-client": router === true ? "mobile" : router }), ...headers },
       signal: client.signal,
     }),
   );
@@ -91,16 +107,6 @@ test("the app's session opens its project's stream and hears which conversation 
   const second = await call(createConversation, asOwner(), { email: "e2e-second@example.com", body: "Me too" });
   expect(second.number).not.toBe(elsewhere);
   expect(await stream.next()).toBe(changed(second.number));
-});
-
-test("the app's session as the router takes it (Tuti-Client, the project in the query) opens its project's stream, with no cookie back", async () => {
-  const member = await addMember(project.id, "MEMBER");
-  const stream = await open({ token: `Bearer ${tokenOf(member)}`, router: true, slug: null, query: `?project=${project.slug}` });
-  expect(stream.status).toBe(200);
-  expect(stream.response.headers.get("set-cookie")).toBeNull();
-  expect(await stream.next()).toBe(ready);
-  const { number } = await call(createConversation, asOwner(), { email: "e2e-asker@example.com", body: "The export button does nothing" });
-  expect(await stream.next()).toBe(changed(number));
 });
 
 test("the app's router way is refused as the router refuses: another team's project, no project, no session, a cookie in place of the token", async () => {
@@ -152,42 +158,16 @@ test("the web app's cookie stream names the conversation too, and still answers 
 test("the web app behind a self-hoster's sign-in proxy keeps its cookie stream: the proxy's Authorization isn't the app's", async () => {
   actAs(owner);
   for (const token of ["Basic b3duZXI6cGFzc3dvcmQ=", "Bearer eyJhbGciOiJSUzI1NiJ9.e30.c2lnbmF0dXJl"]) {
-    const stream = await open({ token, query: `?project=${project.slug}`, slug: null });
+    const stream = await open({ token, router: false, query: `?project=${project.slug}` });
     expect(stream.status).toBe(200);
     expect(await stream.next()).toBe(ready);
   }
 });
 
-test("refused as /api/v1 refuses: another team's project, no project, no valid session", async () => {
-  const outsider = await signUp("Otto Outsider");
-  const refusal = async (sent: Parameters<typeof open>[0]) => {
-    const { status, response } = await open(sent);
-    return { status, body: await response.json() };
-  };
-  const forbidden = { status: 403, body: { error: { code: "forbidden", message: "You're not on the team of a project with that slug" } } };
-  expect(await refusal({ token: `Bearer ${tokenOf(outsider)}` })).toEqual(forbidden);
-  expect(await refusal({ token: `Bearer ${tokenOf(outsider)}`, slug: "no-such-project" })).toEqual(forbidden);
-  expect(await refusal({ token: `Bearer ${tokenOf(owner)}`, slug: null })).toMatchObject({ status: 400, body: { error: { code: "project_required" } } });
-  expect(await refusal({ token: "Bearer nonsense" })).toMatchObject({ status: 401, body: { error: { code: "unauthorized" } } });
-  // A project API key isn't a teammate's session.
-  actAs(owner);
-  const key = (await createApiKey(project.slug, "Tests", "READ")).key!;
-  actAs(null);
-  expect(await refusal({ token: `Bearer ${key}` })).toMatchObject({ status: 401, body: { error: { code: "unauthorized" } } });
-});
-
-test("a cookie is never a session on the app's path: a page can't use its visitor's", async () => {
-  // The owner's cookie, on the request and as next/headers reads it: with a token that isn't a session, with the project
-  // header and no token, with neither the header nor the web's query.
-  actAs(owner);
-  for (const sent of [{ token: "Bearer nonsense" }, {}, { slug: null, query: "" }]) {
-    const stream = await open({ cookie: owner.cookie, query: `?project=${project.slug}`, ...sent });
-    expect(stream.status).toBe(401);
-    expect(stream.response.headers.get("set-cookie")).toBeNull();
-  }
-  // Beside an outsider's token, the token alone says who.
-  const outsider = await signUp("Otto Outsider");
-  expect((await open({ token: `Bearer ${tokenOf(outsider)}`, cookie: owner.cookie, query: `?project=${project.slug}` })).status).toBe(403);
+test("an app build from before Tuti-Client (its session as /api/v1 took it, the slug in Tuti-Project) is refused: it polls instead", async () => {
+  const { status, response } = await open({ token: `Bearer ${tokenOf(owner)}`, router: false, headers: { "tuti-project": project.slug } });
+  expect(status).toBe(401);
+  expect(await response.json()).toMatchObject({ error: { code: "unauthorized" } });
 });
 
 test("the app's stream ends once its session ends or its teammate leaves the team, and doesn't open again", async () => {

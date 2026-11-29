@@ -102,6 +102,16 @@ describe("keys", () => {
     expect(await api("/posts/1", otherKey)).toMatchObject({ status: 404, body: { error: { code: "not_found" } } });
   });
 
+  test("a key's project is its own: a `project` the request sends, in its query or its body, is ignored", async () => {
+    const other = await createProject(owner);
+    for (const query of [`?project=${other.slug}`, "?project=", "?project=no-such-project"]) {
+      expect(await api(`/project${query}`)).toMatchObject({ status: 200, body: { slug: project.slug } });
+    }
+    const writeKey = (await createApiKey(project.slug, "Write", "WRITE")).key!;
+    expect(await send("PATCH", `/project?project=${other.slug}`, { name: "Renamed by a key", project: other.slug }, writeKey)).toMatchObject({ status: 200, body: { slug: project.slug, name: "Renamed by a key" } });
+    expect((await prisma.project.findUniqueOrThrow({ where: { id: other.id }, select: { name: true } })).name).not.toBe("Renamed by a key");
+  });
+
   test("600 requests a minute per key, then 429 with Retry-After", async () => {
     await prisma.apiKey.updateMany({
       where: { projectId: project.id },
@@ -433,12 +443,16 @@ describe("OpenAPI", () => {
     const reply = spec.paths["/conversations/{number}/messages"].post;
     expect(reply.operationId).toBe("conversations.reply");
     expect(reply.requestBody.content["application/json"].schema.properties).toHaveProperty("requestId");
-    // The overview: getting a key, signing requests (with how the mobile app's session is accepted), errors, paging and rate limits.
+    // The overview: getting a key, signing requests (keys only: the mobile app's session isn't the API's), errors, paging and rate limits.
     expect(spec.info.description.match(/^## .+/gm)).toEqual(["## Getting a key", "## Authentication", "## Errors", "## Paging", "## Rate limits"]);
     expect(spec.info.description).toContain("Up to 600 requests a minute per key");
-    expect(spec.info.description).toContain(
-      "Tuti's mobile app signs in as a teammate instead of with a key: it sends the teammate's session as the bearer token, with the project's slug in a `Tuti-Project` header",
-    );
+    expect(spec.info.description).not.toContain("Tuti-Project");
+    // Only the apps' (a person's, on /api/trpc), which no key may call: not in the API.
+    for (const path of ["/devices", "/devices/{deviceId}", "/conversations/{number}/read", "/inbox/uploads", "/docs/verify-all"]) {
+      expect(spec.paths[path], path).toBeUndefined();
+    }
+    expect(spec.paths["/notifications"]?.patch).toBeUndefined();
+    expect(spec.paths["/imports"]?.post).toBeUndefined();
     // Written as plain text: rendered as the Markdown a description is, the words come back as written.
     const words = (name: string) => operations.find((operation) => operation.name === name)!.summary;
     const shown = async (path: string, method: string) => firstLine(spec.paths[path][method].description);

@@ -12,8 +12,7 @@ const google = await vi.hoisted(async () => {
   return fake;
 });
 
-import { GET as listConversations } from "@/app/api/v1/[...path]/route";
-import { GET as listProjects } from "@/app/api/v1/projects/route";
+import { GET as trpc } from "@/app/api/trpc/[trpc]/route";
 import { auth } from "@/server/auth/auth";
 import { appUrl } from "@/lib/hosts";
 import { actAs, createProject, signUp, type TestUser, withoutEmail } from "@/test/helpers";
@@ -90,11 +89,16 @@ async function exchange(code: string | null, verifier: string, sent: Sent = {}) 
 
 const REFUSED = { status: 401, body: { code: "INVALID_CODE" } };
 
-/** The projects the API lists for a session token: what the app does first with one. */
-async function projectsOf(token: string | undefined) {
-  const response = await listProjects(new Request(`${APP.origin}/api/v1/projects`, { headers: { host: APP.host, authorization: `Bearer ${token}` } }));
-  return { status: response.status, body: await response.json() };
+/** A query through the router as the app calls it, with a session token: its status, and its answer. */
+async function asApp(procedure: string, input: unknown, token: string | undefined) {
+  const url = `${APP.origin}/api/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify({ json: input }))}`;
+  const response = await trpc(new Request(url, { headers: { host: APP.host, authorization: `Bearer ${token}`, "tuti-client": "mobile" } }));
+  const answer = (await response.json()) as { result?: { data: { json: unknown } } };
+  return { status: response.status, body: answer.result?.data.json };
 }
+
+/** The projects the router lists for a session token (account.projects): what the app does first with one. */
+const projectsOf = (token: string | undefined) => asApp("account.projects", {}, token);
 
 const sessionsOf = (userId: string) => prisma.session.count({ where: { userId } });
 /** How many codes and links' challenges are kept: what a sign-in for the app leaves behind. */
@@ -504,10 +508,7 @@ test("a reader's password gives the app no project, and a person their project's
   expect(answer.status).toBe(200);
   const token = answer.body.token as string;
   expect(await projectsOf(token)).toEqual({ status: 200, body: { projects: [] } });
-  const inbox = await listConversations(new Request(`${APP.origin}/api/v1/conversations`, { headers: { host: APP.host, authorization: `Bearer ${token}`, "tuti-project": project.slug } }), {
-    params: Promise.resolve({ path: ["conversations"] }),
-  });
-  expect(inbox.status).toBe(403);
+  expect((await asApp("conversations.list", { project: project.slug }, token)).status).toBe(404);
   // Deleted by their project's app (users.delete): the web's session for them is refused, and so is the app's.
   await prisma.user.update({ where: { id: reader.id }, data: { deletedAt: new Date() } });
   expect(await projectsOf((await withPassword(reader.email)).body.token as string)).toMatchObject({ status: 401 });

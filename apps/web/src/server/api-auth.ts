@@ -10,12 +10,6 @@ import { sessionFrom } from "./session";
 /** A key's actor, with its creator's current role in the key's project: a key acts with their powers, only while they have them. */
 export type ApiKey = ApiKeyActor & { role: TeamRole };
 
-/** A teammate signed in to an app of Tuti's (the mobile app), acting in one of their projects with their role there. */
-export type Teammate = { kind: "user"; userId: string; sessionId: string; projectId: string; role: TeamRole };
-
-/** Where a session's request names its project, by slug: a teammate can be on several teams, and a session has none. */
-export const PROJECT_HEADER = "Tuti-Project";
-
 /** Errors from the API and MCP endpoints: `{ "error": { "code", "message" } }`. */
 export function apiError(status: number, code: string, message: string, headers?: Record<string, string>) {
   return Response.json({ error: { code, message } }, { status, headers });
@@ -68,15 +62,9 @@ function rateLimited(window: Date, per: "key" | "teammate") {
 }
 
 /**
- * Whether a request's Authorization header carries a session rather than a key: a bearer token that doesn't start
- * `tuti_`, as every key does and no session token can (Better Auth's are letters and digits, a dot and a signature).
- * Everything else, no header included, is answered as a key (authenticate).
- */
-export const sendsSession = (request: Request) => /^Bearer (?!tuti_)\S+$/.test(request.headers.get("authorization") ?? "");
-
-/**
  * The teammate whose session a request's Authorization header carries (`Bearer <session token>`: the signed value of
- * the session cookie, as signing in from the app hands it over), or the error response. Counts the request against the
+ * the session cookie, as signing in from the app hands it over), or the error response: the mobile app's on /api/trpc
+ * (server/trpc/context.ts, with Tuti-Client), never the REST API's. Counts the request against the
  * teammate's rate limit, a key's limit over all their projects and devices.
  *
  * Only the header: the request's own cookies are never read, so a page in a browser can't use its visitor's session
@@ -112,25 +100,4 @@ export async function authenticateSession(request: Request): Promise<{ userId: s
     return rateLimited(window, "teammate");
   }
   return { userId: session.user.id, sessionId: session.session.id };
-}
-
-/**
- * A session's teammate in the project its request names (PROJECT_HEADER), with their role there now, or the error
- * response: checked on every request, as the web app checks membership on every action.
- */
-export async function authenticateTeammate(request: Request): Promise<Teammate | Response> {
-  const session = await authenticateSession(request);
-  if (session instanceof Response) {
-    return session;
-  }
-  const slug = request.headers.get(PROJECT_HEADER)?.trim();
-  if (!slug) {
-    return apiError(400, "project_required", `Say which project: send its slug in the ${PROJECT_HEADER} header. GET /api/v1/projects lists yours.`);
-  }
-  const member = await prisma.teamMember.findFirst({ where: { userId: session.userId, project: { slug } }, select: { projectId: true, role: true } });
-  if (!member) {
-    // The same for a project that isn't there: nothing tells which slugs are taken.
-    return apiError(403, "forbidden", "You're not on the team of a project with that slug");
-  }
-  return { kind: "user", userId: session.userId, sessionId: session.sessionId, projectId: member.projectId, role: member.role };
 }

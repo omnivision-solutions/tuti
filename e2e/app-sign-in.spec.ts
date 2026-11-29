@@ -5,7 +5,7 @@ import { expect, test } from "./fixtures";
 import { APP_URL } from "./env";
 import { createProject, signUp } from "./helpers";
 
-test("the mobile app signs in with a password: the session comes back for the API, and the browser stays as it was", async ({ browser }) => {
+test("the mobile app signs in with a password: the session comes back for the router, and the browser stays as it was", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const olive = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(olive, "Acme", slug);
@@ -26,11 +26,17 @@ test("the mobile app signs in with a password: the session comes back for the AP
   expect(session.setCookie).toEqual([]);
   const { token } = session.body;
 
-  // What the app does with it: its projects, then the Inbox of one.
-  const api = (path: string, headers: Record<string, string> = {}) => fetch(`${APP_URL}/api/v1${path}`, { headers: { authorization: `Bearer ${token}`, ...headers } });
-  expect(await (await api("/projects")).json()).toEqual({ projects: [{ slug, name: "Acme", role: "OWNER", openConversations: 0 }] });
-  const inbox = await api("/conversations", { "tuti-project": slug });
-  expect({ status: inbox.status, body: await inbox.json() }).toMatchObject({ status: 200, body: { conversations: [] } });
+  // What the app does with it, through the router with its Tuti-Client header: its projects, then the Inbox of one.
+  const query = async (procedure: string, input: unknown) => {
+    const response = await fetch(`${APP_URL}/api/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify({ json: input }))}`, {
+      headers: { authorization: `Bearer ${token}`, "tuti-client": "mobile" },
+    });
+    return { status: response.status, data: ((await response.json()) as { result?: { data: { json: unknown } } }).result?.data.json };
+  };
+  expect(await query("account.projects", {})).toEqual({ status: 200, data: { projects: [{ slug, name: "Acme", role: "OWNER", openConversations: 0 }] } });
+  expect(await query("conversations.list", { project: slug })).toMatchObject({ status: 200, data: { conversations: [] } });
+  // Never the REST API's: it takes project API keys only.
+  expect((await fetch(`${APP_URL}/api/v1/conversations`, { headers: { authorization: `Bearer ${token}`, "tuti-project": slug } })).status).toBe(401);
 
   // A page can't get a token here: its post has an Origin.
   expect((await signIn("correct horse battery staple", { "expo-origin": "tuti://", origin: APP_URL })).status).toBe(403);

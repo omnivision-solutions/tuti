@@ -2,16 +2,18 @@ import { randomUUID } from "node:crypto";
 
 import { originalKey } from "@tuti/content";
 import { prisma } from "@tuti/db";
-import { billingFile, type BrowserUseFake, configFile, type DnsFake, startBrowserUseFake, type GithubFake, type ModelFake, type S3Fake, type SiteFake, startDnsFake, startGithubFake, startModelFake, startS3Fake, startSiteFake, startStripeFake, startWebhookReceiver, type StripeFake, type WebhookReceiver } from "@tuti/testkit";
+import { billingFile, type BrowserUseFake, configFile, type DnsFake, FAKE_FEATUREBASE_KEY, type FeaturebaseFake, startBrowserUseFake, startFeaturebaseFake, type GithubFake, type ModelFake, type S3Fake, type SiteFake, startDnsFake, startGithubFake, startModelFake, startS3Fake, startSiteFake, startStripeFake, startWebhookReceiver, type StripeFake, type WebhookReceiver } from "@tuti/testkit";
 import { type ApiDoc, readSpec, settle } from "@tuti/shared/api-reference";
 import { type SesFake, startSesFake } from "@tuti/testkit/ses";
-import { hashInvitationToken, languageTranslationsDone, translationSource } from "@tuti/jobs";
+import { hashInvitationToken, importsSettled, languageTranslationsDone, translationSource } from "@tuti/jobs";
 import { contentHash } from "@tuti/shared";
 import { afterAll, afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 
 import { DELETE, GET, PATCH, POST } from "@/app/api/v1/[...path]/route";
 import { createApiKey } from "@/test/developers";
 import { upsertProjectUser } from "@/server/project-users";
+import { requestContext } from "@/server/trpc/context";
+import { createCaller } from "@/server/trpc/server";
 import { actAs, callerAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
@@ -261,7 +263,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "images.generate": () => ({ prompt: "A lighthouse", width: 320, height: 200 }),
   "imports.get": () => ({}),
   // People only: every key is refused (below).
-  "imports.start": () => ({ source: "featurebase", key: "sk_matrix", parts: ["contacts"] }),
+  // Against the Featurebase fake (its pages come across in the background, waited for below).
+  "imports.start": () => ({ source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["contacts"] }),
   // Internal (tRPC only): through the caller, below.
   "inbox.conversation": () => ({ number: 1, view: "closed", q: "matrix" }),
   "inbox.findPosts": () => ({ q: "matrix" }),
@@ -466,6 +469,7 @@ let ses: SesFake;
 let s3: S3Fake;
 let github: GithubFake;
 let browserUse: BrowserUseFake;
+let featurebase: FeaturebaseFake;
 let receiver: WebhookReceiver;
 let keys: { read: string; write: string; otherWrite: string };
 let project: Awaited<ReturnType<typeof createProject>>;
@@ -491,6 +495,8 @@ beforeAll(async () => {
   ses = await startSesFake();
   s3 = await startS3Fake();
   browserUse = await startBrowserUseFake();
+  // Another tool to import from (imports.start).
+  featurebase = await startFeaturebaseFake();
   // Where the fixture's webhook delivers (webhooks.test).
   receiver = await startWebhookReceiver();
   // GitHub, for the changelog's pull requests: a merged one on the fixture's repository.
@@ -512,7 +518,7 @@ beforeAll(async () => {
   };
 });
 
-afterAll(() => Promise.all([model.close(), dns.close(), site.close(), stripe.close(), ses.close(), s3.close(), github.close(), browserUse.close(), receiver.close()]));
+afterAll(() => Promise.all([model.close(), dns.close(), site.close(), stripe.close(), ses.close(), s3.close(), github.close(), browserUse.close(), featurebase.close(), receiver.close()]));
 // Refused calls never reach the model; the allowed one uses its reply.
 afterEach(() => model.done());
 
@@ -805,8 +811,6 @@ async function createFixture(own: "domain" | "site" = "domain") {
   };
 }
 
-/** Operations only a person can run, in the app: API keys (and MCP, with the same keys) get 403. */
-const PEOPLE_ONLY = new Set<string>(["articles.verifyAll", "imports.start", "conversations.markRead", "conversations.upload", "devices.register", "devices.remove", "notifications.update"]);
 
 /** Calls an operation over REST like a client would. */
 async function call(operation: PublicOperation, input: Record<string, unknown>, key: string) {
@@ -938,8 +942,8 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   }
   // Uploads, for the uploads.* procedures and the widget's attachments.
   for (const [key, value] of Object.entries(s3.env)) {
-    // The editor's Publish keeps the cover it composes as an upload.
-    vi.stubEnv(key, operation.name.startsWith("uploads.") || ["widgetMessages.upload", "changelog.publishWithCover"].includes(operation.name) ? value : "");
+    // The editor's Publish keeps the cover it composes as an upload; a reply's attachment is one too.
+    vi.stubEnv(key, operation.name.startsWith("uploads.") || ["widgetMessages.upload", "changelog.publishWithCover", "conversations.upload"].includes(operation.name) ? value : "");
   }
   // GitHub (the fake) for Refresh list, which reads the installation's repositories with the App's own access.
   for (const [key, value] of Object.entries(github.env)) {
@@ -976,9 +980,22 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
     });
   }
   const [group, name] = operation.name.split(".") as [string, string];
-  const caller = (await callerAs(operation.name === "team.leave" ? teammate : owner)) as unknown as Record<string, Record<string, (input: unknown) => Promise<unknown>>>;
+  for (const [key, value] of Object.entries(featurebase.env)) {
+    vi.stubEnv(key, operation.name === "imports.start" ? value : "");
+  }
+  // A phone's own (its registration, and the settings it shows) from the app's session, as the app calls them: the owner's
+  // token with Tuti-Client. Everything else as a page calls it.
+  const fromTheApp = operation.name.startsWith("devices.") || operation.name.startsWith("notifications.");
+  const caller = (
+    fromTheApp
+      ? createCaller(await requestContext(new Headers({ authorization: `Bearer ${/session_token=([^;]+)/.exec(owner.cookie)![1]!}`, "tuti-client": "mobile" })))
+      : await callerAs(operation.name === "team.leave" ? teammate : owner)
+  ) as unknown as Record<string, Record<string, (input: unknown) => Promise<unknown>>>;
   const untouched = operation.method === "GET" ? await everyTable() : null;
   await caller[group]![name]!({ project: project.slug, ...cases[operation.name as OperationName](fixture) });
+  if (operation.name === "imports.start") {
+    await importsSettled();
+  }
   if (untouched) {
     expect(await everyTable()).toEqual(untouched);
   }
@@ -1040,15 +1057,6 @@ test.each(operations.map((operation) => ({ name: operation.name, operation })))(
   } else {
     expect(read.status).toBe(403);
     expect(await snapshot()).toEqual(before);
-  }
-
-  // People only (Verify all costs AI for every article, so a person starts it after seeing what it costs; an import takes another tool's key, pasted in the app): every key is refused.
-  if (PEOPLE_ONLY.has(operation.name)) {
-    const write = await call(operation, input(), keys.write);
-    expect(write.status).toBe(403);
-    expect(write.text).toContain("people_only");
-    expect(await snapshot()).toEqual(before);
-    return;
   }
 
   // A read and write key can run it.

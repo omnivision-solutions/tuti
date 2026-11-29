@@ -35,6 +35,8 @@ export const registerDevice = defineOperation({
   summary:
     "Register the phone Tuti's app is on for notifications, or refresh it: it's told when a user writes if you'd get the email, in any of your projects, until you sign out of the app. The same `deviceId` again replaces it. People only: API keys get 403.",
   method: "POST",
+  // The apps' only (their session on /api/trpc): no key may call it, so it isn't in the API or MCP.
+  internal: true,
   path: "/devices",
   scope: "write",
   access: "team",
@@ -83,6 +85,8 @@ export const removeDevice = defineOperation({
   title: "Remove a device",
   summary: "Stop notifications on one of your phones, by the `deviceId` it registered with (signing out of the app stops them too). People only: API keys get 403.",
   method: "DELETE",
+  // The apps' only (their session on /api/trpc): no key may call it, so it isn't in the API or MCP.
+  internal: true,
   path: "/devices/{deviceId}",
   scope: "write",
   access: "team",
@@ -113,6 +117,8 @@ export const updateNotificationSettings = defineOperation({
   title: "Set notification settings",
   summary: "Change your settings for notifications on your phones, in all your projects. What's left out stays as it was. People only: API keys get 403.",
   method: "PATCH",
+  // The apps' only (their session on /api/trpc): no key may call it, so it isn't in the API or MCP.
+  internal: true,
   path: "/notifications",
   scope: "write",
   access: "team",

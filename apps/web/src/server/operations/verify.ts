@@ -441,6 +441,8 @@ export const verifyAll = defineOperation({
   summary:
     "Verify every published docs article, one after another, most read first, each its own run, so one failing doesn't stop the rest; one email to the owners at the end for the fixes it wrote. Only people can start it, in the app, after seeing what it costs: API keys and MCP get 403",
   method: "POST",
+  // The apps' only (their session on /api/trpc): no key may call it, so it isn't in the API or MCP.
+  internal: true,
   path: "/docs/verify-all",
   scope: "write",
   access: "team",
