@@ -1008,13 +1008,47 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     seed: (f) => prisma.project.update({ where: { id: f.projectId }, data: { analyseCodeChanges: false } }),
     call: (caller, slug, f) => withEnv(githubFake.env, () => caller.changelog.addPicked({ project: slug, pullRequests: [{ repo: `acme/docs-${f.githubRepoId}`, number: 5 }] })),
   },
+  // The editor's Make a cover (it replaces the cover, so a second call makes it again).
+  "changelog.composeCover": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.composeCover({ project: slug, number: 1, design: "title" }) },
   "changelog.cover": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.cover({ project: slug, number: 1, design: "title" }) },
   // The editor's Save, for a new draft.
   "changelog.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.create({ project: slug, title: "From the matrix" }) },
+  "changelog.delete": {
+    allowed: "MEMBER",
+    scope: "write",
+    // Entry #1 there again for the key's call after the teammate's deleted it.
+    seed: (f) =>
+      prisma.changelogEntry.upsert({
+        where: { projectId_number: { projectId: f.projectId, number: 1 } },
+        create: { projectId: f.projectId, number: 1, title: "Matrix entry", publishedAt: new Date() },
+        update: {},
+      }),
+    call: (caller, slug) => caller.changelog.delete({ project: slug, number: 1 }),
+  },
+  // Draft with AI on draft #2: the model's notes for each call allowed (the teammate's, then the key's).
+  "changelog.draft": {
+    allowed: "MEMBER",
+    scope: "write",
+    seed: async () => model.reply(JSON.stringify({ title: "Matrix release", notes: "Shipped." })),
+    call: (caller, slug) => caller.changelog.draft({ project: slug, number: 2 }),
+  },
   // The editor's Link post….
   "changelog.findPosts": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.findPosts({ project: slug, q: "Post" }) },
   // The editor's Publish.
   "changelog.publishWithCover": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.publishWithCover({ project: slug, number: 1 }) },
+  // Taking #4 out of draft #2, put back for the key's call after the teammate's.
+  "changelog.removePullRequest": {
+    allowed: "MEMBER",
+    scope: "write",
+    seed: async (f) => {
+      const url = `https://github.com/acme/docs-${f.githubRepoId}/pull/4`;
+      const entry = await prisma.changelogEntry.findUniqueOrThrow({ where: { projectId_number: { projectId: f.projectId, number: 2 } }, select: { id: true } });
+      if (!(await prisma.changelogEntryPullRequest.count({ where: { entryId: entry.id, url } }))) {
+        await prisma.changelogEntryPullRequest.create({ data: { entryId: entry.id, url, repo: `acme/docs-${f.githubRepoId}`, number: 4, title: "Speed up search" } });
+      }
+    },
+    call: (caller, slug, f) => withEnv(githubFake.env, () => caller.changelog.removePullRequest({ project: slug, number: 2, url: `https://github.com/acme/docs-${f.githubRepoId}/pull/4` })),
+  },
   // The editors' polls while screenshots are taken (the cover and screenshot routes), and the covers to pick from: an
   // entry's for the team, Settings → Changelog's samples for owners and admins.
   "changelog.screenshotsStatus": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.screenshotsStatus({ project: slug, number: 1 }) },
