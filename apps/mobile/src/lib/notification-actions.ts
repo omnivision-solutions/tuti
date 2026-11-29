@@ -8,7 +8,7 @@ import { createTrpc, viaTrpc } from "./trpc";
 import { draftsGeneration, sendReply, trackSend, type Unsent, updateDraft } from "./conversation";
 import { screenKey, updateConversation } from "./details";
 import { CHANNEL, forThisSignIn, isTheirs, type Target, targetOf } from "./notifications";
-import { readSession } from "./session-store";
+import { readSession, sessionHolds } from "./session-store";
 
 /**
  * Reply and Close on a notification itself (docs/plan.md, Mobile app, M8): the server's pushes name the `conversation`
@@ -162,9 +162,9 @@ export async function act(response: Notifications.NotificationResponse) {
     await remove(response);
   } catch (error) {
     forget(response);
-    // Kept only while it's still this session (`change`); not after a 401: the session's over, and the next launch
-    // forgets its drafts.
-    const ended = error instanceof ApiError && error.status === 401;
+    // Kept only while it's still this session (`change`); not once the session's over (a 401 the session's read confirms:
+    // a server older than the app answers one to a session that holds), as the next launch forgets its drafts.
+    const ended = error instanceof ApiError && error.status === 401 && !(await sessionHolds(session, timedFetch));
     const failed = unsent;
     const kept = !!failed && !ended && (await change((all) => all.map((one) => (one.id === failed.id ? { ...one, error: reasonOf(error) } : one))));
     if (failed && !kept) {

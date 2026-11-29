@@ -21,8 +21,8 @@ export const writeSession = (session: Session | null) =>
  * Whether a restored session still holds. Reading it keeps it going (API calls don't). Only the server saying it ended
  * (`null`) is a no: offline, or a page that isn't the server's, keeps it.
  */
-export const sessionHolds = (session: Session) =>
-  authRequest<unknown>(session.server, "/get-session", { cookie: session.cookie }).then(
+export const sessionHolds = (session: Session, fetchFn: typeof fetch = fetch) =>
+  authRequest<unknown>(session.server, "/get-session", { cookie: session.cookie }, fetchFn).then(
     (current) => current !== null,
     () => true,
   );

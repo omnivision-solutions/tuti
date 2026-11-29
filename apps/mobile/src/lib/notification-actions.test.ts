@@ -391,13 +391,22 @@ describe("Reply", () => {
     expect(getDraft(screenKey({ server: SERVER, project: "globex" }, 7)).unsent.map((one) => one.body)).toEqual(["On it!"]);
   });
 
-  it("whose session the server ended (401) is signed out: nothing kept, as the next launch forgets drafts", async () => {
-    answer = () => refused(401, "UNAUTHORIZED", "Sign in again.");
+  it("whose session the server ended (401, and its read says so) is signed out: nothing kept, as the next launch forgets drafts", async () => {
+    answer = (call) => (call.url.endsWith("/api/auth/get-session") ? Response.json(null) : refused(401, "UNAUTHORIZED", "Sign in again."));
     await (await load()).act(response("reply", { userText: "On it!" }));
     expect(phone.shown.map((shown) => shown.content.body)).toEqual(["Ada · Acme: You're signed out of Tuti."]);
     const { getDraft } = await import("./conversation");
     const { screenKey } = await import("./details");
     expect(getDraft(screenKey({ server: SERVER, project: "acme" }, 7)).unsent).toEqual([]);
+  });
+
+  it("refused with a 401 while the session still holds (a server older than the app) is kept with Retry, in the server's words", async () => {
+    answer = (call) => (call.url.endsWith("/api/auth/get-session") ? Response.json({ session: { id: "s1" } }) : refused(401, "UNAUTHORIZED", "Sign in again."));
+    await (await load()).act(response("reply", { userText: "On it!" }));
+    expect(phone.shown.map((shown) => shown.content.body)).toEqual(["Ada · Acme: Sign in again. It's kept in the conversation, with Retry."]);
+    const { getDraft } = await import("./conversation");
+    const { screenKey } = await import("./details");
+    expect(getDraft(screenKey({ server: SERVER, project: "acme" }, 7)).unsent).toEqual([expect.objectContaining({ body: "On it!", error: "Sign in again." })]);
   });
 
   const drafts = () => [...phone.files.keys()].filter((key) => key.startsWith("documents/drafts/"));
