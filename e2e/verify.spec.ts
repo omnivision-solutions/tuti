@@ -86,12 +86,11 @@ test("Verify checks an article against the repository: its history, and its fix 
   await expect(owner.getByRole("textbox", { name: "Article", exact: true })).toBeFocused();
   await expect.poll(() => owner.evaluate(() => window.getSelection()?.toString())).toContain("Each plan has 5 seats.");
   await firstParagraph.fill("Each plan has 10 seats.");
-  // (Once the toast has gone, so the panel's title shows.)
-  await expect(toast).toBeHidden({ timeout: 10_000 });
-  await checkpoint(owner, "verify-history", { fullPage: false });
+  // (Without the toast, so the panel's title shows.)
+  await checkpoint(owner, "verify-history", { fullPage: false, toasts: false });
   // In dark, and on a phone.
   await owner.emulateMedia({ colorScheme: "dark" });
-  await checkpoint(owner, "verify-history-dark", { fullPage: false });
+  await checkpoint(owner, "verify-history-dark", { fullPage: false, toasts: false });
   await owner.setViewportSize({ width: 390, height: 844 });
   // Narrowing the inset closes the card; a click explicitly opens its phone sheet.
   const verifyTool = owner.getByRole("toolbar", { name: "Article tools", exact: true }).getByRole("button", { name: "Verify", exact: true });
@@ -99,9 +98,9 @@ test("Verify checks an article against the repository: its history, and its fix 
   await expect(owner.getByRole("dialog", { name: "Verify", exact: true })).toBeHidden();
   await verifyTool.click();
   await expect(owner.getByRole("dialog", { name: "Verify", exact: true })).toBeVisible();
-  await checkpoint(owner, "verify-history-phone-dark", { fullPage: false });
+  await checkpoint(owner, "verify-history-phone-dark", { fullPage: false, toasts: false });
   await owner.emulateMedia({ colorScheme: "light" });
-  await checkpoint(owner, "verify-history-phone", { fullPage: false });
+  await checkpoint(owner, "verify-history-phone", { fullPage: false, toasts: false });
   await owner.getByRole("dialog", { name: "Verify", exact: true }).getByText("Still true (1)", { exact: true }).click();
   await owner.getByRole("dialog", { name: "Verify", exact: true }).locator(".docs-current-findings").getByRole("button", { name: "Jump to sentence" }).click();
   await expect(owner.getByRole("dialog", { name: "Verify", exact: true })).toBeHidden();

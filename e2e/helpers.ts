@@ -234,8 +234,10 @@ export async function openPersonDetails(page: Page) {
  * The page's next call to a tRPC procedure (`conversations.update`), batched or not: the save it waits for went through
  * tRPC (docs/plan.md, "One way in").
  */
-export const trpcRequest = (page: Page, procedure: string) =>
-  page.waitForRequest((request) => new URL(request.url()).pathname.split("/api/trpc/")[1]?.split(",").includes(procedure) ?? false);
+export const trpcRequest = (page: Page, procedure: string) => page.waitForRequest((request) => callsTrpc(request, procedure));
+
+/** Whether a request calls a tRPC procedure, batched or not. */
+export const callsTrpc = (request: Request, procedure: string) => new URL(request.url()).pathname.split("/api/trpc/")[1]?.split(",").includes(procedure) ?? false;
 
 /** Whether a request is one of the page's saves: a server action, or a tRPC mutation (a POST to /api/trpc). */
 export const isSave = (request: Request) => request.method() === "POST" && (!!request.headers()["next-action"] || new URL(request.url()).pathname.includes("/api/trpc/"));

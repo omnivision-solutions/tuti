@@ -21,12 +21,15 @@ const slug = (text: string, max: number) =>
 export function checkpoints(testInfo: TestInfo) {
   const folder = slug(`${basename(testInfo.file, ".spec.ts")} ${testInfo.title}`, 80);
   let step = 0;
-  /** `fullPage: false` for dialogs: fixed overlays only cover the window, so full-page shots look broken. */
-  return async (page: Page, name: string, { fullPage = true } = {}) => {
+  /**
+   * `fullPage: false` for dialogs: fixed overlays only cover the window, so full-page shots look broken. `toasts: false`
+   * leaves out toasts still showing from earlier steps, so the shot shows the page under them without waiting them out.
+   */
+  return async (page: Page, name: string, { fullPage = true, toasts = true } = {}) => {
     step += 1;
     const file = `${String(step).padStart(2, "0")}-${slug(name, 60) || "step"}.png`;
     const path = join(SCREENSHOTS_DIR, folder, file);
-    await page.screenshot({ path, fullPage, animations: "disabled" });
+    await page.screenshot({ path, fullPage, animations: "disabled", style: toasts ? undefined : "[data-sonner-toaster] { display: none !important; }" });
     await testInfo.attach(file, { path, contentType: "image/png" });
   };
 }

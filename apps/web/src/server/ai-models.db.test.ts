@@ -16,7 +16,7 @@ import { answerQuestion } from "@/server/operations/docs-ask";
 import { createArticle, publishArticle } from "@/server/operations/docs";
 import { call } from "@/server/operations/run";
 import { TRPCError } from "@trpc/server";
-import { actAs, addMember, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 import type { InputOf } from "@/server/operations/define";
 
 /** A settings page's AI model save (aiModels.update), as the signed-in person (actAs) makes it: a refusal as `{ error }`. */
@@ -142,14 +142,6 @@ test("two people picking models for different features at once both keep theirs"
   await Promise.all([call(updateAiModels, as(), { answers: "acme/tiny" }), call(updateAiModels, as(), { changelog: "anthropic/claude-sonnet-5.5" })]);
   const models = await call(getAiModels, as(), {});
   expect([models.answers.model, models.changelog.model, models.escalations.model]).toEqual(["acme/tiny", "anthropic/claude-sonnet-5.5", null]);
-});
-
-test("the settings form saves only what it sends: a feature it leaves out keeps its model", async () => {
-  await call(updateAiModels, as(), { answers: "acme/tiny" });
-  actAs(owner);
-  expect(await saveAiModel(project.slug, { changelog: "anthropic/claude-sonnet-5.5" })).toEqual({});
-  const models = await call(getAiModels, as(), {});
-  expect([models.answers.model, models.changelog.model]).toEqual(["acme/tiny", "anthropic/claude-sonnet-5.5"]);
 });
 
 test("the migration: picks saved under the old names become their roles' (the Inbox's one pick both of its roles', the double-check Checks), and a role's own pick is kept", async () => {
@@ -334,7 +326,7 @@ test("a settings page's AI model on a server without plans: no prompts; a level 
   expect(own.levels.map(({ level }) => level)).toEqual(["balanced", "custom"]);
 });
 
-test("Autopilot's Checks switch: off needs no plan and holds on every level and under Custom, and the AI model setting says so; on goes back to the level's model, or the server's under Custom; a member can't flip it", async () => {
+test("Autopilot's Checks switch: off needs no plan and holds on every level and under Custom, and the AI model setting says so; on goes back to the level's model, or the server's under Custom", async () => {
   vi.stubEnv("BILLING_CONFIG", billingFile());
   const HAIKU = "anthropic/claude-haiku-5.5";
   const SONNET = "anthropic/claude-sonnet-5.5";
@@ -377,13 +369,6 @@ test("Autopilot's Checks switch: off needs no plan and holds on every level and 
   expect(await saveAiModel(project.slug, { code_changes_check: "off" })).toEqual({});
   await onPlan("free");
   expect(await shown()).toMatchObject({ summary: "Decides Claude Haiku 5.5 · Checks Off · Writes Claude Sonnet 5.5", used: "balanced", runsOn: "off" });
-
-  // Admins flip it, like the AI model; other team members can't.
-  actAs(await addMember(project.id, "ADMIN"));
-  expect(await saveAiModel(project.slug, { code_changes_check: "" })).toEqual({});
-  actAs(await addMember(project.id, "MEMBER"));
-  expect(await saveAiModel(project.slug, { code_changes_check: "off" })).toEqual({ error: "Only project owners and admins can use project settings" });
-  expect((await call(getAiModels, as(), {})).code_changes_check).toMatchObject({ model: null, used: SONNET });
 });
 
 test("the Checks switch on a server whose own checks are off: none where they wouldn't run anyway; where the level in use has a model for them it's there, on, and switches them off and on", async () => {

@@ -191,14 +191,15 @@ test("an app that signs in through Firebase: its hosts are found and allowed by 
     await appAddress.fill(new URL("plain", base).href);
     await passwordField.fill(password);
     await save.click();
+    // Saved, then read for the new address. The form is locked while it saves (typed into then, nothing lands): until
+    // the save and its refresh are in, the button reads "Saving…", so "Save changes" off means it's done.
+    await expect(save).toBeDisabled();
     await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
     await expect(identity).toBeHidden();
     // Back: found again.
-    await expect(async () => {
-      await appAddress.fill(base);
-      await passwordField.fill(password);
-      await expect(save).toBeEnabled({ timeout: 1_000 });
-    }).toPass();
+    await appAddress.fill(base);
+    await passwordField.fill(password);
+    await expect(save).toBeEnabled();
     await save.click();
     await expect(identity).toBeVisible();
 
@@ -254,16 +255,13 @@ test("an app that signs in through Firebase: its hosts are found and allowed by 
     await expect(save).toBeDisabled();
 
     // What's removed is per address: away and back, both are found again.
-    // Typed and saved again if the last save's settings, arriving late, put the old address back under it.
     for (const address of [new URL("plain", base).href, base]) {
-      await expect(async () => {
-        await appAddress.fill(address);
-        await passwordField.fill(password);
-        await save.click({ timeout: 1_000 });
-        await expect(passwordField).toHaveValue("", { timeout: 3_000 });
-        await expect(save).toBeDisabled({ timeout: 3_000 });
-        await expect(appAddress).toHaveValue(address, { timeout: 1_000 });
-      }).toPass();
+      await appAddress.fill(address);
+      await passwordField.fill(password);
+      await save.click();
+      await expect(passwordField).toHaveValue("");
+      await expect(save).toBeDisabled();
+      await expect(appAddress).toHaveValue(address);
     }
     await expect(identity).toBeVisible();
     await expect(token).toBeVisible();

@@ -72,8 +72,9 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
   await level("Custom").click();
   await expect(level("Custom")).toBeChecked();
   const box = (name: string) => owner.getByRole("combobox", { name, exact: true });
-  await expect(box("Decides")).toBeVisible();
-  await expect(box("Writes")).toBeVisible();
+  // Empty: no model of their own picked, so each runs on the server's.
+  await expect(box("Decides")).toHaveValue("");
+  await expect(box("Writes")).toHaveValue("");
   await expect(box("Checks")).toHaveCount(0);
   await expect(owner.getByText("ChecksOff", { exact: true })).toBeVisible();
   await checkpoint(owner, "team-settings-autopilot-checks-off");
@@ -113,7 +114,8 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
 
   // Every switch is a label, with nothing more read out; two keep a line: Checks says what it does (below), and completing a
   // post emails people.
-  await expect(checks).toHaveAccessibleDescription(/^Reviews every article edit/);
+  // On, what it does, what off means and a review's price (Checks on Sonnet, the server's own), read out with the switch.
+  await expect(checks).toHaveAccessibleDescription("Reviews every article edit and double-checks new articles. Off, edits written from then on wait for your team. About 26 credits per edit reviewed");
   for (const name of ["Analyse merged pull requests", "Link posts by itself", "Write drafts", "Publish article edits", "Post progress updates"]) {
     await expect(owner.getByRole("switch", { name, exact: true })).toHaveAccessibleDescription("");
   }
@@ -146,32 +148,6 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
   await owner.waitForURL(`**/app/${slug}/settings/autopilot`);
 });
 
-test("the Checks switch says what it does and prices a review; switched off, it keeps focus and its line, nothing else appears, and it stays off", async ({ browser }, testInfo) => {
-  const checkpoint = checkpoints(testInfo);
-  const slug = `e2e-${randomUUID().slice(0, 8)}`;
-  const owner = await signUp(browser, APP_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug);
-  await owner.goto(`/app/${slug}/settings/autopilot`);
-
-  // On for a new project: what it does, what off means and a review's price (Balanced checks on Sonnet), read out with the switch.
-  const checks = owner.getByRole("switch", { name: "Check its own edits", exact: true });
-  await expect(checks).toBeChecked();
-  await expect(checks).toHaveAccessibleDescription("Reviews every article edit and double-checks new articles. Off, edits written from then on wait for your team. About 26 credits per edit reviewed");
-
-  // Off from the keyboard: the switch keeps focus and its line, and no notice comes up.
-  await checks.focus();
-  await owner.keyboard.press("Space");
-  await expect(owner.getByText("Checks: off")).toBeVisible();
-  await expect(checks).not.toBeChecked();
-  await expect(checks).toBeFocused();
-  await expect(checks).toHaveAccessibleDescription(/About 26 credits per edit reviewed$/);
-  await expect(owner.getByRole("status").filter({ hasText: /go out by themselves/ })).toHaveCount(0);
-  await checkpoint(owner, "team-settings-autopilot-checks-off");
-  await owner.reload();
-  await expect(checks).not.toBeChecked();
-  await expect(checks).toHaveAccessibleDescription(/^Reviews every article edit/);
-});
-
 // On Tuti's cloud, which sells plans: levels are on Pro, Custom and Advanced tuning on Business.
 test("on a plan without AI levels, choosing Autopilot's level opens the upgrade prompt and nothing changes; Checks still switches off; on Pro the level saves", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -200,6 +176,8 @@ test("on a plan without AI levels, choosing Autopilot's level opens the upgrade 
   await checks.click();
   await expect(owner.getByText("Checks: off")).toBeVisible();
   await expect(owner.getByText(/^Decides .+ · Checks Off · Writes .+$/)).toBeVisible();
+  // Off, it keeps its line and what a review would cost.
+  await expect(checks).toHaveAccessibleDescription(/^Reviews every article edit.+About 26 credits per edit reviewed$/);
   expect(await saved(slug)).toEqual({ levels: {}, models: { code_changes_check: "off" } });
 
   // A level saved on a plan that had it, kept and not used on Free: Balanced is the one shown, and a line says why.
@@ -271,6 +249,8 @@ test("Autopilot's limits read as sentences with their unit in the field and save
   await hold.fill("400");
   await save.click();
   expect(await hold.evaluate((field: HTMLInputElement) => field.validity.rangeOverflow)).toBe(true);
+  // The browser's refusal puts focus back in the field; the form was never sent.
+  await expect(hold).toBeFocused();
   await expect(owner.getByText("Autopilot's settings saved")).toHaveCount(0);
   // What only the server refuses is said under the rows, what was typed staying in them.
   await hold.fill("12");

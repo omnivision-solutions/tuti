@@ -6,7 +6,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, CLOUD_URL, cloudPortalUrl, portalUrl } from "./env";
-import { apiFor, createProject, newPerson, signUp } from "./helpers";
+import { apiFor, createProject, newPerson, signUp, trpcRequest } from "./helpers";
 
 /** An HS256 token, as a customer's app would sign it for /sso (see docs/sso.md). */
 function ssoToken(secret: string, claims: Record<string, unknown>) {
@@ -53,7 +53,7 @@ test("a team enables SSO; their app signs people into the portal, once per token
   await expect(owner.getByText("Turn on single sign-on first, for the secret key.", { exact: false })).toBeVisible();
   await expect(owner.getByLabel("Your app's sign-in page")).toHaveCount(0);
   // Turned on through tRPC (sso.rotate), not a server action.
-  const turnedOn = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/sso.rotate"));
+  const turnedOn = trpcRequest(owner, "sso.rotate");
   await owner.getByRole("switch", { name: "Single sign-on" }).click();
   await turnedOn;
   const secretAlert = owner.getByRole("alert").filter({ hasText: "Copy your secret key now" });
@@ -131,7 +131,7 @@ test("with SSO and the team's app's sign-in page, signing in on the portal is th
   await expect(owner.getByText("Enter an https:// address")).toBeVisible();
   await signInPage.fill("https://app.acme.example/tuti");
   // Saved through tRPC (sso.update).
-  const signInSaved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/sso.update"));
+  const signInSaved = trpcRequest(owner, "sso.update");
   await owner.getByRole("button", { name: "Save changes" }).click();
   await signInSaved;
   await expect(owner.getByText("Sign-in page saved")).toBeVisible();
@@ -297,10 +297,7 @@ test("a collection for one reader group: people the app signs in with that group
   await groupDialog.getByLabel("Description").fill("On the Enterprise plan");
   await checkpoint(owner, "team-settings-new-group", { fullPage: false });
   // Saved through tRPC (groups.create), not a server action; maybe batched with the dialog's preview in one request.
-  const groupSaved = owner.waitForRequest((request) => {
-    const { pathname } = new URL(request.url());
-    return pathname.includes("/api/trpc/") && pathname.split("/api/trpc/")[1]!.split(",").includes("groups.create");
-  });
+  const groupSaved = trpcRequest(owner, "groups.create");
   await groupDialog.getByRole("button", { name: "Add group" }).click();
   await groupSaved;
   await expect(owner.getByText("Group added")).toBeVisible();
