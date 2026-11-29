@@ -1582,8 +1582,8 @@ test("pull requests' progress updates on one post are one update: its status cha
     await land(part);
   }
 
-  // The post's review: both pull requests' chips, and what happens to the post: its status change and one comment, both
-  // pull requests' joined. No list of updates to pick from.
+  // The post's review: both pull requests' chips, and what happens to the post: its status change and one comment, the
+  // newest pull request's (written to replace the one before). No list of updates to pick from.
   await owner.goto(`/app/${slug}/autopilot`);
   const list = owner.getByRole("complementary", { name: "Changes" });
   await expect(list.getByRole("tab", { name: "To review 1" })).toBeVisible();
@@ -1594,7 +1594,7 @@ test("pull requests' progress updates on one post are one update: its status cha
   const happens = owner.getByRole("region", { name: "What happens to the post" });
   await expect(happens).toContainText("Open → In progress · emails up to 1 person");
   const box = happens.getByRole("textbox", { name: "Progress update on #1" });
-  await expect(box).toHaveValue(`${parts[0]!.comment}\n\n${parts[1]!.comment}`);
+  await expect(box).toHaveValue(parts[1]!.comment);
   await expect(owner.getByRole("checkbox")).toHaveCount(0);
   await expect(owner.getByRole("navigation", { name: "Updates" })).toHaveCount(0);
   // Each pull request's part is in its chip.
@@ -1602,13 +1602,13 @@ test("pull requests' progress updates on one post are one update: its status cha
   await expect(owner.getByRole("dialog").filter({ hasText: parts[1]!.pr })).toContainText(`${parts[1]!.pr} is part of it.`);
   await owner.keyboard.press("Escape");
 
-  // A third pull request's part lands; the comment edited, then that part dismissed from its chip: the comment is the
-  // two left's again, not the words edited while the third was in it.
+  // A third pull request's part lands (its comment is the one now); the comment edited, then that part dismissed from
+  // its chip: the comment is the second's again, not the words edited while the third was in it.
   const third = { number: number + 2, pr: `Yearly repeats ${id}`, comment: "Yearly repeats are out." };
   await land(third);
   await owner.reload();
   await expect(chips.getByRole("button", { name: /^PR #/ })).toHaveCount(3);
-  await expect(box).toHaveValue(`${parts[0]!.comment}\n\n${parts[1]!.comment}\n\n${third.comment}`);
+  await expect(box).toHaveValue(third.comment);
   await checkpoint(owner, "post-update-three-prs");
   await owner.emulateMedia({ colorScheme: "dark" });
   await checkpoint(owner, "post-update-three-prs-dark");
@@ -1641,7 +1641,7 @@ test("pull requests' progress updates on one post are one update: its status cha
   await chips.getByRole("button", { name: `PR #${third.number}: ${third.pr}` }).click();
   await owner.getByRole("dialog").filter({ hasText: third.pr }).getByRole("button", { name: "Dismiss" }).click();
   await expect(owner.locator("[data-sonner-toast]").getByText("Dismissed", { exact: true })).toBeVisible();
-  await expect(box).toHaveValue(`${parts[0]!.comment}\n\n${parts[1]!.comment}`);
+  await expect(box).toHaveValue(parts[1]!.comment);
 
   // Approved once: one comment, both pull requests linked, both parts done (each chip says so; the third's, Dismissed).
   // It asks first, saying whom moving it emails.
@@ -1668,14 +1668,13 @@ test("pull requests' progress updates on one post are one update: its status cha
   await expect(owner.getByText("Approved", { exact: true })).toBeVisible();
   const happened = owner.getByRole("region", { name: "What happened" });
   await expect(happened).toContainText("In progress · approved by Olive Owner");
-  await expect(happened).toContainText(`The team's comment: “${parts[0]!.comment}\n\n${parts[1]!.comment}”`);
+  await expect(happened).toContainText(`The team's comment: “${parts[1]!.comment}”`);
   const first = chips.getByRole("button", { name: `PR #${number}: ${parts[0]!.pr}` });
   await first.click();
   await expect(owner.getByRole("dialog").filter({ hasText: parts[0]!.pr })).toContainText("Approved by Olive Owner");
   await owner.keyboard.press("Escape");
   await owner.goto(`/app/${slug}/p/1`);
   await expect(owner.getByRole("combobox", { name: "Status" })).toContainText("In progress");
-  await expect(owner.getByText(parts[0]!.comment)).toHaveCount(1);
   await expect(owner.getByText(parts[1]!.comment)).toHaveCount(1);
   for (const part of parts) {
     await expect(owner.getByRole("link", { name: new RegExp(`#${part.number} · ${part.pr}`) })).toBeVisible();
@@ -1698,7 +1697,7 @@ test("pull requests' progress updates on one post are one update: its status cha
   await expect(chips).toBeFocused();
   await owner.goto(`/app/${slug}/p/1`);
   await expect(owner.getByRole("combobox", { name: "Status" })).toContainText("Open");
-  await expect(owner.getByText(parts[0]!.comment)).toHaveCount(0);
+  await expect(owner.getByText(parts[1]!.comment)).toHaveCount(0);
 
   // Two more pull requests' parts, dismissed whole from the bar (with why): every part, each chip saying so.
   const more = [
@@ -1710,7 +1709,7 @@ test("pull requests' progress updates on one post are one update: its status cha
   }
   await owner.goto(`/app/${slug}/autopilot`);
   await list.getByRole("link", { name: title }).click();
-  await expect(happens.getByRole("textbox", { name: "Progress update on #1" })).toHaveValue(`${more[0]!.comment}\n\n${more[1]!.comment}`);
+  await expect(happens.getByRole("textbox", { name: "Progress update on #1" })).toHaveValue(more[1]!.comment);
   // The bar's (a toast's close button is named Dismiss too).
   await owner.getByRole("button", { name: "Dismiss", exact: true }).and(owner.locator("[aria-haspopup]")).click();
   const why = owner.getByRole("dialog").filter({ has: owner.getByRole("textbox", { name: "Why not? (optional)" }) });

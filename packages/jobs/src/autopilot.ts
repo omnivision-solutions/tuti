@@ -172,7 +172,7 @@ export async function waitsBecause(action: Candidate, project: AutopilotSettings
   if (action.kind === "MOVES_FORWARD" && !(payload.comment ?? "").trim()) {
     return "No progress update to post";
   }
-  // Its post's update's comment, every part's joined: one longer than a comment can be can't be posted as it is.
+  // Its post's update's comment: one longer than a comment can be can't be posted as it is.
   if (POST_UPDATE.includes(action.kind) && action.postId) {
     const { comment } = await postUpdate(action.postId, db);
     if (comment.length > POST_COMMENT_MAX) {
@@ -310,7 +310,7 @@ export async function scheduleTogether(
 /** The longest comment a post takes (the app's comments' limit). */
 export const POST_COMMENT_MAX = 5000;
 
-/** Why a post's update whose joined comment is longer than that waits: the team shortens it first. */
+/** Why a post's update whose comment is longer than that waits: the team shortens it first. */
 export const tooLong = (comment: string) =>
   `Its comment is too long to post (${comment.length.toLocaleString("en")} of ${POST_COMMENT_MAX.toLocaleString("en")} characters): shorten it`;
 
@@ -320,7 +320,7 @@ export const POST_UPDATE: CodeChangeActionKind[] = ["RESOLVES", "MOVES_FORWARD"]
 /**
  * A post's update waiting (docs/plan.md, V4): one status change with one comment, made of each pull request's part
  * (its update, waiting or going out by itself), the first merged first. It completes the post when a part does (the progress
- * updates' comments folded into it), else it's a progress update. The comment is the parts' joined, a paragraph each;
+ * updates' comment folded into it), else it's a progress update. The comment is its newest progress update's (composeComment);
  * the version, which parts it's made of and which a teammate stopped (what an approval was shown: a part landing,
  * dismissed, analysed again or stopped since changes it).
  */
@@ -339,6 +339,7 @@ export async function postUpdate(postId: string, db: Prisma.TransactionClient = 
       dueAt: true,
       decidedAt: true,
       waitReason: true,
+      createdAt: true,
       codeChange: { select: { id: true, repo: true, number: true, url: true, title: true } },
     },
   });
@@ -354,12 +355,15 @@ export async function postUpdate(postId: string, db: Prisma.TransactionClient = 
   };
 }
 
-/** A post update's comment: its progress updates' comments, a paragraph each. ponytail: a plain join; the writing model if joined ones read badly. */
-export const composeComment = (parts: { kind: CodeChangeActionKind; payload: Prisma.JsonValue }[]) =>
+/**
+ * A post update's comment: its newest progress update's (the last written), written to replace those waiting before
+ * it, so the post gets one short comment on where it stands, not each pull request's joined.
+ */
+export const composeComment = (parts: { id: string; kind: CodeChangeActionKind; payload: Prisma.JsonValue; createdAt: Date }[]) =>
   parts
-    .flatMap((part) => (part.kind === "MOVES_FORWARD" ? [(((part.payload ?? {}) as { comment?: string }).comment ?? "").trim()] : []))
-    .filter(Boolean)
-    .join("\n\n");
+    .map((part) => ({ ...part, comment: part.kind === "MOVES_FORWARD" ? (((part.payload ?? {}) as { comment?: string }).comment ?? "").trim() : "" }))
+    .filter((part) => part.comment)
+    .toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))[0]?.comment ?? "";
 
 /** A post update's version: which parts it's made of (whatever their order). */
 export const postVersion = (ids: string[]) => createHash("sha256").update(ids.toSorted().join(",")).digest("base64url").slice(0, 16);

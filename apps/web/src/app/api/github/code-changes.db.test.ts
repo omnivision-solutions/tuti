@@ -1161,7 +1161,7 @@ describe("deciding", () => {
     });
   });
 
-  test("a second pull request's progress update joins the post's waiting one; analysed again, a pull request changes only its part", async () => {
+  test("a second pull request's progress update joins the post's waiting one, its comment written with that one in view and replacing it; analysed again, a pull request changes only its part", async () => {
     // One progress update on Custom colour themes, in the pull request's words.
     const script = (comment: string) => {
       model.decide(USERS);
@@ -1180,13 +1180,18 @@ describe("deciding", () => {
       expect(await merge(number)).toBe(200);
     }
     const [first, second] = (await review()).update!.parts;
-    expect((await review()).update).toMatchObject({ kind: "moves_forward", comment: "Dark is out.\n\nHigh contrast is out." });
+    expect((await review()).update).toMatchObject({ kind: "moves_forward", comment: "High contrast is out." });
+    // The second was written with the first's waiting comment in view; the first, with none.
+    const written = () => model.requests.filter((request) => request.user.includes('"proposals"')).map((request) => JSON.parse(request.user).proposals.p1.post.waiting_update);
+    expect(written()).toEqual([undefined, "Dark is out."]);
 
     const { id } = await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id, number: 30 } });
     script("Dark is out, with its own colours.");
     await enqueue("codeChange", { codeChangeId: id, force: true, pastGate: false, resume: false });
     const after = (await review()).update!;
-    expect(after.comment).toBe("Dark is out, with its own colours.\n\nHigh contrast is out.");
+    // Written again with the other pull request's waiting comment in view (not its own earlier one), it's the newest.
+    expect(written().at(-1)).toBe("High contrast is out.");
+    expect(after.comment).toBe("Dark is out, with its own colours.");
     // The second pull request's part is the same one; the first's was written again.
     expect(after.parts).toHaveLength(2);
     expect(after.parts).toContain(second);

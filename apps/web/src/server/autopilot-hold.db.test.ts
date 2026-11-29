@@ -1135,7 +1135,7 @@ test("a post's update goes out together: another part landing restarts the hold 
   await prisma.codeChangeAction.updateMany({ where: { id: { in: [first.action.id, second.action.id] } }, data: { dueAt: new Date(Date.now() - 1000) } });
   expect(await runDueAutopilot()).toEqual({ applied: 2, waiting: 0 });
   const comments = await prisma.comment.findMany({ where: { postId: first.postId! }, select: { body: true } });
-  expect(comments).toEqual([{ body: "Weekly repeats are out.\nMonthly ones too." }]);
+  expect(comments).toEqual([{ body: "Monthly ones too." }]);
   for (const part of [first, second]) {
     expect(await statusOf(part.action.id)).toMatchObject({ status: "APPLIED", decidedById: null, payload: expect.objectContaining({ auto: true }) });
   }
@@ -1269,7 +1269,7 @@ test("Publish now's claim on one part of a post's update, landing as the runner 
   expect((await statusOf(second.action.id)).status).toBe("SCHEDULED");
   // …so Publish now's apply sends all of it, once.
   await call(applyCodeChangeAction, team(), { id: first.action.id });
-  expect(await prisma.comment.findMany({ where: { postId: first.postId! }, select: { body: true } })).toEqual([{ body: "Weekly repeats are out.\nMonthly ones too." }]);
+  expect(await prisma.comment.findMany({ where: { postId: first.postId! }, select: { body: true } })).toEqual([{ body: "Monthly ones too." }]);
   vi.restoreAllMocks();
 });
 
