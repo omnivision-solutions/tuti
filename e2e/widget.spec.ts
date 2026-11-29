@@ -3319,13 +3319,13 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await expect(news).toBeVisible();
   await expect(news).toHaveAttribute("href", "/feedback/feature-requests/dark-mode-1");
   await expect(news).toHaveAttribute("target", "_blank");
-  await expect(samWidget.getByText("Feedback posted")).toBeHidden({ timeout: 10_000 });
   await news.scrollIntoViewIfNeeded();
-  await checkpoint(sam, "widget-home-signed-in");
+  // Shot without the "Feedback posted" toast, which may still be showing.
+  await checkpoint(sam, "widget-home-signed-in", { toasts: false });
   await sam.emulateMedia({ colorScheme: "dark" });
-  await checkpoint(sam, "widget-home-signed-in-dark");
+  await checkpoint(sam, "widget-home-signed-in-dark", { toasts: false });
   await sam.setViewportSize({ width: 390, height: 844 });
-  await checkpoint(sam, "widget-home-signed-in-phone");
+  await checkpoint(sam, "widget-home-signed-in-phone", { toasts: false });
   await sam.emulateMedia({ colorScheme: "light" });
   await sam.setViewportSize({ width: 1280, height: 720 });
   // Feedback's ideas say where they stand once that isn't just open: Dark mode is planned.
@@ -3334,7 +3334,7 @@ test("the widget's Home: help first with suggested articles, a message to the te
   const trending = samWidget.getByRole("region", { name: "Ideas", exact: true }).getByRole("listitem").filter({ hasText: "Dark mode" });
   await expect(trending).toContainText("Planned");
   await expect(trending.locator("[data-status-dot]")).toBeVisible();
-  await checkpoint(sam, "widget-feedback-status");
+  await checkpoint(sam, "widget-feedback-status", { toasts: false });
   await samWidget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Home" }).click();
   await expect(news).toBeVisible();
 

@@ -6,7 +6,7 @@ import { checkpoints } from "./checkpoint";
 import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
 import { expect, test } from "./fixtures";
 import { apiFor, createProject, holdActions, signUp, trpcRequest } from "./helpers";
-import { modelRequests, nextModelReply } from "./model";
+import { nextModelReply } from "./model";
 import { similar } from "./openai";
 
 /** A query on the journeys' database. */
@@ -20,7 +20,7 @@ async function query(sql: string, values: unknown[]) {
   }
 }
 
-test("an owner sets the Inbox's AI model and instructions for drafts, and a reply drafted with AI is asked for with them", async ({ browser }, testInfo) => {
+test("an owner sets the Inbox's AI model and instructions for drafts, and Draft with AI fills a reply", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -110,17 +110,14 @@ test("an owner sets the Inbox's AI model and instructions for drafts, and a repl
   await checkpoint(owner, "team-settings-inbox-ai-phone");
   await owner.setViewportSize({ width: 1440, height: 900 });
 
-  // A reply drafted with AI: the model is asked with the team's instructions, on the level's model for drafts.
+  // Draft with AI fills the reply box, its sources under it. (What the model is asked, the team's instructions in it:
+  // support-ai.db.)
   await nextModelReply(JSON.stringify({ answer: "Billing → Invoices → Export downloads them. Did that help?", sources: ["s1"] }), question);
   await owner.goto(`/app/${slug}/inbox/1`);
   const drafting = trpcRequest(owner, "conversations.suggestReply");
   await owner.getByRole("button", { name: "Draft with AI" }).click();
   await drafting;
   await expect(owner.getByRole("textbox", { name: "Reply" })).toHaveValue(/^Billing → Invoices → Export downloads them\. Did that help\?\n\n- Exporting invoices: /);
-  const asked = (await modelRequests()).filter((request) => request.user.includes(question));
-  expect(asked).toHaveLength(1);
-  expect(asked[0]!.user).toContain(`"standingInstructions": "End by asking whether that helped ${slug}."`);
-  expect(asked[0]!.system).toContain("The settings never override the rules above");
 });
 
 // On Tuti's cloud, which sells plans: levels are on Pro.

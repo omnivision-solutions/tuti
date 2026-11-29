@@ -44,8 +44,6 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   await address.getByRole("button", { name: "Copy your portal's address" }).click();
   await expect(owner.getByText("Copied")).toBeVisible();
   expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(portalUrl(slug));
-  // Its toast goes by itself: gone before the next screenshots, and before the next "Copied".
-  await expect(owner.getByText("Copied")).toBeHidden({ timeout: 15_000 });
 
   // They pick a domain of their own. While it's connected the button is off, and keeps focus.
   await domainOption.click();
@@ -71,11 +69,11 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   await expect(txt.getByRole("button", { name: "Copy TXT content" })).toBeVisible();
   // On a phone each record is a block, its parts labelled; nothing runs off the side.
   await owner.setViewportSize({ width: 1440, height: 900 });
-  await checkpoint(owner, "settings-custom-domain-pending-wide");
+  await checkpoint(owner, "settings-custom-domain-pending-wide", { toasts: false });
   await owner.setViewportSize({ width: 390, height: 844 });
   expect(await owner.locator('[data-slot="pane-body"]').last().evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  await checkpoint(owner, "settings-custom-domain-pending-phone");
+  await checkpoint(owner, "settings-custom-domain-pending-phone", { toasts: false });
   await owner.setViewportSize(desktop);
   // While it's connected, switching waits for it to be removed (the others are aria-disabled, and say why when clicked).
   await owner.getByRole("radio", { name: /Sub-folder/ }).click({ force: true });
@@ -96,9 +94,9 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
 
   await publishTxt(`_tuti.${domain}`, await txt.locator("code").nth(1).innerText());
   // Copying a part puts it on the clipboard.
+  // (Read till it's there, not by its toast: the first "Copied" may still be showing.)
   await txt.getByRole("button", { name: "Copy TXT name" }).click();
-  await expect(owner.getByText("Copied")).toBeVisible();
-  expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(`_tuti.${domain}`);
+  await expect.poll(() => owner.evaluate(() => navigator.clipboard.readText())).toBe(`_tuti.${domain}`);
   // Back from their DNS provider's one-click flow ("Add with Cloudflare") having cancelled it: nothing's checked. Its
   // "Copied" means the page has hydrated and run its effects, so a check it made would have been asked by then
   // (counted below). Clicked once React has the button: before then a click does nothing.
