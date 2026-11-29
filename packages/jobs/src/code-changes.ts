@@ -866,7 +866,7 @@ async function writeFor(pr: PullRequestRead, summary: string, keyed: { key: stri
       proposals: Object.fromEntries(
         keyed.map(({ key, proposal, post, waiting }) => [
           key,
-          { kind: proposal.kind.toLowerCase(), post: { title: post.title, text: post.body.slice(0, 2_000), ...(waiting.text && { waiting_update: waiting.text.slice(0, 2_000) }) } },
+          { kind: proposal.kind.toLowerCase(), post: { title: post.title, text: post.body.slice(0, 2_000), ...(waiting.text && { waiting_update: waiting.text }) } },
         ]),
       ),
     },

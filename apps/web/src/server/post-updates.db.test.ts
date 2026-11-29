@@ -1,5 +1,5 @@
 import { type CodeChangeActionKind, prisma } from "@tuti/db";
-import { COMMENT_UNSURE, handlers, POST_COMMENT_MAX, postVersion, queueAutopilotNotices, readAutopilotButton, scheduleByItself, sendAutopilotEmails, signAutopilotButton } from "@tuti/jobs";
+import { COMMENT_OUTDATED, COMMENT_UNSURE, handlers, POST_COMMENT_MAX, postVersion, queueAutopilotNotices, readAutopilotButton, scheduleByItself, sendAutopilotEmails, signAutopilotButton } from "@tuti/jobs";
 import { startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -331,6 +331,15 @@ test("a part written to replace those waiting is the comment alone; dismissed, t
   await call(dismissCodeChangeAction, team(), { id: third.id });
   await call(dismissCodeChangeAction, team(), { id: second.id });
   expect((await review()).update).toMatchObject({ parts: [first.id], comment: "Weekly repeats are out." });
+});
+
+test("a comment written over a part dismissed since waits for the team, saying so: its words may still say what that part did", async () => {
+  const first = await part("MOVES_FORWARD", "Dark mode is out.", { probability: 0.97 });
+  const second = await part("MOVES_FORWARD", "Dark mode and high contrast are out.", { probability: 0.97, payload: { comment: "Dark mode and high contrast are out.", replaces: [first.id] } });
+  await call(dismissCodeChangeAction, team(), { id: first.id });
+  // Sure enough to go out by itself, but its comment still says what the dismissed part did.
+  await scheduleByItself(project.id, second.codeChangeId!);
+  expect(await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: second.id }, select: { status: true, waitReason: true } })).toEqual({ status: "PENDING", waitReason: COMMENT_OUTDATED });
 });
 
 test("dismissing one pull request's part takes only its part out of the comment while it waits", async () => {

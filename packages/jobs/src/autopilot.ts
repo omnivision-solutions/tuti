@@ -174,9 +174,12 @@ export async function waitsBecause(action: Candidate, project: AutopilotSettings
   }
   // Its post's update's comment: one longer than a comment can be can't be posted as it is.
   if (POST_UPDATE.includes(action.kind) && action.postId) {
-    const { comment } = await postUpdate(action.postId, db);
+    const { comment, outdated } = await postUpdate(action.postId, db);
     if (comment.length > POST_COMMENT_MAX) {
       return tooLong(comment);
+    }
+    if (outdated) {
+      return COMMENT_OUTDATED;
     }
   }
   if (action.postId) {
@@ -230,7 +233,7 @@ export async function waitsBecause(action: Candidate, project: AutopilotSettings
  */
 export const checksSay = (why: string) =>
   CHECK_REASONS.some((reason) => why.startsWith(reason)) ||
-  /^(Autopilot is off|Autopilot asks first|Its pull request was analysed again|Less than \d+% sure|No progress update|Its comment is too long|Its post |Its article |Its project |Its changelog entry|Another (part|edit) )/.test(why);
+  /^(Autopilot is off|Autopilot asks first|Its pull request was analysed again|Less than \d+% sure|No progress update|Its comment is too long|Its comment was written|Its post |Its article |Its project |Its changelog entry|Another (part|edit) )/.test(why);
 
 /** The reasons the check (E5, E6) stores or gives, by their words: a failed check's by its start. */
 const CHECK_REASONS = [
@@ -310,6 +313,9 @@ export async function scheduleTogether(
 /** The longest comment a post takes (the app's comments' limit). */
 export const POST_COMMENT_MAX = 5000;
 
+/** Why a post's update whose comment was written over a part that's gone since waits: the team checks it first. */
+export const COMMENT_OUTDATED = "Its comment was written with a part that's gone since: check it";
+
 /** Why a post's update whose comment is longer than that waits: the team shortens it first. */
 export const tooLong = (comment: string) =>
   `Its comment is too long to post (${comment.length.toLocaleString("en")} of ${POST_COMMENT_MAX.toLocaleString("en")} characters): shorten it`;
@@ -348,6 +354,8 @@ export async function postUpdate(postId: string, db: Prisma.TransactionClient = 
   return {
     parts,
     comment: composeComment(parts),
+    /** Its comment was written over a part that's gone since (commentOutdated): it waits for the team. */
+    outdated: commentOutdated(parts),
     completes: parts.some((part) => part.kind === "RESOLVES"),
     // A teammate's Stop changes it too: an approval shown before it does nothing.
     version: postVersion(parts.map((part) => (stopped(part) ? `${part.id}:stopped` : part.id))),
@@ -361,7 +369,15 @@ export async function postUpdate(postId: string, db: Prisma.TransactionClient = 
  * after another, the post gets the newest one, on where it stands; one written before `replaces` (the previous
  * release), or while another was being written, is joined as before.
  */
-export const composeComment = (parts: { id: string; kind: CodeChangeActionKind; payload: Prisma.JsonValue; createdAt: Date }[]) => {
+export const composeComment = (parts: CommentPart[]) =>
+  commentParts(parts)
+    .map((part) => ((part.payload as { comment: string }).comment).trim())
+    .join("\n\n");
+
+type CommentPart = { id: string; kind: CodeChangeActionKind; payload: Prisma.JsonValue; createdAt: Date };
+
+/** The progress updates whose comments make the post update's (composeComment), in the order given. */
+function commentParts<P extends CommentPart>(parts: P[]): P[] {
   const replaced = new Set<string>();
   const kept = new Set<string>();
   for (const part of parts.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))) {
@@ -372,10 +388,16 @@ export const composeComment = (parts: { id: string; kind: CodeChangeActionKind; 
     kept.add(part.id);
     replaces.forEach((id) => replaced.add(id));
   }
-  return parts
-    .filter((part) => kept.has(part.id))
-    .map((part) => ((part.payload as { comment: string }).comment).trim())
-    .join("\n\n");
+  return parts.filter((part) => kept.has(part.id));
+}
+
+/**
+ * Whether the post update's comment was written over a part that's gone since (dismissed, or its pull request analysed
+ * again with nothing for the post): its words may still say what that part did, so a person reads it first.
+ */
+export const commentOutdated = (parts: CommentPart[]) => {
+  const waiting = new Set(parts.map((part) => part.id));
+  return commentParts(parts).some((part) => (((part.payload ?? {}) as { replaces?: string[] }).replaces ?? []).some((id) => !waiting.has(id)));
 };
 
 /** A post update's version: which parts it's made of (whatever their order). */
