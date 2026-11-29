@@ -7,7 +7,7 @@ import { expect, test } from "./fixtures";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL } from "./env";
-import { apiFor, createProject, signUp } from "./helpers";
+import { apiFor, callsTrpc, createProject, signUp } from "./helpers";
 
 const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
 const heading = (text: string) => ({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text }] });
@@ -52,9 +52,10 @@ test("an article's screenshot lines are filled from the editor; one not taken st
   await expect(confirm.getByRole("heading")).toHaveText("Take these 2 screenshots?");
   await expect(confirm.getByRole("listitem")).toHaveText(["the billing page", "a screen that isn't there, the reports page"]);
   await checkpoint(team, "team-article-screenshots-confirm");
-  const done = screenshotsDone(team, slug, article);
+  // Its job runs inline here, so the request ends with the run.
+  const taken = team.waitForResponse((response) => callsTrpc(response.request(), "articles.takeScreenshots"));
   await confirm.getByRole("button", { name: "Take 2 screenshots" }).click();
-  await done;
+  await taken;
   await expect(text.getByRole("img", { name: "The screen: the billing page" })).toBeVisible();
   await expect(section).toContainText("1 line asks for a screenshot.");
   await expect(section.getByRole("listitem")).toHaveText("“a screen that isn't there, the reports page”: There's no such screen in the app.");
