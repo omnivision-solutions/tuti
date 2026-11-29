@@ -82,6 +82,8 @@ jest.mock("expo-router", () => ({
 
 const signedIn: Session = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme" };
 let mockSession: Session | null | undefined = signedIn;
+// The session's server found too old for the app: no router, and the outdated screen in place of the navigator.
+let mockOutdated = false;
 // The app's tRPC calls, by procedure and input (__tests__/fake-trpc.ts).
 const mockCall = jest.fn<(procedure: string, input?: unknown) => Promise<unknown>>(async () => ({}));
 const mockTrpc = fakeTrpc((procedure, input) => mockCall(procedure, input));
@@ -89,7 +91,7 @@ const mockSetProject = jest.fn<(slug: string) => Promise<void>>(async (slug) => 
   mockSession = { ...mockSession!, project: slug };
 });
 jest.mock("~/lib/session", () => ({
-  useSession: () => ({ session: mockSession, trpc: mockSession ? mockTrpc : null, setProject: mockSetProject }),
+  useSession: () => ({ session: mockSession, trpc: mockSession && !mockOutdated ? mockTrpc : null, setProject: mockSetProject, outdated: !!mockSession && mockOutdated }),
   useTrpc: () => mockTrpc,
 }));
 
@@ -105,6 +107,7 @@ beforeEach(() => {
   mockSystem.last = null;
   mockSystem.asked = 0;
   mockSession = signedIn;
+  mockOutdated = false;
   mockStored.clear();
   mockFiles.clear();
   mockOpen = false;
@@ -146,6 +149,21 @@ describe("a tapped notification", () => {
     await screen.unmount();
     await render(<Harness />);
     expect(mockPush).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits while the server is outdated (no navigator to open it in), and opens once it's current", async () => {
+    mockOutdated = true;
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    await render(<Harness />);
+    await act(async () => mockSystem.onTap!(tap({ project: "acme", conversation: 12 })));
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(alert).not.toHaveBeenCalled();
+
+    mockOutdated = false;
+    await screen.rerender(<Harness />);
+    await act(async () => {});
+    expect(mockPush).toHaveBeenCalledWith("/conversation/12");
+    expect(alert).not.toHaveBeenCalled();
   });
 
   it("goes back to the Inbox and switches to its project first when another is chosen", async () => {
@@ -229,6 +247,18 @@ describe("registering the phone", () => {
 
     await act(async () => mockSystem.onToken!({ type: "ios", data: "two" }));
     await waitFor(() => expect(mockCall).toHaveBeenLastCalledWith("devices.register", { project: "acme", deviceId: "phone-1", token: "ExponentPushToken[two]", platform: "ios" }));
+  });
+
+  it("registers once the server is current again, with no coming back to the foreground", async () => {
+    newSession();
+    mockOutdated = true;
+    await render(<Harness />);
+    await act(async () => {});
+    expect(mockCall).not.toHaveBeenCalledWith("devices.register", expect.anything());
+
+    mockOutdated = false;
+    await screen.rerender(<Harness />);
+    await waitFor(() => expect(mockCall).toHaveBeenCalledWith("devices.register", { project: "acme", deviceId: "phone-1", token: "ExponentPushToken[one]", platform: "ios" }));
   });
 
   it("tries a registration that failed again on coming back to the foreground", async () => {
