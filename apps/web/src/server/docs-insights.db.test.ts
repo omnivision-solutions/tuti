@@ -206,9 +206,11 @@ test("the search box: results as readers type, for what they may read, counted o
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
   expect(await searchDocsAsTyped(project.slug, "bil")).toEqual([]);
   await logDocsSearch(project.slug, "sneaky", 0);
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  expect(await searchesKept()).toEqual({
-    days: [{ day: daysAgo(0), searches: 3, failed: 1 }],
+  // Public again, the next search counts, and the one before it never did.
+  await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PUBLIC" } });
+  await logDocsSearch(project.slug, "billing", 1);
+  await expect.poll(() => searchesKept()).toEqual({
+    days: [{ day: daysAgo(0), searches: 4, failed: 1 }],
     failed: [{ day: daysAgo(0), query: "refunds", count: 1 }],
   });
   // A project that isn't there: nothing.
