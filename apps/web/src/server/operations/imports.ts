@@ -194,6 +194,8 @@ export const startImport = defineOperation({
   summary:
     "Start an import from another tool. It runs in the background (imports.get shows its progress); started again later, it brings only what's new, nothing twice. Only people can start it, in the app (its first run, or Settings → Import): API keys and MCP get 403. One runs per project at a time.",
   method: "POST",
+  // The apps' only (their session on /api/trpc): no key may call it, so it isn't in the API or MCP.
+  internal: true,
   path: "/imports",
   scope: "write",
   access: "admin",

@@ -447,6 +447,12 @@ describe("OpenAPI", () => {
     expect(spec.info.description.match(/^## .+/gm)).toEqual(["## Getting a key", "## Authentication", "## Errors", "## Paging", "## Rate limits"]);
     expect(spec.info.description).toContain("Up to 600 requests a minute per key");
     expect(spec.info.description).not.toContain("Tuti-Project");
+    // Only the apps' (a person's, on /api/trpc), which no key may call: not in the API.
+    for (const path of ["/devices", "/devices/{deviceId}", "/conversations/{number}/read", "/inbox/uploads", "/docs/verify-all"]) {
+      expect(spec.paths[path], path).toBeUndefined();
+    }
+    expect(spec.paths["/notifications"]?.patch).toBeUndefined();
+    expect(spec.paths["/imports"]?.post).toBeUndefined();
     // Written as plain text: rendered as the Markdown a description is, the words come back as written.
     const words = (name: string) => operations.find((operation) => operation.name === name)!.summary;
     const shown = async (path: string, method: string) => firstLine(spec.paths[path][method].description);

@@ -101,12 +101,13 @@ test("bad arguments and missing posts come back as tool errors, not crashes", as
   });
 });
 
-test("Verify all is for people only: an assistant with a read and write key is refused, and nothing starts", async () => {
+test("what only a person does in the apps (Verify all, an import, a phone's registration) isn't a tool: refused, and nothing starts", async () => {
   const client = await connect("WRITE");
-  expect(await client.callTool({ name: "articles_verifyAll", arguments: {} })).toMatchObject({
-    isError: true,
-    content: [{ text: "Only a person can start Verify all, in the app, after seeing what it costs." }],
-  });
+  const { tools } = await client.listTools();
+  for (const name of ["articles_verifyAll", "imports_start", "devices_register", "devices_remove", "notifications_update", "conversations_markRead", "conversations_upload"]) {
+    expect(tools.some((tool) => tool.name === name), name).toBe(false);
+  }
+  expect(await client.callTool({ name: "articles_verifyAll", arguments: {} })).toMatchObject({ isError: true });
   expect(await prisma.verifyAll.count({ where: { projectId: project.id } })).toBe(0);
 });
 
