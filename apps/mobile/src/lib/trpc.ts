@@ -1,7 +1,7 @@
 import { createTRPCClient, httpLink, type TRPCClient, TRPCClientError } from "@trpc/client";
 import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "@tuti/web-router";
-import superjson, { serialize } from "superjson";
+import superjson, { deserialize, serialize, type SuperJSONResult } from "superjson";
 
 import { ApiError } from "./api";
 import { hostOf } from "./server";
@@ -14,12 +14,34 @@ import { hostOf } from "./server";
 export type Trpc = TRPCClient<AppRouter>;
 
 /**
- * An answer as the app reads it: JSON, as the REST API gave it and as it's kept on the phone, so a date is its ISO
- * string (the router's types say Date: what the operation's run returns, which superjson would carry as one).
+ * An answer as the app reads it: as the web app does (superjson), but with each date as its ISO string, as the REST API
+ * gave it and as it's kept on the phone. Dates in arrays and plain objects; a Map or Set is left as superjson gives it.
  */
-export type Json<T> = T extends Date ? string : T extends readonly (infer U)[] ? Json<U>[] : T extends object ? { [K in keyof T]: Json<T[K]> } : T;
+export type Json<T> = T extends Date
+  ? string
+  : T extends ReadonlyMap<unknown, unknown> | ReadonlySet<unknown>
+    ? T
+    : T extends readonly (infer U)[]
+      ? Json<U>[]
+      : T extends object
+        ? { [K in keyof T]: Json<T[K]> }
+        : T;
 
-/** What each procedure answers (as JSON), and takes: `Outputs["account"]["projects"]`. */
+/** Each date in an answer, through its arrays and plain objects, as its ISO string (`Json`). */
+export function isoDates(value: unknown): unknown {
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+  if (Array.isArray(value)) {
+    return value.map(isoDates);
+  }
+  if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, isoDates(inner)]));
+  }
+  return value;
+}
+
+/** What each procedure answers (dates as ISO strings), and takes: `Outputs["account"]["projects"]`. */
 export type Outputs = Json<inferRouterOutputs<AppRouter>>;
 export type Inputs = inferRouterInputs<AppRouter>;
 
@@ -32,8 +54,8 @@ export function createTrpc(session: { server: string; token: string }, onUnautho
     links: [
       httpLink({
         url: `${session.server}/api/trpc`,
-        // Inputs as the router reads them; answers as their JSON (superjson's `json`, where a date is its ISO string).
-        transformer: { input: superjson, output: { serialize, deserialize: (data: { json: unknown }) => data.json } },
+        // Both ways as the web app's client; an answer's dates then as their ISO strings (Json).
+        transformer: { input: superjson, output: { serialize, deserialize: (data: SuperJSONResult) => isoDates(deserialize(data)) } },
         headers: () => ({ authorization: `Bearer ${session.token}`, [CLIENT_HEADER]: "mobile" }),
         fetch: async (url, init) => {
           let response: Response;

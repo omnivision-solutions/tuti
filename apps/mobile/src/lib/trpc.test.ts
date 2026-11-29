@@ -52,11 +52,23 @@ describe("the tRPC client", () => {
     ]);
   });
 
-  it("reads an answer as its JSON, as the REST API gave it and the phone keeps it: a date is its ISO string", async () => {
+  it("reads a date in an answer as its ISO string, as the REST API gave it and the phone keeps it", async () => {
     const at = new Date("2026-11-25T10:00:00.000Z");
     const page = { conversations: [{ number: 7, lastMessageAt: at }], nextCursor: null, total: 1 };
     const trpc = createTrpc({ server: "https://tuti.example.com", token: "token-1" }, () => {}, answer(200, { result: { data: serialize(page) } }));
     const answered = await viaTrpc(trpc.conversations.list.query({ project: "acme", view: "open" }));
     expect(answered).toEqual({ conversations: [{ number: 7, lastMessageAt: "2026-11-25T10:00:00.000Z" }], nextCursor: null, total: 1 });
+  });
+
+  it("reads everything else as the web app's client does (superjson): undefined in an array, a Map", async () => {
+    const answered = { ids: ["a", undefined, "c"], seen: new Map([["acme", new Date("2026-11-25T10:00:00.000Z")]]), at: new Date("2026-11-25T10:00:00.000Z") };
+    const trpc = createTrpc({ server: "https://tuti.example.com", token: "token-1" }, () => {}, answer(200, { result: { data: serialize(answered) } }));
+    const read = (await viaTrpc(trpc.account.projects.query({}))) as unknown as { ids: unknown[]; seen: Map<string, Date>; at: string };
+    expect(read.ids).toEqual(["a", undefined, "c"]);
+    expect(1 in read.ids).toBe(true);
+    // A Map is left as superjson gives it (Json<T> says so too); a date outside one is a string.
+    expect(read.seen).toBeInstanceOf(Map);
+    expect(read.seen.get("acme")).toBeInstanceOf(Date);
+    expect(read.at).toBe("2026-11-25T10:00:00.000Z");
   });
 });
