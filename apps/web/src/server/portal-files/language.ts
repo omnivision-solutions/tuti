@@ -11,11 +11,13 @@ import { portalLanguage } from "@/server/portal-base";
  * whatever is in front of the router all the same.
  */
 export async function mayReadLanguage(slug: string): Promise<boolean> {
+  return (await askedLanguageLive(slug)) || teamPreview(slug, await headers(), (await cookies()).get(PREVIEW_READER_COOKIE)?.value);
+}
+
+/** Whether the language this request asks for is for everyone: the default or a live one (else it's the team's preview). */
+export async function askedLanguageLive(slug: string): Promise<boolean> {
   // Against the project's own default, never the request's: that's a header too.
   const { language } = await portalLanguage().catch(() => ({ language: null }));
   const languages = await pageLanguages(slug);
-  if (!language || language === languages?.default || languages?.live.some((code) => code === language)) {
-    return true;
-  }
-  return teamPreview(slug, await headers(), (await cookies()).get(PREVIEW_READER_COOKIE)?.value);
+  return !language || language === languages?.default || !!languages?.live.some((code) => code === language);
 }

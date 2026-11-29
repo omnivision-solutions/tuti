@@ -473,7 +473,7 @@ test("in a language that isn't live, the portal's files are the team's preview o
     // With the default language's header, without it, or saying the asked language is the default: none of them counts.
     for (const headers of [{ "x-tuti-language-default": "en" }, {}, { "x-tuti-language-default": "de" }] as Record<string, string>[]) {
       nextRequest.headers = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de", ...headers };
-      for (const read of [() => signedOut.portalFiles.llmsFull({ project: project.slug }), () => signedOut.portalFiles.article({ project: project.slug, slug: "billing" }), () => signedOut.portalFiles.llms({ project: project.slug })]) {
+      for (const read of [() => signedOut.portalFiles.llmsFull({ project: project.slug }), () => signedOut.portalFiles.article({ project: project.slug, slug: "billing" }), () => signedOut.portalFiles.llms({ project: project.slug }), () => signedOut.portalFiles.card({ project: project.slug, path: ["docs", "billing"] })]) {
         await expect(read()).rejects.toMatchObject({ code: "NOT_FOUND" });
       }
     }
@@ -481,6 +481,9 @@ test("in a language that isn't live, the portal's files are the team's preview o
     // The team's preview has them.
     nextRequest.cookie = `${PREVIEW_READER_COOKIE}=${previewToken(project.id, owner)}`;
     expect((await signedOut.portalFiles.llmsFull({ project: project.slug })).body).toContain("Billing");
+    // Its card too, for the team alone: never kept in a shared cache.
+    const card = await signedOut.portalFiles.card({ project: project.slug, path: ["docs", "billing"] });
+    expect([card.card.title, card.cacheControl]).toEqual(["Billing", "private, no-store"]);
   } finally {
     nextRequest.headers = {};
     nextRequest.cookie = "";

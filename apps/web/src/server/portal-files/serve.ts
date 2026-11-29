@@ -14,9 +14,19 @@ type Caller = ReturnType<typeof createCaller>;
  * private portal, to someone who isn't one of its readers) or missing: `refused` answers, by default a 404. Any other
  * refusal is served as the error it is.
  */
-export async function servePortalFile(
+export function servePortalFile(
   request: Request,
   read: (caller: Caller) => Promise<PortalFile>,
+  refused?: (code: "FORBIDDEN" | "NOT_FOUND") => Response,
+): Promise<Response> {
+  return serveThroughRouter(request, read, ({ body, headers, status }) => new Response(status === 308 ? null : body, { status, headers }), refused);
+}
+
+/** As servePortalFile, for what the route makes its answer from itself (the link card's image, from the card the router picks). */
+export async function serveThroughRouter<T>(
+  request: Request,
+  read: (caller: Caller) => Promise<T>,
+  answer: (read: T) => Response | Promise<Response>,
   refused: (code: "FORBIDDEN" | "NOT_FOUND") => Response = () => new Response("Not found", { status: 404 }),
 ): Promise<Response> {
   let context: TrpcContext;
@@ -31,8 +41,7 @@ export async function servePortalFile(
     }
   }
   try {
-    const { body, headers, status } = await read(createCaller(context));
-    return new Response(status === 308 ? null : body, { status, headers });
+    return await answer(await read(createCaller(context)));
   } catch (error) {
     if (error instanceof TRPCError && (error.code === "FORBIDDEN" || error.code === "NOT_FOUND")) {
       // An answer for this request's reader alone (a 404 may be kept heuristically): no shared cache may give it to another.

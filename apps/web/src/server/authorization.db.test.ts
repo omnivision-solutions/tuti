@@ -1458,6 +1458,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "portal.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.portal.update({ project: slug, home: "docs" }) },
   // The portal's files for crawlers and feed readers: anyone who can read the portal (a private one: route.db.test.ts beside each).
   "portalFiles.article": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.article({ project: slug, slug: "matrix-article" }) },
+  "portalFiles.card": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.card({ project: slug, path: ["roadmap"] }) },
   "portalFiles.entry": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.entry({ project: slug, number: "1" }) },
   "portalFiles.llms": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.llms({ project: slug }) },
   "portalFiles.llmsFull": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.llmsFull({ project: slug }) },

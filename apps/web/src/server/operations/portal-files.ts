@@ -2,9 +2,10 @@ import { prisma } from "@tuti/db";
 import { z } from "zod";
 
 import { articleFile } from "../portal-files/article-md";
+import { cardFile } from "../portal-files/card";
 import { entryFile } from "../portal-files/entry-md";
 import type { PortalFile } from "../portal-files/file";
-import { mayReadLanguage } from "../portal-files/language";
+import { askedLanguageLive, mayReadLanguage } from "../portal-files/language";
 import { llmsFile } from "../portal-files/llms";
 import { llmsFullFile } from "../portal-files/llms-full";
 import { operationFile } from "../portal-files/operation-md";
@@ -33,6 +34,34 @@ async function read(projectId: string, make: (slug: string) => Promise<PortalFil
   }
   return portalAccess === "PRIVATE" ? { ...made, headers: { ...made.headers, "cache-control": "private, no-store" } } : made;
 }
+
+const picture = z.union([z.enum(["page", "board", "roadmap", "changelog"]), z.object({ votes: z.number() })]);
+
+export const getCardFile = defineOperation({
+  name: "portalFiles.card",
+  title: "Read a page's link card",
+  summary: "What a portal page's link card shows (for its path), for whoever may open the page, and how long caches may keep it.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "reader",
+  errors: [404],
+  input: z.object({ path: z.array(z.string()).max(8) }),
+  output: z.object({
+    card: z.object({ eyebrow: z.string(), title: z.string(), facts: z.array(z.string()).optional(), picture }),
+    cacheControl: z.string(),
+  }),
+  run: async ({ projectId }, { path }) => {
+    const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
+    // A language that isn't live is the team's preview only, as every portal file's.
+    const found = (await mayReadLanguage(slug)) ? await cardFile(slug, path) : null;
+    if (!found) {
+      throw new OperationError(404, "not_found", "Not found");
+    }
+    // The team's preview of a language that isn't live: its words aren't released, so no shared cache may keep them.
+    return (await askedLanguageLive(slug)) ? found : { ...found, cacheControl: "private, no-store" };
+  },
+});
 
 export const getLlmsFile = defineOperation({
   name: "portalFiles.llms",

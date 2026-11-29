@@ -254,6 +254,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "portal.update": () => ({ access: "private", home: "docs" }),
   // What the portal's pages show, as Markdown: the fixture's published article, entry, post (308 to its current path) and reference.
   "portalFiles.article": () => ({ slug: "matrix-article" }),
+  "portalFiles.card": () => ({ path: ["roadmap"] }),
   "portalFiles.entry": () => ({ number: "1" }),
   "portalFiles.llms": () => ({}),
   "portalFiles.llmsFull": () => ({}),
