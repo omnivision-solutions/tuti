@@ -30,6 +30,14 @@ export function Segmented<T extends string>({
   "aria-describedby"?: string;
 }) {
   const group = useRef<HTMLDivElement>(null);
+  // The replayed click's value, until it renders: then the form around it (useCustomizeForm) hears of it, as it would
+  // have of the click. Turned down (the value stays), it never renders, and the form keeps seeing the old value.
+  const replayed = useRef<string | null>(null);
+  useEffect(() => {
+    if (value !== replayed.current) return;
+    replayed.current = null;
+    group.current?.dispatchEvent(new Event("change", { bubbles: true }));
+  }, [value]);
   // Controlled, a radio clicked before the page hydrated is checked in the page but not in `value`, and clicking it again
   // changes nothing. Hydrated, the radios show `value` again and that click is passed on, as a click now would be.
   useEffect(() => {
@@ -37,6 +45,7 @@ export function Segmented<T extends string>({
     const clicked = radios.find((radio) => radio.checked);
     if (value === undefined || !clicked || clicked.value === value) return;
     for (const radio of radios) radio.checked = radio.value === value;
+    replayed.current = clicked.value;
     onValueChange?.(clicked.value as T);
     // Once, as the page hydrates: after that, React keeps the radios as `value` says.
     // eslint-disable-next-line react-hooks/exhaustive-deps
