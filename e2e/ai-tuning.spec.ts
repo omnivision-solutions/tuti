@@ -445,26 +445,54 @@ test("after a failed save of Advanced tuning and another owner's change, Save co
   await expect.poll(() => stored(slug)).toEqual({ "decide.reasoning": "low" });
 });
 
-// A server without plans: every project's tuning applies.
-test("a page whose failed save of Advanced tuning goes read-only shows what's stored, reset rows included", async ({ browser }) => {
-  const slug = `e2e-${randomUUID().slice(0, 8)}`;
-  const owner = await signUp(browser, APP_URL, "Olive Owner");
-  await createProject(owner, "Acme", slug);
-  await stored(slug, { "propose.edit.maybe": 0.495 });
-  const page = await heldTuningPage(owner, slug);
-  await owner.getByRole("button", { name: "Reset To fix an article" }).click();
-  await expect(owner.getByText("Changed from 50%")).toHaveCount(0);
-  await page.fail();
-  await owner.getByRole("button", { name: "Save changes" }).click();
-  await expect(owner.getByText("Something went wrong. Try again.")).toBeVisible();
-  // Made an admin while another owner changes a value: the refresh shows the cards read-only, the reset not saved.
-  await query(`UPDATE team_member SET role = 'ADMIN' WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
-  await stored(slug, { "write.rounds": 3 });
-  page.land();
-  await expect(owner.getByRole("spinbutton", { name: "Lookups before writing" })).toBeDisabled();
-  await expect(owner.getByRole("spinbutton", { name: "Lookups before writing" })).toHaveValue("3");
-  await expect(owner.getByText("Changed from 50%")).toBeVisible();
-});
+// A server without plans: every project's tuning applies. Either way the form stops holding the page as it goes.
+for (const save of ["failed", "still saving"] as const) {
+  test(`a page that goes read-only with a save of Advanced tuning ${save} shows what's stored, reset rows included`, async ({ browser }) => {
+    const slug = `e2e-${randomUUID().slice(0, 8)}`;
+    const owner = await signUp(browser, APP_URL, "Olive Owner");
+    await createProject(owner, "Acme", slug);
+    await stored(slug, { "propose.edit.maybe": 0.495 });
+    // The stream's refresh is fetched before Save (one asked for during a save waits for it) and lands after.
+    let fetched!: () => void;
+    const refreshFetched = new Promise<void>((resolve) => (fetched = resolve));
+    let land!: () => void;
+    const landed = new Promise<void>((resolve) => (land = resolve));
+    await owner.route(
+      (url) => url.pathname.endsWith(`/${slug}/settings/autopilot/tuning`) && url.searchParams.has("_rsc"),
+      async (route) => {
+        if (route.request().headers()["next-router-prefetch"]) {
+          return route.fallback();
+        }
+        const response = await route.fetch();
+        fetched();
+        await landed;
+        return route.fulfill({ response });
+      },
+    );
+    const page = await heldTuningPage(owner, slug);
+    await owner.getByRole("button", { name: "Reset To fix an article" }).click();
+    await expect(owner.getByText("Changed from 50%")).toHaveCount(0);
+    // Made an admin while another owner changes a value: the refresh shows the cards read-only, the reset not saved.
+    await query(`UPDATE team_member SET role = 'ADMIN' WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+    await stored(slug, { "write.rounds": 3 });
+    page.land();
+    await refreshFetched;
+    if (save === "failed") {
+      await page.fail();
+      await owner.getByRole("button", { name: "Save changes" }).click();
+      await expect(owner.getByText("Something went wrong. Try again.")).toBeVisible();
+    } else {
+      // Held to the end.
+      await holdActions(owner);
+      await owner.getByRole("button", { name: "Save changes" }).click();
+      await expect(owner.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    }
+    land();
+    await expect(owner.getByRole("spinbutton", { name: "Lookups before writing" })).toBeDisabled();
+    await expect(owner.getByRole("spinbutton", { name: "Lookups before writing" })).toHaveValue("3");
+    await expect(owner.getByText("Changed from 50%")).toBeVisible();
+  });
+}
 
 // A server without plans: every project's tuning applies.
 test("an analysis that ran with the project's tuning says so on its activity page: a link to it for the owner, the words for a member", async ({ browser }) => {
