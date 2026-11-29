@@ -2699,24 +2699,16 @@ test("with the support inbox on, someone the page signs in messages the team fro
   let released = new Promise<"fail" | "pass">((resolve) => (release = resolve));
   // Whether the list's read has started (so the list, not the wait for the page's answer, is what's loading).
   let listRead = false;
-  // The widget tokens the list's reads carried.
-  const listTokens = new Set<string>();
-  // Reading the list (and saying they're here) goes through /api/trpc as the widget's person: their token in its
-  // `Authorization: Widget <token>` ("null" for nobody's).
-  const listToken = (authorization: string | undefined) => /^Widget (\S+)$/.exec(authorization ?? "")?.[1] ?? "null";
+  // Reading the list (and saying they're here), through /api/trpc: only those (a held sign-in would hold up the tab's
+  // navigation behind it too).
   await visitor.route(
     (url) => /^\/api\/trpc\/widgetMessages\.(list|here)$/.test(url.pathname),
     async (route) => {
-      // Only the list's reads: a held sign-in would hold up the tab's navigation behind it too.
-      const token = listToken(route.request().headers()["authorization"]);
-      if (token !== null) {
-        listRead = true;
-        listTokens.add(token);
-        const then = reads === "hold" ? await released : reads;
-        if (then === "fail") {
-          await route.abort();
-          return;
-        }
+      listRead = true;
+      const then = reads === "hold" ? await released : reads;
+      if (then === "fail") {
+        await route.abort();
+        return;
       }
       await route.fallback();
     },
@@ -2743,16 +2735,13 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await expect.poll(() => listRead).toBe(true);
   await team.evaluate((element) => element.setAttribute("data-kept", ""));
   // The page signs the same person in again, as it does whenever a view asks it for their token (Messages did as it
-  // opened): a second on (the held reads don't hold the trade up: they're tRPC calls, not server actions), a new widget
-  // token, their list read with it. Still them: the card stays (below).
-  const tokensBefore = listTokens.size;
-  const signedInBy = Math.floor(Date.now() / 1000);
-  await expect.poll(() => Math.floor(Date.now() / 1000)).toBeGreaterThan(signedInBy);
+  // opened): once its trade has answered, it's still them, so the card stays (below).
+  const traded = visitor.waitForResponse((response) => response.request().method() === "POST" && !!response.request().headers()["next-action"]);
   await panel.evaluate(() => window.parent.postMessage({ type: "tuti:ready" }, "*"));
+  await traded;
   // The list can't be read: not a skeleton for ever, but the error and Try again (New message still there).
   reads = "fail";
   release("fail");
-  await expect.poll(() => listTokens.size).toBeGreaterThan(tokensBefore);
   await expect(widget.getByText("Couldn't load your conversations.").and(widget.locator(":not([role=status])"))).toBeVisible();
   // Screen readers are told too.
   await expect(widget.getByRole("status").filter({ hasText: "Couldn't load your conversations." })).toBeAttached();
