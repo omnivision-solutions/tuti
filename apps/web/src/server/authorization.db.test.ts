@@ -1178,6 +1178,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   },
   "customize.preview": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.customize.preview({ project: slug, path: "/" }) },
   // Docs' pages: a collection's, the home, a tab's, the tree beside every page and a collection's Settings: the team's.
+  "docs.article": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.article({ project: slug, slug: "matrix-article", verify: true }) },
   "docs.collection": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.collection({ project: slug, slug: "basics" }) },
   "docs.collectionSettings": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.collectionSettings({ project: slug, slug: "basics" }) },
   // "Dismiss" on a question in Reporting's Unanswered questions and Searches.

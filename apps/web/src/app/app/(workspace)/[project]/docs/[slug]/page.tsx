@@ -1,16 +1,11 @@
 import type { Metadata } from "next";
 import { cn } from "cn";
 import { docHeadings, type Doc } from "@tuti/content";
-import { prisma } from "@tuti/db";
-import { aiPaused, editsInChanges } from "@tuti/jobs";
-import { aiEnabled, aiProvider, articleVersionsNote, creditsEnabled, imagesEnabled, planIncludes } from "@tuti/shared";
-import { mediaStorage } from "@tuti/shared/storage";
+import { aiProvider } from "@tuti/shared";
 import { ExternalLinkIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-
 import { ArticleSettings } from "@/components/article-settings";
-import { previewUrl } from "@/lib/portal-base";
 import {
   ArticleActions,
   ArticleChanges,
@@ -24,47 +19,22 @@ import { ArticleHistory } from "@/components/article-history";
 import { ArticleVerify } from "@/components/article-verify";
 import { ArticleTools } from "@/components/article-tools";
 import { DocsMore, DocsPageHeader } from "@/components/docs-page-header";
+import { LeftoverScreenshots } from "@/components/leftover-screenshots";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { type Listing, LISTING_LABELS } from "@/lib/article-listing";
 import { formatDay, timeAgo } from "@/lib/format";
-import { portalAddress } from "@/server/custom-domains";
-import { displayDoc } from "@/server/content";
-import {
-  fromNoAccess,
-  fromReadAccess,
-  publishReaders,
-} from "@/lib/read-access";
-import { claimsOf, levelSelect } from "@/lib/reader-groups";
-import {
-  accessChoices,
-  collectionOptions,
-  namedLevel,
-} from "@/server/docs-queries";
-import { getMembership, isAdminRole } from "@/server/membership";
-import { articleScreenshots, placeLeftoverScreenshots } from "@/server/operations/screenshots";
-import { mediaUrls } from "@/server/media-urls";
-import { generatorSources } from "@/server/changelog-queries";
-import { articleVerifications, verifyUnavailable } from "@/server/operations/verify";
-import { markedRun } from "@/lib/docs-review";
 import { pageTitle } from "@/lib/page-title";
-import { ChangelogSaving } from "@/components/changelog";
-import { ArticleVersionSave, ChangelogLanguagePill, ChangelogVersionEditor } from "@/components/changelog-languages";
-import { NO_AI_WAITING, sectionName, versionFormKey, versionTextKey } from "@/lib/changelog-versions";
-import { keepArticleVersionUpToDate, saveArticleVersion, updateArticleVersionSections } from "@/server/article-versions";
-import { articleLanguages } from "@/server/changelog-languages";
-import { behindChanges, readArticleVersion } from "@/server/operations/translations";
+import { ChangelogLanguagePill, type EntryLanguage } from "@/components/changelog-languages";
+import type { LineScreenshots } from "@/server/operations/screenshots";
+import { serverCaller } from "@/server/trpc/server";
+
+import { ArticleLanguageVersion } from "./language-version";
 
 /** The tab: the article's title. */
 export async function generateMetadata(props: PageProps<"/app/[project]/docs/[slug]">): Promise<Metadata> {
   const { project: slug, slug: articleSlug } = await props.params;
-  const membership = await getMembership(slug);
-  const article = membership
-    ? await prisma.article.findFirst({
-        where: { projectId: membership.project.id, slug: articleSlug, deletedAt: null },
-        select: { title: true, changes: { select: { title: true } } },
-      })
-    : null;
-  // As its heading: the title being edited, before it's published.
+  // As its heading: the title being edited, before it's published. Gone, or not the caller's: "Docs".
+  const article = await (await serverCaller()).articles.get({ project: slug, slug: articleSlug }).catch(() => null);
   const title = (article?.changes ?? article)?.title;
   return { title: title ? pageTitle(title) : "Docs" };
 }
@@ -76,243 +46,49 @@ export default async function ArticlePage(
     props.params,
     props.searchParams,
   ]);
+  // `?language=` opens its version in another language, if it has one.
+  if (typeof search.language === "string") {
+    const version = await ArticleLanguageVersion({ slug, articleSlug, language: search.language });
+    if (version) {
+      return version;
+    }
+  }
   // `?history` opens its History panel (`&revision=…`: a version picked in it); `?verify` its Verify panel.
   const showsHistory = search.history !== undefined;
   const showsVerify = search.verify !== undefined;
   // Opened from Autopilot's review (Edit before publishing): kept through its panels' links, for the way back.
   const fromReview = search.from === "autopilot";
   const keep = fromReview ? "&from=autopilot" : "";
-  const membership = await getMembership(slug);
-  if (!membership) {
-    notFound();
-  }
-  // Screenshots a run took that its job didn't put in the text (an older worker's, during a deploy): put in first, a
-  // version of their own, so what follows reads them.
-  await placeLeftoverScreenshots({ article: { projectId: membership.project.id, slug: articleSlug, deletedAt: null } });
-  // The newest version, read before the text: an edit landing between the two leaves the text newer than it, never
-  // older, so the editor's save is checked against it rather than taken as made on it.
-  const newest = await prisma.articleRevision.findFirst({
-    where: {
-      article: {
-        projectId: membership.project.id,
-        slug: articleSlug,
-        deletedAt: null,
-      },
-    },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    // Its id, and when it was saved: the header's "Edited …" (`updatedAt` moves on writes that aren't saves, a move).
-    select: { id: true, createdAt: true },
-  });
-  // A draft's: Autopilot's edits waiting in it, which publishing it takes live (and only those), read before its text:
-  // one landing between the two is in the text but not here, so Publish is refused rather than taking it live unseen.
-  const waitingDraft = await prisma.article.findFirst({
-    where: {
-      projectId: membership.project.id,
-      slug: articleSlug,
-      deletedAt: null,
-      publishedAt: null,
-    },
-    select: { id: true },
-  });
-  const autopilotEdits = waitingDraft
-    ? (await editsInChanges(waitingDraft.id)).map((edit) => edit.actionId)
-    : [];
-  const article = await prisma.article.findFirst({
-    where: {
-      projectId: membership.project.id,
-      slug: articleSlug,
-      deletedAt: null,
-    },
-    select: {
-      id: true,
-      publicId: true,
-      slug: true,
-      title: true,
-      body: true,
-      content: true,
-      publishedAt: true,
-      updatedAt: true,
-      showUpdatedDate: true,
-      listing: true,
-      ...levelSelect,
-      customSlug: true,
-      description: true,
-      keywords: true,
-      noindex: true,
-      sample: true,
-      collection: { select: { slug: true, name: true } },
-      changes: {
-        select: {
-          title: true,
-          body: true,
-          content: true,
-          updatedAt: true,
-          collection: { select: { slug: true, name: true } },
-        },
-      },
-    },
-  });
+  const { article } = await (await serverCaller()).docs.article({ project: slug, slug: articleSlug, verify: showsVerify });
   if (!article) {
     notFound();
   }
-  // The editor shows the version saved last: a published article's unpublished changes, if it has some.
-  const edited = article.changes ?? article;
-  const url = `${await portalAddress(slug)}/docs/${article.slug}`;
-  const listing = article.listing.toLowerCase() as Listing;
-  const [collections, access, { plan, portalAccess }] = await Promise.all([
-    collectionOptions(membership.project.id),
-    accessChoices(membership.project.id),
-    prisma.project.findUniqueOrThrow({
-      where: { id: membership.project.id },
-      select: { plan: true, portalAccess: true },
-    }),
-  ]);
-  // "Who can read" inherits from its collection (the published one: readers' access follows it), or (in none) from the first tab.
-  const parent = article.collection
-    ? collections.find((c) => c.slug === article.collection!.slug)
-    : access.firstTab;
-  // Who reads it once published: everything above it, and its own "Who can read".
-  const readers = publishReaders(
-    [
-      ...(access.levels[parent?.slug ?? ""] ?? access.levels[""]!),
-      namedLevel(article, new Map(access.groups.map((g) => [g.key, g.name]))),
-    ],
-    {
-      privatePortal: portalAccess === "PRIVATE",
-      groupsOn: planIncludes(plan, "privatePortal"),
-      listing,
-      indexed: !article.noindex && !article.sample,
-    },
-  );
+  const { edited, newest, autopilotEdits, url, readers } = article;
+  const listing = article.listing as Listing;
+  const publishedAt = article.publishedAt === null ? null : new Date(article.publishedAt);
+  const content = edited.content as Doc;
+  const languages = article.languages as EntryLanguage[] | null;
+  // The history and Verify panels' article, as they take it.
+  const panelArticle = { id: article.id, slug: article.slug, title: article.title, publishedAt };
 
-  // Its languages (docs/plan.md L11), once it's published (its versions are made from what's published): the pill, and
-  // the version `?language=` opens, written in a form of its own.
-  const languages = await articleLanguages(membership.project.id, slug, article);
-  const opened = languages?.slice(1).find((language) => language.code === search.language) ?? null;
-  if (opened) {
-    // Its state from the read its text and token come from, not the pill's (read before it).
-    const { read, state, waiting, behind } = await readArticleVersion(membership.project.id, article.slug, opened.code as "de");
-    // Its draft, else its published text; neither yet: the default language's, to write over.
-    const text = read.draft ?? (read.publishedAt ? read : null);
-    const version = {
-      code: opened.code,
-      name: opened.name,
-      state,
-      keepUpToDate: read.keepUpToDate,
-      version: read.version,
-      waiting: waiting ?? (state === "waiting" ? NO_AI_WAITING : null),
-      title: text?.title || article.title,
-      content: (text?.content ?? displayDoc(article)) as Doc,
-      own: text !== null,
-      draft: read.draft !== null,
-    };
-    const defaultName = languages![0]!.name;
-    const changes = behind.sections.length > 0 ? await behindChanges(membership.project.id, article.slug, opened.code as "de") : [];
-    const none = { type: "doc" as const, content: [] };
-    const shown = (content: Doc) => ({ title: "", body: "", content, collection: null });
-    const changesShown =
-      changes.length > 0 ? (
-        <div className="flex flex-col gap-5">
-          {changes.map((change) => (
-            <section key={change.key} className="flex flex-col gap-2">
-              {/* Its heading is in its text, unless it's the introduction (none) or English took it out (no text). */}
-              {(change.key.startsWith("\u001f") || change.after === null) && <h3 className="group-label">{sectionName(change.key)}</h3>}
-              {change.after === null ? (
-                <p className="text-sm text-muted-foreground">Taken out of {defaultName}.</p>
-              ) : (
-                <>
-                  {change.added ? (
-                    <p className="text-sm text-muted-foreground">New in {defaultName}.</p>
-                  ) : (
-                    change.before === null && <p className="text-sm text-muted-foreground">Its earlier {defaultName} isn&apos;t kept any more. As it is now:</p>
-                  )}
-                  <ArticleDiff before={shown(change.before ?? none)} after={shown(change.after)} same="Nothing changed in its text." />
-                </>
-              )}
-            </section>
-          ))}
-        </div>
-      ) : null;
-    return (
-      <ChangelogSaving>
-        <section className="docs-editor-page @container/editor flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-border [--docs-pad:0px]">
-          <DocsPageHeader
-            back={{ href: languages![0]!.href, label: edited.title }}
-            title={version.title}
-            titleInForm
-            filters={<ChangelogLanguagePill languages={languages!} current={version.code} />}
-            actions={
-              <div className="flex shrink-0 items-center gap-1.5">
-                <ArticleVersionSave behind={behind.ask} gone={behind.gone} defaultName={defaultName} />
-              </div>
-            }
-          />
-          <div className="min-h-0 flex-1 overflow-auto p-6 [scrollbar-width:thin] max-sm:p-4">
-            {/* One per language, carrying what's typed; its form mounted afresh for each read with new text. */}
-            <ChangelogVersionEditor
-              key={versionFormKey(version)}
-              formKey={versionTextKey(version)}
-              kind="article"
-              projectSlug={slug}
-              save={saveArticleVersion.bind(null, slug, article.slug, version.code)}
-              keep={keepArticleVersionUpToDate.bind(null, slug, article.slug, version.code)}
-              defaultName={languages![0]!.name}
-              view={version}
-              mediaUrls={await mediaUrls(version.content)}
-              languages={languages!}
-              behind={{ count: behind.sections.length, changes: changesShown, update: aiEnabled() ? updateArticleVersionSections.bind(null, slug, article.slug, version.code, behind.sections, read.version) : null, removes: behind.gone.length > 0 }}
-            />
-          </div>
-        </section>
-      </ChangelogSaving>
-    );
-  }
-
-  // Out of credits: Ask AI and Edit with AI on images show, off (read once for both).
-  const paused = aiEnabled() && (await aiPaused(membership.project.id));
   return (
     // Save in the top bar submits the form below, and says when it's saving; Settings beside it saves the rest.
-    <ArticleEditor collections={collections}>
+    <ArticleEditor collections={article.collections}>
+      {/* A run's screenshots it didn't put in the text: placed now (the read above writes nothing). */}
+      {article.leftoverScreenshots && <LeftoverScreenshots projectSlug={slug} slug={article.slug} revision={newest?.id ?? null} />}
       <ArticleTools
         settings={
           <ArticleSettings
             inline
-            saved={{
-              projectSlug: slug,
-              article: {
-                id: article.publicId,
-                slug: article.slug,
-                published: article.publishedAt !== null,
-                collection: edited.collection?.slug ?? null,
-                showUpdatedDate: article.showUpdatedDate,
-                listing,
-                access: fromReadAccess(article.access),
-                groups: claimsOf(article),
-                noAccess: fromNoAccess(article.noAccess),
-                customSlug: article.customSlug,
-                description: article.description,
-                keywords: article.keywords,
-                noindex: article.noindex,
-              },
-              groups: access.groups,
-              inherit: {
-                label: parent ? `Inherit from ${parent.name}` : "Inherit",
-                description:
-                  access.inherits[parent?.slug ?? ""] ?? access.inherits[""]!,
-                shows: access.shows[parent?.slug ?? ""] ?? "hide",
-              },
-              preview: article.publishedAt
-                ? previewUrl(access, `/docs/${article.slug}`)
-                : undefined,
-            }}
+            saved={{ projectSlug: slug, ...(article.settings as Omit<Parameters<typeof ArticleSettings>[0]["saved"] & object, "projectSlug">) }}
           />
         }
         history={
           showsHistory ? (
             <ArticleHistory
               projectSlug={slug}
-              article={article}
-              current={edited}
+              article={panelArticle}
+              current={edited as Parameters<typeof ArticleHistory>[0]["current"]}
               limit={typeof search.versions === "string" ? Math.min(1000, Math.max(10, Number(search.versions) || 10)) : 10}
               keep={keep}
               selectedId={
@@ -327,16 +103,13 @@ export default async function ArticlePage(
           showsVerify ? (
             <ArticleVerify
               projectSlug={slug}
-              article={article}
-              unavailable={await verifyUnavailable(
-                membership.project.id,
-                article.publishedAt !== null,
-              )}
+              article={panelArticle}
+              unavailable={article.verifyUnavailable ?? null}
               provider={aiProvider()}
             />
           ) : null
         }
-        historyNote={`Every save that changed “${article.title}”, newest first. ${articleVersionsNote(plan)}`}
+        historyNote={article.historyNote}
       >
         <section className={cn(
           "docs-editor-page [&_.article-text_p]:relative [&_.article-text_blockquote]:relative [&_.article-text_blockquote]:rounded-[10px]",
@@ -383,8 +156,8 @@ export default async function ArticlePage(
                 )}
                 <span>
                   {article.publishedAt
-                    ? `Published ${formatDay(article.publishedAt)} ${article.publishedAt.getUTCFullYear()}`
-                    : `Edited ${timeAgo(newest?.createdAt ?? article.updatedAt)}`}
+                    ? `Published ${formatDay(publishedAt!)} ${publishedAt!.getUTCFullYear()}`
+                    : `Edited ${timeAgo(new Date(newest?.savedAt ?? article.updatedAt))}`}
                   {article.publishedAt &&
                     listing !== "everywhere" &&
                     ` · ${LISTING_LABELS[listing]}`}
@@ -426,13 +199,13 @@ export default async function ArticlePage(
                   <ArticleChanges
                     projectSlug={slug}
                     slug={article.slug}
-                    savedAt={article.changes.updatedAt.toISOString()}
-                    saved={timeAgo(article.changes.updatedAt)}
+                    savedAt={article.changes.savedAt}
+                    saved={timeAgo(new Date(article.changes.savedAt))}
                     compact
                     diff={
                       <ArticleDiff
-                        before={article}
-                        after={article.changes}
+                        before={article.changes.published as Parameters<typeof ArticleDiff>[0]["before"]}
+                        after={edited as Parameters<typeof ArticleDiff>[0]["after"]}
                         same="Nothing: they're the same as the published version."
                       />
                     }
@@ -488,27 +261,19 @@ export default async function ArticlePage(
               article={{
                 slug: article.slug,
                 title: edited.title,
-                content: displayDoc(edited) as Doc,
+                content,
                 published: article.publishedAt !== null,
                 revision: newest?.id ?? null,
               }}
-              mediaUrls={await mediaUrls(displayDoc(edited))}
+              mediaUrls={article.mediaUrls}
               // As the portal measures it (portal-docs' `outlined`).
-              findings={showsVerify ? markedRun(await articleVerifications(article.id))?.statements : undefined}
-              sections={docHeadings(displayDoc(edited)).length >= 2}
-              screenshots={await articleScreenshots(membership.project.id, article, newest?.id ?? null)}
-              canTakeScreenshots={isAdminRole(membership.role)}
-              askAi={aiEnabled() ? { paused } : null}
+              findings={article.findings as Parameters<typeof ArticleForm>[0]["findings"]}
+              sections={docHeadings(content).length >= 2}
+              screenshots={article.screenshots as LineScreenshots}
+              canTakeScreenshots={article.canTakeScreenshots}
+              askAi={article.askAi}
               // Edit with AI on the text's images (AI images): the project's logo to work from, the editor's own image first.
-              imageEditing={
-                imagesEnabled() && mediaStorage()
-                  ? {
-                      credits: creditsEnabled(),
-                      paused,
-                      logo: (await generatorSources(membership.project.id, { type: "doc", content: [] })).logo,
-                    }
-                  : null
-              }
+              imageEditing={article.imageEditing as Parameters<typeof ArticleForm>[0]["imageEditing"]}
             />
           </div>
         </section>

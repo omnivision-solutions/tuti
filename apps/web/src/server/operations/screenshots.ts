@@ -635,12 +635,13 @@ const ESTIMATE_SHOTS = 20;
  * it didn't take that are still there with why, and what taking them would cost in credits, from recent screenshots
  * (with credits on; null when none has been priced yet). `doc` is its text as saved; `savedAt` which version that is.
  */
-export async function lineScreenshots(projectId: string, target: LinesOf, doc: Doc, savedAt: string) {
+export async function lineScreenshots(projectId: string, target: LinesOf, doc: Doc, savedAt: string, { settle = true } = {}) {
   const latest = await prisma.screenshotRun.findFirst({ where: target, orderBy: { createdAt: "desc" }, select: { id: true, state: true, placedAt: true } });
   // Going until its screenshots are placed, as screenshotsRunning says: one ended a moment before its job places
   // them still has the editor asking.
   const going = latest !== null && (latest.state === "RUNNING" || !latest.placedAt);
-  if (latest?.state === "RUNNING") {
+  // (Not for a read, a GET writing nothing: the editor's poll while one runs settles it.)
+  if (latest?.state === "RUNNING" && settle) {
     await settleStaleScreenshotRuns(projectId);
   }
   const asked = screenshotsAsked(doc);
@@ -686,8 +687,8 @@ export const entryScreenshots = (projectId: string, entry: { id: string; content
   lineScreenshots(projectId, { changelogEntryId: entry.id }, displayDoc(entry), entry.updatedAt.toISOString());
 
 /** An article's (lineScreenshots), as last saved: `savedAt` its newest version's id (the editor's own checks use it). */
-export const articleScreenshots = (projectId: string, article: { id: string; body: string; content: unknown; changes: { body: string; content: unknown } | null }, revision: string | null) =>
-  lineScreenshots(projectId, { articleId: article.id }, savedText(article), revision ?? "");
+export const articleScreenshots = (projectId: string, article: { id: string; body: string; content: unknown; changes: { body: string; content: unknown } | null }, revision: string | null, options?: { settle?: boolean }) =>
+  lineScreenshots(projectId, { articleId: article.id }, savedText(article), revision ?? "", options);
 
 export const SCREENSHOTS_PLACED =
   "Screenshots went into the saved text since you opened this entry. Reload the page to see them: saving now would put the lines back in place of them.";

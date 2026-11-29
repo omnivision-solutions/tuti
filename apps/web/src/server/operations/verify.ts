@@ -154,9 +154,12 @@ export type VerificationView = ReturnType<typeof verificationView>;
 /** An article's verification history, newest first. ponytail: the latest 20; page when teams need older ones. */
 export const articleVerifications = cache(async (articleId: string) => {
   await settleStale(articleId);
-  const runs = await prisma.articleVerification.findMany({ where: { articleId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 20, select: verificationSelect });
-  return runs.map(verificationView);
+  return readVerifications(articleId);
 });
+
+/** articleVerifications as they're stored, a stopped run not settled first: for a read (a GET writes nothing). */
+export const readVerifications = async (articleId: string) =>
+  (await prisma.articleVerification.findMany({ where: { articleId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 20, select: verificationSelect })).map(verificationView);
 
 const teamArticle = async (projectId: string, articleSlug: string) => {
   const article = await prisma.article.findFirst({ where: { projectId, slug: articleSlug, deletedAt: null }, select: { id: true, publishedAt: true } });
