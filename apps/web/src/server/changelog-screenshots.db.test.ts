@@ -9,8 +9,11 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { createChangelogEntry, publishChangelogEntry, updateChangelogEntry } from "@/server/operations/changelog";
 import { call } from "@/server/operations/run";
 import { entryScreenshots, entryScreenshotsRunning, placeLeftoverScreenshots, SCREENSHOTS_PLACED, takeChangelogScreenshots, takeScreenshots, updateScreenshotSettings } from "@/server/operations/screenshots";
-import { saveChangelogEntry } from "@/server/changelog";
-import { actAs, createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
+import { actAs, asTheApp, createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
+
+/** The editor's Save, through the router (changelog.update) as the request's own session: `{}`, or the refusal's message. */
+const editorSave = (number: number, input: { title: string; content: string; screenshotsSince: string }) =>
+  asTheApp((caller) => caller.changelog.update({ project: project.slug, number, ...input })).then((result) => ("error" in result ? result : {}));
 
 /** Changelog drafts' "[Screenshot: …]" lines filled with screenshots (docs/plan.md, SC2): Browser Use's fake, jobs inline. */
 
@@ -214,25 +217,24 @@ test("the editor's save of text shown before screenshots went in is refused, not
   actAs(owner);
   const { number } = await draft("Billing.\n\n[Screenshot: The billing page]");
   const shown = await saved(number);
-  const form = (seenAt: Date, text = "Billing, edited.\n\n[Screenshot: The billing page]") => {
-    const data = new FormData();
-    data.set("title", "November");
-    data.set("content", JSON.stringify({ type: "doc", content: text.split("\n\n").map((line) => ({ type: "paragraph", content: [{ type: "text", text: line }] })) }));
-    data.set("screenshotsSeenAt", seenAt.toISOString());
-    return data;
-  };
+  // As the editor's Save sends it (changelog.update), with when the text it shows was saved.
+  const form = (seenAt: Date, text = "Billing, edited.\n\n[Screenshot: The billing page]") => ({
+    title: "November",
+    content: JSON.stringify({ type: "doc", content: text.split("\n\n").map((line) => ({ type: "paragraph", content: [{ type: "text", text: line }] })) }),
+    screenshotsSince: seenAt.toISOString(),
+  });
   await take(number);
-  expect(await saveChangelogEntry(project.slug, number, {}, form(shown.updatedAt))).toEqual({ error: SCREENSHOTS_PLACED });
+  expect(await editorSave(number, form(shown.updatedAt))).toEqual({ error: SCREENSHOTS_PLACED });
   expect(((await saved(number)).content as Doc).content!.map((block) => block.type)).toEqual(["paragraph", "image"]);
   // Shown after they went in: saved.
-  expect(await saveChangelogEntry(project.slug, number, {}, form((await saved(number)).updatedAt, "Billing, edited."))).toEqual({});
+  expect(await editorSave(number, form((await saved(number)).updatedAt, "Billing, edited."))).toEqual({});
 
   // A run that put nothing in holds no save back.
   const other = await draft("[Screenshot: a screen that isn't there]");
   const before = await saved(other.number);
   browserUse.next({ unreached: { "shot-1.png": "Not in the menu." } });
   await take(other.number);
-  expect(await saveChangelogEntry(project.slug, other.number, {}, form(before.updatedAt, "Rewritten."))).toEqual({});
+  expect(await editorSave(other.number, form(before.updatedAt, "Rewritten."))).toEqual({});
 });
 
 test("a save isn't held back by a worker's clock: only a placement over the version the text was shown from counts", async () => {
@@ -245,13 +247,12 @@ test("a save isn't held back by a worker's clock: only a placement over the vers
   await prisma.screenshotRun.update({ where: { id: run.id }, data: { placedAt: ahead } });
   const { id } = await saved(number);
   await prisma.$executeRaw`UPDATE changelog_entry SET "updatedAt" = ${ahead} WHERE id = ${id}`;
-  const save = async (text: string) => {
-    const data = new FormData();
-    data.set("title", "November");
-    data.set("content", JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }));
-    data.set("screenshotsSeenAt", (await saved(number)).updatedAt.toISOString());
-    return saveChangelogEntry(project.slug, number, {}, data);
-  };
+  const save = async (text: string) =>
+    editorSave(number, {
+      title: "November",
+      content: JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }),
+      screenshotsSince: (await saved(number)).updatedAt.toISOString(),
+    });
   // Shown after the placement, then again after that save (its version by the web's clock, before the worker's): both saved.
   expect(await save("Shown after.")).toEqual({});
   expect(await save("And again.")).toEqual({});

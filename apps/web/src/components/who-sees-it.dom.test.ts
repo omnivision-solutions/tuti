@@ -3,12 +3,13 @@ import { act, createElement as h, useContext } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
-const publishChangelogEntry = vi.fn(async () => ({}));
-vi.mock("@/server/changelog", () => ({ publishChangelogEntry }));
+// The editor's Publish, through the router (changelog.publishWithCover).
+const published = vi.fn(async () => ({}));
 vi.mock("@/server/images", () => ({}));
 vi.mock("@/server/rewrite", () => ({}));
 vi.mock("@/server/widget", () => ({}));
-vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
+vi.mock("@/components/trpc", async (original) => ({ ...(await original<object>()), useTRPCClient: () => ({ changelog: { publishWithCover: { mutate: published } } }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 
 const { ChangelogEntryActions, ChangelogSaving, ChangelogSavingContext, WhoSeesIt } = await import("./changelog");
 
@@ -281,7 +282,7 @@ test("Publish with Email off emails no subscriber", async () => {
   await act(async () => publish()[0].click());
   expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("It goes on your portal and in your widget.");
   await act(async () => publish().at(-1)!.click());
-  expect(publishChangelogEntry).toHaveBeenCalledWith("acme", 7, true, false, undefined);
+  expect(published).toHaveBeenCalledWith({ project: "acme", number: 7, announce: true, emailSubscribers: false, cover: undefined });
 });
 
 test("emailed already, an entry for some groups doesn't say only they see it: the people it went to keep it", async () => {

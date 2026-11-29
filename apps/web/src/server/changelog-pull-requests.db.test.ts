@@ -15,17 +15,16 @@ import {
   removeChangelogPullRequest,
   updateChangelogEntry,
 } from "@/server/operations/changelog";
-import { addChangelogPullRequests as addAction } from "@/server/changelog";
 import { call } from "@/server/operations/run";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
+
+/** The editor's Add changes…'s Add, through the router (changelog.addPicked): what it added, or the refusal's message. */
+const addAction = (slug: string, pullRequests: { repo: string; number: number }[]) => asTheApp((caller) => caller.changelog.addPicked({ project: slug, pullRequests }));
 
 /** The changelog's pull requests by hand: the merged ones no entry has, adding them to the running draft, taking one out of a draft. */
 
 // The analysis a pull request gets has its own tests (code-changes.db.test.ts, where it runs): here it's queued and never run.
 // `claimFails`: pull requests whose code change can't be saved (the database refusing it).
-// The page reloading after an action (refresh), watched.
-const page = vi.hoisted(() => ({ refresh: vi.fn() }));
-vi.mock("next/cache", () => ({ refresh: page.refresh, revalidatePath: () => {} }));
 const queue = vi.hoisted(() => ({ enqueue: vi.fn<(name: string, input: unknown) => Promise<undefined>>(async () => undefined), claimFails: new Set<number>() }));
 vi.mock("@tuti/jobs", async (importOriginal) => {
   const jobs = await importOriginal<typeof import("@tuti/jobs")>();
@@ -510,20 +509,19 @@ test("in the app, more ticked than one request takes are added in batches, into 
   expect(await prisma.changelogEntryPullRequest.count({ where: { entry: { projectId: project.id, number: 1 } } })).toBe(55);
 });
 
-test("in the app, a later batch refused is an error, saying so though the batches before it were added", async () => {
+test("in the app, a later batch refused is said, with the batches before it added and kept", async () => {
   const numbers = Array.from({ length: 50 }, (_, i) => 300 + i);
   for (const number of numbers) {
     github.pullRequest(repo, { number, title: `Change ${number}`, mergedAt: days(2) });
   }
   actAs(owner);
 
-  page.refresh.mockClear();
   // The 51st isn't a merged pull request of the project's: its batch is refused.
   const result = await addAction(project.slug, [...numbers, 999].map((number) => ({ repo, number })));
 
-  expect(result).toMatchObject({ error: expect.any(String), number: 1, added: 50 });
-  // The 50 are in the draft: the page reloads with them, so its form doesn't save the text from before over them.
-  expect(page.refresh).toHaveBeenCalledTimes(1);
+  expect(result).toMatchObject({ refused: expect.any(String), number: 1, added: 50 });
+  // The 50 are in the draft (the editor reads its page again with them, so its form doesn't save the text from before over them).
+  expect(await prisma.changelogEntryPullRequest.count({ where: { entry: { projectId: project.id, number: 1 } } })).toBe(50);
 });
 
 test("in the app, Add changes takes one pull request at least and 500 at most", async () => {

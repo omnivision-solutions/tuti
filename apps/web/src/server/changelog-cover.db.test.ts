@@ -6,7 +6,6 @@ import { type S3Fake, startS3Fake } from "@tuti/testkit";
 import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { composeChangelogCover as composeAction, publishChangelogEntry as publishAction } from "@/server/changelog";
 import * as coverCard from "@/server/cover-card";
 import {
   composeChangelogCover,
@@ -17,7 +16,13 @@ import {
   updateChangelogStyle,
 } from "@/server/operations/changelog";
 import { call } from "@/server/operations/run";
-import { actAs, callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, asTheApp, callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
+
+/** The editor's Publish (with the design its dialog picked) and Make a cover, through the router: `{}`, or the refusal's message. */
+const publishAction = (slug: string, number: number, announce = true, emailSubscribers = false, cover?: string) =>
+  asTheApp((caller) => caller.changelog.publishWithCover({ project: slug, number, announce, emailSubscribers, cover: cover as coverCard.CoverDesign | undefined }));
+const composeAction = (slug: string, number: number, design: coverCard.CoverDesign, headline = "") =>
+  asTheApp((caller) => caller.changelog.composeCover({ project: slug, number, design, headline: headline || undefined })).then((result) => ("error" in result ? result : {}));
 
 /** An entry's composed cover (changelog.composeCover): drawn from the entry and the portal's branding, kept as a normal cover. */
 

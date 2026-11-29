@@ -85,6 +85,22 @@ export async function callerNow() {
 }
 
 /**
+ * A call through the router as the app makes it (the request's own session, callerNow: actAs, onPortal): its answer, or
+ * a refusal as `{ error }`, its message, as the app shows it.
+ */
+export async function asTheApp<T>(call: (caller: Awaited<ReturnType<typeof callerNow>>) => Promise<T>): Promise<T | { error: string }> {
+  const { TRPCError } = await import("@trpc/server");
+  try {
+    return await call(await callerNow());
+  } catch (error) {
+    if (error instanceof TRPCError) {
+      return { error: error.message };
+    }
+    throw error;
+  }
+}
+
+/**
  * The uploads.* procedures (server/operations/uploads.ts) as the request's own session calls them (actAs, onPortal), with
  * a refusal as `{ error }`, its message: what the app shows. finish and status name `slug`'s project, as the app does.
  */

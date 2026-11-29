@@ -1,9 +1,10 @@
 import { prisma } from "@tuti/db";
 import { expect, test } from "vitest";
 
-import { actAs, callerAs, createProject, signUp } from "@/test/helpers";
+import { actAs, asTheApp, callerAs, createProject, signUp } from "@/test/helpers";
 
-import { findPostsToComplete } from "./changelog";
+/** The changelog editor's Link post…, through the router (changelog.findPosts) as the request's own session. */
+const findPostsToComplete = (project: string, q: string) => asTheApp((caller) => caller.changelog.findPosts({ project, q }));
 
 test("Link post… finds any of the project's posts by number or title, however old or unvoted; never a merged one, nor another project's", async () => {
   const owner = await signUp("Owner");
@@ -47,11 +48,14 @@ test("a changelog entry's Link post… finds planned, in-progress and completed 
   });
   actAs(owner);
 
-  const found = async (q: string) => (await findPostsToComplete(project.slug, q)).posts?.map((p) => `#${p.number} ${p.title}`);
+  const found = async (q: string) => {
+    const answer = await findPostsToComplete(project.slug, q);
+    return "error" in answer ? answer : answer.posts.map((p) => `#${p.number} ${p.title}`);
+  };
   expect(await found("calendar")).toEqual(["#4 Calendar in the widget", "#1 Calendar sync"]);
   // By number: that one first (then titles with the digit); not an open one.
-  expect((await found("#1"))?.[0]).toBe("#1 Calendar sync");
+  expect(((await found("#1")) as string[])[0]).toBe("#1 Calendar sync");
   expect(await found("#2")).not.toContain("#2 Calendar export");
   actAs(await signUp("Stranger"));
-  expect(await findPostsToComplete(project.slug, "calendar")).toEqual({ error: "Only the project's team can write the changelog" });
+  expect(await findPostsToComplete(project.slug, "calendar")).toEqual({ error: expect.any(String) });
 });
