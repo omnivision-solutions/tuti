@@ -4,7 +4,7 @@ import { AccessibilityInfo, ActionSheetIOS, Alert, AppState, BackHandler } from 
 
 import Inbox from "~/app/index";
 import { type Conversation, markRead } from "~/lib/conversation";
-import { type InboxView, type Page, type Row, rowPath } from "~/lib/inbox";
+import type { InboxView, Page, Row } from "~/lib/inbox";
 import { forgetChosen } from "~/lib/layout";
 import { cached, cacheGeneration, forgetCached, inboxKey, keep, projectsKey, startCache, viewsKey } from "~/lib/offline";
 
@@ -67,8 +67,28 @@ const mockSessions = new Map<string, typeof mockSession>();
 const mockApi = jest.fn<(path: string, init?: unknown) => Promise<unknown>>();
 const mockSetProject = jest.fn<(slug: string) => Promise<void>>(() => Promise.resolve());
 const mockSignOut = jest.fn<() => Promise<void>>(() => Promise.resolve());
-// The project list comes through the tRPC client (account.projects), answered here as the REST paths are: "/projects".
-const mockTrpc = fakeTrpc((procedure) => (procedure === "account.projects" ? mockApi("/projects") : Promise.reject(new Error(`unexpected ${procedure}`))));
+// The project list, the views and the list's pages come through the router, each answered here by the REST path its
+// input stands for ("/projects", "/inbox/views", "/conversations?view=open&limit=25&cursor=0"), once the call names the
+// project shown: a test serves and checks them by path. What changes a conversation is still REST (mockApi itself).
+const mockTrpc = fakeTrpc((procedure, input) => {
+  if (procedure === "account.projects") {
+    return mockApi("/projects");
+  }
+  const { project, ...asked } = input as Record<string, unknown>;
+  if (project !== mockSession.project) {
+    return Promise.reject(new Error(`${procedure} asked of ${String(project)}, not the project shown`));
+  }
+  if (procedure === "conversations.views") {
+    return mockApi("/inbox/views");
+  }
+  if (procedure === "conversations.list") {
+    const query = ["view", "q", "limit", "cursor"].filter((name) => asked[name] !== undefined).map((name) => `${name}=${encodeURIComponent(String(asked[name]))}`);
+    return mockApi(`/conversations?${query.join("&")}`);
+  }
+  return Promise.reject(new Error(`unexpected ${procedure}`));
+});
+/** The list's call for one conversation as the view lists it (lib/inbox.ts `rowInput`), as its path. */
+const rowPath = (view: string, number: number) => `/conversations?view=${view}&q=%23${number}&limit=100`;
 jest.mock("~/lib/session", () => ({
   useApi: () => mockApi,
   useTrpc: () => mockTrpc,
@@ -111,9 +131,18 @@ const row = (subject: string, more: Partial<Row> = {}): Row => ({
   number: ++numbers,
   subject,
   status: "open",
-  user: { name: "Maya Chen", email: "e2e-maya@example.com" },
+  origin: "widget",
+  user: { id: null, name: "Maya Chen", email: "e2e-maya@example.com", verified: false },
   assignee: null,
+  spam: false,
+  spamReason: null,
+  handledBy: "team",
+  priority: false,
   lastMessageAt: new Date(Date.now() - numbers * 60_000).toISOString(),
+  waitingSince: null,
+  snoozedUntil: null,
+  createdAt: new Date(Date.now() - numbers * 60_000).toISOString(),
+  url: `https://tuti.example.com/app/acme/inbox/${numbers}`,
   company: "Northwind",
   unread: false,
   latestMessage: { author: "user", name: null, fromYou: false, fromAddress: null, line: `About ${subject}` },
@@ -190,7 +219,7 @@ describe("the Inbox", () => {
   it("searches every view once typing pauses, with the line that matched and how many it found", async () => {
     serve({
       "/conversations?view=open": page([row("CSV export stops at 500 rows")]),
-      "/conversations?q=export": page([row("Invoices as PDF", { status: "closed", match: { note: false, snippet: "We export them for our accountant" } })], { total: 4 }),
+      "/conversations?q=export": page([row("Invoices as PDF", { status: "closed", match: { messageId: "m-1", author: "team", note: false, snippet: "We export them for our accountant", createdAt: new Date().toISOString() } })], { total: 4 }),
     });
     await render(<Inbox />);
     await screen.findByText("CSV export stops at 500 rows");
@@ -1611,7 +1640,7 @@ describe("the AI's conversations and priority", () => {
   });
 
   it("shows a view newer than the app by the server's title, lists it, and says something when it has none", async () => {
-    serve({ "/conversations?view=open": page([row("CSV export stops at 500 rows")]), "/conversations?view=later": page([]) }, [...VIEWS, { view: "later" as never, title: "Later", count: 0 }]);
+    serve({ "/conversations?view=open": page([row("CSV export stops at 500 rows")]), "/conversations?view=later": page([]) }, [...VIEWS, { view: "later", title: "Later", count: 0 } as unknown as InboxView]);
     await render(<Inbox />);
     await fireEvent.press(await screen.findByRole("tab", { name: "Later" }));
     expect(await screen.findByText("No conversations here.")).toBeTruthy();

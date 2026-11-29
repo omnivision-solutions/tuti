@@ -1,4 +1,4 @@
-import superjson from "superjson";
+import superjson, { serialize } from "superjson";
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "./api";
@@ -50,5 +50,13 @@ describe("the tRPC client", () => {
       [200, "not_tuti"],
       [403, "FORBIDDEN"],
     ]);
+  });
+
+  it("reads an answer as its JSON, as the REST API gave it and the phone keeps it: a date is its ISO string", async () => {
+    const at = new Date("2026-11-25T10:00:00.000Z");
+    const page = { conversations: [{ number: 7, lastMessageAt: at }], nextCursor: null, total: 1 };
+    const trpc = createTrpc({ server: "https://tuti.example.com", token: "token-1" }, () => {}, answer(200, { result: { data: serialize(page) } }));
+    const answered = await viaTrpc(trpc.conversations.list.query({ project: "acme", view: "open" }));
+    expect(answered).toEqual({ conversations: [{ number: 7, lastMessageAt: "2026-11-25T10:00:00.000Z" }], nextCursor: null, total: 1 });
   });
 });

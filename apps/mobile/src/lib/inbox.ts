@@ -1,26 +1,16 @@
+import type { Inputs, Outputs } from "./trpc";
+
 /**
- * The Inbox's list, as the server's operations give it (apps/web/src/server/operations/conversations.ts):
- * `conversations.views` (GET /inbox/views) for the filter chips and `conversations.list` (GET /conversations) for the
- * rows, a page at a time.
+ * The Inbox's list, as the router gives it (apps/web/src/server/operations/conversations.ts): `conversations.views` for
+ * the filter chips and `conversations.list` for the rows, a page at a time.
  */
 
-/** The views the app has words of its own for; the chips are whatever the server lists, a view newer than the app too. */
-export type ViewName = "open" | "mine" | "unassigned" | "waiting" | "ai" | "snoozed" | "closed" | "spam";
-export type InboxView = { view: ViewName; title: string; count: number };
-
-export type Row = {
-  number: number;
-  subject: string;
-  status: "open" | "waiting" | "closed";
-  user: { name: string | null; email: string | null };
-  assignee: { name: string; email: string } | null;
-  lastMessageAt: string;
-  company: string | null;
-  unread: boolean;
-  latestMessage: { author: "user" | "team" | "ai" | "tuti"; name: string | null; fromYou: boolean; fromAddress: string | null; line: string | null } | null;
-  /** With a search: the message it was found by. */
-  match: { note: boolean; snippet: string } | null;
-} & Owned;
+export type InboxView = Outputs["conversations"]["views"]["views"][number];
+/** The server's views; the chips are whatever it lists. */
+export type ViewName = InboxView["view"];
+export type Page = Outputs["conversations"]["list"];
+export type Row = Page["conversations"][number];
+type ListInput = Inputs["conversations"]["list"];
 
 /**
  * Who has a conversation, the AI or the team, and whether it's marked priority. Neither is in an answer from a server
@@ -29,16 +19,13 @@ export type Row = {
 export type Owned = { handledBy?: "ai" | "team"; priority?: boolean };
 
 /** In the Inbox's With AI view: the AI has it, till it's closed or spam (as the server's view). */
-export const withAi = (conversation: Owned & { status: string; spam?: boolean }) => conversation.handledBy === "ai" && conversation.status !== "closed" && !conversation.spam;
-
-export type Page = { conversations: Row[]; nextCursor: string | null; total: number };
+export const withAi = (conversation: { handledBy?: string; status: string; spam?: boolean }) => conversation.handledBy === "ai" && conversation.status !== "closed" && !conversation.spam;
 
 export const PAGE_SIZE = 25;
 
 /** One page of a view, or of a search (every view but spam, as the web's search). */
-export function listPath({ view, q, cursor = 0, limit = PAGE_SIZE }: { view: ViewName; q?: string; cursor?: number | string; limit?: number }) {
-  const query = q ? `q=${encodeURIComponent(q)}` : `view=${view}`;
-  return `/conversations?${query}&limit=${limit}&cursor=${cursor}`;
+export function listInput(project: string | undefined, { view, q, cursor = 0, limit = PAGE_SIZE }: { view: ViewName; q?: string; cursor?: number | string; limit?: number }): ListInput {
+  return { project, ...(q ? { q } : { view }), limit, cursor };
 }
 
 /**
@@ -46,7 +33,7 @@ export function listPath({ view, q, cursor = 0, limit = PAGE_SIZE }: { view: Vie
  * conversation). Not in the answer: no longer in the view.
  */
 // ponytail: a number also finds conversations with "#12" in their text; 100 covers it unless that many do.
-export const rowPath = (view: ViewName, number: number) => `/conversations?view=${view}&q=${encodeURIComponent(`#${number}`)}&limit=100`;
+export const rowInput = (project: string | undefined, view: ViewName, number: number): ListInput => ({ project, view, q: `#${number}`, limit: 100 });
 
 /** Who it's with, as the web's row says. */
 export const personOf = (row: Row) => row.user.name ?? row.user.email ?? "Unknown";
@@ -107,14 +94,14 @@ export const initialsOf = (name: string) =>
  * The list from its start, at least `keep` rows (so a reload keeps as many as are shown), in pages of up to 100, the
  * server's most.
  */
-export async function firstRows(get: <T>(path: string) => Promise<T>, view: ViewName, q: string, keep = 0): Promise<Page> {
+export async function firstRows(list: (input: ListInput) => Promise<Page>, project: string | undefined, view: ViewName, q: string, keep = 0): Promise<Page> {
   const want = Math.max(PAGE_SIZE, keep);
   let asked = Math.min(100, want);
-  let page = await get<Page>(listPath({ view, q, limit: asked }));
+  let page = await list(listInput(project, { view, q, limit: asked }));
   let rows = page.conversations;
   while (asked < want && page.nextCursor) {
     const limit = Math.min(100, Math.max(PAGE_SIZE, want - asked));
-    page = await get<Page>(listPath({ view, q, cursor: page.nextCursor, limit }));
+    page = await list(listInput(project, { view, q, cursor: page.nextCursor, limit }));
     rows = appendPage(rows, page.conversations);
     asked += limit;
   }

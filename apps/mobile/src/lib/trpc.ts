@@ -1,7 +1,7 @@
 import { createTRPCClient, httpLink, type TRPCClient, TRPCClientError } from "@trpc/client";
 import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "@tuti/web-router";
-import superjson from "superjson";
+import superjson, { serialize } from "superjson";
 
 import { ApiError } from "./api";
 import { hostOf } from "./server";
@@ -13,8 +13,14 @@ import { hostOf } from "./server";
  */
 export type Trpc = TRPCClient<AppRouter>;
 
-/** What each procedure answers, and takes: `Outputs["account"]["projects"]`. */
-export type Outputs = inferRouterOutputs<AppRouter>;
+/**
+ * An answer as the app reads it: JSON, as the REST API gave it and as it's kept on the phone, so a date is its ISO
+ * string (the router's types say Date: what the operation's run returns, which superjson would carry as one).
+ */
+export type Json<T> = T extends Date ? string : T extends readonly (infer U)[] ? Json<U>[] : T extends object ? { [K in keyof T]: Json<T[K]> } : T;
+
+/** What each procedure answers (as JSON), and takes: `Outputs["account"]["projects"]`. */
+export type Outputs = Json<inferRouterOutputs<AppRouter>>;
 export type Inputs = inferRouterInputs<AppRouter>;
 
 /** The header that makes the session's bearer token count on /api/trpc. */
@@ -26,7 +32,8 @@ export function createTrpc(session: { server: string; token: string }, onUnautho
     links: [
       httpLink({
         url: `${session.server}/api/trpc`,
-        transformer: superjson,
+        // Inputs as the router reads them; answers as their JSON (superjson's `json`, where a date is its ISO string).
+        transformer: { input: superjson, output: { serialize, deserialize: (data: { json: unknown }) => data.json } },
         headers: () => ({ authorization: `Bearer ${session.token}`, [CLIENT_HEADER]: "mobile" }),
         fetch: async (url, init) => {
           let response: Response;
@@ -54,8 +61,8 @@ export function createTrpc(session: { server: string; token: string }, onUnautho
  * A call through the router, failing as the REST client's calls do (an ApiError, so `isOffline` and a 401's handling read
  * it the same): no answer is `unreachable`, a page that isn't Tuti's `not_tuti`, a refusal its status, code and message.
  */
-export function viaTrpc<T>(call: Promise<T>): Promise<T> {
-  return call.catch((error: unknown) => {
+export function viaTrpc<T>(call: Promise<T>): Promise<Json<T>> {
+  return (call as Promise<Json<T>>).catch((error: unknown) => {
     if (error instanceof TRPCClientError) {
       if (error.cause instanceof ApiError) {
         throw error.cause;
