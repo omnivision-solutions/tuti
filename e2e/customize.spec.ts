@@ -119,7 +119,7 @@ test("the team sets what readers can do with an article and the docs' home, seei
 
   // Settings → Docs home: the heading at its top, and Popular articles (three read, but saved off: shown once switched on, before saving).
   for (const article of ["inviting-your-team", "billing", "exporting"]) {
-    const counted = visitor.waitForResponse((response) => response.request().headers()["next-action"] !== undefined);
+    const counted = visitor.waitForResponse((response) => response.url().includes("/api/trpc/readerDocs.view"));
     await visitor.goto(`/docs/${article}`);
     await counted;
   }

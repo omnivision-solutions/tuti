@@ -7,7 +7,7 @@ import { createContext, useContext, useState } from "react";
 import superjson from "superjson";
 
 import { PAGE_LANGUAGE_HEADER, splitLanguage } from "@/lib/language-addresses";
-import { withBase } from "@/lib/portal-base";
+import { PREVIEW, withBase } from "@/lib/portal-base";
 import type { AppRouter } from "@/server/trpc/router";
 
 const { TRPCProvider: Provider, useTRPC } = createTRPCContext<AppRouter>();
@@ -60,10 +60,14 @@ export function TrpcProvider({ base = "", children }: { base?: string; children:
     // The page's language, on a language's address only (/de/…, after the portal's base): every call says it
     // (PAGE_LANGUAGE_HEADER), since its own address isn't the page's; a save there keeps it as the reader's
     // (rememberPageLanguage). Read from the address as each call goes, so it's the page's now.
+    // "Preview as a reader" (?preview=signed-out) too: every call from the page says so (PREVIEW.header, which proxy.ts sets
+    // only on the page's own request), so its searches and answers are as people signed out see them. Trusted from the
+    // browser: it can only ever show less.
     const said = (): Record<string, string> => {
       const path = window.location.pathname;
       const language = path.startsWith(base) ? splitLanguage(path.slice(base.length) || "/")?.code : undefined;
-      return language ? { [PAGE_LANGUAGE_HEADER]: language } : {};
+      const preview = new URLSearchParams(window.location.search).get(PREVIEW.param) === PREVIEW.value;
+      return { ...(language && { [PAGE_LANGUAGE_HEADER]: language }), ...(preview && { [PREVIEW.header]: PREVIEW.value }) };
     };
     return createTRPCClient<AppRouter>({
       links: [

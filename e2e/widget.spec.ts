@@ -1702,10 +1702,10 @@ test("a customer's site shows its docs in the widget: search, read, and open an 
   const released = new Promise<void>((resolve) => (releaseSearch = resolve));
   let searchAnswered!: () => void;
   const answered = new Promise<void>((resolve) => (searchAnswered = resolve));
-  const panelPages = (url: URL) => url.pathname === "/widget";
+  const panelPages = (url: URL) => url.pathname === "/widget" || url.pathname.startsWith("/api/trpc/");
   const holdSearch = async (route: Route) => {
     const request = route.request();
-    if (request.method() === "POST" && request.headers()["next-action"] && request.postData()?.includes('"refunds"')) {
+    if (request.url().includes("readerDocs.search") && decodeURIComponent(request.url()).includes('"refunds"')) {
       searchSent();
       await released;
       await route.fulfill({ response: await route.fetch() });

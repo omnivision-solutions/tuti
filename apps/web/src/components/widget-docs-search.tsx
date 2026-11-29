@@ -6,13 +6,13 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } fro
 
 import { AskAIButton } from "@/components/docs-assistant";
 import { LockedMark } from "@/components/docs-collections";
+import { useDocsSearch } from "@/components/docs-search-calls";
 import { usePortalHref, usePortalSlug } from "@/components/portal-base";
 import { EmptyState } from "@/components/empty-state";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { docsHref } from "@/lib/widget-docs";
-import { logDocsSearch, searchDocsAsTyped } from "@/server/docs-readers";
 import type { DocsSearchResult } from "@/server/docs-search";
 import { useTranslations } from "next-intl";
 import { useTeamLanguage } from "@/components/portal-look";
@@ -75,6 +75,7 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
   const t = useTranslations("helpCenter");
   const w = useTranslations("widget");
   const slug = usePortalSlug();
+  const { search, log } = useDocsSearch();
   const at = usePortalHref();
   const router = useRouter();
   // Once the page's script runs (false while rendering on the server and hydrating).
@@ -112,7 +113,7 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
     const timer = setTimeout(async () => {
       let results: DocsSearchResult[] | null = null;
       try {
-        results = await searchDocsAsTyped(slug, q);
+        results = await search(slug, q);
       } catch {
         // Offline, or the server failed: said below, and not counted as a search.
       }
@@ -122,11 +123,11 @@ export function WidgetDocsSearch({ query, children }: { query: string; children:
       }
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [slug, q, live]);
+  }, [slug, q, live, search]);
 
   const count = () => {
     if (searched.current) {
-      void logDocsSearch(slug, searched.current.query, searched.current.results);
+      log(slug, searched.current.query, searched.current.results);
     }
     searched.current = null;
   };

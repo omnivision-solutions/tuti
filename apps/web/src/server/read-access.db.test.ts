@@ -13,7 +13,7 @@ import { WidgetDocs } from "@/components/widget-docs";
 import { actAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
 
 import { docsContents, docsHome, docsPage, everyCollection, movedArticle, publishedArticle } from "./docs-queries";
-import { answerArticle, countArticleView } from "./docs-readers";
+import { answerArticle, countArticleView } from "@/test/docs-readers";
 import { answerSections, searchDocs } from "./docs-search";
 import {
   createArticle,

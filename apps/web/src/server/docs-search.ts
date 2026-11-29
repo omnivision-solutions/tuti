@@ -1,6 +1,6 @@
 import { type ArticleListing, Prisma, prisma } from "@tuti/db";
 import { FAILED_SEARCHES_PER_DAY } from "@tuti/jobs";
-import { ANSWER_MIN_SIMILARITY, embed, embeddingsEnabled, log, SEARCH_MIN_SIMILARITY, toVectorLiteral } from "@tuti/shared";
+import { ANSWER_MIN_SIMILARITY, embed, embeddingsEnabled, type Language, log, SEARCH_MIN_SIMILARITY, toVectorLiteral } from "@tuti/shared";
 
 import { type Reader, SIGNED_OUT } from "@/lib/read-access";
 import { visibleArticleSql, visibleReferenceSql } from "@/lib/reader-groups";
@@ -57,6 +57,11 @@ export type SearchOptions = {
    * ponytail: the English's hash isn't stored; storing it on the article would let the box check those cheaply too.
    */
   fresh?: boolean;
+  /**
+   * The page's language and its address's prefix, where the call says it (a tRPC call: context.pageLanguage; its own
+   * address isn't the page's). Without it, the request's own (the page's, as the proxy says).
+   */
+  page?: { language: Language | null; prefix: string };
 };
 
 /**
@@ -154,7 +159,7 @@ export async function searchForReader(
  * translated there links to its page there). At the default language's address, searchDocs as it is.
  */
 async function searchFor(projectId: string, query: string, limit: number, reader: Reader, options: SearchOptions): Promise<DocsSearchResult[]> {
-  const { language, prefix } = await portalLanguage();
+  const { language, prefix } = options.page ?? (await portalLanguage());
   if (!language || !prefix) {
     return searchDocs(projectId, query, limit, reader, options);
   }

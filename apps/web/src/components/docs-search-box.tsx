@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { Fragment, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { useDocsAssistant } from "@/components/docs-assistant-context";
+import { useDocsSearch } from "@/components/docs-search-calls";
 import { usePortalHref, usePortalSlug } from "@/components/portal-base";
 import { useTeamLanguage } from "@/components/portal-look";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -17,7 +18,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "cn";
 import { highlightParts } from "@/lib/highlight";
 import { useShortcutLabel } from "@/lib/shortcut-keys";
-import { logDocsSearch, searchDocsAsTyped } from "@/server/docs-readers";
 import type { DocsSearchResult } from "@/server/docs-search";
 import { Method } from "@/components/api-method";
 
@@ -171,6 +171,7 @@ export function DocsSearchBox({
 
 function SearchDialog({ askAI, initialQuery, onClose }: { askAI: boolean; initialQuery: string; onClose: () => void }) {
   const slug = usePortalSlug();
+  const { search, log } = useDocsSearch();
   const at = usePortalHref();
   const router = useRouter();
   const assistant = useDocsAssistant();
@@ -197,7 +198,7 @@ function SearchDialog({ askAI, initialQuery, onClose }: { askAI: boolean; initia
     const timer = setTimeout(async () => {
       let results: DocsSearchResult[] | null = null;
       try {
-        results = await searchDocsAsTyped(slug, q, { operations: true });
+        results = await search(slug, q, true);
       } catch {
         // Offline, or the server failed: said below, and not counted as a search.
       }
@@ -207,7 +208,7 @@ function SearchDialog({ askAI, initialQuery, onClose }: { askAI: boolean; initia
       }
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [slug, q]);
+  }, [slug, q, search]);
 
   // Results for an earlier query stay until this one's come, so the list doesn't flicker as they type.
   const results = q && found ? found.results : [];
@@ -219,7 +220,7 @@ function SearchDialog({ askAI, initialQuery, onClose }: { askAI: boolean; initia
 
   const done = (counted: boolean) => {
     if (counted && searched.current) {
-      void logDocsSearch(slug, searched.current.query, searched.current.results);
+      log(slug, searched.current.query, searched.current.results);
     }
     searched.current = null;
   };
@@ -227,10 +228,10 @@ function SearchDialog({ askAI, initialQuery, onClose }: { askAI: boolean; initia
   useEffect(
     () => () => {
       if (searched.current) {
-        void logDocsSearch(slug, searched.current.query, searched.current.results);
+        log(slug, searched.current.query, searched.current.results);
       }
     },
-    [slug],
+    [slug, log],
   );
   const choose = (option: Option) => {
     // Ask AI: in the assistant, where they can follow up (it doesn't count searches, so this does).

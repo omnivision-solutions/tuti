@@ -10,7 +10,8 @@ import { request } from "./next-headers";
  * `{ error }` with the refusal's message (and its `code`, as the browser gets it).
  */
 
-async function caller(projectSlug: string, who: WidgetAuth = {}) {
+/** readerDocs.* as the page calls them (see above). */
+export async function readerDocsAs(projectSlug: string, who: WidgetAuth = {}) {
   const [{ createCaller }, { requestContext }, { PAGE_LANGUAGE_HEADER }] = await Promise.all([
     import("@/server/trpc/server"),
     import("@/server/trpc/context"),
@@ -36,11 +37,11 @@ const refused = (error: unknown): { error: string; code?: string } => {
 };
 
 export async function askDocs(projectSlug: string, question: string, from: "portal" | "widget" = "portal", followUpTo?: string) {
-  return (await caller(projectSlug)).ask({ project: projectSlug, q: question, from, followUpTo }).catch(refused);
+  return (await readerDocsAs(projectSlug)).ask({ project: projectSlug, q: question, from, followUpTo }).catch(refused);
 }
 
 export async function rateDocsAnswer(projectSlug: string, questionId: string, helpful: boolean): Promise<{ error?: string }> {
-  return (await caller(projectSlug))
+  return (await readerDocsAs(projectSlug))
     .rate({ project: projectSlug, questionId, helpful })
     .then(() => ({}))
     .catch((error) => ({ error: refused(error).error }));
@@ -54,5 +55,5 @@ export async function escalateDocs(
   from: "portal" | "widget" = "portal",
   who: WidgetAuth = {},
 ): Promise<{ error?: string; conversation?: number; visitor?: string }> {
-  return (await caller(projectSlug, who)).escalate({ project: projectSlug, questionId, email, note, from }).catch((error) => ({ error: refused(error).error }));
+  return (await readerDocsAs(projectSlug, who)).escalate({ project: projectSlug, questionId, email, note, from }).catch((error) => ({ error: refused(error).error }));
 }

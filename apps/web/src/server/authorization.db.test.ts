@@ -27,7 +27,6 @@ import * as appSearch from "./app-search";
 import * as appWidget from "./app-widget";
 import * as changelogSeen from "./changelog-seen";
 import * as github from "./github";
-import * as docsReaders from "./docs-readers";
 import * as emailPreferences from "./email-preferences";
 import * as groups from "./groups";
 import * as licenseCheckout from "./license-checkout";
@@ -54,7 +53,6 @@ const modules = {
   "app-search": appSearch,
   "app-widget": appWidget,
   github,
-  "docs-readers": docsReaders,
   "email-preferences": emailPreferences,
   groups,
   "license-checkout": licenseCheckout,
@@ -107,16 +105,6 @@ const matrix: Matrix = {
   // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
   "reader-language": {
     chooseLanguage: { allowed: "public", call: (slug) => readerLanguage.chooseLanguage(slug, "en") },
-  },
-  // Anyone may answer under a published article, count its view, search, ask the AI and rate its answer, signed in or not.
-  // The article's German, from its editor's language pill: from the version read (the owner's read, so the token is the
-  // fixture's as it is).
-  "docs-readers": {
-    answerArticle: { allowed: "public", call: (slug) => docsReaders.answerArticle(slug, "matrix-article", false, "From the matrix") },
-    countArticleView: { allowed: "public", call: (slug) => docsReaders.countArticleView(slug, "matrix-article") },
-    searchDocsAsTyped: { allowed: "public", call: (slug) => docsReaders.searchDocsAsTyped(slug, "matr") },
-    logDocsSearch: { allowed: "public", call: (slug) => docsReaders.logDocsSearch(slug, "matrix", 1) },
-
   },
   github: {
     setAutopilotEmails: { allowed: "signed in", call: () => github.setAutopilotEmails("OFF") },
@@ -1314,7 +1302,15 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "project.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.project.get({ project: slug }) },
   "project.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.project.update({ project: slug, name: "Renamed by the matrix" }) },
   "propertyFormats.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.propertyFormats.update({ project: slug, formats: { mrr: { label: "MRR", format: "money" } } }) },
-  // Ask AI on the portal and in the widget: anyone who can read the portal, never a key (docs.ask and docs.escalate are theirs).
+  // The portal's and the widget's readers: anyone who can read the portal, signed in or not, never a key. Answering "Was
+  // this helpful?" under a published article.
+  "readerDocs.answer": {
+    allowed: "public",
+    peopleOnly: true,
+    scope: "write",
+    call: (caller, slug) => caller.readerDocs.answer({ project: slug, slug: "matrix-article", helpful: false, comment: "From the matrix" }),
+  },
+  // Ask AI on the portal and in the widget (docs.ask and docs.escalate are a key's).
   "readerDocs.ask": {
     allowed: "public",
     peopleOnly: true,
@@ -1342,13 +1338,19 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
       }
     },
   },
+  // A search from the box, counted in the team's insights.
+  "readerDocs.logSearch": { allowed: "public", peopleOnly: true, scope: "write", call: (caller, slug) => caller.readerDocs.logSearch({ project: slug, q: "matrix", results: 1 }) },
   "readerDocs.rate": {
     allowed: "public",
     peopleOnly: true,
     takesIds: true,
     scope: "write",
     call: (caller, slug, f) => caller.readerDocs.rate({ project: slug, questionId: f.questionId, helpful: false }),
-  },
+  },  // The search box as the reader types.
+  "readerDocs.search": { allowed: "public", peopleOnly: true, scope: "read", call: (caller, slug) => caller.readerDocs.search({ project: slug, q: "matr" }) },
+  // A published article's view.
+  "readerDocs.view": { allowed: "public", peopleOnly: true, scope: "write", call: (caller, slug) => caller.readerDocs.view({ project: slug, slug: "matrix-article" }) },
+
   // Each caller's own old address: a second for the same one is a conflict.
   "redirects.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.redirects.create({ project: slug, from: `/hc/${crypto.randomUUID()}`, to: "/docs" }) },
   // Back for the next caller once one deleted it.

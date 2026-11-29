@@ -6,18 +6,19 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { refusalOr, useTRPCClient } from "@/components/trpc";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { answerArticle, countArticleView } from "@/server/docs-readers";
 
 const MAX_COMMENT = 500;
 
 /** Counts a help article's view, once per page (from the browser, so link prefetches and most crawlers don't). */
 export function ArticleViewCount({ projectSlug, slug }: { projectSlug: string; slug: string }) {
+  const client = useTRPCClient();
   useEffect(() => {
-    countArticleView(projectSlug, slug).catch(() => {});
-  }, [projectSlug, slug]);
+    client.readerDocs.view.mutate({ project: projectSlug, slug }).catch(() => {});
+  }, [client, projectSlug, slug]);
   return null;
 }
 
@@ -25,13 +26,16 @@ export function ArticleViewCount({ projectSlug, slug }: { projectSlug: string; s
 export function ArticleFeedback({ projectSlug, slug, className }: { projectSlug: string; slug: string; className?: string }) {
   const [step, setStep] = useState<"ask" | "comment" | "thanks">("ask");
   const [comment, setComment] = useState("");
+  const client = useTRPCClient();
   const [pending, startTransition] = useTransition();
   const commentId = useId();
   const t = useTranslations("docs");
 
   const send = (helpful: boolean, text?: string) =>
     startTransition(async () => {
-      const result = await answerArticle(projectSlug, slug, helpful, text);
+      const result = await client.readerDocs.answer
+        .mutate({ project: projectSlug, slug, helpful, ...(text !== undefined && { comment: text }) })
+        .then(() => ({ error: undefined }), (error: unknown) => ({ error: refusalOr(error, "Something went wrong. Try again.") }));
       if (result.error) {
         toast.error(result.error);
         return;

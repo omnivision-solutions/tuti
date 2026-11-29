@@ -4,14 +4,17 @@ import { headers } from "next/headers";
 import { z } from "zod";
 
 import { languagePrefix } from "@/lib/language-addresses";
+import { visibleArticleSql } from "@/lib/reader-groups";
 
 import { readerCookieId, readerId } from "../docs-asker";
+import { logSearch, searchForReader } from "../docs-search";
 import { canActIn } from "../membership";
 import { currentReader } from "../portal-access";
 import { widgetPersonOf } from "../widget-person";
 import { type Context, defineOperation, OperationError } from "./define";
 import { answerOutput, answerQuestion, askFields, rateAnswer } from "./docs-ask";
 import { escalateFields, escalateQuestion } from "./docs-escalate";
+import { answerFields, saveAnswer } from "./docs-insights";
 
 /**
  * "Ask AI" on the portal (its search box's assistant, /docs?q=) and in the widget, for anyone who may read the portal,
@@ -117,5 +120,111 @@ export const escalateReaderDocs = defineOperation({
     const person = actor.kind === "user" && !actor.viaWidget && !(await canActIn(actor.userId, context.projectId)) ? null : await widgetPersonOf(context);
     const escalated = await escalateQuestion(context.projectId, askerId, input, await headers(), { person });
     return { conversation: escalated.conversation, ...(escalated.visitor && { visitor: escalated.visitor }) };
+  },
+});
+
+/** Crawlers and link previews, by user agent. Most don't run the page's script, which counts views, anyway. */
+const BOT = /bot|crawl|spider|slurp|preview/i;
+
+export const answerReaderArticle = defineOperation({
+  name: "readerDocs.answer",
+  title: "Answer “Was this helpful?”",
+  summary: "“Yes” or “No” under an article, then (after a “No”) what was missing, as the portal's reader. Answering again replaces the answer.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "reader",
+  errors: [404],
+  input: answerFields,
+  output: z.object({}),
+  run: async (context, input) => {
+    peopleOnly(context);
+    const { projectId } = context;
+    await saveAnswer(projectId, await readerId(projectId, await slugOf(projectId)), input, await currentReader(projectId));
+    return {};
+  },
+});
+
+export const countReaderArticleView = defineOperation({
+  name: "readerDocs.view",
+  title: "Count an article's view",
+  summary: "A view of a published article whose page is served (listed everywhere or unlisted), as the portal's reader: one counter per article and day (UTC). Crawlers aren't counted.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "reader",
+  input: z.object({ slug: z.string().max(200) }),
+  output: z.object({}),
+  run: async (context, { slug }) => {
+    peopleOnly(context);
+    if (BOT.test((await headers()).get("user-agent") ?? "")) {
+      return {};
+    }
+    const reader = await currentReader(context.projectId);
+    await prisma.$executeRaw`
+      INSERT INTO article_view_day ("articleId", day, views)
+      SELECT a.id, (now() AT TIME ZONE 'UTC')::date, 1
+      FROM article a
+      WHERE a."projectId" = ${context.projectId} AND a.slug = ${slug} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL
+        AND a.listing IN ('EVERYWHERE', 'UNLISTED') AND ${visibleArticleSql(reader)}
+      ON CONFLICT ("articleId", day) DO UPDATE SET views = article_view_day.views + 1`;
+    return {};
+  },
+});
+
+/** How many articles the search box shows as the reader types. */
+const AS_TYPED_RESULTS = 8;
+/** Meaning (embeddings) from this many characters on: before that, the words being typed are all there is to go by. */
+const AS_TYPED_MEANING_FROM = 3;
+
+export const searchReaderDocs = defineOperation({
+  name: "readerDocs.search",
+  title: "Search the docs as the reader types",
+  summary:
+    "The search box's results as the portal's or the widget's reader types: what they may read that matches, up to 8, by meaning once there are a few characters to go by. Not counted in the team's insights: every keystroke would be (readerDocs.logSearch counts what they searched for).",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "reader",
+  input: z.object({ q: z.string().max(1000), operations: z.boolean().optional() }),
+  output: z.object({
+    results: z.array(z.object({ slug: z.string(), title: z.string(), snippet: z.string(), locked: z.literal(true).optional(), method: z.string().optional(), lang: z.string().optional() })),
+  }),
+  run: async (context, { q: typed, operations }) => {
+    peopleOnly(context);
+    const q = typed.trim().slice(0, 200);
+    if (!q) {
+      return { results: [] };
+    }
+    const pageLanguage = pageLanguageOf(context);
+    // API references' operations on the portal's box (the widget lists articles only); found only where the reader may read them.
+    const results = await searchForReader(context.projectId, await slugOf(context.projectId), q, AS_TYPED_RESULTS, {
+      log: false,
+      meaning: q.length >= AS_TYPED_MEANING_FROM,
+      // No article's English read per keystroke (the results page checks a translation is current).
+      fresh: false,
+      operations: operations === true,
+      // The page's, as its call says (its own address isn't the page's).
+      page: pageLanguage ? { language: pageLanguage.code, prefix: pageLanguage.prefix } : { language: null, prefix: "" },
+    });
+    return { results };
+  },
+});
+
+export const logReaderDocsSearch = defineOperation({
+  name: "readerDocs.logSearch",
+  title: "Count a search",
+  summary: "A search from the search box, counted in the team's insights once the reader stops typing: picks a result, asks the AI or closes it.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "reader",
+  input: z.object({ q: z.string().max(1000), results: z.number() }),
+  output: z.object({}),
+  run: async (context, { q, results }) => {
+    peopleOnly(context);
+    // As many as the box shows at most: a count it couldn't have shown is taken as the nearest it could.
+    logSearch(context.projectId, q.slice(0, 200), Math.min(Math.max(Math.trunc(results) || 0, 0), AS_TYPED_RESULTS));
+    return {};
   },
 });
