@@ -184,7 +184,7 @@ describe("the notification's actions", () => {
   it("are Reply only before Android 12, which can't ask to unlock for Close", async () => {
     phone.os = "android";
     phone.version = 30;
-    await (await load()).setCategory();
+    (await load()).startNotificationActions();
     expect(phone.categories[0]!.actions.map((action) => action.identifier)).toEqual(["reply"]);
   });
 });
@@ -291,6 +291,10 @@ describe("Reply", () => {
       vi.useRealTimers();
     }
     expect(await kept()).toEqual([{ body: "On it!", error: expect.stringContaining("Couldn't reach") }]);
+    // Given up on, kept, and said not to have gone.
+    expect(phone.shown.map((shown) => shown.content.body)).toEqual([
+      "Ada · Acme: Couldn't reach tuti.example. Check the address and your connection. It's kept in the conversation, with Retry.",
+    ]);
     const { getDraft, isSending } = await import("./conversation");
     const { screenKey } = await import("./details");
     expect(isSending(getDraft(screenKey({ server: SERVER, project: "acme" }, 7)).unsent[0]!.id)).toBe(false);
@@ -450,21 +454,6 @@ describe("Reply", () => {
     expect(getDraft(screenKey({ server: SERVER, project: "acme" }, 7)).unsent).toEqual([]);
   });
 
-  it("whose answer never comes is given up on, kept and said not to have gone", async () => {
-    vi.useFakeTimers();
-    try {
-      hang = true;
-      const acting = (await load()).act(response("reply", { userText: "On it!" }));
-      await vi.advanceTimersByTimeAsync(12_000);
-      await acting;
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(phone.shown.map((shown) => shown.content.body)).toEqual([
-      "Ada · Acme: Couldn't reach tuti.example. Check the address and your connection. It's kept in the conversation, with Retry.",
-    ]);
-  });
-
   it("of only spaces sends nothing, and the notification goes", async () => {
     await (await load()).act(response("reply", { userText: "   " }));
     expect(calls).toEqual([]);
@@ -564,16 +553,17 @@ describe("on Android", () => {
 
   it("shows nothing signed out, for a sign-in since left, or for a push that isn't a server's", async () => {
     phone.os = "android";
-    const { present } = await load();
+    (await load()).startNotificationActions();
+    const receive = (data: unknown) => phone.task!({ data });
     phone.stored.clear();
-    await present(push(pushed));
+    await receive(push(pushed));
     signIn();
-    await present(push({ ...pushed, project: "Not a slug" }));
-    await present(push({ project: "acme", conversation: 7 }));
-    await present(push({ ...pushed, device: "an-id-since-left" }));
-    await present(push({ ...pushed, device: undefined }));
-    await present({ data: { body: "not JSON" } });
-    await present(null);
+    await receive(push({ ...pushed, project: "Not a slug" }));
+    await receive(push({ project: "acme", conversation: 7 }));
+    await receive(push({ ...pushed, device: "an-id-since-left" }));
+    await receive(push({ ...pushed, device: undefined }));
+    await receive({ data: { body: "not JSON" } });
+    await receive(null);
     expect(phone.shown).toEqual([]);
   });
 
