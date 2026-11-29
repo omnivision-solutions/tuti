@@ -126,7 +126,7 @@ test("the team lets someone outside it read the private portal by email: they're
   await add.getByLabel("Email addresses").fill(email.toUpperCase());
   await checkpoint(owner, "settings-portal-add-readers", { fullPage: false });
   // Saved through tRPC (portalReaders.add), not a server action.
-  const readersSaved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/portalReaders.add"));
+  const readersSaved = owner.waitForRequest((request) => new URL(request.url()).pathname.includes("portalReaders.add"));
   await add.getByRole("button", { name: "Add readers" }).click();
   await readersSaved;
   await expect(owner.getByText("1 reader added; we emailed them a link")).toBeVisible();
