@@ -72,3 +72,12 @@ test("an ask superseded by a later read (still stuck) that moved it on still rea
   expect(refresh).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
 });
+
+test("an ask that answers after the page has gone (another page, another project) doesn't read that page again", async () => {
+  let answer!: (value: { resumed: boolean }) => void;
+  resume.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  const root = await open(true);
+  await act(async () => root.unmount());
+  await act(async () => answer({ resumed: true }));
+  expect(refresh).not.toHaveBeenCalled();
+});

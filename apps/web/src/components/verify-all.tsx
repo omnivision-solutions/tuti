@@ -68,8 +68,17 @@ export function VerifyAll({
   // Stuck (the page's read says so; a read moves nothing): asked to go on (verify.resume) on each read that says so (one
   // that failed is asked again with the next, as the dialog's refreshes come), and the page read again in the same
   // transition when it moved, before it answers (AGENTS.md). Read again even when a later read has asked meanwhile: this
-  // ask may be the one that moved it (the later one then finds nothing to move), and reading again changes nothing else.
+  // ask may be the one that moved it (the later one then finds nothing to move), and reading again changes nothing else;
+  // not once this has gone (another page, another project), whose page it would read again.
   const client = useTRPCClient();
+  // Gone (another page, another project): an answer that comes after reads nothing again there.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   useEffect(() => {
     if (!stuck) {
       return;
@@ -80,7 +89,7 @@ export function VerifyAll({
         (answer) => answer.resumed,
         () => false,
       );
-      if (resumed) {
+      if (resumed && mounted.current) {
         router.refresh();
       }
     });
