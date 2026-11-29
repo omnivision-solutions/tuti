@@ -45,6 +45,16 @@ test("while the run goes it asks every few seconds, settling a stopped one; once
   expect(settle).toHaveBeenCalledTimes(3);
 });
 
+test.each([401, 403])("refused with %i (signed out, off the team now): it stops asking, without reading the page again", async (httpStatus) => {
+  settle.mockRejectedValueOnce(new TRPCClientError("Refused", { result: { error: { message: "Refused", code: -32600, data: { code: "forbidden", httpStatus } } } }));
+  const root = await open();
+  await tick();
+  await tick();
+  expect(settle).toHaveBeenCalledTimes(1);
+  expect(refresh).not.toHaveBeenCalled();
+  await act(async () => root.unmount());
+});
+
 test("the article gone (404): it stops asking without reading the page again; left before an answer, it isn't acted on", async () => {
   settle.mockRejectedValueOnce(new TRPCClientError("There's no article", { result: { error: { message: "There's no article", code: -32600, data: { code: "not_found", httpStatus: 404 } } } }));
   const gone = await open();

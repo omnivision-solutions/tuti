@@ -24,8 +24,8 @@ export function VerifyPoll({ projectSlug, slug }: { projectSlug: string; slug: s
     const timer = setInterval(async () => {
       const answer = await client.articles.settleVerifications.mutate({ project: projectSlug, slug }).then(
         (result) => result,
-        // The article gone, or off the team now: nothing more to ask. A dropped connection is asked again.
-        (error: unknown) => (error instanceof TRPCClientError && error.data?.httpStatus === 404 ? { running: false, gone: true } : null),
+        // The article gone, off the team now, or signed out: nothing more to ask. A dropped connection is asked again.
+        (error: unknown) => (error instanceof TRPCClientError && [401, 403, 404].includes(error.data?.httpStatus) ? { running: false, gone: true } : null),
       );
       if (cancelled || !answer || answer.running) {
         return;

@@ -419,6 +419,20 @@ test("a run settled while the AI answered (marked failed as stale, or done by an
   expect(owned(owner.email)).toHaveLength(0);
 });
 
+test("a job only slow, answering after its run went past the 30 minutes (read as failed, not saved so), saves nothing: no fix, the run read as failed from when it stopped", async () => {
+  const article = await published();
+  model.reply(PICK);
+  // While the AI answers, its run reaches the cutoff (started 31 minutes ago), and nothing settled it.
+  model.reply(CHECK, () => prisma.articleVerification.updateMany({ where: { articleId: article.id, state: "RUNNING" }, data: { startedAt: new Date(Date.now() - 31 * 60_000) } }));
+  const run = await call(verifyArticle, team(), { slug: article.slug });
+  expect(run).toMatchObject({ state: "failed", reason: "It didn't finish. Verify again.", fix: null, finishedAt: expect.any(String) });
+  expect(await prisma.codeChangeAction.count({ where: { verificationId: run.id } })).toBe(0);
+  expect(await changes(article.id)).toBeNull();
+  // Still running as stored (a read saves nothing), and read the same way through the API.
+  expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true } })).toEqual({ state: "RUNNING" });
+  expect((await call(listVerifications, team(), { slug: article.slug })).verifications).toEqual([expect.objectContaining({ id: run.id, state: "failed", finishedAt: run.finishedAt })]);
+});
+
 test("time in the queue doesn't count toward the 30 minutes: a run that started work lately is still running; one never picked up in a day is settled", async () => {
   const article = await published();
   const live = await prisma.articleVerification.create({

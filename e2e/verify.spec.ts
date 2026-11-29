@@ -163,8 +163,9 @@ test("a Verify run under way shows as checking in another tab's panel, and its r
   const otherPanel = other.getByRole("complementary", { name: "Article tools" });
   await expect(otherPanel.getByRole("region", { name: /^Checking… / })).toBeVisible();
   await releaseModelReply(`verify-poll-${id}`);
-  // Its ask notices it's over and reads the page again: what it found, in place of "Checking…", no reload.
-  await expect(otherPanel.getByRole("region", { name: /^Checked / })).toContainText(`${repo}@f00dfee`);
+  // Its ask notices it's over and reads the page again: what it found, in place of "Checking…", no reload. It asks every
+  // 5 seconds (VERIFY_POLL_MS), then reads the page: allowed two asks and the read.
+  await expect(otherPanel.getByRole("region", { name: /^Checked / })).toContainText(`${repo}@f00dfee`, { timeout: 20_000 });
   await expect(otherPanel.getByRole("region", { name: /^Checking… / })).toHaveCount(0);
   await expect(owner.getByText("Verified: nothing out of date")).toBeVisible();
 });

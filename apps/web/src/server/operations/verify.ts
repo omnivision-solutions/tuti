@@ -1,5 +1,5 @@
 import { prisma, type Prisma } from "@tuti/db";
-import { analysisOn, articlesViews, continueVerifyAll, creditBalance, enqueue, lockProject, newestRevision, noAi, NO_REPOSITORY, settleStale, type Statement, STOPPED, stopped, VERIFY_OFF, verifyAllRunSelect, verifyAllStuck, WAITING_FIX } from "@tuti/jobs";
+import { analysisOn, articlesViews, continueVerifyAll, creditBalance, enqueue, lockProject, newestRevision, noAi, NO_REPOSITORY, settleStale, type Statement, STOPPED, stopped, stopsAt, VERIFY_OFF, verifyAllRunSelect, verifyAllStuck, WAITING_FIX } from "@tuti/jobs";
 import { codeChangesEnabled, creditsEnabled, creditsPerUsageDollar, log } from "@tuti/shared";
 import { z } from "zod";
 
@@ -148,7 +148,8 @@ export function verificationView(run: Prisma.ArticleVerificationGetPayload<{ sel
     /** Why Autopilot started it, after pull requests' edits piled up on the article (empty: someone did). */
     startedReason: run.startedReason,
     createdAt: run.createdAt.toISOString(),
-    finishedAt: run.finishedAt?.toISOString() ?? null,
+    // Read as failed: from when it stopped counting as going (its job can't save it after: it claims a live run).
+    finishedAt: (gone ? stopsAt(run) : run.finishedAt)?.toISOString() ?? null,
   };
 }
 
