@@ -85,10 +85,12 @@ describe("a session found ended", () => {
   });
 
   it("is read again on coming back to the foreground, signed in and due", () => {
-    expect(recheckOnForeground("active", true, 0, RECHECK_MS)).toBe(true);
-    expect(recheckOnForeground("active", true, 0, RECHECK_MS - 1)).toBe(false);
-    expect(recheckOnForeground("background", true, 0, RECHECK_MS)).toBe(false);
-    expect(recheckOnForeground("active", false, 0, RECHECK_MS)).toBe(false);
+    // Timed from the last read, not from 0.
+    const checked = Date.UTC(2026, 10, 25, 8);
+    expect(recheckOnForeground("active", true, checked, checked + RECHECK_MS)).toBe(true);
+    expect(recheckOnForeground("active", true, checked, checked + RECHECK_MS - 1)).toBe(false);
+    expect(recheckOnForeground("background", true, checked, checked + RECHECK_MS)).toBe(false);
+    expect(recheckOnForeground("active", false, checked, checked + RECHECK_MS)).toBe(false);
     // Better Auth extends a session read a day or more after it was last: twice a day is always in time.
     expect(RECHECK_MS).toBeLessThan(24 * 60 * 60 * 1000);
   });
