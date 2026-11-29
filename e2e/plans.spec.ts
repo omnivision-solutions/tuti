@@ -10,7 +10,7 @@ import { seedArticles } from "./articles";
 import { checkpoints } from "./checkpoint";
 import { spendCredits } from "./credits";
 import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
-import { createProject, signUp } from "./helpers";
+import { createProject, holdActions, signUp } from "./helpers";
 
 // On Tuti's cloud, which sells plans.
 test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered by tuti\" with the add-on, and cancels the plan in Stripe's portal", async ({ browser }, testInfo) => {
@@ -178,17 +178,11 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   // stays off and still to save once the save lands; switched back on, there's nothing left to save.
   const save = owner.getByRole("button", { name: "Save changes" });
   const badgeSwitch = owner.getByRole("switch", { name: '"Powered by tuti"' });
-  let land!: () => void;
-  const saving = new Promise<void>((resolve) => (land = resolve));
-  await owner.route("**/*", async (route) => {
-    if (route.request().method() === "POST" && route.request().headers()["next-action"]) await saving;
-    await route.fallback();
-  });
+  const land = await holdActions(owner);
   await save.click();
   await expect(owner.getByRole("button", { name: "Saving…" })).toBeVisible();
   await badgeSwitch.click();
-  land();
-  await owner.unroute("**/*");
+  await land();
   await expect(owner.getByText("Branding saved")).toBeVisible();
   // Once the page has what's saved (the badge on): the pick made meanwhile is what shows, not what's saved.
   await expect(owner.locator('input[name="poweredBy"]')).toHaveAttribute("data-saved", "on");
