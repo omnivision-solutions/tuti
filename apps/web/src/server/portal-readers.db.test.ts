@@ -20,7 +20,7 @@ import {
 } from "./operations/portal";
 import { call } from "./operations/run";
 import { canReadPortal } from "@/server/auth/portal-readers";
-import { confirmSignInLink, emailSignInLink } from "./sign-in-link";
+import { confirmSignInLink, emailSignInLink } from "@/test/sign-in-links";
 
 /**
  * A private portal's readers by email: anyone with the address reads it once it's verified (an

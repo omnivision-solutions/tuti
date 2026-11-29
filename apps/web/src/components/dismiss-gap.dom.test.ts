@@ -13,7 +13,6 @@ vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOrigin
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ refresh }) }));
 vi.mock("sonner", () => ({ toast }));
 // The rest of the docs' components (not rendered here).
-vi.mock("@/server/images", () => ({}));
 vi.mock("@/server/rewrite", () => ({}));
 
 const { DismissGapButton } = await import("./docs");

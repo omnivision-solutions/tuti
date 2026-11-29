@@ -42,6 +42,13 @@ test("a run whose result isn't what its output says fails under the tests", asyn
 });
 
 // Only the router (procedureFor) and runOperation run an operation, both behind the access, scope and owner check.
+test("signing in (access: public) is an internal mutation only: never in REST, MCP or the docs, never a GET", () => {
+  const signIn = { ...definition({}), access: "public" as const, internal: true as const, path: undefined, method: "POST" as const };
+  expect(() => defineOperation(signIn)).not.toThrow();
+  expect(() => defineOperation({ ...signIn, method: "GET" as const })).toThrow("a public operation is internal and not a GET");
+  expect(() => defineOperation({ ...signIn, internal: undefined, path: "/check" } as unknown as typeof signIn)).toThrow("a public operation is internal and not a GET");
+});
+
 test("an operation's run is out of reach", () => {
   expect((defineOperation(definition({})) as { run?: unknown }).run).toBeUndefined();
   expect((updateAiFirst as { run?: unknown }).run).toBeUndefined();

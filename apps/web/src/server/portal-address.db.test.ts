@@ -19,7 +19,7 @@ import { addPortalReaders, updatePortal } from "./operations/portal";
 import { createArticle, getArticle, publishArticle } from "./operations/docs";
 import { call } from "./operations/run";
 import { continueToPortal } from "./portal-handoff";
-import { emailSignInLink } from "./sign-in-link";
+import { emailSignInLink } from "@/test/sign-in-links";
 
 /**
  * A portal's address: its custom domain once that's live (verified, with its certificate where

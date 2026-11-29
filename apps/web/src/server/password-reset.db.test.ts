@@ -26,7 +26,7 @@ import { request } from "@/test/next-headers";
 import { forgetCustomDomain } from "./custom-domains";
 import { installationId } from "./license";
 import { emailPasswordReset, setNewPassword } from "./password-reset";
-import { emailSignInLink } from "./sign-in-link";
+import { emailSignInLink } from "@/test/sign-in-links";
 import { widgetStartConversation } from "@/test/widget-messages";
 
 vi.mock("@tuti/shared/license-key", async () => (await import("@/test/license")).testLicenseKey);

@@ -33,7 +33,7 @@ import { WIDGET_READER_COOKIE } from "./auth/portal-readers";
 import { currentPostViewer, mayRead } from "./portal-access";
 import { canReadPortal, PREVIEW_READER_COOKIE } from "@/server/auth/portal-readers";
 import * as posts from "@/test/posting";
-import { confirmSignInLink, emailSignInLink } from "./sign-in-link";
+import { confirmSignInLink, emailSignInLink } from "@/test/sign-in-links";
 
 /**
  * A private portal (Settings → Access): every reader of a portal's content, for each

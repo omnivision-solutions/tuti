@@ -365,6 +365,10 @@ import {
   testScreenshotSettings,
   updateScreenshotSettings,
 } from "./screenshots";
+import {
+  confirmSignInLink,
+  sendSignInLink,
+} from "./sign-in-links";
 import { similarPosts } from "./similar-posts";
 import {
   getSite,
@@ -467,6 +471,8 @@ export { type Actor, type ApiKeyActor, type Operation, OperationError, type Publ
  * path that fits. Add an operation beside its group's, not at the end.
  */
 export const all = [
+  sendSignInLink,
+  confirmSignInLink,
   listAccountProjects,
   getDevelopersSettings,
   createApiKey,

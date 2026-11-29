@@ -20,7 +20,6 @@ vi.mock("@/components/trpc", async (importOriginal) => ({
 }));
 // The details' editor's (never opened here).
 vi.mock("@/server/rewrite", () => ({}));
-vi.mock("@/server/images", () => ({}));
 
 const { NewPostForm } = await import("./new-post-form");
 

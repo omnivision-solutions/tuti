@@ -4,6 +4,8 @@ import type { MediaUrls } from "@tuti/content";
 import { MAX_IMAGE_SIZE, UPLOAD_IMAGE_TYPES } from "@tuti/content/media";
 import { cn } from "cn";
 import { DownloadIcon, ImageIcon, LoaderCircleIcon, PlusIcon, SparklesIcon, XIcon } from "lucide-react";
+import { TRPCClientError } from "@trpc/client";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 
@@ -23,9 +25,8 @@ import { FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_IMAGE_PROMPT, MAX_IMAGE_REFERENCES, MIN_GENERATED_SIDE } from "@/lib/image-limits";
-import { useTRPCClient } from "@/components/trpc";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { uploadImage } from "@/lib/upload-image";
-import { generateImage } from "@/server/images";
 
 
 /** A finished upload: its id and a link to show it. */
@@ -126,6 +127,7 @@ export function ImageGenerator({
   finalFocus?: Parameters<typeof DialogContent>[0]["finalFocus"];
 }) {
   const trpc = useTRPCClient();
+  const router = useRouter();
   const id = useId();
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -212,16 +214,29 @@ export function ImageGenerator({
     setSaid("");
     kept?.setGenerating(true);
     startTransition(async () => {
-      const result = await generateImage(projectSlug, { prompt, width: size.width, height: size.height, references: references.map((each) => each.id) }).catch(() => ({
-        error: "Couldn't reach Tuti. Try again.",
-        image: undefined,
-      }));
+      // images.generate: the image, kept as this teammate's upload; refused, why (no answer at all: couldn't reach Tuti).
+      const result = await trpc.images.generate.mutate({ project: projectSlug, prompt, width: size.width, height: size.height, references: references.map((each) => each.id) }).then(
+        (image) => ({ image, error: undefined, outOfCredits: false }),
+        (error: unknown) => ({
+          image: undefined,
+          error: errorMessage(error, "Couldn't reach Tuti. Try again."),
+          // Refused for credits (402): the page may not say so yet (they ran out elsewhere).
+          outOfCredits: error instanceof TRPCClientError && error.data?.httpStatus === 402,
+        }),
+      );
       kept?.setGenerating(false);
+      if (result.outOfCredits) {
+        // Read again, in this transition: the project's "out of credits" banner and the editors' AI buttons say so now.
+        router.refresh();
+      }
       if (!result.image) {
         setSaid("");
         setError(result.error ?? "The image couldn't be made. Try again.");
         return;
       }
+      // It spent credits: the page read again in this transition, so its "out of credits" banner and the editors' Ask AI
+      // and Edit with AI say so once none are left (as the server action's refresh did).
+      router.refresh();
       const { id: madeId, url, width, height } = result.image;
       // Picked and said as the list grows (above).
       const made = { id: madeId, url, width, height };

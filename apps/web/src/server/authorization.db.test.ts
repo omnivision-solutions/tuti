@@ -33,7 +33,6 @@ import * as github from "./github";
 import * as docsReaders from "./docs-readers";
 import * as emailPreferences from "./email-preferences";
 import * as groups from "./groups";
-import * as images from "./images";
 import * as invitations from "./invitations";
 import * as licenseCheckout from "./license-checkout";
 import * as media from "./media";
@@ -43,7 +42,6 @@ import * as planLicenses from "./plan-licenses";
 import * as projects from "./projects";
 import * as readerLanguage from "./reader-language";
 import * as rewrite from "./rewrite";
-import * as signInLink from "./sign-in-link";
 import * as widget from "./widget";
 import { createApiReference } from "./operations/api-references";
 import { createCollection, createTab } from "./operations/docs";
@@ -69,7 +67,6 @@ const modules = {
   "article-versions": articleVersions,
   "email-preferences": emailPreferences,
   groups,
-  images,
   invitations,
   "license-checkout": licenseCheckout,
   media,
@@ -79,7 +76,6 @@ const modules = {
   projects,
   "reader-language": readerLanguage,
   rewrite,
-  "sign-in-link": signInLink,
   widget,
 };
 
@@ -238,7 +234,6 @@ const matrix: Matrix = {
   },
   groups: {
     setUserColumns: { allowed: "ADMIN", call: (slug) => groups.setUserColumns(slug, ["company", "mrr"]) },
-    removeChangelogSubscriber: { allowed: "ADMIN", call: (slug) => groups.removeChangelogSubscriber(slug, "e2e-matrix-subscriber@example.com") },
   },
   "portal-handoff": {
     // Any Tuti account may sign in to any portal as itself.
@@ -274,15 +269,6 @@ const matrix: Matrix = {
     unassignPlanLicense: { allowed: "signed in", refusesSsoUsers: true, call: (_, f) => planLicenses.unassignPlanLicense(f.assignedPlanLicenseId) },
     // A claim for an unclaimed license (from AppSumo's sign-in): it redirects to Licenses once claimed.
     claimPlanLicense: { allowed: "signed in", refusesSsoUsers: true, call: (_, f) => planLicenses.claimPlanLicense(f.planLicenseClaim) },
-  },
-  // Signing in: anyone may ask for a link; only the address's owner can use it (see sign-in-link.db.test.ts).
-  "sign-in-link": {
-    emailSignInLink: {
-      allowed: "public",
-      call: (slug) => signInLink.emailSignInLink(slug, "/", form({ email: `e2e-${crypto.randomUUID()}@example.com` })),
-    },
-    // The emailed token is the permission (a dead one goes back to the sign-in page).
-    confirmSignInLink: { allowed: "public", call: () => signInLink.confirmSignInLink(form({ token: "not-a-token", next: "/" })) },
   },
   // Anyone may ask for a reset link on a portal or the app; only the address's owner can use it (see password-reset.db.test.ts).
   "password-reset": {
@@ -351,14 +337,6 @@ const matrix: Matrix = {
           text: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "We shipped it today." }] }] },
           instruction: "Shorter",
         }),
-    },
-  },
-  images: {
-    // The model fake makes it; uploads keep it.
-    generateImage: {
-      allowed: "MEMBER",
-      takesIds: true,
-      call: (slug, f) => images.generateImage(slug, { prompt: "A lighthouse", width: 320, height: 200, references: [f.imageId] }),
     },
   },
 
@@ -535,7 +513,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     data: { projectId, uploaderId: users.outsider.id, size: 4, createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) },
   });
   s3.objects.set(`uploads/${upload.id}`, { body: Buffer.from("fake"), contentType: "image/png" });
-  // A finished image (a reference for generateImage), its one stored size in place.
+  // A finished image (a reference for images.generate), its one stored size in place.
   const image = await prisma.media.create({ data: { projectId, uploaderId: users.OWNER.id, size: 4, status: "READY", width: 32, height: 20 } });
   for (const width of imageWidths(32)) {
     s3.objects.set(imageKey(image.id, width), { body: await sharp({ create: { width, height: 20, channels: 3, background: "#3a7" } }).webp().toBuffer(), contentType: "image/webp" });
@@ -1074,6 +1052,10 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "changelogStyle.cover": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.changelogStyle.cover({ project: slug, design: "title" }) },
   "changelogStyle.settings": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.changelogStyle.settings({ project: slug }) },
   "changelogStyle.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.changelogStyle.update({ project: slug, tone: "Matrix tone" }) },
+  // Users → Subscribers: any teammate reads them.
+  "changelogSubscribers.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelogSubscribers.list({ project: slug }) },
+  // Users → Subscribers' Remove: owners and admins.
+  "changelogSubscribers.remove": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.changelogSubscribers.remove({ project: slug, emails: ["e2e-matrix-subscriber@example.com"] }) },
   // The portal's "Get updates by email": anyone who can read the portal, signed in or not.
   "changelogSubscribers.request": { allowed: "public", scope: "write", call: (caller, slug) => caller.changelogSubscribers.request({ project: slug, email: "e2e-matrix-request@example.com" }) },
   // What an Autopilot email's button acts on (the act route).
@@ -1205,6 +1187,13 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "groups.update": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug) => caller.groups.update({ project: slug, group: "beta", name: "Beta testers" }) },
   // The values the project's SSO users have, like the preview.
   "groups.values": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.groups.values({ project: slug, property: "plan" }) },
+  // The editors' Edit with AI on images and the image generator: the model fake makes it; uploads keep it.
+  "images.generate": {
+    allowed: "MEMBER",
+    scope: "write",
+    takesIds: true,
+    call: (caller, slug, f) => caller.images.generate({ project: slug, prompt: "A lighthouse", width: 320, height: 200, references: [f.imageId] }),
+  },
   "imports.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.imports.get({ project: slug }) },
   // Against the Featurebase fake; its pages come across in the background, waited for so the next case starts clean. A
   // person's only: a key that holds another tool's key isn't something to start an import with.
@@ -1665,4 +1654,34 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule: rule! 
   }
   await rule.seed?.(fixture);
   expect(await procedureOutcome(rule.call(await callerAs(writeKey), fixture.slug, fixture))).toBe(byKey);
+});
+
+/**
+ * Signing in (`access: "public"`, docs/plan.md "One way in"): anyone, signed out too, on a private portal too, on the
+ * portal the request came to (its host, never the input); never an API key, and never from another site's page.
+ */
+const PUBLIC_PROCEDURES = {
+  "signInLinks.send": (caller: Caller) => caller.signInLinks.send({ email: `e2e-${crypto.randomUUID()}@example.com`, next: "/" }),
+  // A dead token: back to the sign-in page (the emailed token is the permission; see sign-in-link.db.test.ts).
+  "signInLinks.confirm": (caller: Caller) => caller.signInLinks.confirm({ token: "not-a-token", next: "/" }),
+} satisfies Partial<Record<OperationName, (caller: Caller) => Promise<unknown>>>;
+
+test.each(Object.entries(PUBLIC_PROCEDURES).map(([name, call]) => ({ name, call })))("public procedure $name", async ({ name, call }) => {
+  const fixture = await createFixture("domain");
+  await prisma.project.update({ where: { id: fixture.projectId }, data: { portalAccess: "PRIVATE" } });
+  request.host = `${fixture.slug}.localhost:3100`;
+  // Signed out, on a private portal, and signed in as a reader who isn't on it: both go through.
+  expect(await procedureOutcome(call(await callerAs(null)))).toBe("ok");
+  expect(await procedureOutcome(call(await callerAs(users.outsider)))).toBe("ok");
+  // A key signs nobody in, its own project's portal or not.
+  expect(await procedureOutcome(call(await callerAs({ apiKeyId: fixture.apiKeyId })))).toBe("FORBIDDEN");
+  // Another site's page, cookie or not: refused (it would sign the browser in as someone else).
+  const [{ createCaller }, { requestContext }] = await Promise.all([import("@/server/trpc/server"), import("@/server/trpc/context")]);
+  const elsewhere = createCaller(await requestContext(new Headers({ host: request.host, "sec-fetch-site": "cross-site", origin: "https://elsewhere.example" })));
+  expect(await procedureOutcome(call(elsewhere as unknown as Caller))).toBe("FORBIDDEN");
+  // Off a portal (the app's own host), there's no portal to email a link for (a link opened there goes back to sign in).
+  request.host = "";
+  if (name === "signInLinks.send") {
+    expect(await procedureOutcome(call(await callerAs(null)))).toBe("NOT_FOUND");
+  }
 });

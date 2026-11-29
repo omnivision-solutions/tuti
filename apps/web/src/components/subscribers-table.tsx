@@ -9,8 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { listChangelogSubscribers, SUBSCRIBER_STATUSES } from "@/server/operations/changelog-subscribers";
-import { call } from "@/server/operations/run";
+import { SUBSCRIBER_STATUSES } from "@/server/operations/changelog-subscribers";
+import { serverCaller } from "@/server/trpc/server";
 
 const PER_PAGE = 50;
 
@@ -29,7 +29,6 @@ const STATUS: Record<Status, { label: string; dot: string; tint: string }> = {
  * team's app added, users or not, newest first, where each stands, and (owners and admins) Remove.
  */
 export async function SubscribersTable({
-  context,
   slug,
   page,
   q,
@@ -37,7 +36,6 @@ export async function SubscribersTable({
   admin,
   notSending,
 }: {
-  context: Parameters<typeof call>[1];
   slug: string;
   page: number;
   q: string;
@@ -48,7 +46,8 @@ export async function SubscribersTable({
   notSending: string | null;
 }) {
   const status = SUBSCRIBER_STATUSES.find((s) => s === asked);
-  const { subscribers, nextCursor, total } = await call(listChangelogSubscribers, context, { q: q || undefined, status, limit: PER_PAGE, cursor: (page - 1) * PER_PAGE });
+  // The team's (others get a 404).
+  const { subscribers, nextCursor, total } = await (await serverCaller()).changelogSubscribers.list({ project: slug, q: q || undefined, status, limit: PER_PAGE, cursor: (page - 1) * PER_PAGE });
   const href = (to: number) => `?${new URLSearchParams({ view: "subscribers", ...(q && { q }), ...(status && { status }), ...(to > 1 && { page: String(to) }) })}`;
   const count = (n: number) => n.toLocaleString("en-GB");
 

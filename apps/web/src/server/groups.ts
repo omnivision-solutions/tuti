@@ -1,8 +1,5 @@
 "use server";
 
-import { refresh } from "next/cache";
-
-import { removeChangelogSubscribers } from "./operations/changelog-subscribers";
 import { updateProject } from "./operations/more";
 import { asAdmin, call } from "./operations/run";
 
@@ -11,16 +8,5 @@ export async function setUserColumns(projectSlug: string, columns: string[]): Pr
   return asAdmin(projectSlug, "Only project owners and admins can change Users' columns", (context) =>
     call(updateProject, context, { userColumns: Array.isArray(columns) ? columns.map(String) : [] }),
   );
-}
-
-/** Users → Subscribers' Remove: stops emailing the changelog to an address (changelogSubscribers.remove). */
-export async function removeChangelogSubscriber(projectSlug: string, email: string): Promise<{ error?: string }> {
-  const result = await asAdmin(projectSlug, "Only project owners and admins can remove subscribers", (context) =>
-    call(removeChangelogSubscribers, context, { emails: [String(email)] }),
-  );
-  if (!result.error) {
-    refresh();
-  }
-  return result;
 }
 
