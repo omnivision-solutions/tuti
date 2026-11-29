@@ -10,7 +10,7 @@ const uploadImage = vi.fn();
 const generate = async ({ project, ...input }: { project: string }) => {
   const answer = await generateImage(project, input);
   if (answer.error) {
-    throw new TRPCClientError(answer.error, { result: { error: { message: answer.error, code: -32600, data: { code: "invalid_input", httpStatus: 400 } } } });
+    throw new TRPCClientError(answer.error, { result: { error: { message: answer.error, code: -32600, data: { code: answer.code ?? "invalid_input", httpStatus: answer.status ?? 400 } } } });
   }
   return answer.image;
 };
@@ -156,6 +156,15 @@ test("an error from the action is said in the result area", async () => {
   expect(document.querySelector('[role="alert"]')?.textContent).toBe("This project is out of credits");
   // Refused, nothing was spent: no refresh.
   expect(refresh).not.toHaveBeenCalled();
+});
+
+test("refused for credits (402, out of credits): the page is read again, so its banner and the editors' AI buttons say so", async () => {
+  generateImage.mockResolvedValueOnce({ error: "This project is out of credits", code: "no_credits", status: 402 });
+  const { click, type } = await dialog();
+  await type("A parrot");
+  await click("Generate");
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe("This project is out of credits");
+  expect(refresh).toHaveBeenCalledTimes(1);
 });
 
 test("no answer at all (the connection dropped) says it couldn't reach Tuti, and keeps no image", async () => {
