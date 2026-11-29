@@ -642,7 +642,8 @@ export function RichEditor({
       // Locked, and why: read with the text box, not only as the page loads. Still in the Tab order (read-only, like
       // a readonly input), so it can be reached and read.
       ...(unreadable ? { "aria-readonly": "true", tabindex: "0" } : invalid && { "aria-invalid": "true" }),
-      ...(readOnly && !unreadable && { "aria-readonly": "true" }),
+      // Locked for a moment (a save in flight): still in the Tab order, and the keyboard stays where it was.
+      ...(readOnly && !unreadable && { "aria-readonly": "true", tabindex: "0" }),
       ...(description && { "aria-describedby": description }),
     };
     if (editor && !editor.isDestroyed) {
