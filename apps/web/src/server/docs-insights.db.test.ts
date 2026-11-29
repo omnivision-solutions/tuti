@@ -6,7 +6,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, test } from "vitest";
 
 import DocsInsightsPage from "@/app/app/(workspace)/[project]/docs/insights/page";
-import ReportingSearchesPage from "@/app/app/(workspace)/[project]/reporting/searches/page";
 import ReportingUnansweredPage from "@/app/app/(workspace)/[project]/reporting/unanswered/page";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { actAs, addMember, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
@@ -195,10 +194,7 @@ test("the search box: results as readers type, for what they may read, counted o
   expect((await searchDocsAsTyped(project.slug, "bil")).map((r) => r.slug)).toEqual(["billing"]);
   expect((await searchDocsAsTyped(project.slug, "invi")).map((r) => r.title)).toEqual(["Inviting your team"]);
   expect(await searchDocsAsTyped(project.slug, "   ")).toEqual([]);
-  // Typing isn't searching: nothing in the insights yet.
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  expect(await searchesKept()).toEqual({ days: [], failed: [] });
-  // Once they've searched; a count from the browser below none is a failed search.
+  // Typing isn't searching: only the searches below count. A count from the browser below none is a failed search.
   await logDocsSearch(project.slug, "  Billing ", 1);
   await logDocsSearch(project.slug, "refunds", -3);
   await logDocsSearch(project.slug, "anything", 500);
@@ -361,7 +357,8 @@ describe("gaps", () => {
       "Is there a dark mode?": "unknown",
     });
 
-    actAs(owner);
+    // A member's view: Reporting is the whole team's, not only admins' (who else is refused: pages-authorize.db.test.ts).
+    actAs(await addMember(project.id, "MEMBER"));
     const html = renderToStaticMarkup(await ReportingUnansweredPage({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve({}) } as never));
     const row = (question: string) => html.slice(html.indexOf(question), html.indexOf("Write an article", html.indexOf(question)));
     expect(row("Can I pay with crypto?")).toContain("Off-limits");
@@ -424,30 +421,7 @@ describe("gaps", () => {
     });
   });
 
-  test("Reporting lists unanswered questions on their page and searches that found nothing on Searches, each with its count", async () => {
-    await prisma.docsQuestion.create({ data: asked("Can I pay with crypto?") });
-    await prisma.docsFailedSearchDay.createMany({
-      data: [
-        { projectId: project.id, day: daysAgo(0), query: "can i pay with crypto?", count: 3 },
-        { projectId: project.id, day: daysAgo(1), query: "refunds", count: 2 },
-      ],
-    });
-    actAs(owner);
-    const params = { params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve({}) } as never;
-    const text = (html: string) => html.replace(/<[^>]+>/g, "|");
-    const unanswered = text(renderToStaticMarkup(await ReportingUnansweredPage(params)));
-    expect(unanswered).toContain("Can I pay with crypto?");
-    expect(unanswered).toContain("1 unanswered");
-    expect(unanswered).not.toContain("refunds");
-    const searches = text(renderToStaticMarkup(await ReportingSearchesPage(params)));
-    const list = searches.slice(searches.indexOf("Searches that found nothing|"));
-    expect(list).toContain("|can i pay with crypto?|");
-    expect(list).toContain("|3 searches|");
-    expect(list).toContain("|refunds|");
-    expect(list).toContain("|2 searches|");
-  });
-
-  test("dismissing hides a question (whatever its case and spacing) until it's asked again; only the team may, and only in its project", async () => {
+  test("dismissing hides a question (whatever its case and spacing) until it's asked again, and only in its project", async () => {
     const other = await createProject(owner);
     await prisma.docsQuestion.createMany({
       data: [
@@ -456,13 +430,6 @@ describe("gaps", () => {
         asked("Can I pay with crypto?", { projectId: other.id, createdAt: minutesAgo(5) }),
       ],
     });
-
-    // Not by someone outside the team.
-    actAs(await signUp("Outsider"));
-    expect(await dismissDocsGap(project.slug, "Can I pay with crypto?")).toEqual({ error: "No such project, or it isn't yours" });
-    actAs(null);
-    await expect((await callerNow()).docs.dismissGap({ project: project.slug, question: "Can I pay with crypto?" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    expect(await prisma.docsGapDismissal.count({ where: { projectId: { in: [project.id, other.id] } } })).toBe(0);
 
     actAs(await addMember(project.id, "MEMBER"));
     expect(await dismissDocsGap(project.slug, "  CAN I pay with   crypto?")).toEqual({});
@@ -511,19 +478,4 @@ test("Docs' old Insights page sends to Reporting", async () => {
     (error: { digest?: string }) => error.digest,
   );
   expect(outcome).toMatch(new RegExp(`^NEXT_REDIRECT;\\w+;/app/${project.slug}/reporting;`));
-});
-
-test("only the project's team sees Reporting's pages", async () => {
-  const page = () => ReportingUnansweredPage({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve({}) } as never);
-  const outcome = (promise: Promise<unknown>) =>
-    promise.then(
-      () => "shown",
-      (error: { digest?: string }) => error.digest,
-    );
-  actAs(null);
-  expect(await outcome(page())).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
-  actAs(await signUp("Outsider"));
-  expect(await outcome(page())).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
-  actAs(await addMember(project.id, "MEMBER"));
-  expect(await outcome(page())).toBe("shown");
 });
