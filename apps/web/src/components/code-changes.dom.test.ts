@@ -44,6 +44,13 @@ test("Analyse again: analysed, the page is read again; refused, it says why and 
   expect(router.refresh).toHaveBeenCalledTimes(1);
 });
 
+test("still analysing once asked (queued: on Hatchet the job runs later), it says so instead of \"Analysed\"", async () => {
+  analyse.mockResolvedValueOnce({ state: "analysing" });
+  await render(h(AnalyseCodeChangeButton, { projectSlug: "acme", codeChangeId: "c1", label: "Write it again", queued: "Writing it again… It shows here once it's written." }));
+  await click();
+  expect(toast.success).toHaveBeenCalledWith("Writing it again… It shows here once it's written.");
+});
+
 test("Resume all: resumed, Home is read again; refused, it says why and stays", async () => {
   resume.mockResolvedValueOnce({ failed: 0 });
   await render(h(ResumeAllButton, { projectSlug: "acme" }));
