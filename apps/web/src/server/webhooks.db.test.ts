@@ -148,9 +148,7 @@ describe("settings", () => {
       error: "Webhook URLs must point to a public address",
     });
     expect(await createWebhook(project.slug, "https://93.184.215.14/hook", [])).toEqual({ error: "Pick at least one event" });
-    expect(await createWebhook(project.slug, "https://93.184.215.14/hook", ["post.deleted"])).toMatchObject({
-      error: expect.any(String),
-    });
+    expect(await createWebhook(project.slug, "https://93.184.215.14/hook", ["post.deleted"])).toEqual({ error: expect.stringMatching(/^Invalid option: expected one of "post.created"/) });
     expect(await prisma.webhook.count({ where: { projectId: project.id } })).toBe(0);
   });
 

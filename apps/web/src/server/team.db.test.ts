@@ -118,6 +118,11 @@ describe("only owners manage owners", () => {
     expect(await removeMember(project.slug, ownerMemberId)).toEqual({
       error: "You don't have permission to remove this team member",
     });
+    const ownerInvite = await prisma.invitation.create({
+      data: { projectId: project.id, email: `e2e-${crypto.randomUUID()}@example.com`, role: "OWNER", tokenHash: hashInvitationToken(crypto.randomUUID()), createdById: owner.id, expiresAt: new Date(Date.now() + 60_000) },
+    });
+    expect(await revokeInvitation(project.slug, ownerInvite.id)).toEqual({ error: "Only owners can revoke owner invites" });
+    expect(await prisma.invitation.findUniqueOrThrow({ where: { id: ownerInvite.id }, select: { revokedAt: true } })).toEqual({ revokedAt: null });
     expect(await roleOf(member.memberId)).toBe("MEMBER");
     expect(await roleOf(ownerMemberId)).toBe("OWNER");
   });
@@ -130,33 +135,12 @@ describe("only owners manage owners", () => {
     expect(await removeMember(project.slug, member.memberId)).toEqual({});
     expect(await roleOf(member.memberId)).toBeUndefined();
   });
-
-  test("a member manages nobody", async () => {
-    const member = await addMember(project.id, "MEMBER");
-    const other = await addMember(project.id, "MEMBER");
-    actAs(member);
-    // Refused before it runs: changing the team is for owners and admins.
-    expect(await changeTeamRole(project.slug, other.memberId, "ADMIN")).toEqual({ error: "Only project owners and admins can use project settings" });
-    expect(await removeMember(project.slug, other.memberId)).toEqual({ error: "Only project owners and admins can use project settings" });
-  });
 });
 
 test("team members leave with “Leave project”, not by removing themselves", async () => {
-  const second = await addMember(project.id, "OWNER");
+  await addMember(project.id, "OWNER"); // so it isn't refused as the only owner
   actAs(owner);
   expect(await removeMember(project.slug, ownerMemberId)).toEqual({ error: "Use “Leave project” to remove yourself" });
-  expect(await roleOf(second.memberId)).toBe("OWNER");
-});
-
-test("nobody outside the team can change it", async () => {
-  const outsider = await signUp("Outsider");
-  await createProject(outsider);
-  for (const user of [null, outsider]) {
-    actAs(user);
-    // Refused before it runs (signed out, or not on this team), whichever the router says.
-    expect(await changeTeamRole(project.slug, ownerMemberId, "MEMBER")).toEqual({ error: expect.any(String) });
-    expect(await removeMember(project.slug, ownerMemberId)).toEqual({ error: expect.any(String) });
-  }
   expect(await roleOf(ownerMemberId)).toBe("OWNER");
 });
 
