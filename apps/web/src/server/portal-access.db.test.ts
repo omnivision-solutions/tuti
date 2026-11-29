@@ -25,7 +25,6 @@ import * as askAi from "@/test/ask-ai";
 const PRIVATE = "This portal is private: sign in as one of its readers";
 
 import { createApiKey } from "@/test/developers";
-import * as changelogSeen from "./changelog-seen";
 import * as docsReaders from "@/test/docs-readers";
 import { canActIn } from "./membership";
 import { WIDGET_READER_COOKIE } from "./auth/portal-readers";
@@ -223,7 +222,7 @@ const readers: { name: string; account?: true; served: (slug: string) => Promise
   },
   { name: "commenting (comments.create)", account: true, served: async () => !(await addComment({}, form({ postId: fixture.postId, body: "Me too" }))).error },
   { name: "reacting to the changelog", account: true, served: async (slug) => !("error" in (await asTheApp((caller) => caller.changelog.react({ project: slug, number: 1, reaction: "tada", reacted: true })))) },
-  { name: "what's new seen", account: true, served: async (slug) => !(await changelogSeen.markChangelogSeen(slug, new Date().toISOString())).error },
+  { name: "what's new seen", account: true, served: async (slug) => !("error" in (await asTheApp((caller) => caller.changelog.seen({ project: slug, at: new Date().toISOString() })))) },
 ];
 
 const cases = (["PUBLIC", "PRIVATE"] as const).flatMap((access) =>

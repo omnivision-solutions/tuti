@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 
-import { PAGE_SIZE } from "@/components/changelog-pages";
+import { PAGE_SIZE } from "@/server/operations/changelog-portal";
 import { STATUS_LABELS } from "@/components/post-status-badge";
 import { formatDate } from "@/lib/format";
 import { DOCS_HEADING } from "@/lib/portal-look";

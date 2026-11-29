@@ -167,7 +167,7 @@ test("the header's menu (phones and tablets) names each entry in the page's lang
       walk(props.children as ReactNode);
     }
   };
-  walk((await ChangelogMenu({ slug: project.slug, current: number })) as ReactNode);
+  walk((await ChangelogMenu({ slug: project.slug, current: number, projectId: project.id })) as ReactNode);
   const titles = all.filter(({ type, props }) => type === "span" && typeof props.lang === "string").map(({ props }) => ({ title: text(props.children), lang: props.lang }));
   expect(titles).toEqual([
     { title: "Faster search", lang: "en" },

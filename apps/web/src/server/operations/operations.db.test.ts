@@ -132,6 +132,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "changelog.missingChanges": () => ({}),
   // A new entry's editor: what it offers before anything is saved.
   "changelog.newEntry": () => ({}),
+  // The portal's changelog pages: an entry's, the list's first page and its menu.
+  "changelog.portalEntry": () => ({ number: 1 }),
+  "changelog.portalList": () => ({ page: 1 }),
+  "changelog.portalMenu": () => ({}),
   "changelog.publish": () => ({ number: 1 }),
   // The editor's Publish, with the cover picked in its dialog composed first.
   "changelog.publishWithCover": () => ({ number: 1, cover: "title" }),

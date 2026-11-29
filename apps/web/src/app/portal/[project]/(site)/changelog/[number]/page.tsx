@@ -1,4 +1,3 @@
-import { prisma } from "@tuti/db";
 import { MESSAGES } from "@tuti/shared/messages";
 import { mediaStorage } from "@tuti/shared/storage";
 import { LanguagesIcon, MessageCircleIcon } from "lucide-react";
@@ -16,12 +15,9 @@ import { PortalAvatar } from "@/components/portal-avatar";
 import { SignInLink } from "@/components/sign-in-link";
 import { buttonVariants } from "@/components/ui/button";
 import { displayDoc } from "@/server/content";
-import { canActIn } from "@/server/membership";
 import { ChangelogMenu, changelogByEmail } from "@/components/changelog-pages";
-import { currentEntryVersions, entryAddresses, entryLanguageAsked, publishedEntries } from "@/server/changelog-queries";
 import { getSession } from "@/server/session";
-import { slugReader } from "@/server/portal-access";
-import { visibleEntry } from "@/lib/reader-groups";
+import { unlessForbidden } from "@/server/trpc/server";
 import { portalLanguage, portalLinkBase, portalLinks, teamLanguage } from "@/server/portal-base";
 import { portalTranslator } from "@/server/portal-language";
 import { mediaUrls, shareImage } from "@/server/media-urls";
@@ -30,39 +26,14 @@ import { summary } from "@/lib/article-links";
 import { COMMENTS_HEADING } from "@/lib/comment-threads";
 
 /**
- * A published entry's search listing, once per request (its metadata and its page's JSON-LD), if it's for whoever's reading:
- * its title and text in the page's language where it's translated there (docs/plan.md L17), and where it reads in each
- * language it's in (`addresses`: its canonical and `hreflang`).
+ * A published entry's page (changelog.portalEntry), once per request (its metadata and the page): the entry, its comments
+ * and its search listing, if it's for whoever's reading; null otherwise (the page's 404, no metadata).
  */
-const listedEntry = cache(async (project: string, number: string) => {
-  if (!/^\d{1,9}$/.test(number)) {
-    return null;
-  }
-  const entry = await prisma.changelogEntry.findFirst({
-    where: { project: { slug: project }, number: Number(number), publishedAt: { not: null }, ...visibleEntry(await slugReader(project)) },
-    select: {
-      id: true,
-      number: true,
-      title: true,
-      body: true,
-      content: true,
-      publishedAt: true,
-      sample: true,
-      cover: { select: { id: true, status: true, width: true, height: true } },
-      groups: { select: { groupId: true }, take: 1 },
-      project: { select: { language: true } },
-    },
-  });
-  if (!entry) {
-    return null;
-  }
-  const asked = await entryLanguageAsked();
-  const [version, addresses] = await Promise.all([
-    asked ? currentEntryVersions([entry], [asked]).then((versions) => versions.get(entry.id)?.[0]) : undefined,
-    entryAddresses(project, { ...entry, projectLanguage: entry.project.language }),
-  ]);
-  return { ...entry, ...(version && { title: version.title, body: version.body }), translated: !!version, addresses };
-});
+const entryPage = cache(async (project: string, number: string) =>
+  /^\d{1,9}$/.test(number) && Number(number) >= 1
+    ? unlessForbidden((caller) => caller.changelog.portalEntry({ project, number: Number(number) }))
+    : null,
+);
 
 /**
  * An entry's search listing and link card; sample content (server/sample-content.ts) and an entry for some groups only are
@@ -70,7 +41,7 @@ const listedEntry = cache(async (project: string, number: string) => {
  */
 export async function generateMetadata(props: PageProps<"/portal/[project]/changelog/[number]">): Promise<Metadata> {
   const { project, number } = await props.params;
-  const entry = await listedEntry(project, number);
+  const entry = (await entryPage(project, number))?.listing;
   if (!entry) {
     return {};
   }
@@ -90,36 +61,19 @@ export async function generateMetadata(props: PageProps<"/portal/[project]/chang
 
 export default async function ChangelogEntryPage(props: PageProps<"/portal/[project]/changelog/[number]">) {
   const { project: slug, number: param } = await props.params;
-  const number = Number(param);
-  if (!Number.isInteger(number) || number < 1) {
+  // In the page's language where it's translated there, else the default language's (docs/plan.md L17).
+  const [read, session] = await Promise.all([entryPage(slug, param), getSession()]);
+  if (!read) {
     notFound();
   }
-  const [session, reader] = await Promise.all([getSession(), slugReader(slug)]);
-  const [[entry], project] = await Promise.all([
-    // In the page's language where it's translated there, else the default language's (docs/plan.md L17).
-    publishedEntries(slug, reader, { number, take: 1, userId: session?.user.id, language: await entryLanguageAsked() }),
-    prisma.project.findUnique({ where: { slug }, select: { id: true, name: true, portalAccess: true } }),
-  ]);
-  if (!entry || !project) {
-    notFound();
-  }
-  const [comments, team, commenter] = await Promise.all([
-    prisma.changelogComment.findMany({
-      where: { entryId: entry.id },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      select: { id: true, body: true, content: true, createdAt: true, asReader: true, author: { select: { id: true, name: true, image: true } } },
-    }),
-    prisma.teamMember.findMany({ where: { projectId: project.id }, select: { userId: true } }),
-    // As reacting checks it: someone signed in through another project's single sign-on can't comment here.
-    session && canActIn(session.user.id, project.id),
-  ]);
+  const { project, entry, comments, teamUserIds, commenter, listing: listed } = read;
+  const { number } = entry;
   const commentMedia = await mediaUrls(...comments.map(displayDoc));
   // Images only once signed in: uploads are someone's. Those already in a comment show in its editor.
   const uploads = commenter && mediaStorage() ? { projectSlug: slug, mediaUrls: commentMedia ?? {} } : undefined;
   // For search engines; sample content and an entry for some groups only aren't for them, as in generateMetadata.
-  const [listed, { prefix }] = await Promise.all([listedEntry(slug, param), portalLanguage()]);
+  const { prefix } = await portalLanguage();
   const jsonLd =
-    listed &&
     !listed.sample &&
     listed.groups.length === 0 &&
     (await portalArticleJsonLd(slug, {
@@ -142,7 +96,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
   return (
     <div className="flex flex-col gap-6">
       {jsonLd}
-      <ChangelogMenu slug={slug} current={entry.number} />
+      <ChangelogMenu slug={slug} current={entry.number} projectId={project.id} />
       {notTranslated && (
         <p lang={language} className="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 text-sm text-muted-foreground">
           <LanguagesIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -190,7 +144,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
             language={language}
             portal
             comments={comments}
-            teamUserIds={new Set(team.map((m) => m.userId))}
+            teamUserIds={new Set(teamUserIds)}
             mediaUrls={commentMedia}
             // Its author edits or deletes their own (the team deletes any from the app, where it's the team).
             editable={(comment, text) => (
@@ -211,7 +165,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
         </div>
       </section>
       {/* After reading: the way to hear about the next one. */}
-      <div className="mt-4 border-t pt-8">{await changelogByEmail({ ...project, slug }, session)}</div>
+      <div className="mt-4 border-t pt-8">{await changelogByEmail(project, session)}</div>
     </div>
   );
 }

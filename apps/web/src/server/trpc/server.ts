@@ -4,6 +4,8 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 
+import { languageFrom } from "@/lib/language-addresses";
+
 import { type Operation, OperationError } from "../operations/define";
 import { getSession } from "../session";
 import { readerCookies, sessionContext, type TrpcContext } from "./context";
@@ -63,12 +65,22 @@ export async function callOperation(
 
 /**
  * What a server-rendered page reads through: the router in process, as the request's cookie session (read once per
- * request, however many procedures the page calls), with the reader's cookies. Not signed in: the sign-in page (`signIn`,
+ * request, however many procedures the page calls), with the reader's cookies and, on a portal page, its language. Not signed in: the sign-in page (`signIn`,
  * the page's own); not allowed or not found: a 404. No same-site check here: a page opened from a bookmark or an email's link loads.
  */
+/**
+ * A page's context: the request's cookie session, with the reader's cookies (Customize's preview, the widget's reader
+ * cookie: what the page may read, as proxy.ts let it). A portal page under a language's address says its language, as
+ * the portal's tRPC client does (checked as for it).
+ */
+async function pageContext(): Promise<TrpcContext> {
+  const said = await headers();
+  const { language } = languageFrom(said);
+  return { ...sessionContext(await getSession(), readerCookies(said)), ...(language && { pageLanguage: language }) };
+}
+
 export const serverCaller = cache(async (signIn = "/app/auth/sign-in") => {
-  // With the reader's cookies (Customize's preview, the widget's reader cookie): what the page may read, as proxy.ts let it.
-  const caller = createCaller(sessionContext(await getSession(), readerCookies(await headers())));
+  const caller = createCaller(await pageContext());
   // Not `then`: awaiting the caller asks for it, and the caller isn't a promise.
   return new Proxy(caller, { get: (target, group) => (group === "then" ? undefined : wrap(Reflect.get(target, group) as object, signIn)) }) as typeof caller;
 });
@@ -80,7 +92,7 @@ export const serverCaller = cache(async (signIn = "/app/auth/sign-in") => {
  */
 export async function unlessForbidden<T>(read: (caller: ReturnType<typeof createCaller>) => Promise<T>, signIn = "/app/auth/sign-in"): Promise<T | null> {
   try {
-    return await read(createCaller(sessionContext(await getSession(), readerCookies(await headers()))));
+    return await read(createCaller(await pageContext()));
   } catch (error) {
     if (error instanceof TRPCError && error.code === "UNAUTHORIZED") {
       redirect(signIn);

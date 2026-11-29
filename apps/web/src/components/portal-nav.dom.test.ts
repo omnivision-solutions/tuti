@@ -3,7 +3,6 @@ import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 
-vi.mock("@/server/changelog-seen", () => ({ markChangelogSeen: async () => ({}) }));
 vi.stubEnv("APP_URL", "https://tuti.example");
 vi.stubEnv("PORTAL_URL_TEMPLATE", "https://{project}.tuti.example");
 

@@ -7,14 +7,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { GET, OPTIONS, POST } from "@/app/api/widget/seen/route";
 import { generateSsoSecret } from "@/server/auth/sso";
-import { actAs, createProject, signUp } from "@/test/helpers";
+import { actAs, asTheApp, createProject, signUp } from "@/test/helpers";
 
-import { markChangelogSeen } from "./changelog-seen";
 import { hasUnseenAnnouncement } from "./operations/changelog-seen";
 
-// The page reloading after an action (refresh), watched.
-const page = vi.hoisted(() => ({ refresh: vi.fn() }));
-vi.mock("next/cache", () => ({ refresh: page.refresh, revalidatePath: () => {} }));
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -141,18 +137,16 @@ test("on the portal, a signed-in user who views the changelog has seen it: the n
   const entry = await announce(5, 3);
   expect(await hasUnseenAnnouncement(project.id, ada.id, null)).toBe(true);
   actAs(ada);
-  page.refresh.mockClear();
-  expect(await markChangelogSeen(project.slug, entry.publishedAt!.toISOString())).toEqual({});
+  const seen = (at: string) => asTheApp((caller) => caller.changelog.seen({ project: project.slug, at }));
+  expect(await seen(entry.publishedAt!.toISOString())).toEqual({ seenAt: entry.publishedAt!.toISOString() });
   expect(await hasUnseenAnnouncement(project.id, ada.id, null)).toBe(false);
-  // Sent as the page loads, it doesn't reload the page: a reload while a slow device hydrates it doubles its head's tags.
-  expect(page.refresh).not.toHaveBeenCalled();
   // A newer announcement is new again.
   await announce(0, 4);
   expect(await hasUnseenAnnouncement(project.id, ada.id, null)).toBe(true);
 
   // Signed out, nothing is kept.
   actAs(null);
-  expect(await markChangelogSeen(project.slug, new Date().toISOString())).toEqual({ error: "Sign in first" });
+  expect(await seen(new Date().toISOString())).toHaveProperty("error");
   expect(await prisma.changelogSeen.count({ where: { projectId: project.id } })).toBe(1);
 });
 

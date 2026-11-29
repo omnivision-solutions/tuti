@@ -1,4 +1,4 @@
-import { prisma, type ChangelogTag } from "@tuti/db";
+import type { ChangelogTag } from "@tuti/db";
 import { MESSAGES } from "@tuti/shared/messages";
 import { emailConfigured } from "@tuti/email";
 import { ArrowLeftIcon, ArrowRightIcon, BellIcon, ChevronDownIcon, RssIcon } from "lucide-react";
@@ -19,18 +19,16 @@ import { portalAddress } from "@/server/custom-domains";
 import { PortalMenuPart } from "@/components/portal-menu";
 import { dateLocale, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { changelogContents, changelogDates, entryLanguageAsked, publishedEntries } from "@/server/changelog-queries";
 import { reachSentence } from "@/server/changelog-subscription";
 import { accountEmails } from "@/server/operations/email-preferences";
-import { latestAnnouncement } from "@/server/operations/changelog-seen";
+import { PAGE_SIZE } from "@/server/operations/changelog-portal";
 import { getSession } from "@/server/session";
-import { slugReader } from "@/server/portal-access";
+import { serverCaller } from "@/server/trpc/server";
 import { portalLanguage, portalLinkBase, portalLinks, teamLanguage } from "@/server/portal-base";
 import { portalTranslator } from "@/server/portal-language";
 import { portalPageMetadata, portalSite } from "@/server/portal-metadata";
 import { mediaUrls } from "@/server/media-urls";
 
-export const PAGE_SIZE = 20;
 
 /** More entries than a screen shows: the list gets a month index beside it to jump through them. */
 const MONTH_INDEX_FROM = 9;
@@ -57,19 +55,17 @@ const monthOf = (date: Date, language = "en") => ({
  * On a changelog page, the header's menu (on phones and tablets) lists the newest entries by date,
  * each with its title, `current` (an entry's number, on its page) marked; then all of them.
  */
-export async function ChangelogMenu({ slug, current }: { slug: string; current?: number }) {
-  const asked = await entryLanguageAsked();
-  const [at, entries, lang, project] = await Promise.all([
+export async function ChangelogMenu({ slug, current, projectId }: { slug: string; current?: number; projectId: string }) {
+  const [at, { entries }, lang] = await Promise.all([
     portalLinks(),
     // In the page's language where translated (docs/plan.md L17).
-    slugReader(slug).then((reader) => changelogContents(slug, reader, { language: asked })),
+    (await serverCaller()).changelog.portalMenu({ project: slug }),
     teamLanguage(),
-    prisma.project.findUnique({ where: { slug }, select: { id: true } }),
   ]);
-  if (entries.length === 0 || !project) {
+  if (entries.length === 0) {
     return null;
   }
-  const { t, language } = await portalTranslator(project.id, "changelog");
+  const { t, language } = await portalTranslator(projectId, "changelog");
   return (
     <PortalMenuPart>
       <nav aria-label={t("entries")} className="flex flex-col gap-0.5 text-sm">
@@ -102,20 +98,15 @@ export async function ChangelogMenu({ slug, current }: { slug: string; current?:
 
 /** A page of the changelog (`page`: 1 for /changelog); feed readers find the RSS feed from it: a full URL on the project's portal. */
 export async function changelogMetadata(slug: string, page = 1): Promise<Metadata> {
-  const [site, address, project, { prefix }] = await Promise.all([
-    portalSite(slug),
-    portalAddress(slug),
-    prisma.project.findUnique({ where: { slug }, select: { id: true } }),
-    portalLanguage(),
-  ]);
-  if (!project) {
+  const [site, address, { prefix }] = await Promise.all([portalSite(slug), portalAddress(slug), portalLanguage()]);
+  if (!site) {
     return {};
   }
-  const { t, language } = await portalTranslator(project.id, "changelog");
+  const { t, language } = await portalTranslator(site.project.id, "changelog");
   const title = MESSAGES[language].header.changelog;
   const metadata = await portalPageMetadata(slug, {
     title,
-    description: changelogDescription(t, site?.project.name),
+    description: changelogDescription(t, site.project.name),
     path: page > 1 ? `/changelog/page/${page}` : "/changelog",
   });
   return { ...metadata, alternates: { ...metadata.alternates, types: { "application/rss+xml": [{ url: `${address}${prefix}/changelog/rss.xml`, title }] } } };
@@ -165,19 +156,15 @@ export async function changelogByEmail(
  */
 export async function changelogPage(slug: string, page: number, tag?: ChangelogTag) {
   const at = await portalLinks();
-  const [base, lang, asked] = await Promise.all([portalLinkBase(), teamLanguage(), entryLanguageAsked()]);
-  // One more than a page, to know whether there are older ones.
-  const [session, reader] = await Promise.all([getSession(), slugReader(slug)]);
-  const [found, announced, dates, project] = await Promise.all([
-    // Each in the page's language where it's translated there, else the default language's (docs/plan.md L17).
-    publishedEntries(slug, reader, { tag, take: PAGE_SIZE + 1, skip: (page - 1) * PAGE_SIZE, userId: session?.user.id, language: asked }),
-    session ? latestAnnouncement({ slug }, reader) : null,
-    changelogDates(slug, reader),
-    prisma.project.findUnique({ where: { slug }, select: { id: true, name: true, portalAccess: true } }),
-  ]);
-  if (!project) {
-    notFound();
-  }
+  const [base, lang, session] = await Promise.all([portalLinkBase(), teamLanguage(), getSession()]);
+  // One more than a page, to know whether there are older ones; each in the page's language where it's translated there,
+  // else the default language's (docs/plan.md L17).
+  const {
+    entries: found,
+    announced,
+    dates,
+    project,
+  } = await (await serverCaller()).changelog.portalList({ project: slug, page, tag });
   const entries = found.slice(0, PAGE_SIZE);
   // The portal's words in the page's language.
   const { t, language } = await portalTranslator(project.id, "changelog");
@@ -202,7 +189,7 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
     month.count++;
   });
   // The anchors: each month's first entry on this page.
-  const subscribe = project && (await changelogByEmail({ ...project, slug }, session, false, true));
+  const subscribe = await changelogByEmail(project, session, false, true);
   // Its form (not where a reader who gets it stands): in a popover from the header's Subscribe.
   const subscribable = !!subscribe && subscribe.type === ChangelogSubscribe;
   // Beside the title on a phone, both are the size of Feedback's round buttons there.
@@ -252,13 +239,13 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
   return (
     // On wide screens the month index is in a column beside the list (empty with a short history, so entries keep their width).
     <div className="flex flex-col gap-2 lg:gap-8">
-      <ChangelogMenu slug={slug} />
+      <ChangelogMenu slug={slug} projectId={project.id} />
       {seen && <ChangelogSeen projectSlug={slug} at={seen.toISOString()} signedIn />}
       {/* The tags as pills (each an address to share; picking one starts from the first page), RSS and Subscribe at the row's
           end; on phones both round, beside the title. */}
       <PortalPageHeader
         title={MESSAGES[language].header.changelog}
-        description={changelogDescription(t, project?.name)}
+        description={changelogDescription(t, project.name)}
         pills={
           tags.length > 0 && (
             <FilterPills
