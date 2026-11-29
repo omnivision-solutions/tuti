@@ -85,6 +85,10 @@ export function ArticleVerify({
     <>
       {/* Keyed on the run: a newer one started meanwhile gets an ask of its own. */}
       {(runs[0]?.state === "running" || stale) && <VerifyPoll key={runs[0]?.id} projectSlug={projectSlug} slug={article.slug} />}
+      {/* The latest run's state, said as it changes (its ask turning "Checking…" into what it found, in place). */}
+      <p role="status" className="sr-only">
+        {runs[0] ? stateLabel(runs[0]) : ""}
+      </p>
       {runs.length === 0 || unavailable ? (
         <Card>
           <CardHeader>

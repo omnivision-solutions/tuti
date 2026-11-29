@@ -65,3 +65,16 @@ test("its latest run over (an earlier one still marked going doesn't count), the
   expect(settle).not.toHaveBeenCalled();
   await act(async () => root.unmount());
 });
+
+test("the latest run's state is in a polite status, there before it changes: \"Checking…\" turning into what it found is announced", async () => {
+  const root = await open([run("r1", "running")]);
+  const status = document.querySelector('[role="status"]')!;
+  expect(status.textContent).toBe("Checking…");
+  await act(async () =>
+    root.render(h(ArticleVerify, { projectSlug: "acme", article: { id: "a1", slug: "billing", title: "Billing" }, runs: [run("r1", "done")] as never, stale: false, summaries: {}, unavailable: null, provider: "OpenAI" })),
+  );
+  // The same element, its text changed: what a screen reader reads out.
+  expect(document.querySelector('[role="status"]')).toBe(status);
+  expect(status.textContent).toBe("Checked");
+  await act(async () => root.unmount());
+});

@@ -66,16 +66,24 @@ const QUEUED_STALE_MS = 24 * 60 * 60_000;
  */
 export const settleStale = (articleId: string, db: Prisma.TransactionClient = prisma) => settleStaleWhere({ articleId }, db);
 
-/** settleStale for the runs `where` picks (an article's, a Verify all's). */
-const settleStaleWhere = (where: Prisma.ArticleVerificationWhereInput, db: Prisma.TransactionClient = prisma) =>
-  db.articleVerification.updateMany({
+/**
+ * settleStale for the runs `where` picks (an article's, a Verify all's). Each is saved as finished when it stopped
+ * counting as going (stopsAt), as reads already show it: a read before and after settling agree.
+ */
+const settleStaleWhere = async (where: Prisma.ArticleVerificationWhereInput, db: Prisma.TransactionClient = prisma) => {
+  const stale = await db.articleVerification.findMany({
     where: {
       ...where,
       state: "RUNNING",
       OR: [{ startedAt: { lt: new Date(Date.now() - RUN_STALE_MS) } }, { startedAt: null, createdAt: { lt: new Date(Date.now() - QUEUED_STALE_MS) } }],
     },
-    data: { state: "FAILED", reason: STOPPED, finishedAt: new Date() },
+    select: { id: true, startedAt: true, createdAt: true },
   });
+  for (const run of stale) {
+    await db.articleVerification.updateMany({ where: { id: run.id, state: "RUNNING" }, data: { state: "FAILED", reason: STOPPED, finishedAt: stopsAt(run) } });
+  }
+  return { count: stale.length };
+};
 
 /**
  * A run still running and not stopped (see settleStale): what its job's saves claim, so one that reads as failed past

@@ -52,11 +52,15 @@ test("the Verify panel's read shows a stopped run as failed and leaves it as it 
   // Marked running, but started a day ago: its job died.
   const run = await prisma.articleVerification.create({ data: { projectId: project.id, articleId: id, startedAt: new Date(Date.now() - 86_400_000) } });
   const read = await caller.docs.article({ project: project.slug, slug, verify: true });
-  expect(read.article?.verifications).toMatchObject([{ id: run.id, state: "failed", reason: "It didn't finish. Verify again." }]);
+  // Finished as of when it stopped counting as going (30 minutes after it started), before and after it's settled.
+  const stoppedAt = new Date(run.startedAt!.getTime() + 30 * 60_000).toISOString();
+  expect(read.article?.verifications).toMatchObject([{ id: run.id, state: "failed", reason: "It didn't finish. Verify again.", finishedAt: stoppedAt }]);
   // Stored as running, though: the panel's ask is mounted for it (verifyStale).
   expect(read.article?.verifyStale).toBe(true);
   expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true } })).toEqual({ state: "RUNNING" });
   expect(await caller.articles.settleVerifications({ project: project.slug, slug })).toEqual({ running: false });
   expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true } })).toEqual({ state: "FAILED" });
-  expect((await caller.docs.article({ project: project.slug, slug, verify: true })).article?.verifyStale).toBe(false);
+  const settled = (await caller.docs.article({ project: project.slug, slug, verify: true })).article;
+  expect(settled?.verifyStale).toBe(false);
+  expect(settled?.verifications).toMatchObject([{ id: run.id, state: "failed", finishedAt: stoppedAt }]);
 });
