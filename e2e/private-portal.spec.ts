@@ -140,10 +140,10 @@ test("the team lets someone outside it read the private portal by email: they're
   // While it's adding, the dialog can't be closed (here the request is held back), so the refusal isn't lost with it.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  await owner.route(`**/app/${slug}/settings/access`, async (route) => {
-    if (route.request().method() === "POST") {
-      await held;
-    }
+  // The save is portalReaders.add over tRPC (its path may batch other calls with it).
+  const isAdd = (url: URL) => url.pathname.includes("portalReaders.add");
+  await owner.route(isAdd, async (route) => {
+    await held;
     await route.continue();
   });
   await add.getByLabel("Email addresses").fill("@gmail.com");
@@ -153,7 +153,7 @@ test("the team lets someone outside it read the private portal by email: they're
   await expect(add).toBeVisible();
   release();
   await expect(add.getByText("Anyone can get an @gmail.com address: add people from it one by one")).toBeVisible();
-  await owner.unroute(`**/app/${slug}/settings/access`);
+  await owner.unroute(isAdd);
   await expect(add.getByLabel("Email addresses")).toHaveValue("@gmail.com");
   // Closed and opened again, it starts empty, without the last error.
   await add.getByRole("button", { name: "Cancel" }).click();
