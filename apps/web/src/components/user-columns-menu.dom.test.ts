@@ -45,3 +45,44 @@ test("two columns ticked quickly, the first still saving: saved one after the ot
   await act(async () => answers.shift()!());
   expect(update.mock.lastCall![0]).toEqual({ project: "acme", userColumns: ["company", "plan"] });
 });
+
+const menu = async (columns: string[], properties = ["company", "plan", "mrr"]) => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  roots.push(root);
+  const render = (now: string[]) =>
+    act(async () => root.render(h(UserColumnsMenu, { projectSlug: "acme", columns: now, properties: properties.map((name) => ({ name, label: name })) })));
+  await render(columns);
+  await act(async () => document.querySelector("button")!.click());
+  return render;
+};
+const tick = (label: string) => act(async () => ([...document.querySelectorAll('[role="menuitemcheckbox"]')].find((el) => el.textContent === label) as HTMLElement).click());
+const refused = () => Promise.reject(new Error("Failed to fetch"));
+
+test("a save that fails goes back to what's saved: the next tick doesn't send the refused column", async () => {
+  update.mockImplementationOnce(refused).mockResolvedValue({});
+  await menu([]);
+  await tick("company");
+  await tick("plan");
+  expect(update.mock.lastCall![0]).toEqual({ project: "acme", userColumns: ["plan"] });
+});
+
+test("a save queued behind one that fails doesn't save the refused column", async () => {
+  let fail!: () => void;
+  update.mockImplementationOnce(() => new Promise((_, reject) => (fail = () => reject(new Error("Failed to fetch"))))).mockResolvedValue({});
+  await menu([]);
+  await act(async () => {
+    ([...document.querySelectorAll('[role="menuitemcheckbox"]')].find((el) => el.textContent === "company") as HTMLElement).click();
+    ([...document.querySelectorAll('[role="menuitemcheckbox"]')].find((el) => el.textContent === "plan") as HTMLElement).click();
+  });
+  await act(async () => fail());
+  expect(update).toHaveBeenCalledTimes(2);
+  expect(update.mock.lastCall![0]).toEqual({ project: "acme", userColumns: [] });
+});
+
+test("a new read (someone else's change) is what the next tick goes from", async () => {
+  update.mockResolvedValue({});
+  const render = await menu([]);
+  await render(["mrr"]);
+  await tick("plan");
+  expect(update.mock.lastCall![0]).toEqual({ project: "acme", userColumns: ["mrr", "plan"] });
+});

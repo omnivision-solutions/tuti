@@ -49,7 +49,13 @@ export function UserColumnsMenu({
     unsaved.current++;
     setPicked(next);
     startTransition(async () => {
-      const result = await inOrder(() => client.project.update.mutate({ project: projectSlug, userColumns: latest.current }))
+      const result = await inOrder(() =>
+        client.project.update.mutate({ project: projectSlug, userColumns: latest.current }).catch((error: unknown) => {
+          // Back to what's saved before the next queued save goes, so it can't save what this one was refused.
+          latest.current = columns;
+          throw error;
+        }),
+      )
         .then(
           () => ({ error: undefined }),
           (error: unknown) => ({ error: errorMessage(error, "Couldn't reach Tuti. Try again.") }),
@@ -57,7 +63,6 @@ export function UserColumnsMenu({
         .finally(() => unsaved.current--);
       if (result.error) {
         toast.error(result.error);
-        latest.current = columns;
         setPicked(columns);
         return;
       }
