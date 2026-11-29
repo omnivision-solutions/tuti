@@ -42,7 +42,7 @@ const CHECKS_DOES = "Reviews every article edit and double-checks new articles. 
 
 /** A refused Autopilot save's message: a refusal says it's the owners' (as Settings → Autopilot always has); otherwise the server's, or `otherwise`. */
 export function autopilotError(error: unknown, otherwise?: string) {
-  return error instanceof TRPCClientError && (error.data as { code?: string } | undefined)?.code === "FORBIDDEN"
+  return error instanceof TRPCClientError && (error.data as { httpStatus?: number } | undefined)?.httpStatus === 403
     ? "Only project owners can change Autopilot's settings"
     : errorMessage(error, otherwise);
 }
