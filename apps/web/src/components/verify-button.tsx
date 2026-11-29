@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 
-import { errorMessage, useTRPCClient } from "@/components/trpc";
+import { refusalOr, useTRPCClient } from "@/components/trpc";
 import { Button } from "@/components/ui/button";
 
 /** Verify on an article (articles.verify): says what it found, then the panel shows it in the history. */
@@ -25,7 +25,7 @@ export function VerifyButton({
     startTransition(async () => {
       const { error, run } = await client.articles.verify.mutate({ project: projectSlug, slug }).then(
         (run) => ({ run, error: undefined }),
-        (error: unknown) => ({ run: undefined, error: errorMessage(error, "Couldn't verify it") }),
+        (error: unknown) => ({ run: undefined, error: refusalOr(error, "Couldn't verify it") }),
       );
       if (!run) {
         toast.error(error);

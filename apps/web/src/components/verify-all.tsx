@@ -10,7 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Progress } from "@/components/ui/progress";
 import { plural } from "@/lib/autopilot-words";
 import { timeAgo } from "@/lib/format";
-import { errorMessage, useTRPCClient } from "@/components/trpc";
+import { refusalOr, useTRPCClient } from "@/components/trpc";
 import { shownRun, watchedRun } from "@/lib/verify-all-dialog";
 import type { VerifyAllEstimate, VerifyAllView } from "@/server/operations/verify";
 
@@ -116,7 +116,7 @@ export function VerifyAll({
     startTransition(async () => {
       const { error, run } = await client.articles.verifyAll.mutate({ project: projectSlug }).then(
         (run) => ({ run, error: undefined }),
-        (error: unknown) => ({ run: undefined, error: errorMessage(error, "Couldn't start Verify all") }),
+        (error: unknown) => ({ run: undefined, error: refusalOr(error, "Couldn't start Verify all") }),
       );
       if (!run) {
         toast.error(error);
