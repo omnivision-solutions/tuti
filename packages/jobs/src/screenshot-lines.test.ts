@@ -29,5 +29,7 @@ test("a line quoted as code whole is an example, not a line to fill; code inside
   const code = (text: string) => ({ type: "text", text, marks: [{ type: "code" }] });
   const line = (...content: object[]) => ({ type: "doc", content: [{ type: "paragraph", content }] }) as Doc;
   expect(screenshotsAsked(line(code("[Screenshot: the billing page]")))).toEqual([]);
+  const codeBlock = { type: "doc", content: [{ type: "codeBlock", attrs: { language: null }, content: [{ type: "text", text: "[Screenshot: the billing page]" }] }] } as Doc;
+  expect(screenshotsAsked(codeBlock)).toEqual([]);
   expect(screenshotsAsked(line({ type: "text", text: "[Screenshot: the " }, code("Theme"), { type: "text", text: " menu in Settings]" }))).toEqual(["the Theme menu in Settings"]);
 });

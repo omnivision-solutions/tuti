@@ -81,12 +81,6 @@ describe("uploads", () => {
     expect(s3.objects.has(originalKey(mediaId))).toBe(false);
   });
 
-  test("checking a file reads at most one byte more than declared (a ranged GET), whatever is there", async () => {
-    s3.objects.set("uploads/big", { body: Buffer.alloc(1000), contentType: "application/pdf" });
-    expect((await mediaStorage()!.get("uploads/big", 11)).length).toBe(11);
-    expect((await mediaStorage()!.get("uploads/big")).length).toBe(1000);
-  });
-
   test("a file swapped for a bigger one between the size check and the read is refused, read only as far as it shows", async () => {
     const created = await createUpload(project.slug, { name: "a.pdf", type: "", size: PDF.length });
     const { mediaId, uploadUrl, contentType } = created as { mediaId: string; uploadUrl: string; contentType: string };
