@@ -358,7 +358,7 @@ export function ChangelogVersionForm({
           <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-3 py-2 text-sm", attention ? "bg-highlight text-highlight-foreground" : "bg-soft")}>
             <p className="mr-auto">{line}</p>
             {/* Can't translate (waiting): Show changes still, but no Update those sections, which would do nothing. */}
-            {behind && count > 0 && <BehindActions behind={view.state === "waiting" ? { ...behind, update: null } : behind} defaultName={defaultName} dirty={dirty} />}
+            {behind && count > 0 && <BehindActions behind={view.state === "waiting" ? { ...behind, update: null } : behind} defaultName={defaultName} dirty={dirty} saving={pending} />}
           </div>
         )}
         <div className="flex flex-col gap-2">
@@ -512,7 +512,7 @@ export const ChangelogVersionSave = () => <ChangelogSaveButton form={VERSION_FOR
 export type Behind = { count: number; changes: ReactNode | null; update: (() => Promise<FormState>) | null; removes?: boolean };
 
 /** The orange line's Show changes (what English changed in those sections) and Update those sections. */
-function BehindActions({ behind, defaultName, dirty }: { behind: Behind; defaultName: string; dirty: RefObject<boolean> }) {
+function BehindActions({ behind, defaultName, dirty, saving }: { behind: Behind; defaultName: string; dirty: RefObject<boolean>; saving: boolean }) {
   const [updating, startUpdate] = useTransition();
   const [confirming, setConfirming] = useState(false);
   const update = behind.update;
@@ -535,7 +535,8 @@ function BehindActions({ behind, defaultName, dirty }: { behind: Behind; default
             type="button"
             variant="ghost"
             size="sm"
-            disabled={updating}
+            // Off while the form saves, until its refresh lands: it sends the read the page shows, which the save changed.
+            disabled={updating || saving}
             focusableWhenDisabled
             onClick={() => {
               // Updating reads the page again: typing not saved couldn't be saved over it after.

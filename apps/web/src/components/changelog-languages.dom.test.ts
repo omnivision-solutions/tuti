@@ -559,6 +559,23 @@ test("an article's version behind English: the orange line says in how many sect
   expect(toast.success).toHaveBeenCalledWith("Sections sent for translation");
 });
 
+test("Update those sections is off while a save's refresh is on its way: it sends the read the page shows, which the save just changed", async () => {
+  const held = holdRefresh();
+  saveChangelogVersion.mockImplementation(async () => {
+    router.refresh();
+    return { version: "v2" };
+  });
+  await form({ state: "behind", keepUpToDate: false }, { kind: "article", behind: { count: 1, changes: null, update: vi.fn() } });
+  const update = () => [...document.querySelectorAll("button")].find((each) => each.textContent === "Update those sections")!;
+  type(title(), "Bezahlt werden, jede Woche");
+  await submit();
+  // Saved ("Published" or "Saved" shows), the page not read again yet: what it sends would be refused as changed.
+  expect(toast.success).toHaveBeenCalled();
+  expect(update().getAttribute("aria-disabled")).toBe("true");
+  await act(async () => held.refreshed());
+  expect(update().getAttribute("aria-disabled")).toBe("false");
+});
+
 test("Publish with sections of the draft behind English asks first: each ticked takes the new translation, sent with the version's form", async () => {
   const box = document.createElement("div");
   document.body.append(box);
