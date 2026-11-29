@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
-import { aiProvider, codeChangesEnabled, planIncludes } from "@tuti/shared";
+import { aiProvider, codeChangesEnabled } from "@tuti/shared";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -10,13 +9,11 @@ import { CodeChangeSwitch } from "@/components/github-connection";
 import { PlanNotice } from "@/components/plan-notice";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SettingBlock, SettingsCard, SettingsPane } from "@/components/settings-card";
-import { aiModelSetting, checksSwitch } from "@/lib/ai-model-setting";
+import { checksSwitch } from "@/lib/ai-model-setting";
 import { autopilotRecordText, CHECKS_UNAVAILABLE } from "@/lib/autopilot-words";
 import { costLabel, costPerUse } from "@/lib/model-tiers";
 import { upgradePrompt } from "@/lib/upgrade-prompt";
-import { getMembership, isAdminRole } from "@/server/membership";
-import { autopilotRecord } from "@/server/operations/code-changes";
-import { codeChangesTuning } from "@/server/operations/code-changes-tuning";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Autopilot · Settings" };
 
@@ -28,46 +25,20 @@ export const metadata: Metadata = { title: "Autopilot · Settings" };
  */
 export default async function AutopilotSettingsPage(props: PageProps<"/app/[project]/settings/autopilot">) {
   const { project: slug } = await props.params;
-  const membership = await getMembership(slug);
-  if (!membership || !isAdminRole(membership.role) || !codeChangesEnabled()) {
+  if (!codeChangesEnabled()) {
     notFound();
   }
-  const owner = membership.role === "OWNER";
-  const [model, team, project, github, record] = await Promise.all([
-    aiModelSetting(membership.project, "code_changes", { code_changes_decide: "Decides", code_changes_check: "Checks", code_changes: "Writes" }),
-    prisma.teamMember.findMany({
-      where: { projectId: membership.project.id, role: { not: "OWNER" } },
-      orderBy: { createdAt: "asc" },
-      select: { userId: true, role: true, autopilotTold: true, user: { select: { name: true } } },
-    }),
-    prisma.project.findUniqueOrThrow({
-      where: { id: membership.project.id },
-      select: {
-        analyseCodeChanges: true,
-        autoApplyLinks: true,
-        plan: true,
-        autopilotDrafts: true,
-        autopilotArticleEdits: true,
-        autopilotProgress: true,
-        autopilotComplete: true,
-        autopilotMinSure: true,
-        autopilotMaxReach: true,
-        autopilotMaxViews: true,
-        autopilotHoldHours: true,
-        autopilotTellAdmins: true,
-      },
-    }),
-    prisma.githubInstallation.findUnique({ where: { projectId: membership.project.id }, select: { projectId: true } }),
-    autopilotRecord(membership.project.id),
-  ]);
+  const trpc = await serverCaller();
+  // Owners and admins only (settings.autopilot): anyone else gets a 404. Owners change it; admins see it.
+  const [model, settings] = await Promise.all([trpc.aiModels.setting({ project: slug, group: "code_changes" }), trpc.settings.autopilot({ project: slug })]);
+  const { owner, members, record, github, tunable } = settings;
   const checks = checksSwitch(model);
   // The switch says what Checks does (docs/plan.md, E5) and prices a review.
   const price = checks ? costLabel(costPerUse("edit_review", model.listed.find((listed) => listed.id === checks.model)), model.creditsPerDollar) : null;
   const tuning = `/app/${slug}/settings/autopilot/tuning`;
-  const tunable = planIncludes(project.plan, "aiTuning");
   // Values saved on a plan that had tuning, kept and not used on this one (the tuning page's own test): the row opens
   // the upgrade prompt, so a link under the card is the way to see them.
-  const kept = !tunable && Object.values((await codeChangesTuning(membership.project.id)).values).some((value) => value.saved !== null);
+  const kept = settings.tuningKept;
   return (
     <SettingsPane title="Autopilot" description="Turns merged pull requests into post, docs and changelog updates">
       {!github && (
@@ -80,7 +51,7 @@ export default async function AutopilotSettingsPage(props: PageProps<"/app/[proj
         </p>
       )}
       {!owner && <p className="text-sm text-muted-foreground">Only owners change Autopilot&apos;s settings. Admins can change its AI model and Checks.</p>}
-      {!planIncludes(project.plan, "codeChanges") && (
+      {!settings.codeChangesPlan && (
         <PlanNotice feature="codeChanges" projectSlug={slug} admin>
           Merged pull requests still go into the changelog&apos;s running draft.
         </PlanNotice>
@@ -88,7 +59,7 @@ export default async function AutopilotSettingsPage(props: PageProps<"/app/[proj
       <div className="flex flex-col gap-2">
         <SettingsCard>
           <div>
-            <CodeChangeSwitch projectSlug={slug} setting="analysis" on={project.analyseCodeChanges} owner={owner} />
+            <CodeChangeSwitch projectSlug={slug} setting="analysis" on={settings.analyse} owner={owner} />
             {/* What leaves, said where it's switched on (docs/plan.md: the team knows what's sent where), one press away. Under the switch's label, as a row's line is. */}
             <p className="-mt-3 px-4 pb-3.5 text-sm text-muted-foreground @min-[34rem]/settings:px-5">
               What&apos;s sent to the AI provider{" "}
@@ -117,42 +88,32 @@ export default async function AutopilotSettingsPage(props: PageProps<"/app/[proj
           </p>
         )}
       </div>
-      {project.analyseCodeChanges && (
+      {settings.analyse && (
         <SettingsCard title="Does by itself">
-          <CodeChangeSwitch projectSlug={slug} setting="autoLinks" on={project.autoApplyLinks} owner={owner} />
+          <CodeChangeSwitch projectSlug={slug} setting="autoLinks" on={settings.autoLinks} owner={owner} />
           <AutopilotSwitches
             projectSlug={slug}
             owner={owner}
-            settings={{
-              drafts: project.autopilotDrafts,
-              articleEdits: project.autopilotArticleEdits,
-              progress: project.autopilotProgress,
-              complete: project.autopilotComplete,
-            }}
+            settings={settings.switches}
           />
         </SettingsCard>
       )}
-      {project.analyseCodeChanges && (
+      {settings.analyse && (
         <SettingsCard title="Waits for your team when">
           <AutopilotSettingsForm
             projectSlug={slug}
             owner={owner}
-            settings={{
-              minSure: project.autopilotMinSure,
-              maxReach: project.autopilotMaxReach,
-              maxViews: project.autopilotMaxViews,
-              holdHours: project.autopilotHoldHours,
-            }}
+            settings={settings.limits}
           />
         </SettingsCard>
       )}
-      {project.analyseCodeChanges && (
+      {settings.analyse && (
         <SettingsCard title="Emails">
           <AutopilotRecipientsForm
             projectSlug={slug}
             owner={owner}
-            admins={project.autopilotTellAdmins}
-            members={team.map((member) => ({ userId: member.userId, name: member.user.name, role: member.role as "ADMIN" | "MEMBER", told: member.autopilotTold }))}
+            admins={settings.tellAdmins}
+            members={members}
           />
         </SettingsCard>
       )}

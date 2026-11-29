@@ -14,6 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { autopilotError } from "@/components/autopilot-settings";
 import { SettingRow, SettingsCard } from "@/components/settings-card";
 import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -21,7 +22,6 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { setAutoApplyLinks, setCodeChangeAnalysis } from "@/server/github";
 
 /**
  * Settings → Integrations → GitHub's ⋯ menu, in the pane's header: the account and when it was connected (`connected`, a date), Refresh
@@ -339,6 +339,9 @@ export function CodeChangeSwitch({
 }) {
   const [pending, startTransition] = useTransition();
   const [checked, setChecked] = useState(on);
+  const trpc = useTRPCClient();
+  const inOrder = useInOrder();
+  const router = useRouter();
   const id = setting === "analysis" ? "analyse-code-changes" : "auto-apply-links";
   return (
     <SettingRow label={setting === "analysis" ? "Analyse merged pull requests" : "Link posts by itself"} htmlFor={id} inline>
@@ -355,15 +358,19 @@ export function CodeChangeSwitch({
           const next = event.currentTarget.checked;
           setChecked(next);
           startTransition(async () => {
-            const result = await (setting === "analysis" ? setCodeChangeAnalysis : setAutoApplyLinks)(projectSlug, next);
-            if (result.error) {
+            try {
+              await inOrder(() => trpc.autopilot.update.mutate({ project: projectSlug, ...(setting === "analysis" ? { analyse: next } : { autoLinks: next }) }));
+            } catch (error) {
               setChecked(!next);
-              toast.error(result.error);
-            } else if (setting === "analysis") {
+              toast.error(autopilotError(error));
+              return;
+            }
+            if (setting === "analysis") {
               toast.success(next ? "Autopilot on" : "Autopilot off");
             } else {
               toast.success(next ? "Autopilot links posts by itself" : "Autopilot doesn't link posts");
             }
+            router.refresh();
           });
         }}
       />

@@ -82,6 +82,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "assistant.get": () => ({}),
   // Like widget.update: admins only in the app (see the authorization matrix).
   "assistant.update": () => ({ tone: "Plain", length: "short", instructions: "Say hi", offLimits: ["refund"] }),
+  "autopilot.update": () => ({ switches: { complete: true }, limits: { minSure: 90, maxReach: 30, maxViews: 400, holdHours: 12 } }),
   "boards.create": () => ({ name: "Matrix board", slug: `matrix-${randomUUID().slice(0, 8)}` }),
   "boards.delete": (f) => ({ board: f.emptyBoardId }),
   "boards.getTranslations": () => ({ slug: "feature-requests" }),
@@ -311,6 +312,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "screenshots.take": () => ({ shots: [{ show: "The dashboard" }] }),
   "settings.access": () => ({}),
   "settings.asking": () => ({}),
+  "settings.autopilot": () => ({}),
   "settings.autopilotTuning": () => ({}),
   "settings.branding": () => ({}),
   "settings.contentActions": () => ({}),

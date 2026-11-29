@@ -7,7 +7,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, onTestFinished, test
 
 import { POST as due } from "@/app/api/autopilot/due/route";
 import { publishCodeChangesNow, stopCodeChanges } from "@/server/code-changes";
-import { saveAutopilotSettings, setAutopilotSwitch } from "@/server/github";
+import { updateAutopilotSettings } from "@/server/operations/autopilot";
+import type { InputOf } from "@/server/operations/define";
 import { createPost } from "@/server/operations/create";
 import { setVote } from "@/server/operations/more";
 import { createArticle, publishArticle, unpublishArticle, updateArticle } from "@/server/operations/docs";
@@ -457,25 +458,23 @@ test("the worker's minute reaches the runner only with the server's token", asyn
 });
 
 test("Autopilot's settings: owners flip each switch on its own, and save the three limits and the hold, within reason", async () => {
-  const form = (values: Record<string, string>) => {
-    const data = new FormData();
-    for (const [name, value] of Object.entries(values)) {
-      data.set(name, value);
-    }
-    return data;
-  };
+  const update = (input: InputOf<typeof updateAutopilotSettings>) =>
+    call(updateAutopilotSettings, team(), input).then(
+      () => ({}),
+      (error: Error) => ({ error: error.message }),
+    );
   const saved = () =>
     prisma.project.findUniqueOrThrow({
       where: { id: project.id },
       select: { autopilotDrafts: true, autopilotArticleEdits: true, autopilotProgress: true, autopilotComplete: true, autopilotMinSure: true, autopilotMaxReach: true, autopilotMaxViews: true, autopilotHoldHours: true },
     });
   const switches = await saved();
-  expect(await setAutopilotSwitch(project.slug, "complete", !switches.autopilotComplete)).toEqual({});
-  expect(await setAutopilotSwitch(project.slug, "drafts", !switches.autopilotDrafts)).toEqual({});
+  expect(await update({ switches: { complete: !switches.autopilotComplete } })).toEqual({});
+  expect(await update({ switches: { drafts: !switches.autopilotDrafts } })).toEqual({});
   // A name that isn't a switch saves nothing.
-  expect(await setAutopilotSwitch(project.slug, "autopilotHoldHours" as "drafts", true)).toEqual({ error: "No such setting" });
-  // Save leaves the switches as they are: an unticked one isn't sent, and isn't turned off.
-  expect(await saveAutopilotSettings(project.slug, {}, form({ minSure: "90", maxReach: "30", maxViews: "400", holdHours: "12" }))).toEqual({});
+  expect(await update({ switches: { autopilotHoldHours: true } as never })).toEqual({});
+  // The limits leave the switches as they are.
+  expect(await update({ limits: { minSure: 90, maxReach: 30, maxViews: 400, holdHours: 12 } })).toEqual({});
   expect(await saved()).toEqual({
     autopilotDrafts: !switches.autopilotDrafts,
     autopilotArticleEdits: switches.autopilotArticleEdits,
@@ -486,12 +485,12 @@ test("Autopilot's settings: owners flip each switch on its own, and save the thr
     autopilotMaxViews: 400,
     autopilotHoldHours: 12,
   });
-  expect(await saveAutopilotSettings(project.slug, {}, form({ minSure: "40", maxReach: "30", maxViews: "400", holdHours: "12" }))).toEqual({
+  expect(await update({ limits: { minSure: 40, maxReach: 30, maxViews: 400, holdHours: 12 } })).toEqual({
     error: "How sure is 50 to 100%, people and views at least 1, and the hold 0 to 336 hours (two weeks)",
   });
-  // A hold left out, or blank, isn't no hold: refused, not saved as 0.
-  for (const holdHours of [undefined, " "]) {
-    expect(await saveAutopilotSettings(project.slug, {}, form({ minSure: "90", maxReach: "30", maxViews: "400", ...(holdHours !== undefined && { holdHours }) }))).toMatchObject({
+  // A hold left out, or blank (the form sends no number), isn't no hold: refused, not saved as 0.
+  for (const holdHours of [undefined, Number.NaN]) {
+    expect(await update({ limits: { minSure: 90, maxReach: 30, maxViews: 400, ...(holdHours !== undefined && { holdHours }) } as never })).toMatchObject({
       error: expect.stringContaining("the hold 0 to 336 hours"),
     });
   }

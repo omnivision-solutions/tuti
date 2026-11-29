@@ -17,9 +17,9 @@ import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
 import { UpgradeDialog } from "@/components/upgrade-dialog";
 import type { UpgradePrompt } from "@/lib/upgrade-prompt";
-import { useInOrder, useTRPCClient } from "@/components/trpc";
+import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 import { TRPCClientError } from "@trpc/client";
-import { saveAutopilotRecipients, saveAutopilotSettings, setAutopilotEmails, setAutopilotSwitch } from "@/server/github";
+import { setAutopilotEmails } from "@/server/github";
 
 export type AutopilotSwitchValues = Record<(typeof SWITCHES)[number][0], boolean>;
 
@@ -39,6 +39,13 @@ const SWITCHES = [
 ] as const;
 
 const CHECKS_DOES = "Reviews every article edit and double-checks new articles. Off, edits written from then on wait for your team.";
+
+/** A refused Autopilot save's message: a refusal says it's the owners' (as Settings → Autopilot always has); otherwise the server's, or `otherwise`. */
+export function autopilotError(error: unknown, otherwise?: string) {
+  return error instanceof TRPCClientError && (error.data as { code?: string } | undefined)?.code === "FORBIDDEN"
+    ? "Only project owners can change Autopilot's settings"
+    : errorMessage(error, otherwise);
+}
 
 /**
  * Settings → Autopilot → Checks (owners and admins, like the AI model above it): off saves "off" as the role's model,
@@ -144,11 +151,15 @@ export function AdvancedTuningLink({ href, upgrade }: { href: string; upgrade: U
 /** Settings → Autopilot: what goes out by itself, each switch saved as it's flipped (owners; `owner` false: shown, not changed). */
 export function AutopilotSwitches({ projectSlug, settings, owner }: { projectSlug: string; settings: AutopilotSwitchValues; owner: boolean }) {
   const [, startTransition] = useTransition();
+  const trpc = useTRPCClient();
+  const router = useRouter();
+  // The page's queue: flips land in the order made, as server actions did.
+  const inOrder = useInOrder();
   const [checked, setChecked] = useState(settings);
   // What's saved, and each switch's latest flip: a refused save shows what's saved, unless it was flipped again since.
   const saved = useRef(settings);
   const flips = useRef<Partial<Record<keyof AutopilotSwitchValues, number>>>({});
-  // Not disabled while saving, which would drop keyboard focus: server actions run one at a time, in order.
+  // Not disabled while saving, which would drop keyboard focus: saves run one at a time, in order (useInOrder).
   return SWITCHES.map(([name, label, hint]) => (
     <SettingRow key={name} label={label} description={hint} htmlFor={`autopilot-${name}`} inline>
       <Switch
@@ -162,16 +173,18 @@ export function AutopilotSwitches({ projectSlug, settings, owner }: { projectSlu
           const flip = (flips.current[name] ?? 0) + 1;
           flips.current[name] = flip;
           startTransition(async () => {
-            const result = await setAutopilotSwitch(projectSlug, name, on);
-            if (result.error) {
+            try {
+              await inOrder(() => trpc.autopilot.update.mutate({ project: projectSlug, switches: { [name]: on } }));
+            } catch (error) {
               if (flips.current[name] === flip) {
                 setChecked((current) => ({ ...current, [name]: saved.current[name] }));
               }
-              toast.error(result.error);
-            } else {
-              saved.current = { ...saved.current, [name]: on };
-              toast.success(`${label}: ${on ? "on" : "off"}`);
+              toast.error(autopilotError(error));
+              return;
             }
+            saved.current = { ...saved.current, [name]: on };
+            toast.success(`${label}: ${on ? "on" : "off"}`);
+            router.refresh();
           });
         }}
       />
@@ -246,13 +259,29 @@ export function AutopilotSettingsForm({ projectSlug, settings, owner }: { projec
 }
 
 function LimitsForm({ projectSlug, settings }: { projectSlug: string; settings: AutopilotSettingsValues }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
+  const inOrder = useInOrder();
   const { state, pending, form } = useCustomizeForm({
-    save: async (prev, formData) => {
-      const result = await saveAutopilotSettings(projectSlug, prev, formData);
-      if (!result.error) {
-        toast.success("Autopilot's settings saved");
+    save: async (_prev, formData) => {
+      // Blank isn't 0 (Number("") is): sent as no number, which autopilot.update refuses, as it does one out of range.
+      const whole = (name: string) => {
+        const raw = formData.get(name);
+        return typeof raw === "string" && raw.trim() !== "" ? Number(raw) : Number.NaN;
+      };
+      try {
+        await inOrder(() =>
+          trpc.autopilot.update.mutate({
+            project: projectSlug,
+            limits: { minSure: whole("minSure"), maxReach: whole("maxReach"), maxViews: whole("maxViews"), holdHours: whole("holdHours") },
+          }),
+        );
+      } catch (error) {
+        return { error: autopilotError(error) };
       }
-      return result;
+      toast.success("Autopilot's settings saved");
+      router.refresh();
+      return {};
     },
   });
   return (
@@ -281,6 +310,10 @@ export function AutopilotRecipientsForm({
   members: { userId: string; name: string; role: "ADMIN" | "MEMBER"; told: boolean }[];
 }) {
   const [, startTransition] = useTransition();
+  const trpc = useTRPCClient();
+  const router = useRouter();
+  // The page's queue: each change sends all of it, landing in the order made.
+  const inOrder = useInOrder();
   const [picked, setPicked] = useState(() => ({ admins, told: members.filter((member) => member.told).map((member) => member.userId) }));
   // What's saved, and the latest change: a refused save shows what's saved, unless something changed again since.
   const saved = useRef(picked);
@@ -290,24 +323,19 @@ export function AutopilotRecipientsForm({
   const save = (next: typeof picked) => {
     setPicked(next);
     const change = ++changes.current;
-    const formData = new FormData();
-    if (next.admins) {
-      formData.set("admins", "on");
-    }
-    for (const userId of next.told) {
-      formData.append("told", userId);
-    }
     startTransition(async () => {
-      const result = await saveAutopilotRecipients(projectSlug, {}, formData).catch(() => ({ error: "Couldn't save. Try again." }));
-      if (result.error) {
+      try {
+        await inOrder(() => trpc.autopilot.update.mutate({ project: projectSlug, tellAdmins: next.admins, told: next.told }));
+      } catch (error) {
         if (changes.current === change) {
           setPicked(saved.current);
         }
-        toast.error(result.error);
-      } else {
-        saved.current = next;
-        toast.success("Emails saved");
+        toast.error(autopilotError(error, "Couldn't save. Try again."));
+        return;
       }
+      saved.current = next;
+      toast.success("Emails saved");
+      router.refresh();
     });
   };
   const told = members.filter((member) => picked.told.includes(member.userId));

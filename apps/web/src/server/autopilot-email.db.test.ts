@@ -6,7 +6,8 @@ import { startModelFake } from "@tuti/testkit";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { saveAutopilotRecipients, setAutopilotEmails } from "@/server/github";
+import { setAutopilotEmails } from "@/server/github";
+import { updateAutopilotSettings } from "@/server/operations/autopilot";
 import { GET as act } from "@/app/app/(workspace)/[project]/autopilot/[id]/act/route";
 import { dismissCodeChangeAction } from "@/server/operations/code-changes";
 import { createPost } from "@/server/operations/create";
@@ -106,10 +107,7 @@ test("who's told: owners, admins when the project says so, and the members it pi
   expect(await told(first.id)).toEqual(["Olive Owner"]);
 
   // The owner adds admins and picks Cy.
-  const form = new FormData();
-  form.set("admins", "on");
-  form.append("told", chosen.id);
-  expect(await saveAutopilotRecipients(project.slug, {}, form)).toEqual({});
+  expect(await call(updateAutopilotSettings, team(), { tellAdmins: true, told: [chosen.id] })).toEqual({});
   const second = await change("Faster search");
   await queueAutopilotNotices(second.id);
   expect(await told(second.id)).toEqual(["Ada Admin", "Cy Chosen", "Olive Owner"]);

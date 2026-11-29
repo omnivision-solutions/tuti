@@ -330,28 +330,7 @@ const matrix: Matrix = {
     verifyAll: { allowed: "MEMBER", call: (slug) => codeChanges.verifyAll(slug) },
   },
   github: {
-    setCodeChangeAnalysis: { allowed: "OWNER", call: (slug) => github.setCodeChangeAnalysis(slug, false) },
-    setAutoApplyLinks: { allowed: "OWNER", call: (slug) => github.setAutoApplyLinks(slug, true) },
-    setAutopilotSwitch: { allowed: "OWNER", call: (slug) => github.setAutopilotSwitch(slug, "complete", true) },
-    saveAutopilotRecipients: {
-      allowed: "OWNER",
-      call: (slug) => {
-        const form = new FormData();
-        form.set("admins", "on");
-        return github.saveAutopilotRecipients(slug, {}, form);
-      },
-    },
     setAutopilotEmails: { allowed: "signed in", call: () => github.setAutopilotEmails("OFF") },
-    saveAutopilotSettings: {
-      allowed: "OWNER",
-      call: (slug) => {
-        const form = new FormData();
-        for (const [name, value] of Object.entries({ minSure: "90", maxReach: "30", maxViews: "400", holdHours: "12" })) {
-          form.set(name, value);
-        }
-        return github.saveAutopilotSettings(slug, {}, form);
-      },
-    },
   },
   invitations: {
     createInvitation: {
@@ -1186,6 +1165,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "articles.screenshotsStatus": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.screenshotsStatus({ project: slug, slug: "matrix-article" }) },
   "assistant.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.assistant.get({ project: slug }) },
   "assistant.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.assistant.update({ project: slug, length: "short", instructions: "Say hi", offLimits: ["refund"] }) },
+  "autopilot.update": { allowed: "OWNER", scope: "write", call: (caller, slug) => caller.autopilot.update({ project: slug, switches: { complete: true }, tellAdmins: true }) },
   // Feedback → Boards: the team reads it; owners and admins change boards.
   "boards.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.boards.create({ project: slug, name: "Ideas", slug: `ideas-${crypto.randomUUID().slice(0, 8)}` }) },
   "boards.delete": {
@@ -1463,6 +1443,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // Settings' gate: each settings page asks it.
   "settings.access": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.access({ project: slug }) },
   "settings.asking": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.asking({ project: slug }) },
+  "settings.autopilot": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.autopilot({ project: slug }) },
   "settings.autopilotTuning": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.autopilotTuning({ project: slug }) },
   "settings.branding": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.branding({ project: slug }) },
   "settings.contentActions": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.contentActions({ project: slug }) },
