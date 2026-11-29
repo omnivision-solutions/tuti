@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { aiPausedIn } from "@tuti/jobs";
+import { aiPausedRead } from "@tuti/jobs";
 import { aiEnabled, isLanguage, LANGUAGES } from "@tuti/shared";
 import { cache } from "react";
 import { z } from "zod";
@@ -436,8 +436,8 @@ export const getDocsTab = defineOperation({
 
 /**
  * A new article's editor: the collections it can go in (named with the ones they're in, in tree order), with AI on whether
- * it's paused (no credits left; null: AI off; giving no free credits: a GET writes nothing, the project's layout gives
- * them), and the media addresses (null: no media storage, so no uploads).
+ * it's paused (no credits left; null: AI off; aiPausedRead: a GET gives no free credits), and the media addresses (null:
+ * no media storage, so no uploads).
  */
 export const getNewArticle = defineOperation({
   name: "docs.newArticle",
@@ -450,7 +450,7 @@ export const getNewArticle = defineOperation({
   input: z.object({}),
   output: z.object({ collections: z.array(named), aiPaused: z.boolean().nullable(), mediaUrls: z.record(z.string(), z.string()).nullable() }),
   run: async ({ projectId }) => {
-    const [collections, aiPaused, media] = await Promise.all([collectionOptions(projectId), aiEnabled() ? aiPausedIn(prisma, projectId) : null, mediaUrls()]);
+    const [collections, aiPaused, media] = await Promise.all([collectionOptions(projectId), aiEnabled() ? aiPausedRead(projectId) : null, mediaUrls()]);
     return { collections, aiPaused, mediaUrls: media };
   },
 });

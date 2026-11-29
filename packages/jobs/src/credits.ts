@@ -153,6 +153,23 @@ export async function aiPausedIn(tx: Prisma.TransactionClient, projectId: string
   return creditsEnabled() && (await balanceIn(tx, projectId)).lte(0);
 }
 
+/**
+ * aiPaused for a read (a GET writes nothing): gives no free credits, and a project not given them yet isn't paused (its
+ * first look that may write, the app's layout, gives them).
+ */
+export async function aiPausedRead(projectId: string): Promise<boolean> {
+  if (!creditsEnabled()) {
+    return false;
+  }
+  if (freeCredits() > 0) {
+    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { freeCreditsGrantedAt: true } });
+    if (!project.freeCreditsGrantedAt) {
+      return false;
+    }
+  }
+  return (await balanceIn(prisma, projectId)).lte(0);
+}
+
 /** The project's balance read in `tx` alone (creditBalance's, giving no free credits). */
 export async function balanceIn(tx: Prisma.TransactionClient, projectId: string): Promise<Prisma.Decimal> {
   const [{ _sum }, project] = await Promise.all([
