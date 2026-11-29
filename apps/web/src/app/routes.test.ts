@@ -34,6 +34,7 @@ const LEFT_AS_THEY_ARE = [
   "portal/[project]/(site)/changelog/subscription/emails-on",
   "portal/[project]/(site)/changelog/subscription/unsubscribe",
   "portal/[project]/(site)/unsubscribe/confirm",
+  "app/(account-pages)/admin/email/resume/confirm",
   // The portal's sign-in hand-offs.
   "portal/[project]/(site)/continue",
   "portal/[project]/(site)/sso",

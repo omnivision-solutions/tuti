@@ -17,9 +17,13 @@ export default async function ResumeEmailPage(props: PageProps<"/app/admin/email
   if (!project) {
     return <EmptyState title="This link doesn't work any more" description="It's over a year old, or the project is gone." />;
   }
-  // The link is for one pause: once that's over, it shows so, even if the project was paused again since.
-  if (project.emailPausedAt?.getTime() !== pause.pausedAt.getTime()) {
-    return <EmptyState title="This pause is over" description={`${project.name}'s email was resumed since. A later pause sends a link of its own.`} />;
+  // Resumed (from here, or by anyone since): its email is on.
+  if (!project.emailPausedAt) {
+    return <EmptyState title={`${project.name}'s email is on again`} description="Its replies and updates are emailed to its users again." />;
+  }
+  // The link is for one pause: paused again since, this one's over and the new one sent a link of its own.
+  if (project.emailPausedAt.getTime() !== pause.pausedAt.getTime()) {
+    return <EmptyState title="This pause is over" description={`${project.name}'s email was paused again since. That pause sent a link of its own.`} />;
   }
   return (
     <ResumeEmailButton

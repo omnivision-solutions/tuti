@@ -1,13 +1,13 @@
-"use server";
-
 import { prisma } from "@tuti/db";
 import { nextMonth, resumePause } from "@tuti/jobs";
 
 import type { FormState } from "./form-state";
 
 /**
- * Resumes a project's paused email (packages/jobs/src/email-limits.ts) from the operator's link (the
- * link is the operator's: whoever has it may), only the pause it was sent for. Its rates count from
+ * Resumes a project's paused email (packages/jobs/src/email-limits.ts) from the operator's link (the link is the
+ * operator's: whoever has it may), only the pause it was sent for: the resume page's button posts to
+ * /app/admin/email/resume/confirm, a route left as it is (docs/plan.md, "Routes that stay routes": an email link with its
+ * own signed token). Its rates count from
  * now: today's counts so far are cleared (earlier days aren't counted any more), and bounces and
  * complaints for emails sent before don't count, so the emails that paused it don't pause it again.
  */

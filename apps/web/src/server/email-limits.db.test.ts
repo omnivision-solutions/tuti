@@ -2,8 +2,11 @@ import { billingFile, configFile } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
 import { claimProjectEmail, handlers, resumeToken } from "@tuti/jobs";
 import { startSesFake } from "@tuti/testkit/ses";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
+import ResumeEmailPage from "@/app/app/(account-pages)/admin/email/resume/page";
+import { POST as resumeRoute } from "@/app/app/(account-pages)/admin/email/resume/confirm/route";
 import { POST } from "@/app/api/email/events/route";
 import { actAs, createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
@@ -19,6 +22,10 @@ import { call } from "./operations/run";
 import { resumeEmailSending } from "./email-pause";
 import { votersToEmail } from "./post-lists";
 import { emailSignInLink } from "./sign-in-link";
+
+/** The operator's resume page for `token`, as markup. */
+const resumePage = async (token: string) =>
+  renderToStaticMarkup((await ResumeEmailPage({ params: Promise.resolve({}), searchParams: Promise.resolve({ token }) } as PageProps<"/app/admin/email/resume">)) as React.ReactElement).replaceAll("&#x27;", "'");
 
 /**
  * Watching projects' email on a server selling plans (packages/jobs/src/email-limits.ts): in a
@@ -191,9 +198,13 @@ test("too many bounces pause the project's email: replies and shipped wait, sign
 
   // The operator's link resumes it, and the replies go.
   const token = linkIn(toOperator!.text);
-  expect(await resumeEmailSending("not-a-token")).toEqual({ error: "This link doesn't work any more" });
-  expect(await resumeEmailSending(token)).toEqual({});
+  // The resume page's button posts to its route: a broken link resumes nothing; the operator's resumes it, back on the page.
+  const resume = (link: string) => resumeRoute(new Request(`https://app.tuti.example/app/admin/email/resume/confirm?token=${encodeURIComponent(link)}`, { method: "POST" }));
+  expect((await resume("not-a-token")).status).toBe(404);
+  const resumed = await resume(token);
+  expect([resumed.status, resumed.headers.get("location")]).toEqual([303, `/app/admin/email/resume?token=${encodeURIComponent(token)}`]);
   expect(await pausedAt(project.id)).toBeNull();
+  expect(await resumePage(token)).toContain(`${project.name}'s email is on again`);
   await handlers.sendConversationReplies({}, log);
   expect(emailed()).toBe(2);
 
@@ -216,6 +227,10 @@ test("too many bounces pause the project's email: replies and shipped wait, sign
   await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: new Date(), emailPausedReason: "5 people marked emails as spam in the last 2 weeks" } });
   expect(await resumeEmailSending(token)).toEqual({ error: "This pause is over" });
   expect(await pausedAt(project.id)).not.toBeNull();
+  // Its page, opened again then (history, a bookmark), says that pause is over, not that email is on.
+  const page = await resumePage(token);
+  expect(page).toContain("This pause is over");
+  expect(page).not.toContain("email is on again");
 });
 
 test("resumed, the posts' and replies' emails the pause held aren't sent: a pause holds its email for good", async () => {

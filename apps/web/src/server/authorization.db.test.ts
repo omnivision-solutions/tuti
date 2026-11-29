@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import { imageKey, imageWidths } from "@tuti/content/media";
 import { Prisma, type TeamRole, prisma } from "@tuti/db";
-import { importsSettled, languageTranslationsDone, resumeToken, translationSource } from "@tuti/jobs";
+import { importsSettled, languageTranslationsDone, translationSource } from "@tuti/jobs";
 import { contentHash } from "@tuti/shared";
 import { SignJWT } from "jose";
 import sharp from "sharp";
@@ -31,7 +31,6 @@ import * as changelogSeen from "./changelog-seen";
 import * as codeChanges from "./code-changes";
 import * as github from "./github";
 import * as docsReaders from "./docs-readers";
-import * as emailPause from "./email-pause";
 import * as emailPreferences from "./email-preferences";
 import * as groups from "./groups";
 import * as images from "./images";
@@ -68,7 +67,6 @@ const modules = {
   github,
   "docs-readers": docsReaders,
   "article-versions": articleVersions,
-  "email-pause": emailPause,
   "email-preferences": emailPreferences,
   groups,
   images,
@@ -264,17 +262,6 @@ const matrix: Matrix = {
       call: (_slug, f) => invitations.declineInvitation(f.emailInvitationId),
     },
   },
-  "email-pause": {
-    // The operator's signed link is what allows it.
-    resumeEmailSending: {
-      allowed: "public",
-      call: async (slug) => {
-        const { id, emailPausedAt } = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true, emailPausedAt: true } });
-        return emailPause.resumeEmailSending(resumeToken(id, emailPausedAt!));
-      },
-    },
-  },
-
   media: {
     // Their own avatar, from their own upload.
     setAvatar: { allowed: "signed in", call: () => media.setAvatar(null) },
