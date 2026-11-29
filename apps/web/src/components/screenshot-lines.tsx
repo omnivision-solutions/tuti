@@ -115,7 +115,8 @@ export function ScreenshotLines({
         return;
       }
       toast.success("Screenshots done");
-      screenshotsDone.next = true;
+      // Focus to the section once it's back: a run that was going here only (left over, nothing ends here to clear it).
+      screenshotsDone.next = running !== null;
       router.refresh();
     };
     if (running === null) {

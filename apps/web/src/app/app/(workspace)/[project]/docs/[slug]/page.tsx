@@ -32,9 +32,10 @@ import { ArticleLanguageVersion } from "./language-version";
 /** The tab: the article's title. */
 export async function generateMetadata(props: PageProps<"/app/[project]/docs/[slug]">): Promise<Metadata> {
   const { project: slug, slug: articleSlug } = await props.params;
-  // As its heading: the title being edited, before it's published. Gone, or not the caller's: "Docs".
+  // As its heading: the title being edited, before it's published. Gone, or not the caller's: "Docs". Found only at this
+  // exact slug, as the page finds it (articles.get also takes an old slug or the article's id, where the page is a 404).
   const article = await (await serverCaller()).articles.get({ project: slug, slug: articleSlug }).catch(() => null);
-  const title = (article?.changes ?? article)?.title;
+  const title = article?.slug === articleSlug ? (article.changes ?? article).title : undefined;
   return { title: title ? pageTitle(title) : "Docs" };
 }
 

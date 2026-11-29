@@ -60,3 +60,16 @@ test("the article editor keeps what's typed through a refresh itself (keepsUnsav
   expect(refresh).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
 });
+
+test("a left-over run's screenshots placed here don't move focus on the next Screenshots section opened (another article, an entry)", async () => {
+  vi.stubGlobal("fetch", answers("r2"));
+  const placed = await open(false);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  await act(async () => placed.unmount());
+  // The next one opened, with nothing going: focus stays where it is.
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const screenshots = { savedAt: "r9", asked: 1, lines: ["The reports page"], available: true as const, running: null, ran: true, failed: [], estimate: null, credits: false, leftover: false };
+  await act(async () => root.render(h(ScreenshotLines, { projectSlug: "acme", poll: "/app/acme/docs/reports/screenshots", take: vi.fn(), screenshots, canTake: true, dirty: false })));
+  expect(document.activeElement).toBe(document.body);
+  await act(async () => root.unmount());
+});

@@ -40,7 +40,8 @@ export const getDocsArticle = defineOperation({
   internal: true,
   scope: "read",
   access: "team",
-  input: z.object({ slug: z.string().trim().min(1).max(200), verify: z.boolean().optional() }),
+  // No length limit: a slug no article has (an over-long one too) finds nothing, so the page is a 404.
+  input: z.object({ slug: z.string().trim().min(1), verify: z.boolean().optional() }),
   output: z.object({
     article: z
       .object({
