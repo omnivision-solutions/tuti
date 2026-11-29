@@ -273,6 +273,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "plan.get": () => ({}),
   "plan.manage": () => ({}),
   "plan.subscribe": () => ({ plan: "pro", interval: "month" }),
+  "planLicenses.unassign": (f) => ({ licenseId: f.planLicenseId }),
   "portal.access": () => ({}),
   // Like branding.update: admins only in the app. The team's keys keep working on a private portal (portal-access.db.test.ts).
   "portal.get": () => ({}),
@@ -329,6 +330,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "settings.asking": () => ({}),
   "settings.autopilot": () => ({}),
   "settings.autopilotTuning": () => ({}),
+  "settings.billing": () => ({}),
   "settings.branding": () => ({}),
   "settings.contentActions": () => ({}),
   "settings.domain": () => ({}),
@@ -705,8 +707,11 @@ async function createFixture(own: "domain" | "site" = "domain") {
   });
   // An empty board beside the first, for boards.delete (a project keeps one).
   const emptyBoard = await prisma.board.create({ data: { projectId: project.id, name: "Empty", slug: `empty-${randomUUID().slice(0, 8)}` } });
+  // The owner's plan license, on no project (planLicenses.unassign puts it on this one first).
+  const planLicense = await prisma.planLicense.create({ data: { source: "manual", externalKey: randomUUID(), plan: "pro", userId: owner.id } });
   return {
     marker,
+    planLicenseId: planLicense.id,
     boardId: board.id,
     emptyBoardId: emptyBoard.id,
     // What articles.saveTranslation's `version` is for the German version as it is (articles.getTranslation's).
@@ -858,6 +863,9 @@ test("every operation is in this matrix", () => {
  */
 test.each(allOperations.filter((operation) => operation.internal).map((operation) => ({ name: operation.name, operation })))("$name (internal)", async ({ operation }) => {
   const fixture = await createFixture("domain");
+  if (operation.name === "planLicenses.unassign") {
+    await prisma.planLicense.update({ where: { id: fixture.planLicenseId }, data: { projectId: project.id } });
+  }
   // Uploads, for the uploads.* procedures and the widget's attachments.
   for (const [key, value] of Object.entries(s3.env)) {
     vi.stubEnv(key, operation.name.startsWith("uploads.") || operation.name === "widgetMessages.upload" ? value : "");

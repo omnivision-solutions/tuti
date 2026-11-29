@@ -29,6 +29,10 @@ import {
   updateAutopilotSettings,
 } from "./autopilot";
 import {
+  getBillingSettings,
+  unassignPlanLicense,
+} from "./billing";
+import {
   createBoard,
   deleteBoard,
   getBoardsPage,
@@ -448,6 +452,8 @@ export const all = [
   listTeam,
   getSettingsRole,
   getTeamSettings,
+  getBillingSettings,
+  unassignPlanLicense,
   changeTeamRole,
   removeTeamMember,
   leaveTeam,

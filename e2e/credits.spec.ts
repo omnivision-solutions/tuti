@@ -194,7 +194,7 @@ test("an owner buys credits on Stripe; they're added once it's paid", async ({ b
   // From the keyboard: while Stripe's page is being opened (its request held here), Buy is off but keeps the focus.
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
-  await owner.route("**/settings/billing", async (route) => {
+  await owner.route("**/api/trpc/**", async (route) => {
     if (route.request().method() === "POST") {
       await held;
     }

@@ -5,9 +5,9 @@ import { expect, test, vi } from "vitest";
 
 import type { PlanFacts, PricingPlan } from "@/lib/pricing-plans";
 
-const subscribe = vi.hoisted(() => vi.fn(async () => ({})));
-vi.mock("@/server/credits", () => ({ subscribe, manageSubscription: vi.fn(), setBadge: vi.fn() }));
-vi.mock("@/server/plan-licenses", () => ({ unassignPlanLicense: vi.fn() }));
+// Refused, so the test's page doesn't go to Stripe's.
+const subscribe = vi.hoisted(() => vi.fn(() => Promise.reject(new Error("refused"))));
+vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({ plan: { subscribe: { mutate: subscribe } } }), errorMessage: () => "Refused" }));
 
 const { PlanPicker } = await import("./plan-picker");
 
@@ -44,7 +44,7 @@ test("a plan sold only yearly is bought yearly while Monthly is picked", async (
   expect(root.querySelector<HTMLInputElement>('input[value="month"]')?.checked).toBe(true);
   const upgrade = [...root.querySelectorAll("button")].find((button) => button.textContent === "Upgrade to Pro")!;
   await act(async () => upgrade.click());
-  expect(subscribe).toHaveBeenCalledWith("acme", "pro", "year");
+  expect(subscribe).toHaveBeenCalledWith({ project: "acme", plan: "pro", interval: "year" });
 });
 
 test("a plan's numbers read as one line each, in lower case after the number like the others: 1,000 credits a month", async () => {

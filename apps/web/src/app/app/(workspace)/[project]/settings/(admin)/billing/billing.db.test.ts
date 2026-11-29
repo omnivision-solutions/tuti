@@ -17,8 +17,6 @@ vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
 }));
-// Each month's AI use, an async server component a static render can't run: not what these tests check.
-vi.mock("@/components/usage-months", () => ({ UsageMonths: () => null }));
 
 let slug: string;
 let projectId: string;

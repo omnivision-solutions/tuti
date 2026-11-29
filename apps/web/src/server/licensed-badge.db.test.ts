@@ -7,7 +7,7 @@ import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { branding } from "@/server/operations/branding";
 import { getPlan, managePlan, setBadgeAddOn } from "@/server/operations/plan";
 import { call } from "@/server/operations/run";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addMember, callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { applyAppsumoEvent } from "./appsumo";
 import { assignPlanLicense, unassignPlanLicense } from "./plan-licenses";
@@ -133,9 +133,18 @@ test("paid for a project on a paid plan since its Checkout opened: cancelled for
   expect(await stored()).toMatchObject({ plan: "pro", badgeAddOn: false, stripeSubscriptionId: "sub_plan" });
 });
 
-test("it ends with the license: unassigned, or revoked by AppSumo; the license goes back on with no subscription left charging", async () => {
+/** Unassigning: its holder from Account → Licenses, or an admin who doesn't hold it from Billing (planLicenses.unassign). */
+const unassigns = {
+  "Account → Licenses": async () => expect(await unassignPlanLicense(licenseId)).toEqual({}),
+  Billing: async () => {
+    const admin = await addMember(project.id, "ADMIN");
+    expect(await (await callerAs(admin)).planLicenses.unassign({ project: project.slug, licenseId })).toEqual({});
+  },
+};
+
+test.each(Object.keys(unassigns) as (keyof typeof unassigns)[])("it ends with the license: unassigned (from %s), or revoked by AppSumo; the license goes back on with no subscription left charging", async (from) => {
   const subscription = await buy();
-  expect(await unassignPlanLicense(licenseId)).toEqual({});
+  await unassigns[from]();
   expect(stripe.subscriptions.get(subscription)!.status).toBe("canceled");
   expect(await stored()).toMatchObject({ plan: null, badgeAddOn: false });
   expect(await shown()).toBe(true);

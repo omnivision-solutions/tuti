@@ -2,13 +2,14 @@ import { creditsEnabled } from "@tuti/shared";
 
 import { SettingBlock, SettingsCard } from "@/components/settings-card";
 import { AI_FEATURE_NAMES, costOf, count, credits, money } from "@/lib/usage-format";
-import { aiUsageByMonth } from "@/server/operations/usage";
+import type { inferRouterOutputs } from "@trpc/server";
+
+import type { AppRouter } from "@/server/trpc/router";
 
 const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en", { month: "long", year: "numeric", timeZone: "UTC" });
 
-/** What the project's AI use cost each month (UTC), a row a feature: on Settings → Billing. */
-export async function UsageMonths({ projectId }: { projectId: string }) {
-  const months = await aiUsageByMonth(projectId, 12);
+/** What the project's AI use cost each month (UTC), a row a feature (usage.get's months): on Settings → Billing. */
+export function UsageMonths({ months }: { months: inferRouterOutputs<AppRouter>["usage"]["get"]["months"] }) {
   // With credits on, the team sees what it was charged, not what the models cost the server.
   const inCredits = creditsEnabled();
 
@@ -35,7 +36,7 @@ export async function UsageMonths({ projectId }: { projectId: string }) {
                 {emails > 0 && `; ${count(emails)} ${emails === 1 ? "email" : "emails"} past the plan's`}
               </>
             }
-            action={<span className="shrink-0 text-sm font-medium tabular-nums">{inCredits ? `${credits(month.credits)} credits` : money(month.cost)}</span>}
+            action={<span className="shrink-0 text-sm font-medium tabular-nums">{"credits" in month ? `${credits(month.credits)} credits` : money(month.cost)}</span>}
           >
             <table className="w-full text-sm" aria-label={`Use in ${monthName(month.month)}`}>
               <thead className="text-left text-xs text-muted-foreground">
@@ -52,7 +53,7 @@ export async function UsageMonths({ projectId }: { projectId: string }) {
                     <td className="font-medium">{AI_FEATURE_NAMES[feature.feature] ?? feature.feature}</td>
                     <td className="text-right tabular-nums">{count(feature.requests)}</td>
                     <td className="hidden text-right tabular-nums sm:table-cell">{count(feature.inputTokens + feature.outputTokens)}</td>
-                    <td className="text-right tabular-nums">{inCredits ? credits(feature.credits) : costOf(feature)}</td>
+                    <td className="text-right tabular-nums">{"credits" in feature ? credits(feature.credits) : costOf(feature)}</td>
                   </tr>
                 ))}
               </tbody>
