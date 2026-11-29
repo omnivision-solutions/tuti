@@ -2680,10 +2680,11 @@ test("with the support inbox on, someone the page signs in messages the team fro
   let released = new Promise<"fail" | "pass">((resolve) => (release = resolve));
   // Whether the list's read has started (so the list, not the wait for the page's answer, is what's loading).
   let listRead = false;
-  // The widget tokens the reads carried (`Authorization: Widget <token>`), and when the first came (its token signed by
-  // then: tokens are signed to the second).
+  // The widget tokens the reads carried (`Authorization: Widget <token>`), and when the latest came (its token signed by
+  // then: tokens are signed to the second). The latest, not the first: a read from before the reload, or the sign-in
+  // Messages asks for as it opens, can carry an earlier second's token than the one the list reads with now.
   const listTokens = new Set<string>();
-  let firstTokenAt = 0;
+  let lastTokenAt = 0;
   // Reading the list (and saying they're here), through /api/trpc: only those (a held sign-in would hold up the tab's
   // navigation behind it too).
   await visitor.route(
@@ -2692,7 +2693,7 @@ test("with the support inbox on, someone the page signs in messages the team fro
       listRead = true;
       const token = /^Widget (\S+)$/.exec(route.request().headers()["authorization"] ?? "")?.[1];
       if (token) {
-        firstTokenAt ||= Date.now();
+        lastTokenAt = Date.now();
         listTokens.add(token);
       }
       const then = reads === "hold" ? await released : reads;
@@ -2726,9 +2727,9 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await team.evaluate((element) => element.setAttribute("data-kept", ""));
   // The page signs the same person in again, as it does whenever a view asks it for their token (Messages did as it
   // opened): a new widget token, their list read with it. Still them: the card stays. A token is signed to the second,
-  // so the clock past the first one's second first: then the new token is certainly another.
+  // so the clock past the latest one's second first: then the new token is certainly another.
   const tokensBefore = listTokens.size;
-  await expect.poll(() => Math.floor(Date.now() / 1000)).toBeGreaterThan(Math.floor(firstTokenAt / 1000));
+  await expect.poll(() => Math.floor(Date.now() / 1000)).toBeGreaterThan(Math.floor(lastTokenAt / 1000));
   // The trade itself: the panel's sign-in server action, with the project and the page's token.
   const traded = visitor.waitForResponse(
     (response) => !!response.request().headers()["next-action"] && /^\["[^"]+","[^"]+"\]$/.test(response.request().postData() ?? ""),
