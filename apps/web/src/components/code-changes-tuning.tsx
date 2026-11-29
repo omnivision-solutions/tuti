@@ -2,15 +2,16 @@
 
 import { cn } from "cn";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { useCustomizeForm, useFieldChanged } from "@/components/customize-shell";
 import { SettingsCard, SettingsPane, SettingRow } from "@/components/settings-card";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
-import { saveCodeChangesTuning } from "@/server/code-changes-tuning";
 import type { CodeChangesTuning } from "@/server/operations/code-changes-tuning";
 
 type Key = keyof CodeChangesTuning["values"];
@@ -186,12 +187,20 @@ function TuningForm({
   onReset,
   onPending,
 }: Props & { resets: Key[]; setResets: (keys: Key[]) => void; onReset: (key: Key) => void; /** Told while it saves. */ onPending: (pending: boolean) => void }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const { state, pending, form } = useCustomizeForm({
-    save: async (prev, formData) => {
+    save: async (_prev, formData) => {
       // Only what differs from what's saved is sent, so a page opened earlier doesn't undo another owner's values: a field
       // typed back to the server's value clears the project's; a reset one clears it even where it only shows as the
       // server's (0.395 shows as 40%); an untouched one that merely shows as the server's isn't sent.
-      const changes = new FormData();
+      // Each as codeChangesTuning.update takes it: a number (a probability in percent on the form, 0 to 1 sent) or one of
+      // its options; null for the server's.
+      const changes: Partial<Record<Key, number | string | null>> = {};
+      const value = (key: Key, text: string) => {
+        const number = Number(text);
+        return text === "" ? null : Number.isFinite(number) ? (tuning.values[key].range.kind === "probability" ? number / 100 : number) : text;
+      };
       for (const key of KEYS) {
         const { saved, default: fallback, range } = tuning.values[key];
         const sent = formData.get(key);
@@ -199,16 +208,20 @@ function TuningForm({
           continue;
         }
         if (!same(sent, field(saved ?? fallback, range))) {
-          changes.set(key, saved !== null && same(sent, field(fallback, range)) ? "" : sent.trim());
+          changes[key] = value(key, saved !== null && same(sent, field(fallback, range)) ? "" : sent.trim());
         } else if (saved !== null && resets.includes(key) && same(sent, field(fallback, range))) {
-          changes.set(key, "");
+          changes[key] = null;
         }
       }
-      const result = await saveCodeChangesTuning(projectSlug, prev, changes);
-      if (!result.error) {
-        toast.success("Advanced tuning saved");
+      try {
+        await trpc.codeChangesTuning.update.mutate({ project: projectSlug, ...changes });
+      } catch (error) {
+        return { error: errorMessage(error) };
       }
-      return result;
+      toast.success("Advanced tuning saved");
+      // The page's new form shows what's saved, once the refresh is in.
+      router.refresh();
+      return {};
     },
   });
   // What was reset is a field of the form: a reset that leaves a field's text as it was (0.495 shows as the server's

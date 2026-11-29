@@ -92,6 +92,7 @@ import {
 } from "./code-changes";
 import {
   getCodeChangesTuning,
+  getTuningPage,
   updateCodeChangesTuning,
 } from "./code-changes-tuning";
 import { getConversationActivity } from "./conversation-activity";
@@ -597,6 +598,7 @@ export const all = [
   getAiModels,
   updateAiModels,
   getCodeChangesTuning,
+  getTuningPage,
   updateCodeChangesTuning,
   getCredits,
   topUpCredits,

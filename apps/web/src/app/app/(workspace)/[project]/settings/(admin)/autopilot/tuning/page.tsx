@@ -5,8 +5,7 @@ import { notFound } from "next/navigation";
 import { CodeChangesTuningSettings } from "@/components/code-changes-tuning";
 import { PlanNotice } from "@/components/plan-notice";
 import { timeAgo } from "@/lib/format";
-import { getMembership, isAdminRole } from "@/server/membership";
-import { codeChangesTuning } from "@/server/operations/code-changes-tuning";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Tuning · Autopilot · Settings" };
 
@@ -16,11 +15,12 @@ export const metadata: Metadata = { title: "Tuning · Autopilot · Settings" };
  */
 export default async function CodeChangesTuningPage(props: PageProps<"/app/[project]/settings/autopilot/tuning">) {
   const { project: slug } = await props.params;
-  const membership = await getMembership(slug);
-  if (!membership || !isAdminRole(membership.role) || !aiEnabled()) {
+  if (!aiEnabled()) {
     notFound();
   }
-  const tuning = await codeChangesTuning(membership.project.id);
+  const trpc = await serverCaller();
+  // Owners and admins only (codeChangesTuning.get): anyone else gets a 404.
+  const [tuning, { owner }] = await Promise.all([trpc.codeChangesTuning.get({ project: slug }), trpc.settings.autopilotTuning({ project: slug })]);
   const kept = Object.values(tuning.values).some((value) => value.saved !== null);
   return (
     <CodeChangesTuningSettings
@@ -29,7 +29,7 @@ export default async function CodeChangesTuningPage(props: PageProps<"/app/[proj
       labels={Object.fromEntries(TUNING_KEYS.map((key) => [key, TUNING[key].label])) as Record<(typeof TUNING_KEYS)[number], string>}
       // Back to Autopilot's settings; where the server has AI but can't run Autopilot (that page isn't there), to the first of the AI pages.
       back={codeChangesEnabled() ? { href: `/app/${slug}/settings/autopilot`, label: "Autopilot" } : { href: `/app/${slug}/settings/ai-answers`, label: "AI answers" }}
-      owner={membership.role === "OWNER"}
+      owner={owner}
       lastChanged={tuning.updatedAt && `${tuning.updatedBy ? `by ${tuning.updatedBy} ` : ""}${timeAgo(new Date(tuning.updatedAt))}`}
       notice={
         !tuning.available && (

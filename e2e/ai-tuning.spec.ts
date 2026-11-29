@@ -6,7 +6,7 @@ import pg from "pg";
 import { checkpoints } from "./checkpoint";
 import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
 import { connectGithub, mergePullRequest } from "./github";
-import { createProject, signUp } from "./helpers";
+import { createProject, holdActions, signUp } from "./helpers";
 import { nextDecision, nextDocsAgentAnswer } from "./model";
 
 /** When the project's tuning was last changed, as stored. */
@@ -231,29 +231,21 @@ test("an owner finds Advanced tuning on Settings → Autopilot, where it opens t
   await expect(writing).toHaveValue("4");
 
   // A number typed with a leading zero is saved as the number: saving again records nothing.
-  // Each save waits for its own answer from the server (its action's POST), registered before its click once the
-  // last action is done (Save is enabled again), so no earlier answer can stand in for it.
+  // Each save waits for its own answer from the server (codeChangesTuning.update, through tRPC), registered before its
+  // click once the last save is done (Save is enabled again), so no earlier answer can stand in for it.
   const saved = async () => {
     await expect(save).toBeEnabled();
-    return { answer: owner.waitForResponse((response) => response.request().method() === "POST" && "next-action" in response.request().headers()) };
+    return { answer: owner.waitForResponse((response) => new URL(response.url()).pathname.split("/api/trpc/")[1]?.split(",").includes("codeChangesTuning.update") ?? false) };
   };
   await deciding.fill("08");
   const first = await saved();
   // While a save runs "Reset to defaults" waits: the form starts again once saved, and a reset made then would be lost.
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await owner.route(`**/app/${slug}/settings/autopilot/tuning`, async (route) => {
-    if (route.request().method() === "POST") {
-      await held;
-    }
-    await route.continue();
-  });
+  const release = await holdActions(owner);
   await expect(resetAll).toBeEnabled();
   await save.click();
   await expect(resetAll).toBeDisabled();
-  release();
+  await release();
   await first.answer;
-  await owner.unroute(`**/app/${slug}/settings/autopilot/tuning`);
   await expect(resetAll).toBeEnabled();
   expect((await stored(slug))["decide.rounds"]).toBe(8);
   // The form starts again showing it as saved, with nothing to save; typed that way again, it's a save of nothing.
