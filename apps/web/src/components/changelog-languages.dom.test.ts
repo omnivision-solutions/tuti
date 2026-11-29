@@ -220,6 +220,8 @@ test("a Keep up to date asked for while a save is on its way waits for it: one a
   await act(async () => answer({ version: "v2" }));
   expect(keepChangelogVersionUpToDate).toHaveBeenCalledTimes(1);
   expect(saveTranslation).toHaveBeenCalledTimes(2);
+  // From the token the save before it answered, not the one it was asked from: never refused as changed by our own save.
+  expect(keepChangelogVersionUpToDate).toHaveBeenCalledWith("acme", 1, "de", false, "v2");
 });
 
 test("Keep up to date follows what's saved, and unsaved edits stay as it changes", async () => {
