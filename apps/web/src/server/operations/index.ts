@@ -420,6 +420,7 @@ import {
 } from "./users";
 import {
   listVerifications,
+  resumeVerifyAll,
   verifyAll,
   verifyArticle,
 } from "./verify";
@@ -614,6 +615,7 @@ export const all = [
   verifyArticle,
   listVerifications,
   verifyAll,
+  resumeVerifyAll,
   getArticleVersion,
   startImport,
   getImport,

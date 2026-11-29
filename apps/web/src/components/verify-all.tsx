@@ -10,6 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Progress } from "@/components/ui/progress";
 import { plural } from "@/lib/autopilot-words";
 import { timeAgo } from "@/lib/format";
+import { useTRPCClient } from "@/components/trpc";
 import { shownRun, watchedRun } from "@/lib/verify-all-dialog";
 import { verifyAll } from "@/server/code-changes";
 import type { VerifyAllEstimate, VerifyAllView } from "@/server/operations/verify";
@@ -38,12 +39,15 @@ export function VerifyAll({
   projectSlug,
   estimate,
   latest,
+  stuck = false,
   unavailable,
 }: {
   projectSlug: string;
   estimate: VerifyAllEstimate;
   /** The project's latest Verify all, running or not (null: none yet). */
   latest: VerifyAllView | null;
+  /** It runs but isn't going on (its article's run stopped, or it didn't go on after one ended): asked to (verify.resume). */
+  stuck?: boolean;
   /** Why it can't run now (null: it can). */
   unavailable: string | null;
 }) {
@@ -60,6 +64,27 @@ export function VerifyAll({
   }
   const shown = shownRun(latest, watched);
   const running = shown?.state === "running";
+
+  // Stuck (the page's read says so; a read moves nothing): moved on once (verify.resume), then read again if it was.
+  const client = useTRPCClient();
+  useEffect(() => {
+    if (!stuck) {
+      return;
+    }
+    let cancelled = false;
+    client.verify.resume.mutate({ project: projectSlug }).then(
+      ({ resumed }) => {
+        if (!cancelled && resumed) {
+          router.refresh();
+        }
+      },
+      // Not moved on now (the connection): the page's next read asks again.
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [stuck, client, router, projectSlug]);
 
   // While it runs and the dialog is open, its progress is read again every few seconds.
   useEffect(() => {
