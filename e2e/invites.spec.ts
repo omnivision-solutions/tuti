@@ -1,11 +1,24 @@
 import { randomUUID } from "node:crypto";
 
+import pg from "pg";
+
 import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
-import { fillSignUp, holdActions, newPerson, png, signUp, skipSetup, trpcRequest } from "./helpers";
+import { createProject, fillSignUp, holdActions, newPerson, png, signUp, skipSetup, trpcRequest } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
+
+/** A query on the journeys' database. */
+async function query(sql: string, values: unknown[]) {
+  const client = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+  await client.connect();
+  try {
+    return (await client.query(sql, values)).rows;
+  } finally {
+    await client.end();
+  }
+}
 
 test("an owner invites someone by email, who signs up from the email and joins", async ({ browser }, testInfo) => {
   test.setTimeout(90_000); // two people, a dozen pages and the team's screen at three widths
@@ -136,6 +149,24 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await invitee.getByRole("menuitem", { name: "Leave project" }).click();
   await expect(invitee.getByRole("alertdialog", { name: "Leave Acme?" })).toContainText("you'll need a new invite to come back");
   await invitee.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
+  // Another member, with a project of their own, leaves: they're taken to theirs, and Acme is gone from the project
+  // switcher and its pages (team.leave, then the app's list read again).
+  const leaver = await signUp(browser, APP_URL, "Lee Leaver");
+  const theirs = `e2e-${randomUUID().slice(0, 8)}`;
+  await createProject(leaver, "Lee's corner", theirs);
+  await query(`INSERT INTO team_member (id, "projectId", "userId", role) SELECT gen_random_uuid()::text, p.id, u.id, 'MEMBER' FROM project p, "user" u WHERE p.slug = $1 AND u.email = $2`, [slug, leaver.email]);
+  await leaver.goto(`/app/${slug}/settings/team`);
+  await leaver.getByRole("button", { name: "Actions for Lee Leaver" }).click();
+  await leaver.getByRole("menuitem", { name: "Leave project" }).click();
+  const leaving = trpcRequest(leaver, "team.leave");
+  await leaver.getByRole("alertdialog", { name: "Leave Acme?" }).getByRole("button", { name: "Leave" }).click();
+  await leaving;
+  await leaver.waitForURL(`**/app/${theirs}`);
+  await leaver.getByRole("button", { name: /Lee's corner/ }).first().click();
+  await expect(leaver.getByRole("menuitem", { name: /Lee's corner/ })).toBeVisible();
+  await expect(leaver.getByRole("menuitem", { name: /Acme/ })).toHaveCount(0);
+  await leaver.keyboard.press("Escape");
+  expect((await leaver.goto(`/app/${slug}/settings/team`))?.status()).toBe(404);
   // The Inbox says Messages in the widget is off, with no link to Settings they can't open.
   await invitee.goto(`/app/${slug}/inbox`);
   const off = invitee.getByRole("note").filter({ hasText: "Messages in the widget is off" });
