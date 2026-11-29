@@ -8,7 +8,7 @@ import pg from "pg";
 import { checkpoints } from "./checkpoint";
 import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
 import { connectGithub, mergePullRequest } from "./github";
-import { createProject, holdActions, signUp } from "./helpers";
+import { createProject, holdActions, isSave, signUp } from "./helpers";
 import { nextDecision, nextDocsAgentAnswer } from "./model";
 
 /** When the project's tuning was last changed, as stored. */
@@ -321,6 +321,71 @@ test("an owner finds Advanced tuning on Settings → Autopilot, where it opens t
   await expect(owner.getByText("This project's values are kept but not used; on a plan with Advanced tuning, they're used again.")).toBeVisible();
   await expect(deciding).toHaveValue("8");
   await expect(deciding).toBeDisabled();
+});
+
+// A server without plans: every project's tuning applies.
+test("a save of Advanced tuning that fails while another owner's change lands keeps its error and what was typed", async ({ browser }, testInfo) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const deciding = owner.getByRole("spinbutton", { name: "Lookups before deciding" });
+  const writing = owner.getByRole("spinbutton", { name: "Lookups before writing" });
+  const save = owner.getByRole("button", { name: "Save changes" });
+  const failure = owner.getByText("Something went wrong. Try again.");
+  const gate = () => {
+    let open!: () => void;
+    const opened = new Promise<void>((resolve) => (open = resolve));
+    return { open, opened };
+  };
+  // The live stream refreshes the page as it opens: that refresh is rendered with the other owner's change before the
+  // save is clicked, and lands while the save is held; the save then fails.
+  const [streamOpens, streamRendered, streamLands, saveFails] = [gate(), gate(), gate(), gate()];
+  await owner.route("**/api/live?*", async (route) => {
+    await streamOpens.opened;
+    await route.fallback();
+  });
+  const refresh = (url: URL) => url.pathname.endsWith(`/${slug}/settings/autopilot/tuning`) && url.searchParams.has("_rsc");
+  const holdRefresh = async (route: Route) => {
+    if (route.request().headers()["next-router-prefetch"]) {
+      return route.fallback();
+    }
+    const response = await route.fetch();
+    streamRendered.open();
+    await streamLands.opened;
+    return route.fulfill({ response });
+  };
+  const failSave = async (route: Route) => {
+    if (!isSave(route.request())) {
+      return route.fallback();
+    }
+    await saveFails.opened;
+    return route.abort();
+  };
+  await owner.route(refresh, holdRefresh);
+  await owner.goto(`/app/${slug}/settings/autopilot/tuning`);
+  await expect(writing).toHaveValue("10");
+  await stored(slug, { "write.rounds": 3 });
+  streamOpens.open();
+  await streamRendered.opened;
+  await deciding.fill("11");
+  await owner.route("**/api/trpc/**", failSave);
+  await save.click();
+  streamLands.open();
+  await expect(writing).toHaveValue("3");
+  await expect(owner.getByRole("button", { name: "Saving…" })).toBeDisabled();
+  saveFails.open();
+  // The error and what was typed stay; a field not typed in shows what's stored.
+  await expect(failure).toBeVisible();
+  await expect(save).toBeEnabled();
+  await expect(deciding).toHaveValue("11");
+  await expect(writing).toHaveValue("3");
+  await checkpoints(testInfo)(owner, "team-settings-ai-tuning-save-failed");
+  // The next Save saves the typed value and leaves the other owner's alone.
+  await owner.unroute(refresh, holdRefresh);
+  await owner.unroute("**/api/trpc/**", failSave);
+  await save.click();
+  await expect.poll(() => stored(slug)).toEqual({ "decide.rounds": 11, "write.rounds": 3 });
+  await expect(failure).toHaveCount(0);
 });
 
 // A server without plans: every project's tuning applies.

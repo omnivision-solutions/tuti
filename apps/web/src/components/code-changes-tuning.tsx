@@ -102,9 +102,11 @@ export function CodeChangesTuningSettings({
   // While it saves, nothing is reset: the form starts again once saved, and a reset made meanwhile would be lost.
   const [saving, setSaving] = useState(false);
   // The form starts again from what's stored, but not while it saves: a refresh landing meanwhile (another owner's change)
-  // would unlock it and show what was stored before; the save's own refresh starts it again.
+  // would unlock it and show what was stored before; the save's own refresh starts it again. Nor while it shows a save's
+  // error: that, and what was typed, stay until a save goes through (fields not typed in show what's stored meanwhile).
+  const [failed, setFailed] = useState(false);
   const [formKey, setFormKey] = useState(stored);
-  if (formKey !== stored && !saving) {
+  if (formKey !== stored && !saving && !failed) {
     setFormKey(stored);
   }
   /** Puts the server's value back in each field, for Save. */
@@ -173,7 +175,7 @@ export function CodeChangesTuningSettings({
       {notice}
       <div ref={cards} className="flex flex-col gap-7" onInput={() => setTyped(offDefault().length > 0)} onChange={() => setTyped(offDefault().length > 0)}>
         {editable ? (
-          <TuningForm key={formKey} {...props} resets={resets} setResets={setResets} onReset={(key) => putBack([key], true)} onPending={setSaving} />
+          <TuningForm key={formKey} {...props} resets={resets} setResets={setResets} onReset={(key) => putBack([key], true)} onPending={setSaving} onFailed={setFailed} />
         ) : (
           <TuningCards tuning={tuning} labels={labels} resets={resets} />
         )}
@@ -192,7 +194,16 @@ function TuningForm({
   setResets,
   onReset,
   onPending,
-}: Props & { resets: Key[]; setResets: (keys: Key[]) => void; onReset: (key: Key) => void; /** Told while it saves. */ onPending: (pending: boolean) => void }) {
+  onFailed,
+}: Props & {
+  resets: Key[];
+  setResets: (keys: Key[]) => void;
+  onReset: (key: Key) => void;
+  /** Told while it saves. */
+  onPending: (pending: boolean) => void;
+  /** Told while it shows a save's error. */
+  onFailed: (failed: boolean) => void;
+}) {
   const trpc = useTRPCClient();
   const router = useRouter();
   const { state, pending, form } = useCustomizeForm({
@@ -233,6 +244,7 @@ function TuningForm({
   // What was reset is a field of the form: a reset that leaves a field's text as it was (0.495 shows as the server's
   // 50%) is still a change to save, and "Save changes" hears of each reset, which no one typed.
   useEffect(() => onPending(pending), [onPending, pending]);
+  useEffect(() => onFailed(!!state.error), [onFailed, state.error]);
   const reset = useRef<HTMLInputElement>(null);
   useFieldChanged(reset, resets.join());
   return (
