@@ -75,7 +75,6 @@ const modules = {
   "app-search": appSearch,
   "app-widget": appWidget,
   github,
-  docs,
   "docs-readers": docsReaders,
   "article-versions": articleVersions,
   "email-pause": emailPause,
@@ -584,6 +583,9 @@ beforeAll(async () => {
   // Its own conversation #1: a call naming it (another project's slug) that skipped the project check would find one,
   // so it's the check that refuses it, not a 404 for a number it hasn't got.
   await prisma.conversation.create({ data: { projectId: otherProject.id, number: 1, subject: "Theirs", origin: "API", email: "e2e-theirs@example.com" } });
+  // An article of theirs with the fixture's draft's slug: a row taking this project's revision ids reaches the revision
+  // check through their own article (another project's revision, through it, reads nothing).
+  await prisma.article.create({ data: { projectId: otherProject.id, slug: "matrix-draft", title: "Their draft" } });
 });
 
 afterAll(() => Promise.all([s3.close(), receiver.close(), model.close(), dns.close(), site.close(), githubFake.close(), stripe.close(), featurebaseFake.close(), ses.close(), browserUse.close()]));
@@ -1105,8 +1107,14 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     },
     call: (caller, slug) => withEnv(browserUse.env, () => caller.articles.takeScreenshots({ project: slug, slug: "matrix-screenshots", shots: [{ show: "The dashboard" }] })) },
   "articles.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.update({ project: slug, slug: "matrix-draft", listing: "unlisted", keywords: ["matrix"], description: "By the matrix" }) },
-  // The editor's newest version, after a refused save.
-  "articles.version": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.articles.version({ project: slug, slug: "matrix-draft" }) },
+  // A version for the editor: one a merged save left (the newest, after a refused save, is the operations matrix's).
+  // Another project's revision id, with this team's own slug, reads nothing.
+  "articles.version": {
+    allowed: "MEMBER",
+    scope: "read",
+    takesIds: true,
+    call: (caller, slug, f) => caller.articles.version({ project: slug, slug: "matrix-draft", revision: f.revisionId, since: f.revisionId }),
+  },
   "assistant.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.assistant.get({ project: slug }) },
   "assistant.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.assistant.update({ project: slug, length: "short", instructions: "Say hi", offLimits: ["refund"] }) },
   "autopilot.update": { allowed: "OWNER", scope: "write", call: (caller, slug) => caller.autopilot.update({ project: slug, switches: { complete: true }, tellAdmins: true }) },
