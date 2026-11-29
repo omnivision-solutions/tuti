@@ -6,7 +6,7 @@ import { expect, test } from "./fixtures";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL } from "./env";
-import { apiFor, createProject, holdActions, signUp } from "./helpers";
+import { apiFor, createProject, holdActions, signUp, trpcRequest } from "./helpers";
 
 test("an owner makes a priority workflow in its editor, a user in its group writes and is marked priority, then edits it, turns it off and deletes it, on a phone too", async ({ browser }, testInfo) => {
   test.setTimeout(120_000);
@@ -117,7 +117,10 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   await owner.getByRole("option", { name: "People in Trial" }).click();
   await expect(sentence).toHaveText("When a conversation starts, if the person is in Trial: mark priority.");
   await checkpoint(owner, "editor-edit");
+  // Saved through tRPC (workflows.update), not a server action.
+  const updating = trpcRequest(owner, "workflows.update");
   await save.click();
+  await updating;
   await expect(owner.getByText("Saved Trial first")).toBeVisible();
   saved();
   await owner.unroute("**/*", holdUntilSaved);
@@ -231,4 +234,14 @@ test("an owner changes only the text of a saved workflow's set reply, and it's s
   expect(stored.actions).toEqual([{ kind: "reply_text", text: "Hello! We'll be with you soon." }, { kind: "dont_hand_over" }]);
   await owner.reload();
   await expect(reply).toHaveValue("Hello! We'll be with you soon.");
+
+  // Deleted meanwhile by a teammate (through the API): Delete here is refused, and the page catches up, back to the
+  // list. The live stream is kept from opening, so only the refused save's own refresh can bring the page back.
+  await owner.route("**/api/live?*", () => {});
+  await owner.reload();
+  await api(`/workflows/${id}`, undefined, "DELETE");
+  await owner.getByRole("main").getByRole("button", { name: "Delete" }).click();
+  await owner.getByRole("alertdialog", { name: "Delete Say hello?" }).getByRole("button", { name: "Delete" }).click();
+  await expect(owner.getByText("There's no workflow with that id")).toBeVisible();
+  await owner.waitForURL(`**/app/${slug}/settings/workflows`);
 });

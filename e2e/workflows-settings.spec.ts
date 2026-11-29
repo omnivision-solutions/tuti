@@ -7,7 +7,7 @@ import { checkpoints } from "./checkpoint";
 import { spendCredits } from "./credits";
 import { query } from "./db";
 import { APP_URL } from "./env";
-import { apiFor, createProject, holdActions, signUp } from "./helpers";
+import { apiFor, createProject, holdActions, signUp, trpcRequest } from "./helpers";
 
 test("an owner sees the path in Settings → Workflows, reorders a trigger's workflows by dragging and from the menu, turns one off and deletes one, on a phone too", async ({ browser }, testInfo) => {
   test.setTimeout(120_000);
@@ -63,7 +63,10 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
 
   // Dragged: Third on top of First.
   const row = (name: string) => started.getByRole("listitem").filter({ has: owner.getByText(name, { exact: true }) });
+  // Saved through tRPC (workflows.move), not a server action.
+  const moving = trpcRequest(owner, "workflows.move");
   await row("Third").dragTo(row("First"));
+  await moving;
   await expect(owner.getByText("Moved Third")).toBeVisible();
   await expect(names()).toHaveText(["Third", "First", "Second"]);
   await expect.poll(stored).toEqual(["Third", "First", "Later", "Second"]);
@@ -158,9 +161,8 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   // The move landed on the page too, so its refresh doesn't come after the delete below and take the row away.
   await expect(started).not.toHaveAttribute("aria-busy", "true");
   // A switch the server refuses (the workflow was deleted meanwhile, through the API) goes back as it was, then the row
-  // goes once the page catches up. Every server action here refreshes the page when it answers, a refused one too (the
-  // proxy sets the last project's cookie on each request, which Next takes as a change): that refresh is held until the
-  // switch has been checked, so only the switch's own handling of the refusal can have put it back on.
+  // goes once the page catches up. Every save here refreshes the page when it answers, a refused one too: that refresh
+  // is held until the switch has been checked, so only the switch's own handling of the refusal can have put it back on.
   let refreshed!: () => void;
   const held = new Promise<void>((done) => (refreshed = done));
   const holdRefresh = async (route: Route) => {

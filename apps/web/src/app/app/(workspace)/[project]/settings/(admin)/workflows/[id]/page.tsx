@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 
 import { WorkflowEditor } from "@/components/inbox/workflow-editor";
 import { SettingsPane } from "@/components/settings-card";
-import { storedWorkflow, type WorkflowTrigger } from "@/lib/workflows";
-import { getAdminProject } from "@/server/membership";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Workflow · Workflows · Settings" };
 
@@ -15,30 +13,26 @@ export const metadata: Metadata = { title: "Workflow · Workflows · Settings" }
  */
 export default async function WorkflowPage(props: PageProps<"/app/[project]/settings/workflows/[id]">) {
   const { project: slug, id } = await props.params;
-  const project = await getAdminProject(slug);
-  if (!project) {
-    notFound();
-  }
-  const [row, groups] = await Promise.all([
-    prisma.workflow.findFirst({ where: { id, projectId: project.id }, select: { name: true, trigger: true, enabled: true, conditions: true, actions: true } }),
-    prisma.readerGroup.findMany({ where: { projectId: project.id }, orderBy: { name: "asc" }, select: { key: true, name: true } }),
-  ]);
-  const stored = row && storedWorkflow(row);
-  if (!row || !stored) {
-    redirect(`/app/${project.slug}/settings/workflows`);
+  const trpc = await serverCaller();
+  // Owners and admins only (workflows.list): anyone else gets a 404. Found in the list, not by workflows.get, so one
+  // that's gone or unreadable (or an id that isn't one) goes to the list rather than a 404.
+  const [{ workflows }, { groups }] = await Promise.all([trpc.workflows.list({ project: slug }), trpc.settings.workflowGroups({ project: slug })]);
+  const stored = workflows.find((workflow) => workflow.id === id);
+  if (!stored) {
+    redirect(`/app/${slug}/settings/workflows`);
   }
   return (
-    <SettingsPane title={row.name} back={{ href: `/app/${project.slug}/settings/workflows`, label: "Workflows" }}>
+    <SettingsPane title={stored.name} back={{ href: `/app/${slug}/settings/workflows`, label: "Workflows" }}>
       <WorkflowEditor
-        projectSlug={project.slug}
+        projectSlug={slug}
         id={id}
         workflow={{
-          name: row.name,
-          trigger: row.trigger as WorkflowTrigger,
+          name: stored.name,
+          trigger: stored.trigger,
           group: stored.conditions[0]?.group ?? null,
           actions: stored.actions.map((action) => action.kind),
           reply: stored.actions.find((action) => action.kind === "reply_text")?.text ?? "",
-          enabled: row.enabled,
+          enabled: stored.enabled,
         }}
         groups={Object.fromEntries(groups.map((group) => [group.key, group.name]))}
       />

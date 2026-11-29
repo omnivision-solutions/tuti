@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ACTIONS, actionsFor, MAX_WORKFLOW_NAME, MAX_WORKFLOW_REPLY, TRIGGER_HINTS, TRIGGER_KEYS, TRIGGERS, type WorkflowAction, type WorkflowTrigger, workflowSentence } from "@/lib/workflows";
-import { deleteWorkflow, saveWorkflow } from "@/server/workflows";
+import { useWorkflowSave } from "@/components/inbox/workflows";
 
 /** What the editor changes. `group`: the reader group's key it's for, null for everyone; `reply`: Reply with set text's text. */
 type Draft = { name: string; trigger: WorkflowTrigger; group: string | null; actions: WorkflowAction["kind"][]; reply: string; enabled: boolean };
@@ -46,6 +46,7 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
     setDraft((current) => Object.fromEntries(FIELDS.map((field) => [field, same(current[field], saved[field]) ? workflow[field] : current[field]])) as Draft);
   }
   const [saving, startSaving] = useTransition();
+  const send = useWorkflowSave();
   // A new one goes to the list once added: nothing changes while it saves, as a change then wouldn't be saved. Its
   // controls stay focusable (read-only, or disabled but focusable), so the focus stays where it was.
   const locked = saving && id === null;
@@ -95,13 +96,21 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
     startSaving(async () => {
       // Only what changed here (all of it for a new one): what's left out stays as stored, a teammate's change too.
       const changed = (field: (typeof FIELDS)[number]) => id === null || !same(sent[field], saved[field]);
-      const result = await saveWorkflow(projectSlug, id, {
-        ...(changed("name") && { name: sent.name }),
-        ...(changed("trigger") && { trigger: sent.trigger }),
-        ...(changed("group") && { conditions: sent.group === null ? [] : [{ kind: "in_group" as const, group: sent.group }] }),
-        ...((changed("actions") || changed("reply")) && { actions: sent.actions.map((kind) => (kind === "reply_text" ? { kind, text: sent.reply } : { kind })) }),
-        ...(changed("enabled") && { enabled: sent.enabled }),
-      });
+      const conditions = sent.group === null ? [] : [{ kind: "in_group" as const, group: sent.group }];
+      const workflowActions = sent.actions.map((kind) => (kind === "reply_text" ? { kind, text: sent.reply } : { kind }));
+      const result = await send((client) =>
+        id === null
+          ? client.workflows.create.mutate({ project: projectSlug, name: sent.name, trigger: sent.trigger, conditions, actions: workflowActions, enabled: sent.enabled })
+          : client.workflows.update.mutate({
+              project: projectSlug,
+              id,
+              ...(changed("name") && { name: sent.name }),
+              ...(changed("trigger") && { trigger: sent.trigger }),
+              ...(changed("group") && { conditions }),
+              ...((changed("actions") || changed("reply")) && { actions: workflowActions }),
+              ...(changed("enabled") && { enabled: sent.enabled }),
+            }),
+      );
       if (result.error) {
         setError(result.error);
         // What may have changed meanwhile (a group deleted) comes in, so the editor says so itself.
@@ -117,6 +126,7 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
         router.push(list);
       } else {
         toast.success(`Saved ${sent.name}`);
+        router.refresh();
       }
     });
   };
@@ -272,6 +282,8 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
 function DeleteWorkflow({ projectSlug, id, name, onDeleted }: { projectSlug: string; id: string; name: string; onDeleted: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, startDeleting] = useTransition();
+  const save = useWorkflowSave();
+  const router = useRouter();
   return (
     <SettingsCard>
       <SettingRow label="Delete workflow" description="It stops running for new messages." inline>
@@ -293,9 +305,11 @@ function DeleteWorkflow({ projectSlug, id, name, onDeleted }: { projectSlug: str
                 focusableWhenDisabled
                 onClick={() =>
                   startDeleting(async () => {
-                    const result = await deleteWorkflow(projectSlug, id);
+                    const result = await save((client) => client.workflows.delete.mutate({ project: projectSlug, id }));
                     if (result.error) {
                       toast.error(result.error);
+                      // What may have changed meanwhile (this one deleted elsewhere: the page then goes to the list) comes in.
+                      router.refresh();
                     } else {
                       setConfirming(false);
                       toast.success(`Deleted ${name}`);
