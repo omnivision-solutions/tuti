@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { useInOrder } from "@/components/trpc";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -36,6 +37,8 @@ type WaitingArticle = {
 
 /** Keep the confirmed versions and review decisions while live updates refresh the rows. */
 export function DocsPublishQueue({ projectSlug, articles }: { projectSlug: string; articles: WaitingArticle[] }) {
+  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
+  const inOrder = useInOrder();
   const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState(false);
   const [dialogClosed, setDialogClosed] = useState(true);
@@ -68,9 +71,13 @@ export function DocsPublishQueue({ projectSlug, articles }: { projectSlug: strin
   const publish = () => {
     if (!selection) return;
     start(async () => {
-      const { published, failed, unattempted, stopped } = await publishBatch(selection.articles, (article) => article.published
-        ? publishArticleChanges(projectSlug, article.slug, article.savedAt, article.revision, true)
-        : publishArticle(projectSlug, article.slug, undefined, article.revision, true));
+      const { published, failed, unattempted, stopped } = await publishBatch(selection.articles, (article) =>
+        inOrder(() =>
+          article.published
+            ? publishArticleChanges(projectSlug, article.slug, article.savedAt, article.revision, true)
+            : publishArticle(projectSlug, article.slug, undefined, article.revision, true),
+        ),
+      );
       setNeedsReview((previous) => {
         const next = new Map(previous);
         for (const failure of failed) if (failure.code === "edits_required" || failure.code === "changed") next.set(failure.article.slug, failure.code);

@@ -80,7 +80,7 @@ export function TrpcProvider({ base = "", children }: { base?: string; children:
 type InOrder = <T>(save: () => Promise<T>) => Promise<T>;
 
 /** Runs saves one at a time, in the order asked for, each after the one before it, failed or not. */
-function queue(): InOrder {
+export function queue(): InOrder {
   let last: Promise<unknown> = Promise.resolve();
   return <T,>(save: () => Promise<T>): Promise<T> => {
     const run = last.then(save, save);

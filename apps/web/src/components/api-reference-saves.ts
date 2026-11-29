@@ -3,7 +3,9 @@
 import { TRPCClientError } from "@trpc/client";
 import { useRouter } from "next/navigation";
 
-import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
+import { useState } from "react";
+
+import { errorMessage, queue, useInOrder, useTRPCClient } from "@/components/trpc";
 
 /** What a new spec did, for the toast: how many operations it added and removed, and whether anything changed. */
 type Changes = { added?: number; removed?: number; changed?: boolean };
@@ -37,14 +39,18 @@ const fieldOf = (error: unknown) => (error instanceof TRPCClientError ? (error.d
 export function useApiReferenceSaves(projectSlug: string) {
   const client = useTRPCClient();
   const inOrder = useInOrder();
+  // A spec's read (a sync, a new version, an add) can take long, or hang on a dropped connection: in a queue of its own,
+  // never holding back the page's other saves (the docs' tree, an article's editor) in the shared one.
+  const [reads] = useState(queue);
   const router = useRouter();
   const project = projectSlug;
   const save = <T, A extends object = Refused>(
     call: () => Promise<T>,
     answer: (result: T) => A & Refused = () => ({}) as A & Refused,
     unreached = UNREACHED.save,
+    inQueue = inOrder,
   ): Promise<A & Refused> =>
-    inOrder(call).then(
+    inQueue(call).then(
       (result) => {
         router.refresh();
         return answer(result);
@@ -68,14 +74,14 @@ export function useApiReferenceSaves(projectSlug: string) {
     replaceSpec: async (slug: string, formData: FormData) => {
       const file = formData.get("spec");
       const spec = typeof file === "string" ? file : ((await file?.text()) ?? "");
-      return save(() => client.apiReferences.replace.mutate({ project, slug, spec }), (result) => result.changes, UNREACHED.upload);
+      return save(() => client.apiReferences.replace.mutate({ project, slug, spec }), (result) => result.changes, UNREACHED.upload, reads);
     },
     /** "Sync now": read it again from where it's read. */
-    syncNow: (slug: string) => save(() => client.apiReferences.sync.mutate({ project, slug }), synced, UNREACHED.sync),
+    syncNow: (slug: string) => save(() => client.apiReferences.sync.mutate({ project, slug }), synced, UNREACHED.sync, reads),
     /** Settings' Source: read from `url` from now on, once it's read there. */
-    changeUrl: (slug: string, url: string) => save(() => client.apiReferences.sync.mutate({ project, slug, url }), synced),
+    changeUrl: (slug: string, url: string) => save(() => client.apiReferences.sync.mutate({ project, slug, url }), synced, UNREACHED.save, reads),
     /** Settings' Source: read from this file on GitHub from now on; only the parts given change. */
-    changeGithub: (slug: string, github: Partial<GithubFile>) => save(() => client.apiReferences.sync.mutate({ project, slug, github }), synced),
+    changeGithub: (slug: string, github: Partial<GithubFile>) => save(() => client.apiReferences.sync.mutate({ project, slug, github }), synced, UNREACHED.save, reads),
     /** Settings' Save, and its controls that save as they change. A new slug goes to Settings at the new address. */
     saveSettings: (slug: string, changes: { name?: string; newSlug?: string; baseUrl?: string | null; treeStyle?: "folders" | "headings" | "entry"; groupOrder?: string[]; tryIt?: boolean }) =>
       inOrder(() => client.apiReferences.update.mutate({ project, slug, ...changes })).then(
@@ -105,7 +111,7 @@ export function useApiReferenceSaves(projectSlug: string) {
      * the tab when the check names them, else the spec or its address.
      */
     add: (input: { name: string; tab?: string } & ({ spec: string } | { url: string } | { github: GithubFile })) =>
-      inOrder(() => client.apiReferences.create.mutate({ project, ...input })).then(
+      reads(() => client.apiReferences.create.mutate({ project, ...input })).then(
         ({ slug }): Added => {
           // The page again before the dialog goes to the new one: the docs' tree (which a navigation keeps) has its row.
           router.refresh();

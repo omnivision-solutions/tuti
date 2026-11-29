@@ -4,6 +4,7 @@ import { SettingsIcon } from "lucide-react";
 import { useActionState, useContext, useState } from "react";
 import { toast } from "sonner";
 
+import { useInOrder } from "@/components/trpc";
 import { ToolsContext } from "@/components/article-tools";
 import { CollectionSelect } from "@/components/collection-select";
 import { CopyField } from "@/components/copy-button";
@@ -189,8 +190,10 @@ function SavedSettings({
   onSaved,
   inline = false,
 }: Saved & { onSaved: () => void; inline?: boolean }) {
+  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
+  const inOrder = useInOrder();
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const result = await saveArticleSettings(projectSlug, article.slug, prev, formData);
+    const result = await inOrder(() => saveArticleSettings(projectSlug, article.slug, prev, formData));
     if (!result.error) {
       onSaved();
       toast.success("Settings saved");

@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ancestry, height, MAX_COLLECTION_DEPTH } from "@/lib/collection-tree";
 import type { AccessChoices } from "@/server/docs-queries";
-import { moveArticle, moveCollection, moveTab } from "@/server/docs";
+import { useDocsSaves } from "@/components/docs-saves";
 
 export type TreeArticle = { slug: string; title: string; published: boolean; changes?: boolean; sample?: boolean };
 export type TreeCollection = {
@@ -285,6 +285,7 @@ export function DocsWorkspace({
   const pathname = usePathname();
   const query = useSearchParams();
   const base = `/app/${projectSlug}/docs`;
+  const saves = useDocsSaves(projectSlug);
   const [pending, startTransition] = useTransition();
   const [dragging, setDragging] = useState<{ kind: Kind; slug: string } | null>(null);
   const [target, setTarget] = useState<{ key: string; where: Where } | null>(null);
@@ -376,10 +377,10 @@ export function DocsWorkspace({
     startTransition(async () => {
       const result =
         kind === "tab"
-          ? await moveTab(projectSlug, slug, position ?? tabs.length)
+          ? await saves.moveTab(slug, position ?? tabs.length)
           : kind === "collection"
-            ? await moveCollection(projectSlug, slug, into, position, tab)
-            : await moveArticle(projectSlug, slug, into, position);
+            ? await saves.moveCollection(slug, into, position, tab)
+            : await saves.moveArticle(slug, into, position);
       if (result.error) {
         toast.error(result.error);
       } else {

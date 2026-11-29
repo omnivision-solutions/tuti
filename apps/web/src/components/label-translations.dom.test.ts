@@ -3,7 +3,7 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
-vi.mock("@/server/label-translations", () => ({ saveCollectionTranslation: vi.fn() }));
+vi.mock("@/components/docs-saves", () => ({ useDocsSaves: () => ({ saveTranslation: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 
 const { LabelTranslations } = await import("./label-translations");

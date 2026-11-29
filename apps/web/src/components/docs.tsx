@@ -11,7 +11,7 @@ import { useEditorSlot } from "@/components/use-editor-slot";
 import { useDocsMoreFocus } from "@/components/docs-page-header";
 import { ArticleToolButtons } from "@/components/article-tools";
 import { useRouter } from "next/navigation";
-import { createContext, type ReactNode, useActionState, useContext, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { createContext, type ReactNode, startTransition as inTransition, useActionState, useContext, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { CollectionSelect } from "@/components/collection-select";
@@ -49,20 +49,18 @@ import type { FormState } from "@/server/form-state";
 import type { DocsLanding } from "@/server/operations/docs";
 import {
   deleteArticle,
-  deleteCollection,
-  deleteTab,
   discardArticleChanges,
   publishArticle,
   publishArticleChanges,
   restoreArticle,
   saveArticle,
-  saveCollection,
-  saveTab,
   takeArticleScreenshots,
   unpublishArticle,
 } from "@/server/docs";
 import type { LineScreenshots } from "@/server/operations/screenshots";
 import { useRefreshingSave } from "@/components/refreshing-save";
+import { useDocsSaves } from "@/components/docs-saves";
+import { useInOrder } from "@/components/trpc";
 
 type Article = {
   slug: string;
@@ -216,6 +214,8 @@ export function ArticleForm({
   /** Ask AI on selected text, where the server has AI; `paused`: the project is out of credits. */
   askAi?: { paused: boolean } | null;
 }) {
+  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
+  const inOrder = useInOrder();
   const [wide] = useState(sections);
   // The text shown (`opened`) and the version its saves are made on (`base`), kept while it has edits not saved,
   // whatever is saved meanwhile (Autopilot's edit landing, a teammate's save): what was typed is never replaced, and its
@@ -281,7 +281,7 @@ export function ArticleForm({
     if (had) {
       formData.set("edited", JSON.stringify(editedSections(had, text)));
     }
-    const result = await saveArticle(projectSlug, article?.slug ?? null, prev, formData);
+    const result = await inOrder(() => saveArticle(projectSlug, article?.slug ?? null, prev, formData));
     // A save that changed nothing leaves the editor as it was, unless it has the newest exactly now (staysAsItWas).
     const unchanged = staysAsItWas(result.saved, title);
     if (!result.error) {
@@ -382,7 +382,7 @@ export function ArticleForm({
           <ScreenshotLines
             projectSlug={projectSlug}
             poll={`/app/${projectSlug}/docs/${article.slug}/screenshots`}
-            take={(shows) => takeArticleScreenshots(projectSlug, article.slug, shows)}
+            take={(shows) => inOrder(() => takeArticleScreenshots(projectSlug, article.slug, shows))}
             screenshots={screenshots}
             canTake={canTakeScreenshots}
             dirty={dirty}
@@ -490,6 +490,8 @@ export function ArticleActions({
   /** The ids of Autopilot's edits waiting in the draft as the page loaded: publishing it takes those live (and only those). */
   autopilotEdits?: string[];
 }) {
+  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
+  const inOrder = useInOrder();
   const router = useRouter();
   const moreFocus = useDocsMoreFocus();
   const [pending, startTransition] = useTransition();
@@ -508,7 +510,7 @@ export function ArticleActions({
       // Set before it runs: the page it refreshes to may render the bar's Publish before this goes on.
       focusPublishNext = action === unpublishArticle && !moreFocus;
       // The edits shown: one landing since refuses it.
-      const result = await action(projectSlug, slug, shown);
+      const result = await inOrder(() => action(projectSlug, slug, shown));
       if (result.error) {
         focusPublishNext = false;
         toast.error(result.error);
@@ -638,12 +640,14 @@ export function ArticleChanges({
   saved: string;
   diff: ReactNode;
 }) {
+  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
+  const inOrder = useInOrder();
   const [pending, startTransition] = useTransition();
   const [reviewing, setReviewing] = useState(false);
   const stateHost = useEditorSlot(compact ? "article-state-tools" : undefined);
   const run = (action: typeof publishArticleChanges, done: string) =>
     startTransition(async () => {
-      const result = await action(projectSlug, slug, savedAt);
+      const result = await inOrder(() => action(projectSlug, slug, savedAt));
       if (result.error) {
         toast.error(result.error);
       } else {
@@ -763,6 +767,8 @@ export function RestoreVersionButton({
   revision: string;
   published: boolean;
 }) {
+  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
+  const inOrder = useInOrder();
   const [pending, startTransition] = useTransition();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -802,7 +808,7 @@ export function RestoreVersionButton({
             onClick={() =>
               startTransition(async () => {
                 // The edits named, and only those: one landing meanwhile is named again.
-                const result = await restoreArticle(projectSlug, slug, revision, takesOut?.edits ?? []);
+                const result = await inOrder(() => restoreArticle(projectSlug, slug, revision, takesOut?.edits ?? []));
                 if (result.confirm) {
                   setTakesOut(result.confirm);
                 } else if (result.error) {
@@ -825,6 +831,8 @@ export function RestoreVersionButton({
 
 /** Brings a deleted article back as a draft (`revision` is its newest version, which says which article). */
 export function RestoreDeletedButton({ projectSlug, slug, revision, title }: { projectSlug: string; slug: string; revision: string; title: string }) {
+  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
+  const inOrder = useInOrder();
   const [pending, startTransition] = useTransition();
   return (
     <Button
@@ -834,7 +842,7 @@ export function RestoreDeletedButton({ projectSlug, slug, revision, title }: { p
       aria-label={`Restore “${title}”`}
       onClick={() =>
         startTransition(async () => {
-          const result = await restoreArticle(projectSlug, slug, revision);
+          const result = await inOrder(() => restoreArticle(projectSlug, slug, revision));
           if (result.error) {
             toast.error(result.error);
           } else {
@@ -960,6 +968,7 @@ export function CollectionSettingsForm({
   backHref: string;
   level: { access: Access; groups: string[]; noAccess: WithoutAccess };
 }) {
+  const saves = useDocsSaves(projectSlug);
   const actionsHost = useEditorSlot("collection-actions");
   const nameId = `collection-name-${collection.slug}`;
   const descriptionId = `collection-description-${collection.slug}`;
@@ -990,7 +999,7 @@ export function CollectionSettingsForm({
     }
     // Cleared as it's sent, so a field changed while it saves is marked anew; back if it fails.
     sent.forEach((key) => touched.current.delete(key));
-    const result = await saveCollection(projectSlug, collection.slug, prev, formData);
+    const result = await saves.saveCollection(collection.slug, formData);
     if (result.error) {
       sent.forEach((key) => touched.current.add(key));
     } else {
@@ -1120,8 +1129,9 @@ export function AccessForm({
   above: string;
   level: { access: Access; groups: string[]; noAccess: WithoutAccess };
 }) {
+  const saves = useDocsSaves(projectSlug);
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const result = await saveTab(projectSlug, slug, prev, formData);
+    const result = await saves.saveTab(slug, formData);
     if (!result.error) {
       toast.success("Tab saved");
     }
@@ -1174,10 +1184,12 @@ export function CollectionDialog({
   defaultParent: string | null;
   defaultTab?: string;
 }) {
+  const saves = useDocsSaves(projectSlug);
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const result = await saveCollection(projectSlug, null, prev, formData);
+    const result = await saves.saveCollection(null, formData);
     if (!result.error) {
-      onOpenChange(false);
+      // Closed in a transition, so it commits with the save's refresh (a close straight after the await lands first).
+      inTransition(() => onOpenChange(false));
       toast.success("Collection added");
     }
     return result;
@@ -1254,6 +1266,7 @@ export function DeleteCollectionButton({
   hasChildren?: boolean;
   standalone?: boolean;
 }) {
+  const saves = useDocsSaves(projectSlug);
   const moreFocus = useDocsMoreFocus();
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
@@ -1281,7 +1294,7 @@ export function DeleteCollectionButton({
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                const result = await deleteCollection(projectSlug, slug);
+                const result = await saves.deleteCollection(slug);
                 if (result.error) {
                   toast.error(result.error);
                 } else {
@@ -1450,8 +1463,9 @@ function TabLandingFields({ id, tab, home }: { id: string; tab: TabSettings; hom
 
 /** A tab page's Settings: its name, address and landing page (`home`: it's the first tab). */
 export function TabSettingsForm({ projectSlug, tab, home }: { projectSlug: string; tab: TabSettings; home: boolean }) {
+  const saves = useDocsSaves(projectSlug);
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const result = await saveTab(projectSlug, tab.slug, prev, formData);
+    const result = await saves.saveTab(tab.slug, formData);
     if (!result.error) {
       toast.success("Tab saved");
     }
@@ -1474,13 +1488,15 @@ export function TabSettingsForm({ projectSlug, tab, home }: { projectSlug: strin
 
 /** "New tab": adds one, after the others (`first`: the first one, which takes the collections there are, as the dialog says). */
 export function TabDialog({ projectSlug, first = false, open: controlledOpen, onOpenChange, renderTrigger = true }: { projectSlug: string; first?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void; renderTrigger?: boolean }) {
+  const saves = useDocsSaves(projectSlug);
   const [ownOpen, setOwnOpen] = useState(false);
   const open = controlledOpen ?? ownOpen;
   const setOpen = onOpenChange ?? setOwnOpen;
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const result = await saveTab(projectSlug, null, prev, formData);
+    const result = await saves.saveTab(null, formData);
     if (!result.error) {
-      setOpen(false);
+      // Closed in a transition, so it commits with the save's refresh (a close straight after the await lands first).
+      inTransition(() => setOpen(false));
       toast.success("Tab added");
     }
     return result;
@@ -1528,6 +1544,7 @@ export function DeleteTabButton({
   /** The tab its collections go to (null: it's the last one). */
   movesTo: string | null;
 }) {
+  const saves = useDocsSaves(projectSlug);
   const moreFocus = useDocsMoreFocus();
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
@@ -1553,7 +1570,7 @@ export function DeleteTabButton({
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                const result = await deleteTab(projectSlug, tab.slug);
+                const result = await saves.deleteTab(tab.slug);
                 if (result.error) {
                   toast.error(result.error);
                 } else {

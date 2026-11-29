@@ -5,6 +5,7 @@ import { CollectionIcon } from "@/components/collection-icon";
 import { githubConfig } from "@/lib/github";
 import { isAdminRole } from "@/lib/roles";
 import { DocsWorkspace } from "@/components/docs-tree";
+import { InOrderProvider } from "@/components/trpc";
 import { portalAddress } from "@/server/custom-domains";
 import { accessChoices } from "@/server/docs-queries";
 import { getMembership } from "@/server/membership";
@@ -25,6 +26,11 @@ export default async function TeamDocsLayout({ children, params }: LayoutProps<"
     prisma.article.count({ where: { projectId, deletedAt: { gte: restorableSince() } } }),
   ]);
   return (
+    // One queue for the docs pages' saves (useInOrder), in the order made: the tree's moves, the structure's forms and lists
+    // (collections, tabs, their translations), an API reference's switches and settings, and an article's own actions
+    // (its editor's Save, publish, delete, restore: server actions still). Not a spec's read (an API reference's sync, new
+    // version or add): those can take long, so they have a queue of their own (useApiReferenceSaves).
+    <InOrderProvider>
     <DocsWorkspace
       portal={await portalAddress(slug)}
       projectSlug={slug}
@@ -47,5 +53,6 @@ export default async function TeamDocsLayout({ children, params }: LayoutProps<"
     >
       {children}
     </DocsWorkspace>
+    </InOrderProvider>
   );
 }

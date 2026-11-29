@@ -379,6 +379,24 @@ export async function deleteBoard(project: string, board: string): Promise<{ err
   return asForm(() => caller.boards.delete({ project, board }));
 }
 
+/** A collection's form, as the docs send it (collections.create or update through the router, as whoever actAs() signed in): the fields it has. */
+export async function saveCollection(project: string, slug: string | null, _prev: unknown, form: FormData): Promise<{ error?: string }> {
+  const [caller, { collectionInput }] = await Promise.all([cookieCallerNow(), import("@/lib/docs-forms")]);
+  const sent = collectionInput(slug, form);
+  return asForm(() => (sent.kind === "create" ? caller.collections.create({ project, ...sent.input }) : caller.collections.update({ project, ...sent.input })));
+}
+
+/** A tab's form, as the docs send it (tabs.create or update through the router): the fields it has. */
+export async function saveTab(project: string, slug: string | null, _prev: unknown, form: FormData): Promise<{ error?: string }> {
+  const [caller, { tabInput }] = await Promise.all([cookieCallerNow(), import("@/lib/docs-forms")]);
+  const sent = tabInput(slug, form);
+  return asForm(() =>
+    sent.kind === "create"
+      ? caller.tabs.create({ project, ...sent.input })
+      : caller.tabs.update({ project, ...sent.input, landing: sent.input.landing as "first" | "overview" | "page" | undefined }),
+  );
+}
+
 /**
  * A post's comment as the post page's form sends it (comments.create through the router, as whoever actAs() signed in):
  * its `postId`, `body`, `content`, `replyTo`, `internal` and `emailVoters` fields, as the form has them.

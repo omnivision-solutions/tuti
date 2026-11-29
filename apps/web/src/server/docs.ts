@@ -6,7 +6,7 @@ import { newestRevision } from "@tuti/jobs";
 import { redirect } from "next/navigation";
 
 import type { Listing } from "@/lib/article-listing";
-import type { Access, WithoutAccess } from "@/lib/read-access";
+import { accessFrom } from "@/lib/docs-forms";
 
 import { displayDoc } from "./content";
 import { mediaUrls } from "./media-urls";
@@ -14,25 +14,15 @@ import type { FormState } from "./form-state";
 import { OperationError } from "./operations";
 import {
   createArticle,
-  createCollection,
-  createTab,
   deleteArticle as deleteArticleOperation,
-  type DocsLanding,
-  deleteCollection as deleteCollectionOperation,
-  deleteTab as deleteTabOperation,
   discardChanges as discardChangesOperation,
   publishArticle as publishOperation,
   publishChanges as publishChangesOperation,
-  reorderArticle,
-  reorderCollection,
-  reorderTab,
   restoreArticle as restoreOperation,
   restoreTakesOut,
   takesOutMessage,
   unpublishArticle as unpublishOperation,
   updateArticle,
-  updateCollection,
-  updateTab,
 } from "./operations/docs";
 import { asAdmin, asTeam, call } from "./operations/run";
 import { takeArticleScreenshots as takeScreenshotsOperation } from "./operations/screenshots";
@@ -41,16 +31,6 @@ import { actingUserId } from "./operations/define";
 /** The team's docs actions (see the articles.*, collections.* and tabs.* operations). */
 
 const DENIED = "Only the project's team can edit the docs";
-
-/** A form's "Who can read" (WhoCanRead): its access, with its ticked groups only for "groups", and "People without access". Checked by the operation. */
-function accessFrom(formData: FormData): { access?: Access; groups?: string[]; noAccess?: WithoutAccess } {
-  const access = (formData.get("access") || undefined) as Access | undefined;
-  const noAccess = (formData.get("noAccess") || undefined) as WithoutAccess | undefined;
-  return { ...(access && { access, groups: access === "groups" ? formData.getAll("groups").map(String) : [] }), ...(noAccess && { noAccess }) };
-}
-
-/** A form's text field, or undefined if the form hasn't got it (it stays as it is). */
-const textField = (formData: FormData, key: string) => (formData.has(key) ? String(formData.get(key)) : undefined);
 
 /** An article's collection and "Show the updated date" ("on" or "off") from a form, when it sends them (unchanged otherwise). */
 function placeFrom(formData: FormData) {
@@ -304,72 +284,5 @@ export async function restoreArticle(
     }
   });
   return confirm ? { confirm } : { ...result, slug: restored };
-}
-
-/**
- * Adds a collection (`slug` null), in the one the form's `parent` names if any, else in the form's
- * `tab` (if the docs have tabs), or changes collection `slug`: its name, description, icon, the one
- * it's in (`parent`, empty for the top level) and who can read it. Only the fields the form has change
- * (a collection's settings page saves its details and its access apart).
- */
-export async function saveCollection(projectSlug: string, slug: string | null, _state: FormState, formData: FormData): Promise<FormState> {
-  const input = {
-    name: textField(formData, "name"),
-    description: textField(formData, "description"),
-    ...accessFrom(formData),
-    // A Lucide icon's name; empty for none.
-    icon: formData.has("icon") ? String(formData.get("icon")) || null : undefined,
-  };
-  const parent = String(formData.get("parent") ?? "") || null;
-  return asTeam(projectSlug, DENIED, (context) =>
-    slug === null
-      ? call(createCollection, context, { ...input, name: input.name ?? "", parent, tab: parent ? undefined : String(formData.get("tab") ?? "") || undefined })
-      : call(updateCollection, context, { slug: String(slug), ...input, parent: formData.has("parent") ? parent : undefined }),
-  );
-}
-
-/**
- * A drop or a move button in the docs' structure: collection `slug` into `parent` (null: the
- * top level; undefined: where it is), at the top level in `tab` (undefined: the one it's in), at `position`.
- */
-export async function moveCollection(
-  projectSlug: string,
-  slug: string,
-  parent: string | null | undefined,
-  position?: number,
-  tab?: string,
-): Promise<FormState> {
-  return asTeam(projectSlug, DENIED, (context) =>
-    call(reorderCollection, context, { slug: String(slug), parent, position, tab: tab === undefined ? undefined : String(tab) }),
-  );
-}
-
-/** Adds a tab (`slug` null), or saves tab `slug`'s settings (its name and landing page) or who can read it: the fields the form has. */
-export async function saveTab(projectSlug: string, slug: string | null, _state: FormState, formData: FormData): Promise<FormState> {
-  const name = textField(formData, "name");
-  // Its settings: checked by the operation (an unknown landing is a 400; "page" needs a page).
-  const landing = (formData.get("landing") || undefined) as DocsLanding | undefined;
-  const landingPage = landing === "page" ? String(formData.get("landingPage") ?? "") || undefined : undefined;
-  return asTeam(projectSlug, DENIED, (context) =>
-    slug === null ? call(createTab, context, { name: name ?? "" }) : call(updateTab, context, { slug: String(slug), name, landing, landingPage, ...accessFrom(formData) }),
-  );
-}
-
-/** A tab's up and down buttons: tab `slug` to `position`. */
-export async function moveTab(projectSlug: string, slug: string, position: number): Promise<FormState> {
-  return asTeam(projectSlug, DENIED, (context) => call(reorderTab, context, { slug: String(slug), position }));
-}
-
-export async function deleteTab(projectSlug: string, slug: string): Promise<FormState> {
-  return asTeam(projectSlug, DENIED, (context) => call(deleteTabOperation, context, { slug: String(slug) }));
-}
-
-/** Like moveCollection, for article `slug`: into `collection` (null: none; undefined: where it is) at `position`. */
-export async function moveArticle(projectSlug: string, slug: string, collection: string | null | undefined, position?: number): Promise<FormState> {
-  return asTeam(projectSlug, DENIED, (context) => call(reorderArticle, context, { slug: String(slug), collection, position }));
-}
-
-export async function deleteCollection(projectSlug: string, slug: string): Promise<FormState> {
-  return asTeam(projectSlug, DENIED, (context) => call(deleteCollectionOperation, context, { slug: String(slug) }));
 }
 

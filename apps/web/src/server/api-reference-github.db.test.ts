@@ -219,7 +219,9 @@ describe("the dialog's GitHub panel", () => {
 
   test("the docs offer GitHub only on a server with its App, and its Settings link only to an admin", async () => {
     const workspace = async () => {
-      const element = (await TeamDocsLayout({ params: Promise.resolve({ project: project.slug }), children: null } as never)) as { props: { admin: boolean; github: boolean } };
+      // DocsWorkspace, inside the page's save queue (InOrderProvider).
+      const layout = (await TeamDocsLayout({ params: Promise.resolve({ project: project.slug }), children: null } as never)) as { props: { children: { props: { admin: boolean; github: boolean } } } };
+      const element = layout.props.children;
       return { admin: element.props.admin, github: element.props.github };
     };
     actAs(owner);
