@@ -5,7 +5,7 @@ import { searchConfig } from "@tuti/shared/languages";
 import type { Reader } from "@/lib/read-access";
 import { visibleArticleSql } from "@/lib/reader-groups";
 
-import { type DocsSearchResult, queryVector, SEARCH_EMBED_TIMEOUT_MS, snippet } from "./docs-search";
+import { type DocsSearchResult, queryVector, snippet } from "./docs-search";
 
 /**
  * Search in one of the project's languages (docs/plan.md L7, "Search in every language"): its published translations of
@@ -22,17 +22,16 @@ export async function searchTranslatedDocs(
   limit: number,
   reader: Reader,
   {
-    embedTimeoutMs = SEARCH_EMBED_TIMEOUT_MS,
     meaning = true,
     unlisted = false,
     vector,
-  }: { embedTimeoutMs?: number; meaning?: boolean; unlisted?: boolean; /** The query's vector, already being embedded (docs-search's SearchOptions). */ vector?: Promise<string> } = {},
+  }: { meaning?: boolean; unlisted?: boolean; /** The query's vector, already being embedded (docs-search's SearchOptions). */ vector?: Promise<string> } = {},
 ): Promise<DocsSearchResult[]> {
   const found = Prisma.sql`t."projectId" = ${projectId} AND t.language = ${language} AND t."publishedAt" IS NOT NULL
     AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL AND a.sample = false
     AND ${unlisted ? Prisma.sql`a.listing IN ('EVERYWHERE', 'UNLISTED')` : Prisma.sql`a.listing = 'EVERYWHERE'`} AND ${visibleArticleSql(reader)}`;
   const [byMeaning, byWords] = await Promise.all([
-    meaning && embeddingsEnabled() ? meaningMatches(projectId, language, query, limit, vector ?? queryVector(query, embedTimeoutMs), found) : [],
+    meaning && embeddingsEnabled() ? meaningMatches(projectId, language, query, limit, vector ?? queryVector(query), found) : [],
     wordMatches(projectId, language, query, limit, found),
   ]);
   const seen = new Set(byMeaning.map((result) => result.slug));

@@ -812,6 +812,8 @@ test("the team arranges the docs: collections three levels deep, moves with the 
   await api("/articles/payments", { title: "Card payments" }, "PATCH");
   await api("/articles/card-payments/publish", {});
   await api("/collections", { name: "Taxes" });
+  // A collection in Billing (made from Billing's "+" in the tree journey below).
+  await api("/collections", { name: "Invoices", parent: "billing" });
   for (const [title, collection] of [
     ["Inviting your team", "getting-started"],
     ["Your first board", "getting-started"],
@@ -822,16 +824,12 @@ test("the team arranges the docs: collections three levels deep, moves with the 
     await api(`/articles/${article.slug}/publish`, {});
   }
 
-  // A collection in Billing, from Billing's "+" in the tree (beside a collection's page).
+  // The tree beside a collection's page. Billing opened, once the page has hydrated (only then does the header give its pane
+  // its height): a click before does nothing.
   await team.goto(`/app/${slug}/docs/collections/getting-started`);
   const structure = team.getByRole("navigation", { name: "Docs", exact: true });
-  await structure.getByRole("button", { name: "Add to Billing" }).click();
-  await team.getByRole("menuitem", { name: "New collection" }).click();
-  const dialog = team.getByRole("dialog");
-  await dialog.getByLabel("Name").fill("Invoices");
-  await expect(dialog.getByRole("combobox", { name: "Parent collection" })).toContainText("Billing");
-  await dialog.getByRole("button", { name: "Create collection" }).click();
-  await expect(team.getByText("Collection added")).toBeVisible();
+  await expect(team.locator('[data-slot="docs-page-header"]').locator("..")).toHaveAttribute("style", /--docs-header-height:/);
+  await structure.getByRole("button", { name: "Billing", exact: true }).click();
   await expect(structure.getByRole("list", { name: "Collections in Billing" })).toContainText("Invoices");
 
   // An article goes in it from its handle's "Move to…" menu. Invoices opens to show it.

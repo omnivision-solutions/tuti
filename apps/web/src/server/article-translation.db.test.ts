@@ -354,6 +354,7 @@ test("inline, a batch holding many due pages doesn't keep the retry job from oth
     unreachable.mockRestore();
   }
   // German's batch holds its page; that page is due and older than French's, and a run reads one page at a time.
+  const size = retryBatch.size;
   retryBatch.size = 1;
   let during: unknown;
   model.reply(reply(), async () => {
@@ -365,7 +366,7 @@ test("inline, a batch holding many due pages doesn't keep the retry job from oth
   try {
     await languages({ languages: [{ code: "fr" }, { code: "de" }] });
   } finally {
-    retryBatch.size = 500;
+    retryBatch.size = size;
   }
   // French was taken, past German's held page.
   expect(during).toEqual({ queued: 1 });

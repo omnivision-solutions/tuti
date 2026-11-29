@@ -237,11 +237,14 @@ describe("search with embeddings", () => {
   test("when OpenAI is slow, search stops waiting for it and matches words", async () => {
     const slug = await write("Inviting your team", "Owners send invites.");
     const release = openai.holdNext();
+    // Its time limit (2 seconds) already up: a search that didn't give up on the held embedding would never answer.
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    const limit = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (ms === 2000 ? AbortSignal.abort(new DOMException("Timed out", "TimeoutError")) : timeout(ms)));
     try {
-      const started = Date.now();
-      expect((await searchDocs(project.id, "invites", 10, SIGNED_OUT, { embedTimeoutMs: 100 })).map((r) => r.slug)).toEqual([slug]);
-      expect(Date.now() - started).toBeLessThan(1000);
+      expect((await search("invites")).map((r) => r.slug)).toEqual([slug]);
+      expect(limit).toHaveBeenCalledWith(2000);
     } finally {
+      limit.mockRestore();
       release();
     }
   });

@@ -27,21 +27,20 @@ export type DocsSearchResult = {
 
 const SNIPPET_LENGTH = 200;
 /** How long a search waits for its query's embedding before it matches words only. */
-export const SEARCH_EMBED_TIMEOUT_MS = 2000;
+const SEARCH_EMBED_TIMEOUT_MS = 2000;
 
 /** A search's query as a vector (SearchOptions's `vector` shares one between searches). */
-export async function queryVector(query: string, timeoutMs: number): Promise<string> {
-  const [embedding] = await embed([query], AbortSignal.timeout(timeoutMs));
+export async function queryVector(query: string): Promise<string> {
+  const [embedding] = await embed([query], AbortSignal.timeout(SEARCH_EMBED_TIMEOUT_MS));
   return toVectorLiteral(embedding!);
 }
 
 /**
- * How a search runs: how long it waits for the embedding, whether it's counted in the team's insights, whether it matches by
+ * How a search runs: whether it's counted in the team's insights, whether it matches by
  * meaning at all, whether unlisted articles are found too (what the team can send a link to; never on the portal), and
  * whether API references' operations are (the portal's search: the widget lists articles only).
  */
 export type SearchOptions = {
-  embedTimeoutMs?: number;
   log?: boolean;
   meaning?: boolean;
   unlisted?: boolean;
@@ -74,11 +73,11 @@ export async function searchDocs(
   query: string,
   limit: number,
   reader: Reader,
-  { embedTimeoutMs = SEARCH_EMBED_TIMEOUT_MS, log = true, meaning = true, unlisted = false, operations = false, vector }: SearchOptions = {},
+  { log = true, meaning = true, unlisted = false, operations = false, vector }: SearchOptions = {},
 ): Promise<DocsSearchResult[]> {
   const listed = unlisted ? WITH_A_PAGE : Prisma.sql`a.listing = 'EVERYWHERE'`;
   const [byMeaning, byWords] = await Promise.all([
-    meaning && embeddingsEnabled() ? meaningMatches(projectId, query, limit, reader, vector ?? queryVector(query, embedTimeoutMs), listed, operations) : [],
+    meaning && embeddingsEnabled() ? meaningMatches(projectId, query, limit, reader, vector ?? queryVector(query), listed, operations) : [],
     wordMatches(projectId, query, limit, reader, listed, operations),
   ]);
   const found = new Set(byMeaning.map((result) => result.slug));
@@ -164,7 +163,7 @@ async function searchFor(projectId: string, query: string, limit: number, reader
   // a current one is found by its English where that matches, by meaning with embeddings).
   // ponytail: a bounded window; the English's hash stored on the article (L10's follow-up) filters them in the query.
   // The query embedded once for both (a failure there leaves both matching words).
-  const vector = options.meaning !== false && embeddingsEnabled() ? queryVector(query, options.embedTimeoutMs ?? SEARCH_EMBED_TIMEOUT_MS) : undefined;
+  const vector = options.meaning !== false && embeddingsEnabled() ? queryVector(query) : undefined;
   vector?.catch(() => {});
   const [translated, inDefault] = await Promise.all([
     searchTranslatedDocs(projectId, language, query, limit * 4, reader, { ...options, vector }),

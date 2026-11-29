@@ -60,13 +60,11 @@ test("Docs pages are panes: the tree as the area's pane, views as pills, the edi
   await checkpoint(team, "docs-overview-phone", { fullPage: false });
   // "View on help center" stays in words: under More actions, the header keeping room for the page's title.
   await expect(header.getByRole("link", { name: "View on help center", exact: true })).toBeHidden();
-  // Clicked again until it opens: a click before the page hydrates does nothing.
+  // Opened once the page has hydrated (only then does the header give its pane its height): a click before does nothing.
+  await expect(team.locator('[data-slot="docs-page-header"]').locator("..")).toHaveAttribute("style", /--docs-header-height:/);
   const moreActions = header.getByRole("button", { name: "More actions", exact: true });
-  await expect(async () => {
-    // A toggle: clicked only while still closed, so a slow retry never shuts what just opened.
-    if ((await moreActions.getAttribute("aria-expanded")) !== "true") await moreActions.click();
-    await expect(moreActions).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
-  }).toPass();
+  await moreActions.click();
+  await expect(moreActions).toHaveAttribute("aria-expanded", "true");
   await expect(team.getByRole("menuitem", { name: "View on help center", exact: true })).toHaveText("View on help center");
   await moreActions.click();
   await header.getByRole("button", { name: "Browse docs", exact: true }).click();
