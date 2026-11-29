@@ -27,6 +27,8 @@ test("a controlled choice clicked before the page hydrates counts once it has: R
   // Clicked before hydration: only the browser sees it.
   radio("megaphone").closest("label")!.click();
   expect(radio("megaphone").checked).toBe(true);
+  // Not a choice the browser put back from before a reload or Back (form restoring is off for these radios).
+  expect(radio("megaphone").getAttribute("autocomplete")).toBe("off");
   await act(async () => {
     hydrateRoot(container, h(Icons));
   });

@@ -53,7 +53,8 @@ export function Segmented<T extends string>({
             name={name}
             value={option}
             disabled={disabled}
-            {...(value === undefined ? { defaultChecked: defaultValue === option } : { checked: value === option })}
+            // Controlled, the browser doesn't put back a radio from before a reload or Back: it would read as a click.
+            {...(value === undefined ? { defaultChecked: defaultValue === option } : { checked: value === option, autoComplete: "off" })}
             onChange={() => onValueChange?.(option)}
             className="sr-only"
           />

@@ -100,13 +100,16 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   await expect(owner.getByText("Copied")).toBeVisible();
   expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(`_tuti.${domain}`);
   // Back from their DNS provider's one-click flow ("Add with Cloudflare") having cancelled it: nothing's checked. Its
-  // "Copied" means the page has hydrated, so a check it made would have been asked by then (counted below).
+  // "Copied" means the page has hydrated and run its effects, so a check it made would have been asked by then
+  // (counted below). Clicked once React has the button: before then a click does nothing.
   let checks = 0;
   owner.on("request", (request) => {
     if (callsTrpc(request, "domain.verify")) checks++;
   });
   await owner.goto(`/app/${slug}/settings/domain?dns=added&error=access_denied`);
-  await txt.getByRole("button", { name: "Copy TXT name" }).click();
+  const copyName = txt.getByRole("button", { name: "Copy TXT name" });
+  await owner.waitForFunction((button) => Object.keys(button!).some((key) => key.startsWith("__reactFiber")), await copyName.elementHandle());
+  await copyName.click();
   await expect(owner.getByText("Copied")).toBeVisible();
   await expect(domainStep.getByText("Waiting for DNS")).toBeVisible();
   // Back with the records added: checked at once, without Check DNS, and only the once.
