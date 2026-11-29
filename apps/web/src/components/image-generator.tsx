@@ -23,9 +23,8 @@ import { FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_IMAGE_PROMPT, MAX_IMAGE_REFERENCES, MIN_GENERATED_SIDE } from "@/lib/image-limits";
-import { useTRPCClient } from "@/components/trpc";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { uploadImage } from "@/lib/upload-image";
-import { generateImage } from "@/server/images";
 
 
 /** A finished upload: its id and a link to show it. */
@@ -212,10 +211,11 @@ export function ImageGenerator({
     setSaid("");
     kept?.setGenerating(true);
     startTransition(async () => {
-      const result = await generateImage(projectSlug, { prompt, width: size.width, height: size.height, references: references.map((each) => each.id) }).catch(() => ({
-        error: "Couldn't reach Tuti. Try again.",
-        image: undefined,
-      }));
+      // images.generate: the image, kept as this teammate's upload; refused, why (no answer at all: couldn't reach Tuti).
+      const result = await trpc.images.generate.mutate({ project: projectSlug, prompt, width: size.width, height: size.height, references: references.map((each) => each.id) }).then(
+        (image) => ({ image, error: undefined }),
+        (error: unknown) => ({ image: undefined, error: errorMessage(error, "Couldn't reach Tuti. Try again.") }),
+      );
       kept?.setGenerating(false);
       if (!result.image) {
         setSaid("");

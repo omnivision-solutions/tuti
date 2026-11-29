@@ -1,14 +1,23 @@
 // @vitest-environment happy-dom
+import { TRPCClientError } from "@trpc/client";
 import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const generateImage = vi.fn();
 const uploadImage = vi.fn();
-vi.mock("@/server/images", () => ({ generateImage }));
+// The router's images.generate, answered as generateImage says: the image, or its error as the router's refusal.
+const generate = async ({ project, ...input }: { project: string }) => {
+  const answer = await generateImage(project, input);
+  if (answer.error) {
+    throw new TRPCClientError(answer.error, { result: { error: { message: answer.error, code: -32600, data: { code: "invalid_input", httpStatus: 400 } } } });
+  }
+  return answer.image;
+};
 let uploadStatusHeld: Promise<unknown> | null = null;
-vi.mock("@/components/trpc", () => ({
-  useTRPCClient: () => ({ uploads: { status: { query: async ({ mediaId: id }: { mediaId: string }) => uploadStatusHeld ?? ({ status: "READY", src: `https://media.example/${id}-full.png`, download: `https://media.example/${id}-download.webp`, urls: {}, width: 1200, height: 630 }) } } }),
+vi.mock("@/components/trpc", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/trpc")>()),
+  useTRPCClient: () => ({ images: { generate: { mutate: generate } }, uploads: { status: { query: async ({ mediaId: id }: { mediaId: string }) => uploadStatusHeld ?? ({ status: "READY", src: `https://media.example/${id}-full.png`, download: `https://media.example/${id}-download.webp`, urls: {}, width: 1200, height: 630 }) } } }),
 }));
 vi.mock("@/lib/upload-image", () => ({ uploadImage }));
 

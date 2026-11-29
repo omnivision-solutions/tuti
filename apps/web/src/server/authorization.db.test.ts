@@ -33,7 +33,6 @@ import * as github from "./github";
 import * as docsReaders from "./docs-readers";
 import * as emailPreferences from "./email-preferences";
 import * as groups from "./groups";
-import * as images from "./images";
 import * as invitations from "./invitations";
 import * as licenseCheckout from "./license-checkout";
 import * as media from "./media";
@@ -69,7 +68,6 @@ const modules = {
   "article-versions": articleVersions,
   "email-preferences": emailPreferences,
   groups,
-  images,
   invitations,
   "license-checkout": licenseCheckout,
   media,
@@ -353,14 +351,6 @@ const matrix: Matrix = {
         }),
     },
   },
-  images: {
-    // The model fake makes it; uploads keep it.
-    generateImage: {
-      allowed: "MEMBER",
-      takesIds: true,
-      call: (slug, f) => images.generateImage(slug, { prompt: "A lighthouse", width: 320, height: 200, references: [f.imageId] }),
-    },
-  },
 
   // The inbox's workflows are settings: owners and admins only, like Settings → Inbox.
 };
@@ -535,7 +525,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     data: { projectId, uploaderId: users.outsider.id, size: 4, createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) },
   });
   s3.objects.set(`uploads/${upload.id}`, { body: Buffer.from("fake"), contentType: "image/png" });
-  // A finished image (a reference for generateImage), its one stored size in place.
+  // A finished image (a reference for images.generate), its one stored size in place.
   const image = await prisma.media.create({ data: { projectId, uploaderId: users.OWNER.id, size: 4, status: "READY", width: 32, height: 20 } });
   for (const width of imageWidths(32)) {
     s3.objects.set(imageKey(image.id, width), { body: await sharp({ create: { width, height: 20, channels: 3, background: "#3a7" } }).webp().toBuffer(), contentType: "image/webp" });
@@ -1205,6 +1195,13 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "groups.update": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug) => caller.groups.update({ project: slug, group: "beta", name: "Beta testers" }) },
   // The values the project's SSO users have, like the preview.
   "groups.values": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.groups.values({ project: slug, property: "plan" }) },
+  // The editors' Edit with AI on images and the image generator: the model fake makes it; uploads keep it.
+  "images.generate": {
+    allowed: "MEMBER",
+    scope: "write",
+    takesIds: true,
+    call: (caller, slug, f) => caller.images.generate({ project: slug, prompt: "A lighthouse", width: 320, height: 200, references: [f.imageId] }),
+  },
   "imports.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.imports.get({ project: slug }) },
   // Against the Featurebase fake; its pages come across in the background, waited for so the next case starts clean. A
   // person's only: a key that holds another tool's key isn't something to start an import with.

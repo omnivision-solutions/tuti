@@ -7,10 +7,9 @@ import { configFile, creditsOn, FAKE_IMAGE_COST, type ModelFake, type S3Fake, st
 import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
-import { generateImage as generateAction } from "@/server/images";
 import { AI_IMAGES_PER_HOUR, generateImageOperation } from "@/server/operations/images";
 import { call } from "@/server/operations/run";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** AI images (images.generate): made by the image model (the model fake), cropped to the size asked, kept as an upload. */
 
@@ -160,16 +159,13 @@ test("a model that fails, or answers without an image, is a 502 and keeps nothin
   expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "images" }]);
 });
 
-test("the app's action: the image for a teammate, an error for anyone else", async () => {
+test("the app's editors make it through the router (images.generate): the image for a teammate; a prompt missing from what was sent is refused as one", async () => {
   actAs(owner);
-  expect(await generateAction(project.slug, { prompt: "A lighthouse", width: 320, height: 200 })).toEqual({ image: expect.objectContaining({ width: 320, height: 200 }) });
-  const outsider = await signUp("Outsider");
-  actAs(outsider);
-  expect(await generateAction(project.slug, { prompt: "A lighthouse", width: 320, height: 200 })).toEqual({ error: "Only the project's team can make images" });
+  const caller = await callerNow();
+  expect(await caller.images.generate({ project: project.slug, prompt: "A lighthouse", width: 320, height: 200 })).toEqual(expect.objectContaining({ width: 320, height: 200 }));
   expect(model.images).toHaveLength(1);
-  // A prompt missing from what was sent is refused as one, not made from the word "undefined".
-  actAs(owner);
-  expect(await generateAction(project.slug, { width: 320, height: 200 } as unknown as Parameters<typeof generateAction>[1])).toEqual({ error: "Describe the image" });
+  // Not made from the word "undefined". (Who may make one: the authorization matrix.)
+  await expect(caller.images.generate({ project: project.slug, width: 320, height: 200 } as never)).rejects.toThrow("Describe the image");
   expect(model.images).toHaveLength(1);
 });
 

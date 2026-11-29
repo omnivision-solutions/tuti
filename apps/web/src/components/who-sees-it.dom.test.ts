@@ -5,7 +5,6 @@ import { afterEach, expect, test, vi } from "vitest";
 
 // The editor's Publish, through the router (changelog.publishWithCover).
 const published = vi.fn(async () => ({}));
-vi.mock("@/server/images", () => ({}));
 vi.mock("@/server/rewrite", () => ({}));
 vi.mock("@/server/widget", () => ({}));
 vi.mock("@/components/trpc", async (original) => ({ ...(await original<object>()), useTRPCClient: () => ({ changelog: { publishWithCover: { mutate: published } } }) }));

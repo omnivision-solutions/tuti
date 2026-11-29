@@ -9,7 +9,6 @@ vi.mock("@/server/rewrite", () => ({ rewriteText }));
 const toast = Object.assign(vi.fn(), { error: vi.fn() });
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@/lib/upload-image", () => ({ uploadImage: vi.fn(), uploadFile: vi.fn() }));
-vi.mock("@/server/images", () => ({ generateImage: vi.fn() }));
 vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
 
 const { RichEditor } = await import("./rich-editor");
