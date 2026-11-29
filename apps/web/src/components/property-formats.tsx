@@ -2,7 +2,7 @@
 
 import { MoreHorizontalIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { startTransition, useOptimistic, useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { SettingRow } from "@/components/settings-card";
@@ -139,10 +139,10 @@ function RenameForm({ name, label: kept, save, close }: { name: string; label: s
       onSubmit={async (event) => {
         event.preventDefault();
         setPending(true);
+        // Closed as soon as it's saved: it can't be opened again until the page has the name (the row's ⋯ is off while
+        // it saves), so it never shows the one before.
         if (await save(label)) {
-          // In a transition, so it closes with the refresh that brings the name saved (#1307): opened again before
-          // that, it would show the one before.
-          startTransition(close);
+          close();
         }
         setPending(false);
       }}
