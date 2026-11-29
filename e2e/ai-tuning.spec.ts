@@ -400,7 +400,7 @@ test("a save of Advanced tuning that fails while another owner's change lands ke
  * Opens the page with its live stream held: `land()` opens it, and its refresh, rendered with what's stored by then,
  * lands once the page shows it; `fail()` makes its saves fail.
  */
-async function heldTuningPage(owner: Page, slug: string) {
+async function heldTuningPage(owner: Page, slug: string, via: "goto" | "link" = "goto") {
   let open!: () => void;
   const opened = new Promise<void>((resolve) => (open = resolve));
   await owner.route("**/api/live?*", async (route) => {
@@ -408,7 +408,14 @@ async function heldTuningPage(owner: Page, slug: string) {
     await route.fallback();
   });
   const failSave = (route: Route) => (isSave(route.request()) ? route.abort() : route.fallback());
-  await owner.goto(`/app/${slug}/settings/autopilot/tuning`);
+  if (via === "goto") {
+    await owner.goto(`/app/${slug}/settings/autopilot/tuning`);
+  } else {
+    // A client navigation: React mounts the fields itself, rather than hydrating the server's.
+    await owner.goto(`/app/${slug}/settings/autopilot`);
+    await owner.getByRole("link", { name: "Advanced tuning" }).click();
+    await owner.waitForURL(`**/app/${slug}/settings/autopilot/tuning`);
+  }
   await expect(owner.getByRole("spinbutton", { name: "Lookups before writing" })).toHaveValue("10");
   return {
     fail: () => owner.route("**/api/trpc/**", failSave),
@@ -443,6 +450,28 @@ test("after a failed save of Advanced tuning and another owner's change, Save co
   await page.succeed();
   await save.click();
   await expect.poll(() => stored(slug)).toEqual({ "decide.reasoning": "low" });
+});
+
+// A server without plans: every project's tuning applies.
+test("reached through its link, a kept Advanced tuning form shows another owner's number in a field not typed in, and the next save leaves it", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const deciding = owner.getByRole("spinbutton", { name: "Lookups before deciding" });
+  const writing = owner.getByRole("spinbutton", { name: "Lookups before writing" });
+  const save = owner.getByRole("button", { name: "Save changes" });
+  const page = await heldTuningPage(owner, slug, "link");
+  await deciding.fill("11");
+  await page.fail();
+  await save.click();
+  await expect(owner.getByText("Something went wrong. Try again.")).toBeVisible();
+  await stored(slug, { "write.rounds": 3 });
+  page.land();
+  await expect(writing).toHaveValue("3");
+  await expect(deciding).toHaveValue("11");
+  await page.succeed();
+  await save.click();
+  await expect.poll(() => stored(slug)).toEqual({ "decide.rounds": 11, "write.rounds": 3 });
 });
 
 // A server without plans: every project's tuning applies. Either way the form stops holding the page as it goes.
