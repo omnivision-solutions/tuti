@@ -191,7 +191,8 @@ test("an app that signs in through Firebase: its hosts are found and allowed by 
     await appAddress.fill(new URL("plain", base).href);
     await passwordField.fill(password);
     await save.click();
-    // Saved (the form is locked while it saves: typed into then, nothing lands), then read for the new address.
+    // Saved, then read for the new address. The form is locked while it saves (typed into then, nothing lands): until
+    // the save and its refresh are in, the button reads "Saving…", so "Save changes" off means it's done.
     await expect(save).toBeDisabled();
     await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
     await expect(identity).toBeHidden();
