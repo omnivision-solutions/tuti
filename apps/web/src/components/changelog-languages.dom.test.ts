@@ -93,10 +93,16 @@ const type = (input: HTMLInputElement, value: string) => {
 };
 const submit = () => act(async () => void document.querySelector("form")!.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true })));
 
-test("saved, the form goes on from the saved version only with the page's refresh, not before it: typing in between stays against what was shown", async () => {
-  // The page's refresh, as Next's: a transition pending until the new page is in (here, until `refreshed()`).
-  let refreshed = () => {};
-  router.refresh.mockImplementation(() => startTransition(() => new Promise<void>((resolve) => (refreshed = resolve))));
+/** The page's refresh, as Next's: a transition pending until the new page is in (until the returned `refreshed()`). */
+const holdRefresh = () => {
+  const pending: (() => void)[] = [];
+  router.refresh.mockImplementation(() => startTransition(() => new Promise<void>((resolve) => void pending.push(resolve))));
+  return { refreshed: () => pending.splice(0).forEach((resolve) => resolve()) };
+};
+const token = () => document.querySelector<HTMLInputElement>('input[name="version"]')!.value;
+
+test("a Publish that took new translations goes on from the saved version only with the page's refresh: typing in between stays against what was shown", async () => {
+  const held = holdRefresh();
   // The save refreshes before it answers (AGENTS.md), as ArticleVersionEditor's does.
   saveChangelogVersion.mockImplementation(async () => {
     router.refresh();
@@ -104,12 +110,37 @@ test("saved, the form goes on from the saved version only with the page's refres
   });
   await form();
   type(title(), "Dunkler Modus für alle");
+  // Publish, taking the new translation of a section behind (it replaces what was sent there).
+  const box = document.querySelector("form")!;
+  for (const [name, value] of [["intent", "publish"], ["take", "Billing\u001f0"]]) {
+    const field = document.createElement("input");
+    field.type = "hidden";
+    field.name = name;
+    field.value = value;
+    box.append(field);
+  }
   await submit();
-  const token = () => document.querySelector<HTMLInputElement>('input[name="version"]')!.value;
-  // Saved, its refresh still on its way: the form still says the version it showed.
   expect(token()).toBe("v1");
-  await act(async () => refreshed());
+  await act(async () => held.refreshed());
   expect(token()).toBe("v2");
+});
+
+test("a plain Save goes on from the saved version at once: typed before its refresh lands, the next Save goes through", async () => {
+  const held = holdRefresh();
+  saveChangelogVersion.mockImplementation(async () => {
+    router.refresh();
+    return { version: "v2" };
+  });
+  await form();
+  type(title(), "Dunkler Modus für alle");
+  await submit();
+  // Answered, its refresh still on its way: typed again, and saved again from the saved version.
+  expect(token()).toBe("v2");
+  type(title(), "Dunkler Modus für alle, jetzt");
+  await submit();
+  expect((saveChangelogVersion.mock.calls[1]![4] as FormData).get("version")).toBe("v2");
+  // (Its refreshes let go: a pending transition would hold up the next test's.)
+  await act(async () => held.refreshed());
 });
 
 test("a failed save keeps what was typed and says why; the top bar's Save shows it's saving meanwhile", async () => {

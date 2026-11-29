@@ -263,10 +263,12 @@ export function ChangelogVersionForm({
         return result;
       }
       // Its own save is what the next one goes from, unless a newer read was taken meanwhile (its token, not this answer's).
-      // In a transition, so it commits with the page's refresh (the save's), not before it: typing between the two would
-      // otherwise go with the new token against text the page hasn't shown yet (a Publish's `take` replacing it).
+      // A Publish that took new translations (`take`) replaced what was sent: then it goes on from there with the page's
+      // refresh (the save's), not before it, so typing between the two doesn't carry the new token against text the page
+      // hasn't shown yet. Otherwise at once: the text is what was sent, and typing before the refresh lands carries on.
       const sentToken = String(formData.get("version") ?? "");
-      inTransition(() => {
+      const replaced = formData.get("intent") === "publish" && formData.getAll("take").length > 0;
+      (replaced ? inTransition : (update: () => void) => update())(() => {
         setLoaded((now) => (now === sentToken ? result.version! : now));
         if (edits.current === sent) {
           dirty.current = false;
