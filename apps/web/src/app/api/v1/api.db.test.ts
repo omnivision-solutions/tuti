@@ -2,7 +2,7 @@ import { prisma } from "@tuti/db";
 import { beforeEach, describe, expect, test } from "vitest";
 
 import { hashApiKey } from "@/lib/api-keys";
-import { createApiKey, revokeApiKey } from "@/server/api-keys";
+import { createApiKey, revokeApiKey } from "@/test/developers";
 import { createPost as createPostOperation } from "@/server/operations/create";
 import { call } from "@/server/operations/run";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
@@ -118,7 +118,7 @@ describe("keys", () => {
     const member = await addMember(project.id, "MEMBER");
     actAs(member);
     expect(await createApiKey(project.slug, "Mine", "READ")).toEqual({
-      error: "Only project owners and admins can manage API keys",
+      error: "Only project owners and admins can use project settings",
     });
   });
 });

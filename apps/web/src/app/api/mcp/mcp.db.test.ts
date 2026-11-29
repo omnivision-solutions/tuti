@@ -3,7 +3,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { prisma } from "@tuti/db";
 import { beforeEach, expect, test } from "vitest";
 
-import { createApiKey } from "@/server/api-keys";
+import { createApiKey } from "@/test/developers";
 import { operations, toolName } from "@/server/operations";
 import { actAs, createProject, signUp } from "@/test/helpers";
 

@@ -3,7 +3,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { auth } from "@/server/auth/auth";
 import { appUrl } from "@/lib/hosts";
-import { createApiKey } from "@/server/api-keys";
+import { createApiKey } from "@/test/developers";
 import { createConversation } from "@/server/operations/conversations";
 import { call } from "@/server/operations/run";
 import { actAs, addMember, callerAs, createProject, onPortal, signUp, type TestUser, withoutEmail } from "@/test/helpers";

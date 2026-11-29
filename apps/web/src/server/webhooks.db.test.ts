@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import { actAs, addComment, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createPost } from "@/test/posting";
-import { createWebhook, deleteWebhook, sendTestWebhook } from "./webhooks";
+import { createWebhook, deleteWebhook, sendTestWebhook } from "@/test/developers";
 
 /** A receiver like a customer's (see @tuti/testkit). */
 let receiver: WebhookReceiver;

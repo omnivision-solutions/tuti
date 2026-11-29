@@ -3,7 +3,7 @@ import { grantCredits, handlers, verifyAllsSettled } from "@tuti/jobs";
 import { creditsOn, type GithubFake, type ModelFake, type OpenAIFake, startGithubFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { createApiKey } from "@/server/api-keys";
+import { createApiKey } from "@/test/developers";
 import { createArticle, deleteArticle, publishArticle, unpublishArticle } from "@/server/operations/docs";
 import { call } from "@/server/operations/run";
 import { latestVerifyAll, verifyAll, verifyAllEstimate, type VerifyAllView } from "@/server/operations/verify";

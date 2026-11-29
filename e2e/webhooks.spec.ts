@@ -42,7 +42,7 @@ test("an admin adds a webhook, sends a test event to it and deletes it", async (
     // While the webhook is added nothing closes the dialog: its secret couldn't be shown.
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
-    const developers = `**/app/${slug}/settings/developers`;
+    const developers = "**/api/trpc/webhooks.create**";
     await owner.route(developers, async (route) => {
       if (route.request().method() !== "POST") {
         return route.fallback();

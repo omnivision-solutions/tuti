@@ -1,10 +1,12 @@
 "use client";
 
 import { CheckIcon, CopyIcon, MoreHorizontalIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { ItemList, ItemRow } from "@/components/item-list";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -20,7 +22,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { type DeliverySummary, lastDeliveryText, WEBHOOK_EVENTS, type WebhookEvent } from "@/lib/webhook-events";
-import { createWebhook, deleteWebhook, sendTestWebhook } from "@/server/webhooks";
 
 export type WebhookView = {
   id: string;
@@ -57,6 +58,8 @@ export function AddWebhookDialog({ projectSlug }: { projectSlug: string }) {
 }
 
 function AddWebhookForm({ projectSlug, transition: [pending, startTransition], sending }: { sending: React.RefObject<boolean>; projectSlug: string; transition: ReturnType<typeof useTransition> }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const [secret, setSecret] = useState<string>();
   const [copied, setCopied] = useState(false);
 
@@ -70,14 +73,19 @@ function AddWebhookForm({ projectSlug, transition: [pending, startTransition], s
           const data = new FormData(form);
           startTransition(async () => {
             sending.current = true;
-            const result = await createWebhook(projectSlug, String(data.get("url")), data.getAll("events").map(String)).finally(() => (sending.current = false));
-            if (result.error || !result.secret) {
-              toast.error(result.error ?? "Couldn't add the webhook");
+            let made: string;
+            try {
+              ({ secret: made } = await trpc.webhooks.create
+                .mutate({ project: projectSlug, url: String(data.get("url")), events: data.getAll("events").map(String) as WebhookEvent[] })
+                .finally(() => (sending.current = false)));
+            } catch (error) {
+              toast.error(errorMessage(error, "Couldn't add the webhook"));
               return;
             }
-            setSecret(result.secret);
+            setSecret(made);
             setCopied(false);
             form.reset();
+            router.refresh();
           });
         }}
       >
@@ -155,6 +163,8 @@ export function Webhooks({ projectSlug, webhooks }: { projectSlug: string; webho
 }
 
 function WebhookActions({ projectSlug, webhook }: { projectSlug: string; webhook: WebhookView }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
 
@@ -168,12 +178,15 @@ function WebhookActions({ projectSlug, webhook }: { projectSlug: string; webhook
           <DropdownMenuItem
             onClick={() =>
               startTransition(async () => {
-                const result = await sendTestWebhook(projectSlug, webhook.id);
-                if (result.error) {
-                  toast.error(result.error);
-                } else {
-                  toast.success("Test event sent");
+                try {
+                  await trpc.webhooks.test.mutate({ project: projectSlug, id: webhook.id });
+                } catch (error) {
+                  toast.error(errorMessage(error, "Couldn't send the test event"));
+                  return;
                 }
+                toast.success("Test event sent");
+                // Its delivery, as the row's last.
+                router.refresh();
               })
             }
           >
@@ -199,13 +212,16 @@ function WebhookActions({ projectSlug, webhook }: { projectSlug: string; webhook
               disabled={pending}
               onClick={() =>
                 startTransition(async () => {
-                  const result = await deleteWebhook(projectSlug, webhook.id);
-                  if (result.error) {
-                    toast.error(result.error);
+                  try {
+                    await trpc.webhooks.delete.mutate({ project: projectSlug, id: webhook.id });
+                  } catch (error) {
+                    toast.error(errorMessage(error, "Couldn't delete the webhook"));
                     return;
                   }
+                  // Closed now: its ⋯ is off until the refresh takes the row away.
                   setOpen(false);
                   toast.success("Webhook deleted");
+                  router.refresh();
                 })
               }
             >

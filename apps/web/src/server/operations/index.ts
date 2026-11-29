@@ -140,6 +140,14 @@ import type {
   PublicOperation,
 } from "./define";
 import {
+  createApiKey,
+  createWebhook,
+  deleteWebhook,
+  getDevelopersSettings,
+  revokeApiKey,
+  testWebhook,
+} from "./developers";
+import {
   getNotificationSettings,
   registerDevice,
   removeDevice,
@@ -439,6 +447,12 @@ export { type Actor, type ApiKeyActor, type Operation, OperationError, type Publ
  */
 export const all = [
   listAccountProjects,
+  getDevelopersSettings,
+  createApiKey,
+  revokeApiKey,
+  createWebhook,
+  deleteWebhook,
+  testWebhook,
   getProject,
   getSettingsAccess,
   getPortalAccess,

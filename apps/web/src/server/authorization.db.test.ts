@@ -21,7 +21,6 @@ import { TRPCError } from "@trpc/server";
 import type { OperationName } from "./operations";
 import { request } from "@/test/next-headers";
 
-import * as apiKeys from "./api-keys";
 import * as articleVersions from "./article-versions";
 import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
@@ -50,7 +49,6 @@ import * as projects from "./projects";
 import * as readerLanguage from "./reader-language";
 import * as rewrite from "./rewrite";
 import * as signInLink from "./sign-in-link";
-import * as webhooks from "./webhooks";
 import * as widget from "./widget";
 import { createApiReference } from "./operations/api-references";
 import { createCollection, createTab } from "./operations/docs";
@@ -70,7 +68,6 @@ const modules = {
   "changelog-seen": changelogSeen,
   "code-changes": codeChanges,
   credits,
-  "api-keys": apiKeys,
   "app-search": appSearch,
   "app-widget": appWidget,
   github,
@@ -93,7 +90,6 @@ const modules = {
   "reader-language": readerLanguage,
   rewrite,
   "sign-in-link": signInLink,
-  webhooks,
   widget,
 };
 
@@ -130,10 +126,7 @@ const matrix: Matrix = {
   "app-search": {
     searchApp: { allowed: "MEMBER", call: (slug) => appSearch.searchApp(slug, "matrix") },
   },
-  "api-keys": {
-    createApiKey: { allowed: "ADMIN", call: (slug) => apiKeys.createApiKey(slug, "Zapier", "READ") },
-    revokeApiKey: { allowed: "ADMIN", takesIds: true, call: (slug, f) => apiKeys.revokeApiKey(slug, f.apiKeyId) },
-  },
+
   credits: {
     buyCredits: { allowed: "ADMIN", call: (slug) => withEnv({ TUTI_CONFIG: configFile({ customDomains: { target: "customers.example.net" }, credits: { enabled: true } }) }, () => credits.buyCredits(slug, 10)) },
     // Plans on just for that call; Manage plan opens Stripe's portal for the fixture's customer.
@@ -466,11 +459,7 @@ const matrix: Matrix = {
       call: (slug, f) => images.generateImage(slug, { prompt: "A lighthouse", width: 320, height: 200, references: [f.imageId] }),
     },
   },
-  webhooks: {
-    createWebhook: { allowed: "ADMIN", call: (slug) => webhooks.createWebhook(slug, receiver.url, ["post.created"]) },
-    deleteWebhook: { allowed: "ADMIN", takesIds: true, call: (slug, f) => webhooks.deleteWebhook(slug, f.webhookId) },
-    sendTestWebhook: { allowed: "ADMIN", takesIds: true, call: (slug, f) => webhooks.sendTestWebhook(slug, f.webhookId) },
-  },
+
   // The inbox's workflows are settings: owners and admins only, like Settings → Inbox.
 };
 
@@ -1006,6 +995,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "aiFirst.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiFirst.update({ project: slug, widget: false, email: true, name: "Ada" }) },
   "aiModels.setting": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.setting({ project: slug, group: "changelog" }) },
   "aiModels.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiModels.update({ project: slug, levels: { changelog: "balanced" } }) },
+  "apiKeys.create": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.apiKeys.create({ project: slug, name: "Zapier", scope: "READ" }) },
+  "apiKeys.revoke": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.apiKeys.revoke({ project: slug, id: f.apiKeyId }) },
   // Docs → API reference: the add dialog, the page's switches, Publish and its spec, its Settings and Delete.
   "apiReferences.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.apiReferences.create({ project: slug, name: `API ${crypto.randomUUID().slice(0, 8)}`, spec: MATRIX_SPEC }) },
   "apiReferences.delete": {
@@ -1408,6 +1399,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "settings.autopilotTuning": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.autopilotTuning({ project: slug }) },
   "settings.branding": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.branding({ project: slug }) },
   "settings.contentActions": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.contentActions({ project: slug }) },
+  "settings.developers": { allowed: "ADMIN", scope: "read", peopleOnly: true, call: (caller, slug) => caller.settings.developers({ project: slug }) },
   "settings.domain": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.domain({ project: slug }) },
   "settings.domainConnect": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.domainConnect({ project: slug }) },
   "settings.github": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.github({ project: slug }) },
@@ -1472,6 +1464,9 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "uploads.finish": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, slug, f) => caller.uploads.finish({ project: slug, mediaId: f.mediaId }) },
   "uploads.status": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller, slug, f) => caller.uploads.status({ project: slug, mediaId: f.mediaId }) },
   "votes.set": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.votes.set({ project: slug, number: 1, voted: true }) },
+  "webhooks.create": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.webhooks.create({ project: slug, url: receiver.url, events: ["post.created"] }) },
+  "webhooks.delete": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.webhooks.delete({ project: slug, id: f.webhookId }) },
+  "webhooks.test": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.webhooks.test({ project: slug, id: f.webhookId }) },
   "widget.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.widget.get({ project: slug }) },
   // What's new for the widget's person (/api/widget/seen): anyone who may act in the project.
   "widget.seen": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.widget.seen({ project: slug }) },

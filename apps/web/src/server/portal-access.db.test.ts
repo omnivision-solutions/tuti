@@ -24,7 +24,7 @@ import * as askAi from "@/test/ask-ai";
 /** The router's refusal of someone who may not read a private portal. */
 const PRIVATE = "This portal is private: sign in as one of its readers";
 
-import { createApiKey } from "./api-keys";
+import { createApiKey } from "@/test/developers";
 import * as changelog from "./changelog";
 import * as changelogSeen from "./changelog-seen";
 import * as docsReaders from "./docs-readers";
