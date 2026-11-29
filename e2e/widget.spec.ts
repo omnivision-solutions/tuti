@@ -903,8 +903,8 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   const editing = comments.getByRole("textbox", { name: "Edit your comment" });
   await expect(editing).toHaveText("Works with my work and home calendars.");
   await replaceText(editing, "Works with all my calendars.");
-  // Their own comments read again with the fresh token: `widgetComments(slug, token, 1)` (and the reactions', of the same shape).
-  const reread = sam.waitForResponse((response) => !!response.request().headers()["next-action"] && /^\["[^"]+","[^"]+",1\]$/.test(response.request().postData() ?? ""));
+  // Their own comments read again with the fresh token (changelogComments.mine through /api/trpc).
+  const reread = sam.waitForResponse((response) => response.url().includes("/api/trpc/changelogComments.mine"));
   await sam.evaluate(() =>
     (window as unknown as { Tuti: { identify(getToken: () => Promise<string>): void } }).Tuti.identify(() => fetch(`/token${location.pathname}`).then((r) => r.text())),
   );
@@ -960,7 +960,9 @@ test("someone a customer's site signs in comments on an update in the widget, ed
     await route.fallback();
   });
   const sent: string[] = [];
-  const record = (request: { headers(): Record<string, string>; postData(): string | null }) => void (request.headers()["next-action"] && sent.push(request.postData() ?? ""));
+  // A server action, or a comment's save through /api/trpc (changelogComments.create, update or delete).
+  const record = (request: { headers(): Record<string, string>; postData(): string | null; url(): string }) =>
+    void ((request.headers()["next-action"] || /\/api\/trpc\/changelogComments\.(create|update|delete)/.test(request.url())) && sent.push(request.postData() ?? request.url()));
   const box = comments.getByRole("textbox", { name: "Comment", exact: true });
   await box.fill("Sent while signing in?");
   await own.getByRole("button", { name: "Edit your comment" }).click();
@@ -1059,9 +1061,9 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   let release!: () => void;
   const released = new Promise<void>((resolve) => (release = resolve));
   let held = false;
-  // The read of whose comments are theirs: `widgetComments(slug, token, 1)` (and the reactions', of the same shape).
+  // The read of whose comments are theirs (changelogComments.mine through /api/trpc).
   await sam.route("**/*", async (route) => {
-    if (route.request().headers()["next-action"] && /^\["[^"]+","[^"]+",1\]$/.test(route.request().postData() ?? "")) {
+    if (route.request().url().includes("/api/trpc/changelogComments.mine")) {
       held = true;
       await released;
     }
