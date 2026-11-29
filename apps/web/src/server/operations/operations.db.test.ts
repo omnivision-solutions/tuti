@@ -160,7 +160,9 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "codeChangeActions.applyMany": (f) => ({ actions: [{ id: f.linkActionId }] }),
   "codeChangeActions.dismiss": (f) => ({ id: f.dismissActionId, reason: "Not this one" }),
   "codeChangeActions.publishNow": (f) => ({ id: f.scheduledActionId }),
+  "codeChangeActions.publishSeveralNow": (f) => ({ ids: [f.scheduledActionId] }),
   "codeChangeActions.stop": (f) => ({ id: f.stoppableActionId }),
+  "codeChangeActions.stopSeveral": (f) => ({ ids: [f.stoppableActionId] }),
   "codeChangeActions.undo": (f) => ({ id: f.appliedActionId }),
   // With AI on (see below); its repository isn't the project's, so it stops there, unread.
   "codeChanges.analyse": (f) => ({ id: f.codeChangeId }),

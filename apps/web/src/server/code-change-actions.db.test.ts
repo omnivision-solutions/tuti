@@ -6,7 +6,6 @@ import { type Doc, fromPlainText, toPlainText } from "@tuti/content";
 import { addToRunningDraft, docOf, hasTeammateEdit, postVersion, undoChangelogLine } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 
-import { applyCodeChange, approveCodeChanges } from "@/server/code-changes";
 import {
   likelyToApply,
   applyCodeChangeAction,
@@ -350,7 +349,7 @@ test("Autopilot's list: each change's updates waiting, how sure on average, and 
   expect(lists.get(theirs.id)).toEqual({ updates: [], sure: null, likely: [] });
 
   // Approved from the list: those, and only those.
-  expect(await approveCodeChanges(project.slug, mine.likely.map((update) => ({ id: update.id })))).toMatchObject({ applied: 1, failed: [] });
+  expect((await call(applyCodeChangeActions, team(), { actions: mine.likely.map((update) => ({ id: update.id })) })).results.map((result) => result.status)).toEqual(["applied"]);
   expect((await waitingUpdates(project.id, [closes.change.id])).get(closes.change.id)!.updates.map((update) => update.kind).sort()).toEqual(["moves_forward", "moves_forward"]);
 });
 
@@ -682,23 +681,13 @@ describe("approving several (applyMany)", () => {
     expect(shippedTo(voter.email)).toHaveLength(1);
   });
 
-  test("the review page's Approve, as a server action: how many went, and those that didn't", async () => {
+  test("approving a real update with an unknown one applies the real one and says the other wasn't found", async () => {
     const { action } = await proposal("LINKS");
-    // A page from before `publish` went is told to reload, and nothing is applied.
-    const old = { error: "Autopilot changed: reload the page to review this again" };
-    expect(await applyCodeChange(project.slug, action.id, { publish: false } as never)).toEqual(old);
-    expect(await approveCodeChanges(project.slug, [{ id: action.id, publish: false } as never])).toEqual(old);
-    // Options that aren't an object are ignored, not a crash.
-    await expect(applyCodeChange(project.slug, "nope", "publish" as never)).resolves.toEqual({ error: "Action not found" });
-    expect((await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: action.id } })).status).toBe("PENDING");
-    expect(await approveCodeChanges(project.slug, [{ id: action.id }, { id: "nope" }])).toEqual({
-      applied: 1,
-      failed: [{ id: "nope", message: "Action not found" }],
-    });
-    // None went: each one says why.
-    expect(await approveCodeChanges(project.slug, [{ id: action.id }])).toEqual({ applied: 0, failed: [{ id: action.id, message: "Someone already applied or dismissed this" }] });
-    // None of them is the project's: refused.
-    expect(await approveCodeChanges(project.slug, [{ id: "nope" }])).toEqual({ error: "Action not found" });
+    expect((await call(applyCodeChangeActions, team(), { actions: [{ id: action.id }, { id: "nope" }] })).results).toEqual([
+      { id: action.id, status: "applied" },
+      { id: "nope", status: "failed", code: "not_found", message: "Action not found" },
+    ]);
+    expect((await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: action.id } })).status).toBe("APPLIED");
   });
 });
 
