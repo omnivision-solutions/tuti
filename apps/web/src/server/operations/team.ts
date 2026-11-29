@@ -1,6 +1,6 @@
 import { Prisma, type TeamRole, prisma } from "@tuti/db";
 import { lockProject, pendingInvitation } from "@tuti/jobs";
-import { teamLimit } from "@tuti/shared";
+import { effectivePlan, teamLimit } from "@tuti/shared";
 import { z } from "zod";
 
 import { oneTool } from "@/lib/import-parts";
@@ -86,7 +86,7 @@ export const getTeamSettings = defineOperation({
         orderBy: [{ createdAt: "asc" }],
         select: { id: true, role: true, userId: true, user: { select: { name: true, email: true, image: true } } },
       }),
-      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true, plan: true } }),
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true, plan: true, trialEndsAt: true } }),
     ]);
     if (!role) {
       throw new OperationError(403, "forbidden", "You're not on this project's team");
@@ -104,7 +104,9 @@ export const getTeamSettings = defineOperation({
         (record) => record.source,
       ),
     );
-    return { me: { userId, role }, project, members, invitations, tool: tool ?? null, limit: teamLimit(project.plan) };
+    // The plan in effect (a trial's while it lasts), as Invite counts the room.
+    const plan = effectivePlan(project.plan, project.trialEndsAt);
+    return { me: { userId, role }, project: { name: project.name, plan }, members, invitations, tool: tool ?? null, limit: teamLimit(plan) };
   },
 });
 
@@ -122,7 +124,7 @@ async function isLastOwner(tx: Prisma.TransactionClient, projectId: string, role
  * check the sender's role under it, can't slip in between. Waits up to a minute, as the lock's other holders do (an
  * import's page, an invite being accepted); still waiting then, nothing changes.
  */
-async function underLock<T>(projectId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+export async function underLock<T>(projectId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   try {
     return await prisma.$transaction(async (tx) => {
       await lockProject(tx, projectId);

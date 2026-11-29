@@ -9,7 +9,7 @@ import { canAssignRole, isAdminRole, ROLE_LABELS } from "@/lib/roles";
 
 import { teamRoleIn } from "../membership";
 import { defineOperation, OperationError } from "./define";
-import { person } from "./team";
+import { person, underLock } from "./team";
 
 /** Settings → Team & roles' invites (docs/plan.md). Internal: the page's own saves, by a signed-in person. */
 
@@ -257,8 +257,8 @@ export const revokeInvitation = defineOperation({
     const userId = person(actor, "revokes invites");
     // Under the project's lock, the caller's role and the invite read there: a demotion, or the invite accepted, just
     // before can't slip in between the check and the revoke.
-    await prisma.$transaction(async (tx) => {
-      await lockProject(tx, projectId);
+    // underLock: it waits up to a minute for the lock, as the team's changes do, then says to try again.
+    await underLock(projectId, async (tx) => {
       const role = await teamRoleIn(tx, projectId, userId);
       const pending = { id, projectId, acceptedAt: null, revokedAt: null };
       const invitation = await tx.invitation.findFirst({ where: pending, select: { role: true } });

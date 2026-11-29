@@ -12,7 +12,7 @@ import { createInvitation } from "@/test/team";
 import { getPlan, requirePlan, subscribePlan } from "@/server/operations/plan";
 import { call } from "@/server/operations/run";
 import { createProject } from "@/server/projects";
-import { actAs, addMember, createBoard, createProject as projectOf, redirectTarget, setBoardOff, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addMember, callerNow, createBoard, createProject as projectOf, redirectTarget, setBoardOff, signUp, type TestUser } from "@/test/helpers";
 
 /** Free trials (docs/plan.md, Plans): an account's first project is on the trial's plan until it ends, then on the default plan unless it bought one. */
 
@@ -141,6 +141,9 @@ test("a plan bought during the trial ends it: the paid plan holds, and once it e
 
 test("during the trial its team and boards have the trial plan's room, under the locks that count them; after it, the default plan's", async () => {
   const project = await newProject();
+  // Team & roles says the room the save counts: the trial's plan's (Pro, no limit) while it runs, then Free's 3.
+  const room = async () => (await (await callerNow()).settings.team({ project: project.slug })).limit;
+  expect(await room()).toBeNull();
   // Free has 3 team members, Pro no limit: the owner and three invites.
   const invites = [newEmail(), newEmail(), newEmail()];
   const urls: string[] = [];
@@ -164,6 +167,7 @@ test("during the trial its team and boards have the trial plan's room, under the
   expect(await setBoardOff(project.slug, board.id, true)).toEqual({});
 
   await endTrial(project.id);
+  expect(await room()).toBe(3);
   expect(await setBoardOff(project.slug, board.id, false)).toMatchObject({ error: expect.stringMatching(/to turn it on/) });
   expect(await createInvitation(project.slug, newEmail(), "MEMBER")).toMatchObject({ error: expect.stringMatching(/team members/) });
   actAs(await signUp("Invitee", invites[2]));

@@ -112,6 +112,17 @@ describe("inviting by email", () => {
     expect(results.filter((result) => result.error === `You can send up to ${DAILY_INVITE_LIMIT} invites a day. Try again tomorrow.`)).toHaveLength(3);
   });
 
+  test("without email on the server, an invite is a link to pass on: nothing is emailed, and it doesn't count toward the day's cap", async () => {
+    // The day's emails used up already.
+    await prisma.invitation.createMany({
+      data: Array.from({ length: DAILY_INVITE_LIMIT }, () => ({ projectId: project.id, email: newEmail(), tokenHash: hashInvitationToken(randomUUID()), createdById: owner.id, expiresAt: new Date(Date.now() + 60_000) })),
+    });
+    const email = newEmail();
+    expect(await withoutEmail(() => createInvitation(project.slug, email, "MEMBER"))).toEqual({ url: expect.stringMatching(/\/invite\/[\w-]+$/), emailSent: false });
+    expect(emailsTo(email)).toBe(0);
+    expect(await prisma.invitation.findFirstOrThrow({ where: { projectId: project.id, email }, select: { emailed: true } })).toEqual({ emailed: false });
+  });
+
   test("a sender whose address isn't verified isn't signed in, so invites nothing", async () => {
     await prisma.user.update({ where: { id: owner.id }, data: { emailVerified: false } });
     const email = newEmail();
