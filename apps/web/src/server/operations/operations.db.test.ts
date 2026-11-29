@@ -13,7 +13,6 @@ import { DELETE, GET, PATCH, POST } from "@/app/api/v1/[...path]/route";
 import { createApiKey } from "@/server/api-keys";
 import { upsertProjectUser } from "@/server/project-users";
 import { actAs, callerAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
-import { mailbox } from "@/test/mailbox";
 
 import { allOperations, type OperationName, operations, type PublicOperation } from "./index";
 import { errorStatuses } from "./openapi";
@@ -870,13 +869,12 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   if (operation.name === "planLicenses.unassign") {
     await prisma.planLicense.update({ where: { id: fixture.planLicenseId }, data: { projectId: project.id } });
   }
-  // A test email: from the fixture's address, verified, through SES's settings to the local SMTP fake.
+  // A test email: from the fixture's address, verified, through SES's settings (to the SMTP fake every database test
+  // has: test/setup.ts). Set or cleared for every case, as the loops below do, so no case runs with the last one's.
   const testEmail = operation.name === "support.testEmailDomain";
-  if (testEmail) {
-    await prisma.emailDomain.update({ where: { projectId: project.id }, data: { verifiedAt: new Date() } });
-    for (const [key, value] of Object.entries({ ...ses.env, SUPPORT_EMAIL_DOMAIN: "tuti.email", SMTP_HOST: mailbox.host, SMTP_PORT: String(mailbox.port) })) {
-      vi.stubEnv(key, value);
-    }
+  await prisma.emailDomain.update({ where: { projectId: project.id }, data: { verifiedAt: testEmail ? new Date() : null } });
+  for (const [key, value] of Object.entries({ ...ses.env, SUPPORT_EMAIL_DOMAIN: "tuti.email" })) {
+    vi.stubEnv(key, testEmail ? value : "");
   }
   // Uploads, for the uploads.* procedures and the widget's attachments.
   for (const [key, value] of Object.entries(s3.env)) {
