@@ -35,7 +35,6 @@ import * as emailPause from "./email-pause";
 import * as emailPreferences from "./email-preferences";
 import * as groups from "./groups";
 import * as images from "./images";
-import * as inbox from "./inbox";
 import * as invitations from "./invitations";
 import * as glossary from "./glossary";
 import * as languages from "./languages";
@@ -75,7 +74,6 @@ const modules = {
   "email-preferences": emailPreferences,
   groups,
   images,
-  inbox,
   invitations,
   glossary,
   languages,
@@ -280,17 +278,7 @@ const matrix: Matrix = {
       },
     },
   },
-  inbox: {
-    // Off: the fixture has it on (for escalateDocs), so a refused write would show.
-    setSupportInbox: { allowed: "ADMIN", call: (slug) => inbox.setSupportInbox(slug, false) },
-    setTranslation: { allowed: "ADMIN", call: (slug) => inbox.setTranslation(slug, { teamLanguage: "en" }) },
-    getSupportAddress: { allowed: "ADMIN", call: (slug) => withEnv({ SUPPORT_EMAIL_DOMAIN: "tuti.email" }, () => inbox.getSupportAddress(slug)) },
-    saveEmailDomain: { allowed: "ADMIN", call: (slug) => withSes(() => inbox.saveEmailDomain(slug, {}, form({ address: `help@${slug}.example.com` }))) },
-    checkEmailDomain: { allowed: "ADMIN", call: (slug) => withSes(() => inbox.checkEmailDomain(slug)) },
-    // To the local SMTP fake.
-    sendEmailDomainTest: { allowed: "ADMIN", call: (slug) => withSes(() => withEnv({ SMTP_HOST: mailbox.host, SMTP_PORT: String(mailbox.port) }, () => inbox.sendEmailDomainTest(slug))) },
-    forgetEmailDomain: { allowed: "ADMIN", call: (slug) => withSes(() => inbox.forgetEmailDomain(slug)) },
-  },
+
   media: {
     // Their own avatar, from their own upload.
     setAvatar: { allowed: "signed in", call: () => media.setAvatar(null) },
@@ -1402,6 +1390,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "settings.developers": { allowed: "ADMIN", scope: "read", peopleOnly: true, call: (caller, slug) => caller.settings.developers({ project: slug }) },
   "settings.domain": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.domain({ project: slug }) },
   "settings.domainConnect": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.domainConnect({ project: slug }) },
+  "settings.emailDomainConnect": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.emailDomainConnect({ project: slug }) },
+  "settings.emailReceiver": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.emailReceiver({ project: slug }) },
   "settings.github": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.github({ project: slug }) },
   "settings.groups": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.groups({ project: slug }) },
   "settings.import": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.import({ project: slug }) },
@@ -1438,7 +1428,27 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "sso.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.sso.update({ project: slug, signInUrl: "https://app.example.com/login" }) },
   // A post's Subscribe on the portal: signed in, never another project's SSO user.
   "subscriptions.set": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.subscriptions.set({ project: slug, number: 1, subscribed: true }) },
+  "support.checkEmailDomain": { allowed: "ADMIN", scope: "write", call: (caller, slug) => withSes(() => caller.support.checkEmailDomain({ project: slug })) },
   "support.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.support.get({ project: slug }) },
+  "support.removeEmailDomain": {
+    allowed: "ADMIN",
+    scope: "write",
+    // The fixture's address back (and its SES identity), for the next caller.
+    seed: async (f) => {
+      const domain = `${f.slug}.example.com`;
+      await prisma.emailDomain.upsert({ where: { projectId: f.projectId }, create: { projectId: f.projectId, domain, address: `support@${domain}`, dkimTokens: [], verifiedAt: new Date() }, update: {} });
+      ses.identities.set(domain, { tags: { "tuti-project": f.projectId }, tokens: [], configurationSet: "tuti-test", verified: true });
+    },
+    call: (caller, slug) => withSes(() => caller.support.removeEmailDomain({ project: slug })),
+  },
+  "support.setEmailDomain": { allowed: "ADMIN", scope: "write", call: (caller, slug) => withSes(() => caller.support.setEmailDomain({ project: slug, address: `help@${slug}.example.com` })) },
+  // To the local SMTP fake, from the fixture's verified address.
+  "support.testEmailDomain": {
+    allowed: "ADMIN",
+    scope: "write",
+    peopleOnly: true,
+    call: (caller, slug) => withSes(() => withEnv({ SMTP_HOST: mailbox.host, SMTP_PORT: String(mailbox.port) }, () => caller.support.testEmailDomain({ project: slug }))),
+  },
   "support.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.support.update({ project: slug, draftInstructions: "Keep it short." }) },
   "tabs.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.create({ project: slug, name: `API ${crypto.randomUUID().slice(0, 8)}` }) },
   "tabs.delete": {

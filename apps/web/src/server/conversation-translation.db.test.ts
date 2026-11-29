@@ -4,17 +4,29 @@ import { creditsOn, type ModelFake, startExpoPushFake, startModelFake } from "@t
 import { TRPCError } from "@trpc/server";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
-import { actAs as signIn, callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs as signIn, callerAs, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 import { mailSubdomain } from "./inbound";
-import * as inbox from "./inbox";
 import { addMessage, announceUserMessage, createConversation, getConversation, listConversations, replyToConversation, translateReply } from "./operations/conversations";
 import { OperationError } from "./operations/define";
 import { listening, notifyInboxNow, subscribeInbox } from "./live";
 import { call } from "./operations/run";
 import { getSupportSettings, updateSupportSettings } from "./operations/support";
 import { summarizeConversation } from "./operations/support-ai";
+
+/** Settings → Inbox and email's Translate conversations and Team language (support.update), as the person acting: `{}`, or why not. */
+async function setTranslation(project: string, change: { translate?: boolean; teamLanguage?: string }) {
+  try {
+    await (await callerNow()).support.update({ project, ...change });
+    return {};
+  } catch (error) {
+    if (error instanceof TRPCError && error.code !== "INTERNAL_SERVER_ERROR") {
+      return { error: error.message };
+    }
+    throw error;
+  }
+}
 
 /** Who the app's calls below act as: `actAs` signs them in for server actions, and tRPC calls go as them too. */
 let acting: TestUser | null = null;
@@ -129,14 +141,14 @@ test("unset, the team language is the project's default language", async () => {
 test("Settings → Inbox: the switch and the team language are saved; without AI on the server the switch can't turn on", async () => {
   const { owner, project, team } = await setup({ translate: false });
   actAs(owner);
-  expect(await inbox.setTranslation(project.slug, { translate: true })).toEqual({});
-  expect(await inbox.setTranslation(project.slug, { teamLanguage: "de" })).toEqual({});
+  expect(await setTranslation(project.slug, { translate: true })).toEqual({});
+  expect(await setTranslation(project.slug, { teamLanguage: "de" })).toEqual({});
   expect(await call(getSupportSettings, team, {})).toMatchObject({ teamLanguage: "de", translate: true });
 
   vi.stubEnv("OPENAI_API_KEY", "");
   // Off still turns off; on says why it can't.
-  expect(await inbox.setTranslation(project.slug, { translate: false })).toEqual({});
-  expect(await inbox.setTranslation(project.slug, { translate: true })).toEqual({ error: "AI isn't set up on this server, so conversations can't be translated" });
+  expect(await setTranslation(project.slug, { translate: false })).toEqual({});
+  expect(await setTranslation(project.slug, { translate: true })).toEqual({ error: "AI isn't set up on this server, so conversations can't be translated" });
   expect(await call(getSupportSettings, team, {})).toMatchObject({ translate: false });
 });
 

@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
-vi.mock("@/server/inbox", () => ({ setTranslation: async () => ({}) }));
+vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}), errorMessage: () => "" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
 const { TranslationSettings } = await import("./support-settings");
 

@@ -1,12 +1,19 @@
 import { prisma } from "@tuti/db";
-import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, forgetIdentity, languageCode, withEmailDomainLocks } from "@tuti/jobs";
-import { aiEnabled, planIncludes, plansEnabled } from "@tuti/shared";
+import { emailConfigured, emailDomainTestEmail, sendEmail } from "@tuti/email";
+import { checkEmailDomain, DEFAULT_TEAM_LANGUAGE, dropEmailDomain, forgetIdentity, languageCode, sesTenantHeaders, withEmailDomainLocks } from "@tuti/jobs";
+import { aiEnabled, log, planIncludes, plansEnabled } from "@tuti/shared";
 import { ses } from "@tuti/shared/ses";
 import { z } from "zod";
 
+import { appUrl } from "@/lib/hosts";
+import { mailProvider } from "@/lib/mail-providers";
+
+import { mxHosts } from "../custom-domains";
+import { oneClickDns } from "../domain-connect";
 import { mailSubdomain, supportAddress, supportDomain } from "../inbound";
 import { defineOperation, OperationError } from "./define";
 import { requirePlan } from "./plan";
+import { person } from "./team";
 
 /** The support inbox's settings (Settings → Inbox and email, and Settings → AI → Inbox; docs/plan.md, Support inbox). */
 
@@ -209,6 +216,105 @@ export const checkEmailDomainOperation = defineOperation({
       throw new OperationError(404, "not_found", "No domain to check");
     }
     return supportSettings(projectId);
+  },
+});
+
+/**
+ * Internal: Settings → Inbox and email's "Send a test email": one to whoever asks, from the team's verified address, under
+ * the project's tenant, as replies go. People only: it goes to their own address.
+ */
+export const testEmailDomain = defineOperation({
+  name: "support.testEmailDomain",
+  title: "Send a test email from the email domain",
+  summary: "Email yourself a test from the project's verified address, as replies are sent.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({}),
+  run: async ({ actor, projectId }) => {
+    const userId = person(actor, "sends a test email");
+    const domain = supportDomain();
+    if (!ses() || !domain) {
+      throw new OperationError(409, "ses_off", "This server doesn't send email from teams' own domains");
+    }
+    await requirePlan(projectId, "emailDomain");
+    const [own, project, user] = await Promise.all([
+      prisma.emailDomain.findUnique({ where: { projectId } }),
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true } }),
+      prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } }),
+    ]);
+    if (!own?.verifiedAt) {
+      throw new OperationError(409, "not_verified", "Your address isn't verified yet: check it first");
+    }
+    // Without a mail server, sendEmail only logs it: not a test of anything.
+    if (!emailConfigured()) {
+      throw new OperationError(409, "email_off", "This server doesn't send email (SMTP_HOST isn't set)");
+    }
+    try {
+      await sendEmail({
+        to: user.email,
+        from: `"${project.name.replace(/["\\\r\n]/g, "")}" <${own.address}>`,
+        headers: (await sesTenantHeaders(projectId, domain, own.domain)) ?? {},
+        ...emailDomainTestEmail({ projectName: project.name, address: own.address }),
+      });
+    } catch (error) {
+      log.warn("A test email from a team's own address failed", { projectId, error });
+      throw new OperationError(502, "email_failed", `The test email couldn't be sent: ${String(error).slice(0, 200)}`);
+    }
+    return {};
+  },
+});
+
+/**
+ * Internal: Settings → Inbox and email's one-click DNS: while the team's own address waits for its DKIM records, its DNS
+ * provider's link that adds them (Domain Connect), coming back to the page; null where there's none. Read on its own,
+ * so the page doesn't wait for its lookups.
+ */
+export const getEmailDomainConnect = defineOperation({
+  name: "settings.emailDomainConnect",
+  title: "Get the email domain's one-click DNS link",
+  summary: "Settings → Inbox and email: the own address's DNS provider's link that adds its DKIM records in one click, while it waits for them; null where there's none.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({ oneClick: z.object({ provider: z.string(), url: z.string() }).nullable() }),
+  run: async ({ projectId }) => {
+    const own = (await supportSettings(projectId)).email?.ownDomain;
+    const dkim = own?.records.map((record) => record.name.split("._domainkey."));
+    if (!own?.included || own.verified || dkim?.length !== 3) {
+      return { oneClick: null };
+    }
+    const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
+    return {
+      oneClick: await oneClickDns(dkim[0]![1]!, "email-domain", { dkim1: dkim[0]![0]!, dkim2: dkim[1]![0]!, dkim3: dkim[2]![0]! }, new URL(`/app/${slug}/settings/support`, appUrl()).href),
+    };
+  },
+});
+
+/**
+ * Internal: Settings → Inbox and email's forwarding guide: who receives the own address's email (its domain's MX), until
+ * an email forwarded from it has come; null then, or without an address. Read on its own, as above.
+ */
+export const getEmailReceiver = defineOperation({
+  name: "settings.emailReceiver",
+  title: "Get who receives the own address's email",
+  summary: "Settings → Inbox and email: the mail provider of the own address's domain, for how to forward it, until it's forwarded.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({ receiver: z.union([z.object({ name: z.string(), docs: z.string() }), z.enum(["none", "other"])]).nullable() }),
+  run: async ({ projectId }) => {
+    const own = (await supportSettings(projectId)).email?.ownDomain;
+    if (!own?.address || own.receivedAt) {
+      return { receiver: null };
+    }
+    return { receiver: await mxHosts(own.address.slice(own.address.lastIndexOf("@") + 1)).then(mailProvider, () => "other" as const) };
   },
 });
 

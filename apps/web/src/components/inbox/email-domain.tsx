@@ -1,6 +1,7 @@
 "use client";
 
 import { ExternalLinkIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { Suspense, use, useActionState, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -17,6 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { CopyRows, type DnsStatus, DnsRecords, SetupStep, SetupSteps, SetupValue, WaitingNotice } from "@/components/dns-setup";
 import { OneClickDnsButton } from "@/components/one-click-dns";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { UpgradeDialog } from "@/components/upgrade-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,8 +30,6 @@ import { keepingFields } from "@/lib/forms";
 import { EMAIL_FORWARDING_DOCS, type MailProvider } from "@/lib/mail-providers";
 import type { OneClickDns } from "@/server/domain-connect";
 import type { UpgradePrompt } from "@/lib/upgrade-prompt";
-import type { FormState } from "@/server/form-state";
-import { checkEmailDomain, forgetEmailDomain, saveEmailDomain, sendEmailDomainTest } from "@/server/inbox";
 
 type OwnDomain = {
   /** On the project's plan: once downgraded, a verified address waits, and replies come from the support address. */
@@ -244,7 +244,18 @@ function ForwardingGuide({ address, receiver }: { address: string; receiver: Rec
 }
 
 function AddAddressForm({ projectSlug }: { projectSlug: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>((prev, formData) => saveEmailDomain(projectSlug, prev, formData), {});
+  const trpc = useTRPCClient();
+  const router = useRouter();
+  const [state, action, pending] = useActionState<{ error?: string }, FormData>(async (_prev, formData) => {
+    try {
+      await trpc.support.setEmailDomain.mutate({ project: projectSlug, address: String(formData.get("address") ?? "").trim() });
+    } catch (error) {
+      return { error: errorMessage(error) };
+    }
+    // Its records take the form's place.
+    router.refresh();
+    return {};
+  }, {});
   return (
     <form {...keepingFields(action)} className="flex flex-col gap-3 sm:flex-row sm:items-start">
       <Field data-invalid={state.error ? true : undefined} className="flex-1">
@@ -262,20 +273,28 @@ function AddAddressForm({ projectSlug }: { projectSlug: string }) {
 }
 
 function CheckButton({ projectSlug, address }: { projectSlug: string; address: string }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
     <Button
       disabled={pending}
       onClick={() =>
         startTransition(async () => {
-          const result = await checkEmailDomain(projectSlug);
-          if (result.error) {
-            toast.error(result.error);
-          } else if (result.verified) {
+          let verified: boolean;
+          try {
+            verified = !!(await trpc.support.checkEmailDomain.mutate({ project: projectSlug })).email?.ownDomain?.verified;
+          } catch (error) {
+            toast.error(errorMessage(error));
+            return;
+          }
+          if (verified) {
             toast.success(`${address} is verified`);
           } else {
             toast.info("Not found yet: DNS changes can take a while to show. We check again daily.");
           }
+          // When it was checked, and what it found.
+          router.refresh();
         })
       }
     >
@@ -285,6 +304,7 @@ function CheckButton({ projectSlug, address }: { projectSlug: string; address: s
 }
 
 function TestButton({ projectSlug }: { projectSlug: string }) {
+  const trpc = useTRPCClient();
   const [pending, startTransition] = useTransition();
   return (
     <Button
@@ -292,12 +312,14 @@ function TestButton({ projectSlug }: { projectSlug: string }) {
       disabled={pending}
       onClick={() =>
         startTransition(async () => {
-          const result = await sendEmailDomainTest(projectSlug);
-          if (result.error) {
-            toast.error(result.error);
-          } else {
-            toast.success("Test email sent to you");
+          try {
+            await trpc.support.testEmailDomain.mutate({ project: projectSlug });
+          } catch (error) {
+            toast.error(errorMessage(error));
+            return;
           }
+          // Nothing on the page changes: no refresh.
+          toast.success("Test email sent to you");
         })
       }
     >
@@ -307,6 +329,8 @@ function TestButton({ projectSlug }: { projectSlug: string }) {
 }
 
 function RemoveButton({ projectSlug, address, supportAddress }: { projectSlug: string; address: string; supportAddress: string }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
     <AlertDialog>
@@ -326,12 +350,14 @@ function RemoveButton({ projectSlug, address, supportAddress }: { projectSlug: s
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                const result = await forgetEmailDomain(projectSlug);
-                if (result.error) {
-                  toast.error(result.error);
-                } else {
-                  toast.success(`${address} removed`);
+                try {
+                  await trpc.support.removeEmailDomain.mutate({ project: projectSlug });
+                } catch (error) {
+                  toast.error(errorMessage(error));
+                  return;
                 }
+                toast.success(`${address} removed`);
+                router.refresh();
               })
             }
           >
