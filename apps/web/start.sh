@@ -25,5 +25,5 @@ web="$(cd "$(dirname "$0")" && pwd)"
 cd "$web"
 # Idle connections stay open 120 s, longer than proxies and clients keep them (Traefik's pool, 90 s):
 # the side that closes first must be theirs. With Node's 5 s, a request sent on a pooled connection
-# just as the server closed it got a reset (a 502 through a proxy, for a POST too).
+# just as the server closed it got a reset (a 502 through a proxy, for a POST too). The same as package.json's start.
 with_settings node_modules/.bin/next start --keepAliveTimeout 120000
