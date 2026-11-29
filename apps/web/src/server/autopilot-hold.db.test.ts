@@ -495,6 +495,12 @@ test("Autopilot's settings: owners flip each switch on its own, and save the thr
     });
   }
   expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).autopilotHoldHours).toBe(12);
+  // "Link posts by itself" (autoLinks), off and on again, saved as the project's autoApplyLinks.
+  const autoApplyLinks = async () => (await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { autoApplyLinks: true } })).autoApplyLinks;
+  expect(await update({ autoLinks: false })).toEqual({});
+  expect(await autoApplyLinks()).toBe(false);
+  expect(await update({ autoLinks: true })).toEqual({});
+  expect(await autoApplyLinks()).toBe(true);
 });
 
 test("a request that goes out by itself says how many people completing it emails, as one waiting does", async () => {
