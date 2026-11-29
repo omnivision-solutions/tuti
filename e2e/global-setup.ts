@@ -145,6 +145,8 @@ export default async function globalSetup() {
     ...nolt.env,
     ...browserUse.env,
     NODE_ENV: "production",
+    // start.sh would otherwise take its settings from Infisical: the journeys' servers use only these.
+    INFISICAL_TOKEN: "",
   };
   const started = await Promise.allSettled([startServer(APP_URL, env), startServer(CLOUD_URL, { ...env, ...cloudEnv }), startServer(TRIAL_URL, { ...env, ...trialEnv })]);
   const servers = started.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
@@ -162,9 +164,9 @@ export default async function globalSetup() {
   };
 }
 
-/** Starts the production build at `url` with `env`, once it's listening. */
+/** Starts the production build at `url` with `env` the way the image does (start.sh: its migrations, then the server and its settings), once it's listening. */
 async function startServer(url: string, env: NodeJS.ProcessEnv) {
-  const server = spawn("node_modules/.bin/next", ["start"], { cwd: "apps/web", env, stdio: ["ignore", "pipe", "inherit"] });
+  const server = spawn("apps/web/start.sh", [], { env, stdio: ["ignore", "pipe", "inherit"] });
   // Next.js logs "Ready in" once *this* server listens; a server that couldn't take the port exits
   // instead, so another run's server answering on it can't pass for ours.
   let output = "";
@@ -179,6 +181,16 @@ async function startServer(url: string, env: NodeJS.ProcessEnv) {
       throw new Error(`The web app didn't start on ${url} (did you run pnpm build? is the port free?)`);
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  // start.sh's keep-alive, which every response announces: idle connections outlast proxies' pools (Traefik's 90 s)
+  // and Playwright's, so a request is never sent on a connection the server is closing (a reset).
+  const keepAlive = await fetch(url).then(
+    (r) => r.headers.get("keep-alive"),
+    (error: unknown) => `none: ${error}`,
+  );
+  if (keepAlive !== "timeout=120") {
+    server.kill();
+    throw new Error(`The web app on ${url} keeps idle connections "${keepAlive}", not start.sh's "timeout=120"`);
   }
   return server;
 }
