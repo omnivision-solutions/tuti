@@ -249,9 +249,14 @@ async function verifyOne(input: JobInput<"verifyArticle">, log: JobLogger): Prom
     return { skipped: true };
   }
   // Claimed as it starts work (the stale cutoff counts from here, not from its time in the queue): a second execution of
-  // the same run (a redelivery) finds it taken and does nothing, so it's read and asked about once.
-  const { count: claimed } = await prisma.articleVerification.updateMany({ where: { id: run.id, state: "RUNNING", startedAt: null }, data: { startedAt: new Date() } });
+  // the same run (a redelivery) finds it taken and does nothing, so it's read and asked about once. Not one queued past
+  // its cutoff (QUEUED_STALE_MS: it reads as failed): that one is settled so, as it reads, and a Verify all goes on.
+  const { count: claimed } = await prisma.articleVerification.updateMany({
+    where: { id: run.id, state: "RUNNING", startedAt: null, createdAt: { gte: new Date(Date.now() - QUEUED_STALE_MS) } },
+    data: { startedAt: new Date() },
+  });
   if (claimed === 0) {
+    await settleStale(run.articleId);
     return { skipped: true };
   }
   // What its AI requests cost in dollars, as the provider said (null: none said): kept on the run, for Verify all's estimate.

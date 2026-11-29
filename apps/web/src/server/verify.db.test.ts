@@ -442,6 +442,15 @@ test("a job only slow whose run ends without checking (an unusable answer, past 
   expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true, reason: true } })).toEqual({ state: "FAILED", reason: "It didn't finish. Verify again." });
 });
 
+test("a run queued past its day (it reads as failed) isn't started when its job finally comes: settled as failed, as it read, and nothing checked or written", async () => {
+  const article = await published();
+  const run = await prisma.articleVerification.create({ data: { projectId: project.id, articleId: article.id, createdAt: new Date(Date.now() - 25 * 3_600_000) } });
+  expect(await handlers.verifyArticle({ verificationId: run.id }, { info: () => {}, warn: () => {} })).toEqual({ skipped: true });
+  expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true, reason: true, startedAt: true } })).toEqual({ state: "FAILED", reason: "It didn't finish. Verify again.", startedAt: null });
+  expect(await prisma.codeChangeAction.count({ where: { verificationId: run.id } })).toBe(0);
+  expect(model.requests).toHaveLength(0);
+});
+
 test("time in the queue doesn't count toward the 30 minutes: a run that started work lately is still running; one never picked up in a day is settled", async () => {
   const article = await published();
   const live = await prisma.articleVerification.create({
