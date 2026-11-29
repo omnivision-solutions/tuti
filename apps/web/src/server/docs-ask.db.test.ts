@@ -25,7 +25,7 @@ import { request } from "@/test/next-headers";
 import { NextRequest } from "next/server";
 
 import { proxy } from "@/proxy";
-import { answerArticle } from "./docs-readers";
+import { answerArticle } from "@/test/docs-readers";
 
 /**
  * AI answers on the docs (docs.ask): sections found through the OpenAI fake's

@@ -346,9 +346,13 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "project.update": () => ({ name: "Renamed by the matrix" }),
   "propertyFormats.update": () => ({ formats: { mrr: { label: "MRR", format: "money" } } }),
   // Ask AI as the portal's reader (the owner, signed in): the AI fake answers; their own answered question to rate and pass on.
+  "readerDocs.answer": () => ({ slug: "matrix-article", helpful: false, comment: "From the matrix" }),
   "readerDocs.ask": () => ({ q: "How do I invite my team?" }),
   "readerDocs.escalate": (f) => ({ questionId: f.ownersQuestionId, email: "e2e-matrix-asker@example.com", note: "From the matrix" }),
+  "readerDocs.logSearch": () => ({ q: "matrix", results: 1 }),
   "readerDocs.rate": (f) => ({ questionId: f.ownersQuestionId, helpful: false }),
+  "readerDocs.search": () => ({ q: "matr" }),
+  "readerDocs.view": () => ({ slug: "matrix-article" }),
   // Like the rest of Customize: admins only in the app.
   "redirects.create": () => ({ from: "/hc/en-us/articles/1", to: "/docs" }),
   "redirects.delete": (f) => ({ id: f.redirectId }),

@@ -26,7 +26,7 @@ const PRIVATE = "This portal is private: sign in as one of its readers";
 
 import { createApiKey } from "@/test/developers";
 import * as changelogSeen from "./changelog-seen";
-import * as docsReaders from "./docs-readers";
+import * as docsReaders from "@/test/docs-readers";
 import { canActIn } from "./membership";
 import { WIDGET_READER_COOKIE } from "./auth/portal-readers";
 import { currentPostViewer, mayRead } from "./portal-access";
@@ -442,6 +442,6 @@ test("one project's private portal changes nothing for other projects, and its r
   for (const reader of [owner, visitors["SSO user"]!]) {
     actAs(reader);
     expect(await visit(otherPrivate.slug, "/roadmap")).toBe(`sign in: /sign-in?${new URLSearchParams({ next: "/roadmap" })}`);
-    expect(await docsReaders.answerArticle(otherPrivate.slug, "getting-started", true)).toEqual({ error: "Article not found" });
+    expect(await docsReaders.answerArticle(otherPrivate.slug, "getting-started", true)).toEqual({ error: "This portal is private: sign in as one of its readers" });
   }
 });

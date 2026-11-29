@@ -11,7 +11,7 @@ import { SIGNED_OUT } from "@/lib/read-access";
 import { actAs, addMember, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
-import { answerArticle, countArticleView, logDocsSearch, searchDocsAsTyped } from "./docs-readers";
+import { answerArticle, countArticleView, logDocsSearch, searchDocsAsTyped } from "@/test/docs-readers";
 import { searchDocs } from "./docs-search";
 import { answerArticle as answerOperation, getDocsInsights } from "./operations/docs-insights";
 import { call } from "./operations/run";
@@ -111,7 +111,7 @@ test("only published articles of the project take answers and views", async () =
   anonymous();
   expect(await answerArticle(project.slug, "billing", false)).toEqual({ error: "There's no article “billing”" });
   expect(await answerArticle(project.slug, "elsewhere", false)).toEqual({ error: "There's no article “elsewhere”" });
-  expect(await answerArticle("no-such-project", "inviting-your-team", false)).toEqual({ error: "Article not found" });
+  expect(await answerArticle("no-such-project", "inviting-your-team", false)).toEqual({ error: "No such project, or it isn't yours" });
   await countArticleView(project.slug, "billing");
   await countArticleView(project.slug, "elsewhere");
   expect(await feedback()).toEqual([]);
@@ -202,9 +202,9 @@ test("the search box: results as readers type, for what they may read, counted o
     days: [{ day: daysAgo(0), searches: 3, failed: 1 }],
     failed: [{ day: daysAgo(0), query: "refunds", count: 1 }],
   });
-  // A private portal: nothing for people who may not read it, and nothing counted.
+  // A private portal: refused for people who may not read it, and nothing counted.
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
-  expect(await searchDocsAsTyped(project.slug, "bil")).toEqual([]);
+  await expect(searchDocsAsTyped(project.slug, "bil")).rejects.toThrow("This portal is private: sign in as one of its readers");
   await logDocsSearch(project.slug, "sneaky", 0);
   // Public again, the next search counts, and the one before it never did.
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PUBLIC" } });
@@ -213,8 +213,8 @@ test("the search box: results as readers type, for what they may read, counted o
     days: [{ day: daysAgo(0), searches: 4, failed: 1 }],
     failed: [{ day: daysAgo(0), query: "refunds", count: 1 }],
   });
-  // A project that isn't there: nothing.
-  expect(await searchDocsAsTyped("no-such-project", "bil")).toEqual([]);
+  // A project that isn't there: refused.
+  await expect(searchDocsAsTyped("no-such-project", "bil")).rejects.toThrow("No such project, or it isn't yours");
 });
 
 test("insights: views, helpfulness per article, the latest “No” comments and failed searches, for this project only", async () => {

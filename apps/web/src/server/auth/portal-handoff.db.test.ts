@@ -17,7 +17,7 @@ import { currentPostViewer, mayRead, readerOf } from "@/server/portal-access";
 import { portalVisitor } from "@/server/auth/portal-readers";
 import { createPost } from "@/test/posting";
 import { widgetIdeas } from "@/server/widget";
-import { answerArticle } from "@/server/docs-readers";
+import { answerArticle } from "@/test/docs-readers";
 import { portalReaderHome } from "@/server/widget-home";
 import { widgetPerson } from "@/server/widget-person";
 import { continueToPortal } from "@/test/portal-handoff";
@@ -249,7 +249,7 @@ test("a session a portal on its team's own site starts doesn't work on the app h
 
   // Nor does it read, answer or message as her in her own project (private, with Messages on), or change her account.
   await prisma.article.create({ data: { projectId: own.id, slug: "setup", title: "Setup", body: "Steps.", publishedAt: new Date() } });
-  expect(await answerArticle(own.slug, "setup", false, "From the portal's team")).toEqual({});
+  expect(await answerArticle(own.slug, "setup", false, "From the portal's team")).toEqual({ error: "No such project, or it isn't yours" });
   expect(await prisma.articleFeedback.count({ where: { readerId: ada.id } })).toBe(0);
   await prisma.project.update({ where: { id: own.id }, data: { portalAccess: "PRIVATE", supportInbox: true } });
   expect(await mayRead(own.id)).toBe(false);

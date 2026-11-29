@@ -15,7 +15,7 @@ import { actAs, createProject, saveSettingsFromEditor, signUp, type TestUser } f
 import { request } from "@/test/next-headers";
 
 import { docsContents, publishedArticle } from "./docs-queries";
-import { answerArticle, countArticleView } from "./docs-readers";
+import { answerArticle, countArticleView } from "@/test/docs-readers";
 import { answerSections, searchDocs } from "./docs-search";
 import { createArticle, getArticle, listArticles, publishArticle, searchArticles, updateArticle } from "./operations/docs";
 import { answerQuestion } from "./operations/docs-ask";
