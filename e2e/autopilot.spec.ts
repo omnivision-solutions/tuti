@@ -287,16 +287,23 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(owner.getByRole("button", { name: "Approve and publish" })).toBeInViewport();
   await checkpoint(owner, "autopilot-article-phone-changes", { fullPage: false });
   await expectClearOfLauncher(owner, owner.getByRole("button", { name: "Approve and publish" }));
-  await owner.setViewportSize({ width: 1280, height: 720 });
-  // Its bar stays put at the end of the scroll too (not lifted by the page's bottom padding).
+  // Its bar stays put at the end of the scroll too (not lifted by the page's bottom padding), in a window short
+  // enough that the page scrolls.
+  await owner.setViewportSize({ width: 1280, height: 480 });
   const approveAt = async () => (await owner.getByRole("button", { name: "Approve and publish" }).boundingBox())!.y;
   const atTop = await approveAt();
-  await owner.getByRole("button", { name: "Approve and publish" }).evaluate((button) => {
+  const scrolled = await owner.getByRole("button", { name: "Approve and publish" }).evaluate((button) => {
+    let moved = 0;
     for (let at: HTMLElement | null = button; at; at = at.parentElement) {
+      const before = at.scrollTop;
       at.scrollTop = at.scrollHeight;
+      moved += at.scrollTop - before;
     }
+    return moved;
   });
+  expect(scrolled).toBeGreaterThan(0);
   expect(await approveAt()).toBe(atTop);
+  await owner.setViewportSize({ width: 1280, height: 720 });
   // Edit before publishing: its changes in the article's editor, which leads back to the review.
   await owner.getByRole("link", { name: "Edit before publishing" }).click();
   const editor = owner.getByRole("textbox", { name: "Article" });

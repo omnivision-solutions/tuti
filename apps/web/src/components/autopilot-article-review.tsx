@@ -167,10 +167,14 @@ export function ArticleReview({
   const onDraft = !isNew && Boolean(article?.draft);
   const edits = dismissOrder(updates).length;
 
-  const done = (message: string) => {
+  const done = (message: string, warning?: string) => {
     went.current = true;
     focusChipsAfterRefresh();
-    toast.success(message);
+    if (warning) {
+      toast.warning(message, { description: warning });
+    } else {
+      toast.success(message);
+    }
     markDecided();
     router.refresh();
   };
@@ -189,7 +193,8 @@ export function ArticleReview({
         return;
       }
       // What happened, as the server says (not as the page loaded).
-      done(result.published ? "Published" : isNew ? "Draft created" : "Approved");
+      // A new article written but not published (the plan's article limit): a draft, saying why.
+      done(result.published ? "Published" : isNew ? (result.notPublished ? "Draft created, not published" : "Draft created") : "Approved", result.notPublished);
     });
   // Out of date: each pull request's analysed again (writing its edit on the newest text), or each dismissed.
   const stale = updates.filter((update) => outOfDate.includes(update.id));

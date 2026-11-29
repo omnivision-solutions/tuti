@@ -73,7 +73,7 @@ test("into an existing collection, after the article it follows; the review says
   expect(await titlesIn(id)).toEqual(["Invoices", "Refunds", "Taxes"]);
 });
 
-test("approved and published at once (publishDraft); refused by the plan's article limit, it stays a draft and says so", async () => {
+test("approved and published at once (publishDraft); refused by the plan's article limit, it's applied as a draft, saying why", async () => {
   const { id } = await billing();
   const published = await call(applyCodeChangeAction, team(), { id: (await draft({ collection: id, after: null })).id, publishDraft: true });
   expect(published).toMatchObject({ status: "applied", published: true });
@@ -81,12 +81,12 @@ test("approved and published at once (publishDraft); refused by the plan's artic
 
   vi.stubEnv("BILLING_CONFIG", billingFile((_, { free }) => { free.limits.articles = 1; }));
   const full = await draft();
-  await expect(call(applyCodeChangeAction, team(), { id: full.id, publishDraft: true })).rejects.toMatchObject({
-    status: 402,
-    code: "article_limit",
-    message: expect.stringMatching(/^Saved as a draft, not published: Your plan publishes up to 1 article/),
+  expect(await call(applyCodeChangeAction, team(), { id: full.id, publishDraft: true })).toMatchObject({
+    status: "applied",
+    published: false,
+    notPublished: expect.stringMatching(/^Your plan publishes up to 1 article/),
   });
-  // Written, as a draft: not waiting again (approving once more would write it twice).
+  // Written, as a draft, and applied.
   expect(await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: full.id }, select: { status: true } })).toEqual({ status: "APPLIED" });
   expect(await prisma.article.count({ where: { projectId: project.id, title: "Export your data", publishedAt: null } })).toBe(1);
 });

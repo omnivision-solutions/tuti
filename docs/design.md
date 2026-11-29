@@ -977,7 +977,8 @@ widths, in light and dark (in development only).
   there saves on Enter or on leaving its box, with what the server refuses said under it (the one field that doesn't
   wait for the page's Save, since it belongs to the control above the form).
 - Anything that can't be undone (delete, merge, remove) asks first in an
-  `AlertDialog` that says what will happen.
+  `AlertDialog` that says what will happen. Autopilot's Approve is the exception: its review is the
+  check, so it goes at once (the post's status change says whom it emails).
 - Feedback for actions goes in a toast (`sonner`): short and in the past tense
   ("Merged into #12", "Status: Planned").
 - Disable buttons while their action runs.

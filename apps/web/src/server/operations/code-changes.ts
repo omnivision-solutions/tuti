@@ -1318,7 +1318,16 @@ const appliedOut = z
     status: z.literal("applied").meta({ examples: ["applied"] }),
     post: z.number().int().optional().describe("The post's number, for a post's update or link").meta({ examples: [42] }),
     article: z.string().optional().describe("The article's slug, for an article's edit or a new article's draft").meta({ examples: ["repeating-events"] }),
-    published: z.boolean().optional().describe("Whether the article is published: false on a draft, whose edits stay in the draft, and for a new article's draft").meta({ examples: [true] }),
+    published: z
+      .boolean()
+      .optional()
+      .describe("Whether the article is published: false on a draft, whose edits stay in the draft, and for a new article's draft unless `publishDraft` published it")
+      .meta({ examples: [true] }),
+    notPublished: z
+      .string()
+      .optional()
+      .describe("A new article's draft asked to be published (`publishDraft`) but refused (the plan's article limit): why. It's saved as a draft")
+      .meta({ examples: ["Your plan publishes up to 50 articles. Unpublish some, or upgrade to Pro."] }),
     changelog: z.number().int().optional().describe("The changelog entry's number, for the changelog line").meta({ examples: [18] }),
   })
   .describe("The action, applied");
@@ -1768,12 +1777,12 @@ export const applyCodeChangeAction = defineOperation({
       if (!input.publishDraft) {
         return applied;
       }
-      // Written first: a publish refused (the plan's article limit) leaves it a draft, and says so.
+      // Written first: a publish refused (the plan's article limit) leaves it a draft, applied, saying why.
       try {
         await runOperation(publishArticle, context, { slug: applied.article });
       } catch (error) {
         if (error instanceof OperationError) {
-          throw new OperationError(error.status, error.code, `Saved as a draft, not published: ${error.message}`);
+          return { ...applied, notPublished: error.message };
         }
         throw error;
       }
