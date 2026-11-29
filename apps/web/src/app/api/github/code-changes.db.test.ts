@@ -6,7 +6,7 @@ import { billingFile, creditsOn, type FakeDecision, type FakePullRequest, type G
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { actAs, createProject, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
-import { setCodeChangeAnalysis } from "@/server/github";
+import { updateAutopilotSettings } from "@/server/operations/autopilot";
 import { addChangelogPullRequests, addedPullRequestsAnalysed, removeChangelogPullRequest } from "@/server/operations/changelog";
 import { analyseCodeChange, codeChangeDetail, codeChangeList, getCodeChangeTarget, resumeCodeChanges } from "@/server/operations/code-changes";
 import { call } from "@/server/operations/run";
@@ -164,7 +164,7 @@ describe("reading", () => {
     const pr = { repo, number: 1, url: `https://github.com/${repo}/pull/1`, title: "Dark mode 1" };
     expect(await addToRunningDraft(project.id, pr, { repoId: installationId })).toBe(false);
     // With code changes turned off, labels decide again: it has none, so a redelivery puts it in.
-    await setCodeChangeAnalysis(project.slug, false);
+    await call(updateAutopilotSettings, { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id }, { analyse: false });
     expect(await merge(1)).toBe(200);
     expect(await prisma.changelogEntryPullRequest.count({ where: { entry: { projectId: project.id } } })).toBe(1);
   });
@@ -233,7 +233,7 @@ describe("reading", () => {
   });
 
   test("turned off by the team, merged pull requests only feed the changelog draft: nothing is read", async () => {
-    expect(await setCodeChangeAnalysis(project.slug, false)).toEqual({});
+    expect(await call(updateAutopilotSettings, { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id }, { analyse: false })).toEqual({});
     github.pullRequest(repo, pullRequest(5));
     await merge(5);
     expect(await changes()).toEqual([]);
@@ -241,7 +241,7 @@ describe("reading", () => {
     expect(await prisma.changelogEntryPullRequest.count({ where: { entry: { projectId: project.id } } })).toBe(1);
 
     // On again: the next merge is analysed.
-    await setCodeChangeAnalysis(project.slug, true);
+    await call(updateAutopilotSettings, { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id }, { analyse: true });
     github.pullRequest(repo, pullRequest(6));
     model.decide(INTERNAL);
     noDocs();
@@ -252,7 +252,7 @@ describe("reading", () => {
   test("turned off while it waited (say, for a retry): the code change goes, unread", async () => {
     expect(await merge(7)).toBe(503);
     const { id } = await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id } });
-    await setCodeChangeAnalysis(project.slug, false);
+    await call(updateAutopilotSettings, { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id }, { analyse: false });
     github.pullRequest(repo, pullRequest(7));
     const reads = readsOf(7).length;
     await enqueue("codeChange", { codeChangeId: id, force: false, pastGate: false, resume: false });
@@ -1990,11 +1990,11 @@ describe("retries when the AI provider didn't answer", () => {
     model.decide(INTERNAL);
     model.fail(503);
     await merge(69);
-    await setCodeChangeAnalysis(project.slug, false);
+    await call(updateAutopilotSettings, { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id }, { analyse: false });
     expect(await sweep(61)).toEqual({ due: 1, queued: 0, dropped: 1, waiting: 0 });
     expect(await row(69)).toMatchObject({ state: "FAILED", retryAt: null });
 
-    await setCodeChangeAnalysis(project.slug, true);
+    await call(updateAutopilotSettings, { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id }, { analyse: true });
     github.pullRequest(repo, pullRequest(70));
     model.decide(INTERNAL);
     model.fail(503);

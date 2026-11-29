@@ -163,8 +163,10 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   const saveHeld = new Promise<void>((resolve) => (releaseSave = resolve));
   let sent = 0;
   let answered = 0;
+  // Its saves (autopilot.update, through tRPC), one at a time in the order flipped.
+  const isSave = (url: string) => new URL(url).pathname.split("/api/trpc/")[1]?.split(",").includes("autopilot.update") ?? false;
   await owner.route("**/*", async (route) => {
-    if (!route.request().headers()["next-action"]) {
+    if (!isSave(route.request().url())) {
       return route.fallback();
     }
     sent += 1;
@@ -176,7 +178,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
     await route.fallback();
   });
   owner.on("response", (response) => {
-    if (response.request().headers()["next-action"]) {
+    if (isSave(response.url())) {
       answered += 1;
     }
   });

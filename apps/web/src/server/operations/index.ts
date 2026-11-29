@@ -23,6 +23,10 @@ import {
   updateAssistantSettings,
 } from "./assistant";
 import {
+  getAutopilotSettings,
+  updateAutopilotSettings,
+} from "./autopilot";
+import {
   createBoard,
   deleteBoard,
   getBoardsPage,
@@ -613,6 +617,8 @@ export const all = [
   getUsage,
   getAiModels,
   updateAiModels,
+  getAutopilotSettings,
+  updateAutopilotSettings,
   getCodeChangesTuning,
   getTuningPage,
   updateCodeChangesTuning,
