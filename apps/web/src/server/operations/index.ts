@@ -18,6 +18,7 @@ import {
   updateApiReference,
 } from "./api-references";
 import { getTryTarget } from "./api-try";
+import { getArticleVersion } from "./article-version";
 import {
   getAssistantSettings,
   updateAssistantSettings,
@@ -559,6 +560,7 @@ export const all = [
   verifyArticle,
   listVerifications,
   verifyAll,
+  getArticleVersion,
   startImport,
   getImport,
   getImportSettings,

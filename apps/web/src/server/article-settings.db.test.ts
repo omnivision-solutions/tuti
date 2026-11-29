@@ -7,9 +7,8 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { portalUrl } from "@/lib/hosts";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, saveFromEditor, saveSettingsFromEditor, signUp, type TestUser } from "@/test/helpers";
 
-import { saveArticle, saveArticleSettings } from "./docs";
 import { docsContents } from "./docs-queries";
 import { searchDocs } from "./docs-search";
 import { createArticle, createCollection, createTab, getArticle, listArticles, publishArticle, updateArticle } from "./operations/docs";
@@ -154,9 +153,7 @@ test("a new article keeps the description written with its title and body", asyn
   data.set("title", "Inviting your team");
   data.set("content", JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Open Settings." }] }] }));
   data.set("description", "Add teammates and pick their roles.");
-  await saveArticle(project.slug, null, {}, data).catch((error: { digest?: string }) => {
-    expect(error.digest).toContain("NEXT_REDIRECT");
-  });
+  expect(await saveFromEditor(project.slug, null, data)).toEqual({ at: "inviting-your-team" });
   expect(await call(getArticle, as(), { slug: "inviting-your-team" })).toMatchObject({ description: "Add teammates and pick their roles.", body: "Open Settings." });
 });
 
@@ -168,12 +165,11 @@ describe("the editor's Settings dialog", () => {
     }
     return data;
   };
-  /** The action's redirect (its new address), or its result. */
-  const save = (slug: string, fields: Record<string, string>) =>
-    saveArticleSettings(project.slug, slug, {}, form(fields)).then(
-      (result) => result,
-      (error: { digest?: string }) => error.digest?.split(";")[2] ?? Promise.reject(error),
-    );
+  /** The address it opens (moved), or its result. */
+  const save = async (slug: string, fields: Record<string, string>) => {
+    const { at, ...result } = await saveSettingsFromEditor(project.slug, slug, form(fields));
+    return at ? `/app/${project.slug}/docs/${at}` : result;
+  };
 
   test("saves its fields only, keywords by commas or lines, and opens the new address", async () => {
     actAs(owner);
@@ -207,7 +203,7 @@ describe("the editor's Settings dialog", () => {
       changes: { title: "Billing", body: "Pay by card.", collection: { slug: "basics" } },
     });
     // A form without them (the editor's, saving its title and text) leaves them as they are.
-    expect(await saveArticle(project.slug, "billing", {}, form({ title: "Paying" }))).not.toHaveProperty("error");
+    expect(await saveFromEditor(project.slug, "billing", form({ title: "Paying" }))).not.toHaveProperty("error");
     expect(await save("billing", { description: "How we charge." })).toEqual({});
     expect(await call(getArticle, as(), { slug: "billing" })).toMatchObject({
       showUpdatedDate: false,

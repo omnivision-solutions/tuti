@@ -609,7 +609,7 @@ test("the team reviews article history, changes visibility and restores a delete
     await team.mouse.click(end.x, end.y);
     await team.keyboard.type(sentence);
     // Done once the save's response is in (a toast from the first save may still be showing at the second).
-    const saved = team.waitForResponse((response) => response.request().headers()["next-action"] !== undefined);
+    const saved = team.waitForResponse((response) => new URL(response.url()).pathname.includes("/api/trpc/articles.update"));
     const before = await editor.elementHandle();
     await team.getByRole("button", { name: /^(Save|Saved|Saving…)$/ }).click();
     await saved;
