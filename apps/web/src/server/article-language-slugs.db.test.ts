@@ -437,7 +437,7 @@ test("unnamed versions are named those waiting longest first, and one that fails
   const other = (await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug: "invoices" } })).id;
   // This file's other tests leave some: named first.
   while (Number((await handlers.retryArticleTranslations({}, log)).named ?? 0) > 0);
-  const first = await version(articleId, "de", null, "Abrechnung");
+  await version(articleId, "de", null, "Abrechnung");
   await version(other, "de", null, "Rechnungen");
   const size = nameBatch.size;
   nameBatch.size = 1;
@@ -451,7 +451,6 @@ test("unnamed versions are named those waiting longest first, and one that fails
       { title: "Abrechnung", slug: null },
       { title: "Rechnungen", slug: "rechnungen" },
     ]);
-    expect(first.id).toBeTruthy();
   } finally {
     spy.mockRestore();
     nameBatch.size = size;

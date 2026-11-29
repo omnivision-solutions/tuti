@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
-import { query } from "./db";
 import { APP_URL, portalUrl } from "./env";
 import { apiFor, createProject, newPerson, signUp } from "./helpers";
 import { nextModelReply } from "./model";
@@ -11,7 +10,7 @@ import { nextModelReply } from "./model";
 /**
  * An article in the reader's language (docs/plan.md, Languages, L8): its German version at its German address, and in
  * French, which it isn't translated into, the English with a line saying so. German and French are Manual for new pages
- * (nothing asks the model here); the German version is the team's, written straight to the database.
+ * (nothing asks the model here); the German version is the team's, written through the API.
  */
 test("a reader reads an article in German at its German address, and in French sees the English with a line saying so", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -22,13 +21,11 @@ test("a reader reads an article in German at its German address, and in French s
   await api("/languages", { languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }] }, "PATCH");
   await api("/articles", { title: "Billing", body: "Pay by card." });
   await api("/articles/billing/publish", {});
-  const [{ id, projectId }] = await query(`SELECT a.id, a."projectId" FROM article a JOIN project p ON p.id = a."projectId" WHERE p.slug = $1 AND a.slug = 'billing'`, [slug]);
+  // The team's German, written and published.
+  const blank = (await api("/articles/billing/languages/de", undefined, "GET")) as unknown as { version: string };
   const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Mit Karte zahlen." }] }] };
-  await query(
-    `INSERT INTO article_translation (id, "articleId", "projectId", language, automatic, title, slug, content, body, "publishedAt", "updatedAt")
-     VALUES ($1, $2, $3, 'de', false, 'Abrechnung', 'abrechnung', $4, 'Mit Karte zahlen.', now(), now())`,
-    [randomUUID(), id, projectId, JSON.stringify(content)],
-  );
+  await api("/articles/billing/languages/de/draft", { title: "Abrechnung", content, version: blank.version }, "PATCH");
+  await api("/articles/billing/languages/de/publish", {});
 
   const reader = await newPerson(browser, portalUrl(slug));
   await reader.goto("/de/docs/abrechnung");
@@ -175,10 +172,9 @@ test("English changes a section of the team's German: the orange line shows what
   await team.getByRole("button", { name: "Update those sections" }).click();
   await team.getByRole("alertdialog", { name: "Translate those sections again?" }).getByRole("button", { name: "Translate again" }).click();
   await expect(team.getByRole("region", { name: /Notifications/ }).getByText("Sections sent for translation")).toBeVisible();
-  // Translated in the background: there once the page is read again.
-  await expect(async () => {
-    await team.reload();
-    await expect(team.getByRole("textbox", { name: "Text" })).toContainText("Gebühren sind ein Jahr lang kostenlos.", { timeout: 1000 });
-  }).toPass();
+  // Translated in the background: once the job has written it, the page read again shows it.
+  await expect.poll(async () => JSON.stringify(await api(`/articles/${article}/languages/de`, undefined, "GET"))).toContain("Gebühren sind ein Jahr lang kostenlos.");
+  await team.reload();
+  await expect(team.getByRole("textbox", { name: "Text" })).toContainText("Gebühren sind ein Jahr lang kostenlos.");
   await expect(team.getByText("English changed in 1 section since this was edited.")).toBeHidden();
 });

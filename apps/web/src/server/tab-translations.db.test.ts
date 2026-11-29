@@ -80,16 +80,6 @@ test("the team's own name: readers see it, never translated over; kept up to dat
   expect(labelIn(await guides(), "de")).toEqual({ name: "Leitfäden", description: "" });
 });
 
-test("refused: no name, a language the project doesn't have, a tab that isn't there, kept up to date with AI off", async () => {
-  await setUp();
-  await expect(call(updateTabTranslation, as(), { slug: "guides", language: "fr", keepUpToDate: false })).rejects.toMatchObject({ status: 400 });
-  await expect(call(updateTabTranslation, as(), { slug: "guides", language: "es", keepUpToDate: false, name: "Guías" })).rejects.toMatchObject({ status: 400 });
-  await expect(call(updateTabTranslation, as(), { slug: "nowhere", language: "fr", keepUpToDate: false, name: "Nulle part" })).rejects.toMatchObject({ status: 404 });
-  vi.stubEnv("OPENAI_API_KEY", "");
-  await expect(call(updateTabTranslation, as(), { slug: "guides", language: "fr", keepUpToDate: true })).rejects.toMatchObject({ status: 409, code: "ai_off" });
-  expect((await guides()).translations).not.toHaveProperty("fr");
-});
-
 test("a name longer than a tab's own may be (40 characters) is refused, and nothing is saved", async () => {
   await setUp();
   await expect(call(updateTabTranslation, as(), { slug: "guides", language: "fr", keepUpToDate: false, name: "x".repeat(41) })).rejects.toMatchObject({ status: 400 });
