@@ -275,7 +275,7 @@ describe("the live stream", () => {
     const stop = watchLive({ server: "https://tuti.example.com", token: "t", project: "acme" }, (number) => changed.push(number), fetchFn);
     await vi.waitFor(() => expect(changed).toEqual([null, 12, null]));
     stop();
-    expect(fetchFn).toHaveBeenCalledWith("https://tuti.example.com/api/live", expect.objectContaining({ headers: { accept: "text/event-stream", authorization: "Bearer t", "tuti-project": "acme" } }));
+    expect(fetchFn).toHaveBeenCalledWith("https://tuti.example.com/api/live?project=acme", expect.objectContaining({ headers: { accept: "text/event-stream", authorization: "Bearer t", "Tuti-Client": "mobile" } }));
   });
 
   it("while it can't connect, tries again every 3 seconds and fetches every 10", async () => {

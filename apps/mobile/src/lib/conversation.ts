@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from "expo-file-system";
 
 import { ApiError } from "./api";
-import { type Client, type Outputs, viaTrpc } from "./trpc";
+import { type Client, liveRequest, type Outputs, viaTrpc } from "./trpc";
 
 /**
  * One conversation: what `conversations.get` answers, replying, uploading, Draft with AI, the drafts kept on the phone,
@@ -691,8 +691,9 @@ export function watchLive(session: { server: string; token: string; project?: st
   void (async () => {
     while (!signal.aborted) {
       try {
-        const response = await fetchFn(`${session.server}/api/live`, {
-          headers: { accept: "text/event-stream", authorization: `Bearer ${session.token}`, ...(session.project && { "tuti-project": session.project }) },
+        const { url, headers } = liveRequest(session);
+        const response = await fetchFn(url, {
+          headers,
           signal,
         });
         if (!response.ok || !response.body) {

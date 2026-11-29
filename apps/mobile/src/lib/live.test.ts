@@ -52,8 +52,8 @@ describe("openLive", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(updates).toEqual([{ kind: "all" }, { kind: "conversation", number: 7 }]);
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://tuti.example.com/api/live");
-    expect(init.headers).toMatchObject({ authorization: "Bearer token-1", "tuti-project": "acme" });
+    expect(url).toBe("https://tuti.example.com/api/live?project=acme");
+    expect(init.headers).toEqual({ accept: "text/event-stream", authorization: "Bearer token-1", "Tuti-Client": "mobile" });
     close();
   });
 

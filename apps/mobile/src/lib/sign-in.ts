@@ -116,9 +116,10 @@ export async function checkServer(server: string): Promise<boolean> {
 
 /**
  * The app's own calls a server must serve (its spec's `info["x-tuti-mobile"]`, apps/web operations/openapi.ts): raised
- * with the server's as the app starts calling a new internal procedure. 1: the project list, account.projects.
+ * with the server's as the app starts calling something new of it. 1: the project list, account.projects. 2: the live
+ * stream as the router takes the session (`Tuti-Client`, the project in the query).
  */
-export const MOBILE_CALLS = 1;
+export const MOBILE_CALLS = 2;
 const servesApp = (spec: OpenApi) => {
   const served = spec.info?.["x-tuti-mobile"];
   return typeof served === "number" && served >= MOBILE_CALLS;

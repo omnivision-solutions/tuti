@@ -4,6 +4,7 @@ import { AppState, type AppStateStatus, Pressable, Text } from "react-native";
 
 import { cached, cacheGeneration, keep, startCache } from "~/lib/offline";
 import { SessionProvider, useSession } from "~/lib/session";
+import { MOBILE_CALLS } from "~/lib/sign-in";
 
 // Secure storage in memory, each write held until the test lets it land.
 const mockStored = new Map<string, string>();
@@ -239,7 +240,7 @@ describe("the session's server", () => {
 
     // Updated meanwhile: seen as the app comes back to the foreground, however soon after the last check.
     wifiLogin = false;
-    served = () => spec(1);
+    served = () => spec(MOBILE_CALLS);
     await act(async () => comeBack("active"));
     expect(await screen.findByText("calls")).toBeTruthy();
   });
@@ -252,7 +253,7 @@ describe("the session's server", () => {
       const path = String(url);
       reads += path.endsWith("/get-session") ? 1 : 0;
       if (path.endsWith("/api/v1/openapi.json")) {
-        return spec(1);
+        return spec(MOBILE_CALLS);
       }
       if (path.includes("/api/trpc/")) {
         return Response.json({ error: { json: { message: "Sign in again", code: -32001, data: { code: "UNAUTHORIZED", httpStatus: 401 } } } }, { status: 401 });

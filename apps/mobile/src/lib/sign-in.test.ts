@@ -2,7 +2,7 @@ import { webcrypto } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
 import { challengeOf, newState, newVerifier } from "./pkce";
-import { awaitingReturn, checkServer, continueWith, finishSignIn, forgotPasswordUrl, queryOf, readReturn, signInWithPassword } from "./sign-in";
+import { awaitingReturn, checkServer, continueWith, MOBILE_CALLS, finishSignIn, forgotPasswordUrl, queryOf, readReturn, signInWithPassword } from "./sign-in";
 
 vi.mock("expo-crypto", () => ({
   CryptoDigestAlgorithm: { SHA256: "SHA-256" },
@@ -22,7 +22,7 @@ vi.mock("expo-web-browser", () => browser);
 /** A current server's spec, as the sign-in reads it first; `answer` for everything else. */
 const CURRENT_SPEC = {
   openapi: "3.1.0",
-  info: { "x-tuti-mobile": 1 },
+  info: { "x-tuti-mobile": MOBILE_CALLS },
   paths: { "/conversations/{number}/messages": { post: { operationId: "conversations.reply", requestBody: { content: { "application/json": { schema: { properties: { requestId: {} } } } } } } } },
 };
 const withSpec = (answer: (url: string) => Response | Promise<Response>) =>
@@ -201,7 +201,7 @@ describe("signing in with a password", () => {
 
 describe("the server, checked before anything is sent", () => {
   /** A server's spec, its `conversations.reply` body with these properties. */
-  const spec = (properties: Record<string, unknown>, info: Record<string, unknown> = { "x-tuti-mobile": 1 }) => ({
+  const spec = (properties: Record<string, unknown>, info: Record<string, unknown> = { "x-tuti-mobile": MOBILE_CALLS }) => ({
     openapi: "3.1.0",
     info,
     paths: {
@@ -221,7 +221,7 @@ describe("the server, checked before anything is sent", () => {
       "fetch",
       serving({
         openapi: "3.1.0",
-        info: { "x-tuti-mobile": 1 },
+        info: { "x-tuti-mobile": MOBILE_CALLS },
         paths: { "/conversations/{number}/messages": { post: { operationId: "conversations.reply", requestBody: { content: { "application/json": { schema: { $ref: "#/components/schemas/Reply" } } } } } } },
         components: { schemas: { Reply: { properties: { requestId: {} } } } },
       }),
@@ -249,6 +249,9 @@ describe("the server, checked before anything is sent", () => {
     vi.stubGlobal("fetch", serving(spec({ requestId: {} }, {})));
     await expect(checkServer("https://tuti.example.com")).rejects.toThrow(outdated);
     vi.stubGlobal("fetch", serving(spec({ requestId: {} }, { "x-tuti-mobile": 0 })));
+    await expect(checkServer("https://tuti.example.com")).rejects.toThrow(outdated);
+    // One serving the project list but not the live stream as the app now opens it.
+    vi.stubGlobal("fetch", serving(spec({ requestId: {} }, { "x-tuti-mobile": 1 })));
     await expect(checkServer("https://tuti.example.com")).rejects.toThrow(outdated);
     vi.unstubAllGlobals();
   });
