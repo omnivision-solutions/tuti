@@ -27,8 +27,9 @@ const text = { title: true, body: true, content: true, collection: { select: { s
  * Autopilot's edits waiting in a draft (both read before the text: one landing between them is in the text but not
  * here, so a save or Publish is refused rather than taking it unseen), its Settings panel, who reads it once
  * published, its languages, its screenshot lines, Ask AI and Edit with AI, and with `verify` the latest Verify run's
- * findings and why Verify can't run. Writes nothing: screenshots a run took but didn't place (`leftoverScreenshots`)
- * are placed by articles.screenshotsStatus, which the page calls; a stopped run is settled by the editor's poll.
+ * findings and why Verify can't run. Writes nothing: screenshots a run took but didn't place (its screenshot lines'
+ * `leftover`) are placed by the editor's ask as it opens (articles.screenshotsStatus); a stopped run is settled by its
+ * poll.
  * Gone (deleted, or never there): `article` null.
  */
 export const getDocsArticle = defineOperation({
@@ -39,7 +40,7 @@ export const getDocsArticle = defineOperation({
   internal: true,
   scope: "read",
   access: "team",
-  input: z.object({ slug: z.string().trim().min(1).max(80), verify: z.boolean().optional() }),
+  input: z.object({ slug: z.string().trim().min(1).max(200), verify: z.boolean().optional() }),
   output: z.object({
     article: z
       .object({
@@ -66,7 +67,6 @@ export const getDocsArticle = defineOperation({
         languages: z.array(z.unknown()).nullable(),
         mediaUrls: z.record(z.string(), z.string()).nullable(),
         screenshots: z.unknown(),
-        leftoverScreenshots: z.boolean(),
         canTakeScreenshots: z.boolean(),
         askAi: z.object({ paused: z.boolean() }).nullable(),
         imageEditing: z.object({ credits: z.boolean(), paused: z.boolean(), logo: z.unknown() }).nullable(),
@@ -108,12 +108,11 @@ export const getDocsArticle = defineOperation({
     const edited = article.changes ?? article;
     const content = displayDoc(edited);
     const listing = article.listing.toLowerCase() as Listing;
-    const [collections, access, project, member, latestRun] = await Promise.all([
+    const [collections, access, project, member] = await Promise.all([
       collectionOptions(projectId),
       accessChoices(projectId),
       prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, plan: true, portalAccess: true } }),
       prisma.teamMember.findUnique({ where: { projectId_userId: { projectId, userId: actingUserId(actor) } }, select: { role: true } }),
-      prisma.screenshotRun.findFirst({ where: { articleId: article.id }, orderBy: { createdAt: "desc" }, select: { state: true, placedAt: true } }),
     ]);
     // "Who can read" inherits from its collection (the published one: readers' access follows it), or (in none) from the first tab.
     const parent = article.collection ? collections.find((c) => c.slug === article.collection!.slug) : access.firstTab;
@@ -180,8 +179,6 @@ export const getDocsArticle = defineOperation({
         languages,
         mediaUrls: media,
         screenshots,
-        // A run that ended without its screenshots in the text (an older worker's, during a deploy, or one that died).
-        leftoverScreenshots: latestRun !== null && latestRun.state !== "RUNNING" && !latestRun.placedAt,
         canTakeScreenshots: member?.role === "OWNER" || member?.role === "ADMIN",
         askAi: aiEnabled() ? { paused } : null,
         // Edit with AI on the text's images (AI images): the project's logo to work from, the editor's own image first.

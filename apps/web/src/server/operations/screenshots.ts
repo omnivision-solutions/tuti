@@ -640,6 +640,9 @@ export async function lineScreenshots(projectId: string, target: LinesOf, doc: D
   // Going until its screenshots are placed, as screenshotsRunning says: one ended a moment before its job places
   // them still has the editor asking.
   const going = latest !== null && (latest.state === "RUNNING" || !latest.placedAt);
+  // For a read (writing nothing): one that ended without its screenshots in the text (an older worker's, a job that
+  // died) isn't going, it's left over, for the editor to have placed as it opens (its poll places them).
+  const leftover = !settle && latest !== null && latest.state !== "RUNNING" && !latest.placedAt;
   // (Not for a read, a GET writing nothing: the editor's poll while one runs settles it.)
   if (latest?.state === "RUNNING" && settle) {
     await settleStaleScreenshotRuns(projectId);
@@ -670,7 +673,8 @@ export async function lineScreenshots(projectId: string, target: LinesOf, doc: D
     // The lines, for Take screenshots to list before it sends them (the first MAX_SHOTS).
     lines: asked.slice(0, MAX_SHOTS),
     available: screenshotsAvailable() && setUp ? true : screenshotsAvailable() ? ("not_set_up" as const) : false,
-    running: run && going ? run.screenshots.length : null,
+    running: run && going && !leftover ? run.screenshots.length : null,
+    leftover,
     // A run for it ended: the section stays (focus goes to it after one), saying when every line is filled.
     ran: Boolean(run && !going),
     failed,

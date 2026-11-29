@@ -153,14 +153,15 @@ test("a run whose job didn't place its screenshots (an older worker's) has them 
   const { id } = await article(slug);
   // Going until it's placed: the editor asks, and the question places it.
   expect(await articleScreenshots(project.id, await article(slug), null)).toMatchObject({ running: 1, ran: false });
-  // The editor's read says so and places nothing; the page then asks articles.screenshotsStatus, which places them.
+  // The editor's read says it's left over (not going) and places nothing; the editor then asks articles.screenshotsStatus
+  // as it opens, which places them.
   actAs(owner);
   const caller = await callerNow();
-  expect((await caller.docs.article({ project: project.slug, slug }))?.article).toMatchObject({ leftoverScreenshots: true });
+  expect((await caller.docs.article({ project: project.slug, slug }))?.article).toMatchObject({ screenshots: { leftover: true, running: null } });
   expect(types(await savedText(slug))).toEqual(["paragraph"]);
   await caller.articles.screenshotsStatus({ project: project.slug, slug });
   expect(types(await savedText(slug))).toEqual(["image"]);
-  expect((await caller.docs.article({ project: project.slug, slug }))?.article).toMatchObject({ leftoverScreenshots: false });
+  expect((await caller.docs.article({ project: project.slug, slug }))?.article).toMatchObject({ screenshots: { leftover: false, ran: true } });
   // The same line written again later isn't filled again by that run.
   await call(updateArticle, as(), { slug, content: doc(paragraph("[Screenshot: The billing page]")) });
   expect(await placeLeftoverScreenshots({ articleId: id })).toBe(false);

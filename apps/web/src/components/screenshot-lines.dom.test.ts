@@ -1,0 +1,55 @@
+// @vitest-environment happy-dom
+import { act, createElement as h } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
+
+const { ScreenshotLines } = await import("./screenshot-lines");
+
+/** The poll's answer: the run's done, and the saved text is at `savedAt`. */
+const answers = (savedAt: string) => vi.fn(async () => new Response(JSON.stringify({ running: false, savedAt }), { status: 200 }));
+
+beforeEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.body.replaceChildren();
+});
+
+/** An article's lines with a run left over (it ended without placing its screenshots), as the editor opens. */
+const open = async (dirty: boolean) => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const screenshots = { savedAt: "r1", asked: 1, lines: ["The billing page"], available: true as const, running: null, ran: false, failed: [], estimate: null, credits: false, leftover: true };
+  await act(async () => root.render(h(ScreenshotLines, { projectSlug: "acme", poll: "/app/acme/docs/billing/screenshots", take: vi.fn(), screenshots, canTake: true, dirty })));
+  await act(async () => {});
+  return root;
+};
+
+test("a run's leftover screenshots are asked about once as the editor opens: placed, a form with nothing unsaved reads the page again", async () => {
+  const poll = answers("r2");
+  vi.stubGlobal("fetch", poll);
+  const root = await open(false);
+  expect(poll).toHaveBeenCalledTimes(1);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  // Not "taking" anything: the run had ended.
+  expect(document.body.textContent).not.toContain("Taking");
+  await act(async () => root.unmount());
+});
+
+test("placed while the form has unsaved changes, it says so instead of reading the page again (which would lose them)", async () => {
+  vi.stubGlobal("fetch", answers("r2"));
+  const root = await open(true);
+  expect(refresh).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain("The screenshots are in the saved text.");
+  await act(async () => root.unmount());
+});
+
+test("nothing placed (the saved text as shown), nothing happens", async () => {
+  vi.stubGlobal("fetch", answers("r1"));
+  const root = await open(false);
+  expect(refresh).not.toHaveBeenCalled();
+  expect(document.body.textContent).not.toContain("The screenshots are in the saved text.");
+  await act(async () => root.unmount());
+});

@@ -19,7 +19,6 @@ import { ArticleHistory } from "@/components/article-history";
 import { ArticleVerify } from "@/components/article-verify";
 import { ArticleTools } from "@/components/article-tools";
 import { DocsMore, DocsPageHeader } from "@/components/docs-page-header";
-import { LeftoverScreenshots } from "@/components/leftover-screenshots";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { type Listing, LISTING_LABELS } from "@/lib/article-listing";
 import { formatDay, timeAgo } from "@/lib/format";
@@ -74,8 +73,6 @@ export default async function ArticlePage(
   return (
     // Save in the top bar submits the form below, and says when it's saving; Settings beside it saves the rest.
     <ArticleEditor collections={article.collections}>
-      {/* A run's screenshots it didn't put in the text: placed now (the read above writes nothing). */}
-      {article.leftoverScreenshots && <LeftoverScreenshots projectSlug={slug} slug={article.slug} revision={newest?.id ?? null} />}
       <ArticleTools
         settings={
           <ArticleSettings
