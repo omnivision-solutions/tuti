@@ -5,6 +5,7 @@ import {
   widgetConversation,
   widgetConversations,
   widgetHere,
+  widgetMarkSeen,
   widgetSendMessage,
   widgetStartConversation,
   widgetUploadAttachment,
@@ -14,8 +15,8 @@ import { type Context, defineOperation, OperationError } from "./define";
 
 /**
  * The widget's Messages (docs/plan.md, Support inbox), for whoever's here: the widget's person by their token, the
- * portal's own signed-in reader, or a signed-out visitor by their token (messagesPerson). Internal: the panel's own reads
- * and saves. Refused while the project's Messages are off.
+ * portal's own signed-in reader, or a signed-out visitor by their token (messagesPerson), whatever the portal's privacy
+ * (`access: "messages"`). Internal: the panel's own reads and saves. Refused while the project's Messages are off.
  */
 
 /** What widget-inbox.ts says of a conversation that isn't one of theirs. */
@@ -48,7 +49,7 @@ const date = z.string();
 
 export const widgetMessagesHere = defineOperation({
   internal: true,
-  access: "reader",
+  access: "messages",
   errors: [404],
   name: "widgetMessages.here",
   title: "Say they're here",
@@ -65,7 +66,7 @@ export const widgetMessagesHere = defineOperation({
 
 export const listWidgetMessages = defineOperation({
   internal: true,
-  access: "reader",
+  access: "messages",
   errors: [404],
   name: "widgetMessages.list",
   title: "List their conversations",
@@ -96,15 +97,14 @@ export const listWidgetMessages = defineOperation({
 
 export const getWidgetMessages = defineOperation({
   internal: true,
-  access: "reader",
+  access: "messages",
   errors: [404],
   name: "widgetMessages.get",
   title: "Open a conversation",
-  summary: "One of their conversations' messages, oldest first; the team's are seen now they're shown (unless `markSeen` is false).",
-  // A GET that marks replies seen, as opening it in the panel always has: it starts and spends nothing.
+  summary: "One of their conversations' messages, oldest first. Reading them marks nothing seen (widgetMessages.seen does).",
   method: "GET",
   scope: "read",
-  input: z.object({ number, markSeen: z.boolean().default(true) }),
+  input: z.object({ number }),
   output: z.object({
     subject: z.string(),
     awaitingReply: z.boolean(),
@@ -136,15 +136,29 @@ export const getWidgetMessages = defineOperation({
       }),
     ),
   }),
-  run: async (context, { number, markSeen }) => {
-    const opened = answered(await widgetConversation(await here(context), number, markSeen));
+  run: async (context, { number }) => {
+    const opened = answered(await widgetConversation(await here(context), number));
     return { ...opened, messages: opened.messages.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() })) };
   },
 });
 
+export const markWidgetMessagesSeen = defineOperation({
+  internal: true,
+  access: "messages",
+  errors: [404],
+  name: "widgetMessages.seen",
+  title: "Mark replies seen",
+  summary: "The team's replies in one of their conversations, seen now the panel shows them: they aren't emailed.",
+  method: "POST",
+  scope: "write",
+  input: z.object({ number }),
+  output: z.object({}),
+  run: async (context, { number }) => answered(await widgetMarkSeen(await here(context), number)),
+});
+
 export const startWidgetMessages = defineOperation({
   internal: true,
-  access: "reader",
+  access: "messages",
   errors: [404],
   name: "widgetMessages.start",
   title: "Start a conversation",
@@ -160,7 +174,7 @@ export const startWidgetMessages = defineOperation({
 
 export const uploadWidgetAttachment = defineOperation({
   internal: true,
-  access: "reader",
+  access: "messages",
   errors: [404],
   name: "widgetMessages.upload",
   title: "Start an attachment's upload",
@@ -174,7 +188,7 @@ export const uploadWidgetAttachment = defineOperation({
 
 export const sendWidgetMessage = defineOperation({
   internal: true,
-  access: "reader",
+  access: "messages",
   errors: [404],
   name: "widgetMessages.send",
   title: "Send a message",
@@ -188,7 +202,7 @@ export const sendWidgetMessage = defineOperation({
 
 export const askWidgetPerson = defineOperation({
   internal: true,
-  access: "reader",
+  access: "messages",
   errors: [404],
   name: "widgetMessages.askPerson",
   title: "Ask a person",

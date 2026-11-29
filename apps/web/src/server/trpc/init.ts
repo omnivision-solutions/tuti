@@ -123,7 +123,8 @@ export async function projectOf(ctx: TrpcContext, slug: string | undefined, acce
   if (!slug) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "Say which project: its slug in `project`" });
   }
-  const readers = access === "reader";
+  // Signed in or not: the portal's readers, and whoever writes in the widget's Messages.
+  const readers = access === "reader" || access === "messages";
   // Whether this request may read the project's portal: its session, its reader cookies, the widget's signed-in person.
   const mayRead = (projectId: string) => () =>
     mayReadPortal(

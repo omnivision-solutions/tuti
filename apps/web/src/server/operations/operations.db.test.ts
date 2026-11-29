@@ -374,9 +374,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "widget.update": () => ({ label: "Matrix", color: "#5b21b6", links: [{ label: "Status", url: "https://status.example.com" }] }),
   // The widget's Messages, as the owner signed in (their own conversation #3; Messages are on).
   "widgetMessages.askPerson": () => ({ number: 3 }),
-  "widgetMessages.get": () => ({ number: 3, markSeen: false }),
+  "widgetMessages.get": () => ({ number: 3 }),
   "widgetMessages.here": () => ({}),
   "widgetMessages.list": () => ({}),
+  "widgetMessages.seen": () => ({ number: 3 }),
   "widgetMessages.send": () => ({ number: 3, text: "From the matrix" }),
   "widgetMessages.start": () => ({ text: "From the matrix" }),
   "widgetMessages.upload": () => ({ filename: "matrix.png", contentType: "image/png", size: 1000 }),

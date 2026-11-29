@@ -37,8 +37,9 @@ function inputOf(operation: Operation) {
 
 function procedure(operation: Operation) {
   const allowed = procedureFor(operation);
-  // Anyone who can read the portal, signed in or not, for `reader` operations; someone signed in for the rest.
-  const built = (operation.access === "reader" ? baseProcedure : signedInProcedure)
+  // Anyone who can read the portal, signed in or not, for `reader` operations (and whoever writes in the widget's
+  // Messages, `messages`); someone signed in for the rest.
+  const built = (operation.access === "reader" || operation.access === "messages" ? baseProcedure : signedInProcedure)
     .use(async ({ ctx, getRawInput, next }) => {
       // Who may, before the input is checked (as REST always answered): a typo in the slug or a refusal, then the input.
       const { project } = ((await getRawInput()) ?? {}) as { project?: unknown };

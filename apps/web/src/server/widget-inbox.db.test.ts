@@ -512,3 +512,26 @@ test("a translated reply reaches them in their language, with what the team wrot
     ],
   });
 });
+
+test("opening a conversation is a read that marks nothing seen; the panel's own save (widgetMessages.seen) marks the team's replies seen", async () => {
+  const { project, team, auth } = await setup();
+  await widgetStartConversation(project.slug, auth, "Where's my invoice?");
+  await call(replyToConversation, team, { number: 1, body: "In Billing → Invoices." });
+  const unseen = () => prisma.conversationMessage.count({ where: { conversation: { projectId: project.id }, author: "TEAM", seenAt: null } });
+  // A GET (a top-level link, an image on another page of the site): nothing seen, so the reply is still emailed.
+  expect(await widgetConversation(project.slug, auth, 1, false)).toMatchObject({ messages: [{ body: "Where's my invoice?" }, { body: "In Billing → Invoices." }] });
+  expect(await unseen()).toBe(1);
+  // Shown in the panel: its save marks it seen.
+  await widgetConversation(project.slug, auth, 1);
+  expect(await unseen()).toBe(0);
+});
+
+test("Messages don't depend on the portal's privacy: on a private portal, a visitor starts a conversation, sends to it and lists it", async () => {
+  const { project } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+  const started = await widgetStartConversation(project.slug, {}, "Can I get a demo?", "e2e-visitor@example.com");
+  expect(started).toEqual({ number: 1, visitor: expect.any(String) });
+  const visitor = { visitor: (started as { visitor: string }).visitor };
+  expect(await widgetSendMessage(project.slug, visitor, 1, "Next week works")).toEqual({});
+  expect(await widgetConversations(project.slug, visitor)).toMatchObject({ conversations: [{ number: 1 }] });
+});

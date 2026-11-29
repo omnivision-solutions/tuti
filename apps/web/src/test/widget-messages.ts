@@ -43,8 +43,13 @@ export async function widgetConversations(projectSlug: string, auth: WidgetAuth)
 }
 
 export async function widgetConversation(projectSlug: string, auth: WidgetAuth, number: number, markSeen = true) {
-  return (await caller(projectSlug, auth))
-    .get({ project: projectSlug, number: Number(number), markSeen })
+  const messages = await caller(projectSlug, auth);
+  // As the panel does: shown, its replies are seen first (a save of its own), then read.
+  if (markSeen) {
+    await messages.seen({ project: projectSlug, number: Number(number) }).catch(() => {});
+  }
+  return messages
+    .get({ project: projectSlug, number: Number(number) })
     .then((opened) => ({ ...opened, messages: opened.messages.map((m) => ({ ...m, createdAt: new Date(m.createdAt) })) }))
     .catch((error) => bare(refused(error)));
 }

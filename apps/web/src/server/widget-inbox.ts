@@ -108,12 +108,12 @@ async function theirConversation(who: Person, number: number) {
 }
 
 /**
- * One of their conversations' messages, oldest first; the team's are seen now that they're shown (unless the panel is hidden: `markSeen` false).
+ * One of their conversations' messages, oldest first (reading them marks nothing seen: widgetMarkSeen does, as the panel shows them).
  * With whether it's waiting for the team's reply (`awaitingReply`: not closed, nor marked spam, which it never says), the address its replies are emailed to once they've left (`emailedTo`, replyRecipient's),
  * and how long the team usually takes to reply (`replyMs`, usualReplyMs). `withAi`: the AI has it (W13), `answering` while
  * its turn is due, and `askPerson` while Ask a person would hand it to the team (not once their latest message was).
  */
-export async function widgetConversation(who: Person, number: number, markSeen = true): Promise<
+export async function widgetConversation(who: Person, number: number): Promise<
   Result<{
     subject: string;
     awaitingReply: boolean;
@@ -149,13 +149,6 @@ export async function widgetConversation(who: Person, number: number, markSeen =
   const conversation = await theirConversation(who, number);
   if (!conversation) {
     return { error: "Conversation not found" };
-  }
-  if (markSeen !== false) {
-    await prisma.conversationMessage.updateMany({
-      // The team's replies, and the AI's (a workflow's set reply): seen here, they aren't emailed.
-      where: { conversationId: conversation.id, author: { in: ["TEAM", "AI"] }, note: false, seenAt: null },
-      data: { seenAt: new Date() },
-    });
   }
   const [messages, to, replyMs, { teamLanguage }] = await Promise.all([
     prisma.conversationMessage.findMany({
@@ -217,6 +210,22 @@ export async function widgetConversation(who: Person, number: number, markSeen =
       createdAt: m.createdAt,
     })),
   };
+}
+
+/**
+ * The team's replies in one of their conversations, and the AI's (a workflow's set reply), seen now the panel shows them:
+ * they aren't emailed. A save of its own (widgetMessages.seen, a POST), never a read's side effect: it holds back emails.
+ */
+export async function widgetMarkSeen(who: Person, number: number): Promise<Result<object>> {
+  const conversation = await theirConversation(who, number);
+  if (!conversation) {
+    return { error: "Conversation not found" };
+  }
+  await prisma.conversationMessage.updateMany({
+    where: { conversationId: conversation.id, author: { in: ["TEAM", "AI"] }, note: false, seenAt: null },
+    data: { seenAt: new Date() },
+  });
+  return {};
 }
 
 /** Their limits: a few new conversations a day, and messages no faster than a person types. */

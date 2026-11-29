@@ -31,8 +31,14 @@ export function useMessages() {
           const { error: message, code } = refused(error);
           return auth.visitor && code === "unauthorized" ? { error: message, expired: true as const } : { error: message };
         }),
-      widgetConversation: (project: string, auth: WidgetAuth, number: number, markSeen = true) =>
-        client.widgetMessages.get.query({ project, number, markSeen }, as(auth)).catch(refused),
+      /** `markSeen`: the panel shows it, so the team's replies are seen (a save of its own, before the read). */
+      widgetConversation: async (project: string, auth: WidgetAuth, number: number, markSeen = true) => {
+        if (markSeen) {
+          // Not one of theirs, or Messages off: the read says so.
+          await client.widgetMessages.seen.mutate({ project, number }, as(auth)).catch(() => {});
+        }
+        return client.widgetMessages.get.query({ project, number }, as(auth)).catch(refused);
+      },
       widgetStartConversation: (project: string, auth: WidgetAuth, text: string, email?: string, attachments: string[] = []) =>
         client.widgetMessages.start.mutate({ project, text, email, attachments }, as(auth)).catch(refused),
       widgetUploadAttachment: (project: string, auth: WidgetAuth, file: { filename: string; contentType: string; size: number }) =>

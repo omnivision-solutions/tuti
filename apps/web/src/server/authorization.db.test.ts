@@ -1498,7 +1498,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     uploadersOwn: true,
     scope: "read",
     seed: messagesOn,
-    call: (caller, slug) => caller.widgetMessages.get({ project: slug, number: 900, markSeen: false }),
+    call: (caller, slug) => caller.widgetMessages.get({ project: slug, number: 900 }),
   },
   "widgetMessages.here": {
     allowed: "signed in",
@@ -1515,7 +1515,17 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     scope: "read",
     seed: (f) => prisma.project.update({ where: { id: f.projectId }, data: { supportInbox: true } }),
     call: (caller, slug) => caller.widgetMessages.list({ project: slug }),
-  },  "widgetMessages.send": {
+  },  "widgetMessages.seen": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    peopleOnly: true,
+    // Their own conversation only: anyone else's is missing to them.
+    uploadersOwn: true,
+    scope: "write",
+    seed: messagesOn,
+    call: (caller, slug) => caller.widgetMessages.seen({ project: slug, number: 900 }),
+  },
+  "widgetMessages.send": {
     allowed: "signed in",
     refusesSsoUsers: true,
     peopleOnly: true,
