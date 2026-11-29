@@ -264,7 +264,9 @@ describe("GraphQL", () => {
     };
     refused(body({ query: "{ a }", extensions: { persistedQuery: {} } }));
     refused(body({ query: 1 }));
+    refused(body({ query: "" }));
     refused(body({ query: "{ a }", variables: "x" }));
+    refused(body({ query: "{ a }", variables: [] }));
     refused(body({ query: "{ a }", operationName: 1 }));
     refused(body(["{ a }"]));
     refused({ ...body({ query: "{ a }" }), body: "query { a }" });

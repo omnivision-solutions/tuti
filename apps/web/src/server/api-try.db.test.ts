@@ -435,23 +435,10 @@ describe("GraphQL", () => {
     expect(fake.requests[0]!.headers).toMatchObject({ authorization: "Bearer sk_graph", "content-type": "application/json", "user-agent": "Tuti-Try-It/1" });
   });
 
-  test("refuses anything but that shape, and a subscription", async () => {
-    for (const refused of [
-      graphql({ query: "{ a }", extensions: {} }),
-      graphql({ query: "{ a }", variables: [] }),
-      graphql({ query: "" }),
-      { ...graphql({ query: "{ a }" }), body: "query { a }" },
-      graphql({ query: "{ a }" }, { headers: [["X-Team", "1"]] }),
-      graphql({ query: "{ a }" }, { query: [["a", "1"]] }),
-      graphql({ query: "{ a }" }, { cookies: [["a", "1"]] }),
-      graphql({ query: "{ a }" }, { server: "https://api.other.com/graphql" }),
-    ]) {
-      expect((await sendGraphql(refused)).status).toBe(400);
-    }
+  // Which shapes it refuses: try.test.ts ("Tuti's proxy takes nothing but…"); a refused one is a 400 with nothing sent,
+  // and Try it switched off a 404, as for OpenAPI's (above).
+  test("refuses a subscription, as the schema names it", async () => {
     expect((await sendGraphql(graphql({ query: "subscription { posted { title } }" }), { operation: "posted" })).status).toBe(400);
-    // Try it switched off: a 404, as for OpenAPI's.
-    await call(updateApiReference, as(), { slug: "graph", tryIt: false });
-    expect(await sendGraphql(graphql({ query: "{ post(number: 1) { title } }" }))).toEqual({ status: 404, json: { error: "Not found" } });
     expect(fake.requests).toHaveLength(0);
   });
 

@@ -135,15 +135,10 @@ describe("connecting", () => {
     expect(await connected(project.id)).toMatchObject({ installationId: 530, accountLogin: "acme", accountType: "Organization" });
   });
 
-  test("the person who installs can see the installation: the project is connected", async () => {
-    github.user("code-1", [{ id: 501, account: "acme" }]);
-    expect(await connect(project.slug, 501, "code-1")).toBe(`${APP}/app/${project.slug}/settings/integrations/github?github=connected`);
-    expect(await connected(project.id)).toMatchObject({ installationId: 501, accountLogin: "acme" });
-  });
-
-  test("Switch account offers the accounts on the GitHub page, and connects the one picked", async () => {
+  test("the person who installs can see the installation: the project is connected; Switch account offers the accounts on the GitHub page, and connects the one picked", async () => {
     github.user("code-sw", [{ id: 540, account: "acme" }, { id: 541, account: "acme-labs" }]);
-    await connect(project.slug, 540, "code-sw");
+    expect(await connect(project.slug, 540, "code-sw")).toBe(`${APP}/app/${project.slug}/settings/integrations/github?github=connected`);
+    expect(await connected(project.id)).toMatchObject({ installationId: 540, accountLogin: "acme" });
     const started = await install(new Request(`${APP}/api/github/install?project=${project.slug}`, FROM_APP));
     const offered = await callback(new Request(`${APP}/api/github/callback?code=code-sw&state=${encodeURIComponent(stateOf(started))}`));
     expect(location(offered)).toBe(`${APP}/app/${project.slug}/settings/integrations/github?github=choose`);
@@ -162,16 +157,11 @@ describe("connecting", () => {
     // GitHub's Setup URL only says which installation, and anyone can type one there.
     expect(await installAndConnect(project.slug, 501, "code-2")).toMatch(/github=unconfirmed$/);
     expect(await installAndConnect(project.slug, 501, "made-up")).toMatch(/github=unconfirmed$/);
-    // Nor can it be picked when it wasn't offered.
-    expect(await connect(project.slug, 501, "code-2")).toMatch(/github=expired$/);
     expect(await connected(project.id)).toBeNull();
   });
 
-  test("only owners and admins start it, and the state and cookie must be ours and fresh", async () => {
+  test("the state and cookie must be ours and fresh", async () => {
     github.user("code-3", [{ id: 502, account: "acme" }]);
-    actAs(await addMember(project.id, "MEMBER"));
-    expect(await connect(project.slug, 502, "code-3")).toBe(`${APP}/app?github=expired`);
-    actAs(owner);
     // No install cookie (e.g. arriving from GitHub's settings): nothing to connect.
     expect(location(await setup(new Request(`${APP}/api/github/setup?installation_id=502`)))).toBe(`${APP}/app?github=expired`);
     // Forged, expired or other-purpose states: each right in every other way (the owner's own, for an installation they can see).

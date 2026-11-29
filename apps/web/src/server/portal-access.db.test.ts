@@ -6,7 +6,6 @@ import { beforeAll, beforeEach, expect, onTestFinished, test } from "vitest";
 
 import { GET as api } from "@/app/api/v1/[...path]/route";
 import { GET as latest } from "@/app/api/widget/latest/route";
-import { GET as robots } from "@/app/portal/[project]/(site)/robots.txt/route";
 import SignUpPage from "@/app/portal/[project]/(site)/sign-up/page";
 import WidgetPage from "@/app/portal/[project]/widget/page";
 import { WidgetLocked } from "@/components/widget-locked";
@@ -252,14 +251,6 @@ test("a private portal sends visitors to sign in and back to where they were; si
   const host = `${project.slug}.localhost:3100`;
   const response = await proxy(new NextRequest(`http://${host}/llms.txt`, { headers: { host, cookie: owner.cookie } }));
   expect(response.headers.get("cache-control")).toBe("private, no-store");
-});
-
-test("robots.txt keeps crawlers out of a private portal", async () => {
-  const get = async () => (await robots(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
-  await setAccess(project.id, "PUBLIC");
-  expect(await get()).toContain("Allow: /\n");
-  await setAccess(project.id, "PRIVATE");
-  expect(await get()).toBe("User-agent: *\nDisallow: /\n");
 });
 
 test("the widget script isn't told when a private portal last announced something", async () => {

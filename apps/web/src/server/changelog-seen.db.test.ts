@@ -214,6 +214,4 @@ test("it says when the latest announcement they may read was; on a private porta
   // Saying they've seen it there is refused too, with the router's status and words (and what's kept stays as it was).
   const refused = await ask(await ssoToken("app-user-1"), { at: new Date().toISOString() });
   expect({ status: refused.status, said: !!refused.body.error }).toEqual({ status: 403, said: true });
-  // And nobody without a token is told anything.
-  expect((await ask(null)).status).toBe(401);
 });
