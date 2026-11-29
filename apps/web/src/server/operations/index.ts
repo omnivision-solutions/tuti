@@ -308,6 +308,12 @@ import {
   updateLanguages,
 } from "./languages";
 import { checkLicense } from "./license";
+import {
+  assignPlanLicense,
+  claimPlanLicense,
+  getAccountLicenses,
+  unassignAccountLicense,
+} from "./licenses";
 import { removeLink } from "./links";
 import {
   getInboxLive,
@@ -523,6 +529,10 @@ export const all = [
   requestPasswordReset,
   completePasswordReset,
   listAccountProjects,
+  getAccountLicenses,
+  assignPlanLicense,
+  unassignAccountLicense,
+  claimPlanLicense,
   createProject,
   addSampleContent,
   removeSampleContent,

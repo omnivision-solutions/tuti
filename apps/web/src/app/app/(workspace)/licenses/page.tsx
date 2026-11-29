@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
 import { planDisplay } from "@tuti/shared";
-import { redirect } from "next/navigation";
 
 import { EmptyState } from "@/components/empty-state";
 import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
 import { PlanLicenses } from "@/components/plan-licenses";
-import { getAccountSession } from "@/server/session";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Licenses" };
 
@@ -18,22 +16,7 @@ const SOURCES: Record<string, string> = { appsumo: "AppSumo", tuti: "Tuti" };
  * here), each assigned to one project its holder owns or administers, whose plan it gives.
  */
 export default async function LicensesPage() {
-  const session = await getAccountSession();
-  if (!session) {
-    redirect("/app/auth/sign-in?next=/app/licenses");
-  }
-  const [licenses, memberships] = await Promise.all([
-    prisma.planLicense.findMany({
-      where: { userId: session.user.id },
-      orderBy: [{ claimedAt: "asc" }, { id: "asc" }],
-      select: { id: true, source: true, externalKey: true, plan: true, revokedAt: true, project: { select: { slug: true, name: true, badgeAddOn: true } } },
-    }),
-    prisma.teamMember.findMany({
-      where: { userId: session.user.id, role: { in: ["OWNER", "ADMIN"] } },
-      orderBy: { createdAt: "asc" },
-      select: { project: { select: { slug: true, name: true, planLicense: { select: { id: true } } } } },
-    }),
-  ]);
+  const { licenses, projects } = await (await serverCaller("/app/auth/sign-in?next=/app/licenses")).account.licenses({});
   return (
     <PaneLayout>
       <Pane aria-label="Licenses">
@@ -50,11 +33,10 @@ export default async function LicensesPage() {
                   source: SOURCES[license.source] ?? license.source,
                   key: license.externalKey,
                   plan: planDisplay(license.plan).name,
-                  revoked: license.revokedAt !== null,
+                  revoked: license.revoked,
                   project: license.project,
                 }))}
-                // Those it can go on: the ones without a license.
-                projects={memberships.flatMap(({ project: { planLicense, ...project } }) => (planLicense ? [] : [project]))}
+                projects={projects}
               />
             )}
           </div>

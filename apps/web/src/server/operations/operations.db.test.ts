@@ -5,12 +5,13 @@ import { prisma } from "@tuti/db";
 import { billingFile, type BrowserUseFake, configFile, type DnsFake, FAKE_FEATUREBASE_KEY, type FeaturebaseFake, startBrowserUseFake, startFeaturebaseFake, type GithubFake, type ModelFake, type S3Fake, type SiteFake, startDnsFake, startGithubFake, startModelFake, startS3Fake, startSiteFake, startStripeFake, startWebhookReceiver, type StripeFake, type WebhookReceiver } from "@tuti/testkit";
 import { type ApiDoc, readSpec, settle } from "@tuti/shared/api-reference";
 import { type SesFake, startSesFake } from "@tuti/testkit/ses";
-import { hashInvitationToken, importsSettled, languageTranslationsDone, translationSource } from "@tuti/jobs";
+import { hashInvitationToken, importsSettled, languageTranslationsDone, releasePlanLicense, translationSource } from "@tuti/jobs";
 import { contentHash } from "@tuti/shared";
 import { afterAll, afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 
 import { DELETE, GET, PATCH, POST } from "@/app/api/v1/[...path]/route";
 import { createApiKey } from "@/test/developers";
+import { claimToken } from "@/server/appsumo";
 import { upsertProjectUser } from "@/server/project-users";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
@@ -35,10 +36,13 @@ type Fixture = Awaited<ReturnType<typeof createFixture>>;
 const MATRIX_SPEC = JSON.stringify({ openapi: "3.1.0", info: { title: "Matrix API", version: "1" }, paths: { "/matrix": { get: { summary: "List matrix" } } } });
 /** A valid call: path values and the rest of the input. */
 const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
+  "account.claimLicense": (f) => ({ claim: f.planLicenseClaim }),
+  "account.licenses": () => ({}),
   // The account's own: the owner's projects (no project of its own; the `project` the matrix sends is ignored).
   "account.projects": () => ({}),
   "account.setAutopilotEmails": () => ({ choice: "DIGEST", timeZone: "Europe/Berlin" }),
   "account.setAvatar": () => ({ media: null }),
+  "account.unassignLicense": (f) => ({ licenseId: f.planLicenseId }),
   "aiFirst.get": () => ({}),
   // Each changed from the fixture's, so a refused write would show.
   "aiFirst.update": () => ({ widget: false, email: true, name: "Ada" }),
@@ -319,6 +323,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "plan.get": () => ({}),
   "plan.manage": () => ({}),
   "plan.subscribe": () => ({ plan: "pro", interval: "month" }),
+  "planLicenses.assign": (f) => ({ licenseId: f.planLicenseId }),
   "planLicenses.unassign": (f) => ({ licenseId: f.planLicenseId }),
   "portal.access": () => ({}),
   // Like branding.update: admins only in the app. The team's keys keep working on a private portal (portal-access.db.test.ts).
@@ -796,13 +801,16 @@ async function createFixture(own: "domain" | "site" = "domain") {
   await Promise.all([prisma.webhook.deleteMany({ where: { projectId: project.id } }), prisma.apiKey.deleteMany({ where: { projectId: project.id, name: { in: ["Spare", "Zapier"] } } })]);
   const webhook = await prisma.webhook.create({ data: { projectId: project.id, url: receiver.url, secret: "whsec_matrix", events: ["post.created"], createdById: owner.id } });
   const apiKey = await prisma.apiKey.create({ data: { projectId: project.id, name: "Spare", scope: "READ", keyHash: randomUUID(), prefix: "tuti_s", createdById: owner.id } });
-  // The owner's plan license, on no project (planLicenses.unassign puts it on this one first).
+  // The owner's plan license, on no project (planLicenses.unassign and account.unassignLicense put it on this one first).
   const planLicense = await prisma.planLicense.create({ data: { source: "manual", externalKey: randomUUID(), plan: "pro", userId: owner.id } });
+  // One on no account yet, with the claim AppSumo's sign-in gives for it (account.claimLicense).
+  const unclaimed = await prisma.planLicense.create({ data: { source: "appsumo", externalKey: randomUUID(), plan: "pro" } });
   return {
     marker,
     webhookId: webhook.id,
     apiKeyId: apiKey.id,
     planLicenseId: planLicense.id,
+    planLicenseClaim: claimToken("appsumo", unclaimed.externalKey),
     boardId: board.id,
     emptyBoardId: emptyBoard.id,
     // What articles.saveTranslation's `version` is for the German version as it is (articles.getTranslation's).
@@ -954,8 +962,12 @@ test("every operation is in this matrix", () => {
  */
 test.each(allOperations.filter((operation) => operation.internal).map((operation) => ({ name: operation.name, operation })))("$name (internal)", async ({ operation }) => {
   const fixture = await createFixture("domain");
-  if (operation.name === "planLicenses.unassign") {
+  if (operation.name === "planLicenses.unassign" || operation.name === "account.unassignLicense") {
     await prisma.planLicense.update({ where: { id: fixture.planLicenseId }, data: { projectId: project.id } });
+  }
+  if (operation.name === "planLicenses.assign") {
+    // Off again, so the cases after it find the project on its own plan.
+    onTestFinished(() => prisma.$transaction((tx) => releasePlanLicense(tx, fixture.planLicenseId)));
   }
   // A test email: from the fixture's address, verified, through SES's settings (to the SMTP fake every database test
   // has: test/setup.ts). Set or cleared for every case, as the loops below do, so no case runs with the last one's.
