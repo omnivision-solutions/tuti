@@ -1,14 +1,26 @@
 // @vitest-environment happy-dom
 import type { Editor } from "@tiptap/react";
+import { TRPCClientError } from "@trpc/client";
 import { act, createElement as h, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 const generateImage = vi.fn();
-vi.mock("@/server/images", () => ({ generateImage }));
+// The router's images.generate, answered as generateImage says: the image, or its error as the router's refusal.
+const generate = async ({ project, ...input }: { project: string }) => {
+  const answer = await generateImage(project, input);
+  if (answer.error) {
+    throw new TRPCClientError(answer.error, { result: { error: { message: answer.error, code: -32600, data: { code: "invalid_input", httpStatus: 400 } } } });
+  }
+  return answer.image;
+};
 vi.mock("@/server/rewrite", () => ({}));
-vi.mock("@/components/trpc", () => ({
-  useTRPCClient: () => ({ uploads: { status: { query: async ({ mediaId: id }: { mediaId: string }) => ({ status: "READY", src: `https://media.example/${id}-full.png`, download: "x", urls: { [`m/${id}/960.webp`]: `https://media.example/${id}-960.webp` }, width: 1000, height: 500 }) } } }),
+const refresh = vi.fn();
+const router = { refresh, push: vi.fn(), replace: vi.fn() };
+vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => router }));
+vi.mock("@/components/trpc", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/trpc")>()),
+  useTRPCClient: () => ({ images: { generate: { mutate: generate } }, uploads: { status: { query: async ({ mediaId: id }: { mediaId: string }) => ({ status: "READY", src: `https://media.example/${id}-full.png`, download: "x", urls: { [`m/${id}/960.webp`]: `https://media.example/${id}-960.webp` }, width: 1000, height: 500 }) } } }),
 }));
 const toast = Object.assign(vi.fn(), { error: vi.fn() });
 vi.mock("sonner", () => ({ toast }));

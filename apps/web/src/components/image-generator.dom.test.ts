@@ -1,20 +1,33 @@
 // @vitest-environment happy-dom
+import { TRPCClientError } from "@trpc/client";
 import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const generateImage = vi.fn();
 const uploadImage = vi.fn();
-vi.mock("@/server/images", () => ({ generateImage }));
+// The router's images.generate, answered as generateImage says: the image, or its error as the router's refusal.
+const generate = async ({ project, ...input }: { project: string }) => {
+  const answer = await generateImage(project, input);
+  if (answer.error) {
+    throw new TRPCClientError(answer.error, { result: { error: { message: answer.error, code: -32600, data: { code: answer.code ?? "invalid_input", httpStatus: answer.status ?? 400 } } } });
+  }
+  return answer.image;
+};
 let uploadStatusHeld: Promise<unknown> | null = null;
-vi.mock("@/components/trpc", () => ({
-  useTRPCClient: () => ({ uploads: { status: { query: async ({ mediaId: id }: { mediaId: string }) => uploadStatusHeld ?? ({ status: "READY", src: `https://media.example/${id}-full.png`, download: `https://media.example/${id}-download.webp`, urls: {}, width: 1200, height: 630 }) } } }),
+const refresh = vi.fn();
+const router = { refresh, push: vi.fn(), replace: vi.fn() };
+vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => router }));
+vi.mock("@/components/trpc", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/trpc")>()),
+  useTRPCClient: () => ({ images: { generate: { mutate: generate } }, uploads: { status: { query: async ({ mediaId: id }: { mediaId: string }) => uploadStatusHeld ?? ({ status: "READY", src: `https://media.example/${id}-full.png`, download: `https://media.example/${id}-download.webp`, urls: {}, width: 1200, height: 630 }) } } }),
 }));
 vi.mock("@/lib/upload-image", () => ({ uploadImage }));
 
 const { ImageGenerator } = await import("./image-generator");
 
 beforeEach(() => {
+  refresh.mockReset();
   uploadStatusHeld = null;
   generateImage.mockReset();
   uploadImage.mockReset();
@@ -64,6 +77,8 @@ test("Generate sends the prompt, the cover's size and the references, in order",
   await type("A parrot at a desk");
   await click("Generate");
   expect(generateImage).toHaveBeenCalledWith("acme", { prompt: "A parrot at a desk", width: 1200, height: 630, references: ["ref1", "ref2"] });
+  // It spent credits: the page read again, for its "out of credits" banner and the editors' AI buttons.
+  expect(refresh).toHaveBeenCalledTimes(1);
 });
 
 test("a preset changes the size; Custom takes two sides between 64 and 2,400 pixels", async () => {
@@ -139,6 +154,27 @@ test("an error from the action is said in the result area", async () => {
   await type("A parrot");
   await click("Generate");
   expect(document.querySelector('[role="alert"]')?.textContent).toBe("This project is out of credits");
+  // Refused, nothing was spent: no refresh.
+  expect(refresh).not.toHaveBeenCalled();
+});
+
+test("refused for credits (402, out of credits): the page is read again, so its banner and the editors' AI buttons say so", async () => {
+  generateImage.mockResolvedValueOnce({ error: "This project is out of credits", code: "no_credits", status: 402 });
+  const { click, type } = await dialog();
+  await type("A parrot");
+  await click("Generate");
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe("This project is out of credits");
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+test("no answer at all (the connection dropped) says it couldn't reach Tuti, and keeps no image", async () => {
+  generateImage.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  const { click, type } = await dialog();
+  await type("A parrot");
+  await click("Generate");
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe("Couldn't reach Tuti. Try again.");
+  expect(document.querySelectorAll('img[src^="https://media.example/made"]')).toHaveLength(0);
+  expect(refresh).not.toHaveBeenCalled();
 });
 
 test("Uses credits is said only where credits are on", async () => {
