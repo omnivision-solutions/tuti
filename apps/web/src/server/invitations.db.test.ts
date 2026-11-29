@@ -454,4 +454,15 @@ test("accepting a link that can't be used answers the same whatever the reason, 
   expect(unknown.error).toBe("This invite link has expired, was already used, or isn't valid. Ask for a new one.");
   expect(await acceptInvitation(tokenOf(url!))).toEqual(unknown);
   expect(JSON.stringify(unknown)).not.toContain(alice);
+  // Still unused, but its inviter left the team since: no use either, and no address said.
+  actAs(owner);
+  const admin = await addMember(project.id, "ADMIN");
+  actAs(admin);
+  const bob = newEmail();
+  const { url: bobs } = await createInvitation(project.slug, bob, "MEMBER");
+  await prisma.teamMember.deleteMany({ where: { projectId: project.id, userId: admin.id } });
+  actAs(await signUp("Another"));
+  const fromGone = await acceptInvitation(tokenOf(bobs!));
+  expect(fromGone).toEqual(unknown);
+  expect(JSON.stringify(fromGone)).not.toContain(bob);
 });

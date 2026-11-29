@@ -56,13 +56,13 @@ function PendingInvitation({ invitation }: { invitation: Invitation }) {
           {role}.
         </span>
         <span className="flex gap-2">
-          <Button size="sm" disabled={pending} onClick={accept}>
+          <Button size="sm" disabled={pending} focusableWhenDisabled onClick={accept}>
             Accept
           </Button>
           <Button
             size="sm"
             variant="outline"
-            disabled={pending}
+            disabled={pending} focusableWhenDisabled
             onClick={decline}
           >
             Decline

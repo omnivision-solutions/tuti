@@ -142,8 +142,12 @@ export const acceptInvitation = defineOperation({
       where: { tokenHash: hashInvitationToken(token) },
       select: { ...invitationForJoining, acceptedAt: true, revokedAt: true, sentAt: true, expiresAt: true },
     });
-    // One that can't be used reads as one that doesn't exist, before anything about whom it's for (UNAVAILABLE).
-    if (!found || found.acceptedAt || found.revokedAt || !found.sentAt || found.expiresAt <= new Date()) {
+    // One that can't be used reads as one that doesn't exist, before anything about whom it's for (UNAVAILABLE): used,
+    // revoked, not sent, expired, or from someone who can no longer give its role (removed or demoted since). join checks
+    // it all again in its transaction.
+    const inviter =
+      found && (await prisma.teamMember.findUnique({ where: { projectId_userId: { projectId: found.projectId, userId: found.createdById } }, select: { role: true } }));
+    if (!found || found.acceptedAt || found.revokedAt || !found.sentAt || found.expiresAt <= new Date() || !inviter || !canAssignRole(inviter.role, found.role)) {
       throw UNAVAILABLE();
     }
     const invitation = found;
