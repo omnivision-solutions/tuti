@@ -132,14 +132,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     });
   }, [check]);
+  // While its server is outdated, every time the app comes back: an update made meanwhile (in the browser, say) is seen.
+  const outdated = !!session && outdatedFor === session.token;
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (recheckOnForeground(state, !!session, lastChecked.current, Date.now()) && session) {
+      if (session && (outdated ? state === "active" : recheckOnForeground(state, true, lastChecked.current, Date.now()))) {
         void check(session);
       }
     });
     return () => subscription.remove();
-  }, [session, check]);
+  }, [session, outdated, check]);
 
   const value = useMemo<SessionContext>(
     () => ({
@@ -153,10 +155,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       api: session ? createApi(session, () => void ended(session)) : null,
       // A 401 from the router is checked before signing out: a server older than the app's token (outdated) answers one
       // to a session that still holds.
-      trpc: session && outdatedFor !== session.token ? createTrpc(session, () => void endedUnlessHolds(session)) : null,
-      outdated: !!session && outdatedFor === session.token,
+      trpc: session && !outdated ? createTrpc(session, () => void endedUnlessHolds(session)) : null,
+      outdated,
     }),
-    [session, save, signOut, ended, endedUnlessHolds, choose, outdatedFor],
+    [session, save, signOut, ended, endedUnlessHolds, choose, outdated],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

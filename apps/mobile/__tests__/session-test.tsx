@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Pressable, Text } from "react-native";
+import { AppState, type AppStateStatus, Pressable, Text } from "react-native";
 
 import { cached, cacheGeneration, keep, startCache } from "~/lib/offline";
 import { SessionProvider, useSession } from "~/lib/session";
@@ -195,12 +195,19 @@ describe("the session's server", () => {
       paths: { "/conversations/{number}/messages": { post: { operationId: "conversations.reply", requestBody: { content: { "application/json": { schema: { properties: { requestId: {} } } } } } } } },
     });
 
-  it("is said to be outdated on launch when it hasn't updated to the app's own calls, and nothing is asked of it", async () => {
+  it("is said to be outdated on launch when it hasn't updated to the app's own calls, nothing is asked of it, and it's used again once it has", async () => {
     mockStored.set("session", JSON.stringify(session));
     const asked: string[] = [];
+    let served = spec;
     jest.mocked(globalThis.fetch).mockImplementation(async (url) => {
       asked.push(String(url));
-      return String(url).endsWith("/api/v1/openapi.json") ? spec() : new Response("{}");
+      return String(url).endsWith("/api/v1/openapi.json") ? served() : new Response("{}");
+    });
+    let comeBack: (state: AppStateStatus) => void = () => {};
+    // Kept for the rest of the file: a later test's unmount removes what this one's render subscribed.
+    jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
+      comeBack = listener as typeof comeBack;
+      return { remove: () => {} };
     });
     await render(
       <SessionProvider>
@@ -212,6 +219,11 @@ describe("the session's server", () => {
     expect(screen.getByTestId("project")).toHaveTextContent("acme");
     await fireEvent.press(screen.getByText("Call the router"));
     expect(asked.filter((url) => url.includes("/api/trpc/"))).toEqual([]);
+
+    // Updated meanwhile: seen as the app comes back to the foreground, however soon after the last check.
+    served = () => spec(1);
+    await act(async () => comeBack("active"));
+    expect(await screen.findByText("calls")).toBeTruthy();
   });
 
   it("keeps the session on a 401 from the router while it still holds (a server older than the app's token), and ends it once it doesn't", async () => {

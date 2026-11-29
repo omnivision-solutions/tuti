@@ -54,7 +54,7 @@ function Navigator() {
 }
 
 // A server that hasn't updated to what the app needs since signing in: said so, with no screen asking it for anything.
-// Checked again on launch and coming back to the foreground; signing out leaves it.
+// Checked again on launch and each time the app comes back to the foreground; signing out leaves it.
 function OutdatedServer() {
   const { signOut } = useSession();
   const colors = useColors();
