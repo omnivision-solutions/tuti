@@ -46,7 +46,7 @@ test("saved at a new address (a new draft, a renamed one, a slug set in Settings
   expect(navigated).toEqual(["/app/acme/docs/billing", "refresh"]);
   navigated.length = 0;
   update.mockResolvedValueOnce(saved("payments"));
-  await saves.saveSettings("billing", form({ customSlug: "on", newSlug: "payments" }));
+  expect(await saves.saveSettings("billing", form({ customSlug: "on", newSlug: "payments" }))).toEqual({ moved: true });
   expect(navigated).toEqual(["/app/acme/docs/payments", "refresh"]);
 });
 

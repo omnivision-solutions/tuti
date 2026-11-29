@@ -118,12 +118,13 @@ export function useArticleEditorSaves(projectSlug: string) {
         }
         return state;
       }),
-    /** The article's Settings panel (articleSettingsInput). Not its title or text. */
-    saveSettings: (slug: string, formData: FormData): Promise<{ error?: string }> =>
+    /** The article's Settings panel (articleSettingsInput). Not its title or text. `moved`: its page opened at the new address. */
+    saveSettings: (slug: string, formData: FormData): Promise<{ error?: string; moved?: boolean }> =>
       inOrder(async () => {
         try {
-          after(slug, (await client.articles.update.mutate({ project, ...articleSettingsInput(slug, formData) })).slug);
-          return {};
+          const { slug: at } = await client.articles.update.mutate({ project, ...articleSettingsInput(slug, formData) });
+          after(slug, at);
+          return { moved: at !== slug };
         } catch (error) {
           return { error: errorMessage(error) };
         }

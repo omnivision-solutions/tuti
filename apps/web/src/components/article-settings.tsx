@@ -194,11 +194,14 @@ function SavedSettings({
   const [state, action, pending] = useActionState<FormState, FormData>(async (_prev, formData) => {
     const result = await saves.saveSettings(article.slug, formData);
     if (!result.error) {
-      // Closed with the refresh it saved with (in this transition).
-      startTransition(onSaved);
+      // Closed with the refresh it saved with (in this transition); moved, the new address opens without it (closing it
+      // here would go back to the old one, whose page is gone).
+      if (!result.moved) {
+        startTransition(onSaved);
+      }
       toast.success("Settings saved");
     }
-    return result;
+    return { error: result.error };
   }, {});
   const tools = useContext(ToolsContext);
   const [ownDraft, setOwnDraft] = useState<ArticleSettingsDraft>(() => {
