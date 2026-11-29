@@ -1,10 +1,8 @@
-import { notFound } from "next/navigation";
-
 import { PreviewChoices } from "@/components/customize-shell";
 import { PaneLayout, SectionGroup, SectionLink, SectionPane } from "@/components/pane";
 import { isAdminRole } from "@/lib/roles";
 import { settingsGroups } from "@/lib/settings-pages";
-import { getMembership } from "@/server/membership";
+import { serverCaller } from "@/server/trpc/server";
 
 /**
  * Settings: the project, how its portal looks (Portal, each page beside a preview: PreviewChoices keeps its size and
@@ -14,14 +12,12 @@ import { getMembership } from "@/server/membership";
  */
 export default async function SettingsLayout({ children, params }: LayoutProps<"/app/[project]/settings">) {
   const { project: slug } = await params;
-  const membership = await getMembership(slug);
-  if (!membership) {
-    notFound();
-  }
+  // The team's only: anyone else gets a 404 (serverCaller).
+  const { role } = await (await serverCaller()).settings.role({ project: slug });
   return (
     <PaneLayout>
       <SectionPane title="Settings">
-        {settingsGroups(slug, isAdminRole(membership.role)).map((group) => (
+        {settingsGroups(slug, isAdminRole(role)).map((group) => (
           <SectionGroup key={group.title} label={group.title}>
             {group.pages.map((page) => (
               <SectionLink key={page.href} href={page.href} icon={page.icon}>

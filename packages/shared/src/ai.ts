@@ -22,6 +22,9 @@ export function aiEnabled(): boolean {
   return Boolean(chatEndpoint().apiKey);
 }
 
+/** AI answers (docs, the widget, Ask AI, drafted replies): the model (OpenRouter), and the articles' embeddings (OpenAI) to find what to answer from. */
+export const answersEnabled = () => aiEnabled() && embeddingsEnabled();
+
 /** The chat endpoint's key; throws if chat is off. */
 function chatKey(): string {
   const { apiKey } = chatEndpoint();

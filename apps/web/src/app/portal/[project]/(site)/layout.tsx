@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { DEFAULT_LANGUAGE, LANGUAGES, log } from "@tuti/shared";
+import { answersEnabled, DEFAULT_LANGUAGE, LANGUAGES, log } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
 import type { Metadata } from "next";
 import { createTranslator } from "next-intl";
@@ -12,7 +12,6 @@ import { PortalWidget } from "@/components/portal-widget";
 import { PortalFooter, PortalHeaderLinks, PortalLinksRow, PortalLogo } from "@/components/portal-look";
 import { PortalLookProvider } from "@/components/portal-look-provider";
 import { DocsSearch, PartRows, PortalMain, PortalParts, PortalTop } from "@/components/portal-nav";
-import { answersEnabled } from "@/server/operations/docs-ask";
 import { PortalAssistant } from "@/components/portal-assistant";
 import { PortalMenu, PortalMenuProvider } from "@/components/portal-menu";
 import { LanguageSwitcher, PortalIntl } from "@/components/portal-language";

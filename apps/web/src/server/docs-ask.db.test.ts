@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { apiReferenceChanged } from "@tuti/jobs";
-import { ANSWER_MIN_SIMILARITY, articleChunkText } from "@tuti/shared";
+import { ANSWER_MIN_SIMILARITY, answersEnabled, articleChunkText } from "@tuti/shared";
 import { type ModelFake, type OpenAIFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import type { z } from "zod";
@@ -11,7 +11,6 @@ import { createArticle, publishArticle } from "@/server/operations/docs";
 import { suggestReply } from "@/server/operations/support-ai";
 import {
   answerQuestion,
-  answersEnabled,
   ASKS_PER_ASKER_PER_HOUR,
   ASKS_PER_PROJECT_PER_HOUR,
   askDocs as askOperation,

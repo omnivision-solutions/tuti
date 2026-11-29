@@ -1,6 +1,6 @@
 import { type DocsNoAnswerCause, type DocsQuestionSource, prisma } from "@tuti/db";
 import { aiFor, lockProject, OutOfCredits } from "@tuti/jobs";
-import { type Ai, aiEnabled, complete, embeddingsEnabled, log } from "@tuti/shared";
+import { type Ai, answersEnabled, complete, log } from "@tuti/shared";
 import { z } from "zod";
 
 import { portalAddress } from "@/server/custom-domains";
@@ -39,9 +39,6 @@ export const MAX_EARLIER_TURNS = 4;
 const SEARCHED_EARLIER_QUESTIONS = 2;
 /** Characters of each earlier answer the model gets: enough to know what it said. */
 const EARLIER_ANSWER_LENGTH = 1500;
-
-/** Answers need the model (OpenRouter) and the articles' embeddings (OpenAI) to find what to answer from. */
-export const answersEnabled = () => aiEnabled() && embeddingsEnabled();
 
 export const askFields = z.object({
   q: z
