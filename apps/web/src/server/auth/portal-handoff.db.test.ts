@@ -16,7 +16,7 @@ import { listComments } from "@/server/operations/read";
 import { currentPostViewer, mayRead, readerOf } from "@/server/portal-access";
 import { portalVisitor } from "@/server/auth/portal-readers";
 import { createPost } from "@/test/posting";
-import { widgetIdeas } from "@/server/widget";
+import { widgetIdeas } from "@/test/widget-panel";
 import { answerArticle } from "@/test/docs-readers";
 import { portalReaderHome } from "@/server/widget-home";
 import { widgetPerson } from "@/server/widget-person";

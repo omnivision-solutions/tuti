@@ -26,7 +26,7 @@ import { firstBoardPath, portalHomePath } from "./portal-home";
 import { addSampleContent } from "./sample-content";
 import { accountPosts, boardStatusCounts, boardsWithCounts, postsLike, recentlyShipped, votersToEmail } from "./post-lists";
 import { postViewer, SIGNED_OUT_VIEWER, TEAM_VIEWER } from "./post-visibility";
-import { widgetIdeas } from "./widget";
+import { widgetIdeas } from "@/test/widget-panel";
 import { ideaNews } from "./widget-home";
 
 /**

@@ -2,7 +2,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
 
-vi.mock("@/server/widget", () => ({}));
 vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
 
 const { publishSummary, WhoSeesIt } = await import("./changelog");

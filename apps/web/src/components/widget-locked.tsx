@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import { usePortalHref } from "@/components/portal-base";
 import { buttonVariants } from "@/components/ui/button";
 import { WIDGET_IDENTIFY_MESSAGE, WIDGET_READY_MESSAGE } from "@/lib/widget-messages";
-import { widgetSignIn } from "@/server/widget";
+import { useTRPCClient } from "@/components/trpc";
 import { useTranslations } from "next-intl";
 
 /**
@@ -15,9 +15,10 @@ import { useTranslations } from "next-intl";
  * panel's reader cookie) and the panel reloads to show the portal; otherwise they can sign in on
  * the portal in a new tab.
  */
-export function WidgetLocked({ projectSlug }: { projectSlug: string }) {
+export function WidgetLocked() {
   const t = useTranslations("widget");
   const router = useRouter();
+  const client = useTRPCClient();
   const at = usePortalHref();
 
   useEffect(() => {
@@ -26,14 +27,16 @@ export function WidgetLocked({ projectSlug }: { projectSlug: string }) {
       if (event.source !== window.parent || data?.type !== WIDGET_IDENTIFY_MESSAGE || typeof data.token !== "string") {
         return;
       }
-      if (!("error" in (await widgetSignIn(projectSlug, data.token)))) {
+      // On the portal the panel is (widgetSession.signIn); refused or unreached, it stays locked.
+      const signed = await client.widgetSession.signIn.mutate({ token: data.token }).catch(() => null);
+      if (signed?.person) {
         router.refresh();
       }
     };
     window.addEventListener("message", onMessage);
     window.parent.postMessage({ type: WIDGET_READY_MESSAGE }, "*");
     return () => window.removeEventListener("message", onMessage);
-  }, [projectSlug, router]);
+  }, [client, router]);
 
   return (
     <div className="flex flex-col items-start gap-3">

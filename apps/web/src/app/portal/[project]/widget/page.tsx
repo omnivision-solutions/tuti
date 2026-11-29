@@ -44,7 +44,7 @@ import { brandCss, branding } from "@/server/operations/branding";
 import { MAX_POST_TITLE } from "@/server/operations/create";
 import { askAPerson } from "@/server/operations/docs-escalate";
 import { widgetSettings } from "@/server/operations/widget";
-import { widgetIdeas } from "@/server/widget";
+import { unlessForbidden } from "@/server/trpc/server";
 import { canActIn } from "@/server/membership";
 import { currentReader, mayRead } from "@/server/portal-access";
 import { visibleEntry } from "@/lib/reader-groups";
@@ -136,7 +136,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           <div className="flex justify-end">
             <WidgetClose inline={display === "inline"} />
           </div>
-          <WidgetLocked projectSlug={slug} />
+          <WidgetLocked />
         </main>,
         )}
       </PortalBaseProvider>
@@ -476,7 +476,8 @@ async function Feedback({
       boardSlug={board.slug}
       portalSignedIn={portalSignedIn}
       mediaUrls={portalSignedIn ? await mediaUrls() : null}
-      ideas={await widgetIdeas(slug, null)}
+      // Its person is told on the page (useWidgetSignIn): as the page is read, only the portal's session, if any.
+      ideas={(await unlessForbidden((caller) => caller.widgetIdeas.list({ project: slug })))?.ideas ?? []}
       defaultTitle={title}
       // The board's own words, as on the portal's box.
       {...boardTexts(board, { postButton: t("submitPost"), titlePlaceholder: t("titlePlaceholder"), detailsPlaceholder: t("detailsPlaceholder") })}

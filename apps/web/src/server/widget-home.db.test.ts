@@ -8,7 +8,7 @@ import { widgetToken } from "@/server/auth/widget-session";
 import { actAs, addMember, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { syncUsers } from "./project-users";
-import { widgetIdeaNews } from "./widget";
+import { widgetIdeaNews } from "@/test/widget-panel";
 import { portalReaderHome, suggestedArticles, teamFaces, usualReplyMs, whatsNewSeen } from "./widget-home";
 
 /** The widget's Home: suggested articles, when the team usually replies, the news of someone's ideas, and what's new to them. */

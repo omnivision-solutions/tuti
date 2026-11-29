@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { generateSsoSecret } from "@/server/auth/sso";
 import { actAs, createProject, signUp, withoutEmail } from "@/test/helpers";
 
-import { appWidgetToken } from "./app-widget";
+import { appWidgetToken } from "@/test/widget-panel";
 
 afterEach(() => {
   vi.unstubAllEnvs();

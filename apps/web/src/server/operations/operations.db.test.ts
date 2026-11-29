@@ -64,6 +64,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // Try it on the help center: the fixture's published reference, its one operation.
   "apiReferences.tryTarget": () => ({ reference: "matrix-reference", operation: "list-matrix" }),
   "apiReferences.update": () => ({ slug: "matrix-reference", name: "Renamed by the matrix", hide: ["GET /matrix"] }),
+  // Tuti's own widget in the team app: none to give with no ownPortal.widgetProject.
+  "appWidget.token": () => ({}),
   "articles.create": () => ({ title: "From the matrix", body: "Read me", collection: "basics" }),
   "articles.delete": () => ({ slug: "matrix-article" }),
   "articles.discardChanges": () => ({ slug: "matrix-article" }),
@@ -137,6 +139,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "changelog.getTranslation": () => ({ number: 1, language: "de" }),
   "changelog.list": () => ({}),
   "changelog.missingChanges": () => ({}),
+  "changelog.myReactions": () => ({ number: 1 }),
   // A new entry's editor: what it offers before anything is saved.
   "changelog.newEntry": () => ({}),
   // The portal's changelog pages: an entry's, the list's first page and its menu.
@@ -471,6 +474,9 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "widget.seen": () => ({}),
   // Keys act as the team (only owners and admins create them); in the app, widget.update is admins only (see the authorization matrix).
   "widget.update": () => ({ label: "Matrix", color: "#5b21b6", links: [{ label: "Status", url: "https://status.example.com" }] }),
+  // The widget's Feedback (its caller's own) and Home.
+  "widgetIdeas.list": () => ({ mine: true }),
+  "widgetIdeas.news": () => ({}),
   // The widget's Messages, as the owner signed in (their own conversation #3; Messages are on).
   "widgetMessages.askPerson": () => ({ number: 3 }),
   "widgetMessages.get": () => ({ number: 3 }),
@@ -480,6 +486,9 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "widgetMessages.send": () => ({ number: 3, text: "From the matrix" }),
   "widgetMessages.start": () => ({ text: "From the matrix" }),
   "widgetMessages.upload": () => ({ filename: "matrix.png", contentType: "image/png", size: 1000 }),
+  // A token that isn't this project's signs nobody in; signing out clears the cookie.
+  "widgetSession.signIn": () => ({ token: "not-a-jwt" }),
+  "widgetSession.signOut": () => ({}),
   // For a group the fixture has. Owners and admins only in the app (see the authorization matrix).
   "workflows.create": () => ({ name: "Beta first", trigger: "conversation_started", conditions: [{ kind: "in_group", group: "beta" }], actions: [{ kind: "mark_priority" }] }),
   "workflows.delete": (f) => ({ id: f.workflowId }),

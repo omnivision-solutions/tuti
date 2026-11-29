@@ -509,6 +509,14 @@ import {
   widgetMessagesHere,
 } from "./widget-messages";
 import {
+  appWidgetToken,
+  getWidgetIdeaNews,
+  listWidgetIdeas,
+  myChangelogReactions,
+  widgetSignIn,
+  widgetSignOut,
+} from "./widget-panel";
+import {
   createWorkflow,
   deleteWorkflow,
   getWorkflow,
@@ -583,6 +591,12 @@ export const all = [
   uploadWidgetAttachment,
   sendWidgetMessage,
   askWidgetPerson,
+  widgetSignIn,
+  widgetSignOut,
+  listWidgetIdeas,
+  getWidgetIdeaNews,
+  myChangelogReactions,
+  appWidgetToken,
   getCodeChangeButton,
   searchApp,
   getChangelogCover,
