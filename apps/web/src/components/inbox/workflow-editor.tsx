@@ -283,6 +283,7 @@ function DeleteWorkflow({ projectSlug, id, name, onDeleted }: { projectSlug: str
   const [confirming, setConfirming] = useState(false);
   const [deleting, startDeleting] = useTransition();
   const save = useWorkflowSave();
+  const router = useRouter();
   return (
     <SettingsCard>
       <SettingRow label="Delete workflow" description="It stops running for new messages." inline>
@@ -307,6 +308,8 @@ function DeleteWorkflow({ projectSlug, id, name, onDeleted }: { projectSlug: str
                     const result = await save((client) => client.workflows.delete.mutate({ project: projectSlug, id }));
                     if (result.error) {
                       toast.error(result.error);
+                      // What may have changed meanwhile (this one deleted elsewhere: the page then goes to the list) comes in.
+                      router.refresh();
                     } else {
                       setConfirming(false);
                       toast.success(`Deleted ${name}`);

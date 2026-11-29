@@ -234,4 +234,14 @@ test("an owner changes only the text of a saved workflow's set reply, and it's s
   expect(stored.actions).toEqual([{ kind: "reply_text", text: "Hello! We'll be with you soon." }, { kind: "dont_hand_over" }]);
   await owner.reload();
   await expect(reply).toHaveValue("Hello! We'll be with you soon.");
+
+  // Deleted meanwhile by a teammate (through the API): Delete here is refused, and the page catches up, back to the
+  // list. The live stream is kept from opening, so only the refused save's own refresh can bring the page back.
+  await owner.route("**/api/live?*", () => {});
+  await owner.reload();
+  await api(`/workflows/${id}`, undefined, "DELETE");
+  await owner.getByRole("main").getByRole("button", { name: "Delete" }).click();
+  await owner.getByRole("alertdialog", { name: "Delete Say hello?" }).getByRole("button", { name: "Delete" }).click();
+  await expect(owner.getByText("There's no workflow with that id")).toBeVisible();
+  await owner.waitForURL(`**/app/${slug}/settings/workflows`);
 });
