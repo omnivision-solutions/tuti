@@ -105,8 +105,10 @@ export function ScreenshotSettings({ projectSlug, settings, aboutMax }: { projec
       // As the server saves it (trimmed).
       const address = input.appUrl.trim();
       if (address === settings.appUrl) {
+        // Another save's read for an address left before it landed is never shown: a later return there reads again.
+        readStarted.current = null;
         setRereads((count) => count + 1);
-      } else {
+      } else if (readStarted.current?.address !== address) {
         readStarted.current = { address, answer: trpc.screenshotSettings.scan.mutate({ project: projectSlug }).catch(() => null) };
       }
       toast.success("Screenshot settings saved");
