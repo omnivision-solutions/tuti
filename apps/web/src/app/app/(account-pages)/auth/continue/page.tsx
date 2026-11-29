@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -7,7 +6,7 @@ import { ContinueToPortalButton } from "@/components/continue-to-portal";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { isOwnWayBack } from "@/server/auth/auth";
-import { isSecret } from "@/server/auth/portal-handoff";
+import { handoffProject, isSecret } from "@/server/auth/portal-handoff";
 import { safeRedirectPath } from "@/lib/redirects";
 import { portalAddress } from "@/server/custom-domains";
 import { getAccountSession } from "@/server/session";
@@ -17,10 +16,7 @@ export const metadata: Metadata = { title: "Continue" };
 /** "Continue as <name>": a portal sent someone here to sign in with their Tuti account (see server/auth/portal-handoff.ts). */
 export default async function ContinuePage(props: PageProps<"/app/auth/continue">) {
   const { portal, state, redirect: redirectParam, "sign-up": signUp, issued, mac } = await props.searchParams;
-  const project =
-    typeof portal === "string"
-      ? await prisma.project.findUnique({ where: { slug: portal }, select: { slug: true, name: true } })
-      : null;
+  const project = await handoffProject(portal);
 
   const redirectPath = safeRedirectPath(typeof redirectParam === "string" ? redirectParam : undefined, "/");
   const session = await getAccountSession();

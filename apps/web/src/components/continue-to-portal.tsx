@@ -3,8 +3,8 @@
 import { useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";
 
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { Button } from "@/components/ui/button";
-import { continueToPortal } from "@/server/portal-handoff";
 
 export function ContinueToPortalButton({
   projectSlug,
@@ -17,6 +17,7 @@ export function ContinueToPortalButton({
   redirectPath: string;
   name: string;
 }) {
+  const trpc = useTRPCClient();
   const [pending, startTransition] = useTransition();
   // Disabled until hydrated: a click before then would do nothing.
   const hydrated = useSyncExternalStore(
@@ -29,9 +30,12 @@ export function ContinueToPortalButton({
       disabled={pending || !hydrated}
       onClick={() =>
         startTransition(async () => {
-          const result = await continueToPortal(projectSlug, state, redirectPath);
-          if (result?.error) {
-            toast.error(result.error);
+          try {
+            // The portal's own address, with a one-time code for this account: it signs in there.
+            const { location } = await trpc.portalHandoff.continue.mutate({ portal: projectSlug, state, redirect: redirectPath });
+            window.location.assign(location);
+          } catch (error) {
+            toast.error(errorMessage(error));
           }
         })
       }

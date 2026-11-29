@@ -34,7 +34,6 @@ import * as emailPreferences from "./email-preferences";
 import * as groups from "./groups";
 import * as licenseCheckout from "./license-checkout";
 import * as media from "./media";
-import * as portalHandoff from "./portal-handoff";
 import * as planLicenses from "./plan-licenses";
 import * as projects from "./projects";
 import * as readerLanguage from "./reader-language";
@@ -65,7 +64,6 @@ const modules = {
   "license-checkout": licenseCheckout,
   media,
   "plan-licenses": planLicenses,
-  "portal-handoff": portalHandoff,
   projects,
   "reader-language": readerLanguage,
   widget,
@@ -179,14 +177,6 @@ const matrix: Matrix = {
   },
   groups: {
     setUserColumns: { allowed: "ADMIN", call: (slug) => groups.setUserColumns(slug, ["company", "mrr"]) },
-  },
-  "portal-handoff": {
-    // Any Tuti account may sign in to any portal as itself.
-    continueToPortal: {
-      allowed: "signed in",
-      refusesSsoUsers: true,
-      call: (slug) => portalHandoff.continueToPortal(slug, "a".repeat(43), "/"),
-    },
   },
   projects: {
     createProject: {
@@ -1272,6 +1262,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "portalFiles.robots": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.robots({ project: slug }) },
   "portalFiles.rss": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.rss({ project: slug }) },
   "portalFiles.sitemap": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.sitemap({ project: slug }) },
+  // Any Tuti account may sign in to any portal as itself (the portal's state proves it asked: see portal-handoff.db.test.ts).
+  "portalHandoff.continue": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, slug) => caller.portalHandoff.continue({ portal: slug, state: "a".repeat(43), redirect: "/" }) },
   "portalReaders.add": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.portalReaders.add({ project: slug, emails: ["e2e-matrix-reader@example.com"] }) },
   "portalReaders.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.portalReaders.list({ project: slug }) },
   // The fixture's reader, by address; put back before the key's call, after the allowed one removed it.

@@ -318,6 +318,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "portalFiles.robots": () => ({}),
   "portalFiles.rss": () => ({}),
   "portalFiles.sitemap": () => ({}),
+  "portalHandoff.continue": () => ({ portal: project.slug, state: "a".repeat(43), redirect: "/" }),
   "portalReaders.add": () => ({ emails: ["e2e-matrix-reader@example.com"] }),
   // Like portal.update: admins only in the app.
   "portalReaders.list": () => ({}),

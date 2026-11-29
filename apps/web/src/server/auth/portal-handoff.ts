@@ -83,3 +83,8 @@ export const portalHandoff = () =>
       ),
     },
   }) satisfies BetterAuthPlugin;
+
+/** The project a hand-off's /app/auth/continue names (its slug in the address), for its card: null for no such project. */
+export async function handoffProject(slug: unknown): Promise<{ slug: string; name: string } | null> {
+  return typeof slug === "string" ? prisma.project.findUnique({ where: { slug }, select: { slug: true, name: true } }) : null;
+}
