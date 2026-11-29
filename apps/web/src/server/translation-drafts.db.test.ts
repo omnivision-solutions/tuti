@@ -4,9 +4,8 @@ import { glossaryChangedFor, handlers, languageTranslationsDone, sourceSections,
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, callerNow, createProject, saveFromVersionEditor, signUp, type TestUser } from "@/test/helpers";
 
-import { saveArticleVersion, updateArticleVersionSections } from "./article-versions";
 import { articleLanguages } from "./changelog-languages";
 import { createArticle, publishArticle, updateArticle } from "./operations/docs";
 import { retranslateLanguage, updateLanguages } from "./operations/languages";
@@ -973,7 +972,7 @@ test("publishing a version the team writes from its editor keeps their sections 
   form.set("version", read.version);
   form.set("intent", "publish");
   actAs(owner);
-  expect(await saveArticleVersion(project.slug, de.slug, "de", {}, form)).not.toHaveProperty("error");
+  expect(await saveFromVersionEditor(project.slug, de.slug, "de", form)).not.toHaveProperty("error");
   await languageTranslationsDone();
   const published = await call(getTranslation, as(), de);
   expect(text(published.content)).toContain("Hallo!");
@@ -1022,10 +1021,10 @@ test("writing a version kept up to date before its first translation arrives tur
   actAs(owner);
   // A save refused (a title too long) changes nothing: still kept up to date.
   form.set("title", "x".repeat(500));
-  expect(await saveArticleVersion(project.slug, de.slug, "de", {}, form)).toHaveProperty("error");
+  expect(await saveFromVersionEditor(project.slug, de.slug, "de", form)).toHaveProperty("error");
   expect(await call(getTranslation, as(), de)).toMatchObject({ keepUpToDate: true });
   form.set("title", "Getting paid");
-  expect(await saveArticleVersion(project.slug, de.slug, "de", {}, form)).not.toHaveProperty("error");
+  expect(await saveFromVersionEditor(project.slug, de.slug, "de", form)).not.toHaveProperty("error");
   expect(await call(getTranslation, as(), de)).toMatchObject({ keepUpToDate: false });
 });
 
@@ -1073,7 +1072,7 @@ test("the editor's Save and Publish is one write: a refused publish leaves nothi
   const blank = await call(getTranslation, as(), de);
   actAs(owner);
   // No title: publishing is refused, and the draft before it isn't kept either (nor the version started).
-  const refused = await saveArticleVersion(project.slug, de.slug, "de", {}, editorForm("", doc("Hallo"), blank.version, { take: [] }));
+  const refused = await saveFromVersionEditor(project.slug, de.slug, "de", editorForm("", doc("Hallo"), blank.version, { take: [] }));
   expect(refused).toMatchObject({ error: "Give it a title first" });
   expect(await prisma.articleTranslation.count({ where: { projectId: project.id } })).toBe(0);
 });
@@ -1096,7 +1095,7 @@ test("publishing from the editor: sections behind English take the new translati
   // Billing taken; Setup not asked about, so it stays the team's.
   model.reply(sectionsReply("de", ["Billing", "Pay by card or invoice"]));
   actAs(owner);
-  expect(await saveArticleVersion(project.slug, de.slug, "de", {}, editorForm("Bezahlt werden", ours, read.version, { take: [billing!] }))).not.toHaveProperty("error");
+  expect(await saveFromVersionEditor(project.slug, de.slug, "de", editorForm("Bezahlt werden", ours, read.version, { take: [billing!] }))).not.toHaveProperty("error");
   await languageTranslationsDone();
   const published = await call(getTranslation, as(), de);
   expect(text(published.content)).toContain("Unsere Installation");
@@ -1175,7 +1174,7 @@ test("Update those sections from the editor goes from the read it showed: refuse
   expect((await readArticleVersion(project.id, de.slug, "de")).behind).toEqual({ sections: [], ask: [], gone: [] });
   // The page read before that: its Update those sections is refused, the edit kept, nothing asked of the model.
   actAs(owner);
-  expect(await updateArticleVersionSections(project.slug, de.slug, "de", page.behind.sections, page.read.version)).toMatchObject({ error: expect.stringContaining("changed since you opened it") });
+  await expect((await callerNow()).articles.updateTranslation({ project: project.slug, slug: de.slug, language: "de", sections: page.behind.sections, version: page.read.version })).rejects.toThrow("changed since you opened it");
   await languageTranslationsDone();
   expect(text((await call(getTranslation, as(), de)).draft!.content)).toContain("Per Karte oder Rechnung");
   expect(model.requests).toHaveLength(0);
@@ -1282,7 +1281,7 @@ test("a section behind only for the glossary isn't counted as English changing n
   // Published from the editor, nothing ticked (nothing was asked): the team's Billing stays.
   const read = await call(getTranslation, as(), de);
   actAs(owner);
-  expect(await saveArticleVersion(project.slug, de.slug, "de", {}, editorForm("", read.draft!.content as Doc, read.version, { take: [] }))).not.toHaveProperty("error");
+  expect(await saveFromVersionEditor(project.slug, de.slug, "de", editorForm("", read.draft!.content as Doc, read.version, { take: [] }))).not.toHaveProperty("error");
   await languageTranslationsDone();
   expect(text((await call(getTranslation, as(), de)).content)).toContain("Unsere Abrechnung");
 });

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createContext, createElement as h, StrictMode } from "react";
+import { act, createContext, createElement as h, startTransition, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -92,6 +92,71 @@ const type = (input: HTMLInputElement, value: string) => {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 };
 const submit = () => act(async () => void document.querySelector("form")!.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true })));
+
+/** The page's refresh, as Next's: a transition pending until the new page is in (until the returned `refreshed()`). */
+const holdRefresh = () => {
+  const pending: (() => void)[] = [];
+  router.refresh.mockImplementation(() => startTransition(() => new Promise<void>((resolve) => void pending.push(resolve))));
+  return { refreshed: () => pending.splice(0).forEach((resolve) => resolve()) };
+};
+const token = () => document.querySelector<HTMLInputElement>('input[name="version"]')!.value;
+
+test("a Publish that took new translations goes on from the saved version only with the page's refresh: typing in between stays against what was shown, so saving it is refused as changed", async () => {
+  const held = holdRefresh();
+  // The publish answers when the test says, refreshing first (AGENTS.md), as ArticleVersionEditor's does.
+  let answer = () => {};
+  saveChangelogVersion.mockImplementation(() => new Promise((resolve) => (answer = () => {
+    router.refresh();
+    resolve({ version: "v2" });
+  })));
+  const { render: rerender } = await form();
+  type(title(), "Dunkler Modus für alle");
+  // Publish, taking the new translation of a section behind (it replaces what was sent there).
+  const box = document.querySelector("form")!;
+  for (const [name, value] of [["intent", "publish"], ["take", "Billing\u001f0"]]) {
+    const field = document.createElement("input");
+    field.type = "hidden";
+    field.name = name;
+    field.value = value;
+    box.append(field);
+  }
+  await submit();
+  // Typed while the publish is on its way.
+  type(title(), "Dunkler Modus für alle, getippt");
+  await act(async () => answer());
+  // Answered, its refresh still on its way: the form still says the version it showed.
+  expect(token()).toBe("v1");
+  await act(async () => held.refreshed());
+  // The page read again with the taken translation (new text: the form mounted afresh, carrying the typing): saved, it
+  // goes with the token it was typed against, and the server refuses it as changed.
+  saveChangelogVersion.mockImplementation(async (_project, _number, _language, _state, data: FormData) =>
+    data.get("version") === "v2" ? { version: "v3" } : { error: "It changed since you opened it" },
+  );
+  await rerender({ version: "v2", content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Neu übersetzt." }] }] } });
+  expect(title().value).toBe("Dunkler Modus für alle, getippt");
+  for (const name of ["intent", "take"]) document.querySelector(`input[name="${name}"]`)?.remove();
+  await submit();
+  expect((saveChangelogVersion.mock.calls.at(-1)![4] as FormData).get("version")).toBe("v1");
+  expect(document.body.textContent).toContain("It changed since you opened it");
+});
+
+test("a plain Save goes on from the saved version at once: typed before its refresh lands, the next Save goes through", async () => {
+  const held = holdRefresh();
+  saveChangelogVersion.mockImplementation(async () => {
+    router.refresh();
+    return { version: "v2" };
+  });
+  await form();
+  type(title(), "Dunkler Modus für alle");
+  await submit();
+  // Answered, its refresh still on its way: typed again, and saved again from the saved version.
+  expect(token()).toBe("v2");
+  type(title(), "Dunkler Modus für alle, jetzt");
+  await submit();
+  expect((saveChangelogVersion.mock.calls[1]![4] as FormData).get("version")).toBe("v2");
+  // (Its refreshes let go: a pending transition would hold up the next test's.)
+  await act(async () => held.refreshed());
+});
 
 test("a failed save keeps what was typed and says why; the top bar's Save shows it's saving meanwhile", async () => {
   let answer = (_: unknown) => {};
@@ -190,6 +255,22 @@ test("the switch goes from the page's latest read, not the token the text was lo
   expect(keep().checked).toBe(true);
   // Nothing typed: Save goes from the newest read, here the one its own toggle got back.
   expect(document.querySelector<HTMLInputElement>('input[name="version"]')!.value).toBe("v-on");
+});
+
+test("Keep up to date goes on from the new version at once: typed before its refresh lands, the next Save goes through", async () => {
+  const held = holdRefresh();
+  keepChangelogVersionUpToDate.mockImplementation(async () => {
+    router.refresh();
+    return { version: "v2" };
+  });
+  saveChangelogVersion.mockResolvedValue({ version: "v3" });
+  await form();
+  await act(async () => keep().click());
+  // Answered, its refresh still on its way: typed, and saved from the switch's version.
+  type(title(), "Dunkler Modus für alle");
+  await submit();
+  expect((saveChangelogVersion.mock.calls[0]![4] as FormData).get("version")).toBe("v2");
+  await act(async () => held.refreshed());
 });
 
 test("a first toggle (no version yet) gives Save the new version's token, so the next save isn't refused", async () => {

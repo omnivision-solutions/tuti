@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, type RefObject, useActionState, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
+import { type ReactNode, type RefObject, startTransition as inTransition, useActionState, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { ChangelogSaveButton, ChangelogSavingContext } from "@/components/changelog";
@@ -263,17 +263,25 @@ export function ChangelogVersionForm({
         return result;
       }
       // Its own save is what the next one goes from, unless a newer read was taken meanwhile (its token, not this answer's).
+      // A Publish that took new translations (`take`) replaced what was sent: then it goes on from there with the page's
+      // refresh (the save's), not before it, so typing between the two doesn't carry the new token against text the page
+      // hasn't shown yet. Otherwise at once: the text is what was sent, and typing before the refresh lands carries on.
       const sentToken = String(formData.get("version") ?? "");
-      setLoaded((now) => (now === sentToken ? result.version! : now));
-      if (edits.current === sent) {
-        dirty.current = false;
-        setEdited(false);
-        drafts.put(null);
-      } else {
-        // Typed after it was sent: still unsaved, carried on from what it saved (never a later read's token).
-        const draft = drafts.take();
-        if (draft) drafts.put({ ...draft, token: result.version! });
-      }
+      const replaced = formData.get("intent") === "publish" && formData.getAll("take").length > 0;
+      (replaced ? inTransition : (update: () => void) => update())(() => {
+        setLoaded((now) => (now === sentToken ? result.version! : now));
+        if (edits.current === sent) {
+          dirty.current = false;
+          setEdited(false);
+          drafts.put(null);
+        } else if (!replaced) {
+          // Typed after it was sent: still unsaved, carried on from what it saved (never a later read's token).
+          const draft = drafts.take();
+          if (draft) drafts.put({ ...draft, token: result.version! });
+        }
+        // Typed during a Publish that took new translations: the carried draft keeps the token it was typed against, so
+        // saving it is refused as changed rather than writing over the translations it took (which the typing never saw).
+      });
     }
     return result;
   }, {});
@@ -397,6 +405,8 @@ function KeepUpToDate({
         setChecked(!next);
         toast.error(result.error);
       } else {
+        // At once, as a plain Save's: the switch replaces no text on screen, so typing before the refresh lands goes
+        // from the new version.
         onSaved(version, result.version!);
       }
     });

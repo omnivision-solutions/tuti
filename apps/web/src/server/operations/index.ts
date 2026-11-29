@@ -21,6 +21,10 @@ import {
 import { getTryTarget } from "./api-try";
 import { getArticleVersion } from "./article-version";
 import {
+  getArticleLanguageVersion,
+  saveArticleLanguageVersion,
+} from "./article-versions";
+import {
   getAssistantSettings,
   updateAssistantSettings,
 } from "./assistant";
@@ -645,6 +649,8 @@ export const all = [
   verifyAll,
   resumeVerifyAll,
   getArticleVersion,
+  getArticleLanguageVersion,
+  saveArticleLanguageVersion,
   startImport,
   getImport,
   getImportSettings,

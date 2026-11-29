@@ -40,6 +40,10 @@ test("an article's page finds it at its exact slug only: an old slug, or one too
   const title = async (slug: string) => (await generateMetadata({ params: Promise.resolve({ project: project.slug, slug }) } as never)).title;
   expect(await title("billing")).toBe("Docs");
   expect(await title("payments")).toContain("Payments");
+  // ?language= with no version behind it (empty, unknown, long): none, so the page shows the article's own editor.
+  for (const language of ["", "xx", "a".repeat(50)]) {
+    expect(await caller.docs.articleVersion({ project: project.slug, slug: "payments", language })).toEqual({ view: null });
+  }
 });
 
 test("the Verify panel's read shows a stopped run as failed and leaves it as it is; articles.settleVerifications settles it and says it's over", async () => {

@@ -496,3 +496,14 @@ export async function saveSettingsFromEditor(project: string, slug: string, form
     return { error: (error as Error).message };
   }
 }
+
+/** An article's version editor's Save (articleVersionInput, as ArticleVersionEditor sends it) through the signed-in user's caller: nothing, or why it was refused. */
+export async function saveFromVersionEditor(project: string, slug: string, language: string, formData: FormData): Promise<{ error?: string }> {
+  const [caller, { articleVersionInput }] = await Promise.all([callerNow(), import("@/lib/docs-forms")]);
+  try {
+    await caller.articles.saveVersion({ project, slug, language: language as "de", ...articleVersionInput(formData) });
+    return {};
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+}

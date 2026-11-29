@@ -73,6 +73,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "articles.restoreTakesOut": (f) => ({ slug: "matrix-draft", revision: f.revisionId }),
   "articles.revisions": () => ({ slug: "matrix-article" }),
   "articles.saveTranslation": (f) => ({ slug: "matrix-article", language: "de", version: f.translationVersion, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Von der Matrix." }] }] } }),
+  // Internal (tRPC only): the version editor's Save (and Publish), in one go.
+  "articles.saveVersion": (f) => ({ slug: "matrix-article", language: "de", version: f.translationVersion, title: "Matrix-Artikel", content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Von der Matrix." }] }] }, publish: false, take: [] }),
   "articles.screenshotsStatus": () => ({ slug: "matrix-screenshots" }),
   "articles.search": () => ({ q: "matrix" }),
   // Internal (tRPC only): the Verify panel's ask while a run goes.
@@ -213,6 +215,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "devices.remove": () => ({ deviceId: "matrix-phone" }),
   // Internal (tRPC only): the article editor, with its Verify panel and History.
   "docs.article": () => ({ slug: "matrix-article", verify: true, history: true }),
+  "docs.articleVersion": () => ({ slug: "matrix-article", language: "de" }),
   "docs.ask": () => ({ q: "How do I invite my team?" }),
   // Internal (tRPC only): the Docs pages' reads.
   "docs.collection": () => ({ slug: "basics" }),
