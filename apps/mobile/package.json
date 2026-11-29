@@ -77,7 +77,7 @@
       "<rootDir>/__tests__/**/*-test.tsx"
     ],
     "transformIgnorePatterns": [
-      "node_modules/(?!(.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|react-navigation|@react-navigation/.*))"
+      "node_modules/(?!(.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|react-navigation|@react-navigation/.*|@trpc/.*|superjson|copy-anything|is-what))"
     ]
   }
 }

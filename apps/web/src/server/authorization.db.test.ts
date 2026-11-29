@@ -1044,6 +1044,8 @@ async function messagesOn(f: { projectId: string }) {
 }
 
 const procedures: { [N in OperationName]?: ProcedureCase } = {
+  // The account's own (no project): anyone signed in to the app; never a key, nor a portal's session.
+  "account.projects": { allowed: "signed in", peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.projects({}) },
   "aiFirst.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiFirst.get({ project: slug }) },
   "aiFirst.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiFirst.update({ project: slug, widget: false, email: true, name: "Ada" }) },
   "aiModels.setting": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.setting({ project: slug, group: "changelog" }) },

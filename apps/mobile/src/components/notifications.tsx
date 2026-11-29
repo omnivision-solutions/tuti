@@ -3,10 +3,10 @@ import { router } from "expo-router";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { Alert, AppState, Platform } from "react-native";
 
-import type { Api } from "~/lib/api";
 import { askPermission, behaviourFor, onRegisterAgain, openTarget, registerAgain, registerDevice, registeredFor, shouldOffer, type Target, tapped } from "~/lib/notifications";
 import { forgetChosen } from "~/lib/layout";
 import { type Session, useSession } from "~/lib/session";
+import { type Trpc, viaTrpc } from "~/lib/trpc";
 
 const platform = Platform.OS === "ios" ? "ios" : "android";
 
@@ -15,11 +15,11 @@ const platform = Platform.OS === "ios" ? "ios" : "android";
  * coming back to the foreground (a registration that failed, or notifications turned on in the system's settings), when
  * the system gives a new token, and when notifications are allowed. The same session and token are sent once.
  */
-function usePushRegistration(session: Session | null | undefined, api: Api | null) {
+function usePushRegistration(session: Session | null | undefined, trpc: Trpc | null) {
   const signedIn = session?.project ? session.token : null;
   const register = useEffectEvent((devicePushToken?: Notifications.DevicePushToken) => {
-    if (api && session) {
-      void registerDevice(api, session, platform, devicePushToken).catch(() => {});
+    if (trpc && session) {
+      void registerDevice(trpc, session, platform, devicePushToken).catch(() => {});
     }
   });
   const registerUnlessDone = useEffectEvent(() => {
@@ -49,8 +49,8 @@ function usePushRegistration(session: Session | null | undefined, api: Api | nul
  * app running or launched by the tap (once it knows whether anyone's signed in).
  */
 export function useNotifications() {
-  const { session, api, setProject } = useSession();
-  usePushRegistration(session, api);
+  const { session, trpc, setProject } = useSession();
+  usePushRegistration(session, trpc);
 
   // While the app is in front: a banner, except over the conversation it's about, and nothing signed out.
   const signedOut = session === null;
@@ -76,7 +76,7 @@ export function useNotifications() {
         return router.canDismiss() && router.dismissAll();
       },
       open: (path) => router.push(path),
-      projects: () => (api ? api<{ projects: { slug: string }[] }>("/projects").then((answer) => answer.projects.map((p) => p.slug)) : Promise.resolve([])),
+      projects: () => (trpc ? viaTrpc(trpc.account.projects.query({})).then((answer) => answer.projects.map((p) => p.slug)) : Promise.resolve([])),
     }).catch((e: Error) => Alert.alert("Couldn't switch project", e.message));
   });
   useEffect(() => {

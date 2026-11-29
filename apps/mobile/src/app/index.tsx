@@ -14,7 +14,8 @@ import { appendPage, firstRows, type InboxView, latestOnly, listPath, type Page,
 import { listWidth, onForgetChosen, useWide } from "~/lib/layout";
 import { type LiveUpdate, openLive } from "~/lib/live";
 import { cached, cacheGeneration, inboxKey, isOffline, keep as remember, offlineNote, projectsKey, useMinutes, viewsKey } from "~/lib/offline";
-import { useApi, useSession } from "~/lib/session";
+import { useApi, useSession, useTrpc } from "~/lib/session";
+import { viaTrpc } from "~/lib/trpc";
 import { type Colors, useColors } from "~/lib/theme";
 
 /**
@@ -55,6 +56,7 @@ const emptyOf = (view: string) => (EMPTY as Record<string, string | undefined>)[
 export default function Inbox() {
   const colors = useColors();
   const api = useApi();
+  const trpc = useTrpc();
   const { session, setProject, signOut } = useSession();
   const project = session?.project;
 
@@ -124,7 +126,7 @@ export default function Inbox() {
   // The teammate's projects, for the switcher. None chosen yet (or no longer theirs): the first.
   const loadProjects = useCallback(() => {
     const since = cacheGeneration();
-    return api<{ projects: Project[] }>("/projects").then(
+    return viaTrpc(trpc.account.projects.query({})).then(
         (answer) => {
           setProjects(answer.projects);
           remember(projectsKey(session!), answer.projects, since, session!.owner);
@@ -144,7 +146,7 @@ export default function Inbox() {
           }
         },
       );
-  }, [api, project, setProject, session]);
+  }, [trpc, project, setProject, session]);
   useEffect(() => {
     void loadProjects();
   }, [loadProjects]);

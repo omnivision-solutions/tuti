@@ -4,6 +4,7 @@ import * as TaskManager from "expo-task-manager";
 import { AppState, Platform } from "react-native";
 
 import { ApiError, createApi, fetchUntil } from "./api";
+import { createTrpc, viaTrpc } from "./trpc";
 import { draftsGeneration, sendReply, trackSend, type Unsent, updateDraft } from "./conversation";
 import { screenKey, updateConversation } from "./details";
 import { CHANNEL, forThisSignIn, isTheirs, type Target, targetOf } from "./notifications";
@@ -43,7 +44,7 @@ export const setCategory = () =>
 const done = new Set<string>();
 
 /**
- * How long an action's requests (`/projects`, then the reply or close) wait for their answers, all together, bodies
+ * How long an action's requests (the account's projects, then the reply or close) wait for their answers, all together, bodies
  * included: a phone can leave one hanging for minutes (a network that went and came back), which would say nothing at
  * all. Counted from when the JavaScript starts acting, which a cold launch delays, so well within the 25 seconds iOS keeps
  * the app running from the tap (patches/expo-notifications.patch): what's left is for the app to start and to say that
@@ -123,7 +124,7 @@ export async function act(response: Notifications.NotificationResponse) {
   };
   const drop = (id: string) => change((all) => (all.some((one) => one.id === id) ? all.filter((one) => one.id !== id) : all));
   const projects = () =>
-    createApi({ server: session.server, token: session.token }, () => {}, timedFetch)<{ projects: { slug: string }[] }>("/projects").then((answer) => answer.projects.map((p) => p.slug));
+    viaTrpc(createTrpc({ server: session.server, token: session.token }, () => {}, timedFetch).account.projects.query({})).then((answer) => answer.projects.map((p) => p.slug));
   // Its id is made from the notification and the text: the same reply sent again is the one already saved, never a second.
   let unsent: Unsent | undefined;
   // Ends the reply's "Sending…" with how it went (`trackSend`): a Retry tapped meanwhile hears that it didn't go.

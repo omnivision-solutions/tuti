@@ -5,7 +5,8 @@ import * as Notifications from "expo-notifications";
 import { AndroidImportance, IosAuthorizationStatus } from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 
-import { type Api, ApiError } from "./api";
+import { ApiError } from "./api";
+import { type Trpc, viaTrpc } from "./trpc";
 import type { Session } from "./session-store";
 import { STORE_OPTIONS } from "./sign-in";
 
@@ -99,7 +100,7 @@ let turn = 0;
  * Registers this phone for the session's teammate (`devices.register`), if notifications are allowed. `devicePushToken`:
  * the new one the system just gave (fetching it again would fire its listener again).
  */
-export async function registerDevice(api: Api, session: { token: string }, platform: Platform, devicePushToken?: Notifications.DevicePushToken) {
+export async function registerDevice(trpc: Trpc, session: { token: string; project?: string }, platform: Platform, devicePushToken?: Notifications.DevicePushToken) {
   const mine = ++turn;
   const project = projectId();
   if (!project || !(await permission()).allowed) {
@@ -118,7 +119,7 @@ export async function registerDevice(api: Api, session: { token: string }, platf
   }
   registered = key;
   try {
-    await api("/devices", { method: "POST", body: { deviceId: id, token, platform } });
+    await viaTrpc(trpc.devices.register.mutate({ project: session.project, deviceId: id, token, platform }));
   } catch (error) {
     registered = null;
     throw error;
@@ -132,12 +133,12 @@ export async function registerDevice(api: Api, session: { token: string }, platf
  * gives up its push token: Expo then calls it unregistered, and the server drops it. Not once a registration started
  * since (signed in again meanwhile): that one's token is the one in use.
  */
-export async function removeDevice(api: Api) {
+export async function removeDevice(trpc: Trpc, project: string) {
   registered = null;
   const mine = ++turn;
   const id = await deviceId().catch(() => null);
   if (id) {
-    void api(`/devices/${encodeURIComponent(id)}`, { method: "DELETE" }).catch((error: unknown) => {
+    void viaTrpc(trpc.devices.remove.mutate({ project, deviceId: id })).catch((error: unknown) => {
       if (turn === mine && !(error instanceof ApiError && error.status === 401)) {
         return Notifications.unregisterForNotificationsAsync().catch(() => {});
       }

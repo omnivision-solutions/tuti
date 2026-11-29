@@ -2,10 +2,12 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { useApi, useSession } from "~/lib/session";
+import { useSession, useTrpc } from "~/lib/session";
+import { type Outputs, viaTrpc } from "~/lib/trpc";
 import { useColors } from "~/lib/theme";
 
-export type Project = { slug: string; name: string; role: string; openConversations: number };
+/** One of the teammate's projects, as account.projects has it. */
+export type Project = Outputs["account"]["projects"]["projects"][number];
 
 export const openCount = (n: number) => (n === 1 ? "1 open conversation" : `${n} open conversations`);
 
@@ -20,17 +22,17 @@ export const confirmSignOut = (signOut: () => Promise<void>) =>
 // projects to choose one, and signing out last.
 export default function Projects() {
   const colors = useColors();
-  const api = useApi();
+  const trpc = useTrpc();
   const { session, setProject, signOut } = useSession();
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api<{ projects: Project[] }>("/projects").then(
+    viaTrpc(trpc.account.projects.query({})).then(
       (answer) => setProjects(answer.projects),
       (e: Error) => setError(e.message),
     );
-  }, [api]);
+  }, [trpc]);
 
   const choose = (slug: string) => {
     router.back();

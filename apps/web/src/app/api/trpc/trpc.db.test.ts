@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import AiFirstPage from "@/app/app/(workspace)/[project]/settings/(admin)/workflows/ai-first/page";
 import { appUrl } from "@/lib/hosts";
 import { SLOW_MS } from "@/server/trpc/init";
-import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addMember, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
 import { request as browser } from "@/test/next-headers";
 
 import { GET, POST } from "./[trpc]/route";
@@ -101,6 +101,15 @@ test("the mobile app's token counts only with Tuti-Client; its saves need no sam
 });
 
 const tokenHeaders = () => ({ authorization: `Bearer ${/session_token=([^;]+)/.exec(owner.cookie)![1]!}`, "tuti-client": "mobile" });
+
+test("the account's own (account.projects): the app's token lists the projects someone is on, with no project named; a portal's session is refused", async () => {
+  const listed = await trpc("account.projects", {}, { headers: tokenHeaders() });
+  expect(listed).toMatchObject({ status: 200, data: { projects: [{ slug: project.slug, role: "OWNER", openConversations: 0 }] } });
+  // Signed in on the project's portal (a reader's session), even the owner's: not the account's own.
+  await onPortal(owner, project);
+  expect(await trpc("account.projects", {}, { headers: { cookie: owner.cookie, host: `${project.slug}.localhost:3100` } })).toMatchObject({ status: 403 });
+  expect(await trpc("account.projects", {}, {})).toMatchObject({ status: 401 });
+});
 
 // Each request counts once against the teammate's rate limit, as /api/v1 counts each call: a batch would run many on one count.
 test("the mobile app's token sends one call per request: a batch of them is refused", async () => {

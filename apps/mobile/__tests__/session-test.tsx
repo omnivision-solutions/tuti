@@ -136,7 +136,7 @@ describe("signing out", () => {
     // The server never answers the removal.
     jest.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
       asked.push(`${init?.method} ${String(url)}`);
-      return String(url).includes("/devices/") ? new Promise<never>(() => {}) : new Response("{}");
+      return String(url).includes("/api/trpc/devices.remove") ? new Promise<never>(() => {}) : new Response("{}");
     });
     await render(
       <SessionProvider>
@@ -150,7 +150,7 @@ describe("signing out", () => {
 
     expect(screen.getByTestId("project")).toHaveTextContent("signed out");
     expect(mockStored.has("session")).toBe(false);
-    const removal = asked.indexOf("DELETE https://tuti.example.com/api/v1/devices/phone-1");
+    const removal = asked.indexOf("POST https://tuti.example.com/api/trpc/devices.remove");
     expect(removal).toBeGreaterThan(-1);
     expect(removal).toBeLessThan(asked.indexOf("POST https://tuti.example.com/api/auth/sign-out"));
     // The notifications shown go too, and what was kept to read offline.

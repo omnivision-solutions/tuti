@@ -1,7 +1,8 @@
 import superjson from "superjson";
 import { describe, expect, it, vi } from "vitest";
 
-import { createTrpc } from "./trpc";
+import { ApiError } from "./api";
+import { createTrpc, viaTrpc } from "./trpc";
 
 /** A tRPC answer, as /api/trpc sends it (superjson). */
 const answer = (status: number, body: unknown) => vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
@@ -34,5 +35,20 @@ describe("the tRPC client", () => {
       await expect(trpc.devices.register.mutate({ project: "acme", deviceId: "d", token: "t", platform: "ios" })).rejects.toThrow("Not now");
     }
     expect(signedOut).not.toHaveBeenCalled();
+  });
+
+  it("fails as the REST client does, so being offline and a refusal read the same (viaTrpc)", async () => {
+    const register = (fetch: typeof globalThis.fetch) =>
+      viaTrpc(createTrpc({ server: "https://tuti.example.com", token: "token-1" }, () => {}, fetch).devices.register.mutate({ project: "acme", deviceId: "d", token: "t", platform: "ios" })).catch((error: unknown) => error);
+    const offline = await register(async () => {
+      throw new TypeError("Network request failed");
+    });
+    const portal = await register(async () => new Response("<html>Sign in to the Wi-Fi</html>", { status: 200, headers: { "content-type": "text/html" } }));
+    const refused = await register(answer(403, { error: { json: { message: "Not yours", code: -32003, data: { code: "FORBIDDEN", httpStatus: 403 } } } }));
+    expect([offline, portal, refused].map((error) => error instanceof ApiError && [error.status, error.code])).toEqual([
+      [0, "unreachable"],
+      [200, "not_tuti"],
+      [403, "FORBIDDEN"],
+    ]);
   });
 });

@@ -8,6 +8,8 @@ import { type InboxView, type Page, type Row, rowPath } from "~/lib/inbox";
 import { forgetChosen } from "~/lib/layout";
 import { cached, cacheGeneration, forgetCached, inboxKey, keep, projectsKey, startCache, viewsKey } from "~/lib/offline";
 
+import { fakeTrpc } from "./fake-trpc";
+
 // The native header as plain views: the switcher's items as buttons, the search bar as a field.
 jest.mock("expo-router", () => {
   const React = require("react");
@@ -65,8 +67,11 @@ const mockSessions = new Map<string, typeof mockSession>();
 const mockApi = jest.fn<(path: string, init?: unknown) => Promise<unknown>>();
 const mockSetProject = jest.fn<(slug: string) => Promise<void>>(() => Promise.resolve());
 const mockSignOut = jest.fn<() => Promise<void>>(() => Promise.resolve());
+// The project list comes through the tRPC client (account.projects), answered here as the REST paths are: "/projects".
+const mockTrpc = fakeTrpc((procedure) => (procedure === "account.projects" ? mockApi("/projects") : Promise.reject(new Error(`unexpected ${procedure}`))));
 jest.mock("~/lib/session", () => ({
   useApi: () => mockApi,
+  useTrpc: () => mockTrpc,
   // A session object per project, as the app has one when the project changes: what a load started for one keeps.
   useSession: () => {
     const key = String(mockSession.project);
