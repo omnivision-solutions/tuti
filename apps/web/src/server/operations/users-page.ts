@@ -14,6 +14,21 @@ import { userAccounts } from "./users";
  * user's own page. The team's; internal.
  */
 
+const usersPageOutput = z.object({
+  /** Owners and admins: they have Columns, and Subscribers' Remove. */
+  admin: z.boolean(),
+  /** project.update's `propertyFormats`, as stored. */
+  propertyFormats: z.unknown(),
+  /** People: the project's reader groups. */
+  groups: z.array(z.object({ key: z.string(), name: z.string() })).optional(),
+  /** People: the properties the table shows, in order (those Columns picked that some user still has). */
+  columns: z.array(z.string()).optional(),
+  /** People: every property users have, for Columns (owners and admins only: none for anyone else). */
+  properties: z.array(z.string()).optional(),
+  /** Subscribers: why its emails don't all go (the project's email paused, or its portal private); null when they do. */
+  notSending: z.string().nullable().optional(),
+});
+
 export const getUsersPage = defineOperation({
   name: "users.page",
   title: "Read the Users page",
@@ -24,21 +39,8 @@ export const getUsersPage = defineOperation({
   access: "team",
   // The view open: each reads only what it shows (People its groups and Columns; Subscribers why it isn't emailed).
   input: z.object({ view: z.enum(["people", "companies", "subscribers"]) }),
-  output: z.object({
-    /** Owners and admins: they have Columns, and Subscribers' Remove. */
-    admin: z.boolean(),
-    /** project.update's `propertyFormats`, as stored. */
-    propertyFormats: z.unknown(),
-    /** People: the project's reader groups. */
-    groups: z.array(z.object({ key: z.string(), name: z.string() })).optional(),
-    /** People: the properties the table shows, in order (those Columns picked that some user still has). */
-    columns: z.array(z.string()).optional(),
-    /** People: every property users have, for Columns (owners and admins only: none for anyone else). */
-    properties: z.array(z.string()).optional(),
-    /** Subscribers: why its emails don't all go (the project's email paused, or its portal private); null when they do. */
-    notSending: z.string().nullable().optional(),
-  }),
-  run: async ({ actor, projectId }, { view }) => {
+  output: usersPageOutput,
+  run: async ({ actor, projectId }, { view }): Promise<z.infer<typeof usersPageOutput>> => {
     const [project, member] = await Promise.all([
       prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { userColumns: true, propertyFormats: true, portalAccess: true } }),
       prisma.teamMember.findUnique({ where: { projectId_userId: { projectId, userId: actingUserId(actor) } }, select: { role: true } }),
