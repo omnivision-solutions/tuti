@@ -4,11 +4,8 @@ import { prisma } from "@tuti/db";
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 
-import { linksFrom } from "@/lib/forms";
-import { WIDGET_PARTS } from "@/lib/portal-look";
 import { ACTIVE_STATUSES, parsePostFilters, TEAM_SORTS } from "@/lib/post-filters";
 import type { Reaction } from "@/lib/reactions";
-import type { WidgetIcon } from "@/lib/widget-icons";
 import { widgetToken, widgetTokenUser, widgetUser } from "@/server/auth/widget-session";
 import { verifySsoToken } from "@/server/auth/sso";
 
@@ -18,13 +15,12 @@ import { createPost as createPostOperation } from "./operations/create";
 import { type Actor, OperationError } from "./operations/define";
 import { reactToChangelogEntry } from "./operations/changelog";
 import { createChangelogComment, deleteChangelogComment, listChangelogComments, updateChangelogComment } from "./operations/changelog-comments";
-import { asAdmin, call } from "./operations/run";
+import { call } from "./operations/run";
 import { WIDGET_READER_COOKIE } from "./auth/portal-readers";
 import { readableProject } from "./portal-access";
 import { boardPosts } from "./post-lists";
 import { postViewer } from "./post-visibility";
 import { sessionIn } from "./session";
-import { updateWidgetSettings } from "./operations/widget";
 import { type IdeaNews, ideaNews } from "./widget-home";
 
 /**
@@ -251,30 +247,3 @@ export async function widgetDeleteComment(projectSlug: string, token: string | n
   });
 }
 
-/**
- * Saves the launcher settings form: name, colour, corner, quick links and icon (see widget.update). Empty
- * link rows are skipped; without the icon's fields (locked for want of the plan), the icon stays as it is.
- */
-export async function saveWidgetSettings(projectSlug: string, _state: FormState, formData: FormData): Promise<FormState> {
-  const text = (field: FormDataEntryValue | null | undefined) => (typeof field === "string" ? field : "");
-  const input = {
-    label: text(formData.get("label")),
-    // Following the default (the accent, else the brand green; ColorField's `follows`): no colour of its own, so the
-    // launcher keeps following the accent, even one changed since the form was opened.
-    color: formData.get("colorFollows") === "on" ? null : text(formData.get("color")),
-    position: text(formData.get("position")) as "bottom-right" | "bottom-left",
-    links: linksFrom(formData, "link"),
-    onPortal: formData.get("onPortal") === "on",
-    popup: formData.get("popup") === "on",
-    ...(formData.has("icon") && { icon: text(formData.get("icon")) as WidgetIcon, iconImage: text(formData.get("iconImage")) || null }),
-    // With Home's fields: its heading and greeting, and the parts switched on (`show-<part>`), the rest turned off.
-    ...(formData.has("greeting") && {
-      title: text(formData.get("title")),
-      greeting: text(formData.get("greeting")),
-      hidden: WIDGET_PARTS.filter((part) => formData.get(`show-${part}`) !== "on"),
-    }),
-  };
-  return asAdmin(projectSlug, "Only project owners and admins can change the widget", (context) =>
-    call(updateWidgetSettings, context, input),
-  );
-}

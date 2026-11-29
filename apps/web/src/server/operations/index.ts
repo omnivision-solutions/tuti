@@ -358,6 +358,7 @@ import {
   verifyArticle,
 } from "./verify";
 import {
+  getWidgetPage,
   getWidgetSettings,
   updateWidgetSettings,
 } from "./widget";
@@ -563,6 +564,7 @@ export const all = [
   listDuplicates,
   dismissDuplicate,
   getWidgetSettings,
+  getWidgetPage,
   updateWidgetSettings,
   getBranding,
   getBrandingBadge,

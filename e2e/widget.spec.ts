@@ -653,7 +653,10 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
   await setting.scrollIntoViewIfNeeded();
   await setting.click();
   await checkpoint(owner, "settings-widget-popup", { fullPage: false });
+  // Saved through tRPC (widget.update), not a server action.
+  const saved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/widget.update"));
   await owner.getByRole("button", { name: "Save changes" }).click();
+  await saved;
   await expect(owner.getByText("Widget saved")).toBeVisible();
 
   // Published before Ada's last visit and still unseen: the dot, no popup.
@@ -2391,7 +2394,7 @@ test("the team sets up the launcher; a customer's site shows it, opens articles 
   await expect(owner.getByRole("radio", { name: "Chat" })).toBeChecked();
   await expect(owner.getByRole("radio", { name: "Chat" })).toBeFocused();
   // Each save's answer before the next change (one made meanwhile would count as saved).
-  const saved = () => owner.waitForResponse((response) => response.request().method() === "POST" && !!response.request().headers()["next-action"]);
+  const saved = () => owner.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/api/trpc/widget.update"));
   let answered = saved();
   await owner.getByRole("button", { name: "Save changes" }).click();
   await answered;

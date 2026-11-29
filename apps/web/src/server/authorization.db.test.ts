@@ -663,10 +663,6 @@ const matrix: Matrix = {
     },
     // Only clears the caller's own cookie.
     widgetSignOut: { allowed: "public", call: () => widget.widgetSignOut() },
-    saveWidgetSettings: {
-      allowed: "ADMIN",
-      call: (slug) => widget.saveWidgetSettings(slug, {}, form({ label: "Help", color: "#5b21b6", position: "bottom-left" })),
-    },
     // Only the news of whoever the token is for.
     widgetIdeaNews: {
       allowed: "public",
@@ -1511,6 +1507,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "settings.groups": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.groups({ project: slug }) },
   "settings.import": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.import({ project: slug }) },
   "settings.portal": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.portal({ project: slug }) },
+  "settings.widget": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.widget({ project: slug }) },
   "spam.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.spam.get({ project: slug }) },
   "spam.try": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.spam.try({ project: slug, name: "Kim", sender: "e2e-matrix-kim@example.com", subject: "Hi", text: "Hello" }) },
   // Removing a rule by its id: the fixture's, put back before each call that may remove it.
@@ -1532,8 +1529,10 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "uploads.finish": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, slug, f) => caller.uploads.finish({ project: slug, mediaId: f.mediaId }) },
   "uploads.status": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller, slug, f) => caller.uploads.status({ project: slug, mediaId: f.mediaId }) },
   "votes.set": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.votes.set({ project: slug, number: 1, voted: true }) },
+  "widget.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.widget.get({ project: slug }) },
   // What's new for the widget's person (/api/widget/seen): anyone who may act in the project.
   "widget.seen": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.widget.seen({ project: slug }) },
+  "widget.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.widget.update({ project: slug, label: "Help", color: "#5b21b6", position: "bottom-left" }) },
 };
 
 /** What a procedure call did: ok, or the tRPC error's code (any other failure fails the test). */

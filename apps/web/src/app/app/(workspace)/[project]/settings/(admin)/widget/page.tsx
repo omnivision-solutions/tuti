@@ -1,7 +1,4 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
-import { planIncludes } from "@tuti/shared";
-import { notFound } from "next/navigation";
 
 import { CopyButton } from "@/components/copy-button";
 import { PortalSettingsPane } from "@/components/portal-settings-pane";
@@ -11,25 +8,18 @@ import { WidgetPreview } from "@/components/widget-preview";
 import { WidgetSettings } from "@/components/widget-settings";
 import { appUrl, portalUrl } from "@/lib/hosts";
 import { upgradePrompt } from "@/lib/upgrade-prompt";
-import { getAdminProject } from "@/server/membership";
-import { DEFAULT_WIDGET_COLOR, defaultLauncherColor, servedIcon, widgetSettings } from "@/server/operations/widget";
+import { DEFAULT_WIDGET_COLOR } from "@/server/operations/widget";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Widget · Settings" };
 
 /** Settings → Portal → Widget: the launcher on the team's site and the panel's Home, beside the widget open on a stand-in for it. */
 export default async function WidgetPage(props: PageProps<"/app/[project]/settings/widget">) {
   const { project: slug } = await props.params;
-  const project = await getAdminProject(slug);
-  if (!project) {
-    notFound();
-  }
-  const [settings, { plan, supportInbox, brandColor }] = await Promise.all([
-    widgetSettings({ id: project.id }),
-    prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { plan: true, supportInbox: true, brandColor: true } }),
-  ]);
-  const widget = settings!;
-  // Without a colour of its own, the launcher is the portal's accent (Settings → Branding), else the brand green.
-  const defaultColor = defaultLauncherColor(brandColor);
+  const trpc = await serverCaller();
+  // Owners and admins only (settings.widget): anyone else gets a 404.
+  const [widget, { defaultColor, served, launcherIcon, supportInbox }] = await Promise.all([trpc.widget.get({ project: slug }), trpc.settings.widget({ project: slug })]);
+  // Without a colour of its own, the launcher is the portal's accent (Settings → Branding), else the brand green: defaultColor.
   const color = widget.color ?? defaultColor;
   const script = `<script src="${appUrl().origin}/api/widget.js" data-project="${slug}" async></script>`;
   return (
@@ -37,7 +27,7 @@ export default async function WidgetPage(props: PageProps<"/app/[project]/settin
       page="widget"
       preview={{
         custom: (
-          <WidgetPreview src={`${portalUrl(slug)}/widget`} label={widget.label} color={color} position={widget.position} {...servedIcon(widget, plan)} />
+          <WidgetPreview src={`${portalUrl(slug)}/widget`} label={widget.label} color={color} position={widget.position} {...served} />
         ),
       }}
     >
@@ -64,7 +54,7 @@ export default async function WidgetPage(props: PageProps<"/app/[project]/settin
           links={widget.links}
           icon={widget.icon}
           iconImage={widget.iconImage}
-          upgrade={planIncludes(plan, "launcherIcon") ? null : upgradePrompt("launcherIcon", slug, true)}
+          upgrade={launcherIcon ? null : upgradePrompt("launcherIcon", slug, true)}
           title={widget.title}
           greeting={widget.greeting}
           hidden={widget.hidden}

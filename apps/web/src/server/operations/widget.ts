@@ -183,6 +183,31 @@ export const getWidgetSettings = defineOperation({
   run: async ({ projectId }) => (await widgetSettings({ id: projectId }))!,
 });
 
+/** Internal: Settings → Widget's page beyond the settings: the launcher's default colour, the icon it serves, whether the plan has its own icons, and whether Messages is on. */
+export const getWidgetPage = defineOperation({
+  name: "settings.widget",
+  title: "Get the widget page",
+  summary: "Settings → Widget: the launcher's default colour (the portal's accent, else the brand green), the icon it serves on this plan, whether the plan has launcher icons, and whether Messages is on.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({
+    defaultColor: z.string(),
+    served: z.object({ icon: z.enum(WIDGET_ICON_CHOICES), iconUrl: z.string().nullable() }),
+    launcherIcon: z.boolean(),
+    supportInbox: z.boolean(),
+  }),
+  run: async ({ projectId }) => {
+    const [settings, { plan, supportInbox, brandColor }] = await Promise.all([
+      widgetSettings({ id: projectId }),
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true, supportInbox: true, brandColor: true } }),
+    ]);
+    return { defaultColor: defaultLauncherColor(brandColor), served: servedIcon(settings!, plan), launcherIcon: planIncludes(plan, "launcherIcon"), supportInbox };
+  },
+});
+
 export const updateWidgetSettings = defineOperation({
   name: "widget.update",
   title: "Update the widget settings",

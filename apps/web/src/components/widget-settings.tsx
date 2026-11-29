@@ -13,6 +13,7 @@ import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { UpgradeDialog } from "@/components/upgrade-dialog";
 import { LauncherIcon } from "@/components/widget-preview";
 import { onRefresh, type Pending, pendingAfterSave, pickedSince } from "@/lib/follow-stored";
@@ -21,7 +22,6 @@ import type { UpgradePrompt } from "@/lib/upgrade-prompt";
 import { MAX_WIDGET_HOME_TEXT, WIDGET_PARTS, type WidgetPart } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { WIDGET_ICON_CHOICES, type WidgetIcon } from "@/lib/widget-icons";
-import { saveWidgetSettings } from "@/server/widget";
 
 const MAX_LINKS = 5;
 
@@ -50,6 +50,29 @@ const PARTS: Record<WidgetPart, { label: string; info?: string }> = {
   feedback: { label: "Feedback" },
   whatsNew: { label: "What's new" },
 };
+
+/**
+ * The form as widget.update's input. Following the default colour (ColorField's `follows`): no colour of its own, so
+ * the launcher keeps following the portal's accent. The icon only when it's sent (locked on this plan, it isn't);
+ * Home's parts switched on are `show-<part>`, the rest turned off.
+ */
+function widgetInput(formData: FormData) {
+  const text = (field: FormDataEntryValue | null) => (typeof field === "string" ? field : "");
+  return {
+    label: text(formData.get("label")),
+    color: formData.get("colorFollows") === "on" ? null : text(formData.get("color")),
+    position: text(formData.get("position")) as (typeof POSITIONS)[number]["value"],
+    links: linksFrom(formData, "link"),
+    onPortal: formData.get("onPortal") === "on",
+    popup: formData.get("popup") === "on",
+    ...(formData.has("icon") && { icon: text(formData.get("icon")) as WidgetIcon, iconImage: text(formData.get("iconImage")) || null }),
+    ...(formData.has("greeting") && {
+      title: text(formData.get("title")),
+      greeting: text(formData.get("greeting")),
+      hidden: WIDGET_PARTS.filter((part) => formData.get(`show-${part}`) !== "on"),
+    }),
+  };
+}
 
 /**
  * Settings → Widget (saved with the pane's "Save changes"): the launcher on customers' sites, a round
@@ -121,10 +144,14 @@ export function WidgetSettings({
   const iconChoices = useRef<HTMLDivElement>(null);
   const [uploading, setUploading] = useState(0);
   const preview = usePreview();
+  const trpc = useTRPCClient();
   const { state, form } = useCustomizeForm({
-    save: async (prev, formData) => {
+    save: async (_prev, formData) => {
       setSent(pendingAfterSave<FormDataEntryValue | null>(formData.get("icon"), initialIcon));
-      const result = await saveWidgetSettings(projectSlug, prev, formData);
+      const result: { error?: string } = await trpc.widget.update.mutate({ project: projectSlug, ...widgetInput(formData) }).then(
+        () => ({}),
+        (error: unknown) => ({ error: errorMessage(error) }),
+      );
       // Not saved: no refresh of its own is coming, so the next one (a teammate's) is followed.
       if (result.error) {
         setSent(null);

@@ -6,15 +6,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { WidgetIcon } from "@/lib/widget-icons";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
-vi.mock("@/server/widget", () => ({ saveWidgetSettings: vi.fn() }));
-vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
+const saves = vi.hoisted(() => vi.fn());
+vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({ widget: { update: { mutate: saves } } }), errorMessage: () => "Couldn't save that. Try again." }));
 
-const { saveWidgetSettings } = await import("@/server/widget");
 const { WidgetSettings } = await import("./widget-settings");
 
-const saves = vi.mocked(saveWidgetSettings);
-
-beforeEach(() => saves.mockReset());
+beforeEach(() => {
+  saves.mockReset();
+});
 afterEach(() => document.body.replaceChildren());
 
 /** The settings as the page has them, with `icon` stored (and `iconImage`, the team's upload); rendered again with each refresh's icon. */
@@ -57,6 +56,28 @@ async function page(icon: WidgetIcon, iconImage: { id: string; url: string } | n
   };
 }
 
+test("the form as widget.update gets it: a colour following the accent as null, switches off as false, Home's parts switched off hidden", async () => {
+  saves.mockResolvedValue({});
+  const { save } = await page("help");
+  await act(async () => document.querySelector<HTMLInputElement>("#widget-show-messages")!.click());
+  await act(async () => document.querySelector<HTMLInputElement>("#widget-popup")!.click());
+  await save();
+  expect(saves).toHaveBeenCalledExactlyOnceWith({
+    project: "acme",
+    label: "Help",
+    color: null,
+    position: "bottom-right",
+    links: [],
+    onPortal: false,
+    popup: true,
+    icon: "help",
+    iconImage: null,
+    title: "",
+    greeting: "",
+    hidden: ["messages"],
+  });
+});
+
 test("a save's own refresh, landing after a pick made since, keeps that pick", async () => {
   saves.mockResolvedValue({});
   const { refresh, pick, save, picked } = await page("chat");
@@ -94,7 +115,7 @@ test("a teammate's icon, refreshed in while a save is waiting for its own, is fo
 });
 
 test("after a save that failed, a refresh with the icon it sent is a teammate's, and is followed", async () => {
-  saves.mockResolvedValue({ error: "Couldn't save that. Try again." });
+  saves.mockRejectedValue(new Error("refused"));
   const { refresh, pick, save, picked } = await page("chat");
   await pick("help");
   await save();
