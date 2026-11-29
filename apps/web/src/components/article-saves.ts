@@ -8,7 +8,18 @@ import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 /** An article action's answer: nothing, or why it was refused, with the operation's code ("edits_required", "forbidden"; "unreachable": no answer). */
 export type ArticleActionResult = { error?: string; code?: string };
 
-const codeOf = (error: unknown) => (error instanceof TRPCClientError && error.shape ? String(error.data?.code ?? "").toLowerCase() || undefined : "unreachable");
+/**
+ * A refusal's code: an operation's own, lower case (the error formatter's `data.code`: "not_found" is one article gone);
+ * else the router's, in capitals, lowered, but its NOT_FOUND (the project isn't the caller's: off the team now) is
+ * "forbidden", which stops the publish queue's batch, as the server actions' refusal did. No answer: "unreachable".
+ */
+const codeOf = (error: unknown) => {
+  if (!(error instanceof TRPCClientError && error.shape)) {
+    return "unreachable";
+  }
+  const code = String(error.data?.code ?? "");
+  return code === "NOT_FOUND" ? "forbidden" : code.toLowerCase() || undefined;
+};
 
 /**
  * An article's actions (the articles.* operations): publish, its changes' publish and discard, unpublish, delete,

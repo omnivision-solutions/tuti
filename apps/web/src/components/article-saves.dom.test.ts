@@ -50,11 +50,20 @@ test("Restore that takes out Autopilot's waiting edits asks first, naming them; 
   expect(restore).toHaveBeenCalledTimes(4);
 });
 
-test("a refusal keeps its code for the publish queue: the operation's, the router's in lower case, or unreachable", async () => {
+test("a refusal keeps its code for the publish queue: the operation's (the formatter's data.code), a router's own in lower case, or unreachable", async () => {
   publish.mockRejectedValueOnce(refused("An Autopilot edit needs review first", "edits_required"));
   expect(await saves.publish("billing")).toEqual({ error: "An Autopilot edit needs review first", code: "edits_required" });
-  publish.mockRejectedValueOnce(refused("Only the project's team can do this", "FORBIDDEN", 403));
+  publish.mockRejectedValueOnce(refused("Only the project's team can do this", "forbidden", 403));
   expect(await saves.publish("billing")).toEqual({ error: "Only the project's team can do this", code: "forbidden" });
+  // One article gone (the operation's not_found) fails alone; the project refused (off the team: the router's own
+  // NOT_FOUND) stops the batch, as forbidden.
+  publish.mockRejectedValueOnce(refused("There's no article “billing”", "not_found", 404));
+  expect(await saves.publish("billing")).toEqual({ error: "There's no article “billing”", code: "not_found" });
+  publish.mockRejectedValueOnce(refused("No such project, or it isn't yours", "NOT_FOUND", 404));
+  expect(await saves.publish("billing")).toEqual({ error: "No such project, or it isn't yours", code: "forbidden" });
+  // Another of the router's own (in capitals): lower case, as the queue's codes are.
+  publish.mockRejectedValueOnce(refused("Too many requests", "TOO_MANY_REQUESTS", 429));
+  expect(await saves.publish("billing")).toEqual({ error: "Too many requests", code: "too_many_requests" });
   publish.mockRejectedValueOnce(new TypeError("Failed to fetch"));
   expect(await saves.publish("billing")).toEqual({ error: "Couldn't reach the server", code: "unreachable" });
   expect(refresh).not.toHaveBeenCalled();

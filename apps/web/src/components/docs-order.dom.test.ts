@@ -11,7 +11,13 @@ const sync = vi.fn(() => new Promise<object>(() => {}));
 // An article's own actions (articles.publish, articles.publishChanges).
 const publishChanges = vi.fn(async () => ({}));
 const publish = vi.fn(async () => ({}));
-const client = { articles: { reorder: { mutate: reorder }, publish: { mutate: publish }, publishChanges: { mutate: publishChanges } }, apiReferences: { sync: { mutate: sync } } };
+// A deleted article's Restore (articles.restore, then what it takes out).
+const restore = vi.fn();
+const restoreTakesOut = vi.fn();
+const client = {
+  articles: { reorder: { mutate: reorder }, publish: { mutate: publish }, publishChanges: { mutate: publishChanges }, restore: { mutate: restore }, restoreTakesOut: { query: restoreTakesOut } },
+  apiReferences: { sync: { mutate: sync } },
+};
 // The editor's Save, still a server action.
 const saveArticle = vi.fn(async () => ({}));
 vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/components/trpc")>()), useTRPCClient: () => client }));
@@ -26,7 +32,9 @@ vi.mock("@/server/docs", () => ({ saveArticle }));
 vi.mock("@/server/images", () => ({}));
 vi.mock("@/server/rewrite", () => ({}));
 
-const { ArticleActions, ArticleChanges, ArticleEditor, ArticleForm, ArticleSaveButton } = await import("./docs");
+const { ArticleActions, ArticleChanges, ArticleEditor, ArticleForm, ArticleSaveButton, RestoreDeletedButton } = await import("./docs");
+const { TRPCClientError } = await import("@trpc/client");
+const { toast } = await import("sonner");
 const { useDocsSaves } = await import("./docs-saves");
 const { useApiReferenceSaves } = await import("./api-reference-saves");
 const { InOrderProvider } = await import("./trpc");
@@ -126,5 +134,17 @@ test("an API reference's sync that hasn't answered (a slow or dropped read) does
   expect(sync).toHaveBeenCalledTimes(1);
   await act(async () => document.querySelector<HTMLButtonElement>("button.docs-article-save")!.click());
   expect(saveArticle).toHaveBeenCalledTimes(1);
+  await act(async () => root.unmount());
+});
+
+test("a deleted article whose restore would take out Autopilot's waiting edits isn't said to be restored: it says what it would take out", async () => {
+  const message = "Restoring this version takes out PR #76's edit, which waits in the unpublished changes: it's dismissed if you restore it";
+  restore.mockRejectedValueOnce(new TRPCClientError(message, { result: { error: { message, code: -32600, data: { code: "edits_waiting", httpStatus: 409 } } } }));
+  restoreTakesOut.mockResolvedValueOnce({ message, edits: ["edit-76"] });
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => root.render(h(InOrderProvider, null, h(RestoreDeletedButton, { projectSlug: "acme", slug: "appearance", revision: "r1", title: "Appearance" }))));
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Restore “Appearance”"]')!.click());
+  expect(toast.error).toHaveBeenCalledWith(message);
+  expect(toast.success).not.toHaveBeenCalled();
   await act(async () => root.unmount());
 });

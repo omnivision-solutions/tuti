@@ -839,8 +839,9 @@ export function RestoreDeletedButton({ projectSlug, slug, revision, title }: { p
       onClick={() =>
         startTransition(async () => {
           const result = await saves.restore(slug, revision);
-          if (result.error) {
-            toast.error(result.error);
+          // Not restored: refused, or it would take out Autopilot's waiting edits (said; a version's Restore asks).
+          if (result.error || result.confirm) {
+            toast.error(result.error ?? result.confirm!.message);
           } else {
             toast.success(`Restored “${title}” as a draft`);
           }
