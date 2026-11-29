@@ -1078,6 +1078,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // The editors' polls while screenshots are taken (the cover and screenshot routes), and the covers to pick from: an
   // entry's for the team, Settings → Changelog's samples for owners and admins.
   "changelog.screenshotsStatus": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.screenshotsStatus({ project: slug, number: 1 }) },
+  // The team's Changelog list (its page): any teammate.
+  "changelog.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.team({ project: slug }) },
   "changelog.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.update({ project: slug, number: 1, title: "Renamed by the matrix" }) },
   // Whose own comments are which, for the widget's Edit and Delete: anyone who may comment.
   "changelogComments.mine": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.changelogComments.mine({ project: slug, number: 1 }) },
