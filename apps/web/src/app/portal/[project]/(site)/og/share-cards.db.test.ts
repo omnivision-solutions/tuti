@@ -15,6 +15,7 @@ import { createArticle, createCollection, createTab, publishArticle } from "@/se
 import { call } from "@/server/operations/run";
 import { actAs, createProject, signUp } from "@/test/helpers";
 
+import { cardImage } from "@/server/portal-files/card";
 import { cookieCaller } from "@/server/trpc/server";
 
 import { GET as shareImage } from "./[[...path]]/route";
@@ -22,10 +23,19 @@ import { GET as shareImage } from "./[[...path]]/route";
 const image = (slug: string, path: string[], headers: Record<string, string> = {}) =>
   shareImage(new Request("http://x", { headers }), { params: Promise.resolve({ project: slug, path }) });
 
-/** A page's card, drawn by the route, and what it says, as the router gives it to the route for the same reader. */
+const bytes = async (response: Response) => Buffer.from(await response.arrayBuffer());
+
+/**
+ * What a page's card says, as the router gives it for this project, path and reader, once the route has drawn exactly
+ * that card: its image byte for byte the router's card drawn as the route draws one (cardImage), and its caching the card's.
+ */
 async function drawn(slug: string, path: string[]) {
-  expect((await image(slug, path)).status).toBe(200);
-  return (await (await cookieCaller()).portalFiles.card({ project: slug, path })).card;
+  const response = await image(slug, path);
+  expect(response.status).toBe(200);
+  const found = await (await cookieCaller()).portalFiles.card({ project: slug, path });
+  expect(response.headers.get("cache-control")).toBe(found.cacheControl);
+  expect((await bytes(response)).equals(await bytes(await cardImage(slug, found)))).toBe(true);
+  return found.card;
 }
 
 async function portalWithPost(visibility: "PUBLIC" | "PRIVATE" = "PUBLIC") {
