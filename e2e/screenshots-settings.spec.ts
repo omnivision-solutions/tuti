@@ -384,8 +384,10 @@ test("a save that changes the app's address starts one read of its sign-in, not 
     });
     const release = await holdNavigations(owner, /\/settings\/screenshots/);
     await appAddress.fill(new URL("plain", await appAddress.inputValue()).href);
+    // The save's own answer, not its toast: the first save's toast can still be on screen.
+    const saved = owner.waitForResponse((response) => callsTrpc(response.request(), "screenshotSettings.update"));
     await save.click();
-    await expect(owner.getByText("Screenshot settings saved")).toBeVisible();
+    expect((await saved).ok()).toBe(true);
     await release();
     // The saved address in (the field checks for it), then the read answered: read once.
     await expect(owner.locator('[data-domains][aria-busy="true"]')).toBeAttached();
