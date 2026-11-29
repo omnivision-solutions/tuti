@@ -1,0 +1,43 @@
+"use client";
+
+import { TRPCClientError } from "@trpc/client";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+
+import { useTRPCClient } from "@/components/trpc";
+
+/** How often the Verify panel asks while a run goes. */
+export const VERIFY_POLL_MS = 5_000;
+
+/**
+ * While an article's latest Verify run goes, the panel asks every few seconds (articles.settleVerifications, which marks
+ * one whose job died as not finished) and reads the page again once it's over. The page's read writes nothing, so this
+ * is what settles a stopped run.
+ */
+export function VerifyPoll({ projectSlug, slug }: { projectSlug: string; slug: string }) {
+  const client = useTRPCClient();
+  const router = useRouter();
+  useEffect(() => {
+    // Left (another page, the panel closed) while an answer is on its way: it's not acted on there.
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      const answer = await client.articles.settleVerifications.mutate({ project: projectSlug, slug }).then(
+        (result) => result,
+        // The article gone, or off the team now: nothing more to ask. A dropped connection is asked again.
+        (error: unknown) => (error instanceof TRPCClientError && error.data?.httpStatus === 404 ? { running: false, gone: true } : null),
+      );
+      if (cancelled || !answer || answer.running) {
+        return;
+      }
+      clearInterval(timer);
+      if (!("gone" in answer)) {
+        router.refresh();
+      }
+    }, VERIFY_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [client, router, projectSlug, slug]);
+  return null;
+}

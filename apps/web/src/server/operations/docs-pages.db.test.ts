@@ -1,3 +1,4 @@
+import { prisma } from "@tuti/db";
 import { expect, test, vi } from "vitest";
 
 import { teamDocs } from "@/server/team-docs";
@@ -39,4 +40,20 @@ test("an article's page finds it at its exact slug only: an old slug, or one too
   const title = async (slug: string) => (await generateMetadata({ params: Promise.resolve({ project: project.slug, slug }) } as never)).title;
   expect(await title("billing")).toBe("Docs");
   expect(await title("payments")).toContain("Payments");
+});
+
+test("the Verify panel's read leaves a stopped run as it is; its ask (articles.settleVerifications) settles it and says it's over", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  actAs(owner);
+  const caller = await callerNow();
+  const { slug } = await caller.articles.create({ project: project.slug, title: "Billing", body: "Pay by card." });
+  const { id } = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug }, select: { id: true } });
+  // Marked running, but started a day ago: its job died.
+  const run = await prisma.articleVerification.create({ data: { projectId: project.id, articleId: id, startedAt: new Date(Date.now() - 86_400_000) } });
+  const read = await caller.docs.article({ project: project.slug, slug, verify: true });
+  expect(read.article?.verifications).toMatchObject([{ id: run.id, state: "running" }]);
+  expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true } })).toEqual({ state: "RUNNING" });
+  expect(await caller.articles.settleVerifications({ project: project.slug, slug })).toEqual({ running: false });
+  expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true } })).toEqual({ state: "FAILED" });
 });

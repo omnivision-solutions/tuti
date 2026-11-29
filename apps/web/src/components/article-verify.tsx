@@ -1,5 +1,4 @@
-import { prisma } from "@tuti/db";
-import { fixSummary } from "@/lib/docs-review";
+import type { fixSummary } from "@/lib/docs-review";
 import { cn } from "cn";
 import { ChevronRightIcon, CircleAlertIcon } from "lucide-react";
 import Link from "next/link";
@@ -11,7 +10,9 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { plural } from "@/lib/autopilot-words";
 import { timeAgo } from "@/lib/format";
-import { articleVerifications, type VerificationView } from "@/server/operations/verify";
+import type { VerificationView } from "@/server/operations/verify";
+
+import { VerifyPoll } from "./verify-poll";
 
 /** Each verdict's words and colours: still true green (soft), out of date in the highlight (it needs the team), can't tell neutral. */
 const VERDICTS = {
@@ -56,28 +57,30 @@ function fixStatus(fix: NonNullable<VerificationView["fix"]>): string {
 
 /**
  * An article's Verify panel (its editor's `?verify`): Verify, when it can run (else why not), and its verification
- * history, newest first, each run's commit and counts, what it found per statement folded away, and its fix.
+ * history (`runs`, docs.article's), newest first, each run's commit and counts, what it found per statement folded
+ * away, and its fix. While its latest run goes, it asks (VerifyPoll), which settles one that stopped.
  */
-export async function ArticleVerify({
+export function ArticleVerify({
   projectSlug,
   article,
+  runs,
+  summaries: summaryOf,
   unavailable,
   provider,
 }: {
   projectSlug: string;
   article: { id: string; slug: string; title: string };
+  runs: VerificationView[];
+  /** Each fix's change in words, by its id. */
+  summaries: Record<string, ReturnType<typeof fixSummary>>;
   /** Why Verify can't run now (null: it can). */
   unavailable: string | null;
   provider: string;
 }) {
-  const runs = await articleVerifications(article.id);
-  const fixes = await prisma.codeChangeAction.findMany({ where: { articleId: article.id, id: { in: runs.flatMap((run) => run.fix ? [run.fix.id] : []) } }, select: { id: true, payload: true } });
-  const summaries = new Map(fixes.map((fix) => {
-    const payload = fix.payload as { before?: string; body?: string };
-    return [fix.id, typeof payload.before === "string" && typeof payload.body === "string" ? fixSummary(payload.before, payload.body) : null];
-  }));
+  const summaries = new Map(Object.entries(summaryOf));
   return (
     <>
+      {runs[0]?.state === "running" && <VerifyPoll projectSlug={projectSlug} slug={article.slug} />}
       {runs.length === 0 || unavailable ? (
         <Card>
           <CardHeader>

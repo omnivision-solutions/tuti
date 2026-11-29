@@ -169,6 +169,30 @@ const teamArticle = async (projectId: string, articleSlug: string) => {
   return article;
 };
 
+/**
+ * Settles a stopped Verify run of article `slug` (its job died: it's marked as not finished), and whether its latest run
+ * is still going: the editor's Verify panel asks while one runs, and reads the panel again once it isn't. Not a GET: it
+ * writes.
+ */
+export const settleVerifications = defineOperation({
+  name: "articles.settleVerifications",
+  title: "Settle an article's stopped checks",
+  summary: "Mark a stopped Verify run of an article as not finished, and say whether its latest run still goes.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "team",
+  errors: [404],
+  input: z.object({ slug }),
+  output: z.object({ running: z.boolean() }),
+  run: async ({ projectId }, input) => {
+    const { id } = await teamArticle(projectId, input.slug);
+    await settleStale(id);
+    const latest = await prisma.articleVerification.findFirst({ where: { articleId: id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { state: true } });
+    return { running: latest?.state === "RUNNING" };
+  },
+});
+
 /** Why Verify can't run on an article now (null: it can), as articles.verify refuses it (409, `code`), credits aside. */
 async function whyNot(projectId: string, published: boolean): Promise<{ code: string; message: string } | null> {
   if (!published) {

@@ -74,6 +74,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "articles.saveTranslation": (f) => ({ slug: "matrix-article", language: "de", version: f.translationVersion, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Von der Matrix." }] }] } }),
   "articles.screenshotsStatus": () => ({ slug: "matrix-screenshots" }),
   "articles.search": () => ({ q: "matrix" }),
+  // Internal (tRPC only): the Verify panel's ask while a run goes.
+  "articles.settleVerifications": () => ({ slug: "matrix-article" }),
   "articles.takeScreenshots": () => ({ slug: "matrix-screenshots", shots: [{ show: "The dashboard" }] }),
   "articles.unpublish": () => ({ slug: "matrix-article" }),
   "articles.update": () => ({ slug: "matrix-draft", title: "Renamed by the matrix", collection: null }),
@@ -200,8 +202,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // People only too, and a device only from the app's session (devices.db.test.ts).
   "devices.register": () => ({ deviceId: "matrix-phone", token: "ExponentPushToken[matrix]", platform: "ios" }),
   "devices.remove": () => ({ deviceId: "matrix-phone" }),
-  // Internal (tRPC only): the article editor, with its Verify findings.
-  "docs.article": () => ({ slug: "matrix-article", verify: true }),
+  // Internal (tRPC only): the article editor, with its Verify panel and History.
+  "docs.article": () => ({ slug: "matrix-article", verify: true, history: true }),
   "docs.ask": () => ({ q: "How do I invite my team?" }),
   // Internal (tRPC only): the Docs pages' reads.
   "docs.collection": () => ({ slug: "basics" }),

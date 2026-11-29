@@ -987,6 +987,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "articles.restoreTakesOut": { allowed: "MEMBER", scope: "read", takesIds: true, call: (caller, slug, f) => caller.articles.restoreTakesOut({ project: slug, slug: "matrix-draft", revision: f.revisionId }) },
   "articles.screenshotsStatus": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.screenshotsStatus({ project: slug, slug: "matrix-article" }) },
   // Owners and admins, as screenshots.take. Inline, by Browser Use's fake.
+  // The Verify panel's ask while a run goes: settles a stopped one.
+  "articles.settleVerifications": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.settleVerifications({ project: slug, slug: "matrix-article" }) },
   "articles.takeScreenshots": {
     allowed: "ADMIN",
     scope: "write",
@@ -1105,7 +1107,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   },
   "customize.preview": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.customize.preview({ project: slug, path: "/" }) },
   // Docs' pages: a collection's, the home, a tab's, the tree beside every page and a collection's Settings: the team's.
-  "docs.article": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.article({ project: slug, slug: "matrix-article", verify: true }) },
+  "docs.article": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.article({ project: slug, slug: "matrix-article", verify: true, history: true }) },
   "docs.collection": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.collection({ project: slug, slug: "basics" }) },
   "docs.collectionSettings": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.collectionSettings({ project: slug, slug: "basics" }) },
   // "Dismiss" on a question in Reporting's Unanswered questions and Searches.

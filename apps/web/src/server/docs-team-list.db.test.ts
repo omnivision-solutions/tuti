@@ -15,12 +15,16 @@ import { expect, test, vi } from "vitest";
 
 import TeamDocsLayout from "@/app/app/(workspace)/[project]/docs/layout";
 import TeamDocsPage from "@/app/app/(workspace)/[project]/docs/page";
-import { ArticleHistory, authorPhotos } from "@/components/article-history";
+import { ArticleHistory } from "@/components/article-history";
+import type { ArticleVersionRow } from "@/server/operations/docs-article";
 import { actAs, callerNow, createProject, signUp } from "@/test/helpers";
 
 vi.mock("@/components/ui/sidebar", () => ({ useSidebar: () => ({ setOpenMobile() {}, setOpen() {}, isMobile: false }) }));
 
 const DAY = 86_400_000;
+
+/** An article's versions as its page reads them for the History panel (docs.article's). */
+const versionsOf = async (project: string, slug: string) => (await (await callerNow()).docs.article({ project, slug, history: true })).article!.revisions as ArticleVersionRow[];
 
 // Rendered outside Next: the page's address, as the docs' tree reads it.
 const at = vi.hoisted(() => ({ pathname: "" }));
@@ -124,13 +128,15 @@ test("an article's History shows each save's author with their photo, or else th
       { articleId: article.id, title: "Inviting your team", authorId: null },
     ],
   });
-  const versions = await prisma.articleRevision.findMany({ where: { articleId: article.id }, orderBy: { createdAt: "asc" }, select: { id: true } });
-  // Olive's save: her photo; the one whose author is gone: none (the row shows a mark instead).
-  expect(await authorPhotos(versions.map((v) => v.id))).toEqual(new Map([[versions[0]!.id, "https://example.com/olive.png"], [versions[1]!.id, null]]));
+  // As the page reads them (newest first): the one whose author is gone has no one (the row shows a mark instead); Olive's
+  // save, her photo.
+  const revisions = await versionsOf(project.slug, article.slug);
+  expect(revisions.map((r) => r.author)).toEqual([null, { name: "Olive Owner", image: "https://example.com/olive.png" }]);
   const html = await render(
     await ArticleHistory({
       projectSlug: project.slug,
       article: { id: article.id, slug: article.slug, publishedAt: null },
+      revisions,
       current: { title: article.title, body: article.body, content: null, collection: null },
       selectedId: undefined,
     }),
@@ -186,7 +192,7 @@ test("History shows ten versions at a time and keeps earlier versions reachable"
   actAs(owner);
   const article = await prisma.article.create({ data: { projectId: project.id, slug: "plans", title: "Plans", body: "Seats." } });
   await prisma.articleRevision.createMany({ data: Array.from({ length: 14 }, (_, i) => ({ articleId: article.id, title: "Plans", body: `Paragraph ${i}.`, createdAt: new Date(Date.now() - i * 60_000) })) });
-  const props = { projectSlug: project.slug, article, current: { title: "Plans", body: "Seats.", content: null, collection: null }, selectedId: "none" };
+  const props = { projectSlug: project.slug, article, revisions: await versionsOf(project.slug, article.slug), current: { title: "Plans", body: "Seats.", content: null, collection: null }, selectedId: "none" };
   const html = await render(await ArticleHistory(props));
   expect((html.match(/<li>/g) ?? [])).toHaveLength(10);
   expect(html).toContain("Show earlier versions");

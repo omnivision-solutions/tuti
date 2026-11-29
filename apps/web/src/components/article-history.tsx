@@ -2,7 +2,6 @@ import { changedParagraphs } from "@/lib/docs-review";
 import { diffBlocks } from "@tuti/content";
 import { displayDoc } from "@/server/content";
 import { plural } from "@/lib/autopilot-words";
-import { prisma } from "@tuti/db";
 import { HistoryIcon } from "lucide-react";
 import Link from "next/link";
 
@@ -11,7 +10,7 @@ import { RestoreVersionButton } from "@/components/docs";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { formatDate, timeAgo } from "@/lib/format";
-import { articleRevisions } from "@/server/operations/docs";
+import type { ArticleVersionRow } from "@/server/operations/docs-article";
 
 /** A person's initials, as the sidebar shows them ("OO"). */
 const initials = (name: string) =>
@@ -22,16 +21,6 @@ const initials = (name: string) =>
     .slice(0, 2)
     .toUpperCase();
 
-/** Each version's author's photo, by version id (null: none, or their account is gone): people are shown with their
- * photo everywhere, and the API's revisions (`articleRevisions`) say only their name. */
-export async function authorPhotos(revisionIds: string[]) {
-  const rows = await prisma.articleRevision.findMany({
-    where: { id: { in: revisionIds } },
-    select: { id: true, author: { select: { image: true } } },
-  });
-  return new Map(rows.map((r) => [r.id, r.author?.image ?? null]));
-}
-
 type Version = {
   title: string;
   body: string;
@@ -40,12 +29,13 @@ type Version = {
 };
 
 /**
- * An article's saved versions, newest first (in its page's History panel); `selectedId`'s (`?history&revision=…`)
- * shows what changed since, and can be restored. `current` is the version saved last.
+ * An article's saved versions (`revisions`, docs.article's), newest first (in its page's History panel); `selectedId`'s
+ * (`?history&revision=…`) shows what changed since, and can be restored. `current` is the version saved last.
  */
 export async function ArticleHistory({
   projectSlug,
   article,
+  revisions,
   current,
   selectedId,
   keep = "",
@@ -56,12 +46,11 @@ export async function ArticleHistory({
   keep?: string;
   limit?: number;
   article: { id: string; slug: string; publishedAt: Date | null };
+  revisions: ArticleVersionRow[];
   current: Version;
   selectedId: string | undefined;
 }) {
-  const revisions = await articleRevisions(article.id);
   const shown = revisions.slice(0, Math.max(10, limit, revisions.findIndex((r) => r.id === selectedId) + 1));
-  const photos = await authorPhotos(shown.map((r) => r.id));
   const selected = revisions.find((revision) => revision.id === selectedId) ?? (selectedId === undefined ? revisions[1] : undefined);
   const diff = selected && await ArticleDiff({ before: selected, after: current, around: 0, same: "No changes: it's the same as the current version." });
   const fullDiff = selected && await ArticleDiff({ before: selected, after: current, same: "No changes: it's the same as the current version." });
@@ -80,13 +69,13 @@ export async function ArticleHistory({
               className="flex items-start gap-2.5 rounded-lg py-2.5 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Avatar aria-hidden className="size-8">
-                {photos.get(revision.id) && <AvatarImage src={photos.get(revision.id)!} alt="" />}
+                {revision.author?.image && <AvatarImage src={revision.author.image} alt="" />}
                 <AvatarFallback>{initials(revision.author?.name ?? "?")}</AvatarFallback>
               </Avatar>
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                  <time dateTime={revision.createdAt.toISOString()} title={formatDate(revision.createdAt)}>
-                    Saved {timeAgo(revision.createdAt)}
+                  <time dateTime={revision.savedAt} title={formatDate(new Date(revision.savedAt))}>
+                    Saved {timeAgo(new Date(revision.savedAt))}
                   </time>
                   {index === 0 && <Badge>Current</Badge>}
                 </span>
