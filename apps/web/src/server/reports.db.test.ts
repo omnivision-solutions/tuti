@@ -516,8 +516,9 @@ test("only the project's team sees Reporting", async () => {
       () => "shown",
       (error: { digest?: string }) => error.digest,
     );
+  // Signed out: to sign in (serverCaller), as every page the router reads for.
   actAs(null);
-  expect(await outcome()).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
+  expect(await outcome()).toBe("NEXT_REDIRECT;replace;/app/auth/sign-in;307;");
   actAs(await signUp(`Outsider ${randomUUID().slice(0, 4)}`));
   expect(await outcome()).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
   actAs(await addMember(project.id, "MEMBER"));
