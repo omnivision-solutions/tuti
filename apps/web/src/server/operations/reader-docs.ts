@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { languagePrefix } from "@/lib/language-addresses";
 
-import { readerCookieId } from "../docs-asker";
+import { readerCookieId, readerId } from "../docs-asker";
 import { currentReader } from "../portal-access";
 import { widgetPersonOf } from "../widget-person";
 import { type Context, defineOperation, OperationError } from "./define";
@@ -31,12 +31,17 @@ function peopleOnly({ actor }: Context) {
 const slugOf = async (projectId: string) => (await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } })).slug;
 
 /**
- * Who's asking (readerId's rule, from the router's caller): someone signed in on the portal or in the app, by their
- * account; else (signed out, or the widget's person, whose questions the panel asks with its cookies, not their token)
- * the anonymous reader's cookie.
+ * Who's asking (readerId's rule): someone signed in on the portal or in the app, by their account (the router's caller);
+ * the widget's person as the panel's questions have them, which it asks with its cookies, not their token (readerId: the
+ * portal's session if there's one, else the reader's cookie), so asking and Ask a person find the same asker; and someone
+ * signed out by the reader's cookie.
  */
 async function askerOf({ actor, projectId }: Context, widget: boolean) {
-  return actor.kind === "user" && !actor.viaWidget ? actor.userId : readerCookieId(await slugOf(projectId), widget);
+  if (actor.kind === "user" && !actor.viaWidget) {
+    return actor.userId;
+  }
+  const slug = await slugOf(projectId);
+  return actor.kind === "user" ? readerId(projectId, slug, widget) : readerCookieId(slug, widget);
 }
 
 /** The page's language where it isn't the default one (its call says so: PAGE_LANGUAGE_HEADER), with its address's prefix. */
