@@ -323,8 +323,11 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(view.getByRole("insertion").filter({ hasText: "On every device." })).toBeVisible();
   // Said as the team's (it's the reviewer's own here), not a teammate's.
   await expect(owner.getByText("Includes your team's unpublished edit")).toBeVisible();
-  // Approved on its page, at once.
+  // Approved on its page: with the team's unpublished edit in it, which goes live too, it asks first.
   await owner.getByRole("button", { name: "Approve and publish" }).click();
+  const publishing = owner.getByRole("alertdialog", { name: `Publish “${article}”?` });
+  await expect(publishing).toContainText("Its changes include your team's unpublished edit, which goes live too.");
+  await publishing.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(owner.locator("[data-sonner-toast]").getByText("Published", { exact: true })).toBeVisible();
 
   // Nothing of it waits now: the post opens by itself. Its review is what happens to the post (its status change and
