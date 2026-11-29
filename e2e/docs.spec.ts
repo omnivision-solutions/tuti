@@ -1668,24 +1668,15 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await team.getByRole("button", { name: "Remove pricing" }).click();
   await expect(topics).toHaveText(["refund", "legal advice"]);
   await expect(topic).toBeFocused();
-  // Locked while it saves (held here until checked).
-  let releaseSave!: () => void;
-  const saveHeld = new Promise<void>((resolve) => (releaseSave = resolve));
-  const saving = `**/app/${slug}/settings/ai-answers`;
-  await team.route(saving, async (route) => {
-    if (route.request().method() !== "POST") {
-      return route.fallback();
-    }
-    const response = await route.fetch();
-    await saveHeld;
-    await route.fulfill({ response });
-  });
+  // Locked while it saves (held here until checked), through tRPC (assistant.update), not a server action.
+  const releaseSave = await holdActions(team);
+  const saved = trpcRequest(team, "assistant.update");
   await team.getByRole("button", { name: "Save changes" }).click();
+  await saved;
   await expect(team.locator("form", { has: instructions })).toHaveAttribute("inert");
   await expect(team.getByRole("button", { name: "Saving…" })).toBeDisabled();
-  releaseSave();
+  await releaseSave();
   await expect(team.getByText("AI answers saved")).toBeVisible();
-  await team.unroute(saving);
   // The form shows what was saved, and the tone is stored once: in the instructions.
   await expect(topics).toHaveText(["refund", "legal advice"]);
   await expect(team.getByRole("button", { name: "Save changes" })).toBeDisabled();

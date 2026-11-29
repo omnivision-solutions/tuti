@@ -1,22 +1,39 @@
 "use client";
 
 import { XIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useCustomizeForm, useFieldChanged } from "@/components/customize-shell";
 import { SettingBlock, SettingRow } from "@/components/settings-card";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { FieldError } from "@/components/ui/field";
 import { Segmented } from "@/components/ui/segmented";
 import { Textarea } from "@/components/ui/textarea";
-import { saveAssistantSettings } from "@/server/assistant";
-import type { AssistantSettings as Settings } from "@/server/operations/assistant";
+import type { AssistantLength, AssistantSettings as Settings } from "@/server/operations/assistant";
 
 const LENGTHS = [
   { value: "short", label: "Short" },
   { value: "medium", label: "Medium" },
   { value: "detailed", label: "Detailed" },
 ] as const;
+
+/** The form as assistant.update's input: an `offLimits` field per topic, empty ones skipped; line breaks as the box shows and counts them (a form sends CRLF). */
+function assistantInput(formData: FormData) {
+  const text = (name: string) => {
+    const field = formData.get(name);
+    return typeof field === "string" ? field : "";
+  };
+  return {
+    length: text("length") as AssistantLength,
+    instructions: text("instructions").replace(/\r\n/g, "\n"),
+    offLimits: formData
+      .getAll("offLimits")
+      .map((topic) => (typeof topic === "string" ? topic.replace(/\r\n/g, "\n").trim() : ""))
+      .filter(Boolean),
+  };
+}
 
 /** The server's limits (assistant.update's), passed in: a client component can't import them. */
 export type AssistantLimits = { instructions: number; topics: number; topic: number };
@@ -27,13 +44,19 @@ export type AssistantLimits = { instructions: number; topics: number; topic: num
  */
 export function AssistantSettings({ projectSlug, settings, limits }: { projectSlug: string; settings: Settings; limits: AssistantLimits }) {
   const id = useId();
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const { state, pending, form } = useCustomizeForm({
-    save: async (prev, formData) => {
-      const result = await saveAssistantSettings(projectSlug, prev, formData);
-      if (!result.error) {
-        toast.success("AI answers saved");
+    save: async (_prev, formData) => {
+      try {
+        await trpc.assistant.update.mutate({ project: projectSlug, ...assistantInput(formData) });
+      } catch (error) {
+        return { error: errorMessage(error) };
       }
-      return result;
+      toast.success("AI answers saved");
+      // The page's new form shows what's saved (trimmed), once the refresh is in.
+      router.refresh();
+      return {};
     },
   });
 

@@ -2,9 +2,8 @@ import { prisma } from "@tuti/db";
 import { beforeEach, expect, test } from "vitest";
 import type { z } from "zod";
 
-import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
+import { createProject, signUp, type TestUser } from "@/test/helpers";
 
-import { saveAssistantSettings } from "../assistant";
 import { assistantSettings, getAssistantSettings, offLimitsTopic, updateAssistantSettings } from "./assistant";
 import { answerPrompt } from "./docs-ask";
 import { call } from "./run";
@@ -67,15 +66,6 @@ test("a stored tone is read folded into the instructions, tone first, without sa
   expect(await stored()).toEqual({ assistantTone: "", assistantInstructions: "Cheerful\n\nCall it Acme." });
   expect(await update(await get())).toEqual(read);
   expect(await stored()).toEqual({ assistantTone: "", assistantInstructions: "Cheerful\n\nCall it Acme." });
-  // The app's form sends no tone: the instructions as shown, edited.
-  await storeTone("Cheerful", "Call it Acme.");
-  const form = new FormData();
-  form.set("length", "medium");
-  // (A browser sends a textarea's line breaks as CRLF; they're stored as the box shows them.)
-  form.set("instructions", "Cheerful\r\n\r\nCall it Acme, always.");
-  actAs(owner);
-  expect(await saveAssistantSettings(project.slug, {}, form)).toEqual({});
-  expect(await stored()).toEqual({ assistantTone: "", assistantInstructions: "Cheerful\n\nCall it Acme, always." });
 });
 
 test("a tone sent to the API is folded into the instructions saved, and none is stored", async () => {
@@ -127,28 +117,6 @@ test("settings are checked: lengths, at most 20 topics with a word in each, a kn
   await refused({ offLimits: [" "] }, "Each topic needs a word in it");
   await refused({ length: "huge" as "short" }, "Pick short, medium or detailed");
   expect(await get()).toEqual(DEFAULTS);
-});
-
-test("the app's form takes a field per topic, skipping empty ones; owners and admins only", async () => {
-  const form = (...offLimits: string[]) => {
-    const data = new FormData();
-    data.set("length", "short");
-    data.set("instructions", "Call it Acme.");
-    for (const topic of offLimits) {
-      data.append("offLimits", topic);
-    }
-    return data;
-  };
-  actAs(await addMember(project.id, "MEMBER"));
-  expect(await saveAssistantSettings(project.slug, {}, form("refund"))).toEqual({ error: "Only project owners and admins can change AI answers" });
-  actAs(await signUp("Outsider"));
-  expect(await saveAssistantSettings(project.slug, {}, form("refund"))).toEqual({ error: "Only project owners and admins can change AI answers" });
-  expect(await get()).toEqual(DEFAULTS);
-
-  actAs(await addMember(project.id, "ADMIN"));
-  expect(await saveAssistantSettings(project.slug, {}, form(" refund ", "", " legal advice", " "))).toEqual({});
-  expect(await get()).toEqual({ tone: "", length: "short", instructions: "Call it Acme.", offLimits: ["refund", "legal advice"] });
-  expect(await saveAssistantSettings(project.slug, {}, form("?!"))).toEqual({ error: "Each topic needs a word in it" });
 });
 
 test("off-limits topics match whole words, ignoring case, accents and punctuation", () => {
