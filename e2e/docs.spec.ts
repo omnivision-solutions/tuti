@@ -1915,12 +1915,13 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await expect(ai.getByRole("button", { name: "Ask AI" })).toHaveCSS("background-color", await token(visitor, "--primary"));
   await ai.getByRole("button", { name: "Ask AI" }).click();
   await expect(ai.getByText("I don't know")).toBeVisible();
-  const askedAnother = async () => (await modelRequests()).filter((request) => request.user.includes(another)).length;
-  const answers = await askedAnother();
   await ai.getByRole("button", { name: "Ask a follow-up" }).click();
   await expect(conversation).toContainText(another);
   await expect(conversation.getByText("I don't know")).toBeVisible();
-  expect(await askedAnother()).toBe(answers);
+  // Asked once, on the search page (this project's questions: the model isn't asked when nothing in the docs is close).
+  expect(
+    await query(`SELECT count(*)::int AS asked FROM docs_question q JOIN project p ON p.id = q."projectId" WHERE p.slug = $1 AND q.question = $2`, [slug, another]),
+  ).toEqual([{ asked: 1 }]);
   await assistant.getByRole("button", { name: "Close the assistant" }).click();
 
   // An off-limits topic: the fixed reply, without asking the model.
