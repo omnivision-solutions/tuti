@@ -345,10 +345,10 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await box.press("Enter");
   await visitor.waitForURL(/\/docs\/inviting-your-team$/);
   // A search that fails (offline, the server down) says so, rather than finding nothing or loading forever.
-  await visitor.route("**/*", (route) => (route.request().method() === "POST" && route.request().headers()["next-action"] ? route.abort() : route.fallback()));
+  await visitor.route("**/api/trpc/**", (route) => (route.request().url().includes("readerDocs.search") ? route.abort() : route.fallback()));
   await typeSearch(visitor, "invites");
   await expect(visitor.getByRole("dialog").getByRole("alert")).toHaveText("Couldn't search just now. Keep typing to try again.");
-  await visitor.unroute("**/*");
+  await visitor.unroute("**/api/trpc/**");
   await visitor.keyboard.press("Escape");
   // ⌘K (Ctrl K off a Mac, as the box says: the Desktop Chrome preset's browser says it's on Windows) opens it too;
   // Escape closes it.
@@ -1341,7 +1341,7 @@ test("a tab's landing page: the overview's cards, or a page the team picks in th
   const visitor = await newPerson(browser, portalUrl(slug));
   const main = visitor.getByRole("main");
   for (const article of ["invoices", "listing-posts", "invoices", "card-payments", "your-first-board", "invoices", "card-payments", "partner-pricing"]) {
-    const counted = visitor.waitForResponse((response) => response.request().headers()["next-action"] !== undefined);
+    const counted = visitor.waitForResponse((response) => response.url().includes("/api/trpc/readerDocs.view"));
     await visitor.goto(`/docs/${article}`);
     await counted;
   }
@@ -1476,7 +1476,7 @@ test("a tab's landing page: the overview's cards, or a page the team picks in th
   await expect(main.getByRole("region", { name: "Popular articles" })).toHaveCount(0);
   // Three read: the tab's own, none of Guides'.
   for (const article of ["creating-posts", "creating-posts", "creating-posts", "creating-posts", "creating-posts", "voting-on-posts", "voting-on-posts", "voting-on-posts", "voting-on-posts"]) {
-    const counted = visitor.waitForResponse((response) => response.request().headers()["next-action"] !== undefined);
+    const counted = visitor.waitForResponse((response) => response.url().includes("/api/trpc/readerDocs.view"));
     await visitor.goto(`/docs/${article}`);
     await counted;
   }
@@ -2110,7 +2110,7 @@ test("the team's docs lists (Content, a collection's page, a tab's page): in rea
   // A reader reads the published one and says it helped.
   const visitor = await newPerson(browser, portalUrl(slug));
   // Its view is counted as the page opens (the answer's action runs after it anyway): waited for, so the count is there.
-  const viewed = visitor.waitForResponse((response) => response.request().method() === "POST" && !!response.request().headers()["next-action"]);
+  const viewed = visitor.waitForResponse((response) => response.url().includes("/api/trpc/readerDocs.view"));
   await visitor.goto("/docs/inviting-your-team");
   await viewed;
   await visitor.getByRole("region", { name: "Was this helpful?" }).getByRole("button", { name: "Yes" }).click();
