@@ -1457,18 +1457,10 @@ test("a new message in the widget's Messages starts a conversation the AI answer
 
   // Ask a person failing (here, the request is cut off) says so, and it can be tried again.
   let cut = false;
-  // Only Ask a person's request: a server action whose arguments are the project, who they are and the conversation's
-  // number (the thread's own reads send more, or fewer).
-  const asksPerson = (body: string | null) => {
-    try {
-      const args: unknown = JSON.parse(body ?? "");
-      return Array.isArray(args) && args.length === 3 && args[0] === slug && typeof args[1] === "object" && typeof args[2] === "number";
-    } catch {
-      return false;
-    }
-  };
-  await visitor.route("**/widget**", async (route) => {
-    if (!cut && route.request().method() === "POST" && asksPerson(route.request().postData())) {
+  // Only Ask a person's request (widgetMessages.askPerson through /api/trpc).
+  const asksPerson = "**/api/trpc/widgetMessages.askPerson**";
+  await visitor.route(asksPerson, async (route) => {
+    if (!cut) {
       cut = true;
       await route.abort();
     } else {
@@ -1477,7 +1469,7 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   });
   await askPerson.click();
   await expect(widget.getByRole("alert").filter({ hasText: "Couldn't send it. Check your connection and try again." })).toBeVisible();
-  await visitor.unroute("**/widget**");
+  await visitor.unroute(asksPerson);
 
   // Ask a person: the team has it, with the AI's summary; the panel says where their reply comes, and the focus goes there.
   await nextModelReply("They want to make a colleague an admin.", followUp);
