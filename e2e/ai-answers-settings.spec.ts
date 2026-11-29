@@ -6,8 +6,9 @@ import { CLOUD_URL, cloudPortalUrl } from "./env";
 import { expect, test } from "./fixtures";
 import { createProject, signUp } from "./helpers";
 
-// On Tuti's cloud, which sells plans: levels are on Pro. (changelog-settings.spec.ts has Custom and the rest of the setting.)
-test("an owner sets AI answers' AI model: on Free, Best opens the upgrade prompt and nothing changes; on Pro it saves for Answers and Summaries", async ({ browser }, testInfo) => {
+// On Tuti's cloud, which sells plans: levels are on Pro. (changelog-settings.spec.ts has Custom and the rest of the setting;
+// autopilot-settings.spec.ts a level saved on Pro, and docs.spec.ts this page's Best and its models.)
+test("an owner opens Settings → AI answers: its AI model and settings; on Free, Best opens the upgrade prompt and nothing changes", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
@@ -25,10 +26,11 @@ test("an owner sets AI answers' AI model: on Free, Best opens the upgrade prompt
   const length = owner.getByRole("radiogroup", { name: "Answer length" });
   await expect(length.locator("label")).toHaveText(["Short", "Medium", "Detailed"]);
   await expect(length.getByRole("radio", { name: "Medium" })).toBeChecked();
-  await expect(owner.getByLabel("Instructions")).toBeVisible();
+  await expect(owner.getByLabel("Instructions")).toHaveAttribute("maxlength", "2202");
   await expect(owner.getByLabel("Off-limits topics")).toBeVisible();
-  // One Save, in the page's header: enabled once something differs from what's saved.
+  // One Save, in the page's header (the form has none of its own): enabled once something differs from what's saved.
   const save = owner.getByRole("button", { name: "Save changes" });
+  await expect(owner.getByRole("button", { name: /^Save/ })).toHaveCount(1);
   await expect(save).toBeDisabled();
   // On a phone the page fits its width, chips included.
   for (const topic of ["refunds", "legal advice", "a competitor's pricing and roadmap"]) {
@@ -59,13 +61,4 @@ test("an owner sets AI answers' AI model: on Free, Best opens the upgrade prompt
   await expect(level("Balanced")).toBeChecked();
   expect(await levels()).toEqual({});
 
-  // Pro has levels: Best saves at once, for both roles.
-  await query(`UPDATE project SET "planKey" = 'pro' WHERE slug = $1`, [slug]);
-  await owner.reload();
-  await level("Best").click();
-  await expect(owner.getByText("AI model saved")).toBeVisible();
-  await expect(level("Best")).toBeChecked();
-  await expect(owner.getByText("Answers Claude Opus 5.5 · Summaries Claude Sonnet 5.5", { exact: true })).toBeVisible();
-  await checkpoint(owner, "team-settings-ai-answers-best");
-  expect(await levels()).toEqual({ answers: "best" });
 });

@@ -158,22 +158,6 @@ test("while an input method composes, a comma adds nothing; as the composition e
   expect(box.value).toBe("z".repeat(59));
 });
 
-test("the form has one box for instructions and none for a tone", async () => {
-  const root = document.createElement("div");
-  document.body.append(root);
-  const settings = { tone: "" as const, length: "short" as const, instructions: "Cheerful\n\nCall it Acme.", offLimits: ["refund"] };
-  await act(async () => createRoot(root).render(h(AssistantSettings, { projectSlug: "acme", settings, limits: { instructions: 2202, topics: 20, topic: 60 } })));
-  expect(root.querySelector('[role="radiogroup"]')!.getAttribute("aria-labelledby")).toBe([...root.querySelectorAll("span")].find((span) => span.textContent === "Answer length")!.id);
-  expect([...root.querySelectorAll("label")].map((label) => label.textContent)).toEqual(["Short", "Medium", "Detailed", "Instructions", "Off-limits topics"]);
-  expect(root.querySelector<HTMLInputElement>('[name="length"]:checked')!.value).toBe("short");
-  // No Save of its own: the page's "Save changes" submits it.
-  expect(root.querySelector("button[type=submit], button:not([type])")).toBeNull();
-  expect(root.querySelector('[name="tone"]')).toBeNull();
-  const instructions = root.querySelector<HTMLTextAreaElement>('[name="instructions"]')!;
-  expect(instructions.value).toBe("Cheerful\n\nCall it Acme.");
-  expect(instructions.maxLength).toBe(2202);
-});
-
 test("the form as assistant.update gets it: line breaks as the box shows them, topics trimmed, an empty box left out; a save refreshes the page, a refused one doesn't", async () => {
   const root = document.createElement("div");
   document.body.append(root);
