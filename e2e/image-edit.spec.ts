@@ -51,6 +51,9 @@ async function editImageInText(team: Page, text: ReturnType<Page["getByRole"]>, 
   // Replace image: the new one in its place, nothing saved yet.
   await dialog.getByRole("button", { name: "Replace image" }).click();
   await expect(dialog).toBeHidden();
+  // Back in the text: the editor takes the focus a frame after the dialog goes. Keys pressed before then reach the page,
+  // where Chrome's own undo still undoes the replace but nothing redoes it.
+  await expect(text).toBeFocused();
   await expect(figure).toHaveCount(1);
   await expect(figure).not.toHaveAttribute("data-media-id", original);
   await expect.poll(() => figure.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
