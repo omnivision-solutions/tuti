@@ -331,6 +331,9 @@ test("Autopilot's limits read as sentences with their unit in the field and save
   // The whole page in one picture: a window tall enough that the pane doesn't scroll.
   await owner.setViewportSize({ width: 1440, height: 1700 });
   await checkpoint(owner, "team-settings-autopilot-desktop");
+  // The live stream never opens from here on: opening, it refreshes the page, and a refresh after the owner stops being
+  // one (below) would take the chips' buttons away before the refused save could be tried.
+  await owner.route("**/api/live?*", () => {});
   await owner.reload();
   await expect(admins).toBeChecked();
   await expect(told.getByRole("listitem")).toHaveText(["Priya Shah"]);
