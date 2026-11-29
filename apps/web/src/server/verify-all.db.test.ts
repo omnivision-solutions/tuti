@@ -7,7 +7,7 @@ import { createApiKey } from "@/test/developers";
 import { createArticle, deleteArticle, publishArticle, unpublishArticle } from "@/server/operations/docs";
 import { call } from "@/server/operations/run";
 import { latestVerifyAll, verifyAll, verifyAllEstimate, type VerifyAllView } from "@/server/operations/verify";
-import { actAs, createProject, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
+import { actAs, callerNow, createProject, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 // aiFor, as it is, unless a test makes its next call (counting verifyAll's own check) fail unexpectedly.
@@ -235,7 +235,7 @@ test("run again, it skips articles verified at the same commit and unchanged sin
   ]);
 });
 
-test("one whose article's run stopped (its worker went away) goes on to the next article when it's looked at", async () => {
+test("one whose article's run stopped (its worker went away): Docs' home reads it as stuck, moving nothing; its ask (verify.resume) moves it on to the next article", async () => {
   const seats = await published("Seats");
   const billing = await published("Billing");
   const all = await prisma.verifyAll.create({ data: { projectId: project.id, startedById: owner.id, articleIds: [seats.id, billing.id], taken: 1 } });
@@ -243,9 +243,15 @@ test("one whose article's run stopped (its worker went away) goes on to the next
     data: { projectId: project.id, articleId: seats.id, verifyAllId: all.id, startedAt: new Date(Date.now() - 31 * 60_000), createdAt: new Date(Date.now() - 32 * 60_000) },
   });
   replies("Billing", CURRENT);
-  // Its stopped run is settled as failed, and the next article verified.
-  await latestVerifyAll(project.id);
+  actAs(owner);
+  const caller = await callerNow();
+  // The page's read: stuck, and nothing written (its run still marked running, no next article).
+  expect((await caller.docs.home({ project: project.slug })).verify).toMatchObject({ stuck: true, latest: { id: all.id, state: "running" } });
+  expect(await prisma.articleVerification.findMany({ where: { verifyAllId: all.id }, select: { state: true } })).toEqual([{ state: "RUNNING" }]);
+  // Its ask: the stopped run settled as failed, and the next article verified.
+  expect(await caller.verify.resume({ project: project.slug })).toEqual({ resumed: true });
   expect(await ended(all.id)).toMatchObject({ id: all.id, state: "done", checked: 2, failed: 1 });
+  expect((await caller.docs.home({ project: project.slug })).verify).toMatchObject({ stuck: false });
   expect((await runs(all.id)).map((run) => [run.article.title, run.state])).toEqual([
     ["Seats", "FAILED"],
     ["Billing", "DONE"],

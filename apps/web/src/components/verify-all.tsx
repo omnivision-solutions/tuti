@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { startTransition as inTransition, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Progress } from "@/components/ui/progress";
 import { plural } from "@/lib/autopilot-words";
 import { timeAgo } from "@/lib/format";
+import { useTRPCClient } from "@/components/trpc";
 import { shownRun, watchedRun } from "@/lib/verify-all-dialog";
 import { verifyAll } from "@/server/code-changes";
 import type { VerifyAllEstimate, VerifyAllView } from "@/server/operations/verify";
@@ -38,12 +39,15 @@ export function VerifyAll({
   projectSlug,
   estimate,
   latest,
+  stuck = false,
   unavailable,
 }: {
   projectSlug: string;
   estimate: VerifyAllEstimate;
   /** The project's latest Verify all, running or not (null: none yet). */
   latest: VerifyAllView | null;
+  /** It runs but isn't going on (its article's run stopped, or it didn't go on after one ended): asked to (verify.resume). */
+  stuck?: boolean;
   /** Why it can't run now (null: it can). */
   unavailable: string | null;
 }) {
@@ -60,6 +64,45 @@ export function VerifyAll({
   }
   const shown = shownRun(latest, watched);
   const running = shown?.state === "running";
+
+  // Stuck (the page's read says so; a read moves nothing): asked to go on (verify.resume) on each read that says so (one
+  // that failed is asked again with the next, as the dialog's refreshes come). The ask is outside any transition (a slow
+  // one would hold up every other on the page: links, the dialog's refreshes); only the page's refresh after it is in
+  // one. Read again when it moved, even when a later read has asked meanwhile (this ask may be the one that moved it);
+  // when nothing was left to move (someone moved it: this read is stale, a cached page after Back), read again once for
+  // that read, so it can't loop. Never once this has gone (another page, another project), whose page it would read.
+  const client = useTRPCClient();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  // The stuck read last read again for being stale: its Verify all and how far it had got.
+  const staleRead = useRef<string | null>(null);
+  useEffect(() => {
+    if (!stuck) {
+      return;
+    }
+    const read = latest ? `${latest.id}:${latest.done}:${latest.checked}` : "";
+    void client.verify.resume.mutate({ project: projectSlug }).then(
+      ({ resumed }) => {
+        if (!mounted.current) {
+          return;
+        }
+        if (!resumed) {
+          if (staleRead.current === read) {
+            return;
+          }
+          staleRead.current = read;
+        }
+        inTransition(() => router.refresh());
+      },
+      // Not moved on now (the connection): the page's next read asks again.
+      () => {},
+    );
+  }, [stuck, latest, client, router, projectSlug]);
 
   // While it runs and the dialog is open, its progress is read again every few seconds.
   useEffect(() => {

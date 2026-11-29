@@ -6,7 +6,7 @@ import { type GroupRule, storedRule } from "@tuti/shared/group-conditions";
 
 import { cappedProjects, claimProjectEmail, dueAgain, heldDueDates, monthCappedProjects, nextMonth, releaseProjectEmail, tellEmailLimit, tomorrow } from "./email-limits";
 import { enqueue, type JobLogger, type JobResult } from "./index";
-import { ANNOUNCEMENT_WAITS_MS, entryTranslationsPending, translationSource } from "./article-translation";
+import { ANNOUNCEMENT_WAITS_MS, translationSource, translationsPendingIn } from "./article-translation";
 import { lastingMediaUrl, lastingMediaUrls } from "./lasting-media";
 import { portalAddress } from "./portal-address";
 import { emailBrand } from "./email-brand";
@@ -324,7 +324,8 @@ export async function changelogEmailed({ entryId }: JobInput<"changelogEmailed">
       project: {
         select: { name: true, slug: true, brandColor: true, plan: true, language: true, languages: { select: { code: true, live: true }, orderBy: [{ createdAt: "asc" }, { code: "asc" }] } },
       },
-      translations: { where: { publishedAt: { not: null } }, select: { language: true, automatic: true, title: true, body: true, content: true, sourceHash: true } },
+      // All of them, published or not: whether any is still on its way is read from this same read (translationsPendingIn).
+      translations: { select: { language: true, automatic: true, error: true, publishedAt: true, title: true, body: true, content: true, sourceHash: true } },
     },
   });
   // Not due (sent, never asked for), or sample content (Home's, for the team to try things with: never emailed).
@@ -345,7 +346,7 @@ export async function changelogEmailed({ entryId }: JobInput<"changelogEmailed">
   // Its translations kept up to date get a little while (docs/plan.md L16, ANNOUNCEMENT_WAITS_MS from when it became due):
   // the translate job queues this again once none is on its way, and past the wait the safety net (resubmitChangelogEmails)
   // sends it as it is, untranslated where they aren't.
-  if (Date.now() - entry.subscribersEmailDueAt.getTime() < ANNOUNCEMENT_WAITS_MS && (await entryTranslationsPending(entryId))) {
+  if (Date.now() - entry.subscribersEmailDueAt.getTime() < ANNOUNCEMENT_WAITS_MS && translationsPendingIn(entry)) {
     return { waiting: "its translations" };
   }
   const emailedAt = entry.subscribersEmailedAt;
@@ -378,7 +379,7 @@ export async function changelogEmailed({ entryId }: JobInput<"changelogEmailed">
   const served = new Set<string>(liveLanguages(entry.project.languages, languageLimit(entry.project.plan)));
   const versions = new Map(
     entry.translations
-      .filter((t) => served.has(t.language) && (!t.automatic || t.sourceHash === hash))
+      .filter((t) => t.publishedAt && served.has(t.language) && (!t.automatic || t.sourceHash === hash))
       .map((t) => {
         const version = (t.content as Doc | null) ?? fromPlainText(t.body);
         // Its own images (one the team put in theirs, which the source hasn't), and the entry's cover.

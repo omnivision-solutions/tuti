@@ -13,7 +13,7 @@ import { accessBadgeFor, articleStats, contentsMeta, type TeamDocs, teamDocs, tr
 import { defineOperation, OperationError } from "./define";
 import { restorableSince, tabOutput } from "./docs";
 import { tabTranslations } from "./label-translations";
-import { latestVerifyAll, verifyAllEstimate, verifyAllOutput, verifyAllUnavailable } from "./verify";
+import { readLatestVerifyAll, verifyAllEstimate, verifyAllOutput, verifyAllUnavailable } from "./verify";
 
 /** The app's Docs pages: the docs' home (`docs.home`), a collection's page (`docs.collection`), a tab's (`docs.tab`) and a new article's (`docs.newArticle`). */
 
@@ -173,7 +173,8 @@ const movedOutput = z.object({ to: z.string().nullable() }).nullable();
 /**
  * The docs' home: how many articles and collections, published, views and helpful answers (Reporting's window, sample
  * ones left out), what waits to be published (newest save first), the most read, the articles deleted lately, and Verify
- * all's estimate, latest run and why it can't run.
+ * all's estimate, latest run (as stored: a stuck one is moved on by verify.resume, which the page asks), whether it's
+ * stuck, and why it can't run.
  */
 export const getDocsHome = defineOperation({
   name: "docs.home",
@@ -214,11 +215,13 @@ export const getDocsHome = defineOperation({
         credits: z.object({ each: z.number(), total: z.number(), measured: z.boolean(), balance: z.number() }).nullable(),
       }),
       latest: verifyAllOutput.nullable(),
+      /** Running, but not going on (readLatestVerifyAll): the page asks verify.resume. */
+      stuck: z.boolean(),
       unavailable: z.string().nullable(),
     }),
   }),
   run: async ({ projectId }) => {
-    const [docs, deleted, { portal }, details, estimate, latest, unavailable] = await Promise.all([
+    const [docs, deleted, { portal }, details, estimate, { latest, stuck }, unavailable] = await Promise.all([
       teamDocs(projectId),
       prisma.article.findMany({
         where: { projectId, deletedAt: { gte: restorableSince() } },
@@ -234,7 +237,7 @@ export const getDocsHome = defineOperation({
       accessChoices(projectId),
       articleDetails(projectId),
       verifyAllEstimate(projectId),
-      latestVerifyAll(projectId),
+      readLatestVerifyAll(projectId),
       verifyAllUnavailable(projectId),
     ]);
     const articles = [...details.values()];
@@ -275,7 +278,7 @@ export const getDocsHome = defineOperation({
         .slice(0, 4)
         .map((a) => ({ slug: a.slug, title: a.title, collection: collectionOf(a.slug), views: a.views, helpful: a.helpful })),
       deleted: deleted.map((a) => ({ slug: a.slug, title: a.title, deletedAt: a.deletedAt!.toISOString(), revision: a.revisions[0]?.id ?? null })),
-      verify: { estimate, latest, unavailable },
+      verify: { estimate, latest, stuck, unavailable },
     };
   },
 });

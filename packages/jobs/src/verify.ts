@@ -91,7 +91,8 @@ type VerifyAllRun = { state: string; articleId: string; reason: string; createdA
  * Whether a running Verify all has stopped moving, read without changing anything (so a check and its recheck agree): its
  * run under way has stopped (its worker went away, as settleStale tells), or none is under way and the latest to end was
  * settled so (nothing went on after it) or ended STUCK_MS ago (or it started that long ago, with none yet). Docs' home
- * page settles and moves a stuck one on (latestVerifyAll); Autopilot's decision doesn't wait on it meanwhile.
+ * asks verify.resume, which settles and moves a stuck one on (latestVerifyAll); Autopilot's decision doesn't wait on it
+ * meanwhile.
  */
 export function verifyAllStuck(all: { createdAt: Date; runs: VerifyAllRun[] }): boolean {
   const running = all.runs.find((run) => run.state === "RUNNING");

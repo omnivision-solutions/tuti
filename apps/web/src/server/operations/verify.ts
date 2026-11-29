@@ -359,17 +359,25 @@ function verifyAllView(all: Prisma.VerifyAllGetPayload<{ select: typeof verifyAl
 export type VerifyAllView = ReturnType<typeof verifyAllView>;
 
 /**
- * The project's latest Verify all (null: none yet). One running whose article's run has stopped (its worker went away:
- * settleStale), or that didn't go on after one ended (STUCK_MS), goes on to the next article here, so it never waits for
- * good. Not in the moment between one run ending and its job starting the next: that's the job's to do.
+ * The project's latest Verify all (null: none yet), as stored, and whether it's stuck: running, but its article's run
+ * has stopped (its worker went away: settleStale), or it didn't go on after one ended (STUCK_MS). A read (writes
+ * nothing): verify.resume moves a stuck one on. Not stuck in the moment between one run ending and its job starting the
+ * next: that's the job's to do.
+ */
+export async function readLatestVerifyAll(projectId: string): Promise<{ latest: VerifyAllView | null; stuck: boolean }> {
+  const latest = await prisma.verifyAll.findFirst({ where: { projectId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: verifyAllSelect });
+  return { latest: latest && verifyAllView(latest), stuck: latest?.state === "RUNNING" && verifyAllStuck(latest) };
+}
+
+/**
+ * The project's latest Verify all, a stuck one (readLatestVerifyAll) moved on first: its run whose worker went away
+ * settled, and the next article started, so it never waits for good. Writes: for a mutation (verify.resume, starting
+ * Verify all).
  */
 export async function latestVerifyAll(projectId: string): Promise<VerifyAllView | null> {
   const latest = await prisma.verifyAll.findFirst({ where: { projectId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: verifyAllSelect });
-  if (latest?.state !== "RUNNING") {
+  if (latest?.state !== "RUNNING" || !verifyAllStuck(latest)) {
     return latest && verifyAllView(latest);
-  }
-  if (!verifyAllStuck(latest)) {
-    return verifyAllView(latest);
   }
   // Its run whose worker went away is settled first, so it goes on to the next article.
   const running = latest.runs.find((run) => run.state === "RUNNING");
@@ -379,6 +387,29 @@ export async function latestVerifyAll(projectId: string): Promise<VerifyAllView 
   await continueVerifyAll(latest.id, log, inBackground());
   return verifyAllView(await prisma.verifyAll.findUniqueOrThrow({ where: { id: latest.id }, select: verifyAllSelect }));
 }
+
+/**
+ * Moves the project's Verify all on if it's stuck (latestVerifyAll): Docs' home asks once its read says so. Whether it
+ * did. Not a GET: it writes.
+ */
+export const resumeVerifyAll = defineOperation({
+  name: "verify.resume",
+  title: "Move a stuck Verify all on",
+  summary: "If the project's Verify all is stuck, settle its stopped run and start its next article.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "team",
+  input: z.object({}),
+  output: z.object({ resumed: z.boolean() }),
+  run: async ({ projectId }) => {
+    const { stuck } = await readLatestVerifyAll(projectId);
+    if (stuck) {
+      await latestVerifyAll(projectId);
+    }
+    return { resumed: stuck };
+  },
+});
 
 /** Why Verify all can't run now (null: it can), in words: its dialog says it. */
 export const verifyAllUnavailable = async (projectId: string) => (await whyNot(projectId, true))?.message ?? null;

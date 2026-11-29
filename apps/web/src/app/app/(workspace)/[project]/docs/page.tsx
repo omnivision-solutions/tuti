@@ -137,6 +137,7 @@ export default async function TeamDocsPage(
           projectSlug={slug}
           estimate={docs.verify.estimate}
           latest={docs.verify.latest}
+          stuck={docs.verify.stuck}
           unavailable={docs.verify.unavailable}
         />
       </section>

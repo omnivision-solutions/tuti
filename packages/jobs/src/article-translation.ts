@@ -1177,18 +1177,30 @@ export const ANNOUNCEMENT_WAITS_MS = 10 * 60_000;
  * without AI on the server, where nothing would translate them.
  */
 export async function entryTranslationsPending(entryId: string): Promise<boolean> {
-  if (!aiEnabled()) {
-    return false;
-  }
   const entry = await prisma.changelogEntry.findUnique({
     where: { id: entryId },
-    select: { title: true, body: true, content: true, publishedAt: true, sample: true, translations: { where: { automatic: true, error: null }, select: { publishedAt: true, sourceHash: true } } },
+    select: { title: true, body: true, content: true, publishedAt: true, sample: true, translations: { select: { automatic: true, error: true, publishedAt: true, sourceHash: true } } },
   });
-  if (!entry?.publishedAt || entry.sample) {
+  return !!entry && translationsPendingIn(entry);
+}
+
+/**
+ * entryTranslationsPending of an entry already read, with all its translations: the announcement checks the entry it
+ * sends, so a translation landing after that read can't count as done while the read lacks it.
+ */
+export function translationsPendingIn(entry: {
+  title: string;
+  body: string;
+  content: unknown;
+  publishedAt: Date | null;
+  sample: boolean;
+  translations: { automatic: boolean; error: string | null; publishedAt: Date | null; sourceHash: string | null }[];
+}): boolean {
+  if (!aiEnabled() || !entry.publishedAt || entry.sample) {
     return false;
   }
   const { hash } = translationSource(entry);
-  return entry.translations.some((t) => !t.publishedAt || t.sourceHash !== hash);
+  return entry.translations.some((t) => t.automatic && t.error === null && (!t.publishedAt || t.sourceHash !== hash));
 }
 
 /**
