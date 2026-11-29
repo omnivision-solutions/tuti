@@ -38,7 +38,7 @@ export function ScreenshotLines({
   projectSlug,
   poll,
   take,
-  screenshots: { savedAt, asked, lines: asked_lines, available, running, ran, failed, estimate, credits: spendsCredits },
+  screenshots: { savedAt, asked, lines: asked_lines, available, running, ran, failed, estimate, credits: spendsCredits, leftover = false },
   canTake,
   dirty,
   keepsUnsaved = false,
@@ -88,21 +88,33 @@ export function ScreenshotLines({
     }
   }, [running]);
   useEffect(() => {
-    if (running === null) {
+    if (running === null && !leftover) {
       return;
     }
-    const timer = setInterval(async () => {
+    // Left (another page, the section gone) while an answer is on its way: it's not acted on there.
+    let cancelled = false;
+    /** Asks whether the run is done; `stop`: asked no more (done, or nothing to ask). Left over: asked once, as it opens. */
+    const ask = async (stop: () => void) => {
       const response = await fetch(poll).catch(() => null);
+      if (cancelled) {
+        return;
+      }
       // Off the team now (or the text deleted): nothing more to ask. A network error is asked again.
       if (response?.status === 404) {
-        clearInterval(timer);
+        stop();
         return;
       }
       const result: { running?: boolean; savedAt?: string } | null = response?.ok ? await response.json() : null;
-      if (!result || result.running !== false) {
+      if (cancelled || !result || result.running !== false) {
         return;
       }
-      clearInterval(timer);
+      stop();
+      // Left over and nothing went in (every screenshot failed): read again for why, without "Screenshots done" (the text
+      // is as shown, so what's typed is kept).
+      if (running === null && result.savedAt === shownSavedAt.current) {
+        router.refresh();
+        return;
+      }
       // The saved text changed (its screenshots went in) while the form has changes: reading it again would lose them.
       // Unchanged (none went in), reading it again keeps the form as it is.
       if (unsaved.current && result.savedAt !== shownSavedAt.current) {
@@ -110,11 +122,22 @@ export function ScreenshotLines({
         return;
       }
       toast.success("Screenshots done");
-      screenshotsDone.next = true;
+      // Focus to the section once it's back: a run that was going here only (left over, nothing ends here to clear it).
+      screenshotsDone.next = running !== null;
       router.refresh();
-    }, SCREENSHOTS_REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [running, router, poll]);
+    };
+    if (running === null) {
+      void ask(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }
+    const timer = setInterval(() => ask(() => clearInterval(timer)), SCREENSHOTS_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [running, leftover, router, poll]);
   if (!available || (asked === 0 && running === null && !ran) || (available === "not_set_up" && !canTake)) {
     return null;
   }

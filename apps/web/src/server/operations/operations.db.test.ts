@@ -196,6 +196,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // People only too, and a device only from the app's session (devices.db.test.ts).
   "devices.register": () => ({ deviceId: "matrix-phone", token: "ExponentPushToken[matrix]", platform: "ios" }),
   "devices.remove": () => ({ deviceId: "matrix-phone" }),
+  // Internal (tRPC only): the article editor, with its Verify findings.
+  "docs.article": () => ({ slug: "matrix-article", verify: true }),
   "docs.ask": () => ({ q: "How do I invite my team?" }),
   // Internal (tRPC only): the Docs pages' reads.
   "docs.collection": () => ({ slug: "basics" }),
