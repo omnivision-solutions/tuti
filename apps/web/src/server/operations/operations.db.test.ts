@@ -91,6 +91,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "articles.verifyAll": () => ({}),
   // Internal (tRPC only): the editor's newest version, after a refused save.
   "articles.version": () => ({ slug: "matrix-draft" }),
+  "askAi.rewrite": () => ({ kind: "article", text: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "We shipped it today." }] }] }, instruction: "Shorter" }),
   "assistant.get": () => ({}),
   // Like widget.update: admins only in the app (see the authorization matrix).
   "assistant.update": () => ({ tone: "Plain", length: "short", instructions: "Say hi", offLimits: ["refund"] }),
@@ -938,6 +939,9 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   // The summary of what they need, for the team's note on Ask a person.
   if (operation.name === "readerDocs.escalate") {
     model.reply("They want to invite their team.");
+  }
+  if (operation.name === "askAi.rewrite") {
+    model.reply(JSON.stringify({ notes: "Shipped." }));
   }
   if (operation.name === "languages.add") {
     // Without AI: the language is added, its pages wait to be translated (what adding one translates: authorization.db.test.ts).

@@ -24,6 +24,7 @@ import {
   getArticleLanguageVersion,
   saveArticleLanguageVersion,
 } from "./article-versions";
+import { askAi } from "./ask-ai";
 import {
   getAssistantSettings,
   updateAssistantSettings,
@@ -592,6 +593,7 @@ export const all = [
   saveChangelogTranslation,
   composeChangelogCover,
   generateImageOperation,
+  askAi,
   listMissingChanges,
   getChangelogAddChanges,
   addChangelogPullRequests,

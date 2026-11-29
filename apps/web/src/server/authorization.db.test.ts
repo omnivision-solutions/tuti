@@ -39,7 +39,6 @@ import * as portalHandoff from "./portal-handoff";
 import * as planLicenses from "./plan-licenses";
 import * as projects from "./projects";
 import * as readerLanguage from "./reader-language";
-import * as rewrite from "./rewrite";
 import * as widget from "./widget";
 import { createApiReference } from "./operations/api-references";
 import { createCollection, createTab } from "./operations/docs";
@@ -71,7 +70,6 @@ const modules = {
   "portal-handoff": portalHandoff,
   projects,
   "reader-language": readerLanguage,
-  rewrite,
   widget,
 };
 
@@ -272,19 +270,6 @@ const matrix: Matrix = {
         const project = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true } });
         return widget.widgetReact(slug, widgetToken(project.id, users.MEMBER.id), 1, "tada", true);
       },
-    },
-  },
-  rewrite: {
-    // An article's selection (the model fake answers); nothing is saved.
-    rewriteText: {
-      allowed: "MEMBER",
-      before: () => model.reply(JSON.stringify({ notes: "Shipped." })),
-      call: (slug) =>
-        rewrite.rewriteText(slug, {
-          kind: "article",
-          text: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "We shipped it today." }] }] },
-          instruction: "Shorter",
-        }),
     },
   },
 
@@ -944,6 +929,22 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     scope: "read",
     takesIds: true,
     call: (caller, slug, f) => caller.articles.version({ project: slug, slug: "matrix-draft", revision: f.revisionId, since: f.revisionId }),
+  },
+  // An article's selection (the model fake answers, twice: the teammate's call and the read and write key's); nothing is saved.
+  "askAi.rewrite": {
+    allowed: "MEMBER",
+    scope: "write",
+    before: () => {
+      model.reply(JSON.stringify({ notes: "Shipped." }));
+      model.reply(JSON.stringify({ notes: "Shipped." }));
+    },
+    call: (caller, slug) =>
+      caller.askAi.rewrite({
+        project: slug,
+        kind: "article",
+        text: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "We shipped it today." }] }] },
+        instruction: "Shorter",
+      }),
   },
   "assistant.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.assistant.get({ project: slug }) },
   "assistant.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.assistant.update({ project: slug, length: "short", instructions: "Say hi", offLimits: ["refund"] }) },

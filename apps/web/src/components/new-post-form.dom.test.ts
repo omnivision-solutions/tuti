@@ -19,7 +19,6 @@ vi.mock("@/components/trpc", async (importOriginal) => ({
   useTRPCClient: () => client,
 }));
 // The details' editor's (never opened here).
-vi.mock("@/server/rewrite", () => ({}));
 
 const { NewPostForm } = await import("./new-post-form");
 

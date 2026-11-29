@@ -9,7 +9,6 @@ import type { Doc } from "@tuti/content";
 const addChanges = vi.fn();
 const addPicked = vi.fn();
 const remove = vi.fn();
-vi.mock("@/server/rewrite", () => ({}));
 vi.mock("@/server/widget", () => ({}));
 vi.mock("@/components/trpc", async (original) => ({
   ...(await original<object>()),
