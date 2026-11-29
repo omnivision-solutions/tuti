@@ -248,7 +248,6 @@ export async function AutopilotTargetPage({
           {type === "articles" ? (
             <ArticleReview
               projectSlug={slug}
-              title={review.title}
               isNew={!review.articleId || !article}
               revision={review.revision ?? null}
               teammateEdit={review.teammateEdit ?? false}

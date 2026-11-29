@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "vitest";
 
-import { afterButton, autopilotRecordText, undoQuestion, changeRow, draftPick, partState, plainWhy, completingWarning, progressWarning, dismissOrder, goesLive, lookAgainIn, nothingToShow, outcomeOf, postWaits, publishFirst, commentToApprove, reviewItem, statusChange, undoWarning, updateChips, withPostUpdate } from "./autopilot-words";
+import { afterButton, autopilotRecordText, undoQuestion, changeRow, draftPick, partState, plainWhy, completingWarning, progressWarning, dismissOrder, lookAgainIn, nothingToShow, outcomeOf, postWaits, publishFirst, commentToApprove, reviewItem, statusChange, undoWarning, updateChips, withPostUpdate } from "./autopilot-words";
 
 const progress = (status: string, waitReason: string | null = null) =>
   ({ id: "u1", kind: "moves_forward", status, waitReason, auto: false, decidedBy: null, decidedAt: null, post: { title: "Dark mode" } }) as unknown as Parameters<typeof afterButton>[0][number];
@@ -122,15 +122,6 @@ test("an article's Dismiss takes out every edit still to go out, scheduled ones 
     { id: "d", status: "stale", createdAt: "2026-11-02T09:00:00Z" },
   ];
   expect(dismissOrder(edits).map((edit) => edit.id)).toEqual(["b", "a", "d"]);
-});
-
-test("an article's Approve counts the edits in its changes, not an out-of-date one the previous release wrote", () => {
-  const edits = [
-    { id: "a", status: "pending", createdAt: "2026-11-02T10:00:00Z", revision: "r1" },
-    { id: "b", status: "stale", createdAt: "2026-11-02T11:00:00Z", revision: "r2" },
-    { id: "c", status: "stale", createdAt: "2026-11-02T09:00:00Z" },
-  ];
-  expect(goesLive(edits).map((edit) => edit.id)).toEqual(["b", "a"]);
 });
 
 test("a post's update is one card: a waiting part's id (one going out by itself can't be approved as such), and a completion with no comment folded in posts none", () => {

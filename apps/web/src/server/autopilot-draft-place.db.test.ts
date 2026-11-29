@@ -1,4 +1,5 @@
 import { prisma } from "@tuti/db";
+import { billingFile } from "@tuti/testkit";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { docsContents } from "@/server/docs-queries";
@@ -14,7 +15,10 @@ import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 beforeEach(async () => {
   owner = await signUp("Olive Owner");
@@ -67,6 +71,24 @@ test("into an existing collection, after the article it follows; the review says
   // One version, in Billing: Undo can take it back.
   await call(undoCodeChangeAction, team(), { id: action.id });
   expect(await titlesIn(id)).toEqual(["Invoices", "Refunds", "Taxes"]);
+});
+
+test("approved and published at once (publishDraft); refused by the plan's article limit, it stays a draft and says so", async () => {
+  const { id } = await billing();
+  const published = await call(applyCodeChangeAction, team(), { id: (await draft({ collection: id, after: null })).id, publishDraft: true });
+  expect(published).toMatchObject({ status: "applied", published: true });
+  expect(await prisma.article.findFirstOrThrow({ where: { projectId: project.id, title: "Export your data" }, select: { publishedAt: true } })).toMatchObject({ publishedAt: expect.any(Date) });
+
+  vi.stubEnv("BILLING_CONFIG", billingFile((_, { free }) => { free.limits.articles = 1; }));
+  const full = await draft();
+  await expect(call(applyCodeChangeAction, team(), { id: full.id, publishDraft: true })).rejects.toMatchObject({
+    status: 402,
+    code: "article_limit",
+    message: expect.stringMatching(/^Saved as a draft, not published: Your plan publishes up to 1 article/),
+  });
+  // Written, as a draft: not waiting again (approving once more would write it twice).
+  expect(await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: full.id }, select: { status: true } })).toEqual({ status: "APPLIED" });
+  expect(await prisma.article.count({ where: { projectId: project.id, title: "Export your data", publishedAt: null } })).toBe(1);
 });
 
 test("first in a collection (after: null)", async () => {

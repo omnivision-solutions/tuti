@@ -50,7 +50,7 @@ import { lucideIcon } from "@/lib/lucide-icons";
 import { createComment } from "./create";
 import { linkEntryPosts } from "./changelog";
 import { aiOrRefuse } from "./credits";
-import { collectionNamed, createArticle, indexArticle, keepText, publishArticleChanges, recordRevision, reorderArticle, saveArticle, updateArticle } from "./docs";
+import { collectionNamed, createArticle, indexArticle, keepText, publishArticle, publishArticleChanges, recordRevision, reorderArticle, saveArticle, updateArticle } from "./docs";
 import { actingUserId, type Actor, defineOperation, OperationError, runOperation } from "./define";
 import { updatePost } from "./manage";
 import { requirePlan } from "./plan";
@@ -1727,6 +1727,11 @@ export const applyCodeChangeAction = defineOperation({
       .describe(
         "For a new article's draft: the collection's slug to save it in, last there, instead of its `place` (which may be a new collection made for it, readers seeing that only once an article in it is published); `collection` puts it in another, null in none",
       ),
+    publishDraft: z
+      .boolean()
+      .optional()
+      .describe("For a new article's draft: publish it once it's written (true), instead of leaving it a draft for the team to publish from Docs")
+      .meta({ examples: [true] }),
     publish: noPublish,
   }),
   output: appliedOut,
@@ -1759,7 +1764,20 @@ export const applyCodeChangeAction = defineOperation({
       return approveArticle(context, action, input.revision, input.reviewedAs);
     }
     if (action.kind === "NEW_ARTICLE") {
-      return applyDocs(context, action, input.collection);
+      const applied = await applyDocs(context, action, input.collection);
+      if (!input.publishDraft) {
+        return applied;
+      }
+      // Written first: a publish refused (the plan's article limit) leaves it a draft, and says so.
+      try {
+        await runOperation(publishArticle, context, { slug: applied.article });
+      } catch (error) {
+        if (error instanceof OperationError) {
+          throw new OperationError(error.status, error.code, `Saved as a draft, not published: ${error.message}`);
+        }
+        throw error;
+      }
+      return { ...applied, published: true };
     }
     // Only an article edit can be a Verify fix (no pull request): what's below is a pull request's.
     if (!action.codeChange) {
@@ -2304,7 +2322,7 @@ async function approveArticle(
   return { id: action.id, kind: KINDS[action.kind], status: "applied", article: article.slug, published: Boolean(article.publishedAt) };
 }
 
-/** A new article becomes a draft. Claimed first, and back to waiting if saving fails. */
+/** A new article becomes a draft (apply publishes it when asked). Claimed first, and back to waiting if saving fails. */
 async function applyDocs(
   context: { actor: Actor; projectId: string },
   action: { id: string; kind: CodeChangeActionKind; payload: Prisma.JsonValue; decidedById: string | null },

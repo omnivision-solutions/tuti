@@ -378,37 +378,6 @@ function undoesOne(update: Update): string {
   }
 }
 
-/** What approving the chosen updates does, a line per kind (`emails`: how many people it emails, in all). */
-export function whenApproved(chosen: { kind: string; comment?: string }[], emails: number): string[] {
-  const count = (kind: string) => chosen.filter((update) => update.kind === kind).length;
-  const lines: string[] = [];
-  const closes = count("resolves");
-  if (closes) {
-    lines.push(`${plural(closes, "post")} completed${emails ? `, up to ${plural(emails, "person", "people")} emailed` : ""}`);
-  }
-  // Completing with progress updates folded in: their comment goes with it.
-  const folded = chosen.filter((update) => update.kind === "resolves" && update.comment !== undefined).length;
-  if (folded) {
-    lines.push(`${plural(folded, "comment")} posted with ${folded === 1 ? "it" : "them"}`);
-  }
-  if (count("moves_forward")) {
-    lines.push(`${plural(count("moves_forward"), "progress update")} posted`);
-  }
-  if (count("links")) {
-    lines.push(`${plural(count("links"), "post")} linked to the pull request`);
-  }
-  if (count("article_edit")) {
-    lines.push(`${plural(count("article_edit"), "article edit")} published`);
-  }
-  if (count("new_article")) {
-    lines.push(`${plural(count("new_article"), "new article")} drafted (only your team sees ${count("new_article") === 1 ? "it" : "them"})`);
-  }
-  if (count("changelog_line")) {
-    lines.push("The changelog line updated (still a draft)");
-  }
-  return lines;
-}
-
 /** Publish now's confirm when it completes posts: how many, and how many people that emails. */
 export function completingWarning(posts: number, emails: number): string {
   const people = `${emails} ${emails === 1 ? "person" : "people"}`;
@@ -427,11 +396,6 @@ export const progressWarning = (emails: number) =>
  */
 export function dismissOrder<T extends { status: string; createdAt: string }>(updates: T[]): T[] {
   return updates.filter((update) => ["pending", "scheduled", "stale"].includes(update.status)).toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
-
-/** What an article's Approve publishes: those of them in its changes (saved as a revision; one the previous release wrote, out of date, isn't). */
-export function goesLive<T extends { status: string; createdAt: string; revision?: string }>(updates: T[]): T[] {
-  return dismissOrder(updates).filter((update) => update.revision);
 }
 
 /**
