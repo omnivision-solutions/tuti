@@ -13,6 +13,7 @@ import { DELETE, GET, PATCH, POST } from "@/app/api/v1/[...path]/route";
 import { createApiKey } from "@/test/developers";
 import { upsertProjectUser } from "@/server/project-users";
 import { actAs, callerAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
+import { request } from "@/test/next-headers";
 
 import { allOperations, type OperationName, operations, type PublicOperation } from "./index";
 import { errorStatuses } from "./openapi";
@@ -358,6 +359,9 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "settings.team": () => ({}),
   "settings.widget": () => ({}),
   "settings.workflowGroups": () => ({}),
+  // A dead token: back to the sign-in page.
+  "signInLinks.confirm": () => ({ token: "not-a-token", next: "/" }),
+  "signInLinks.send": () => ({ email: "e2e-matrix-link@example.com", next: "/" }),
   "site.get": () => ({}),
   "site.remove": () => ({}),
   // Like domain.set: admins only in the app.
@@ -926,6 +930,13 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
       for (const [name, value] of Object.entries(model.env)) {
         vi.stubEnv(name, value);
       }
+    });
+  }
+  // Signing in: on the project's portal, the request's host (the portal is never an input).
+  if (operation.access === "public") {
+    request.host = `${project.slug}.localhost:3100`;
+    onTestFinished(() => {
+      request.host = "";
     });
   }
   const [group, name] = operation.name.split(".") as [string, string];

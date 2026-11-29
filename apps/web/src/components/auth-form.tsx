@@ -1,5 +1,6 @@
 "use client";
 
+import { TRPCClientError } from "@trpc/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -12,9 +13,9 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { SIGN_IN_LINK_MINUTES } from "@/lib/sign-in-link";
-import { emailSignInLink } from "@/server/sign-in-link";
 import { usePortalAuthClient, usePortalHref } from "@/components/portal-base";
 import { SocialSignIn } from "@/components/social-sign-in";
+import { useTRPCClient } from "@/components/trpc";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { SocialProvider, SocialSignInError } from "@/lib/social-sign-in";
 
@@ -76,6 +77,7 @@ export function AuthForm({
   const at = usePortalHref();
   // The portal's words in the page's language (the app's, under the root layout's messages, are English).
   const t = useTranslations("auth");
+  const trpc = useTRPCClient();
   const h = useTranslations("header");
   const authClient = usePortalAuthClient();
   const router = useRouter();
@@ -106,19 +108,21 @@ export function AuthForm({
   const onApp = (newAccount?: boolean) =>
     at(`/continue?${new URLSearchParams({ ...(next && { redirect: next }), ...(newAccount && { "sign-up": "1" }) })}`);
 
-  async function sendLink(data: FormData) {
+  async function sendLink(data: FormData): Promise<{ error?: string; sentTo?: string }> {
     setPending(true);
     setError(undefined);
     setLinkError(undefined);
     setResent(false);
     try {
-      const result = await emailSignInLink(linkProject!, next ?? redirectTo, data);
-      setLinkError(result.error);
-      return result;
-    } catch {
-      // Offline, or the server didn't answer: say so, and let them try again.
-      setLinkError(t("emailFailed"));
-      return {};
+      const name = data.get("name");
+      // The portal is the one this page is on (the request's host), not one the form names.
+      return await trpc.signInLinks.send.mutate({ email: String(data.get("email") ?? ""), ...(typeof name === "string" && { name }), next: next ?? redirectTo });
+    } catch (error) {
+      // Refused (a typo in the address, too many links): why; offline, or the server failed: the portal's own words for it,
+      // and let them try again.
+      const said = error instanceof TRPCClientError && ((error.data as { httpStatus?: number } | undefined)?.httpStatus ?? 500) < 500 ? error.message : null;
+      setLinkError(said ?? t("emailFailed"));
+      return { error: said ?? t("emailFailed") };
     } finally {
       setPending(false);
     }
