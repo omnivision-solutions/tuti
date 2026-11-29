@@ -32,11 +32,15 @@ export function UserColumnsMenu({
   const accepted = useRef(columns);
   const [saved, setSaved] = useState(columns);
   const [, startTransition] = useTransition();
-  // Ticks not saved yet: while there are, a new read (the first one's refresh) isn't what the next goes from.
+  // Ticks not saved yet (for the queue, and for rendering): while there are, a new read (the first one's refresh) isn't
+  // what the next goes from, nor what's shown (a queued tick's mark stays).
   const unsaved = useRef(0);
+  const [saving, setSaving] = useState(0);
   if (saved !== columns) {
     setSaved(columns);
-    setPicked(columns);
+    if (saving === 0) {
+      setPicked(columns);
+    }
   }
   // A new read (the refresh after the last save, or someone else's): the next tick goes from it.
   useEffect(() => {
@@ -50,6 +54,7 @@ export function UserColumnsMenu({
     const next = on ? [...latest.current.filter((column) => column !== name), name] : latest.current.filter((column) => column !== name);
     latest.current = next;
     unsaved.current++;
+    setSaving((count) => count + 1);
     setPicked(next);
     startTransition(async () => {
       const result = await inOrder(() => {
@@ -70,7 +75,10 @@ export function UserColumnsMenu({
           () => ({ error: undefined }),
           (error: unknown) => ({ error: errorMessage(error, "Couldn't reach Tuti. Try again.") }),
         )
-        .finally(() => unsaved.current--);
+        .finally(() => {
+          unsaved.current--;
+          setSaving((count) => count - 1);
+        });
       if (result.error) {
         toast.error(result.error);
         setPicked(latest.current);

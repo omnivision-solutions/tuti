@@ -104,3 +104,19 @@ test("a failed save goes back to what the server took last: a save it took befor
   await act(async () => answers.shift()!.resolve());
   expect(update.mock.calls.map(([input]) => input.userColumns)).toEqual([["company"], ["company", "plan", "mrr"], ["company"]]);
 });
+
+test("the first save's read landing while a second tick still saves keeps that tick's mark", async () => {
+  const answers: (() => void)[] = [];
+  update.mockImplementation(() => new Promise<void>((resolve) => answers.push(resolve)));
+  const render = await menu([]);
+  const checked = (label: string) => ([...document.querySelectorAll('[role="menuitemcheckbox"]')].find((el) => el.textContent === label) as HTMLElement).getAttribute("aria-checked");
+  await tick("company");
+  await tick("plan");
+  // The first save answers, and its refresh's read (company only) lands while plan's save is still on its way.
+  await act(async () => answers.shift()!());
+  await render(["company"]);
+  expect([checked("company"), checked("plan")]).toEqual(["true", "true"]);
+  await act(async () => answers.shift()!());
+  await render(["company", "plan"]);
+  expect([checked("company"), checked("plan")]).toEqual(["true", "true"]);
+});

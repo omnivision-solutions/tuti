@@ -41,11 +41,11 @@ const COUNTS: { sort: Exclude<Sort, "name" | "lastSeen">; label: string; key: "p
 export default async function UsersPage(props: PageProps<"/app/[project]/users">) {
   const { project: slug } = await props.params;
   const searchParams = await props.searchParams;
-  const caller = await serverCaller();
-  const read = await caller.users.page({ project: slug });
-  const formats = storedPropertyFormats(read.propertyFormats);
   const page = Math.max(1, Number.parseInt(String(searchParams.page ?? "1"), 10) || 1);
   const view = searchParams.view === "companies" || searchParams.view === "subscribers" ? searchParams.view : undefined;
+  const caller = await serverCaller();
+  const read = await caller.users.page({ project: slug, view: view ?? "people" });
+  const formats = storedPropertyFormats(read.propertyFormats);
   /**
    * The page's pane: Users, its views (People, with how many there are once it's known, Companies, and Subscribers: the changelog's, users or not) as pills, and
    * how users get here (single sign-on, or users.sync: in the docs).
@@ -91,18 +91,18 @@ export default async function UsersPage(props: PageProps<"/app/[project]/users">
   if (view === "subscribers") {
     return pane({
       description: "Who gets your changelog by email.",
-      children: <SubscribersTable slug={slug} page={page} q={q} status={searchParams.status} admin={read.admin} notSending={read.notSending} />,
+      children: <SubscribersTable slug={slug} page={page} q={q} status={searchParams.status} admin={read.admin} notSending={read.notSending ?? null} />,
     });
   }
   // A company's people, from Companies (its name as it is).
   const company = typeof searchParams.company === "string" && searchParams.company ? searchParams.company.slice(0, 200) : undefined;
-  const { groups, columns } = read;
+  const { groups = [], columns = [] } = read;
   const group = groups.find((g) => g.key === searchParams.group)?.key;
   const sort: Sort = USER_SORTS.find((s) => s === searchParams.sort) ?? "name";
   const { users, nextCursor, total } = await caller.users.list({ project: slug, q: q || undefined, group, company, sort, limit: PER_PAGE, cursor: (page - 1) * PER_PAGE });
   // Columns' choices (owners and admins only): every property, and those picked (one no user has any more has nothing to
   // show, and goes when Columns is next saved).
-  const properties = [...new Set([...read.properties, ...columns])].sort();
+  const properties = [...new Set([...(read.properties ?? []), ...columns])].sort();
   // The same in Columns and the table's headings, none reading as one of the table's own columns.
   const headings = propertyHeadings(formats, properties, ["User", "Groups", ...COUNTS.map((count) => count.label), "Last seen"]);
   const names = new Map(groups.map((g) => [g.key, g.name]));
