@@ -118,6 +118,19 @@ test("the app's router way is refused as the router refuses: another team's proj
   expect(await refusal({ cookie: owner.cookie, query: `?project=${project.slug}` })).toMatchObject({ status: 401, body: { error: { code: "unauthorized" } } });
 });
 
+test("the app's router way past the teammate's rate limit: 429 rate_limited, saying when to come back (Retry-After)", async () => {
+  // Half way through a minute, the clock held there: the limit's window (the minute, as authenticateSession counts it)
+  // can't roll over during the test, and 30 seconds are left in it.
+  const window = Math.floor(Date.now() / 60_000) * 60_000;
+  vi.useFakeTimers({ toFake: ["Date"], now: window + 30_000 });
+  onTestFinished(() => void vi.useRealTimers());
+  await prisma.user.update({ where: { id: owner.id }, data: { apiRateCount: 10_000, apiRateWindowStart: new Date(window) } });
+  const { status, response } = await open({ token: `Bearer ${tokenOf(owner)}`, router: true, slug: null, query: `?project=${project.slug}` });
+  expect(status).toBe(429);
+  expect(response.headers.get("retry-after")).toBe("30");
+  expect(await response.json()).toMatchObject({ error: { code: "rate_limited", message: "Up to 600 requests a minute per teammate" } });
+});
+
 test("an empty Tuti-Client is no header, as the router reads it: the web's way, its 404 for someone off the team", async () => {
   const outsider = await signUp("Otto Outsider");
   actAs(outsider);
