@@ -128,6 +128,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   if (!(await mayRead(project.id))) {
     return (
       <PortalBaseProvider base={base} slug={slug} prefix={prefix}>
+        {/* Its sign-in (WidgetLocked: widgetSession.signIn) goes through /api/trpc. */}
+        <TrpcProvider base={base}>
         {intl(
         <main {...look} className={cn("flex min-h-dvh flex-col gap-4 bg-card p-4", PORTAL_FONT_CLASSES)}>
           <WidgetThemeScript scheme={brand.colorScheme} />
@@ -139,6 +141,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           <WidgetLocked />
         </main>,
         )}
+        </TrpcProvider>
       </PortalBaseProvider>
     );
   }

@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import { usePortalHref } from "@/components/portal-base";
 import { buttonVariants } from "@/components/ui/button";
 import { WIDGET_IDENTIFY_MESSAGE, WIDGET_READY_MESSAGE } from "@/lib/widget-messages";
-import { useTRPCClient } from "@/components/trpc";
+import { alone, useTRPCClient } from "@/components/trpc";
 import { useTranslations } from "next-intl";
 
 /**
@@ -28,7 +28,7 @@ export function WidgetLocked() {
         return;
       }
       // On the portal the panel is (widgetSession.signIn); refused or unreached, it stays locked.
-      const signed = await client.widgetSession.signIn.mutate({ token: data.token }).catch(() => null);
+      const signed = await client.widgetSession.signIn.mutate({ token: data.token }, alone).catch(() => null);
       if (signed?.person) {
         router.refresh();
       }
