@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AccessibilityInfo, Alert, AppState, Linking, Platform } from "react-native";
 
-import NotificationSettings from "@/app/notifications";
-import { offerNotifications, useNotifications } from "@/components/notifications";
-import type { Session } from "@/lib/session";
-import { onForgetChosen } from "@/lib/layout";
+import NotificationSettings from "~/app/notifications";
+import { offerNotifications, useNotifications } from "~/components/notifications";
+import type { Session } from "~/lib/session";
+import { onForgetChosen } from "~/lib/layout";
 
 // The system's notifications: what's allowed, the token it gives, and the taps and token changes the test sends.
 type Response = { actionIdentifier: string; notification: { request: { content: { data: unknown } } } };
@@ -84,7 +84,7 @@ const mockApi = jest.fn<(path: string, init?: { method?: string; body?: unknown 
 const mockSetProject = jest.fn<(slug: string) => Promise<void>>(async (slug) => {
   mockSession = { ...mockSession!, project: slug };
 });
-jest.mock("@/lib/session", () => ({
+jest.mock("~/lib/session", () => ({
   useSession: () => ({ session: mockSession, api: mockSession ? mockApi : null, setProject: mockSetProject }),
   useApi: () => mockApi,
 }));

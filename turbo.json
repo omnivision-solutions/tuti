@@ -46,6 +46,17 @@
         "db:generate"
       ]
     },
+    "@tuti/mobile#typecheck": {
+      "dependsOn": [
+        "@tuti/db#db:generate"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/src/**",
+        "$TURBO_ROOT$/apps/web/tsconfig.json",
+        "$TURBO_ROOT$/packages/*/src/**"
+      ]
+    },
     "lint": {},
     "dev": {
       "dependsOn": [

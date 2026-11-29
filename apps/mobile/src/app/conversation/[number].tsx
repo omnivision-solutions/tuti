@@ -68,14 +68,14 @@ import {
   withDraft,
   writer,
   writtenAt,
-} from "@/lib/conversation";
-import { PriorityMark } from "@/components/inbox-row";
-import { getTriage, holdTriage, screenKey, showTriage, standing, subscribeTriage, type Triage, triageChanges, updateConversation } from "@/lib/details";
-import { lookAt } from "@/lib/notifications";
-import { cached, cacheGeneration, conversationKey, isOffline, keep as keepCached, offlineNote, useMinutes } from "@/lib/offline";
-import { forgetChosen, useWide } from "@/lib/layout";
-import { useApi, useSession } from "@/lib/session";
-import { type Colors, useColors } from "@/lib/theme";
+} from "~/lib/conversation";
+import { PriorityMark } from "~/components/inbox-row";
+import { getTriage, holdTriage, screenKey, showTriage, standing, subscribeTriage, type Triage, triageChanges, updateConversation } from "~/lib/details";
+import { lookAt } from "~/lib/notifications";
+import { cached, cacheGeneration, conversationKey, isOffline, keep as keepCached, offlineNote, useMinutes } from "~/lib/offline";
+import { forgetChosen, useWide } from "~/lib/layout";
+import { useApi, useSession } from "~/lib/session";
+import { type Colors, useColors } from "~/lib/theme";
 
 type Kind = "reply" | "note";
 /** Said when Edit can't, as the AI has the conversation: its composer comes with Take over. */

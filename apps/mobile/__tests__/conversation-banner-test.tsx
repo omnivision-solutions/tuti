@@ -1,8 +1,8 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { act, render, screen } from "@testing-library/react-native";
 
-import ConversationRoute from "@/app/conversation/[number]";
-import { behaviourFor } from "@/lib/notifications";
+import ConversationRoute from "~/app/conversation/[number]";
+import { behaviourFor } from "~/lib/notifications";
 
 // The native header as nothing, and the screen's focus as the test says (`mockFocus`).
 jest.mock("expo-router", () => {
@@ -18,7 +18,7 @@ jest.mock("expo-router", () => {
 let mockSetFocused: (focused: boolean) => void = () => {};
 jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
-jest.mock("@/lib/live", () => ({ openLive: () => () => {} }));
+jest.mock("~/lib/live", () => ({ openLive: () => () => {} }));
 
 const mockSession = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme" };
 const mockApi = jest.fn(async () => ({
@@ -31,7 +31,7 @@ const mockApi = jest.fn(async () => ({
   onlineUntil: null,
   messages: [],
 }));
-jest.mock("@/lib/session", () => ({ useApi: () => mockApi, useSession: () => ({ session: mockSession }) }));
+jest.mock("~/lib/session", () => ({ useApi: () => mockApi, useSession: () => ({ session: mockSession }) }));
 
 const banner = (project: string, conversation: number) => behaviourFor({ request: { content: { title: "Ada · Acme", data: { project, conversation } } } } as never).shouldShowBanner;
 

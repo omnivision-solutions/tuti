@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
-import ConversationRoute from "@/app/conversation/[number]";
-import Details from "@/app/conversation/[number]/details";
-import type { Conversation } from "@/lib/conversation";
-import { getTriage, holdTriage, screenKey, showTriage } from "@/lib/details";
+import ConversationRoute from "~/app/conversation/[number]";
+import Details from "~/app/conversation/[number]/details";
+import type { Conversation } from "~/lib/conversation";
+import { getTriage, holdTriage, screenKey, showTriage } from "~/lib/details";
 
 // The native header as plain views: its title and right side drawn where the screen sets them.
 jest.mock("expo-router", () => {
@@ -25,12 +25,12 @@ const mockPush = jest.fn();
 
 const mockSession = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme" };
 const mockApi = jest.fn<(path: string, init?: { method?: string }) => Promise<unknown>>();
-jest.mock("@/lib/session", () => ({
+jest.mock("~/lib/session", () => ({
   useApi: () => mockApi,
   useSession: () => ({ session: mockSession }),
 }));
 // The screen's stream (watchLive) is tested on its own: here it never opens.
-jest.mock("@/lib/conversation", () => ({ ...jest.requireActual<object>("@/lib/conversation"), watchLive: () => () => {} }));
+jest.mock("~/lib/conversation", () => ({ ...jest.requireActual<object>("~/lib/conversation"), watchLive: () => () => {} }));
 
 const CONVERSATION: Conversation = {
   number: 12,

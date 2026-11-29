@@ -4,10 +4,10 @@ import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "
 import { AccessibilityInfo, ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useSession } from "@/lib/session";
-import { CLOUD_SERVER, hostOf, normalizeServer, reachable } from "@/lib/server";
-import { awaitingReturn, continueWith, finishSignIn, forgotPasswordUrl, type SignedIn, signInWithPassword } from "@/lib/sign-in";
-import { type Colors, useColors } from "@/lib/theme";
+import { useSession } from "~/lib/session";
+import { CLOUD_SERVER, hostOf, normalizeServer, reachable } from "~/lib/server";
+import { awaitingReturn, continueWith, finishSignIn, forgotPasswordUrl, type SignedIn, signInWithPassword } from "~/lib/sign-in";
+import { type Colors, useColors } from "~/lib/theme";
 
 /** What's under way: a sign-in started here, or a way back the app was opened with (`return`). */
 type Busy = "google" | "github" | "password" | "return";
