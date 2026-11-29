@@ -66,12 +66,12 @@ export function VerifyAll({
   const running = shown?.state === "running";
 
   // Stuck (the page's read says so; a read moves nothing): asked to go on (verify.resume) on each read that says so (one
-  // that failed is asked again with the next, as the dialog's refreshes come), and the page read again in the same
-  // transition when it moved, before it answers (AGENTS.md). Read again even when a later read has asked meanwhile: this
-  // ask may be the one that moved it (the later one then finds nothing to move), and reading again changes nothing else;
-  // not once this has gone (another page, another project), whose page it would read again.
+  // that failed is asked again with the next, as the dialog's refreshes come). The ask is outside any transition (a slow
+  // one would hold up every other on the page: links, the dialog's refreshes); only the page's refresh after it is in
+  // one. Read again when it moved, even when a later read has asked meanwhile (this ask may be the one that moved it);
+  // when nothing was left to move (someone moved it: this read is stale, a cached page after Back), read again once for
+  // that read, so it can't loop. Never once this has gone (another page, another project), whose page it would read.
   const client = useTRPCClient();
-  // Gone (another page, another project): an answer that comes after reads nothing again there.
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -79,20 +79,29 @@ export function VerifyAll({
       mounted.current = false;
     };
   }, []);
+  // The stuck read last read again for being stale: its Verify all and how far it had got.
+  const staleRead = useRef<string | null>(null);
   useEffect(() => {
     if (!stuck) {
       return;
     }
-    inTransition(async () => {
+    const read = latest ? `${latest.id}:${latest.done}:${latest.checked}` : "";
+    void client.verify.resume.mutate({ project: projectSlug }).then(
+      ({ resumed }) => {
+        if (!mounted.current) {
+          return;
+        }
+        if (!resumed) {
+          if (staleRead.current === read) {
+            return;
+          }
+          staleRead.current = read;
+        }
+        inTransition(() => router.refresh());
+      },
       // Not moved on now (the connection): the page's next read asks again.
-      const resumed = await client.verify.resume.mutate({ project: projectSlug }).then(
-        (answer) => answer.resumed,
-        () => false,
-      );
-      if (resumed && mounted.current) {
-        router.refresh();
-      }
-    });
+      () => {},
+    );
   }, [stuck, latest, client, router, projectSlug]);
 
   // While it runs and the dialog is open, its progress is read again every few seconds.

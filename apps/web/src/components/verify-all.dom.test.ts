@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement as h } from "react";
+import { act, createElement as h, Fragment, useState, useTransition } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -35,13 +35,18 @@ test("Docs' home's read says the Verify all is stuck: it's asked to go on once (
   await act(async () => root.unmount());
 });
 
-test("not stuck, nothing's asked; asked but nothing moved (it went on meanwhile), the page isn't read again", async () => {
+test("not stuck, nothing's asked; asked but nothing left to move (someone moved it: the read is stale, a cached page after Back), the page is read again once for that read, not again for the same one", async () => {
   const quiet = await open(false);
   expect(resume).not.toHaveBeenCalled();
   await act(async () => quiet.unmount());
-  resume.mockResolvedValueOnce({ resumed: false });
+  resume.mockResolvedValue({ resumed: false });
   const root = await open(true);
-  expect(refresh).not.toHaveBeenCalled();
+  expect(refresh).toHaveBeenCalledTimes(1);
+  // The same stuck read again (the refresh came back with it): asked, but not read again, so it can't loop.
+  await act(async () => root.render(h(VerifyAll, props(true))));
+  await act(async () => {});
+  expect(resume).toHaveBeenCalledTimes(2);
+  expect(refresh).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
 });
 
@@ -66,10 +71,11 @@ test("an ask superseded by a later read (still stuck) that moved it on still rea
   await act(async () => root.render(h(VerifyAll, props(true))));
   await act(async () => {});
   expect(resume).toHaveBeenCalledTimes(2);
-  expect(refresh).not.toHaveBeenCalled();
-  // The first ask moved it on.
-  await act(async () => answer({ resumed: true }));
+  // The later one found nothing to move: that read is read again once (stale, as far as it knows).
   expect(refresh).toHaveBeenCalledTimes(1);
+  // The first ask moved it on: read again too.
+  await act(async () => answer({ resumed: true }));
+  expect(refresh).toHaveBeenCalledTimes(2);
   await act(async () => root.unmount());
 });
 
@@ -80,4 +86,21 @@ test("an ask that answers after the page has gone (another page, another project
   await act(async () => root.unmount());
   await act(async () => answer({ resumed: true }));
   expect(refresh).not.toHaveBeenCalled();
+});
+
+test("the ask is outside any transition: while a slow one is on its way, another transition on the page (a link, the dialog's refresh) still commits", async () => {
+  resume.mockImplementationOnce(() => new Promise(() => {}));
+  let go!: () => void;
+  function Elsewhere() {
+    const [text, setText] = useState("before");
+    const [, start] = useTransition();
+    go = () => start(() => setText("after"));
+    return h("p", { id: "elsewhere" }, text);
+  }
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => root.render(h(Fragment, null, h(VerifyAll, props(true)), h(Elsewhere))));
+  expect(resume).toHaveBeenCalledTimes(1);
+  await act(async () => go());
+  expect(document.getElementById("elsewhere")!.textContent).toBe("after");
+  await act(async () => root.unmount());
 });
