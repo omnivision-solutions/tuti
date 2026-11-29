@@ -830,26 +830,41 @@ export function RestoreDeletedButton({ projectSlug, slug, revision, title }: { p
   // Through tRPC in the page's save queue, behind the tree's moves and the rest (useArticleSaves).
   const saves = useArticleSaves(projectSlug);
   const [pending, startTransition] = useTransition();
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      disabled={pending}
-      aria-label={`Restore “${title}”`}
-      onClick={() =>
-        startTransition(async () => {
-          const result = await saves.restore(slug, revision);
-          // Not restored: refused, or it would take out Autopilot's waiting edits (said; a version's Restore asks).
-          if (result.error || result.confirm) {
-            toast.error(result.error ?? result.confirm!.message);
-          } else {
-            toast.success(`Restored “${title}” as a draft`);
-          }
-        })
+  // Restoring it takes out Autopilot's edits waiting in its changes: said in a dialog, then restored (dismissing those) only if asked again.
+  const [takesOut, setTakesOut] = useState<{ message: string; edits: string[] } | null>(null);
+  const restore = (dismiss: string[]) =>
+    startTransition(async () => {
+      // The edits named, and only those: one landing meanwhile is named again.
+      const result = await saves.restore(slug, revision, dismiss);
+      if (result.confirm) {
+        setTakesOut(result.confirm);
+      } else if (result.error) {
+        toast.error(result.error);
+      } else {
+        inTransition(() => setTakesOut(null));
+        toast.success(`Restored “${title}” as a draft`);
       }
-    >
-      Restore
-    </Button>
+    });
+  return (
+    <>
+      <Button variant="outline" size="sm" disabled={pending} aria-label={`Restore “${title}”`} onClick={() => restore([])}>
+        Restore
+      </Button>
+      <AlertDialog open={takesOut !== null} onOpenChange={(next) => !next && !pending && setTakesOut(null)}>
+        <AlertDialogContent closeDisabled={pending}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Restore “{title}”?</AlertDialogTitle>
+            <AlertDialogDescription aria-live="polite">{takesOut?.message}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <Button disabled={pending} focusableWhenDisabled onClick={() => restore(takesOut?.edits ?? [])}>
+              Restore and dismiss
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 
