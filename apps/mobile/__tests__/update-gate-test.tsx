@@ -4,6 +4,7 @@ import { AppState, Text } from "react-native";
 
 import { AWAY_MS, GATE_LIMIT_MS, holdUpdates, UpdateGate } from "~/components/update-gate";
 import { attach, draftWithAi, trackSend } from "~/lib/conversation";
+import { updateConversation } from "~/lib/details";
 
 const mockUpdates = {
   isEnabled: true,
@@ -223,6 +224,18 @@ describe("the update gate", () => {
     expect(mockUpdates.fetchUpdateAsync).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Updating Tuti…")).toBeNull();
     await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+  });
+
+  it("raises no gate and never restarts while a triage started before the check answered is pending", async () => {
+    let answer!: (result: { isAvailable: boolean }) => void;
+    mockUpdates.checkForUpdateAsync.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await app();
+    // A swipe's Close, before the check answers.
+    const client = { project: "acme", trpc: { conversations: { update: { mutate: () => new Promise((resolve) => leftOver.push(() => resolve({}))) } } } };
+    void updateConversation(client as unknown as Parameters<typeof updateConversation>[0], 7, { status: "closed" });
+    await act(async () => answer({ isAvailable: true }));
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
     expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
   });
 
