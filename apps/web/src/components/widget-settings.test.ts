@@ -1,18 +1,26 @@
 // @vitest-environment happy-dom
-import { act, createElement as h } from "react";
+import { act, createElement as h, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { WidgetIcon } from "@/lib/widget-icons";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+const refreshes = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshes }) }));
 const saves = vi.hoisted(() => vi.fn());
 vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({ widget: { update: { mutate: saves } } }), errorMessage: () => "Couldn't save that. Try again." }));
 
 const { WidgetSettings } = await import("./widget-settings");
+const { usePreviewPage } = await import("./customize-shell");
+
+/** The page's pane (PortalSettingsPane's provider): its `reload` is the page's refresh. */
+function Pane({ children }: { children: ReactNode }) {
+  return usePreviewPage("Widget").provider(children);
+}
 
 beforeEach(() => {
   saves.mockReset();
+  refreshes.mockReset();
 });
 afterEach(() => document.body.replaceChildren());
 
@@ -24,7 +32,10 @@ async function page(icon: WidgetIcon, iconImage: { id: string; url: string } | n
   const refresh = (stored: WidgetIcon) =>
     act(async () =>
       root.render(
-        h(WidgetSettings, {
+        h(
+          Pane,
+          null,
+          h(WidgetSettings, {
           projectSlug: "acme",
           label: "Help",
           color: "#0f766e",
@@ -41,6 +52,7 @@ async function page(icon: WidgetIcon, iconImage: { id: string; url: string } | n
           onPortal: false,
           popup: false,
         }),
+        ),
       ),
     );
   await refresh(icon);
@@ -90,6 +102,8 @@ test("a save's own refresh, landing after a pick made since, keeps that pick", a
   await pick("help");
   await save();
   expect(saves).toHaveBeenCalledOnce();
+  // The save refreshes the page (the pane's reload), before it's done: what's stored comes back as the props.
+  expect(refreshes).toHaveBeenCalledOnce();
   await pick("megaphone");
   await refresh("help");
   expect(picked()).toBe("megaphone");
@@ -126,6 +140,8 @@ test("after a save that failed, a refresh with the icon it sent is a teammate's,
   await pick("help");
   await save();
   expect(saves).toHaveBeenCalledOnce();
+  // Refused: nothing changed, so no refresh.
+  expect(refreshes).not.toHaveBeenCalled();
   await pick("megaphone");
   await refresh("help");
   expect(picked()).toBe("help");
