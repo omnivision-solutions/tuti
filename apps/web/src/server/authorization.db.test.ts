@@ -1352,6 +1352,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     seed: (f) => prisma.portalReader.upsert({ where: { projectId_email: { projectId: f.projectId, email: "e2e-reader@example.com" } }, create: { projectId: f.projectId, email: "e2e-reader@example.com" }, update: {} }),
     call: (caller, slug) => caller.portalReaders.remove({ project: slug, email: "e2e-reader@example.com" }),
   },
+  // Posting from the portal's and the widget's form: signed in, never another project's SSO user.
+  "posts.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.posts.create({ project: slug, board: "feature-requests", title: `Matrix idea ${crypto.randomUUID()}` }) },
   // A post's page, its suggestions and Feedback's bulk bar: #2 merged into #1 (unmerged again for the next caller).
   "posts.merge": {
     allowed: "MEMBER",
