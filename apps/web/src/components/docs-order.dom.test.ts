@@ -137,19 +137,14 @@ test("an API reference's sync that hasn't answered (a slow or dropped read) does
   await act(async () => root.unmount());
 });
 
-test("a deleted article whose restore would take out Autopilot's waiting edits asks first, naming them, then restores dismissing those", async () => {
+test("a deleted article whose restore would take out Autopilot's waiting edits isn't said to be restored: it says what it would take out", async () => {
   const message = "Restoring this version takes out PR #76's edit, which waits in the unpublished changes: it's dismissed if you restore it";
   restore.mockRejectedValueOnce(new TRPCClientError(message, { result: { error: { message, code: -32600, data: { code: "edits_waiting", httpStatus: 409 } } } }));
   restoreTakesOut.mockResolvedValueOnce({ message, edits: ["edit-76"] });
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () => root.render(h(InOrderProvider, null, h(RestoreDeletedButton, { projectSlug: "acme", slug: "appearance", revision: "r1", title: "Appearance" }))));
   await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Restore “Appearance”"]')!.click());
-  const dialog = document.querySelector('[role="alertdialog"]')!;
-  expect(dialog.textContent).toContain(message);
+  expect(toast.error).toHaveBeenCalledWith(message);
   expect(toast.success).not.toHaveBeenCalled();
-  restore.mockResolvedValueOnce({ slug: "appearance" });
-  await act(async () => [...dialog.querySelectorAll("button")].find((button) => button.textContent === "Restore and dismiss")!.click());
-  expect(restore).toHaveBeenLastCalledWith({ project: "acme", slug: "appearance", revision: "r1", dismissEdits: ["edit-76"] });
-  expect(toast.success).toHaveBeenCalledWith("Restored “Appearance” as a draft");
   await act(async () => root.unmount());
 });

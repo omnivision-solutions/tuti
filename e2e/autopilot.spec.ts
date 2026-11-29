@@ -1198,6 +1198,38 @@ test("a pull request's edit to a draft: the review shows what it changes in the 
   expect(saved.body).toContain("Pick Light or Dark in Settings.");
 });
 
+test("a draft holding a pull request's edit, deleted and restored from Recently deleted: it comes back as a draft with the edit still waiting", async ({ browser }) => {
+  const id = randomUUID().slice(0, 8);
+  const number = randomInt(1_000, 1_000_000);
+  const slug = `e2e-${id}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  const draft = `Themes ${id}`;
+  const { slug: draftSlug } = await api("/articles", { title: draft, body: "Pick Light in Settings.\n\nThemes apply at once." });
+  const installationId = await connectGithub(owner, slug);
+  const pr = `Add a dark theme ${id}`;
+  await nextDecision({ audience: { users: 0.95, internal: 0.03, dependencies: 0.01, repository_docs: 0.01 } }, pr);
+  await nextDocsAgentAnswer(number, { summary: `You can now switch to a dark theme in Settings (${id}).`, edits: [{ slug: draftSlug, probability: 0.92 }] });
+  await nextModelReply(JSON.stringify({ reason: "It says Light is the only theme.", sections: { "1": "Pick Light or **Dark** in Settings.\n\nThemes apply at once." } }), draft);
+  await nextModelReply(JSON.stringify({ why: "", changelog: "Dark theme", proposals: {} }), pr);
+  await mergePullRequest(installationId, { number, title: pr });
+  await expect.poll(() => editStatuses(slug)).toEqual({ [number]: "PENDING" });
+
+  // Deleted, then restored from Recently deleted: its newest version, which has the edit in it, so nothing is taken out.
+  await api(`/articles/${draftSlug}`, undefined, "DELETE");
+  await owner.goto(`/app/${slug}/docs#recently-deleted`);
+  const recentlyDeleted = owner.getByRole("region", { name: "Recently deleted" });
+  await recentlyDeleted.getByRole("button", { name: `Restore “${draft}”` }).click();
+  await expect(owner.locator("[data-sonner-toast]").getByText(`Restored “${draft}” as a draft`)).toBeVisible();
+  await expect(owner.getByRole("region", { name: "Recently deleted" })).toHaveCount(0);
+  // A draft again, the edit in it and still waiting for the team.
+  const restored = (await api(`/articles/${draftSlug}`, undefined, "GET")) as unknown as { status: string; body: string };
+  expect(restored).toMatchObject({ status: "draft" });
+  expect(restored.body).toContain("Pick Light or Dark in Settings.");
+  expect(await editStatuses(slug)).toEqual({ [number]: "PENDING" });
+});
+
 test("a draft holding a pull request's edit, published from Docs: the dialog says the edit goes live too; one landing while the page is open refuses it, and the page shows it", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const id = randomUUID().slice(0, 8);
