@@ -448,6 +448,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "users.delete": () => ({ user: "matrix-user" }),
   "users.get": () => ({ user: "matrix-user" }),
   "users.list": () => ({}),
+  "users.page": () => ({ view: "people" }),
+  "users.person": () => ({ id: "matrix-user" }),
   // Like groups.create: admins only in the app.
   "users.sync": () => ({ users: [{ id: "matrix-user", properties: { plan: "pro" } }, { id: "matrix-new", email: "e2e-matrix-user@example.com" }] }),
   // Internal (tRPC only): Docs' home asks it when its read says the Verify all is stuck.
