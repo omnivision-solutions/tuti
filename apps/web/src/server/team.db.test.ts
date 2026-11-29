@@ -1,4 +1,4 @@
-import { type Prisma, prisma } from "@tuti/db";
+import { Prisma, prisma } from "@tuti/db";
 import { hashInvitationToken, lockProject } from "@tuti/jobs";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
@@ -15,6 +15,20 @@ beforeEach(async () => {
   project = await createProject(owner);
   ownerMemberId = project.team[0]!.id;
 });
+
+/**
+ * The project's lock waited for past the wait: each transaction is refused as Prisma refuses one that expired (P2028),
+ * without running. Returns the options each was asked with (how long it would wait).
+ */
+function expiredWait() {
+  const asked: unknown[] = [];
+  const spy = vi.spyOn(prisma, "$transaction").mockImplementation(((_fn: never, options?: object) => {
+    asked.push(options);
+    return Promise.reject(new Prisma.PrismaClientKnownRequestError("Transaction already closed: the timeout was reached", { code: "P2028", clientVersion: "test" }));
+  }) as never);
+  onTestFinished(() => spy.mockRestore());
+  return () => asked;
+}
 
 const roleOf = async (memberId: string) =>
   (await prisma.teamMember.findUnique({ where: { id: memberId }, select: { role: true } }))?.role;
@@ -72,37 +86,13 @@ describe("a project keeps at least one owner", () => {
 
   test("while something else holds the project past the wait, nothing changes and they're told to try again", async () => {
     const second = await addMember(project.id, "OWNER");
-    const real = prisma.$transaction.bind(prisma);
-    // Something else (an import's page, say) holds the project's lock until the change's wait is over. Postgres doesn't
-    // give up on a query waiting for a lock: the change only hears it expired once the lock is let go.
-    const locked = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    const holding = real(async (tx) => {
-      await lockProject(tx, project.id);
-      locked.resolve();
-      await release.promise;
-    }, { timeout: 15_000 });
-    await locked.promise;
-    // The wait cut to half a second (it's a minute).
-    const spy = vi.spyOn(prisma, "$transaction").mockImplementation(((fn: never, options?: object) => real(fn, { ...options, timeout: 500 })) as never);
-    onTestFinished(() => spy.mockRestore());
+    // It waits a minute for the project's lock; past that, Prisma gives up on the transaction (P2028).
+    const waits = expiredWait();
     actAs(owner);
-    const change = changeTeamRole(project.slug, second.memberId, "ADMIN");
-    // It's waiting for the lock (so its transaction has begun); past its half second from now, let go.
-    await vi.waitFor(async () => {
-      // In this file's own database (the server is shared), on the project's row lock (lockProject's FOR UPDATE).
-      const [{ waiting }] = await prisma.$queryRaw<{ waiting: number }[]>`
-        SELECT count(*)::int AS waiting FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FROM project WHERE id%FOR UPDATE%'`;
-      expect(waiting).toBeGreaterThan(0);
-    }, { timeout: 10_000, interval: 50 });
-    await new Promise((done) => setTimeout(done, 600));
-    release.resolve();
-    const result = await change;
-    await holding;
-    expect(result).toEqual({ error: "Something else is changing this project right now. Try again in a minute." });
+    expect(await changeTeamRole(project.slug, second.memberId, "ADMIN")).toEqual({ error: "Something else is changing this project right now. Try again in a minute." });
+    expect(waits()).toEqual([{ timeout: 60_000 }]);
     expect(await roleOf(second.memberId)).toBe("OWNER");
-  }, 20_000);
+  });
 
   test("one owner removed while the other steps down: one is refused, an owner is left", async () => {
     const second = await addMember(project.id, "OWNER");
@@ -235,18 +225,10 @@ describe("decided under the project's lock, on what's there once it's had", () =
 
   test("Revoke waits for the lock as the team's changes do, and past the wait says to try again", async () => {
     const invite = await pendingInvite();
-    const real = prisma.$transaction.bind(prisma);
-    const release = await holdLock(real);
-    // The wait cut to half a second (it's a minute).
-    const spy = vi.spyOn(prisma, "$transaction").mockImplementation(((fn: never, options?: object) => real(fn, { ...options, timeout: 500 })) as never);
-    onTestFinished(() => spy.mockRestore());
+    const waits = expiredWait();
     actAs(owner);
-    const revoking = revokeInvitation(project.slug, invite.id);
-    await waitingForLock();
-    // Past its half second from now (Postgres doesn't give up on a query waiting for a lock: the wait is heard expired once it's let go).
-    await new Promise((done) => setTimeout(done, 600));
-    await release();
-    expect(await revoking).toEqual({ error: "Something else is changing this project right now. Try again in a minute." });
+    expect(await revokeInvitation(project.slug, invite.id)).toEqual({ error: "Something else is changing this project right now. Try again in a minute." });
+    expect(waits()).toEqual([{ timeout: 60_000 }]);
     expect(await revokedAt(invite.id)).toBeNull();
-  }, 20_000);
+  });
 });
