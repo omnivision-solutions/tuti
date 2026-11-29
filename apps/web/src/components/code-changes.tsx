@@ -37,6 +37,7 @@ export function AnalyseCodeChangeButton({
   /** Said when it's only queued (on Hatchet the job runs later), instead of "Analysed". */
   queued?: string;
 }) {
+  const router = useRouter();
   const actions = useAutopilotActions(projectSlug);
   const [pending, startTransition] = useTransition();
   return (
@@ -53,6 +54,8 @@ export function AnalyseCodeChangeButton({
           } else {
             toast.success(result.queued && queued ? queued : "Analysed");
             onDone?.();
+            // Its notice and button as they are now (analysing, or done).
+            router.refresh();
           }
         })
       }
@@ -64,6 +67,7 @@ export function AnalyseCodeChangeButton({
 
 /** "Resume all": every merged pull request Autopilot paused for want of credits (Home). */
 export function ResumeAllButton({ projectSlug }: { projectSlug: string }) {
+  const router = useRouter();
   const actions = useAutopilotActions(projectSlug);
   const [pending, startTransition] = useTransition();
   return (
@@ -76,11 +80,15 @@ export function ResumeAllButton({ projectSlug }: { projectSlug: string }) {
           const result = await actions.resume();
           if (result.error) {
             toast.error(result.error);
-          } else if (result.failed) {
+            return;
+          }
+          if (result.failed) {
             toast.warning(`Resumed; ${result.failed === 1 ? "1 analysis" : `${result.failed} analyses`} stopped. See Autopilot.`);
           } else {
             toast.success("Resumed");
           }
+          // Home's Paused section as it is now.
+          router.refresh();
         })
       }
     >
