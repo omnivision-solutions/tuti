@@ -3,10 +3,11 @@ import { cache } from "react";
 
 import { hashInvitationToken } from "@tuti/jobs";
 
-export type InvitationState =
-  | { status: "invalid" }
-  | { status: "expired" | "used" | "revoked"; projectName: string }
-  | { status: "valid"; projectName: string; projectSlug: string; role: TeamRole; email: string | null };
+/**
+ * An invite link's state for its page: usable, or not, the same whether the token is unknown, used, revoked or expired
+ * (and no project named), so the page says nothing about tokens that don't work or the projects they were for.
+ */
+export type InvitationState = { status: "unavailable" } | { status: "valid"; projectName: string; projectSlug: string; role: TeamRole; email: string | null };
 
 /** Looks up an invite link for the accept page; once per request (the page and its metadata both ask). */
 export const getInvitation = cache(async (token: string): Promise<InvitationState> => {
@@ -21,22 +22,12 @@ export const getInvitation = cache(async (token: string): Promise<InvitationStat
       project: { select: { name: true, slug: true } },
     },
   });
-  if (!invitation) {
-    return { status: "invalid" };
-  }
-  const projectName = invitation.project.name;
-  if (invitation.revokedAt) {
-    return { status: "revoked", projectName };
-  }
-  if (invitation.acceptedAt) {
-    return { status: "used", projectName };
-  }
-  if (invitation.expiresAt < new Date()) {
-    return { status: "expired", projectName };
+  if (!invitation || invitation.revokedAt || invitation.acceptedAt || invitation.expiresAt < new Date()) {
+    return { status: "unavailable" };
   }
   return {
     status: "valid",
-    projectName,
+    projectName: invitation.project.name,
     projectSlug: invitation.project.slug,
     role: invitation.role,
     email: invitation.email,
@@ -64,4 +55,9 @@ export async function pendingInvitationsFor(user: { id: string; email: string; e
     orderBy: { createdAt: "desc" },
     select: { id: true, role: true, project: { select: { name: true } }, createdBy: { select: { name: true } } },
   });
+}
+
+/** Whether `userId` is on the team of the project an invite link is for (its page then offers to open it). */
+export async function onTeam(userId: string, projectSlug: string): Promise<boolean> {
+  return (await prisma.teamMember.count({ where: { userId, project: { slug: projectSlug } } })) > 0;
 }

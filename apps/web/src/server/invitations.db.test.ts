@@ -2,14 +2,16 @@ import { billingFile } from "@tuti/testkit";
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { DAILY_INVITE_LIMIT, hashInvitationToken } from "@tuti/jobs";
+import InvitePage from "@/app/app/(account-pages)/auth/invite/[token]/page";
 import { actAs, addMember, createProject, redirectTarget, signUp, type TestUser, withoutEmail } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 import { pendingInvitationsFor } from "./invitation-lookup";
-import { acceptInvitation, acceptInvitationById, declineInvitation } from "./invitations";
+import { acceptInvitation, acceptInvitationById, declineInvitation } from "@/test/joining";
 import { changeTeamRole, createInvitation, leaveProject, removeMember } from "@/test/team";
 
 let owner: TestUser;
@@ -57,7 +59,7 @@ describe("inviting by email", () => {
 
     actAs(invitee);
     expect(await acceptInvitation(tokenOf(first.url!))).toEqual({
-      error: "This invite has expired, was revoked, or was already used",
+      error: "This invite link has expired, was already used, or isn't valid. Ask for a new one.",
     });
     expect(await redirectTarget(acceptInvitation(tokenOf(second.url!)))).toBe(`/app/${project.slug}`);
     expect(await prisma.teamMember.findFirst({ where: { userId: invitee.id }, select: { role: true } })).toEqual({
@@ -194,7 +196,7 @@ describe("invites someone sent go when they can't give that role any more", () =
     };
     return { sender, accept };
   };
-  const gone = { error: "This invite has expired, was revoked, or was already used" };
+  const gone = { error: "This invite link has expired, was already used, or isn't valid. Ask for a new one." };
 
   test("removed from the team", async () => {
     const { sender, accept } = await sendAs("ADMIN");
@@ -352,7 +354,7 @@ describe("pending invitations on the dashboard", () => {
     expect(await declineInvitation(invitation!.id)).toEqual({});
     expect(await pendingFor(invitee)).toEqual([]);
     expect(await acceptInvitation(tokenOf(url!))).toEqual({
-      error: "This invite has expired, was revoked, or was already used",
+      error: "This invite link has expired, was already used, or isn't valid. Ask for a new one.",
     });
     expect(await isMember(invitee.id)).toBe(false);
   });
@@ -419,4 +421,37 @@ describe("on the free plan (where plans are sold)", () => {
     }
     expect(await createInvitation(project.slug, newEmail(), "MEMBER")).toMatchObject({ emailSent: true });
   });
+});
+
+test("an invite link that can't be used reads the same, unknown, used, revoked or expired, and names no project; a usable one does", async () => {
+  const page = async (token: string) =>
+    renderToStaticMarkup((await InvitePage({ params: Promise.resolve({ token }), searchParams: Promise.resolve({}) } as PageProps<"/app/auth/invite/[token]">)) as React.ReactElement);
+  actAs(null);
+  const link = async (data: { acceptedAt?: Date; revokedAt?: Date; expiresAt?: Date } = {}) => {
+    const token = randomUUID();
+    await prisma.invitation.create({
+      data: { projectId: project.id, tokenHash: hashInvitationToken(token), createdById: owner.id, expiresAt: new Date(Date.now() + 60_000), sentAt: new Date(), ...data },
+    });
+    return token;
+  };
+  const unknown = await page(randomUUID());
+  expect(unknown).toContain("Invite not available");
+  expect(unknown).not.toContain(project.name);
+  for (const token of [await link({ acceptedAt: new Date() }), await link({ revokedAt: new Date() }), await link({ expiresAt: new Date(Date.now() - 1000) })]) {
+    expect(await page(token)).toBe(unknown);
+  }
+  expect(await page(await link())).toContain(`Join ${project.name}`);
+});
+
+test("accepting a link that can't be used answers the same whatever the reason, and never says whom it was for", async () => {
+  const alice = newEmail();
+  const { url } = await createInvitation(project.slug, alice, "MEMBER");
+  // Alice accepts it; the link goes round.
+  actAs(await signUp("Alice", alice));
+  expect(await redirectTarget(acceptInvitation(tokenOf(url!)))).toBe(`/app/${project.slug}`);
+  actAs(await signUp("Someone else"));
+  const unknown = await acceptInvitation(randomUUID());
+  expect(unknown.error).toBe("This invite link has expired, was already used, or isn't valid. Ask for a new one.");
+  expect(await acceptInvitation(tokenOf(url!))).toEqual(unknown);
+  expect(JSON.stringify(unknown)).not.toContain(alice);
 });

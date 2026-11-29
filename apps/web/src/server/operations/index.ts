@@ -266,6 +266,12 @@ import {
   sendInvitation,
 } from "./invitations";
 import {
+  acceptInvitation,
+  acceptMyInvitation,
+  declineMyInvitation,
+  listMyInvitations,
+} from "./joining";
+import {
   getBoardTranslations,
   getCollectionTranslations,
   getTabTranslations,
@@ -503,6 +509,10 @@ export const all = [
   sendInvitation,
   sendAllInvitations,
   revokeInvitation,
+  listMyInvitations,
+  acceptInvitation,
+  acceptMyInvitation,
+  declineMyInvitation,
   listInboxViews,
   getInboxList,
   getConversationLanguage,

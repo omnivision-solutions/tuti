@@ -33,7 +33,6 @@ import * as github from "./github";
 import * as docsReaders from "./docs-readers";
 import * as emailPreferences from "./email-preferences";
 import * as groups from "./groups";
-import * as invitations from "./invitations";
 import * as licenseCheckout from "./license-checkout";
 import * as media from "./media";
 import * as portalHandoff from "./portal-handoff";
@@ -66,7 +65,6 @@ const modules = {
   "article-versions": articleVersions,
   "email-preferences": emailPreferences,
   groups,
-  invitations,
   "license-checkout": licenseCheckout,
   media,
   "plan-licenses": planLicenses,
@@ -206,25 +204,6 @@ const matrix: Matrix = {
   },
   github: {
     setAutopilotEmails: { allowed: "signed in", call: () => github.setAutopilotEmails("OFF") },
-  },
-  invitations: {
-    // The token is the permission: anyone signed in who has it may join.
-    acceptInvitation: {
-      allowed: "signed in",
-      refusesSsoUsers: true,
-      call: (_slug, f) => invitations.acceptInvitation(f.invitationToken),
-    },
-    // Only for invites addressed to the account's own verified email (see invitations.db.test.ts).
-    acceptInvitationById: {
-      allowed: "signed in",
-      refusesSsoUsers: true,
-      call: (_slug, f) => invitations.acceptInvitationById(f.emailInvitationId),
-    },
-    declineInvitation: {
-      allowed: "signed in",
-      refusesSsoUsers: true,
-      call: (_slug, f) => invitations.declineInvitation(f.emailInvitationId),
-    },
   },
   media: {
     // Their own avatar, from their own upload.
@@ -848,7 +827,7 @@ async function messagesOn(f: { projectId: string }) {
 
 const procedures: { [N in OperationName]?: ProcedureCase } = {
   // The account's own (no project): anyone signed in to the app; never a key, nor a portal's session.
-  "account.projects": { allowed: "signed in", peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.projects({}) },
+  "account.projects": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.projects({}) },
   "aiFirst.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiFirst.get({ project: slug }) },
   "aiFirst.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiFirst.update({ project: slug, widget: false, email: true, name: "Ada" }) },
   "aiModels.setting": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.setting({ project: slug, group: "changelog" }) },
@@ -1194,7 +1173,13 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // The Inbox's list pane, and a teammate's own "Email me new conversations" (a key: its creator's).
   "inbox.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.inbox.list({ project: slug, q: "Post", overview: true }) },
   "inbox.newConversationEmails": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.inbox.newConversationEmails({ project: slug, on: false }) },
+  // Joining (the account's own, no project): the token is the permission, anyone signed in to the app who has it may join.
+  "invitations.accept": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _slug, f) => caller.invitations.accept({ token: f.invitationToken }) },
+  // Only for invites addressed to the account's own verified email (see invitations.db.test.ts).
+  "invitations.acceptMine": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _slug, f) => caller.invitations.acceptMine({ id: f.emailInvitationId }) },
   "invitations.create": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.invitations.create({ project: slug, email: `e2e-${crypto.randomUUID()}@example.com`, role: "MEMBER" }) },
+  "invitations.decline": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _slug, f) => caller.invitations.decline({ id: f.emailInvitationId }) },
+  "invitations.mine": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.invitations.mine({}) },
   "invitations.revoke": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.invitations.revoke({ project: slug, id: f.invitationId }) },
   // An invite an import made, not sent yet.
   "invitations.send": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.invitations.send({ project: slug, id: f.unsentInvitationId }) },
