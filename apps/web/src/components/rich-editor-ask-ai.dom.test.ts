@@ -5,12 +5,13 @@ import { act, createElement as h, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-/** The AI's answer, by project and input: `{ content }`, or `{ error }` as the router refuses with it. */
+/** The AI's answer, by project and input: `{ content }`, or `{ error }` as the router refuses with it (a 502 unless `status`). */
 const rewriteText = vi.fn();
 const mutate = async ({ project, ...input }: { project: string }) => {
   const answer = await rewriteText(project, input);
   if (answer.error) {
-    throw new TRPCClientError(answer.error, { result: { error: { message: answer.error, code: -32600, data: { code: "ai_failed", httpStatus: 502 } } } });
+    const httpStatus = answer.status ?? 502;
+    throw new TRPCClientError(answer.error, { result: { error: { message: answer.error, code: -32600, data: { code: httpStatus === 500 ? "INTERNAL_SERVER_ERROR" : "ai_failed", httpStatus } } } });
   }
   return answer;
 };
@@ -424,6 +425,21 @@ test("from the selection bar it says it edits the selected text, with no Draft w
   expect(document.querySelector('[role="dialog"]')!.textContent).toContain("It edits the selected text.");
   expect(shown.button("Draft with AI…")).toBeUndefined();
   void view;
+});
+
+test("an unexpected failure (the router's \"Something went wrong\") says the AI couldn't edit the text; a refusal says why", async () => {
+  const view = await editor();
+  await view.select(SECOND, SECOND + 26);
+  await view.click("Ask AI");
+  rewriteText.mockResolvedValueOnce({ error: "Something went wrong", status: 500 });
+  await view.click("Shorter");
+  expect(toast.error).toHaveBeenLastCalledWith("The AI couldn't edit the text. Try again in a moment.");
+
+  await view.select(SECOND, SECOND + 26);
+  await view.click("Ask AI");
+  rewriteText.mockResolvedValueOnce({ error: "AI isn't set up on this server", status: 503 });
+  await view.click("Shorter");
+  expect(toast.error).toHaveBeenLastCalledWith("AI isn't set up on this server");
 });
 
 test("on a text with nothing written yet it says so; closed without asking, focus goes back to the button that opened it", async () => {

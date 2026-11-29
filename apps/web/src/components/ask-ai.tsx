@@ -6,6 +6,7 @@ import { DOMSerializer, Fragment, Slice } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey, Selection, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Editor } from "@tiptap/react";
+import { TRPCClientError } from "@trpc/client";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -156,6 +157,8 @@ function aiVersion(state: EditorState, result: Doc, actions: { current: Actions 
   return box;
 }
 
+const FAILED = "The AI couldn't edit the text. Try again in a moment.";
+
 const set = (editor: Editor, asked: Asked | null) => editor.view.dispatch(editor.state.tr.setMeta(ASK_AI, asked).setMeta("addToHistory", false));
 
 /**
@@ -212,7 +215,13 @@ export function useAskAi(editor: Editor | null, setup: AskAiSetup | null | undef
       })
       .then(
         ({ content }) => ({ content: content as Doc, error: undefined }),
-        (error: unknown) => ({ content: undefined, error: errorMessage(error, "The AI couldn't edit the text. Try again in a moment.") }),
+        // Its refusals say why (the AI's version left out a link, AI isn't set up); an unexpected failure (a 500, which
+        // the router words "Something went wrong") is this one's own.
+        (error: unknown) => ({
+          content: undefined,
+          error:
+            error instanceof TRPCClientError && error.data?.httpStatus === 500 ? FAILED : errorMessage(error, FAILED),
+        }),
       );
     // Discarded, lost or asked again since: this answer is no one's.
     const now = !editor.isDestroyed && ask(editor.state);
