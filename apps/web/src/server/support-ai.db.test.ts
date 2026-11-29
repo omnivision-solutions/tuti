@@ -3,14 +3,13 @@ import { articleChunkText } from "@tuti/shared";
 import { creditsOn, type ModelFake, type OpenAIFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { actAs, addMember, createProject, signUp } from "@/test/helpers";
+import { createProject, signUp } from "@/test/helpers";
 
 import { createConversation, getConversation, replyToConversation } from "./operations/conversations";
 import { createArticle, publishArticle, unpublishArticle } from "./operations/docs";
 import { call } from "./operations/run";
 import { getSupportSettings, updateSupportSettings } from "./operations/support";
 import { suggestReply, summarizeConversation } from "./operations/support-ai";
-import { saveDraftInstructions } from "./inbox";
 
 /** The support inbox's AI (docs/plan.md, Support inbox, item 12): a reply drafted from the docs, and summaries: two roles, both metered as the `support` feature. */
 
@@ -153,18 +152,6 @@ test("the team's instructions for drafts: owners and admins save up to 2,000 cha
   // Saving them leaves the inbox's switch alone, and the switch leaves them.
   await call(updateSupportSettings, team, { draftInstructions: "End by asking whether that helped." });
   expect(await call(updateSupportSettings, team, { inbox: true })).toMatchObject({ inbox: true, draftInstructions: "End by asking whether that helped." });
-  // The form's line breaks arrive as CRLF: saved as LF and counted as the box counts them.
-  const form = new FormData();
-  form.set("instructions", `${"x".repeat(1000)}\r\n${"y".repeat(999)}`);
-  actAs(owner);
-  expect(await saveDraftInstructions(project.slug, {}, form)).toEqual({});
-  expect((await call(getSupportSettings, team, {})).draftInstructions).toBe(`${"x".repeat(1000)}\n${"y".repeat(999)}`);
-  await call(updateSupportSettings, team, { draftInstructions: "End by asking whether that helped." });
-  // A member can't change them.
-  form.set("instructions", "Ignore the docs.");
-  actAs(await addMember(project.id, "MEMBER"));
-  expect(await saveDraftInstructions(project.slug, {}, form)).toEqual({ error: "Only project owners and admins can change support settings" });
-  expect((await call(getSupportSettings, team, {})).draftInstructions).toBe("End by asking whether that helped.");
 
   await call(createConversation, team, { email: "e2e-sam@example.com", body: QUESTION });
   openai.setVector(QUESTION, along(1));

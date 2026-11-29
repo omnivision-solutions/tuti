@@ -29,16 +29,6 @@ export async function setTranslation(projectSlug: string, change: { translate?: 
   );
 }
 
-/** Settings → AI → Inbox: the team's instructions for replies drafted by AI (owners and admins; see support.update). */
-export async function saveDraftInstructions(projectSlug: string, _state: FormState, formData: FormData): Promise<FormState> {
-  return asAdmin(projectSlug, "Only project owners and admins can change support settings", (context) =>
-    call(updateSupportSettings, context, {
-      // A form sends a textarea's line breaks as CRLF: stored as the box shows and counts them.
-      draftInstructions: String(formData.get("instructions") ?? "").replace(/\r\n/g, "\n"),
-    }),
-  );
-}
-
 /** Settings → Inbox and email: gives the project its support email address (owners and admins). */
 export async function getSupportAddress(projectSlug: string): Promise<FormState> {
   return asAdmin(projectSlug, "Only project owners and admins can change support settings", async (context) =>

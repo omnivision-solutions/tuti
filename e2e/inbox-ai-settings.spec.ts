@@ -5,7 +5,7 @@ import pg from "pg";
 import { checkpoints } from "./checkpoint";
 import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
 import { expect, test } from "./fixtures";
-import { apiFor, createProject, signUp, trpcRequest } from "./helpers";
+import { apiFor, createProject, holdActions, signUp, trpcRequest } from "./helpers";
 import { modelRequests, nextModelReply } from "./model";
 import { similar } from "./openai";
 
@@ -83,22 +83,17 @@ test("an owner sets the Inbox's AI model and instructions for drafts, and a repl
   await owner.getByRole("button", { name: "Keep editing" }).click();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/settings/inbox-ai$`));
   // Saved from the keyboard: while it saves the box can't be edited, and focus stays on Save, then and after.
-  let releaseSave = () => {};
-  const saveHeld = new Promise<void>((resolve) => (releaseSave = resolve));
-  await owner.route(`**/app/${slug}/settings/inbox-ai`, async (route) => {
-    if (route.request().method() === "POST") {
-      await saveHeld;
-    }
-    await route.continue();
-  });
+  // Through tRPC (support.update), not a server action.
+  const releaseSave = await holdActions(owner);
+  const saved = trpcRequest(owner, "support.update");
   await save.focus();
   await owner.keyboard.press("Enter");
+  await saved;
   const saving = owner.getByRole("button", { name: "Saving…" });
   await expect(saving).toBeFocused();
   await expect(instructions).toHaveAttribute("readonly", "");
-  releaseSave();
+  await releaseSave();
   await expect(owner.getByText("Instructions saved")).toBeVisible();
-  await owner.unroute(`**/app/${slug}/settings/inbox-ai`);
   await expect(save).toBeFocused();
   // The box shows them as saved (trimmed), and there's nothing left to save.
   await expect(instructions).toHaveValue(`End by asking whether that helped ${slug}.`);

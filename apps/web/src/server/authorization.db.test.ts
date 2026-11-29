@@ -436,7 +436,6 @@ const matrix: Matrix = {
     // Off: the fixture has it on (for escalateDocs), so a refused write would show.
     setSupportInbox: { allowed: "ADMIN", call: (slug) => inbox.setSupportInbox(slug, false) },
     setTranslation: { allowed: "ADMIN", call: (slug) => inbox.setTranslation(slug, { teamLanguage: "en" }) },
-    saveDraftInstructions: { allowed: "ADMIN", call: (slug) => inbox.saveDraftInstructions(slug, {}, form({ instructions: "Keep it short." })) },
     getSupportAddress: { allowed: "ADMIN", call: (slug) => withEnv({ SUPPORT_EMAIL_DOMAIN: "tuti.email" }, () => inbox.getSupportAddress(slug)) },
     saveEmailDomain: { allowed: "ADMIN", call: (slug) => withSes(() => inbox.saveEmailDomain(slug, {}, form({ address: `help@${slug}.example.com` }))) },
     checkEmailDomain: { allowed: "ADMIN", call: (slug) => withSes(() => inbox.checkEmailDomain(slug)) },
@@ -1520,6 +1519,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // A post's Subscribe on the portal: signed in, never another project's SSO user.
   "subscriptions.set": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.subscriptions.set({ project: slug, number: 1, subscribed: true }) },
   "support.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.support.get({ project: slug }) },
+  "support.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.support.update({ project: slug, draftInstructions: "Keep it short." }) },
   "tabs.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.create({ project: slug, name: `API ${crypto.randomUUID().slice(0, 8)}` }) },
   "tabs.delete": {
     allowed: "MEMBER",

@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
 import { aiEnabled } from "@tuti/shared";
 import { notFound } from "next/navigation";
 
 import { AiModelSetting } from "@/components/ai-model-setting";
 import { DraftInstructionsForm } from "@/components/inbox/support-settings";
 import { SettingBlock, SettingsCard, SettingsPane } from "@/components/settings-card";
-import { aiModelSetting } from "@/lib/ai-model-setting";
-import { getAdminProject } from "@/server/membership";
 import { answersEnabled } from "@/server/operations/docs-ask";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Inbox · Settings" };
 
@@ -18,15 +16,17 @@ export const metadata: Metadata = { title: "Inbox · Settings" };
  */
 export default async function InboxAiSettingsPage(props: PageProps<"/app/[project]/settings/inbox-ai">) {
   const { project: slug } = await props.params;
-  const project = await getAdminProject(slug);
-  if (!project || !aiEnabled()) {
+  if (!aiEnabled()) {
     notFound();
   }
-  const [model, translation, { supportDraftInstructions }] = await Promise.all([
-    aiModelSetting(project, "support", { support_draft: "Drafts", support_summary: "Summaries" }),
+  const trpc = await serverCaller();
+  // Owners and admins only (settings.access): anyone else gets a 404.
+  const [, model, translation, { draftInstructions }] = await Promise.all([
+    trpc.settings.access({ project: slug }),
+    trpc.aiModels.setting({ project: slug, group: "support" }),
     // Translate conversations' role (docs/plan.md L22): the Inbox is what it translates.
-    aiModelSetting(project, "translation", { translation: "Translation" }),
-    prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { supportDraftInstructions: true } }),
+    trpc.aiModels.setting({ project: slug, group: "translation" }),
+    trpc.support.get({ project: slug }),
   ]);
   return (
     <SettingsPane title="Inbox" description="AI drafts, summaries and translation in the Inbox">
@@ -36,7 +36,7 @@ export default async function InboxAiSettingsPage(props: PageProps<"/app/[projec
         {answersEnabled() && (
           <SettingBlock>
             {/* Not keyed on what's saved: the form trims what it sends, so the box already shows what was saved. */}
-            <DraftInstructionsForm projectSlug={slug} instructions={supportDraftInstructions} />
+            <DraftInstructionsForm projectSlug={slug} instructions={draftInstructions} />
           </SettingBlock>
         )}
       </SettingsCard>
