@@ -274,11 +274,13 @@ export function ChangelogVersionForm({
           dirty.current = false;
           setEdited(false);
           drafts.put(null);
-        } else {
+        } else if (!replaced) {
           // Typed after it was sent: still unsaved, carried on from what it saved (never a later read's token).
           const draft = drafts.take();
           if (draft) drafts.put({ ...draft, token: result.version! });
         }
+        // Typed during a Publish that took new translations: the carried draft keeps the token it was typed against, so
+        // saving it is refused as changed rather than writing over the translations it took (which the typing never saw).
       });
     }
     return result;

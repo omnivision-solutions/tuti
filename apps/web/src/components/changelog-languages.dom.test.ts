@@ -101,14 +101,15 @@ const holdRefresh = () => {
 };
 const token = () => document.querySelector<HTMLInputElement>('input[name="version"]')!.value;
 
-test("a Publish that took new translations goes on from the saved version only with the page's refresh: typing in between stays against what was shown", async () => {
+test("a Publish that took new translations goes on from the saved version only with the page's refresh: typing in between stays against what was shown, so saving it is refused as changed", async () => {
   const held = holdRefresh();
-  // The save refreshes before it answers (AGENTS.md), as ArticleVersionEditor's does.
-  saveChangelogVersion.mockImplementation(async () => {
+  // The publish answers when the test says, refreshing first (AGENTS.md), as ArticleVersionEditor's does.
+  let answer = () => {};
+  saveChangelogVersion.mockImplementation(() => new Promise((resolve) => (answer = () => {
     router.refresh();
-    return { version: "v2" };
-  });
-  await form();
+    resolve({ version: "v2" });
+  })));
+  const { render: rerender } = await form();
   type(title(), "Dunkler Modus für alle");
   // Publish, taking the new translation of a section behind (it replaces what was sent there).
   const box = document.querySelector("form")!;
@@ -120,9 +121,23 @@ test("a Publish that took new translations goes on from the saved version only w
     box.append(field);
   }
   await submit();
+  // Typed while the publish is on its way.
+  type(title(), "Dunkler Modus für alle, getippt");
+  await act(async () => answer());
+  // Answered, its refresh still on its way: the form still says the version it showed.
   expect(token()).toBe("v1");
   await act(async () => held.refreshed());
-  expect(token()).toBe("v2");
+  // The page read again with the taken translation (new text: the form mounted afresh, carrying the typing): saved, it
+  // goes with the token it was typed against, and the server refuses it as changed.
+  saveChangelogVersion.mockImplementation(async (_project, _number, _language, _state, data: FormData) =>
+    data.get("version") === "v2" ? { version: "v3" } : { error: "It changed since you opened it" },
+  );
+  await rerender({ version: "v2", content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Neu übersetzt." }] }] } });
+  expect(title().value).toBe("Dunkler Modus für alle, getippt");
+  for (const name of ["intent", "take"]) document.querySelector(`input[name="${name}"]`)?.remove();
+  await submit();
+  expect((saveChangelogVersion.mock.calls.at(-1)![4] as FormData).get("version")).toBe("v1");
+  expect(document.body.textContent).toContain("It changed since you opened it");
 });
 
 test("a plain Save goes on from the saved version at once: typed before its refresh lands, the next Save goes through", async () => {
