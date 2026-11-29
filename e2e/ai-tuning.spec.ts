@@ -233,7 +233,9 @@ test("an owner finds Advanced tuning on Settings → Autopilot, where it opens t
     await streamOpens.opened;
     await route.fallback();
   });
-  // The page's refreshes: the stream's, rendered with the change, lands once the save is clicked; the save's waits.
+  // The page's refreshes: the stream's, rendered with the change, lands once the save is clicked, and shows while the save
+  // is still held; the save's waits. (Once the save's refresh is asked for, the stream's shows only with it: the router
+  // commits the two together.)
   const [streamRendered, streamLands, saveRefreshAsked, saveRefreshGoes] = [gate(), gate(), gate(), gate()];
   let refreshes = 0;
   const refresh = (url: URL) => url.pathname.endsWith(`/${slug}/settings/autopilot/tuning`) && url.searchParams.has("_rsc");
@@ -263,6 +265,10 @@ test("an owner finds Advanced tuning on Settings → Autopilot, where it opens t
   const saving = await holdActions(owner);
   await save.click();
   streamLands.open();
+  await expect(writing).toHaveValue("4");
+  await expect(deciding).toHaveValue("9");
+  await expect(owner.getByRole("button", { name: "Saving…" })).toBeDisabled();
+  await expect(resetAll).toBeDisabled();
   await saving();
   await saveRefreshAsked.opened;
   await expect(writing).toHaveValue("4");
