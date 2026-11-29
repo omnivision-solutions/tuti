@@ -9,8 +9,8 @@ import { actAs, addMember, createProject, redirectTarget, signUp, type TestUser,
 import { mailbox } from "@/test/mailbox";
 
 import { pendingInvitationsFor } from "./invitation-lookup";
-import { acceptInvitation, acceptInvitationById, createInvitation, declineInvitation } from "./invitations";
-import { changeTeamRole, leaveProject, removeMember } from "./team";
+import { acceptInvitation, acceptInvitationById, declineInvitation } from "./invitations";
+import { changeTeamRole, createInvitation, leaveProject, removeMember } from "@/test/team";
 
 let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;
@@ -115,7 +115,8 @@ describe("inviting by email", () => {
   test("a sender whose address isn't verified isn't signed in, so invites nothing", async () => {
     await prisma.user.update({ where: { id: owner.id }, data: { emailVerified: false } });
     const email = newEmail();
-    expect(await createInvitation(project.slug, email, "MEMBER")).toEqual({ error: "Only project owners and admins can invite people" });
+    // Refused before it runs (the router's sign-in check), as for anyone signed out.
+    expect(await createInvitation(project.slug, email, "MEMBER")).toEqual({ error: "Sign in to do this" });
     expect(emailsTo(email)).toBe(0);
   });
 
@@ -200,7 +201,7 @@ describe("invites someone sent go when they can't give that role any more", () =
   test("left the project", async () => {
     const { sender, accept } = await sendAs("ADMIN");
     actAs(sender);
-    expect(await redirectTarget(leaveProject(project.slug))).toBe("/app");
+    expect(await leaveProject(project.slug)).toEqual({});
     expect(await accept()).toEqual(gone);
   });
 

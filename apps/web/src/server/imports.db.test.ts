@@ -16,9 +16,9 @@ import { actAs, addMember, createProject, redirectTarget, signUp, type TestUser,
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 
-import { acceptInvitation, createInvitation } from "./invitations";
+import { acceptInvitation } from "./invitations";
+import { createInvitation, removeMember } from "@/test/team";
 import { emailPasswordReset, setNewPassword } from "./password-reset";
-import { removeMember } from "./team";
 
 /** Imports (docs/plan.md, Switching from Featurebase, I1): starting one, its chain of pages, Contacts, and who's who, against the Featurebase fake. */
 

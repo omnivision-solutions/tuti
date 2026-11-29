@@ -17,7 +17,7 @@ import { PersonPanel } from "@/components/inbox/person-panel";
 import { type Person, personPanel } from "@/server/operations/conversation-person";
 
 import { searchApp } from "./app-search";
-import { removeMember } from "./team";
+import { removeMember } from "@/test/team";
 import { addMessage, getConversation, listConversations, replyToConversation, updateConversation } from "./operations/conversations";
 import { aiReport } from "./operations/reports";
 import { call } from "./operations/run";

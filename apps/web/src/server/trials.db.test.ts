@@ -7,7 +7,8 @@ import { billingFile, creditsOn, type FakeStripeEvent, startStripeFake, type Str
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
-import { acceptInvitation, createInvitation } from "@/server/invitations";
+import { acceptInvitation } from "@/server/invitations";
+import { createInvitation } from "@/test/team";
 import { getPlan, requirePlan, subscribePlan } from "@/server/operations/plan";
 import { call } from "@/server/operations/run";
 import { createProject } from "@/server/projects";

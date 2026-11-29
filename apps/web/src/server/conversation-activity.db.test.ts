@@ -12,7 +12,7 @@ import { addMessage, createConversation, replyToConversation, startConversation,
 import { call } from "./operations/run";
 import { createWorkflow, deleteWorkflow } from "./operations/workflows";
 import { deleteUser } from "./operations/users";
-import { removeMember } from "./team";
+import { removeMember } from "@/test/team";
 import { upsertProjectUser } from "./project-users";
 import { spamVerdict } from "./spam";
 

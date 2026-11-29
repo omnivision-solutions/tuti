@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
-import { type TeamRole, prisma } from "@tuti/db";
-import { pendingInvitation } from "@tuti/jobs";
+import type { TeamRole } from "@tuti/db";
 import { planDisplay, roomierPlan, teamLimit } from "@tuti/shared";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 
 import { InviteDialog, RevokeInvitationButton, UnsentInvitations } from "@/components/invitations";
 import { ItemList, ItemRow } from "@/components/item-list";
@@ -12,10 +10,8 @@ import { MemberActions, MemberRoleSelect } from "@/components/team-actions";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { formatDay } from "@/lib/format";
-import { oneTool } from "@/lib/import-parts";
 import { canAssignRole, canManageTeamMember, isAdminRole, ROLE_LABELS } from "@/lib/roles";
-import { getMembership } from "@/server/membership";
-import { getSession } from "@/server/session";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Team & roles · Settings" };
 
@@ -27,40 +23,17 @@ const ROLES: TeamRole[] = ["OWNER", "ADMIN", "MEMBER"];
  */
 export default async function TeamPage(props: PageProps<"/app/[project]/settings/team">) {
   const { project: slug } = await props.params;
-  const [membership, session] = await Promise.all([getMembership(slug), getSession()]);
-  if (!membership || !session) {
-    notFound();
-  }
-  const { project, role: myRole } = membership;
-
-  const members = await prisma.teamMember.findMany({
-    where: { projectId: project.id },
-    orderBy: [{ createdAt: "asc" }],
-    select: { id: true, role: true, userId: true, user: { select: { name: true, email: true, image: true } } },
-  });
+  // On the team only (settings.team): anyone else gets a 404. Invites only for owners and admins.
+  const { me, project, members, invitations, tool, limit } = await (await serverCaller()).settings.team({ project: slug });
+  const myRole = me.role;
   const isAdmin = isAdminRole(myRole);
   // A project always keeps an owner, so the only owner can't leave.
   const isOnlyOwner = myRole === "OWNER" && members.filter((m) => m.role === "OWNER").length === 1;
-  const invitations = isAdmin
-    ? await prisma.invitation.findMany({
-        where: { projectId: project.id, ...pendingInvitation() },
-        orderBy: { createdAt: "desc" },
-        select: { id: true, email: true, role: true, expiresAt: true, sentAt: true, createdAt: true, createdBy: { select: { name: true } } },
-      })
-    : [];
   // An import's invitations (docs/plan.md, Switching from Featurebase) wait apart until someone sends them.
   const sent = invitations.filter((invitation) => invitation.sentAt);
   const unsent = invitations.filter((invitation) => !invitation.sentAt && invitation.email);
-  // The tool they came from, by the import's record of each pending one: sent ones too, so the card still names it while
-  // it shows the links of those just sent (a server without email).
-  const tool = oneTool(
-    (await prisma.importedRecord.findMany({ where: { projectId: project.id, kind: "invite", localId: { in: invitations.map((invitation) => invitation.id) } }, select: { source: true } })).map(
-      (record) => record.source,
-    ),
-  );
   const assignable = ROLES.filter((r) => canAssignRole(myRole, r));
-  const { plan } = await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { plan: true } });
-  const limit = teamLimit(plan);
+  const plan = project.plan as Parameters<typeof teamLimit>[0];
 
   return (
     <SettingsPane title="Team & roles">
@@ -70,7 +43,7 @@ export default async function TeamPage(props: PageProps<"/app/[project]/settings
         action={
           isAdmin && (
             <InviteDialog
-              projectSlug={project.slug}
+              projectSlug={slug}
               roles={assignable}
               note={
                 limit !== null && (
@@ -79,7 +52,7 @@ export default async function TeamPage(props: PageProps<"/app/[project]/settings
                         {roomierPlan(plan, teamLimit) ? (
                           <>
                             ;{" "}
-                            <Link href={`/app/${project.slug}/settings/billing`} className="underline underline-offset-4">
+                            <Link href={`/app/${slug}/settings/billing`} className="underline underline-offset-4">
                               upgrade
                             </Link>{" "}
                             for more.
@@ -96,7 +69,7 @@ export default async function TeamPage(props: PageProps<"/app/[project]/settings
       >
         <ItemList>
           {members.map((member) => {
-            const isMe = member.userId === session.user.id;
+            const isMe = member.userId === me.userId;
             const manageable = !isMe && canManageTeamMember(myRole, member.role);
             return (
               // On a phone the dropdown goes under the name, so the address keeps the row's width; a badge is small enough to stay.
@@ -114,14 +87,14 @@ export default async function TeamPage(props: PageProps<"/app/[project]/settings
                 </div>
                 {manageable ? (
                   <div className="order-last basis-full pl-11 @min-[34rem]/settings:order-none @min-[34rem]/settings:basis-auto @min-[34rem]/settings:pl-0">
-                    <MemberRoleSelect projectSlug={project.slug} memberId={member.id} name={member.user.name} role={member.role} assignable={assignable} />
+                    <MemberRoleSelect projectSlug={slug} memberId={member.id} name={member.user.name} role={member.role} assignable={assignable} />
                   </div>
                 ) : (
                   <Badge variant={member.role === "OWNER" ? "default" : "secondary"}>{ROLE_LABELS[member.role]}</Badge>
                 )}
                 {(manageable || isMe) && (
                   <MemberActions
-                    projectSlug={project.slug}
+                    projectSlug={slug}
                     memberId={member.id}
                     name={member.user.name}
                     leave={isMe ? { projectName: project.name, onlyOwner: isOnlyOwner } : undefined}
@@ -146,7 +119,7 @@ export default async function TeamPage(props: PageProps<"/app/[project]/settings
                   meta={`Created by ${invitation.createdBy.name} · expires ${formatDay(invitation.expiresAt)}`}
                   actions={
                     canAssignRole(myRole, invitation.role) && (
-                      <RevokeInvitationButton projectSlug={project.slug} invitationId={invitation.id} />
+                      <RevokeInvitationButton projectSlug={slug} invitationId={invitation.id} />
                     )
                   }
                 />
@@ -158,7 +131,7 @@ export default async function TeamPage(props: PageProps<"/app/[project]/settings
 
       {isAdmin && (
         <UnsentInvitations
-          projectSlug={project.slug}
+          projectSlug={slug}
           tool={tool}
           counted={limit !== null}
           invitations={unsent.map((invitation) => ({

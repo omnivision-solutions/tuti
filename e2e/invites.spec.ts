@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
-import { fillSignUp, newPerson, png, signUp, skipSetup } from "./helpers";
+import { fillSignUp, holdActions, newPerson, png, signUp, skipSetup, trpcRequest } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 
 test("an owner invites someone by email, who signs up from the email and joins", async ({ browser }, testInfo) => {
@@ -25,7 +25,10 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await owner.getByRole("button", { name: "Invite people" }).click();
   const inviting = owner.getByRole("dialog", { name: "Invite people" });
   await owner.getByRole("textbox", { name: "Email of the person to invite" }).fill(inviteeEmail);
+  // Through tRPC (invitations.create), not a server action.
+  const created = trpcRequest(owner, "invitations.create");
   await owner.getByRole("button", { name: "Send invite" }).click();
+  await created;
   await expect(owner.getByText(`Invite sent to ${inviteeEmail}`)).toBeVisible();
   await expect(owner.getByRole("button", { name: "Copy link" })).toBeInViewport({ ratio: 1 });
   await checkpoint(owner, "team-invite-sent", { fullPage: false });
@@ -70,20 +73,14 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await role.click();
   await checkpoint(owner, "team-member-role", { fullPage: false });
   // The role picked shows while it saves: the save is held until that's seen.
-  let releaseRole = () => {};
-  const roleHeld = new Promise<void>((resolve) => (releaseRole = resolve));
-  await owner.route(`**/app/${slug}/settings/team`, async (route) => {
-    if (route.request().method() === "POST") {
-      await roleHeld;
-    }
-    await route.continue();
-  });
+  const releaseRole = await holdActions(owner);
+  const changing = trpcRequest(owner, "team.changeRole");
   await owner.getByRole("option", { name: "Admin" }).click();
   await expect(role).toContainText("Admin");
   await expect(role).toHaveAttribute("aria-busy", "true");
-  releaseRole();
+  await changing;
+  await releaseRole();
   await expect(owner.getByText("Role changed to Admin")).toBeVisible();
-  await owner.unroute(`**/app/${slug}/settings/team`);
   await expect(role).toContainText("Admin");
   await owner.setViewportSize({ width: 1440, height: 900 });
   await checkpoint(owner, "team-with-invitee");

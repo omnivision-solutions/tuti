@@ -11,7 +11,7 @@ import { inboxStats } from "../inbox-stats";
 import { listMyProjects } from "../membership";
 import { ONLINE_FOR_MS, presenceKey, touchPresence } from "../presence";
 import { upsertProjectUser } from "../project-users";
-import { removeMember } from "../team";
+import { removeMember } from "@/test/team";
 import {
   addMessage,
   createConversation,

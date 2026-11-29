@@ -51,7 +51,6 @@ import * as projects from "./projects";
 import * as readerLanguage from "./reader-language";
 import * as rewrite from "./rewrite";
 import * as signInLink from "./sign-in-link";
-import * as team from "./team";
 import * as webhooks from "./webhooks";
 import * as widget from "./widget";
 import { createApiReference } from "./operations/api-references";
@@ -96,7 +95,6 @@ const modules = {
   "reader-language": readerLanguage,
   rewrite,
   "sign-in-link": signInLink,
-  team,
   webhooks,
   widget,
 };
@@ -284,29 +282,6 @@ const matrix: Matrix = {
     setAutopilotEmails: { allowed: "signed in", call: () => github.setAutopilotEmails("OFF") },
   },
   invitations: {
-    createInvitation: {
-      allowed: "ADMIN",
-      call: (slug) => invitations.createInvitation(slug, `e2e-${crypto.randomUUID()}@example.com`, "MEMBER"),
-    },
-    revokeInvitation: {
-      allowed: "ADMIN",
-      takesIds: true,
-      call: (slug, f) => invitations.revokeInvitation(slug, f.invitationId),
-    },
-    // An invite an import made, not sent yet.
-    sendInvitation: {
-      allowed: "ADMIN",
-      takesIds: true,
-      call: (slug, f) => invitations.sendInvitation(slug, f.unsentInvitationId),
-    },
-    sendAllInvitations: {
-      allowed: "ADMIN",
-      call: async (slug) => {
-        const result = await invitations.sendAllInvitations(slug);
-        // Sending none would pass for refused as much as for allowed.
-        return result.sent === 1 ? result : { error: `sent ${result.sent}` };
-      },
-    },
     // The token is the permission: anyone signed in who has it may join.
     acceptInvitation: {
       allowed: "signed in",
@@ -444,16 +419,6 @@ const matrix: Matrix = {
       allowed: "public",
       call: () => passwordReset.setNewPassword(form({ token: "not-a-token", password: "a-new-password", confirm: "a-new-password" })),
     },
-  },
-
-  team: {
-    changeTeamRole: {
-      allowed: "ADMIN",
-      takesIds: true,
-      call: (slug, f) => team.changeTeamRole(slug, f.targetMemberId, "ADMIN"),
-    },
-    removeMember: { allowed: "ADMIN", takesIds: true, call: (slug, f) => team.removeMember(slug, f.targetMemberId) },
-    leaveProject: { allowed: "MEMBER", call: (slug) => team.leaveProject(slug) },
   },
 
   widget: {
@@ -1300,6 +1265,11 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // The Inbox's list pane, and a teammate's own "Email me new conversations" (a key: its creator's).
   "inbox.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.inbox.list({ project: slug, q: "Post", overview: true }) },
   "inbox.newConversationEmails": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.inbox.newConversationEmails({ project: slug, on: false }) },
+  "invitations.create": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.invitations.create({ project: slug, email: `e2e-${crypto.randomUUID()}@example.com`, role: "MEMBER" }) },
+  "invitations.revoke": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.invitations.revoke({ project: slug, id: f.invitationId }) },
+  // An invite an import made, not sent yet.
+  "invitations.send": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.invitations.send({ project: slug, id: f.unsentInvitationId }) },
+  "invitations.sendAll": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.invitations.sendAll({ project: slug }) },
   // Asks the local site, which has no licence server (LICENSE_SERVER_URL): "unreachable".
   "license.check": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.license.check({ project: slug }) },
   // A post's page: unlinking a GitHub link (back for the next caller).
@@ -1443,6 +1413,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "settings.integrations": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.integrations({ project: slug }) },
   "settings.portal": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.portal({ project: slug }) },
   "settings.properties": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.properties({ project: slug }) },
+  "settings.role": { allowed: "MEMBER", scope: "read", peopleOnly: true, call: (caller, slug) => caller.settings.role({ project: slug }) },
+  "settings.team": { allowed: "MEMBER", scope: "read", peopleOnly: true, call: (caller, slug) => caller.settings.team({ project: slug }) },
   "settings.widget": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.widget({ project: slug }) },
   "settings.workflowGroups": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.workflowGroups({ project: slug }) },
   "site.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.site.get({ project: slug }) },
@@ -1488,7 +1460,10 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "tabs.reorder": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.reorder({ project: slug, slug: "docs", position: 0 }) },
   "tabs.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.update({ project: slug, slug: "docs", access: "signed_in" }) },
   "tabs.updateTranslation": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.updateTranslation({ project: slug, slug: "docs", language: "de", keepUpToDate: false, name: "Dokumentation" }) },
+  "team.changeRole": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.team.changeRole({ project: slug, memberId: f.targetMemberId, role: "ADMIN" }) },
+  "team.leave": { allowed: "MEMBER", scope: "write", peopleOnly: true, call: (caller, slug) => caller.team.leave({ project: slug }) },
   "team.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.team.list({ project: slug }) },
+  "team.remove": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.team.remove({ project: slug, memberId: f.targetMemberId }) },
   // Anyone who may post in the project may upload; finishing and status are the uploader's own. A person's, never a key's.
   "uploads.create": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, scope: "write", call: (caller, slug) => caller.uploads.create({ project: slug, type: "image/png", size: 1000 }) },
   "uploads.finish": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, slug, f) => caller.uploads.finish({ project: slug, mediaId: f.mediaId }) },

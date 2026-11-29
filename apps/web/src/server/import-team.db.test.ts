@@ -14,8 +14,8 @@ import { mailbox } from "@/test/mailbox";
 
 import { homeOverview } from "./home";
 import { pendingInvitationsFor } from "./invitation-lookup";
-import { acceptInvitation, acceptInvitationById, createInvitation, revokeInvitation, sendAllInvitations, sendInvitation } from "./invitations";
-import { removeMember } from "./team";
+import { acceptInvitation, acceptInvitationById } from "./invitations";
+import { createInvitation, removeMember, revokeInvitation, sendAllInvitations, sendInvitation } from "@/test/team";
 
 // The invite emails, as they are, unless a test runs something before one (to look at the database, or to fail it).
 const emailHook = vi.hoisted(() => ({ before: null as null | ((to: string) => Promise<void>) }));

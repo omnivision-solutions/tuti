@@ -238,6 +238,12 @@ import {
 } from "./inbox";
 import { getInboxConversation } from "./inbox-conversation";
 import {
+  createInvitation,
+  revokeInvitation,
+  sendAllInvitations,
+  sendInvitation,
+} from "./invitations";
+import {
   getBoardTranslations,
   getCollectionTranslations,
   getTabTranslations,
@@ -363,6 +369,13 @@ import {
   summarizeConversation,
 } from "./support-ai";
 import {
+  changeTeamRole,
+  getSettingsRole,
+  getTeamSettings,
+  leaveTeam,
+  removeTeamMember,
+} from "./team";
+import {
   getPostPane,
   getTeamPost,
 } from "./team-post";
@@ -429,6 +442,15 @@ export const all = [
   updateProject,
   updatePropertyFormats,
   listTeam,
+  getSettingsRole,
+  getTeamSettings,
+  changeTeamRole,
+  removeTeamMember,
+  leaveTeam,
+  createInvitation,
+  sendInvitation,
+  sendAllInvitations,
+  revokeInvitation,
   listInboxViews,
   getInboxList,
   getConversationLanguage,
