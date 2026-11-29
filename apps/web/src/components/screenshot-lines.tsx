@@ -91,16 +91,21 @@ export function ScreenshotLines({
     if (running === null && !leftover) {
       return;
     }
+    // Left (another page, the section gone) while an answer is on its way: it's not acted on there.
+    let cancelled = false;
     /** Asks whether the run is done; `stop`: asked no more (done, or nothing to ask). Left over: asked once, as it opens. */
     const ask = async (stop: () => void) => {
       const response = await fetch(poll).catch(() => null);
+      if (cancelled) {
+        return;
+      }
       // Off the team now (or the text deleted): nothing more to ask. A network error is asked again.
       if (response?.status === 404) {
         stop();
         return;
       }
       const result: { running?: boolean; savedAt?: string } | null = response?.ok ? await response.json() : null;
-      if (!result || result.running !== false) {
+      if (cancelled || !result || result.running !== false) {
         return;
       }
       stop();
@@ -121,10 +126,15 @@ export function ScreenshotLines({
     };
     if (running === null) {
       void ask(() => {});
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
     const timer = setInterval(() => ask(() => clearInterval(timer)), SCREENSHOTS_REFRESH_MS);
-    return () => clearInterval(timer);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [running, leftover, router, poll]);
   if (!available || (asked === 0 && running === null && !ran) || (available === "not_set_up" && !canTake)) {
     return null;

@@ -73,3 +73,14 @@ test("a left-over run's screenshots placed here don't move focus on the next Scr
   expect(document.activeElement).toBe(document.body);
   await act(async () => root.unmount());
 });
+
+test("left before the left-over run's answer comes back, it's not acted on: no toast, no refresh on the next page", async () => {
+  let answer!: (response: Response) => void;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))));
+  const root = await open(false);
+  await act(async () => root.unmount());
+  await act(async () => answer(new Response(JSON.stringify({ running: false, savedAt: "r2" }), { status: 200 })));
+  const { toast } = await import("sonner");
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(refresh).not.toHaveBeenCalled();
+});
