@@ -45,7 +45,7 @@ async function askerOf({ actor, projectId }: Context, widget: boolean) {
   return actor.kind === "user" ? readerId(projectId, slug, widget) : readerCookieId(slug, widget);
 }
 
-/** The page's language where it isn't the default one (its call says so: PAGE_LANGUAGE_HEADER), with its address's prefix. */
+/** The page's language (its call says so, checked by the router: a live one, or the team's preview), with its address's prefix. */
 const pageLanguageOf = ({ pageLanguage }: Context) => (pageLanguage && isLanguage(pageLanguage) ? { code: pageLanguage, prefix: languagePrefix(pageLanguage) } : null);
 
 export const askReaderDocs = defineOperation({
