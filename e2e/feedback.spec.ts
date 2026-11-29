@@ -2441,6 +2441,8 @@ test("Feedback's picked rows: one that can't be done (merged meanwhile) is said,
   // The other went, and the list is fresh, none picked.
   await expect(team.getByRole("link", { name: "Night theme", exact: true })).toHaveCount(0);
   await expect(team.getByRole("toolbar", { name: "Selected posts" })).toHaveCount(0);
+  // The bar gone, toasts go back to the top of the window, here and on every page after.
+  expect(await team.evaluate(() => [document.documentElement.hasAttribute("data-selection-bar"), document.documentElement.style.getPropertyValue("--pane-header-bottom")])).toEqual([false, ""]);
 });
 
 test("Feedback's picked rows go by the list as it is now: Merge keeps the one with the most votes after they changed", async ({ browser }) => {
