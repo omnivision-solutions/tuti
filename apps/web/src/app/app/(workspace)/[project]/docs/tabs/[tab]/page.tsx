@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Docs" };
 /** A tab's page in the app: what's in it (Content), who can read it (Access), and its name and landing page (Settings). */
 export default async function TabPage(props: PageProps<"/app/[project]/docs/tabs/[tab]">) {
   const [{ project: slug, tab: tabSlug }, { view }] = await Promise.all([props.params, props.searchParams]);
-  const { moved, tab: page } = await (await serverCaller()).docs.tab({ project: slug, slug: tabSlug });
+  const { moved, tab: page } = await (await serverCaller()).docs.tab({ project: slug, slug: tabSlug, settings: view === "settings" });
   if (!page) {
     // Renamed (here too, after saving its Settings): its page now. Deleted: the docs.
     redirect(moved?.to ? `/app/${slug}/docs/tabs/${moved.to}` : `/app/${slug}/docs`);

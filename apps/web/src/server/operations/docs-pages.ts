@@ -8,7 +8,7 @@ import { levelSelect } from "@/lib/reader-groups";
 
 import { accessChoices } from "../docs-queries";
 import { accessBadgeFor, articleStats, contentsMeta, type TeamDocs, teamDocs, treeArticle } from "../team-docs";
-import { defineOperation } from "./define";
+import { defineOperation, OperationError } from "./define";
 import { restorableSince, tabOutput } from "./docs";
 import { tabTranslations } from "./label-translations";
 import { latestVerifyAll, verifyAllEstimate, verifyAllOutput, verifyAllUnavailable } from "./verify";
@@ -355,7 +355,11 @@ export const getDocsTab = defineOperation({
   internal: true,
   scope: "read",
   access: "team",
-  input: z.object({ slug: z.string().min(1).max(200) }),
+  input: z.object({
+    slug: z.string().min(1).max(200),
+    /** Its Settings view: with its translations (none read otherwise). */
+    settings: z.boolean().optional(),
+  }),
   output: z.object({
     moved: movedOutput,
     tab: z
@@ -374,29 +378,37 @@ export const getDocsTab = defineOperation({
           collections: z.array(named),
           articles: z.array(z.object({ slug: z.string(), title: z.string(), published: z.boolean(), changes: z.boolean(), sample: z.boolean() })),
         }),
+        /** With `settings`: its name in the project's other languages, and the default language's name (else none, and ""). */
         translations: z.array(z.object({ language: z.string(), native: z.string(), name: z.string().nullable(), keepUpToDate: z.boolean() })),
         defaultName: z.string(),
         ai: z.boolean(),
       })
       .nullable(),
   }),
-  run: async ({ projectId }, { slug }) => {
+  run: async ({ projectId }, { slug, settings = false }) => {
+    // Renamed (here too, after saving its Settings): its new slug. Deleted: none.
+    const moved = async () => {
+      const renamed = await prisma.docsRedirect.findFirst({ where: { projectId, slug }, select: { tab: { select: { slug: true } } } });
+      return { moved: { to: renamed?.tab?.slug ?? null }, tab: null };
+    };
     const [docs, access] = await Promise.all([teamDocs(projectId), accessChoices(projectId)]);
     const index = docs.tabs.findIndex((t) => t.slug === slug);
     const tab = docs.tabs[index];
     if (!tab) {
-      // Renamed (here too, after saving its Settings): its new slug. Deleted: none.
-      const renamed = await prisma.docsRedirect.findFirst({ where: { projectId, slug }, select: { tab: { select: { slug: true } } } });
-      return { moved: { to: renamed?.tab?.slug ?? null }, tab: null };
+      return moved();
     }
     const first = index === 0;
     const inTab = docs.collections.filter((c) => c.tab === tab.slug);
     const uncollected = first ? docs.uncollected : [];
     const [contents, translations, { language }] = await Promise.all([
       contentsOf(projectId, docs, tab.slug, uncollected),
-      tabTranslations(projectId, tab.slug),
-      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { language: true } }),
+      // Renamed or deleted since the tree was read: none, and where it went below.
+      settings ? tabTranslations(projectId, tab.slug).catch((error) => (error instanceof OperationError && error.status === 404 ? null : Promise.reject(error))) : [],
+      settings ? prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { language: true } }) : { language: "" },
     ]);
+    if (!translations) {
+      return moved();
+    }
     return {
       moved: null,
       tab: {
