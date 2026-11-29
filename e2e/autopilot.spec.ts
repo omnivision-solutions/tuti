@@ -292,16 +292,16 @@ test("a merged pull request becomes a code change; the team completes the post i
   await owner.setViewportSize({ width: 1280, height: 480 });
   const approveAt = async () => (await owner.getByRole("button", { name: "Approve and publish" }).boundingBox())!.y;
   const atTop = await approveAt();
-  const scrolled = await owner.getByRole("button", { name: "Approve and publish" }).evaluate((button) => {
+  const toEnd = await owner.getByRole("button", { name: "Approve and publish" }).evaluate((button) => {
     let moved = 0;
-    for (let at: HTMLElement | null = button; at; at = at.parentElement) {
+    for (let at: Element | null = button; at; at = at.parentElement) {
       const before = at.scrollTop;
       at.scrollTop = at.scrollHeight;
       moved += at.scrollTop - before;
     }
     return moved;
   });
-  expect(scrolled).toBeGreaterThan(0);
+  expect(toEnd).toBeGreaterThan(0);
   expect(await approveAt()).toBe(atTop);
   await owner.setViewportSize({ width: 1280, height: 720 });
   // Edit before publishing: its changes in the article's editor, which leads back to the review.
@@ -747,7 +747,7 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
   await expect(owner.locator("p[aria-hidden]", { hasText: draft })).toBeInViewport();
   await expect(phoneList).toBeHidden();
   // Approve stays at the bottom of the screen.
-  await expect(owner.getByRole("button", { name: "Approve as a draft" })).toBeInViewport();
+  await expect(owner.getByRole("button", { name: "Approve and publish" })).toBeInViewport();
   await checkpoint(owner, "autopilot-phone", { fullPage: false });
   await owner.getByRole("link", { name: "Autopilot", exact: true }).click();
   await expect(phoneList.getByRole("link", { name: draft })).toBeInViewport();
@@ -756,7 +756,9 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
   await owner.setViewportSize({ width: 1280, height: 720 });
   await owner.goto(page);
   const changesList = owner.getByRole("complementary", { name: "Changes" });
-  await owner.getByRole("button", { name: "Approve as a draft" }).click();
+  await owner.getByRole("button", { name: "More ways to approve" }).click();
+  await checkpoint(owner, "autopilot-new-article-approve-menu", { fullPage: false });
+  await owner.getByRole("menuitem", { name: "Approve as a draft" }).click();
   await expect(owner.getByText("Draft created")).toBeVisible();
   await expect(owner.getByRole("heading", { name: nextDraft })).toBeVisible();
   // Saved where it said.

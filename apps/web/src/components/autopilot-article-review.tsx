@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { dismissOrder, type DraftPick, draftPick, lookAgainIn, STILL_AFTER, nothingToShow, partState as statusOf, POST_PART, undoQuestion, updateKind } from "@/lib/autopilot-words";
 import type { TargetReview } from "@/server/operations/code-changes";
@@ -93,13 +94,15 @@ export function ArticleChangesView({ changes, article, count }: { changes: React
 
 /**
  * An article's review: what changed (the overview, folded away), then the whole article (`view`), and one Approve (publishes the
- * changes; a new article's, published or saved as a draft) and Dismiss (asking first) for all of it. Each pull request's
+ * changes, asking first only when they hold a teammate's unpublished edit; a new article's, published or saved as a
+ * draft) and Dismiss (asking first) for all of it. Each pull request's
  * part is in its chip's popover (`PartChip`). When nothing waiting changes what readers see, it says why: edits
  * out of date (written on an earlier version), with Write them again and Dismiss them; or changes saved back to the
  * published text.
  */
 export function ArticleReview({
   projectSlug,
+  title,
   isNew,
   revision,
   teammateEdit,
@@ -115,6 +118,7 @@ export function ArticleReview({
   proposed = null,
 }: {
   projectSlug: string;
+  title: string;
   /** A new article's draft (approving publishes it, or writes it as a draft). */
   isNew: boolean;
   /** The newest revision shown: approving publishes this version or nothing. */
@@ -142,7 +146,7 @@ export function ArticleReview({
   const actions = useAutopilotActions(projectSlug);
   const markDecided = useDecided();
   const [pending, startTransition] = useTransition();
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<"approve" | "dismiss" | null>(null);
   // Once Approve or Dismiss went, the bar with their buttons goes too: focus goes to the pull requests' chip row once the
   // refresh is in, their popovers saying what became of them (unless the list opens the next article and focuses that).
   const went = useRef(false);
@@ -165,6 +169,8 @@ export function ArticleReview({
   const article = updates.find((update) => update.article)?.article ?? null;
   // Edits on a draft: approving keeps them in it (the team publishes it from Docs).
   const onDraft = !isNew && Boolean(article?.draft);
+  // Publishing a teammate's unpublished edit with it can't be taken back (Undo takes out only Autopilot's): it asks first.
+  const asksFirst = teammateEdit && !isNew && !onDraft;
   const edits = dismissOrder(updates).length;
 
   const done = (message: string, warning?: string) => {
@@ -187,6 +193,7 @@ export function ArticleReview({
         revision ? { revision, reviewedAs: onDraft ? "draft" : "published" } : { ...(collection !== proposed && { collection }), ...(publish && { publishDraft: true }) },
       );
       went.current = !result.error;
+      setAsking(null);
       if (result.error) {
         toast.error(result.error);
         router.refresh();
@@ -273,13 +280,13 @@ export function ArticleReview({
         const result = await actions.dismiss(update.id);
         if (result.error) {
           toast.error(result.error);
-          setAsking(false);
+          setAsking(null);
           router.refresh();
           return;
         }
       }
       went.current = true;
-      setAsking(false);
+      setAsking(null);
       done("Dismissed");
     });
 
@@ -342,7 +349,7 @@ export function ArticleReview({
             // (A new article's draft goes out in a moment: Dismiss can't catch it, so it isn't offered.)
             before={(busy) =>
               !isNew && (
-              <Button variant="outline" size="sm" disabled={pending || busy} focusableWhenDisabled onClick={() => setAsking(true)}>
+              <Button variant="outline" size="sm" disabled={pending || busy} focusableWhenDisabled onClick={() => setAsking("dismiss")}>
                 Dismiss
               </Button>
             )}
@@ -373,27 +380,53 @@ export function ArticleReview({
               <CollectionSelect items={collections} value={collection} onChange={setCollection} labelledBy="draft-collection-label" disabled={pending} className="w-full min-w-0 sm:w-64" />
             </div>
           )}
-          <Button variant="outline" className="w-full sm:w-auto" disabled={pending} focusableWhenDisabled onClick={() => setAsking(true)}>
+          <Button variant="outline" className="w-full sm:w-auto" disabled={pending} focusableWhenDisabled onClick={() => setAsking("dismiss")}>
             Dismiss
           </Button>
-          {isNew && (
-            <Button variant="outline" className="w-full sm:w-auto" disabled={pending} focusableWhenDisabled onClick={() => approve()}>
-              Approve as a draft
+          {isNew ? (
+            // Approve and publish, and in its menu Approve as a draft (only the team sees it, to publish from Docs).
+            <div className="inline-flex w-full items-center rounded-lg shadow-xs sm:w-auto">
+              <Button className="flex-1 rounded-r-none border-r-0 bg-clip-border shadow-none" disabled={pending} focusableWhenDisabled onClick={() => approve(true)}>
+                Approve and publish
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      size="icon"
+                      className="rounded-l-none border-l border-l-primary-foreground/25 bg-clip-border shadow-none"
+                      aria-label="More ways to approve"
+                      disabled={pending}
+                      focusableWhenDisabled
+                    />
+                  }
+                >
+                  <ChevronDownIcon />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-max">
+                  <DropdownMenuItem onClick={() => approve()}>Approve as a draft</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          ) : (
+            <Button className="w-full sm:w-auto" disabled={pending} focusableWhenDisabled onClick={() => (asksFirst ? setAsking("approve") : approve())}>
+              {onDraft ? "Approve" : "Approve and publish"}
             </Button>
           )}
-          <Button className="w-full sm:w-auto" disabled={pending} focusableWhenDisabled onClick={() => approve(isNew)}>
-            {onDraft ? "Approve" : "Approve and publish"}
-          </Button>
         </div>
       )}
       {/* Nothing waits: the page's outcome says what became of it, with Open the article. */}
-      {/* Dismissing can't be taken back: it asks first. */}
-      <AlertDialog open={asking} onOpenChange={(open) => !pending && !open && setAsking(false)}>
+      {/* Dismissing can't be taken back, nor publishing a teammate's edit: they ask first. */}
+      <AlertDialog open={asking !== null} onOpenChange={(open) => !pending && !open && setAsking(null)}>
         <AlertDialogContent closeDisabled={pending} finalFocus={() => !went.current}>
           <AlertDialogHeader>
-            <AlertDialogTitle>{isNew ? "Dismiss this draft?" : `Dismiss ${edits === 1 ? "this edit" : `these ${edits} edits`}?`}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {asking === "approve" ? `Publish “${title}”?` : isNew ? "Dismiss this draft?" : `Dismiss ${edits === 1 ? "this edit" : `these ${edits} edits`}?`}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              {isNew
+              {asking === "approve"
+                ? "Its changes include your team's unpublished edit, which goes live too."
+                : isNew
                 ? "It isn't written, and isn't suggested again for this pull request."
                 : onDraft
                   ? `${edits === 1 ? "Its changes come" : "Their changes come"} out of the draft. The rest of it stays.`
@@ -402,8 +435,8 @@ export function ArticleReview({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-            <AlertDialogAction disabled={pending} onClick={dismissAll}>
-              {pending ? "Dismissing…" : "Dismiss"}
+            <AlertDialogAction disabled={pending} onClick={asking === "approve" ? () => approve() : dismissAll}>
+              {asking === "approve" ? (pending ? "Publishing…" : "Publish") : pending ? "Dismissing…" : "Dismiss"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -362,11 +362,11 @@ the list picks none to approve at once.
   the article as readers see it, a segmented Changes and Article at the top (Changes:
   every waiting change inline, removed blocks struck out in the destructive tint, added
   ones in `soft`; Article: the new text alone) with "Change 1 of N" and up and down from two changes,
-  the change stepped to outlined; one Approve (publishes it at once) and Dismiss (asking first) in
+  the change stepped to outlined; one Approve (publishes it at once; asking first when its changes hold a teammate's unpublished edit) and Dismiss (asking first) in
   a bar at the bottom, flush with the pane's bottom at the end of the scroll too, with Edit before publishing (its editor, whose ← leads back to the review). A new article's draft is
   the same view, all of it added, saying where it goes ("A new article, in Billing, after “Invoices”", "in a new
   collection, Exports", or "in no collection"), with Docs' collection picker in the bar to put it elsewhere (last
-  there, or none), and its Approve publishes it (Approve and publish), with Approve as a draft beside it. Edits on a draft (an article not
+  there, or none), and its Approve publishes it (Approve and publish, a split button), with Approve as a draft in its menu. Edits on a draft (an article not
   published) are the same view, the Changes against its text before them, with Edit the draft and Approve (they stay in the
   draft, which the team publishes from Docs). In the article's
   editor, a save refused because the article changed since it opened (Autopilot's
@@ -978,7 +978,8 @@ widths, in light and dark (in development only).
   wait for the page's Save, since it belongs to the control above the form).
 - Anything that can't be undone (delete, merge, remove) asks first in an
   `AlertDialog` that says what will happen. Autopilot's Approve is the exception: its review is the
-  check, so it goes at once (the post's status change says whom it emails).
+  check, so it goes at once (the post's status change says whom it emails), except when an article's changes hold a
+  teammate's unpublished edit, which goes live with it: that asks first.
 - Feedback for actions goes in a toast (`sonner`): short and in the past tense
   ("Merged into #12", "Status: Planned").
 - Disable buttons while their action runs.
