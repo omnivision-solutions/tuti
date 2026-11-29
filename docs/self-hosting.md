@@ -115,8 +115,8 @@ docker run -p 3000:3000 --env-file .env tuti-web
 ```
 
 Without
-Docker: `pnpm install --frozen-lockfile && pnpm build`, then `pnpm --filter @tuti/db db:deploy`,
-`pnpm --filter @tuti/web start` and `pnpm --filter @tuti/worker start`.
+Docker: `pnpm install --frozen-lockfile && pnpm build`, then `pnpm --filter @tuti/web start` (`apps/web/start.sh`, as
+in the image: it applies migrations, then serves the app) and `pnpm --filter @tuti/worker start`.
 
 | Variable | |
 |---|---|
