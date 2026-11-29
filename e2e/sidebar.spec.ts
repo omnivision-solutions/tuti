@@ -22,6 +22,13 @@ test("the sidebar starts collapsed and remembers the user's choice across pages 
     await expect(sidebar.getByRole("link", { name, exact: true })).toHaveAttribute("data-active");
     await expect(sidebar).toHaveAttribute("data-state", state);
   };
+  // Reloaded and hydrated: the toggle and Ctrl+B do nothing before then. The project's layout, inside the sidebar's,
+  // opens the live stream from an effect: requested, so the shortcut's listener is there too.
+  const reload = async () => {
+    const live = team.waitForRequest("**/api/live?*");
+    await team.reload();
+    await live;
+  };
 
   // No preference yet: direct loads of every page and navigation through the rail stay collapsed.
   expect((await team.context().cookies()).find((cookie) => cookie.name === "sidebar_state")).toBeUndefined();
@@ -29,7 +36,7 @@ test("the sidebar starts collapsed and remembers the user's choice across pages 
   const width = (await rail.boundingBox())!.width;
   for (const name of pages) {
     await visit(name, "collapsed");
-    await team.reload();
+    await reload();
     await expect(sidebar).toHaveAttribute("data-state", "collapsed");
     await expect.poll(async () => (await rail.boundingBox())!.width).toBe(width);
     if (name === "Docs") {
@@ -42,7 +49,7 @@ test("the sidebar starts collapsed and remembers the user's choice across pages 
   await toggle.click();
   for (const name of pages) {
     await visit(name, "expanded");
-    await team.reload();
+    await reload();
     await expect(sidebar).toHaveAttribute("data-state", "expanded");
     if (name === "Docs") await checkpoint(team, "docs-opened-laptop", { fullPage: false });
   }
@@ -51,7 +58,7 @@ test("the sidebar starts collapsed and remembers the user's choice across pages 
   await team.keyboard.press("ControlOrMeta+b");
   for (const name of pages) {
     await visit(name, "collapsed");
-    await team.reload();
+    await reload();
     await expect(sidebar).toHaveAttribute("data-state", "collapsed");
     await expect.poll(async () => (await rail.boundingBox())!.width).toBe(width);
   }
@@ -69,7 +76,7 @@ test("the sidebar starts collapsed and remembers the user's choice across pages 
   await checkpoint(team, "docs-phone", { fullPage: false });
   await team.setViewportSize({ width: 1366, height: 768 });
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
-  await team.reload();
+  await reload();
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
 });
 
