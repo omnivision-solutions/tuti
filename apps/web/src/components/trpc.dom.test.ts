@@ -5,8 +5,9 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { TrpcProvider, useTRPCClient } from "@/components/trpc";
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
+import { PREVIEW } from "@/lib/portal-base";
 
-/** The app's tRPC client says the page's language on a language's address (a save there keeps it as the reader's). */
+/** The app's tRPC client says the page's language on a language's address (a save there keeps it as the reader's), and a reader preview. */
 
 const roots: Root[] = [];
 afterEach(async () => {
@@ -47,4 +48,11 @@ test("a call from a language's address says its language; from the default addre
 test("the widget's person's call (its own Authorization, sent on its own) says the page's language too", async () => {
   const headers = await sentFrom("/de/widget", true);
   expect([headers.get(PAGE_LANGUAGE_HEADER), headers.get("authorization")]).toEqual(["de", "Widget a-token"]);
+});
+
+test("a call from a page previewed as a reader (?preview=signed-out) says so; from any other page, nothing", async () => {
+  expect((await sentFrom("/docs/billing?preview=signed-out")).get(PREVIEW.header)).toBe(PREVIEW.value);
+  expect((await sentFrom("/de/docs?preview=signed-out")).get(PREVIEW.header)).toBe(PREVIEW.value);
+  expect((await sentFrom("/docs/billing")).has(PREVIEW.header)).toBe(false);
+  expect((await sentFrom("/docs/billing?preview=other")).has(PREVIEW.header)).toBe(false);
 });

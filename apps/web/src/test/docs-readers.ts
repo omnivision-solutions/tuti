@@ -1,4 +1,5 @@
-import { LANGUAGE } from "@/lib/language-addresses";
+import { LANGUAGE, PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
+import { PREVIEW } from "@/lib/portal-base";
 
 import { readerDocsAs } from "./ask-ai";
 import { request } from "./next-headers";
@@ -6,12 +7,19 @@ import { request } from "./next-headers";
 /**
  * The portal's and the widget's readers as their pages call readerDocs.* (components/article-feedback.tsx,
  * components/docs-search-calls.ts), with the request's own cookies (actAs, onPortal) from the portal's host. As at
- * /api/trpc: the page's language only as the call says it (readerDocsAs), never the proxy's headers for a page's address.
+ * /api/trpc: none of the headers proxy.ts sets on a page's own request (its language, "Preview as a reader"), only what
+ * the app's tRPC client says of the page (components/trpc.tsx: its language, and the preview).
  */
 async function asCalled<T>(projectSlug: string, call: (readerDocs: Awaited<ReturnType<typeof readerDocsAs>>) => Promise<T>): Promise<T> {
   const readerDocs = await readerDocsAs(projectSlug);
   const page = request.headers;
-  request.headers = Object.fromEntries(Object.entries(page).filter(([name]) => !Object.values<string>(LANGUAGE).includes(name)));
+  const proxied: string[] = [...Object.values(LANGUAGE), PREVIEW.header];
+  const language = page[LANGUAGE.prefix] ? page[LANGUAGE.header] : undefined;
+  request.headers = {
+    ...Object.fromEntries(Object.entries(page).filter(([name]) => !proxied.includes(name))),
+    ...(language && { [PAGE_LANGUAGE_HEADER]: language }),
+    ...(page[PREVIEW.header] === PREVIEW.value && { [PREVIEW.header]: PREVIEW.value }),
+  };
   try {
     return await call(readerDocs);
   } finally {

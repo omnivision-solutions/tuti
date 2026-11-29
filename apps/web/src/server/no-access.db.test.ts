@@ -12,6 +12,7 @@ import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route"
 import { WidgetDocs } from "@/components/widget-docs";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { actAs, createProject, inGroupNamed, saveSettingsFromEditor, signUp, type TestUser } from "@/test/helpers";
+import { searchDocsAsTyped } from "@/test/docs-readers";
 import { request } from "@/test/next-headers";
 
 import { docsContents, docsHome, docsPage, everyCollection } from "./docs-queries";
@@ -449,5 +450,12 @@ describe("Preview as a reader (?preview=signed-out, passed on by proxy.ts)", () 
     // Without the preview, the enterprise reader reads what's for them.
     request.headers = {};
     expect(await listed()).toEqual(["contact", "endpoints", "getting-started"]);
+  });
+
+  test("the search box as they type, from the page through /api/trpc, finds only what people signed out may read", async () => {
+    actAs(await ssoReader(["enterprise"]));
+    expect((await searchDocsAsTyped(project.slug, "Contact")).map((result) => result.slug)).toEqual(["contact"]);
+    previewing();
+    expect(await searchDocsAsTyped(project.slug, "Contact")).toEqual([]);
   });
 });
