@@ -6,6 +6,7 @@ import { z } from "zod";
 import { languagePrefix } from "@/lib/language-addresses";
 
 import { readerCookieId, readerId } from "../docs-asker";
+import { canActIn } from "../membership";
 import { currentReader } from "../portal-access";
 import { widgetPersonOf } from "../widget-person";
 import { type Context, defineOperation, OperationError } from "./define";
@@ -110,7 +111,11 @@ export const escalateReaderDocs = defineOperation({
       throw new OperationError(403, "forbidden", "Sign in again to ask a person");
     }
     const askerId = await askerOf(context, from === "widget");
-    const escalated = await escalateQuestion(context.projectId, askerId, input, await headers(), { person: await widgetPersonOf(context) });
+    // Signed in on the portal by someone who can't act in the project (another project's single sign-on user): as
+    // before, their question goes as a new visitor's, with the address they typed.
+    const { actor } = context;
+    const person = actor.kind === "user" && !actor.viaWidget && !(await canActIn(actor.userId, context.projectId)) ? null : await widgetPersonOf(context);
+    const escalated = await escalateQuestion(context.projectId, askerId, input, await headers(), { person });
     return { conversation: escalated.conversation, ...(escalated.visitor && { visitor: escalated.visitor }) };
   },
 });

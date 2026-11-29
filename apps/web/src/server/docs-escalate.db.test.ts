@@ -208,6 +208,19 @@ describe("asking a person", () => {
     expect(await escalateDocs(project.slug, question.id, newAddress(), "", "widget", { token: widgetToken(project.id, reader.id) })).toEqual({ conversation: 1 });
   });
 
+  test("someone signed in on the portal who can't act in the project (another project's single sign-on user) passes it on as a new visitor, with the address they typed", async () => {
+    const elsewhere = await createProject(await signUp("Elsewhere owner"));
+    const ssoUser = await signUp("From another app");
+    await prisma.ssoIdentity.create({ data: { projectId: elsewhere.id, externalId: "app-user-1", userId: ssoUser.id } });
+    actAs(ssoUser);
+    await onPortal(ssoUser, project);
+    const question = await asked(ssoUser.id);
+    model.reply("They want to pay in crypto.");
+    const address = newAddress();
+    expect(await escalateDocs(project.slug, question.id, address, "")).toEqual({ conversation: 1, visitor: expect.any(String) });
+    expect((await conversations())[0]).toMatchObject({ userId: null, email: address, visitorHash: expect.any(String) });
+  });
+
   test("a follow-up goes with the questions asked before it in the conversation, in the note and the summary", async () => {
     const reader = asReader();
     const first = await asked(reader, { question: "How do I sign in?", status: "ANSWERED", answer: "With your email and password." });
