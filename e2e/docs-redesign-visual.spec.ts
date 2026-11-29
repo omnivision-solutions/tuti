@@ -3,6 +3,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { expect, test } from "./fixtures";
 import { checkpoints } from "./checkpoint";
 import { connectGithub } from "./github";
+import { issueCertificate, publishTxt } from "./dns";
 import { nextModelReply } from "./model";
 import { APP_URL } from "./env";
 import { apiFor, createProject, signUp } from "./helpers";
@@ -14,12 +15,16 @@ test("Docs surfaces in laptop light, laptop dark and phone layouts", async ({ br
   const team = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(team, "Acme Calendar", slug);
   const api = await apiFor(team, slug);
-  // Use a fictional public address so shared captures contain no local hostnames.
-  const addressDb = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
-  await addressDb.connect();
-  try {
-    await addressDb.query(`INSERT INTO custom_domain (id, "projectId", hostname, "verificationToken", "verifiedAt", certificate) SELECT $2, id, 'help.acme.example', 'fictional-verification', now(), 'ACTIVE' FROM project WHERE slug = $1`, [slug, randomUUID()]);
-  } finally { await addressDb.end(); }
+  // Use a fictional public address so shared captures contain no local hostnames. Set up the way a team does (not in SQL),
+  // so the app forgets the address it has cached for the portal.
+  const hostname = "help.acme.example";
+  const { domain } = (await api("/domain", { hostname })) as unknown as { domain: { records: { type: string; name: string; value: string }[] } };
+  const txt = domain.records.find((record) => record.type === "TXT")!;
+  await publishTxt(txt.name, txt.value);
+  await api("/domain/verify", {});
+  await issueCertificate(hostname);
+  // Asked about its certificate, the domain goes live.
+  await api("/domain", undefined, "GET");
 
   for (const [name, description, icon] of [
     ["Getting started", "Set up your calendar and your team in a few minutes.", "rocket"],
@@ -201,11 +206,7 @@ test("Docs surfaces in laptop light, laptop dark and phone layouts", async ({ br
         await team.getByRole("option", { name: "Signed-in readers", exact: true }).click();
         await expect(team.getByText("1 unsaved change", { exact: true })).toBeVisible();
       }
-      if (name === "01-overview") await expect(async () => {
-        // Portal links cache their address briefly; wait for the seeded domain to take over.
-        await team.reload();
-        await expect(team.locator(".docs-live-footer")).toContainText("help.acme.example", { timeout: 1000 });
-      }).toPass({ timeout: 20_000 });
+      if (name === "01-overview") await expect(team.locator(".docs-live-footer")).toContainText(hostname);
       await team.evaluate(() => document.fonts.ready);
       expect(await team.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       if (path.includes("history")) await expect(team.getByRole("region", { name: "Changes since this version" })).toBeVisible();
