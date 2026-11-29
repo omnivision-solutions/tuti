@@ -55,6 +55,11 @@ function usePlansHash(linked: { current: boolean }) {
     (changed) => {
       const follow = () => {
         linked.current = window.location.hash === "#plans";
+        if (linked.current) {
+          // A link's hash is news to Next's router, whose next refresh would put back the address it knows (without
+          // it): told here (replaceState without a state of its own, which Next follows), so it keeps it.
+          window.history.replaceState(null, "", window.location.href);
+        }
         changed();
       };
       window.addEventListener("hashchange", follow);
