@@ -139,18 +139,10 @@ test("activated by hand, then paid for: the subscription holds it from then on",
   expect(await license()).toMatchObject({ active: true, stripeSubscriptionId: subscription });
 });
 
-test("its month refunded in full or disputed ends the subscription, and the licence with it", async () => {
+test.each(["refund", "dispute"] as const)("its month's charge (%s) ends the subscription, and the licence with it: renewals are refused", async (how) => {
   const subscription = await bought();
   const [invoice] = [...stripe.invoices.values()].filter((each) => each.parent.subscription_details.subscription === subscription);
-  await deliver(stripe.refund(stripe.chargeFor(invoice!.id).id));
-  expect(stripe.subscriptions.get(subscription)!.status).toBe("canceled");
-  expect(await license()).toMatchObject({ active: false });
-});
-
-test("a disputed month ends it too, and renewals are refused", async () => {
-  const subscription = await bought();
-  const [invoice] = [...stripe.invoices.values()].filter((each) => each.parent.subscription_details.subscription === subscription);
-  await deliver(stripe.dispute(stripe.chargeFor(invoice!.id).id));
+  await deliver(stripe[how](stripe.chargeFor(invoice!.id).id));
   expect(stripe.subscriptions.get(subscription)!.status).toBe("canceled");
   expect(await license()).toMatchObject({ active: false });
   expect(await claim()).toEqual({ error: "not_licensed" });
@@ -242,13 +234,17 @@ test("at most 20 checkouts in any minute across everyone (the page is public): m
   }
 });
 
-test("without Stripe, or for ids that aren't ones, nothing is sold: back to the page, which says to email", async () => {
-  vi.stubEnv("BILLING_CONFIG", billingFile(({ badge }) => { delete badge!.month; }));
+test("not sold monthly, without Stripe, or for ids that aren't ones, nothing is sold: back to the page as the link had it", async () => {
   const sessions = stripe.sessions.length;
-  expect(await buy()).toContain("/app/license?");
+  const page = () => `https://app.tuti.example/app/license?${new URLSearchParams({ installation: ids.installation, project: ids.project })}`;
+  vi.stubEnv("BILLING_CONFIG", billingFile(({ badge }) => { delete badge!.month; }));
+  expect(await buy()).toBe(page());
   vi.stubEnv("BILLING_CONFIG", billingFile());
+  vi.stubEnv("STRIPE_SECRET_KEY", "");
+  expect(await buy()).toBe(page());
+  vi.stubEnv("STRIPE_SECRET_KEY", stripe.env.STRIPE_SECRET_KEY!);
   ids.project = "not an id";
-  expect(await buy()).toContain("/app/license?");
+  expect(await buy()).toBe(page());
   expect(stripe.sessions.length).toBe(sessions);
 });
 

@@ -17,7 +17,7 @@ export type UsageMonth = Totals & { month: string; features: (Totals & { feature
  * The last `months` calendar months (UTC) up to `now`'s, newest first: totals and each feature's, most expensive first.
  * Months with no use are left out. The window starts from `now` as the app has it, not the database's clock.
  */
-export async function aiUsageByMonth(projectId: string, months: number, now = new Date()): Promise<UsageMonth[]> {
+async function aiUsageByMonth(projectId: string, months: number, now = new Date()): Promise<UsageMonth[]> {
   // The first day (UTC) of the earliest month shown.
   const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1), 1));
   const rows = await prisma.$queryRaw<

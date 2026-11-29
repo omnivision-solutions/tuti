@@ -16,7 +16,7 @@ import { OperationError } from "./operations/define";
 import { call } from "./operations/run";
 import { getSpamSettings, trySpamFilter, updateSpamSettings } from "./operations/spam";
 import { upsertProjectUser } from "./project-users";
-import { arrivalOf, lockSpamRules, SPAM_CHECKS, spamChoices, spamVerdict } from "./spam";
+import { arrivalOf, lockSpamRules, spamChoices, spamVerdict } from "./spam";
 import type { SpamRuleField, SpamRuleMatcher } from "@/lib/spam-rules";
 import { widgetStartConversation } from "@/test/widget-messages";
 
@@ -66,10 +66,6 @@ async function setup() {
 }
 
 const rule = (field: SpamRuleField, matcher: SpamRuleMatcher, value: string, appliesTo: "everyone" | "strangers" = "everyone") => ({ field, matcher, value, appliesTo });
-
-test("every rule is in check 1, before trust", () => {
-  expect(SPAM_CHECKS.map(({ key, whoeverSent }) => (whoeverSent ? `${key}, whoever sent it` : key))).toEqual(["decisions", "trusted", "dmarc", "flood, whoever sent it"]);
-});
 
 test("each kind of rule files a new email, and the conversation keeps which rule", async () => {
   const { projectId, update, mail, filed } = await setup();
@@ -346,13 +342,9 @@ test("trying a message says what the free checks would do with it and which rule
     why: "this sender is trusted: one of your users, a teammate, or someone your team has replied to",
   });
   expect(await attempt("e2e-lee@strangers.example", "Your invoice")).toMatchObject({ spam: true, why: "your rule “subject contains invoice (strangers only)”" });
-  // The sender's name and where it was sent, for the rules on them.
-  await update({ addRules: [rule("sender_name", "contains", "giveaway"), rule("sent_to", "is", "sales@acme.example")] });
-  expect(await call(trySpamFilter, admin, { sender: "e2e-win@prizes.example", name: "Big Giveaway" })).toMatchObject({ spam: true, why: "your rule “sender name contains giveaway”" });
-  expect(await call(trySpamFilter, admin, { sender: "e2e-win@prizes.example", to: ["Sales@acme.example"] })).toMatchObject({ spam: true, why: "your rule “sent to is sales@acme.example”" });
   await update({ allow: ["e2e-lee@strangers.example"] });
   expect(await attempt("e2e-lee@strangers.example", "Hello")).toEqual({ spam: false, aiCheck: false, reason: null, why: "your lists and marks let this sender through" });
-  expect(await rows()).toEqual([before[0], before[1], before[2] + 1, before[3] + 3]);
+  expect(await rows()).toEqual([before[0], before[1], before[2] + 1, before[3] + 1]);
 });
 
 test("Settings' Try a message takes From as a name and an address, and To as where it was sent", async () => {

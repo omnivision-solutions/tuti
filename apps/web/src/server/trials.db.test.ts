@@ -221,9 +221,8 @@ test("an owner of someone else's project (invited) still gets a trial on the fir
 
 test("a first project made without claiming the trial (the previous release, mid-deploy) still counts: the next one gets none", async () => {
   // As the release before trials made it: no trial, the marker left unset.
-  const earlier = await projectOf(owner);
+  await projectOf(owner);
   await prisma.user.update({ where: { id: owner.id }, data: { trialStartedAt: null } });
-  expect(earlier.id).toBeTruthy();
   const next = await newProject();
   expect(next.trialEndsAt).toBeNull();
   expect((await creditBalance(next.id)).grants.filter(({ source }) => source === "PLAN")).toEqual([]);

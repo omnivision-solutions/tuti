@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, expectMoreView, moreView, signUp } from "./helpers";
+import { apiFor, createProject, expectMoreView, moreView, signUp, trpcRequest } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 
 // Wide enough for the Inbox's four panes: its views, the list, the conversation and its details.
@@ -54,7 +54,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await expect(rules).toContainText("Enter a domain, like acme.example");
   await expect(rules.getByLabel("Value")).toHaveValue("not a domain");
   // Added through tRPC (spam.update), not a server action.
-  const ruleSaved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/spam.update"));
+  const ruleSaved = trpcRequest(owner, "spam.update");
   await add("Spam-Corp.example");
   await ruleSaved;
   await expect(owner.getByText("Rule added")).toBeVisible();
@@ -94,7 +94,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await attempt.getByLabel("From").fill("Kim Lee <e2e-kim@strangers.example>");
   await attempt.getByLabel("Subject").fill("A notice");
   await attempt.getByLabel("Message").fill("This is the facebook admin: your page will be disabled.");
-  const tried = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/spam.try"));
+  const tried = trpcRequest(owner, "spam.try");
   await attempt.getByRole("button", { name: "Try it" }).click();
   await tried;
   await expect(attempt.getByRole("status")).toHaveText("This would go to Spam: your rule “subject or body contains Facebook Admin”.");
@@ -109,7 +109,6 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await attempt.getByRole("button", { name: "Try it" }).click();
   await expect(attempt.getByRole("status")).toHaveText("This would go to Spam: your rule “sender name matches pattern *giveaway* (strangers only)”.");
   // The whole screen in one picture: the pane scrolls inside the window, so the window is made tall enough for it.
-  await expect(owner.getByText("Guidance saved")).toBeHidden({ timeout: 10_000 });
   await owner.setViewportSize({ width: 1440, height: 1300 });
   await checkpoint(owner, "spam-settings", { fullPage: false });
   await owner.setViewportSize({ width: 1440, height: 900 });

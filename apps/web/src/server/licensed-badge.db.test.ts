@@ -232,9 +232,11 @@ test("unassigning and AppSumo's deactivation wait for Stripe's webhook syncing t
 test("revoked while Stripe can't be reached, the badge shows all the same, and the add-on is logged to cancel", async () => {
   await buy();
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed"));
+  const errors = vi.spyOn(log, "error");
   await applyAppsumoEvent({ event: "deactivate", license_key: licenseKey });
   expect(await stored()).toMatchObject({ plan: null, badgeAddOn: false });
   expect(await shown()).toBe(true);
+  expect(errors).toHaveBeenCalledWith(expect.stringContaining("cancel it in Stripe"), expect.objectContaining({ projectId: project.id }));
 });
 
 test("removed again after Stripe cancelled it but the sync failed: synced, so the badge shows", async () => {

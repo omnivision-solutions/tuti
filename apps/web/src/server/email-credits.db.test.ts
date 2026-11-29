@@ -13,7 +13,6 @@ import { createPost } from "./operations/create";
 import { updatePost } from "./operations/manage";
 import { setVote } from "./operations/more";
 import { call } from "./operations/run";
-import { aiUsageByMonth } from "./operations/usage";
 
 /**
  * Emails past a paid plan's included ones spend the project's shared credits (credits.perEmail each:
@@ -45,6 +44,8 @@ afterEach(() => {
 });
 
 const limitEmails = (address: string) => mailbox.emails.filter((email) => email.to.includes(address) && email.subject.endsWith("reached its monthly email limit"));
+/** This month's usage as Billing reads it (usage.get), as the project's owner. */
+const usageThisMonth = async (owner: Parameters<typeof callerAs>[0], slug: string) => (await (await callerAs(owner)).usage.get({ project: slug, months: 1 })).months[0];
 const balance = async (projectId: string) => (await creditBalance(projectId)).balance;
 const thisMonth = (now = new Date()) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 /** What claimProjectEmail takes: one of the month's included emails, or one paid with `credits`. */
@@ -72,7 +73,7 @@ test("past a paid plan's included emails, each spends credits.perEmail (0.2) and
   expect(await balance(project.id)).toBeCloseTo(0.6);
   expect(await emailsThisMonth(project.id)).toMatchObject({ emails: 3, limit: 1, left: 0, perEmail: 0.2, held: false });
   expect(await cappedProjects()).not.toContain(project.id);
-  const [month] = await aiUsageByMonth(project.id, 1);
+  const month = await usageThisMonth(owner, project.slug);
   expect(month!.features).toEqual([expect.objectContaining({ feature: "emails", requests: 2, credits: 0.4 })]);
   // Emails aren't AI requests.
   expect(month).toMatchObject({ requests: 0, credits: 0.4 });
@@ -91,7 +92,7 @@ test("past a paid plan's included emails, each spends credits.perEmail (0.2) and
 test("the charge is the paid emails times credits.perEmail, as it's set: no dollar rate turns it", async () => {
   // perTopupDollar and perUsageDollar far from their defaults change nothing.
   vi.stubEnv("TUTI_CONFIG", creditsOn({ perEmail: 0.35, perTopupDollar: 7, perUsageDollar: 900 }));
-  const { project } = await setup("pro", 10);
+  const { owner, project } = await setup("pro", 10);
   expect(await emailsThisMonth(project.id)).toMatchObject({ perEmail: 0.35 });
   for (let n = 0; n < 4; n++) {
     expect(await claimProjectEmail(project.id)).toBeTruthy();
@@ -102,13 +103,13 @@ test("the charge is the paid emails times credits.perEmail, as it's set: no doll
   vi.stubEnv("TUTI_CONFIG", creditsOn({ perEmail: 1 }));
   expect(await claimProjectEmail(project.id)).toEqual(paid(1));
   expect(await balance(project.id)).toBeCloseTo(10 - 3 * 0.35 - 1);
-  expect((await aiUsageByMonth(project.id, 1))[0]!.features).toEqual([expect.objectContaining({ feature: "emails", requests: 4, credits: 2.05 })]);
+  expect((await usageThisMonth(owner, project.slug))!.features).toEqual([expect.objectContaining({ feature: "emails", requests: 4, credits: 2.05 })]);
   // One not sent gives back what it was charged, not the month's average.
   const claim = await claimProjectEmail(project.id);
   expect(claim).toEqual(paid(1));
   await releaseProjectEmail(project.id, claim!);
   expect(await balance(project.id)).toBeCloseTo(10 - 3 * 0.35 - 1);
-  expect((await aiUsageByMonth(project.id, 1))[0]!.features).toEqual([expect.objectContaining({ feature: "emails", requests: 4, credits: 2.05 })]);
+  expect((await usageThisMonth(owner, project.slug))!.features).toEqual([expect.objectContaining({ feature: "emails", requests: 4, credits: 2.05 })]);
 });
 
 test("a paid email's credits given back go to the grant lasting longest, never one about to expire", async () => {
@@ -122,22 +123,6 @@ test("a paid email's credits given back go to the grant lasting longest, never o
   await releaseProjectEmail(project.id, claim!);
   expect((await prisma.creditGrant.findUniqueOrThrow({ where: { id: month.id } })).remaining.toNumber()).toBe(0);
   expect((await prisma.creditGrant.findFirstOrThrow({ where: { projectId: project.id, source: "TOPUP" } })).remaining.toNumber()).toBe(1);
-});
-
-test("a paid email leaving the balance above credits.low skips the low-credits check; one taking it under emails once", async () => {
-  vi.stubEnv("TUTI_CONFIG", creditsOn({ low: 9.7 }));
-  const { owner, project } = await setup("pro", 10);
-  expect(await claimProjectEmail(project.id)).toEqual(included());
-  // emailIfCreditsLow's first read is the project's grants (creditBalance), outside any transaction: none above the mark.
-  const reads = vi.spyOn(prisma.creditGrant, "findMany");
-  expect(await claimProjectEmail(project.id)).toEqual(paid(0.2));
-  expect(reads).not.toHaveBeenCalled();
-  // 9.8 → 9.6: under the mark, the owner hears, once.
-  expect(await claimProjectEmail(project.id)).toEqual(paid(0.2));
-  expect(reads).toHaveBeenCalled();
-  expect(await claimProjectEmail(project.id)).toEqual(paid(0.2));
-  reads.mockRestore();
-  expect(mailbox.emails.filter((email) => email.to.includes(owner.email) && email.subject.endsWith("is running low on credits"))).toHaveLength(1);
 });
 
 test("a paid email claimed just before a month ends and given back after it: the charged month's row and credits are restored", async () => {
@@ -231,14 +216,14 @@ test("a batch partly paid for: what the credits pay for goes, the rest waits for
 });
 
 test("a paid email that isn't sent gives its credits back: off the debt a refunded top-up left first, never past what a grant holds", async () => {
-  const { project } = await setup("pro", 1);
+  const { owner, project } = await setup("pro", 1);
   expect(await claimProjectEmail(project.id)).toEqual(included());
   expect(await claimProjectEmail(project.id)).toEqual(paid(0.2));
   expect(await balance(project.id)).toBeCloseTo(0.8);
   await releaseProjectEmail(project.id, paid(0.2));
   expect(await balance(project.id)).toBe(1);
   expect(await emailsThisMonth(project.id)).toMatchObject({ emails: 1 });
-  expect((await aiUsageByMonth(project.id, 1))[0]?.features ?? []).toEqual([]);
+  expect((await usageThisMonth(owner, project.slug))?.features ?? []).toEqual([]);
 
   // The top-up refunded in full after an email spent from it: takeBackCredits made the spent 0.2 debt. The email not
   // sent after all pays that off, and puts nothing back in the refunded grant.

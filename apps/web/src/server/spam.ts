@@ -187,7 +187,7 @@ async function flood(db: Db, { projectId, email }: Arrival): Promise<Answer | nu
 }
 
 /** The checks, in order. The models (6, 7) go after these, once the request has answered (server/spam-models.ts). */
-export const SPAM_CHECKS: Check[] = [
+const SPAM_CHECKS: Check[] = [
   { key: "decisions", check: decided },
   { key: "trusted", check: trusted },
   // Today's rule: mail that failed DMARC, whatever lists its address is on (checks 1 and 2 never saw it).

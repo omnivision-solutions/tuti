@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }))
 
 const { TranslationSettings } = await import("./support-settings");
 
-async function render(props: { translate?: boolean; teamLanguage?: string } = {}) {
+async function render(props: { translate?: boolean; teamLanguage?: string; ai?: boolean; credits?: boolean } = {}) {
   const root = document.createElement("div");
   document.body.append(root);
   await act(async () => createRoot(root).render(h(TranslationSettings, { projectSlug: "acme", translate: false, teamLanguage: "en", ai: true, credits: false, ...props })));
@@ -23,6 +23,23 @@ afterEach(() => {
   update.mockReset();
   update.mockImplementation(async () => ({}));
   document.body.replaceChildren();
+});
+
+test("without AI on the server, Translate conversations can't be turned on, and says why; on, it can still be turned off", async () => {
+  const off = await render({ ai: false });
+  expect(off.toggle.disabled).toBe(true);
+  expect(off.root.textContent).toContain("Needs AI, which isn't set up on this server.");
+  document.body.replaceChildren();
+  const on = await render({ translate: true, ai: false });
+  expect(on.toggle.disabled).toBe(false);
+  expect(on.root.textContent).toContain("Needs AI");
+  document.body.replaceChildren();
+  // With AI it can be turned on; what it costs only where credits are on.
+  const ai = await render();
+  expect(ai.toggle.disabled).toBe(false);
+  expect(ai.root.textContent).not.toContain("Uses credits");
+  document.body.replaceChildren();
+  expect((await render({ credits: true })).root.textContent).toContain("Uses credits.");
 });
 
 test("the launch languages are named as the portal names them (Chinese as 简体中文, whatever the browser's Intl says)", async () => {
