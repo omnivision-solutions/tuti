@@ -177,6 +177,10 @@ import {
   getDocsTab,
 } from "./docs-pages";
 import {
+  getCollectionSettings,
+  getDocsTree,
+} from "./docs-tree";
+import {
   getDomain,
   getDomainConnect,
   getDomainPlan,
@@ -486,6 +490,8 @@ export const all = [
   getAssistantSettings,
   updateAssistantSettings,
   getDocsInsights,
+  getDocsTree,
+  getCollectionSettings,
   dismissDocsGap,
   getDocsHome,
   getDocsCollection,
