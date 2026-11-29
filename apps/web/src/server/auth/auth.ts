@@ -258,10 +258,8 @@ export const auth = betterAuth({
     // account's password may be someone else's, who signed up with this address first, and verifying would let them in.
     onExistingUserSignUp: async ({ user }) => {
       try {
-        const form = new FormData();
-        form.set("email", user.email);
-        // Imported here: server/password-reset.ts imports this file.
-        await (await import("@/server/password-reset")).emailPasswordReset(form);
+        // Imported here: operations/password-resets.ts imports this file.
+        await (await import("@/server/operations/password-resets")).emailPasswordResetHere(user.email);
       } catch (error) {
         log.error("Emailing an existing account's owner about a sign-up failed", { error });
       }

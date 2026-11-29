@@ -14,7 +14,7 @@ import { portalAddress } from "./custom-domains";
 import { createPost } from "./operations/create";
 import { getSite, removeSite, setSite, verifySite } from "./operations/site";
 import { call } from "./operations/run";
-import { emailPasswordReset } from "./password-reset";
+import { emailPasswordReset } from "@/test/password-resets";
 import { continueToPortal } from "./portal-handoff";
 import { emailSignInLink } from "@/test/sign-in-links";
 

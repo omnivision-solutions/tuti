@@ -14,7 +14,7 @@ import { createPost } from "./operations/create";
 import { updatePost } from "./operations/manage";
 import { addPortalReaders } from "./operations/portal";
 import { call } from "./operations/run";
-import { emailPasswordReset } from "./password-reset";
+import { emailPasswordReset } from "@/test/password-resets";
 import { emailSignInLink } from "@/test/sign-in-links";
 
 /**

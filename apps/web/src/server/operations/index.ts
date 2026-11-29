@@ -306,6 +306,10 @@ import {
   updatePropertyFormats,
 } from "./more";
 import {
+  completePasswordReset,
+  requestPasswordReset,
+} from "./password-resets";
+import {
   getPlan,
   managePlan,
   setBadgeAddOn,
@@ -473,6 +477,8 @@ export { type Actor, type ApiKeyActor, type Operation, OperationError, type Publ
 export const all = [
   sendSignInLink,
   confirmSignInLink,
+  requestPasswordReset,
+  completePasswordReset,
   listAccountProjects,
   getDevelopersSettings,
   createApiKey,

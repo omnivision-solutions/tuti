@@ -285,6 +285,9 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // A key reads its creator's.
   "notifications.get": () => ({}),
   "notifications.update": () => ({ showMessageText: false }),
+  // A dead token: back to "Forgot your password?".
+  "passwordResets.complete": () => ({ token: "not-a-token", password: "a-new-password", confirm: "a-new-password" }),
+  "passwordResets.request": () => ({ email: "e2e-matrix-reset@example.com" }),
   // Off on the free plan: nothing to remove (adding it is in plans.db.test.ts).
   "plan.badge": () => ({ on: false }),
   // Like credits.topUp, with plans on for it only; plan.manage opens Stripe's portal for the project's customer (see beforeAll).

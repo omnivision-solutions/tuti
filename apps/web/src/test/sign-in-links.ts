@@ -26,7 +26,7 @@ async function onPortal<T>(slug: string | null, call: () => Promise<T>): Promise
 }
 
 /** The caller as the portal's page calls: the session's, with the page's language its tRPC client says (PAGE_LANGUAGE_HEADER). */
-async function portalCaller() {
+export async function portalCaller() {
   const [{ createCaller }, { sessionContext }, { getSession }] = await Promise.all([import("@/server/trpc/server"), import("@/server/trpc/context"), import("@/server/session")]);
   const said = request.headers[PAGE_LANGUAGE_HEADER] ?? "";
   return createCaller({ ...sessionContext(await getSession()), ...(isLanguage(said) && { pageLanguage: said }) });

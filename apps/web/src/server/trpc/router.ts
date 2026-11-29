@@ -4,10 +4,7 @@ import { headers } from "next/headers";
 
 import { checkedPageLanguage } from "./page-language";
 import { all, allOperations } from "../operations";
-import { appPortalMount } from "@/lib/app-portal";
-import { BASE_HEADER } from "@/lib/portal-base";
-
-import { requestTarget } from "../custom-domains";
+import { portalOfRequest } from "../request-portal";
 import { type Actor, type InputOf, type Operation, OperationError, type OutputOf, procedureFor } from "../operations/define";
 import { baseProcedure, type ProjectField, projectOf, router, signedInProcedure } from "./init";
 
@@ -92,21 +89,9 @@ function accountProcedure(operation: Operation, allowed: ReturnType<typeof proce
  * Signing in (`access: "public"`): anyone, signed in or not, on a private portal too, never a key, and only from the
  * page's own site, cookie or not (a sign-in another site's page made would sign the browser in as someone else). The
  * portal is the one the request came to (its host, as the page's links), never one the input names: the run's
- * `projectId` is its project's, or empty off a portal (the app's own host).
+ * `projectId` is its project's, or empty off a portal; `onApp` says whether that's the app's own host (else a host Tuti
+ * doesn't serve, or a portal's address with no project).
  */
-/**
- * The portal a request came to: its host's (a portal's address, or its custom domain), or on the app's own host, Tuti's
- * own portal under its path (lib/app-portal.ts), which the proxy forwards with that path (BASE_HEADER), as auth.ts reads it.
- */
-async function portalOfRequest(requestHeaders: Headers): Promise<string | null> {
-  const target = await requestTarget(requestHeaders.get("host"));
-  if (target.kind === "portal") {
-    return target.slug;
-  }
-  const own = appPortalMount();
-  return target.kind === "app" && own && requestHeaders.get(BASE_HEADER) === own.path ? own.slug : null;
-}
-
 function publicProcedure(operation: Operation, allowed: ReturnType<typeof procedureFor>) {
   const built = baseProcedure
     .use(async ({ ctx, next }) => {
@@ -117,11 +102,11 @@ function publicProcedure(operation: Operation, allowed: ReturnType<typeof proced
       if (!ctx.sameSite) {
         throw new TRPCError({ code: "FORBIDDEN", message: "Refused: this change didn't come from this site's own page" });
       }
-      const slug = await portalOfRequest(await headers());
+      const { slug, onApp } = await portalOfRequest(await headers());
       const project = slug ? await prisma.project.findUnique({ where: { slug }, select: { id: true } }) : null;
       const actor: Actor = who?.kind === "session" ? { kind: "user", userId: who.userId } : { kind: "visitor", visitorHash: null };
       // The page's language, checked for the portal (a live one), as for every portal call: its email's and its link's.
-      const run = await allowed({ actor, projectId: project?.id ?? "", pageLanguage: project ? await checkedPageLanguage(ctx, project.id) : undefined }, null);
+      const run = await allowed({ actor, projectId: project?.id ?? "", onApp, pageLanguage: project ? await checkedPageLanguage(ctx, project.id) : undefined }, null);
       return next({ ctx: { run } });
     })
     .input(inputOf(operation));

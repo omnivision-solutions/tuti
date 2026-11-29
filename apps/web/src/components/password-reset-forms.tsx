@@ -1,5 +1,6 @@
 "use client";
 
+import { TRPCClientError } from "@trpc/client";
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,8 +15,12 @@ import { Input } from "@/components/ui/input";
 import { keepingFields } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 import { PASSWORD_RESET_MINUTES } from "@/lib/sign-in-link";
-import { emailPasswordReset, setNewPassword } from "@/server/password-reset";
+import { useTRPCClient } from "@/components/trpc";
 import { usePortalHref } from "@/components/portal-base";
+
+/** A refusal's message (a typo in the address, too many links, a password too short), or null for a failure (offline, the server). */
+const refusal = (error: unknown) =>
+  error instanceof TRPCClientError && ((error.data as { httpStatus?: number } | undefined)?.httpStatus ?? 500) < 500 ? error.message : null;
 
 // On a portal these cards take its sign-in card's look (auth-form.tsx): centred, the larger title, 44px controls.
 const CARD = "portal:gap-6 portal:pt-8 portal:sm:pt-10";
@@ -34,12 +39,18 @@ export function ForgotPasswordForm({ failed, portal, next, pages = "" }: { faile
   const [error, setError] = useState<string>();
   const [sentTo, setSentTo] = useState<string>();
   const [pending, startTransition] = useTransition();
+  const trpc = useTRPCClient();
 
   const submit = (form: FormData) =>
     startTransition(async () => {
-      const result = await emailPasswordReset(form);
-      setError(result.error);
-      setSentTo(result.sentTo);
+      setError(undefined);
+      try {
+        // On the app, for `portal` on the way back to it; on a portal, that portal (the request's host).
+        const { sentTo: to } = await trpc.passwordResets.request.mutate({ email: String(form.get("email") ?? ""), ...(portal && { portal }) });
+        setSentTo(to);
+      } catch (failed) {
+        setError(refusal(failed) ?? t("emailFailed"));
+      }
     });
 
   if (sentTo) {
@@ -68,7 +79,6 @@ export function ForgotPasswordForm({ failed, portal, next, pages = "" }: { faile
         </CardHeader>
         <form {...keepingFields(submit)}>
           <CardContent className="portal:px-6 portal:sm:px-10">
-            {portal && <input type="hidden" name="portal" value={portal} />}
             <Field data-invalid={error ? true : undefined}>
               <FieldLabel htmlFor="email">{t("email")}</FieldLabel>
               <Input
@@ -110,6 +120,7 @@ export function PasswordChangedAlert() {
 /** "Set a new password" on the page a reset link opens (the app's), for the account `email` (from the stored link). */
 export function NewPasswordForm({ token, email }: { token: string; email: string }) {
   const router = useRouter();
+  const trpc = useTRPCClient();
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
 
@@ -119,13 +130,19 @@ export function NewPasswordForm({ token, email }: { token: string; email: string
         setError("The passwords don't match.");
         return;
       }
-      const result = await setNewPassword(form);
-      if ("error" in result) {
-        setError(result.error);
-      } else {
-        // Sign in with the new password, maybe on the way back to a portal (or, for a dead link, ask for a new one).
-        router.push(result.location);
+      let location: string;
+      try {
+        ({ location } = await trpc.passwordResets.complete.mutate({
+          token: String(form.get("token") ?? ""),
+          password: String(form.get("password") ?? ""),
+          confirm: String(form.get("confirm") ?? ""),
+        }));
+      } catch (failed) {
+        setError(refusal(failed) ?? "Couldn't set the password. Try again.");
+        return;
       }
+      // Sign in with the new password, maybe on the way back to a portal (or, for a dead link, ask for a new one).
+      router.push(location);
     });
 
   return (
