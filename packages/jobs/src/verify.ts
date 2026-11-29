@@ -253,10 +253,15 @@ async function verifyOne(input: JobInput<"verifyArticle">, log: JobLogger): Prom
   }
   // What its AI requests cost in dollars, as the provider said (null: none said): kept on the run, for Verify all's estimate.
   let cost: number | null = null;
-  // Only while it's still running and not stopped: one settled meanwhile (marked failed as stale), or past the cutoff
-  // (read as failed), keeps what it says.
-  const finish = (data: Prisma.ArticleVerificationUpdateManyMutationInput) =>
-    prisma.articleVerification.updateMany({ where: { id: run.id, ...live() }, data: { ...data, cost, finishedAt: new Date() } });
+  // Only while it's still running and not stopped: one settled meanwhile (marked failed as stale) keeps what it says;
+  // one past the cutoff (read as failed) is settled so, as it reads, and a Verify all goes on past it.
+  const finish = async (data: Prisma.ArticleVerificationUpdateManyMutationInput) => {
+    const saved = await prisma.articleVerification.updateMany({ where: { id: run.id, ...live() }, data: { ...data, cost, finishedAt: new Date() } });
+    if (saved.count === 0) {
+      await settleStale(run.articleId);
+    }
+    return saved;
+  };
   const fail = async (reason: string) => {
     await finish({ state: "FAILED", reason });
     log.info(`Verify ${run.id}: failed (${reason})`);
@@ -347,6 +352,8 @@ async function verifyOne(input: JobInput<"verifyArticle">, log: JobLogger): Prom
       // execution of this job), or past the cutoff (read as failed), writes nothing.
       const { count: claimed } = await tx.articleVerification.updateMany({ where: { id: run.id, ...live() }, data: { state: "DONE", finishedAt: new Date() } });
       if (claimed === 0) {
+        // Past the cutoff: settled as it reads (failed), so a Verify all goes on past it.
+        await settleStale(run.articleId, tx);
         return "settled" as const;
       }
       const save = (data: Prisma.ArticleVerificationUpdateInput) => tx.articleVerification.update({ where: { id: run.id }, data });

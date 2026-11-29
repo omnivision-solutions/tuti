@@ -189,6 +189,20 @@ test("starting it again while it runs returns the one running, with its progress
   expect(await prisma.articleVerification.count({ where: { projectId: project.id } })).toBe(2);
 });
 
+test("an article's job only slow, answering past the 30 minutes, is settled as failed as it answers, and the next article still starts without anyone looking", async () => {
+  await published("Seats");
+  await published("Billing");
+  // While the AI answers for Seats, its run reaches the cutoff (started 31 minutes ago), and nothing settled it.
+  replies("Seats", CURRENT, () =>
+    prisma.articleVerification.updateMany({ where: { projectId: project.id, article: { title: "Seats" }, state: "RUNNING" }, data: { startedAt: new Date(Date.now() - 31 * 60_000) } }),
+  );
+  replies("Billing", CURRENT);
+  const { id } = await call(verifyAll, team(), {});
+  await verifyAllsSettled();
+  // Read straight from the runs (Docs' home's look would move a stuck one on): both ended, Seats as failed.
+  expect((await runs(id)).map((run) => run.state)).toEqual(["FAILED", "DONE"]);
+});
+
 test("one article failing doesn't stop the rest", async () => {
   await published("Seats");
   await published("Billing");
