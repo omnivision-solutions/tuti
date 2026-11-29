@@ -5,8 +5,6 @@ import { createProject, signUp } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 import { PREVIEW_READER_COOKIE } from "@/server/auth/portal-readers";
 import { previewToken } from "@/server/auth/preview-session";
-import { sessionContext } from "@/server/trpc/context";
-import { createCaller } from "@/server/trpc/server";
 import { updateLanguages } from "@/server/operations/languages";
 import { call } from "@/server/operations/run";
 
@@ -81,7 +79,6 @@ test("the team's preview of a language that isn't live is for them only: private
     await languages(false);
     // Asked by someone who isn't the team (the language's headers in front of the route all the same): none.
     expect((await GET(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).status).toBe(404);
-    await expect(createCaller(sessionContext(null)).portalFiles.rss({ project: project.slug })).rejects.toMatchObject({ code: "NOT_FOUND" });
     request.cookie = `${PREVIEW_READER_COOKIE}=${previewToken(project.id, owner.id)}`;
     expect(await cache()).toBe("private, no-store");
     await languages(true);

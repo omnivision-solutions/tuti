@@ -5,7 +5,7 @@ import pg from "pg";
 import { checkpoints } from "./checkpoint";
 import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
 import { expect, type Page, test } from "./fixtures";
-import { apiFor, createProject, png, signUp } from "./helpers";
+import { apiFor, createProject, png, signUp, trpcRequest } from "./helpers";
 
 /** A query on the journeys' database. */
 async function query(sql: string, values: unknown[]) {
@@ -66,7 +66,7 @@ test("an owner sets the changelog's AI model: on Free, Best opens the upgrade pr
   // Picked from the keyboard too: Enter on a level's button (inside the page's form, which Enter mustn't submit).
   await level("Best").focus();
   // Saved through tRPC (aiModels.update), not a server action.
-  const levelSaved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/aiModels.update"));
+  const levelSaved = trpcRequest(owner, "aiModels.update");
   await level("Best").press("Enter");
   await levelSaved;
   await expect(owner.getByText("AI model saved")).toBeVisible();
@@ -259,7 +259,7 @@ test("an admin picks the changelog's style examples: published entries from a se
   await checkpoint(team, "team-settings-changelog-screenshots");
 
   // Saved from the header, through tRPC (changelogStyle.update), and there after a reload.
-  const styleSaved = team.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/changelogStyle.update"));
+  const styleSaved = trpcRequest(team, "changelogStyle.update");
   await save.click();
   await styleSaved;
   await expect(team.getByText("Changelog saved")).toBeVisible();
