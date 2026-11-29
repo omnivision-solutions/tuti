@@ -206,7 +206,18 @@ const readers: { name: string; account?: true; served: (slug: string) => Promise
           () => false,
         ),
   },
-  { name: "subscribing (setPostSubscription)", account: true, served: async () => !(await posts.setPostSubscription(fixture.postId, true)).error },
+  {
+    // As the post's page sends it: subscriptions.set through the router, as the request's session.
+    name: "subscribing (subscriptions.set)",
+    account: true,
+    served: async (slug) =>
+      createCaller(sessionContext(await getSession()))
+        .subscriptions.set({ project: slug, number: fixture.postNumber, subscribed: true })
+        .then(
+          () => true,
+          () => false,
+        ),
+  },
   { name: "commenting (comments.create)", account: true, served: async () => !(await addComment({}, form({ postId: fixture.postId, body: "Me too" }))).error },
   { name: "reacting to the changelog", account: true, served: async (slug) => !(await changelog.reactToChangelogEntry(slug, 1, "tada", true)).error },
   { name: "what's new seen", account: true, served: async (slug) => !(await changelogSeen.markChangelogSeen(slug, new Date().toISOString())).error },

@@ -6,10 +6,9 @@ import { createPost } from "@/server/operations/create";
 import { mergePost, updatePost } from "@/server/operations/manage";
 import { setSubscription, setVote } from "@/server/operations/more";
 import { call } from "@/server/operations/run";
-import { actAs, createProject, signUp } from "@/test/helpers";
+import { callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
-import { setPostSubscription } from "./posts";
 
 const verified = async (name: string) => {
   const user = await signUp(name);
@@ -27,30 +26,34 @@ async function fixture() {
   const post = await call(createPost, as(author.id), { board: "feature-requests", title: "Dark mode" });
   const { id: postId } = await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: post.number }, select: { id: true } });
   const subscribers = () => prisma.postSubscription.findMany({ where: { postId }, select: { userId: true } });
-  return { owner, project, as, post, postId, subscribers };
+  // As the post's page sends it: subscriptions.set through the router, as the request's session; {} or the refusal's message.
+  const follow = async (who: TestUser | null, subscribed: boolean) =>
+    (await callerAs(who)).subscriptions.set({ project: project.slug, number: post.number, subscribed }).then(
+      () => ({}),
+      (error: Error) => ({ error: error.message }),
+    );
+  return { owner, project, as, post, postId, subscribers, follow };
 }
 
 test("Subscribe and Unsubscribe on a post, signed in; signed out it asks to sign in; not on a completed or closed post", async () => {
-  const { postId, subscribers } = await fixture();
+  const { postId, subscribers, follow } = await fixture();
   const reader = await verified("Reader");
 
-  actAs(null);
-  expect(await setPostSubscription(postId, true)).toEqual({ error: "Sign in to subscribe" });
+  expect(await follow(null, true)).toEqual({ error: "Sign in to do this" });
   expect(await subscribers()).toEqual([]);
 
-  actAs(reader);
-  expect(await setPostSubscription(postId, true)).toEqual({});
+  expect(await follow(reader, true)).toEqual({});
   // Twice is still once.
-  expect(await setPostSubscription(postId, true)).toEqual({});
+  expect(await follow(reader, true)).toEqual({});
   expect(await subscribers()).toEqual([{ userId: reader.id }]);
-  expect(await setPostSubscription(postId, false)).toEqual({});
+  expect(await follow(reader, false)).toEqual({});
   expect(await subscribers()).toEqual([]);
 
   // Completed or closed, there's nothing more to follow (stopping still works).
   for (const status of ["COMPLETED", "CLOSED"] as const) {
     await prisma.post.update({ where: { id: postId }, data: { status } });
-    expect(await setPostSubscription(postId, true)).toEqual({ error: "This post is completed or closed; there's nothing more to follow" });
-    expect(await setPostSubscription(postId, false)).toEqual({});
+    expect(await follow(reader, true)).toEqual({ error: "This post is completed or closed; there's nothing more to follow" });
+    expect(await follow(reader, false)).toEqual({});
   }
   expect(await subscribers()).toEqual([]);
 });
@@ -76,7 +79,7 @@ test("the shipped email reaches a subscriber who didn't vote, a voter who also s
 });
 
 test("a merge moves its subscribers to the post it's merged into (each once), and a merged post takes no more", async () => {
-  const { as, post, project, owner, postId, subscribers } = await fixture();
+  const { as, post, project, owner, subscribers, follow } = await fixture();
   const [both, onlyHere] = [await verified("Both"), await verified("Only here")];
   const target = await call(createPost, as(owner.id), { board: "feature-requests", title: "Night theme" });
   await call(setSubscription, as(both.id), { number: target.number, subscribed: true });
@@ -89,6 +92,5 @@ test("a merge moves its subscribers to the post it's merged into (each once), an
   expect(await subscribers()).toEqual([]);
   const moved = await prisma.postSubscription.findMany({ where: { post: { projectId: project.id, number: target.number } }, select: { userId: true } });
   expect(moved.map((s) => s.userId).sort()).toEqual([both.id, onlyHere.id].sort());
-  actAs(both);
-  expect(await setPostSubscription(postId, true)).toEqual({ error: "This post was merged into another one; follow that one instead" });
+  expect(await follow(both, true)).toEqual({ error: "This post was merged into another one; follow that one instead" });
 });

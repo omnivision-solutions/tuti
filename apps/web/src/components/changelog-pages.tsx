@@ -126,7 +126,7 @@ const changelogDescription = (t: Awaited<ReturnType<typeof portalTranslator<"cha
   name ? t("description", { name }) : t("descriptionBare");
 
 /**
- * The changelog by email (subscribeToChangelog; a private portal's pages are its readers' only), where email is set up: a signed-in reader's
+ * The changelog by email (changelogSubscribers.request; a private portal's pages are its readers' only), where email is set up: a signed-in reader's
  * standing as their Account has it (accountEmails), so the pages agree; otherwise the form to subscribe. `inCard`: in a
  * card that has its own heading (a board's Get updates). A function the pages await, not a component, so they render
  * in one pass.

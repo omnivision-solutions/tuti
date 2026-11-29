@@ -7,10 +7,10 @@ import { keepingFields } from "@/lib/forms";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { subscribeToChangelog } from "@/server/changelog-subscribe";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 
 /**
- * "Get updates by email" on the portal's changelog (a plain section, under an entry): a link to confirm is emailed first (subscribeToChangelog). `inCard`:
+ * "Get updates by email" on the portal's changelog (a plain section, under an entry): a link to confirm is emailed first (changelogSubscribers.request through /api/trpc). `inCard`:
  * just the form, in a card with its own heading (a board's Get updates).
  */
 export function ChangelogSubscribe({
@@ -29,8 +29,14 @@ export function ChangelogSubscribe({
   const t = useTranslations("changelog");
   const headingId = useId();
   const errorId = useId();
-  const [state, action, pending] = useActionState(
-    (_prev: { error?: string; sentTo?: string }, form: FormData) => subscribeToChangelog(projectSlug, form),
+  const client = useTRPCClient();
+  // Nothing on the page changes with it (the address is emailed), so no refresh; Subscribe is disabled while it sends.
+  const [state, action, pending] = useActionState<{ error?: string; sentTo?: string }, FormData>(
+    (_prev, form) =>
+      client.changelogSubscribers.request.mutate({ project: projectSlug, email: String(form.get("email") ?? "") }).then(
+        ({ sentTo }) => ({ sentTo }),
+        (error: unknown) => ({ error: errorMessage(error) }),
+      ),
     {},
   );
   const form = (

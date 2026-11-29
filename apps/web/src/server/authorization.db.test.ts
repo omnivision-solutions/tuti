@@ -31,7 +31,6 @@ import * as appWidget from "./app-widget";
 import * as assistant from "./assistant";
 import * as changelog from "./changelog";
 import * as changelogSeen from "./changelog-seen";
-import * as changelogSubscribe from "./changelog-subscribe";
 import * as codeChanges from "./code-changes";
 import * as codeChangesTuning from "./code-changes-tuning";
 import * as credits from "./credits";
@@ -77,7 +76,6 @@ import { call } from "./operations/run";
 const modules = {
   changelog,
   "changelog-seen": changelogSeen,
-  "changelog-subscribe": changelogSubscribe,
   "code-changes": codeChanges,
   "code-changes-tuning": codeChangesTuning,
   credits,
@@ -243,13 +241,6 @@ const matrix: Matrix = {
   },
   "email-preferences": {
     setEmailPreference: { allowed: "signed in", refusesSsoUsers: true, call: (slug) => emailPreferences.setEmailPreference(slug, "followedPosts", false) },
-  },
-  // Anyone may ask for a public portal's changelog by email; only the address's owner can confirm (see changelog-subscribers.db.test.ts).
-  "changelog-subscribe": {
-    subscribeToChangelog: {
-      allowed: "public",
-      call: (slug) => changelogSubscribe.subscribeToChangelog(slug, form({ email: `e2e-${crypto.randomUUID()}@example.com` })),
-    },
   },
   docs: {
     saveArticle: {
@@ -513,7 +504,6 @@ const matrix: Matrix = {
       call: (slug) =>
         posts.createPost({}, form({ projectSlug: slug, boardSlug: "feature-requests", title: "Dark mode" })),
     },
-    setPostSubscription: { allowed: "signed in", refusesSsoUsers: true, call: (_slug, f) => posts.setPostSubscription(f.postId, true) },
   },
   projects: {
     createProject: {
@@ -1272,6 +1262,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "changelogStyle.cover": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.changelogStyle.cover({ project: slug, design: "title" }) },
   "changelogStyle.settings": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.changelogStyle.settings({ project: slug }) },
   "changelogStyle.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.changelogStyle.update({ project: slug, tone: "Matrix tone" }) },
+  // The portal's "Get updates by email": anyone who can read the portal, signed in or not.
+  "changelogSubscribers.request": { allowed: "public", scope: "write", call: (caller, slug) => caller.changelogSubscribers.request({ project: slug, email: "e2e-matrix-request@example.com" }) },
   // What an Autopilot email's button acts on (the act route).
   "codeChanges.button": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.codeChanges.button({ project: slug, id: "none", actions: [] }) },
   // Owners only (plans are off here, so every project has Advanced tuning).
@@ -1528,6 +1520,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "sso.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.sso.get({ project: slug }) },
   "sso.rotate": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.sso.rotate({ project: slug }) },
   "sso.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.sso.update({ project: slug, signInUrl: "https://app.example.com/login" }) },
+  // A post's Subscribe on the portal: signed in, never another project's SSO user.
+  "subscriptions.set": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.subscriptions.set({ project: slug, number: 1, subscribed: true }) },
   "support.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.support.get({ project: slug }) },
   "tabs.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.create({ project: slug, name: `API ${crypto.randomUUID().slice(0, 8)}` }) },
   "tabs.delete": {

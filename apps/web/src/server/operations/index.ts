@@ -69,6 +69,7 @@ import {
   addChangelogSubscribers,
   listChangelogSubscribers,
   removeChangelogSubscribers,
+  requestChangelogEmails,
 } from "./changelog-subscribers";
 import {
   getChangelogTranslation,
@@ -574,6 +575,7 @@ export const all = [
   listChangelogSubscribers,
   addChangelogSubscribers,
   removeChangelogSubscribers,
+  requestChangelogEmails,
   listDuplicates,
   dismissDuplicate,
   getWidgetSettings,

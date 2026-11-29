@@ -129,6 +129,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "changelogSubscribers.add": () => ({ emails: ["e2e-matrix-subscriber@example.com"] }),
   "changelogSubscribers.list": () => ({}),
   "changelogSubscribers.remove": () => ({ emails: ["e2e-matrix-subscriber@example.com"] }),
+  "changelogSubscribers.request": () => ({ email: "e2e-matrix-request@example.com" }),
   "codeChangeActions.apply": (f) => ({ id: f.linkActionId }),
   "codeChangeActions.applyMany": (f) => ({ actions: [{ id: f.linkActionId }] }),
   "codeChangeActions.dismiss": (f) => ({ id: f.dismissActionId, reason: "Not this one" }),
