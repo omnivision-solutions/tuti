@@ -1,5 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 
+import type { Route } from "@playwright/test";
+
 import { expect, test } from "./fixtures";
 import pg from "pg";
 
@@ -219,16 +221,60 @@ test("an owner finds Advanced tuning on Settings → Autopilot, where it opens t
   await expect(save).toBeFocused();
 
   // Changed elsewhere while the page is open (another owner, the API): a Save of another field leaves it as stored, and
-  // the form then shows it.
+  // the form then shows it. The page hears of the change while that save runs (the live stream refreshes the page as it
+  // opens): the form keeps what's being saved, locked, until the save's own refresh starts it again.
+  const gate = () => {
+    let open!: () => void;
+    const opened = new Promise<void>((resolve) => (open = resolve));
+    return { open, opened };
+  };
+  const streamOpens = gate();
+  await owner.route("**/api/live?*", async (route) => {
+    await streamOpens.opened;
+    await route.fallback();
+  });
+  // The page's refreshes: the stream's, rendered with the change, lands once the save is clicked; the save's waits.
+  const [streamRendered, streamLands, saveRefreshAsked, saveRefreshGoes] = [gate(), gate(), gate(), gate()];
+  let refreshes = 0;
+  const refresh = (url: URL) => url.pathname.endsWith(`/${slug}/settings/autopilot/tuning`) && url.searchParams.has("_rsc");
+  const holdRefreshes = async (route: Route) => {
+    if (route.request().headers()["next-router-prefetch"]) {
+      return route.fallback();
+    }
+    refreshes += 1;
+    if (refreshes === 1) {
+      const response = await route.fetch();
+      streamRendered.open();
+      await streamLands.opened;
+      return route.fulfill({ response });
+    }
+    saveRefreshAsked.open();
+    await saveRefreshGoes.opened;
+    return route.fallback();
+  };
+  await owner.route(refresh, holdRefreshes);
   await owner.reload();
   await expect(writing).toHaveValue("10");
   await stored(slug, { "write.rounds": 4 });
+  streamOpens.open();
+  await streamRendered.opened;
   await deciding.fill("9");
   await expect(save).toBeEnabled();
+  const saving = await holdActions(owner);
   await save.click();
-  await expect.poll(async () => (await stored(slug))["decide.rounds"]).toBe(9);
-  expect((await stored(slug))["write.rounds"]).toBe(4);
+  streamLands.open();
+  await saving();
+  await saveRefreshAsked.opened;
   await expect(writing).toHaveValue("4");
+  await expect(deciding).toHaveValue("9");
+  await expect(owner.getByRole("button", { name: "Saving…" })).toBeDisabled();
+  await expect(resetAll).toBeDisabled();
+  saveRefreshGoes.open();
+  await expect(save).toBeDisabled();
+  await expect(deciding).toHaveValue("9");
+  await expect(writing).toHaveValue("4");
+  await owner.unroute(refresh, holdRefreshes);
+  expect(await stored(slug)).toMatchObject({ "decide.rounds": 9, "write.rounds": 4 });
 
   // A number typed with a leading zero is saved as the number: saving again records nothing.
   // Each save waits for its own answer from the server (codeChangesTuning.update, through tRPC), registered before its
