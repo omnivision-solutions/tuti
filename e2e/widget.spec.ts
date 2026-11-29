@@ -369,13 +369,11 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   let releaseSeen = () => {};
   let seenHeld = () => {};
   const held = new Promise<void>((resolve) => (seenHeld = resolve));
-  await ada.route("**/changelog", async (route) => {
-    if (route.request().method() === "POST") {
-      await new Promise<void>((resolve) => {
-        releaseSeen = resolve;
-        seenHeld();
-      });
-    }
+  await ada.route("**/api/trpc/changelog.seen**", async (route) => {
+    await new Promise<void>((resolve) => {
+      releaseSeen = resolve;
+      seenHeld();
+    });
     await route.continue();
   });
   await changelogTab.click();
@@ -383,10 +381,10 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(changelogTab).toHaveText("Changelog");
   // Released only once it's actually held (the page may render before it sends the request).
   await held;
-  const recorded = ada.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/changelog"));
+  const recorded = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.seen"));
   releaseSeen();
   await recorded;
-  await ada.unroute("**/changelog");
+  await ada.unroute("**/api/trpc/changelog.seen**");
   const otherDevice = await (await browser.newContext({ storageState: await ada.context().storageState() })).newPage();
   await otherDevice.goto(`${portalUrl(slug)}/roadmap`);
   await expect(otherDevice.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: /^Changelog/ })).toHaveText("Changelog");
