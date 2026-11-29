@@ -963,6 +963,21 @@ describe("swiping a row", () => {
     expect(announce).toHaveBeenCalledWith("Back in the inbox");
   });
 
+  it("says why a wake was refused", async () => {
+    const { changes } = fakeServer({ acme: [row("Invite link expired")] }, { snoozed: [1] });
+    const sheet = jest.spyOn(ActionSheetIOS, "showActionSheetWithOptions").mockImplementation(() => {});
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    await render(<Inbox />);
+    await chooseView(/^Snoozed/);
+    await screen.findByText("Invite link expired");
+
+    await pressAction("Snooze");
+    await act(async () => sheet.mock.calls[0]![1](3));
+    await act(async () => changes[0]!.answer(false, "Spam isn't snoozed."));
+    expect(alert).toHaveBeenCalledWith(`Couldn't wake "Invite link expired"`, "Spam isn't snoozed.");
+    expect(screen.getByText("Invite link expired")).toBeTruthy();
+  });
+
   it("has nothing for a closed one, and Close but not Snooze in Spam, as the details sheet", async () => {
     fakeServer({ acme: [row("Old one", { status: "closed" }), row("Win a prize")] }, { spam: [2] });
     await render(<Inbox />);
