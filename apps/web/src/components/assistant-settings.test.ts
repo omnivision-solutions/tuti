@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-vi.mock("@/server/assistant", () => ({ saveAssistantSettings: vi.fn(async () => ({})) }));
+const saves = vi.hoisted(() => vi.fn());
+const refreshes = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshes }) }));
+vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({ assistant: { update: { mutate: saves } } }), errorMessage: () => "Couldn't save that." }));
 
 const { AssistantSettings, OffLimitsTopics } = await import("./assistant-settings");
 
@@ -32,6 +35,10 @@ async function render(saved: string[], max = 20) {
   };
 }
 
+beforeEach(() => {
+  saves.mockReset();
+  refreshes.mockReset();
+});
 afterEach(() => document.body.replaceChildren());
 
 test("saved topics are chips, each a field of the form; Enter adds one, trimmed, and never twice", async () => {
@@ -165,4 +172,27 @@ test("the form has one box for instructions and none for a tone", async () => {
   const instructions = root.querySelector<HTMLTextAreaElement>('[name="instructions"]')!;
   expect(instructions.value).toBe("Cheerful\n\nCall it Acme.");
   expect(instructions.maxLength).toBe(2202);
+});
+
+test("the form as assistant.update gets it: line breaks as the box shows them, topics trimmed, an empty box left out; a save refreshes the page, a refused one doesn't", async () => {
+  const root = document.createElement("div");
+  document.body.append(root);
+  const settings = { tone: "" as const, length: "medium" as const, instructions: "", offLimits: ["refund"] };
+  await act(async () => createRoot(root).render(h(AssistantSettings, { projectSlug: "acme", settings, limits: { instructions: 2202, topics: 20, topic: 60 } })));
+  // A form sends a textarea's line breaks as CRLF.
+  root.querySelector<HTMLTextAreaElement>('[name="instructions"]')!.value = "Cheerful\r\n\r\nCall it Acme.";
+  const submit = () => act(async () => void root.querySelector("form")!.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true })));
+  saves.mockResolvedValue({});
+  await submit();
+  expect(saves).toHaveBeenCalledExactlyOnceWith({ project: "acme", length: "medium", instructions: "Cheerful\n\nCall it Acme.", offLimits: ["refund"] });
+  expect(refreshes).toHaveBeenCalledOnce();
+  // Typed in the box and not added yet, it's sent too, trimmed.
+  root.querySelector<HTMLInputElement>("#assistant-off-limits")!.value = "  legal advice ";
+  saves.mockClear();
+  refreshes.mockClear();
+  saves.mockRejectedValue(new Error("refused"));
+  await submit();
+  expect(saves).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ offLimits: ["refund", "legal advice"] }));
+  expect(refreshes).not.toHaveBeenCalled();
+  expect(root.textContent).toContain("Couldn't save that.");
 });

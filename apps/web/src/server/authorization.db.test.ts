@@ -28,7 +28,6 @@ import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
 import * as appSearch from "./app-search";
 import * as appWidget from "./app-widget";
-import * as assistant from "./assistant";
 import * as changelog from "./changelog";
 import * as changelogSeen from "./changelog-seen";
 import * as codeChanges from "./code-changes";
@@ -82,7 +81,6 @@ const modules = {
   "api-keys": apiKeys,
   "app-search": appSearch,
   "app-widget": appWidget,
-  assistant,
   github,
   docs,
   "docs-readers": docsReaders,
@@ -175,12 +173,6 @@ const matrix: Matrix = {
   // Owners only, like Autopilot's other settings (plans are off here, so every project has it).
   "code-changes-tuning": {
     saveCodeChangesTuning: { allowed: "OWNER", call: (slug) => codeChangesTuning.saveCodeChangesTuning(slug, {}, form({ "decide.rounds": "6" })) },
-  },
-  assistant: {
-    saveAssistantSettings: {
-      allowed: "ADMIN",
-      call: (slug) => assistant.saveAssistantSettings(slug, {}, form({ length: "short", instructions: "Say hi", offLimits: "refund" })),
-    },
   },
   changelog: {
     saveChangelogEntry: {
@@ -1230,6 +1222,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // The docs' tree: an article dropped into a collection.
   "articles.reorder": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.reorder({ project: slug, slug: "matrix-draft", collection: "basics", position: 0 }) },
   "articles.screenshotsStatus": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.screenshotsStatus({ project: slug, slug: "matrix-article" }) },
+  "assistant.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.assistant.get({ project: slug }) },
+  "assistant.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.assistant.update({ project: slug, length: "short", instructions: "Say hi", offLimits: ["refund"] }) },
   // Feedback → Boards: the team reads it; owners and admins change boards.
   "boards.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.boards.create({ project: slug, name: "Ideas", slug: `ideas-${crypto.randomUUID().slice(0, 8)}` }) },
   "boards.delete": {

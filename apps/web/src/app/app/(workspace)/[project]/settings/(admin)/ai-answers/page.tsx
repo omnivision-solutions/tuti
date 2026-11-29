@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 import { aiEnabled } from "@tuti/shared";
-import { notFound } from "next/navigation";
 
 import { AiModelSetting } from "@/components/ai-model-setting";
 import { AssistantSettings } from "@/components/assistant-settings";
 import { SettingsCard, SettingsPane } from "@/components/settings-card";
-import { aiModelSetting } from "@/lib/ai-model-setting";
-import { getAdminProject } from "@/server/membership";
-import { assistantSettings, MAX_ASSISTANT_INSTRUCTIONS, MAX_OFF_LIMITS_TOPIC, MAX_OFF_LIMITS_TOPICS } from "@/server/operations/assistant";
+import { MAX_ASSISTANT_INSTRUCTIONS, MAX_OFF_LIMITS_TOPIC, MAX_OFF_LIMITS_TOPICS } from "@/server/operations/assistant";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "AI answers · Settings" };
 
@@ -17,13 +15,12 @@ export const metadata: Metadata = { title: "AI answers · Settings" };
  */
 export default async function AiAnswersSettingsPage(props: PageProps<"/app/[project]/settings/ai-answers">) {
   const { project: slug } = await props.params;
-  const project = await getAdminProject(slug);
-  if (!project) {
-    notFound();
-  }
-  const [model, assistant] = await Promise.all([
-    aiEnabled() ? aiModelSetting(project, "answers", { answers: "Answers", escalations: "Summaries" }) : null,
-    assistantSettings(project.id),
+  const trpc = await serverCaller();
+  // Owners and admins only (settings.access): anyone else gets a 404.
+  const [, model, assistant] = await Promise.all([
+    trpc.settings.access({ project: slug }),
+    aiEnabled() ? trpc.aiModels.setting({ project: slug, group: "answers" }) : null,
+    trpc.assistant.get({ project: slug }),
   ]);
   return (
     <SettingsPane title="AI answers" description="Answers come only from your published articles and API reference">
