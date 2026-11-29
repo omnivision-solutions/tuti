@@ -4,11 +4,10 @@ import { ANNOUNCEMENT_WAITS_MS, handlers, languageTranslationsDone, placeScreens
 import { billingFile, type ModelFake, startModelFake, startS3Fake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
-import { actAs, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, onPortal, signUp, subscribeToChangelog, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 import { mailbox } from "@/test/mailbox";
 
-import { subscribeToChangelog } from "./changelog-subscribe";
 import { createChangelogEntry, editChangelogSection, publishChangelogEntry, updateChangelogEntry } from "./operations/changelog";
 import { getLanguages, retranslateLanguage, updateLanguages } from "./operations/languages";
 import { setEmailPreference } from "./email-preferences";
@@ -288,24 +287,14 @@ test("subscribing on a language's page keeps that language; a signed-in reader's
   const reader = await signUp("Reader");
   await onPortal(reader, project);
   actAs(reader);
-  const subscribe = (email: string) => {
-    const form = new FormData();
-    form.set("email", email);
-    return subscribeToChangelog(project.slug, form);
-  };
   const languageOf = async (email: string) => (await prisma.changelogSubscriber.findFirstOrThrow({ where: { projectId: project.id, email } })).language;
-  request.headers = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de" };
-  try {
-    expect(await subscribe(reader.email)).toEqual({ sentTo: reader.email });
-    expect(await languageOf(reader.email)).toBe("de");
-    // From the default language's pages: null (the default's).
-    request.headers = { "x-tuti-language": "en", "x-tuti-language-prefix": "" };
-    const other = `e2e-other-${project.slug}@example.com`;
-    expect(await subscribe(other)).toEqual({ sentTo: other });
-    expect(await languageOf(other)).toBeNull();
-  } finally {
-    request.headers = {};
-  }
+  // From the German page: its call says so (PAGE_LANGUAGE_HEADER).
+  expect(await subscribeToChangelog(project.slug, reader.email, "de")).toEqual({ sentTo: reader.email });
+  expect(await languageOf(reader.email)).toBe("de");
+  // From the default language's pages: null (the default's).
+  const other = `e2e-other-${project.slug}@example.com`;
+  expect(await subscribeToChangelog(project.slug, other)).toEqual({ sentTo: other });
+  expect(await languageOf(other)).toBeNull();
   // Their switch moves their own subscription, and no one else's.
   expect(await chooseLanguage(project.slug, "en")).toEqual({});
   expect(await languageOf(reader.email)).toBeNull();
@@ -335,28 +324,17 @@ test("a version the team wrote goes as it is, even behind the entry; an offline 
 
 test("subscribing again sets the language of the page it's done on; a reader's own Account switch subscribes them in their language", async () => {
   await languages({ languages: [{ code: "de", live: true, newPages: "manual" }] });
-  const subscribe = (email: string) => {
-    const form = new FormData();
-    form.set("email", email);
-    return subscribeToChangelog(project.slug, form);
-  };
   const languageOf = async (email: string) => (await prisma.changelogSubscriber.findFirstOrThrow({ where: { projectId: project.id, email } })).language;
   const address = `e2e-again-${project.slug}@example.com`;
-  try {
-    request.headers = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de" };
-    await subscribe(address);
-    expect(await languageOf(address)).toBe("de");
-    // Not confirmed yet, asked again from the default language's page: the default's.
-    request.headers = { "x-tuti-language": "en", "x-tuti-language-prefix": "" };
-    await subscribe(address);
-    expect(await languageOf(address)).toBeNull();
-    // Confirmed (and since opted out, so asking again sends a link): a typed-in address leaves its language be.
-    await prisma.changelogSubscriber.updateMany({ where: { projectId: project.id, email: address }, data: { confirmedAt: new Date(), language: "de", unsubscribedAt: new Date() } });
-    await subscribe(address);
-    expect(await languageOf(address)).toBe("de");
-  } finally {
-    request.headers = {};
-  }
+  await subscribeToChangelog(project.slug, address, "de");
+  expect(await languageOf(address)).toBe("de");
+  // Not confirmed yet, asked again from the default language's page: the default's.
+  await subscribeToChangelog(project.slug, address);
+  expect(await languageOf(address)).toBeNull();
+  // Confirmed (and since opted out, so asking again sends a link): a typed-in address leaves its language be.
+  await prisma.changelogSubscriber.updateMany({ where: { projectId: project.id, email: address }, data: { confirmedAt: new Date(), language: "de", unsubscribedAt: new Date() } });
+  await subscribeToChangelog(project.slug, address, "de");
+  expect(await languageOf(address)).toBe("de");
   // A signed-in reader who reads in German turns the changelog on from their Account: in German.
   const reader = await signUp("Reader");
   await onPortal(reader, project);
@@ -497,14 +475,7 @@ test("a signed-in reader subscribing on the default language's page gets their s
   await onPortal(reader, project);
   actAs(reader);
   expect(await chooseLanguage(project.slug, "de")).toEqual({});
-  const form = new FormData();
-  form.set("email", reader.email);
-  request.headers = { "x-tuti-language": "en", "x-tuti-language-prefix": "" };
-  try {
-    expect(await subscribeToChangelog(project.slug, form)).toEqual({ sentTo: reader.email });
-  } finally {
-    request.headers = {};
-  }
+  expect(await subscribeToChangelog(project.slug, reader.email)).toEqual({ sentTo: reader.email });
   expect((await prisma.changelogSubscriber.findFirstOrThrow({ where: { projectId: project.id, email: reader.email.toLowerCase() } })).language).toBe("de");
 });
 

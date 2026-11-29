@@ -303,6 +303,32 @@ export async function findSimilarPosts(projectSlug: string, title: string, widge
   return (await createCaller(await requestContext(said)).posts.similar({ project: projectSlug, title })).posts;
 }
 
+/**
+ * The portal's "Get updates by email" (changelogSubscribers.request), as its box asks through /api/trpc: as the request's
+ * own cookies (actAs, onPortal), from a page in `pageLanguage` (its PAGE_LANGUAGE_HEADER) where that's given. The address
+ * it was sent to, or the refusal's message.
+ */
+export async function subscribeToChangelog(projectSlug: string, email: string, pageLanguage?: string): Promise<{ sentTo?: string; error?: string }> {
+  const [{ createCaller }, { requestContext }, { headers }, { PAGE_LANGUAGE_HEADER }] = await Promise.all([
+    import("@/server/trpc/server"),
+    import("@/server/trpc/context"),
+    import("./next-headers"),
+    import("@/lib/language-addresses"),
+  ]);
+  const said = await headers();
+  // From the box's own page: the browser says so.
+  said.set("sec-fetch-site", "same-origin");
+  if (pageLanguage) {
+    said.set(PAGE_LANGUAGE_HEADER, pageLanguage);
+  }
+  return createCaller(await requestContext(said))
+    .changelogSubscribers.request({ project: projectSlug, email })
+    .then(
+      ({ sentTo }) => ({ sentTo }),
+      (error: Error) => ({ error: error.message }),
+    );
+}
+
 /** The request's cookie session's caller (actAs), as a page's client calls /api/trpc. */
 async function cookieCallerNow() {
   const [{ createCaller }, { sessionContext }, { getSession }] = await Promise.all([import("@/server/trpc/server"), import("@/server/trpc/context"), import("@/server/session")]);

@@ -4,7 +4,8 @@ import { z } from "zod";
 
 import { addSubscribers, removeSubscribers } from "@/server/changelog-subscription";
 
-import { defineOperation } from "./define";
+import { subscribeToChangelog } from "@/server/changelog-subscribe";
+import { defineOperation, OperationError } from "./define";
 
 /**
  * The team's own changes to the changelog's subscribers (changelog-subscription.ts): by address, or by their users'
@@ -117,6 +118,25 @@ export const addChangelogSubscribers = defineOperation({
     .describe("Who is subscribed now, and who wasn't added"),
   example: { emails: ["e2e-sam@example.com"], users: ["user-42"] },
   run: ({ projectId }, input) => subscribe(projectId, input),
+});
+
+export const requestChangelogEmails = defineOperation({
+  name: "changelogSubscribers.request",
+  title: "Get updates by email",
+  summary: "The portal's \"Get updates by email\": emails the address a link to confirm (nothing else until it's confirmed), for anyone who may read the portal.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "reader",
+  input: z.object({ email: z.string().max(400) }),
+  output: z.object({ sentTo: z.string() }),
+  run: async ({ actor, projectId, pageLanguage }, { email }) => {
+    const result = await subscribeToChangelog(projectId, { email }, { actor, pageLanguage });
+    if (result.error || !result.sentTo) {
+      throw new OperationError(400, "not_sent", result.error ?? "Updates by email aren't available here.", "email");
+    }
+    return { sentTo: result.sentTo };
+  },
 });
 
 export const removeChangelogSubscribers = defineOperation({

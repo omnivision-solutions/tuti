@@ -24,11 +24,10 @@ import { addChangelogSubscribers, listChangelogSubscribers, removeChangelogSubsc
 import { emailPreferences, updateEmailPreferences } from "@/server/operations/email-preferences";
 import { syncUsersOperation } from "@/server/operations/users";
 import { call } from "@/server/operations/run";
-import { actAs, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, onPortal, signUp, subscribeToChangelog, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 
-import { subscribeToChangelog } from "./changelog-subscribe";
 import { setEmailPreference } from "./email-preferences";
 import { addSampleContent } from "./sample-content";
 import { CONFIRM_LINK_HOURS } from "./changelog-subscription";
@@ -94,11 +93,7 @@ const newAddress = () => `e2e-${randomUUID()}@example.com`;
 const emailsTo = (address: string) => mailbox.emails.filter((email) => email.to.includes(address));
 const entryEmailsTo = (address: string) => emailsTo(address).filter((email) => email.subject.startsWith(`${project.name}: `));
 
-function subscribe(email: string, slug = project.slug) {
-  const form = new FormData();
-  form.set("email", email);
-  return subscribeToChangelog(slug, form);
-}
+const subscribe = (email: string, slug = project.slug) => subscribeToChangelog(slug, email);
 
 /** The confirmation token (`confirm`) in the latest confirmation email to `email`. */
 async function confirmationTo(email: string) {
@@ -275,7 +270,7 @@ describe("subscribing", () => {
     await prisma.portalReader.create({ data: { projectId: project.id, email: ada.email } });
     const stranger = newAddress();
     actAs(null);
-    expect(await subscribe(ada.email)).toEqual({ error: "Updates by email aren't available here." });
+    expect(await subscribe(ada.email)).toEqual({ error: "This portal is private: sign in as one of its readers" });
     actAs(ada);
     expect(await subscribe(ada.email)).toEqual({ sentTo: ada.email });
     expect(emailsTo(ada.email)).toHaveLength(1);
@@ -416,7 +411,7 @@ describe("subscribing", () => {
 
     await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
     const ada = newAddress();
-    expect(await subscribe(ada)).toEqual({ error: "Updates by email aren't available here." });
+    expect(await subscribe(ada)).toEqual({ error: "This portal is private: sign in as one of its readers" });
     expect(emailsTo(ada)).toEqual([]);
   });
 
@@ -2104,7 +2099,8 @@ test("subscribed on a German page: the confirmation email is German, its link op
   const email = newAddress();
   const german = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de" };
   request.headers = german;
-  expect(await subscribe(email)).toEqual({ sentTo: email });
+  // Asked from the German page: its call says its language (PAGE_LANGUAGE_HEADER).
+  expect(await subscribeToChangelog(project.slug, email, "de")).toEqual({ sentTo: email });
   const message = await mailbox.latestTo(email);
   expect(message.subject).toBe(`Updates von ${project.name} per E-Mail bestätigen`);
   expect(message.text).toContain(`Bestätige, um die Changelog-Einträge zu bekommen, die ${project.name} an Abonnenten mailt`);
@@ -2130,14 +2126,14 @@ test("subscribed on a German page: the confirmation email is German, its link op
 test("a subscription in a language taken offline since: its confirmation email and link fall back to the default language's", async () => {
   await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", live: true, automatic: false } });
   const email = newAddress();
-  request.headers = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de" };
-  expect(await subscribe(email)).toEqual({ sentTo: email });
+  // Asked from the German page: its call says its language (PAGE_LANGUAGE_HEADER).
+  expect(await subscribeToChangelog(project.slug, email, "de")).toEqual({ sentTo: email });
+  expect((await prisma.changelogSubscriber.findFirstOrThrow({ where: { projectId: project.id, email } })).language).toBe("de");
   await prisma.projectLanguage.updateMany({ where: { projectId: project.id, code: "de" }, data: { live: false } });
   // Asked again (not confirmed yet) on the default language's page would set it there; here the same German page sends again.
   // Its own address's links only (stored by the address's hash, as countEmailedLink keeps them), past the hourly limit.
   await prisma.signInLink.deleteMany({ where: { projectId: project.id, emailHash: hashSecret(email) } });
-  expect(await subscribe(email)).toEqual({ sentTo: email });
-  request.headers = {};
+  expect(await subscribeToChangelog(project.slug, email, "de")).toEqual({ sentTo: email });
   const message = await mailbox.latestTo(email);
   expect(message.subject).toBe(`Confirm ${project.name}'s updates by email`);
   expect(new URL(message.text.split(/\s+/).find((word) => word.includes("/changelog/subscription?"))!).pathname).toBe("/changelog/subscription");

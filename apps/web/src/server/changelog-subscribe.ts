@@ -1,5 +1,3 @@
-"use server";
-
 import { prisma } from "@tuti/db";
 import { emailConfigured } from "@tuti/email";
 import { changelogReach, projectEmailWaits, reached } from "@tuti/jobs";
@@ -8,28 +6,31 @@ import { headers } from "next/headers";
 import { z } from "zod";
 
 import { emailConfirmation } from "./changelog-subscription";
-import { mayRead } from "./portal-access";
 import { countEmailedLink } from "./email-link-limits";
-import { portalLanguage } from "./portal-base";
+import type { Actor } from "./operations/define";
 import { subscriberLanguage } from "./portal-language";
-import { sessionIn } from "./session";
 
 const fields = z.object({ email: z.string().trim().toLowerCase().max(320).pipe(z.email("Enter a valid email address")) });
 
 /**
- * "Get updates by email" on a portal's changelog: emails a link to confirm (double opt-in), so nothing else is sent
+ * "Get updates by email" on a portal's changelog (changelogSubscribers.request, as someone who may read the portal: on a
+ * private one, its readers): emails a link to confirm (double opt-in), so nothing else is sent
  * until the address's owner confirms. Counted with the other emailed links' limits. Says the same whether or not the
  * address gets it already (which gets nothing), so it tells nobody who's subscribed. On a private portal, for its readers
  * (signed in), and to an address that's one of them only (changelogReach's "private": nothing sent, the same answer):
  * its entries are for them. Nothing is sent while the project's
  * email is paused (its bounces or complaints went over): typed-in addresses are what bounce.
  */
-export async function subscribeToChangelog(projectSlug: string, form: FormData): Promise<{ error?: string; sentTo?: string }> {
-  const project = await prisma.project.findUnique({ where: { slug: projectSlug }, select: { id: true, name: true, portalAccess: true } });
-  if (!project || !emailConfigured() || (project.portalAccess !== "PUBLIC" && !(await mayRead(project.id)))) {
+export async function subscribeToChangelog(
+  projectId: string,
+  form: { email: unknown },
+  { actor, pageLanguage }: { actor: Actor; pageLanguage?: string },
+): Promise<{ error?: string; sentTo?: string }> {
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { id: true, slug: true, name: true } });
+  if (!emailConfigured()) {
     return { error: "Updates by email aren't available here." };
   }
-  const parsed = fields.safeParse({ email: form.get("email") });
+  const parsed = fields.safeParse({ email: form.email });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]!.message };
   }
@@ -53,11 +54,11 @@ export async function subscribeToChangelog(projectSlug: string, form: FormData):
   if (!sends) {
     return { sentTo: email };
   }
-  // The language of the page they subscribed on (docs/plan.md L16): a language's own address ("/de/changelog"); on the
-  // default language's, a signed-in reader's saved one, else the default's (null). Their emails come in it where the entry is translated.
-  const { language: address, prefix } = await portalLanguage();
-  const session = prefix ? null : await sessionIn(project.id);
-  const language = prefix && address && isLanguage(address) ? address : session ? ((await subscriberLanguage(project.id, session.user.id)) ?? null) : null;
+  // The language of the page they subscribed on (docs/plan.md L16): a language's own address ("/de/changelog": the page's
+  // language its call says, PAGE_LANGUAGE_HEADER); on the default language's, a signed-in reader's saved one, else the
+  // default's (null). Their emails come in it where the entry is translated.
+  const language =
+    pageLanguage && isLanguage(pageLanguage) ? pageLanguage : actor.kind === "user" ? ((await subscriberLanguage(project.id, actor.userId)) ?? null) : null;
   const subscriber = await prisma.changelogSubscriber.upsert({
     where: { projectId_email: { projectId: project.id, email } },
     create: { projectId: project.id, email, language },
@@ -71,6 +72,6 @@ export async function subscribeToChangelog(projectSlug: string, form: FormData):
   }
   // A new one, one not confirmed (asked before, or unsubscribed since), or one who's turned all of the project's
   // emails off (their link offers to turn them back on): a link of this request's own (emailConfirmation).
-  const sent = await emailConfirmation({ ...project, slug: projectSlug }, subscriber);
+  const sent = await emailConfirmation(project, subscriber);
   return sent.error ? { error: sent.error } : { sentTo: email };
 }

@@ -3,13 +3,14 @@
 import type { PostStatus } from "@tuti/db";
 import { BellIcon, BellOffIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useOptimistic, useTransition } from "react";
 import { toast } from "sonner";
 
 import { useSignInHref } from "@/components/sign-in-link";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { setPostSubscription } from "@/server/posts";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 
 /**
  * Whether only shipping is still to come for a post in `status`, as its emails promise (the line says "when it ships", else
@@ -28,7 +29,18 @@ const PHONE = "font-semibold max-lg:px-3 max-lg:[&>svg]:hidden";
  * so the button isn't swapped for the line under someone using it. The page leaves it out for a post that won't ship
  * again and for people its emails can't reach.
  */
-export function SubscribeButton({ postId, status, subscribed, following, signedIn }: { postId: string; status: PostStatus; subscribed: boolean; following: boolean; signedIn: boolean }) {
+export function SubscribeButton({
+  project,
+  number,
+  status,
+  subscribed,
+  following,
+  signedIn,
+}: {
+  /** The post: its project's slug and its number (subscriptions.set). */
+  project: string;
+  number: number;
+  status: PostStatus; subscribed: boolean; following: boolean; signedIn: boolean }) {
   // What Subscribe does, under it in the post's card; only while it offers Subscribe.
   const t = useTranslations("feedback");
   const hint = (
@@ -39,6 +51,8 @@ export function SubscribeButton({ postId, status, subscribed, following, signedI
   const signInHref = useSignInHref();
   const [pending, startTransition] = useTransition();
   const [optimistic, setOptimistic] = useOptimistic(subscribed);
+  const client = useTRPCClient();
+  const router = useRouter();
 
   if (!signedIn) {
     return (
@@ -67,12 +81,19 @@ export function SubscribeButton({ postId, status, subscribed, following, signedI
         size="lg"
         className={PHONE}
         disabled={pending}
-        // Keeps the keyboard's focus while it saves.
+        // Keeps the keyboard's focus while it saves. Disabled while its save goes (`pending`), so two of its saves never
+        // overlap: each lands before the next is sent.
         focusableWhenDisabled
         onClick={() =>
           startTransition(async () => {
-            setOptimistic(!optimistic);
-            const result = await setPostSubscription(postId, !optimistic);
+            const next = !optimistic;
+            setOptimistic(next);
+            const result: { error?: string } = await client.subscriptions.set.mutate({ project, number, subscribed: next }).then(
+              // Saved: the page again. After an await a transition has to be started again, so the refresh is one too: the
+              // button shown stays till the page's own answer comes, without flickering back.
+              () => (startTransition(() => router.refresh()), {}),
+              (error: unknown) => ({ error: errorMessage(error) }),
+            );
             if (result.error) {
               toast.error(result.error);
             }
