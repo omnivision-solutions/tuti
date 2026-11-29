@@ -157,6 +157,32 @@ export const getAskingSettings = defineOperation({
   },
 });
 
+/**
+ * Internal: Settings → User properties: the properties listed (the users' first 200 names, those with a format set before
+ * and Who's asking's, past the first 200 too), which hold numbers, and their formats.
+ */
+export const getPropertiesSettings = defineOperation({
+  name: "settings.properties",
+  title: "Get the user properties",
+  summary: "Settings → User properties: the users' properties, those holding numbers, and each one's name and format.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({ properties: z.array(z.string()), numbers: z.array(z.string()), formats: z.record(z.string(), propertyFormat) }),
+  run: async ({ projectId }) => {
+    const [project, properties, numbers] = await Promise.all([
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { askingProperty: true, propertyFormats: true } }),
+      propertyNames(projectId),
+      numberPropertyNames(projectId),
+    ]);
+    const formats = storedPropertyFormats(project.propertyFormats);
+    const listed = [...new Set([...properties, ...Object.keys(formats), ...(project.askingProperty ? [project.askingProperty] : [])])].sort();
+    return { properties: listed, numbers, formats };
+  },
+});
+
 /** The project's groups by name, each with who's in it now (or just group `key`). */
 export async function groupsWithReaders(projectId: string, key?: string): Promise<GroupView[]> {
   const groups = await prisma.readerGroup.findMany({

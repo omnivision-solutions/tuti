@@ -2,10 +2,8 @@
 
 import { refresh } from "next/cache";
 
-import type { PropertyFormats } from "@/lib/property-formats";
-
 import { removeChangelogSubscribers } from "./operations/changelog-subscribers";
-import { updateProject, updatePropertyFormats } from "./operations/more";
+import { updateProject } from "./operations/more";
 import { asAdmin, call } from "./operations/run";
 
 /** Users' Columns: the properties the table shows, in order (see project.update's userColumns). */
@@ -24,12 +22,5 @@ export async function removeChangelogSubscriber(projectSlug: string, email: stri
     refresh();
   }
   return result;
-}
-
-/** Settings → Users → User properties: the team's name and format for one property, or a few, keeping the rest (propertyFormats.update). */
-export async function setPropertyFormats(projectSlug: string, changes: PropertyFormats): Promise<{ error?: string }> {
-  return asAdmin(projectSlug, "Only project owners and admins can change how properties show", (context) =>
-    call(updatePropertyFormats, context, { formats: changes ?? {} }),
-  );
 }
 
