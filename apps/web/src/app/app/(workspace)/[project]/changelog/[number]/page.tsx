@@ -13,7 +13,7 @@ import { ExternalLinkIcon } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { ChangelogEntryActions, ChangelogForm, ChangelogSaving, type TagName } from "@/components/changelog";
-import { ChangelogLanguageList, ChangelogLanguagePill, ChangelogVersionEditor, ChangelogVersionSave } from "@/components/changelog-languages";
+import { ChangelogLanguageList, ChangelogLanguagePill, ChangelogEntryVersionEditor, ChangelogVersionSave } from "@/components/changelog-languages";
 import { NO_AI_WAITING, versionFormKey, versionTextKey } from "@/lib/changelog-versions";
 import { entryLanguages } from "@/server/changelog-languages";
 import { ChangelogComment } from "@/components/changelog-comment";
@@ -28,7 +28,6 @@ import { formatDate } from "@/lib/format";
 import { entryPosts, entryTold, generatorSources } from "@/server/changelog-queries";
 import { IMPORT_SOURCES, type ImportSourceKey } from "@/lib/import-parts";
 import { emailedOnCompletion } from "@/server/operations/code-changes";
-import { keepChangelogVersionUpToDate, saveChangelogVersion } from "@/server/changelog";
 import { readChangelogVersion } from "@/server/operations/changelog-translations";
 import { entryScreenshots, placeLeftoverScreenshots } from "@/server/operations/screenshots";
 import { displayDoc } from "@/server/content";
@@ -273,12 +272,12 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
             */}
             {version ? (
               // One per language, carrying what's typed; its form mounted afresh for each read with new text.
-              <ChangelogVersionEditor
+              <ChangelogEntryVersionEditor
                 key={versionFormKey(version)}
                 formKey={versionTextKey(version)}
                 projectSlug={slug}
-                save={saveChangelogVersion.bind(null, slug, entry.number, version.code)}
-                keep={keepChangelogVersionUpToDate.bind(null, slug, entry.number, version.code)}
+                number={entry.number}
+                language={version.code}
                 defaultName={languages![0]!.name}
                 view={version}
                 mediaUrls={await mediaUrls(version.content)}

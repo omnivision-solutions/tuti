@@ -25,7 +25,6 @@ import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
 import * as appSearch from "./app-search";
 import * as appWidget from "./app-widget";
-import * as changelog from "./changelog";
 import * as changelogSeen from "./changelog-seen";
 import * as codeChanges from "./code-changes";
 import * as github from "./github";
@@ -53,7 +52,6 @@ import { call } from "./operations/run";
  * lowest level allowed (so the refusals aren't just bad arguments).
  */
 const modules = {
-  changelog,
   "changelog-seen": changelogSeen,
   "code-changes": codeChanges,
   "app-search": appSearch,
@@ -103,30 +101,6 @@ const matrix: Matrix = {
   },
   "app-search": {
     searchApp: { allowed: "MEMBER", call: (slug) => appSearch.searchApp(slug, "matrix") },
-  },
-  changelog: {
-    // The published entry's German (Manual in the fixture), written from its editor's language pill: a first version, then
-    // Keep up to date turned off again.
-    saveChangelogVersion: {
-      allowed: "MEMBER",
-      call: (slug) => {
-        const form = new FormData();
-        form.set("title", "Matrix-Eintrag");
-        form.set("content", JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Von der Matrix." }] }] }));
-        // As changelog.getTranslation gives it for no version yet, beside the fixture entry's text.
-        form.set("version", contentHash(JSON.stringify([null, translationSource({ title: "Matrix entry", body: "", content: null }).hash])));
-        return changelog.saveChangelogVersion(slug, 1, "de", {}, form);
-      },
-    },
-    keepChangelogVersionUpToDate: {
-      allowed: "MEMBER",
-      call: (slug) => changelog.keepChangelogVersionUpToDate(slug, 1, "de", false, contentHash(JSON.stringify([null, translationSource({ title: "Matrix entry", body: "", content: null }).hash]))),
-    },
-    reactToChangelogEntry: {
-      allowed: "signed in",
-      refusesSsoUsers: true,
-      call: (slug) => changelog.reactToChangelogEntry(slug, 1, "tada", true),
-    },
   },
   "changelog-seen": {
     markChangelogSeen: { allowed: "signed in", refusesSsoUsers: true, call: (slug) => changelogSeen.markChangelogSeen(slug, new Date().toISOString()) },
@@ -983,6 +957,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "changelog.findPosts": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.findPosts({ project: slug, q: "Post" }) },
   // The editor's Publish.
   "changelog.publishWithCover": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.publishWithCover({ project: slug, number: 1 }) },
+  // A reader's reaction to the published entry, on the portal.
+  "changelog.react": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.changelog.react({ project: slug, number: 1, reaction: "tada", reacted: true }) },
   // Taking #4 out of draft #2, put back for the key's call after the teammate's.
   "changelog.removePullRequest": {
     allowed: "MEMBER",
@@ -995,6 +971,22 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
       }
     },
     call: (caller, slug, f) => withEnv(githubFake.env, () => caller.changelog.removePullRequest({ project: slug, number: 2, url: `https://github.com/acme/docs-${f.githubRepoId}/pull/4` })),
+  },
+  // The published entry's German (Manual in the fixture), written from its editor's language pill: a first version, from
+  // the token changelog.getTranslation gives for none (put back to none for the key's call).
+  "changelog.saveTranslation": {
+    allowed: "MEMBER",
+    scope: "write",
+    seed: (f) => prisma.changelogTranslation.deleteMany({ where: { entry: { projectId: f.projectId, number: 1 }, language: "de" } }),
+    call: (caller, slug) =>
+      caller.changelog.saveTranslation({
+        project: slug,
+        number: 1,
+        language: "de",
+        title: "Matrix-Eintrag",
+        content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Von der Matrix." }] }] },
+        version: contentHash(JSON.stringify([null, translationSource({ title: "Matrix entry", body: "", content: null }).hash])),
+      }),
   },
   // The editors' polls while screenshots are taken (the cover and screenshot routes), and the covers to pick from: an
   // entry's for the team, Settings → Changelog's samples for owners and admins.

@@ -1,12 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { reactToChangelogEntry } from "@/server/changelog";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { REACTION_EMOJI, REACTIONS, type Reaction, type ReactionCounts } from "@/lib/reactions";
 
 /**
@@ -20,7 +21,7 @@ export function ChangelogReactions({
   reacted,
   signedIn,
   quiet = false,
-  onReact = (reaction, reacted) => reactToChangelogEntry(projectSlug, number, reaction, reacted),
+  onReact,
 }: {
   projectSlug: string;
   number: number;
@@ -29,10 +30,24 @@ export function ChangelogReactions({
   signedIn: boolean;
   /** Small (a list's entries, under each one). */
   quiet?: boolean;
-  /** Saves one (the widget's acts for whoever the customer's page signed in); the portal's server action by default. */
+  /** Saves one (the widget's acts for whoever the customer's page signed in); through /api/trpc as the portal's reader by default. */
   onReact?: (reaction: Reaction, reacted: boolean) => Promise<{ error?: string }>;
 }) {
   const [pending, startTransition] = useTransition();
+  const client = useTRPCClient();
+  const router = useRouter();
+  // The portal's: changelog.react as the reader, the page read again before it returns (inside the click's transition, so
+  // the optimistic counts hold till the real ones are there).
+  const react =
+    onReact ??
+    ((reaction: Reaction, on: boolean): Promise<{ error?: string }> =>
+      client.changelog.react.mutate({ project: projectSlug, number, reaction, reacted: on }).then(
+        () => {
+          router.refresh();
+          return {};
+        },
+        (error: unknown) => ({ error: errorMessage(error) }),
+      ));
   const t = useTranslations("changelog");
   const locale = useLocale();
   const [optimistic, setOptimistic] = useOptimistic({ counts, reacted });
@@ -68,7 +83,7 @@ export function ChangelogReactions({
                   reacted: on ? s.reacted.filter((r) => r !== reaction) : [...s.reacted, reaction],
                 }));
                 // The state wanted, not a toggle: a repeated request can't undo it.
-                const result = await onReact(reaction, !on);
+                const result = await react(reaction, !on);
                 // Refused, the page isn't refreshed, so the optimistic state falls back to what it was.
                 if (result.error) {
                   toast.error(result.error);

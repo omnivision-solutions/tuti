@@ -119,7 +119,7 @@ export const saveChangelogTranslation = defineOperation({
   input: z.object({
     number: entryNumber,
     language,
-    title: z.string().trim().min(1).max(120).optional().describe("Its title (with `content`; left out: as it is)").meta({ examples: ["Dunkler Modus"] }),
+    title: z.string().trim().min(1, "Give it a title first").max(120).optional().describe("Its title (with `content`; left out: as it is)").meta({ examples: ["Dunkler Modus"] }),
     content: z.unknown().optional().describe("Its text: the editor's JSON document (the changelog profile)").meta({ examples: [docExample] }),
     keepUpToDate: z.boolean().optional().describe("Turn Keep up to date on (it's translated again) or off. Not with `title` or `content`, which turn it off").meta({ examples: [true] }),
     version: z
