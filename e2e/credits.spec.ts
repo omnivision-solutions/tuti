@@ -6,7 +6,7 @@ import { checkpoints } from "./checkpoint";
 import { grantCredits, spendCredits } from "./credits";
 import { APP_URL, portalUrl } from "./env";
 import { connectGithub, mergePullRequest } from "./github";
-import { apiFor, createProject, signUp } from "./helpers";
+import { apiFor, createProject, holdActions, signUp } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { nextDecision, nextDocsAgentAnswer } from "./model";
 import { similar } from "./openai";
@@ -192,19 +192,12 @@ test("an owner buys credits on Stripe; they're added once it's paid", async ({ b
   await checkpoint(owner, "team-settings-billing-buy-phone");
   await owner.setViewportSize({ width: 1280, height: 720 });
   // From the keyboard: while Stripe's page is being opened (its request held here), Buy is off but keeps the focus.
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await owner.route("**/api/trpc/**", async (route) => {
-    if (route.request().method() === "POST") {
-      await held;
-    }
-    await route.fallback();
-  });
+  const release = await holdActions(owner);
   await buy.focus();
   await owner.keyboard.press("Enter");
   await expect(owner.getByRole("button", { name: "Opening Stripe…" })).toBeDisabled();
   await expect(owner.getByRole("button", { name: "Opening Stripe…" })).toBeFocused();
-  release();
+  await release();
 
   // Stripe's page (the fake), then back to Billing with the credits.
   await expect(owner.getByRole("heading", { name: `1,000 credits for ${slug}` })).toBeVisible();

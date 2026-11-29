@@ -1,7 +1,9 @@
+import type { UsageFeature } from "@tuti/shared";
+
 /** How Usage (on Settings → Billing) writes features and amounts. */
 
-/** Each AI feature's name. */
-export const AI_FEATURE_NAMES: Record<string, string> = {
+/** Each AI feature's name, and the emails paid with credits. */
+export const AI_FEATURE_NAMES: Record<UsageFeature | "emails", string> = {
   answers: "AI answers",
   escalations: "Ask a person (summaries)",
   support: "Support inbox (drafts and summaries)",

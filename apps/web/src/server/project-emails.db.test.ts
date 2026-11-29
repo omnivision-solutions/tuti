@@ -150,7 +150,7 @@ test("on a server selling plans, while the project's email is paused, shipped em
   expect(sent.signIn).toBeDefined();
   expect(sent.reset).toBeDefined();
   expect(sent.shipped).toBeUndefined();
-  // Still due: the cron brings it back once it's resumed.
+  // Held, not dropped yet: still due while paused. Resuming drops what the pause held (email-limits.db.test.ts).
   expect(await prisma.post.findFirst({ where: { projectId: project.id, shippedEmailsDueAt: { not: null } } })).not.toBeNull();
 });
 

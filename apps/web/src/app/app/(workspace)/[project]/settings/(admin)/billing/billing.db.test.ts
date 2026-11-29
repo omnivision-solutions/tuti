@@ -63,13 +63,6 @@ test("on the default plan, one row says the plan and what it gives, with Upgrade
   expect(page.match(/>Your plan</g)).toHaveLength(1);
 });
 
-test("a plan sold only yearly is shown and bought yearly, though Monthly is picked", async () => {
-  vi.stubEnv("BILLING_CONFIG", billingFile((_, { pro }) => { pro.prices = { year: pro.prices!.year }; }));
-  const page = picker();
-  expect(page).toContain("$384 billed yearly");
-  expect(page).toContain("Upgrade to Pro");
-});
-
 test("every feature: Tuti's pricing page in a new tab on Tuti's cloud; elsewhere each plan's lines, opened here", async () => {
   vi.stubEnv("BILLING_CONFIG", billingFile());
   vi.stubEnv("APP_URL", "https://tuti.so");

@@ -10,7 +10,7 @@ import { spendCredits } from "./credits";
 import { useUpLicenseEmails } from "./email-days";
 import { CLOUD_URL, cloudEnv, cloudPortalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
 import { expect, test } from "./fixtures";
-import { createProject, fillSignUp, newPerson, signUp } from "./helpers";
+import { createProject, fillSignUp, holdActions, newPerson, signUp } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 
 /** A buyer's code from AppSumo's sign-in (the fake's), for license `key`. */
@@ -115,9 +115,6 @@ test("someone without licenses is told how to redeem one", async ({ browser }, t
   await checkpoint(person, "licenses-empty");
 });
 
-/** Billing's saves (plan.badge, planLicenses.unassign): where its buttons post. */
-const billingSave = (url: URL) => url.pathname.startsWith("/api/trpc/");
-
 test("Billing says a project's plan comes from its license and unassigns it, asking first while it gives its plan", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const key = randomUUID();
@@ -195,20 +192,12 @@ test("Billing says a project's plan comes from its license and unassigns it, ask
   await expect(owner.getByRole("button", { name: "Hide the badge" })).toBeFocused();
   // Hidden again, for what follows. While Stripe's page is made (held here), the dialog's button is off and keeps the keyboard.
   await owner.getByRole("button", { name: "Hide the badge" }).click();
-  let opened!: () => void;
-  const opening = new Promise<void>((resolve) => (opened = resolve));
-  await owner.route(billingSave, async (route) => {
-    if (route.request().method() === "POST") {
-      await opening;
-    }
-    await route.fallback();
-  });
+  const opened = await holdActions(owner);
   await confirm.getByRole("button", { name: "Hide the badge" }).focus();
   await owner.keyboard.press("Enter");
   await expect(confirm.getByRole("button", { name: "Opening Stripe…" })).toBeDisabled();
   await expect(confirm.getByRole("button", { name: "Opening Stripe…" })).toBeFocused();
-  opened();
-  await owner.unroute(billingSave);
+  await opened();
   await owner.getByRole("button", { name: "Subscribe" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/billing?badge=1`);
   await expect(owner.getByText("Hidden on this project, billed on its own. It ends with the license.")).toBeVisible();
@@ -245,21 +234,13 @@ test("Billing says a project's plan comes from its license and unassigns it, ask
   await owner.getByRole("button", { name: "License options" }).click();
   await owner.getByRole("menuitem", { name: "Unassign license" }).click();
   // While it runs (its request held here), the dialog's button is off: a second press can't send it again.
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await owner.route(billingSave, async (route) => {
-    if (route.request().method() === "POST") {
-      await held;
-    }
-    await route.fallback();
-  });
+  const release = await holdActions(owner);
   // Pressed from the keyboard, it keeps the keyboard's place while it runs (a refusal leaves the dialog open on it).
   await dialog.getByRole("button", { name: "Unassign license" }).focus();
   await owner.keyboard.press("Enter");
   await expect(dialog.getByRole("button", { name: "Unassigning…" })).toBeDisabled();
   await expect(dialog.getByRole("button", { name: "Unassigning…" })).toBeFocused();
-  release();
-  await owner.unroute(billingSave);
+  await release();
   await expect(owner.locator('[data-slot="setting-row"]').filter({ hasText: "Your plan" })).toContainText("Free");
   // Upgrade takes the menu's place, and the keyboard's place moves to it.
   await expect(owner.getByRole("button", { name: "Upgrade", exact: true })).toBeFocused();
