@@ -66,25 +66,24 @@ export function VerifyAll({
   const running = shown?.state === "running";
 
   // Stuck (the page's read says so; a read moves nothing): asked to go on (verify.resume) on each read that says so (one
-  // that failed is asked again with the next, as the dialog's refreshes come), then read again if it moved.
+  // that failed is asked again with the next, as the dialog's refreshes come), and the page read again in the same
+  // transition when it moved, before it answers (AGENTS.md). Read again even when a later read has asked meanwhile: this
+  // ask may be the one that moved it (the later one then finds nothing to move), and reading again changes nothing else.
   const client = useTRPCClient();
   useEffect(() => {
     if (!stuck) {
       return;
     }
-    let cancelled = false;
-    client.verify.resume.mutate({ project: projectSlug }).then(
-      ({ resumed }) => {
-        if (!cancelled && resumed) {
-          inTransition(() => router.refresh());
-        }
-      },
+    inTransition(async () => {
       // Not moved on now (the connection): the page's next read asks again.
-      () => {},
-    );
-    return () => {
-      cancelled = true;
-    };
+      const resumed = await client.verify.resume.mutate({ project: projectSlug }).then(
+        (answer) => answer.resumed,
+        () => false,
+      );
+      if (resumed) {
+        router.refresh();
+      }
+    });
   }, [stuck, latest, client, router, projectSlug]);
 
   // While it runs and the dialog is open, its progress is read again every few seconds.

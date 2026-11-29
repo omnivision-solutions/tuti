@@ -57,3 +57,18 @@ test("a resume that failed is asked again with the next read that still says stu
   expect(refresh).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
 });
+
+test("an ask superseded by a later read (still stuck) that moved it on still reads the page again: the later one finds nothing to move", async () => {
+  let answer!: (value: { resumed: boolean }) => void;
+  resume.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve))).mockResolvedValueOnce({ resumed: false });
+  const root = await open(true);
+  // A later read, still stuck while the first ask is on its way: asked again.
+  await act(async () => root.render(h(VerifyAll, props(true))));
+  await act(async () => {});
+  expect(resume).toHaveBeenCalledTimes(2);
+  expect(refresh).not.toHaveBeenCalled();
+  // The first ask moved it on.
+  await act(async () => answer({ resumed: true }));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  await act(async () => root.unmount());
+});
