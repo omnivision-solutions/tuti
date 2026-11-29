@@ -13,9 +13,7 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
 import { SIGNED_OUT } from "@/lib/read-access";
-import { actAs, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
-
-import { saveArticle } from "./docs";
+import { actAs, callerNow, createProject, saveFromEditor, signUp, type TestUser } from "@/test/helpers";
 import { docsContents, publishedArticle } from "./docs-queries";
 import { answerSections, searchDocs } from "./docs-search";
 import {
@@ -267,7 +265,7 @@ describe("publishing and discarding", () => {
     // Saving the editor's form on a published article keeps the changes too.
     const form = new FormData();
     form.set("title", "From the editor");
-    expect(await saveArticle(project.slug, SLUG, {}, form)).not.toHaveProperty("error");
+    expect(await saveFromEditor(project.slug, SLUG, form)).not.toHaveProperty("error");
     expect(await publishedArticle(project.slug, SLUG)).toMatchObject({ title: NEW.title });
   });
 });

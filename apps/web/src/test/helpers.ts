@@ -449,3 +449,34 @@ export async function addComment(_prev: object, form: FormData): Promise<{ error
     }),
   );
 }
+
+/**
+ * The article editor's Save (saveArticleForm, as useArticleEditorSaves runs it in the browser) through the signed-in
+ * user's caller: what the form shows next. A new draft (`slug` null) or changes to article `slug`.
+ */
+export async function saveFromEditor(project: string, slug: string | null, formData: FormData) {
+  const [caller, { saveArticleForm }] = await Promise.all([callerNow(), import("@/components/article-editor-saves")]);
+  const { state, at } = await saveArticleForm(
+    {
+      create: (input) => caller.articles.create({ project, ...input }),
+      update: (input) => caller.articles.update({ project, ...input }),
+      version: (input) => caller.articles.version({ project, ...input }),
+      // The router's refusal (a TRPCError): the operation's code is on its cause.
+      refusal: (error) => ({ code: (error as { cause?: { code?: string } }).cause?.code ?? "", message: (error as Error).message }),
+    },
+    slug,
+    formData,
+  );
+  return { ...state, at };
+}
+
+/** The article editor's Settings panel (articleSettingsInput) through the signed-in user's caller: nothing, why it was refused, or its new address's slug (`at`). */
+export async function saveSettingsFromEditor(project: string, slug: string, formData: FormData): Promise<{ error?: string; at?: string }> {
+  const [caller, { articleSettingsInput }] = await Promise.all([callerNow(), import("@/lib/docs-forms")]);
+  try {
+    const { slug: at } = await caller.articles.update({ project, ...articleSettingsInput(slug, formData) });
+    return at === slug ? {} : { at };
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+}

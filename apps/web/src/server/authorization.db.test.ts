@@ -32,7 +32,6 @@ import * as changelogSeen from "./changelog-seen";
 import * as codeChanges from "./code-changes";
 import * as credits from "./credits";
 import * as github from "./github";
-import * as docs from "./docs";
 import * as docsReaders from "./docs-readers";
 import * as emailPause from "./email-pause";
 import * as emailPreferences from "./email-preferences";
@@ -76,7 +75,6 @@ const modules = {
   "app-search": appSearch,
   "app-widget": appWidget,
   github,
-  docs,
   "docs-readers": docsReaders,
   "article-versions": articleVersions,
   "email-pause": emailPause,
@@ -205,16 +203,6 @@ const matrix: Matrix = {
   },
   "email-preferences": {
     setEmailPreference: { allowed: "signed in", refusesSsoUsers: true, call: (slug) => emailPreferences.setEmailPreference(slug, "followedPosts", false) },
-  },
-  docs: {
-    saveArticle: {
-      allowed: "MEMBER",
-      call: (slug) => docs.saveArticle(slug, "matrix-draft", {}, form({ title: "Renamed by the matrix", collection: "basics" })),
-    },
-    saveArticleSettings: {
-      allowed: "MEMBER",
-      call: (slug) => docs.saveArticleSettings(slug, "matrix-draft", {}, form({ listing: "unlisted", keywords: "matrix", description: "By the matrix" })),
-    },
   },
   // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
   "reader-language": {
@@ -595,6 +583,9 @@ beforeAll(async () => {
   // Its own conversation #1: a call naming it (another project's slug) that skipped the project check would find one,
   // so it's the check that refuses it, not a 404 for a number it hasn't got.
   await prisma.conversation.create({ data: { projectId: otherProject.id, number: 1, subject: "Theirs", origin: "API", email: "e2e-theirs@example.com" } });
+  // An article of theirs with the fixture's draft's slug: a row taking this project's revision ids reaches the revision
+  // check through their own article (another project's revision, through it, reads nothing).
+  await prisma.article.create({ data: { projectId: otherProject.id, slug: "matrix-draft", title: "Their draft" } });
 });
 
 afterAll(() => Promise.all([s3.close(), receiver.close(), model.close(), dns.close(), site.close(), githubFake.close(), stripe.close(), featurebaseFake.close(), ses.close(), browserUse.close()]));
@@ -1080,7 +1071,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "apiReferences.tryTarget": { allowed: "public", scope: "read", call: (caller, slug) => caller.apiReferences.tryTarget({ project: slug, reference: "matrix-api", operation: "list-posts" }) },
   "apiReferences.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.apiReferences.update({ project: slug, slug: "matrix-api", hide: ["GET /posts"], published: false }) },
   // The docs' tree: an article dropped into a collection.
-  // An article's own actions, from its editor, the docs' home and the publish queue.
+  // The article editor's Save (a new draft, or changes) and its Settings panel, and an article's own actions.
+  "articles.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.create({ project: slug, title: "From the matrix", body: "Read me", collection: "basics" }) },
   "articles.delete": {
     allowed: "MEMBER",
     scope: "write",
@@ -1114,6 +1106,15 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
       await prisma.article.update({ where: { projectId_slug: { projectId: f.projectId, slug: "matrix-screenshots" } }, data: { body: "[Screenshot: The dashboard]", content: Prisma.DbNull } });
     },
     call: (caller, slug) => withEnv(browserUse.env, () => caller.articles.takeScreenshots({ project: slug, slug: "matrix-screenshots", shots: [{ show: "The dashboard" }] })) },
+  "articles.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.update({ project: slug, slug: "matrix-draft", listing: "unlisted", keywords: ["matrix"], description: "By the matrix" }) },
+  // A version for the editor: one a merged save left (the newest, after a refused save, is the operations matrix's).
+  // Another project's revision id, with this team's own slug, reads nothing.
+  "articles.version": {
+    allowed: "MEMBER",
+    scope: "read",
+    takesIds: true,
+    call: (caller, slug, f) => caller.articles.version({ project: slug, slug: "matrix-draft", revision: f.revisionId, since: f.revisionId }),
+  },
   "assistant.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.assistant.get({ project: slug }) },
   "assistant.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.assistant.update({ project: slug, length: "short", instructions: "Say hi", offLimits: ["refund"] }) },
   "autopilot.update": { allowed: "OWNER", scope: "write", call: (caller, slug) => caller.autopilot.update({ project: slug, switches: { complete: true }, tellAdmins: true }) },

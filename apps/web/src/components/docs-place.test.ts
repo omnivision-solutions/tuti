@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
-vi.mock("@/server/docs", () => ({}));
 
 // Its imports reach the server's settings.
 vi.stubEnv("APP_URL", "https://tuti.example");

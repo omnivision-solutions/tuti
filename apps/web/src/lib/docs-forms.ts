@@ -1,4 +1,5 @@
 import type { Access, WithoutAccess } from "@/lib/read-access";
+import type { Listing } from "@/lib/article-listing";
 
 /** The docs' forms, as the server's actions and the browser's saves read them. */
 
@@ -41,4 +42,66 @@ export function tabInput(slug: string | null, formData: FormData) {
   const landing = (formData.get("landing") || undefined) as Landing | undefined;
   const landingPage = landing === "page" ? String(formData.get("landingPage") ?? "") || undefined : undefined;
   return slug === null ? { kind: "create" as const, input: { name: name ?? "" } } : { kind: "update" as const, input: { slug, name, landing, landingPage, ...accessFrom(formData) } };
+}
+
+/** An article's collection and "Show the updated date" ("on" or "off") from a form, when it sends them (unchanged otherwise). */
+function placeFrom(formData: FormData) {
+  return {
+    collection: formData.has("collection") ? String(formData.get("collection")) || null : undefined,
+    showUpdatedDate: formData.has("showUpdatedDate") ? formData.get("showUpdatedDate") === "on" : undefined,
+  };
+}
+
+/** The editor's `edited` field: a list, or nothing when it isn't one (the operation checks what's in it). */
+function parseEdited(value: string): string[] | undefined {
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return Array.isArray(parsed) ? (parsed as string[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The editor's form as articles.create (`slug` null: a new draft, with the place picked in its Settings panel) or
+ * articles.update take it: its title, text and place, and the versions it opened on, last showed and last saved, and
+ * the sections its user changed since it last had the article (checked by the operation).
+ */
+export function articleInput(slug: string | null, formData: FormData) {
+  return {
+    // A saved article's editor sends its title only once its user changed it (since it opened or last saved): one it
+    // didn't send stays as it is now (a teammate's rename since included).
+    ...((slug === null || formData.has("title")) && { title: String(formData.get("title") ?? "") }),
+    content: formData.get("content") ? JSON.parse(String(formData.get("content"))) : undefined,
+    body: formData.get("content") ? undefined : "",
+    ...placeFrom(formData),
+    ...(slug === null && formData.has("description") && { description: String(formData.get("description") ?? "") }),
+    // The version the editor opened on, and after a refusal the newest it showed.
+    ...(formData.get("revision") && { revision: String(formData.get("revision")) }),
+    ...(formData.get("seen") && { seen: String(formData.get("seen")) }),
+    ...(formData.get("own") && { own: String(formData.get("own")) }),
+    ...(formData.get("edited") && { edited: parseEdited(String(formData.get("edited"))) }),
+  };
+}
+
+/**
+ * An article's Settings panel as articles.update takes it: its collection and "Show the updated date", who can read it,
+ * its listing, a slug the team sets (or one from the title, unticked), its meta description, keywords (separated by
+ * commas or lines) and "Block search indexing". Not its title or text.
+ */
+export function articleSettingsInput(slug: string, formData: FormData) {
+  return {
+    slug,
+    // Checked by the operation (an unknown listing is a 400).
+    listing: (formData.get("listing") || undefined) as Listing | undefined,
+    ...accessFrom(formData),
+    newSlug: formData.get("customSlug") === "on" ? String(formData.get("newSlug") ?? "").trim() : null,
+    description: String(formData.get("description") ?? ""),
+    keywords: String(formData.get("keywords") ?? "")
+      .split(/[,\n]/)
+      .map((keyword) => keyword.trim())
+      .filter(Boolean),
+    noindex: formData.get("noindex") === "on",
+    ...placeFrom(formData),
+  };
 }

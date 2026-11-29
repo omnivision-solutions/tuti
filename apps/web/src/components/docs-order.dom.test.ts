@@ -14,12 +14,12 @@ const publish = vi.fn(async () => ({}));
 // A deleted article's Restore (articles.restore, then what it takes out).
 const restore = vi.fn();
 const restoreTakesOut = vi.fn();
+// The editor's Save (articles.update).
+const update = vi.fn(async () => ({ slug: "inviting-your-team", title: "Inviting your team", revision: "r2", merged: false, newVersion: true, changes: null }));
 const client = {
-  articles: { reorder: { mutate: reorder }, publish: { mutate: publish }, publishChanges: { mutate: publishChanges }, restore: { mutate: restore }, restoreTakesOut: { query: restoreTakesOut } },
+  articles: { reorder: { mutate: reorder }, publish: { mutate: publish }, publishChanges: { mutate: publishChanges }, restore: { mutate: restore }, restoreTakesOut: { query: restoreTakesOut }, update: { mutate: update } },
   apiReferences: { sync: { mutate: sync } },
 };
-// The editor's Save, still a server action.
-const saveArticle = vi.fn(async () => ({}));
 vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/components/trpc")>()), useTRPCClient: () => client }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
@@ -28,7 +28,6 @@ vi.mock("next/navigation", async (importOriginal) => ({
   usePathname: () => "/app/acme/docs/inviting-your-team",
 }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
-vi.mock("@/server/docs", () => ({ saveArticle }));
 vi.mock("@/server/images", () => ({}));
 vi.mock("@/server/rewrite", () => ({}));
 
@@ -73,7 +72,7 @@ test("an article's own action waits behind a tree move that hasn't answered: one
   await act(async () => root.unmount());
 });
 
-test("the editor's Save (still a server action) waits behind a tree move that hasn't answered: it can't put the article back", async () => {
+test("the editor's Save waits behind a tree move that hasn't answered: it can't put the article back", async () => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   const article = { slug: "inviting-your-team", title: "Inviting your team", content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Send an invite." }] }] }, published: true, revision: "r1" };
   await act(async () => root.render(h(InOrderProvider, null, h(Tree), h(ArticleEditor, { collections: [] } as never, h(ArticleSaveButton, { label: "Save", filled: true }), h(ArticleForm, { projectSlug: "acme", article, mediaUrls: null } as never)))));
@@ -84,11 +83,11 @@ test("the editor's Save (still a server action) waits behind a tree move that ha
   });
   // Then saved in its editor: not sent while the move is unanswered.
   await act(async () => document.querySelector<HTMLButtonElement>("button.docs-article-save")!.click());
-  expect(saveArticle).not.toHaveBeenCalled();
+  expect(update).not.toHaveBeenCalled();
   await act(async () => answerMove());
   await moved;
   await act(async () => {});
-  expect(saveArticle).toHaveBeenCalledTimes(1);
+  expect(update).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
 });
 
@@ -133,7 +132,7 @@ test("an API reference's sync that hasn't answered (a slow or dropped read) does
   });
   expect(sync).toHaveBeenCalledTimes(1);
   await act(async () => document.querySelector<HTMLButtonElement>("button.docs-article-save")!.click());
-  expect(saveArticle).toHaveBeenCalledTimes(1);
+  expect(update).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
 });
 

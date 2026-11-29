@@ -4,12 +4,11 @@ import { prisma } from "@tuti/db";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import TeamArticlePage from "@/app/app/(workspace)/[project]/docs/[slug]/page";
-import { saveArticle } from "@/server/docs";
 
 import { ARTICLE_REVISIONS_KEPT, createArticle, createCollection, deleteArticle, publishArticle, restoreArticle, restoreTakesOut, updateArticle } from "@/server/operations/docs";
 import { applyCodeChangeAction } from "@/server/operations/code-changes";
 import { call } from "@/server/operations/run";
-import { actAs, callerNow, createProject, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
+import { actAs, callerNow, createProject, landArticleEdit, saveFromEditor, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
 
 /**
  * V3's save rules (docs/plan.md): while Autopilot's edits wait in an article's unpublished changes, a save says the
@@ -199,7 +198,7 @@ test("the newest version shown after a refused save pairs its text with a revisi
   form.set("title", "Change the theme");
   form.set("content", JSON.stringify(rewrite("Light", "Pick Light, always.")(START)));
   form.set("revision", opened);
-  const result = await saveArticle(project.slug, article.slug, {}, form);
+  const result = await saveFromEditor(project.slug, article.slug, form);
   vi.restoreAllMocks();
   expect(landed).toBe(true);
   expect(result.newest).toBeDefined();
@@ -249,11 +248,11 @@ test("an article saved before revisions existed: the editor's save (no version) 
   form.set("content", JSON.stringify(rewrite("Light", "Pick Light, always.")(START)));
   // (The editor opened with no version: its revision field is empty.)
   form.set("revision", "");
-  const refused = await saveArticle(project.slug, created.slug, {}, form);
+  const refused = await saveFromEditor(project.slug, created.slug, form);
   expect(refused.error).toBe("Autopilot changed the article since you opened it. Your text is kept: compare it with the newest version, then save again.");
   expect(refused.newest?.revision).toBe(await newest(created.id));
   form.set("seen", refused.newest!.revision!);
-  expect((await saveArticle(project.slug, created.slug, refused, form)).error).toBeUndefined();
+  expect((await saveFromEditor(project.slug, created.slug, form)).error).toBeUndefined();
   expect(await changes(created.id)).toBe("Themes change how the app looks.\nLight\nPick Light, always.\nDark\nDark is coming.");
   expect((await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: edit.id } })).dismissReason).toBe("Replaced in the editor");
 });
@@ -434,7 +433,7 @@ test("a title is saved only if sent: the editor leaving it alone keeps a teammat
   const form = new FormData();
   form.set("content", JSON.stringify(rewrite("Light", "Pick Light.")(START)));
   form.set("revision", opened);
-  const first = await saveArticle(project.slug, article.slug, {}, form);
+  const first = await saveFromEditor(project.slug, article.slug, form);
   expect(first.error).toBeUndefined();
   const title = async () => (await prisma.articleChanges.findUniqueOrThrow({ where: { articleId: article.id }, select: { title: true } })).title;
   expect(await title()).toBe("Paying by card");
@@ -485,7 +484,7 @@ test("the merged save's panel names whose change it kept: Autopilot's edit, or s
   // Autopilot's edit since: its wording.
   const opened = await newest(article.id);
   await landArticleEdit(project.id, article.id, 100, rewrite("Dark", "Dark is here."));
-  const byAutopilot = await saveArticle(project.slug, article.slug, {}, form(rewrite("Light", "Pick Light.")(START), opened));
+  const byAutopilot = await saveFromEditor(project.slug, article.slug, form(rewrite("Light", "Pick Light.")(START), opened));
   expect(byAutopilot.saved).toMatchObject({ merged: true, version: { byAutopilot: true } });
   // A teammate's save since: refused, then saved having seen it, keeping their part: not Autopilot's.
   const teammate = await signUp("Tom Teammate");
@@ -494,9 +493,9 @@ test("the merged save's panel names whose change it kept: Autopilot's edit, or s
   const now = docOf(await prisma.articleChanges.findUniqueOrThrow({ where: { articleId: article.id } }));
   await call(updateArticle, { actor: { kind: "user" as const, userId: teammate.id }, projectId: project.id }, { slug: article.slug, content: rewrite("", "Themes, in short.")(now), revision: reopened });
   const mine = rewrite("Light", "Pick Light, always.")(now);
-  const refused = await saveArticle(project.slug, article.slug, {}, form(mine, reopened));
+  const refused = await saveFromEditor(project.slug, article.slug, form(mine, reopened));
   expect(refused.newest).toBeDefined();
-  const kept = await saveArticle(project.slug, article.slug, refused, form(mine, reopened, { seen: refused.newest!.revision! }));
+  const kept = await saveFromEditor(project.slug, article.slug, form(mine, reopened, { seen: refused.newest!.revision! }));
   expect(kept.saved).toMatchObject({ merged: true, version: { byAutopilot: false } });
 });
 
@@ -538,11 +537,11 @@ test("the merged save's panel doesn't read another article's revision as the edi
   const form = new FormData();
   form.set("content", JSON.stringify(rewrite("Light", "Pick Light.")(START)));
   form.set("revision", opened);
-  const saved = await saveArticle(project.slug, article.slug, {}, form);
+  const saved = await saveFromEditor(project.slug, article.slug, form);
   expect(saved.saved).toMatchObject({ merged: true, version: { byAutopilot: true } });
   form.set("revision", otherRevision);
   // Not this article's: refused (no such version of it), never read as its start.
-  expect((await saveArticle(project.slug, article.slug, {}, form)).error).toBeDefined();
+  expect((await saveFromEditor(project.slug, article.slug, form)).error).toBeDefined();
 });
 
 test("the merged save's panel counts Autopilot's edit saved in the same millisecond as the save (ties by id)", async () => {
@@ -555,7 +554,7 @@ test("the merged save's panel counts Autopilot's edit saved in the same millisec
     const form = new FormData();
     form.set("content", JSON.stringify(rewrite("Light", "Pick Light.")(START)));
     form.set("revision", opened);
-    const saved = await saveArticle(project.slug, article.slug, {}, form);
+    const saved = await saveFromEditor(project.slug, article.slug, form);
     expect(saved.saved).toMatchObject({ merged: true, version: { byAutopilot: true } });
   } finally {
     vi.useRealTimers();

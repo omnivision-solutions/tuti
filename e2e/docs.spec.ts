@@ -609,7 +609,7 @@ test("the team reviews article history, changes visibility and restores a delete
     await team.mouse.click(end.x, end.y);
     await team.keyboard.type(sentence);
     // Done once the save's response is in (a toast from the first save may still be showing at the second).
-    const saved = team.waitForResponse((response) => response.request().headers()["next-action"] !== undefined);
+    const saved = team.waitForResponse((response) => new URL(response.url()).pathname.includes("/api/trpc/articles.update"));
     const before = await editor.elementHandle();
     await team.getByRole("button", { name: /^(Save|Saved|Saving…)$/ }).click();
     await saved;
@@ -881,6 +881,9 @@ test("the team arranges the docs: collections three levels deep, moves with the 
     /^Inviting your team/,
   ]);
   await checkpoint(team, "team-docs-structure");
+  // On a phone the move's toast slides over "Browse docs"; a click that lands on it hovers it, and hovered it stays, so
+  // it's gone first.
+  await expect(team.getByText("Your first board moved")).toHaveCount(0);
   await team.setViewportSize({ width: 390, height: 844 });
   await team.getByRole("button", { name: "Browse docs" }).click();
   await checkpoint(team, "team-docs-structure-phone");

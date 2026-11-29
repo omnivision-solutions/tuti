@@ -11,11 +11,10 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
 import { SIGNED_OUT } from "@/lib/read-access";
-import { actAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, inGroupNamed, saveSettingsFromEditor, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { docsContents, docsHome, docsPage, everyCollection } from "./docs-queries";
-import { saveArticleSettings } from "./docs";
 import { answerSections, searchForReader } from "./docs-search";
 import {
   createArticle,
@@ -374,7 +373,7 @@ describe("the operations: noAccess on tabs.*, collections.* and articles.*", () 
     form.set("access", "groups");
     form.append("groups", "enterprise");
     form.set("noAccess", "lock");
-    expect(await saveArticleSettings(project.slug, "endpoints", {}, form)).toEqual({});
+    expect(await saveSettingsFromEditor(project.slug, "endpoints", form)).toEqual({});
     expect(await call(getArticle, as(), { slug: "endpoints" })).toMatchObject({ access: "groups", groups: ["enterprise"], noAccess: "lock" });
   });
 

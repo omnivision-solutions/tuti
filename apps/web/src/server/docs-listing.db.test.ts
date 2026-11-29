@@ -11,10 +11,9 @@ import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route"
 import WidgetPage from "@/app/portal/[project]/widget/page";
 import { type Listing, LISTINGS } from "@/lib/article-listing";
 import { SIGNED_OUT } from "@/lib/read-access";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, saveSettingsFromEditor, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
-import { saveArticleSettings } from "./docs";
 import { docsContents, publishedArticle } from "./docs-queries";
 import { answerArticle, countArticleView } from "./docs-readers";
 import { answerSections, searchDocs } from "./docs-search";
@@ -255,9 +254,9 @@ describe("the API and the widget", () => {
     actAs(owner);
     const form = new FormData();
     form.set("listing", "ai_only");
-    expect(await saveArticleSettings(project.slug, slugOf("hidden"), {}, form)).toEqual({});
+    expect(await saveSettingsFromEditor(project.slug, slugOf("hidden"), form)).toEqual({});
     expect((await call(getArticle, as(owner), { slug: slugOf("hidden") })).listing).toBe("ai_only");
     form.set("listing", "nowhere");
-    expect((await saveArticleSettings(project.slug, slugOf("hidden"), {}, form)).error).toBeTruthy();
+    expect((await saveSettingsFromEditor(project.slug, slugOf("hidden"), form)).error).toBeTruthy();
   });
 });
