@@ -3,8 +3,6 @@ import { docOf, hasTeammateEdit, landEdit, lockProject } from "@tuti/jobs";
 import { prisma } from "@tuti/db";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import TeamArticlePage from "@/app/app/(workspace)/[project]/docs/[slug]/page";
-
 import { ARTICLE_REVISIONS_KEPT, createArticle, createCollection, deleteArticle, publishArticle, restoreArticle, restoreTakesOut, updateArticle } from "@/server/operations/docs";
 import { applyCodeChangeAction } from "@/server/operations/code-changes";
 import { call } from "@/server/operations/run";
@@ -84,11 +82,11 @@ test("a save made before a teammate's save is refused as before, Autopilot's edi
   const article = await sectioned();
   const opened = await newest(article.id);
   await call(updateArticle, team(), { slug: article.slug, content: rewrite("", "Themes change everything.")(START), revision: opened });
+  const refused = { status: 409, code: "changed", message: "The article was saved again since. Reload it to see the changes." };
+  await expect(call(updateArticle, team(), { slug: article.slug, content: rewrite("Dark", "Dark is here.")(START), revision: opened })).rejects.toMatchObject(refused);
   await landArticleEdit(project.id, article.id, 64, rewrite("Light", "Pick Light or Dark in Settings."));
-  await expect(call(updateArticle, team(), { slug: article.slug, content: rewrite("Dark", "Dark is here.")(START), revision: opened })).rejects.toMatchObject({
-    status: 409,
-    code: "changed",
-  });
+  await expect(call(updateArticle, team(), { slug: article.slug, content: rewrite("Dark", "Dark is here.")(START), revision: opened })).rejects.toMatchObject(refused);
+  expect(await changes(article.id)).toBe("Themes change everything.\nLight\nPick Light or Dark in Settings.\nDark\nDark is coming.");
 });
 
 test("Restore while edits wait says first which it takes out (409), and with dismissEdits dismisses those, keeping the rest", async () => {
@@ -297,13 +295,24 @@ test("after a save that merged, its own revision isn't taken for someone else's:
 
 test("the article's page reads the editor's version before its text: an edit landing between leaves the text newer than the version, never older", async () => {
   const article = await sectioned();
-  const revisionRead = vi.spyOn(prisma.articleRevision, "findFirst");
-  const textRead = vi.spyOn(prisma.article, "findFirst");
-  await TeamArticlePage({ params: Promise.resolve({ project: project.slug, slug: article.slug }), searchParams: Promise.resolve({}) } as never);
-  const version = revisionRead.mock.calls.findIndex(([query]) => JSON.stringify(query).includes(article.slug));
-  const text = textRead.mock.calls.findIndex(([query]) => JSON.stringify(query).includes(article.slug));
-  expect(version).not.toBe(-1);
-  expect(revisionRead.mock.invocationCallOrder[version]).toBeLessThan(textRead.mock.invocationCallOrder[text]!);
+  const opened = await newest(article.id);
+  // As the page reads the newest version, an edit lands.
+  const find = prisma.articleRevision.findFirst.bind(prisma.articleRevision) as (...args: unknown[]) => Promise<unknown>;
+  let landed = false;
+  vi.spyOn(prisma.articleRevision, "findFirst").mockImplementation((async (...args: unknown[]) => {
+    const read = await find(...args);
+    if (!landed && JSON.stringify(args[0]).includes(article.slug)) {
+      landed = true;
+      await landArticleEdit(project.id, article.id, 77, rewrite("Light", "Pick Light or Dark in Settings."));
+    }
+    return read;
+  }) as never);
+  const { article: page } = await (await callerNow()).docs.article({ project: project.slug, slug: article.slug });
+  vi.restoreAllMocks();
+  expect(landed).toBe(true);
+  // The version from before the edit, with the text after it: a save made on it is checked against the edit.
+  expect(page!.newest!.id).toBe(opened);
+  expect(JSON.stringify(page!.edited.content)).toContain("Pick Light or Dark in Settings.");
 });
 
 test("after a save that merged, going on typing in one's own section isn't a conflict when another edit lands elsewhere", async () => {

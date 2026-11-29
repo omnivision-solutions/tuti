@@ -1,15 +1,21 @@
 import { randomUUID } from "node:crypto";
 
+import type { Page } from "@playwright/test";
+
 import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL } from "./env";
-import { apiFor, createProject, signUp } from "./helpers";
+import { apiFor, callsTrpc, createProject, signUp } from "./helpers";
 
 const paragraph = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
 const heading = (text: string) => ({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text }] });
 const doc = (...blocks: object[]) => ({ type: "doc", content: blocks });
+
+/** The editor's answer that the run is done: it asks every 5 seconds, longer than an assertion waits. */
+const screenshotsDone = (page: Page, slug: string, article: string) =>
+  page.waitForResponse(async (response) => new URL(response.url()).pathname === `/app/${slug}/docs/${article}/screenshots` && (await response.json()).running === false);
 
 /**
  * Help center articles' "[Screenshot: …]" lines filled with screenshots of the team's app (docs/plan.md, SC3), in the
@@ -46,8 +52,11 @@ test("an article's screenshot lines are filled from the editor; one not taken st
   await expect(confirm.getByRole("heading")).toHaveText("Take these 2 screenshots?");
   await expect(confirm.getByRole("listitem")).toHaveText(["the billing page", "a screen that isn't there, the reports page"]);
   await checkpoint(team, "team-article-screenshots-confirm");
+  // Its job runs inline here, so the request ends with the run.
+  const taken = team.waitForResponse((response) => callsTrpc(response.request(), "articles.takeScreenshots"));
   await confirm.getByRole("button", { name: "Take 2 screenshots" }).click();
-  await expect(text.getByRole("img", { name: "The screen: the billing page" })).toBeVisible({ timeout: 30_000 });
+  await taken;
+  await expect(text.getByRole("img", { name: "The screen: the billing page" })).toBeVisible();
   await expect(section).toContainText("1 line asks for a screenshot.");
   await expect(section.getByRole("listitem")).toHaveText("“a screen that isn't there, the reports page”: There's no such screen in the app.");
   await expect(text).toContainText("[Screenshot: a screen that isn't there, the reports page]");
@@ -94,10 +103,11 @@ test("screenshots taken while the article editor is open come in once they're do
   await text.getByText("Open Reports.").click();
   await team.keyboard.press("End");
   await team.keyboard.type(" Typed while it ran.");
+  const done = screenshotsDone(team, slug, article);
   await release();
   await taking;
-  // The editor asks every 5 seconds: given longer than an assertion's default.
-  await expect(team.getByText("It was saved since you opened it. Your text is kept: save it to see whether anything needs merging.")).toBeVisible({ timeout: 15_000 });
+  await done;
+  await expect(team.getByText("It was saved since you opened it. Your text is kept: save it to see whether anything needs merging.")).toBeVisible();
   await expect(text).toContainText("Typed while it ran.");
   await checkpoint(team, "team-article-screenshots-done-unsaved");
   // Saved: on top of the screenshot's version by section, so both are in.

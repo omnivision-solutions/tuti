@@ -142,6 +142,8 @@ test("Verify reads the default branch's latest commit, finds what's true, out of
   expect(run.statements[0]).toEqual({ statement: "Each plan has 5 seats", source: "Each plan has 5 seats.", verdict: "outdated", evidence: ["src/seats.ts"], note: "SEATS_PER_PLAN is 10." });
 
   expect(run.statements[1]).not.toHaveProperty("source");
+  // The job records when it started work (the 30 minutes count from it, not from the queue).
+  expect((await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id } })).startedAt).toBeInstanceOf(Date);
 
   // What went to the model: the article and the files, never what holds secrets, and secret-looking text masked.
   const [pick, check] = model.requests;
@@ -460,14 +462,6 @@ test("time in the queue doesn't count toward the 30 minutes: a run that started 
   const lost = await prisma.articleVerification.create({ data: { projectId: project.id, articleId: article.id, createdAt: new Date(Date.now() - 25 * 60 * 60_000) } });
   const states = new Map((await call(listVerifications, team(), { slug: article.slug })).verifications.map((run) => [run.id, run.state]));
   expect([states.get(live.id), states.get(queued.id), states.get(lost.id)]).toEqual(["running", "running", "failed"]);
-});
-
-test("the job records when it started work", async () => {
-  const article = await published();
-  model.reply(PICK);
-  model.reply(NOTHING);
-  const run = await call(verifyArticle, team(), { slug: article.slug });
-  expect((await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id } })).startedAt).toBeInstanceOf(Date);
 });
 
 test("a waiting Verify fix is on Home's list of what needs the team, opening its article's review", async () => {

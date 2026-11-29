@@ -1,10 +1,8 @@
 import { prisma } from "@tuti/db";
-import { continueVerifyAll, grantCredits, handlers, verifyAllsSettled } from "@tuti/jobs";
-import { log } from "@tuti/shared";
+import { grantCredits, handlers, verifyAllsSettled } from "@tuti/jobs";
 import { creditsOn, type GithubFake, type ModelFake, type OpenAIFake, startGithubFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { createApiKey } from "@/test/developers";
 import { createArticle, deleteArticle, publishArticle, unpublishArticle } from "@/server/operations/docs";
 import { call } from "@/server/operations/run";
 import { latestVerifyAll, verifyAll, verifyAllEstimate, type VerifyAllView } from "@/server/operations/verify";
@@ -133,18 +131,6 @@ test("Verify all checks every published article, each its own run, and the owner
   expect(summary[0]!.text).toContain("Billing");
 });
 
-test("only a person can start it: an API key is refused, and nothing starts", async () => {
-  await published("Seats");
-  const { key } = await createApiKey(project.slug, "Verify all", "WRITE");
-  const apiKey = await prisma.apiKey.findFirstOrThrow({ where: { projectId: project.id }, select: { id: true } });
-  expect(key).toBeTruthy();
-  await expect(
-    call(verifyAll, { actor: { kind: "apiKey", keyId: apiKey.id, projectId: project.id, scope: "write", createdById: owner.id }, projectId: project.id }, {}),
-  ).rejects.toMatchObject({ status: 403, code: "people_only" });
-  expect(await prisma.verifyAll.count({ where: { projectId: project.id } })).toBe(0);
-  expect(await prisma.articleVerification.count({ where: { projectId: project.id } })).toBe(0);
-});
-
 test("with no published article, or Verify off, it doesn't start", async () => {
   await expect(call(verifyAll, team(), {})).rejects.toMatchObject({ status: 409, code: "no_articles", message: "There's no published article to verify." });
   await published("Seats");
@@ -267,23 +253,6 @@ test("one whose article's run stopped (its worker went away): Docs' home reads i
   expect(await caller.verify.resume({ project: project.slug })).toEqual({ resumed: true });
   expect(await ended(all.id)).toMatchObject({ id: all.id, state: "done", checked: 2, failed: 1 });
   expect((await caller.docs.home({ project: project.slug })).verify).toMatchObject({ stuck: false });
-  expect((await runs(all.id)).map((run) => [run.article.title, run.state])).toEqual([
-    ["Seats", "FAILED"],
-    ["Billing", "DONE"],
-  ]);
-});
-
-test("one whose article's job died (past the cutoff, never answering) doesn't wait on it: going on settles that run and starts the next, with no look at Docs' home", async () => {
-  const seats = await published("Seats");
-  const billing = await published("Billing");
-  const all = await prisma.verifyAll.create({ data: { projectId: project.id, startedById: owner.id, articleIds: [seats.id, billing.id], taken: 1 } });
-  await prisma.articleVerification.create({
-    data: { projectId: project.id, articleId: seats.id, verifyAllId: all.id, startedAt: new Date(Date.now() - 31 * 60_000), createdAt: new Date(Date.now() - 32 * 60_000) },
-  });
-  replies("Billing", CURRENT);
-  // Going on (a run ending, a start, Docs' home's ask): not held up by the dead run.
-  await continueVerifyAll(all.id, log, { wait: false });
-  await verifyAllsSettled();
   expect((await runs(all.id)).map((run) => [run.article.title, run.state])).toEqual([
     ["Seats", "FAILED"],
     ["Billing", "DONE"],

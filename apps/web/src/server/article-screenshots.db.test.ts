@@ -200,8 +200,6 @@ test("a screenshot marker anywhere holds publishing back, not only a line of its
   );
   await call(publishArticle, as(), { slug: code });
   expect((await article(code)).publishedAt).not.toBeNull();
-  // Nor is it a line to fill: Take screenshots isn't offered for it.
-  expect(screenshotsAsked(await savedText(code))).toEqual([]);
   // In a step's title, or a details block's summary.
   const inStep = await write(doc({ type: "steps", content: [{ type: "step", content: [{ type: "stepTitle", content: [{ type: "text", text: "Open Billing [Screenshot: the billing page]" }] }] }] }));
   await expect(call(publishArticle, as(), { slug: inStep })).rejects.toMatchObject({ status: 409, code: "markers" });

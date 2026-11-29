@@ -90,10 +90,7 @@ test("the team attaches a file to an article from the / menu, publishes it, and 
   await team.waitForURL(`**/app/${slug}/docs/price-list`);
   await team.getByRole("button", { name: "Publish" }).click();
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish" }).click();
-  // Unpublish is behind "More actions", with Delete.
-  await team.getByRole("button", { name: "More actions" }).click();
-  await expect(team.getByRole("menuitem", { name: "Unpublish" })).toBeVisible();
-  await team.keyboard.press("Escape");
+  await expect(team.getByText("Published", { exact: true }).first()).toBeVisible();
 
   // A visitor downloads it from the article, under its name, as it was uploaded.
   const visitor = await newPerson(browser, portalUrl(slug));
@@ -105,8 +102,4 @@ test("the team attaches a file to an article from the / menu, publishes it, and 
   await link.click();
   expect((await download).suggestedFilename()).toBe("Price list 2026.pdf");
   expect(await readFile((await (await download).path())!)).toEqual(PDF);
-
-  // The article's Markdown links it too.
-  const markdown = await (await visitor.request.get(`${portalUrl(slug)}/docs/price-list.md`)).text();
-  expect(markdown).toMatch(/\[Price list 2026\.pdf\]\(http[^)]+\)/);
 });

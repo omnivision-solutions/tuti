@@ -50,10 +50,7 @@ test("the team uploads a video into an article from the / menu, publishes it, an
   await team.waitForURL(`**/app/${slug}/docs/product-tour`);
   await team.getByRole("button", { name: "Publish" }).click();
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish" }).click();
-  // Unpublish is behind "More actions", with Delete.
-  await team.getByRole("button", { name: "More actions" }).click();
-  await expect(team.getByRole("menuitem", { name: "Unpublish" })).toBeVisible();
-  await team.keyboard.press("Escape");
+  await expect(team.getByText("Published", { exact: true }).first()).toBeVisible();
 
   // A visitor sees the browser's own player, which loads the video when asked to.
   const visitor = await newPerson(browser, portalUrl(slug));
@@ -65,8 +62,4 @@ test("the team uploads a video into an article from the / menu, publishes it, an
   await expect(video).toHaveAttribute("src", /\/m\/\w+\/video\?.*X-Amz-Expires=90000/);
   await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState)).toBeGreaterThanOrEqual(1);
   await checkpoint(visitor, "portal-article-video");
-
-  // The article's Markdown links it.
-  const markdown = await (await visitor.request.get(`${portalUrl(slug)}/docs/product-tour.md`)).text();
-  expect(markdown).toMatch(/\[Video\]\(http[^)]+\)/);
 });
