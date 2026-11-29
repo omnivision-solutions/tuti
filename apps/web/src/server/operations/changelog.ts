@@ -32,6 +32,7 @@ import { aiEnabled, complete, creditsEnabled, creditsPerUsageDollar, listModels,
 import { z } from "zod";
 
 import { portalAddress } from "@/server/custom-domains";
+import { MAX_ADDED_PULL_REQUESTS } from "@/lib/added-pull-requests";
 import { costPerUse } from "@/lib/model-tiers";
 import { postPath } from "@/lib/post-urls";
 import { REACTIONS, type ReactionCounts } from "@/lib/reactions";
@@ -1137,8 +1138,6 @@ export const addedPullRequestsAnalysed = (): Promise<unknown> => Promise.all([..
  * (it ships in a later release) merged before that entry went out, and is still to be found.
  */
 const MISSING_SINCE_DAYS = 30;
-/** Pull requests added to the changelog in one request: each is read from GitHub, and analysed where Autopilot is on. */
-export const MAX_ADDED_PULL_REQUESTS = 50;
 
 const pullRequestRef = z.object({
   repo: z.string().trim().min(3).max(200).describe("The repository, owner/name: one the project includes").meta({ examples: ["acme/app"] }),

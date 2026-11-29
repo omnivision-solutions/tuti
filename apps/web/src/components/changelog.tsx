@@ -21,6 +21,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  startTransition as commit,
   useTransition,
 } from "react";
 import { flushSync } from "react-dom";
@@ -63,21 +64,9 @@ import { plural } from "@/lib/autopilot-words";
 import { untickedByDefault } from "@/lib/added-pull-requests";
 import { formatDate } from "@/lib/format";
 import { credits } from "@/lib/usage-format";
-import {
-  composeChangelogCover,
-  addChangelogPullRequests,
-  deleteChangelogEntry,
-  draftChangelogEntry,
-  findMissingChanges,
-  findPostsToComplete,
-  type MissingChanges,
-  publishChangelogEntry,
-  removeChangelogPullRequest,
-  saveChangelogEntry,
-  takeChangelogScreenshots,
-  unpublishChangelogEntry,
-} from "@/server/changelog";
-import { errorMessage, useTRPCClient } from "@/components/trpc";
+import { errorMessage, InOrderProvider, useInOrder, useTRPCClient } from "@/components/trpc";
+import type { getChangelogAddChanges } from "@/server/operations/changelog-editor";
+import type { OutputOf } from "@/server/operations/define";
 import type { CoverDesign } from "@/server/cover-card";
 import type { LineScreenshots } from "@/server/operations/screenshots";
 import type { FormState } from "@/server/form-state";
@@ -132,6 +121,31 @@ const ASK_AI_BUTTON = "ask-ai";
  * Ask AI takes it as it appears (lateFocus), if the focus went with the old one.
  */
 const askAiFocus = lateFocus();
+
+/** The router's client, as the editor's saves are given it (useEditorSave). */
+type TrpcClient = ReturnType<typeof useTRPCClient>;
+
+/** What Add changes… lists (changelog.addChanges). */
+type MissingChanges = OutputOf<typeof getChangelogAddChanges>;
+
+/**
+ * A save through /api/trpc, as the editor's server actions ran: one at a time, in order, with the page's others (its
+ * InOrderProvider, in ChangelogSaving: a save and a publish never overlap), refused in the operation's words. The caller
+ * reads the page again (router.refresh) inside the transition that applies what it did (#1307).
+ */
+function useEditorSave() {
+  const client = useTRPCClient();
+  const inOrder = useInOrder();
+  return useCallback(
+    <T,>(save: (trpc: typeof client) => Promise<T>): Promise<{ error?: string; value?: T }> =>
+      inOrder(() => save(client)).then(
+        (value) => ({ value }),
+        // No answer from Tuti (the network dropped): said so, as the server actions' failures were.
+        (error: unknown) => ({ error: errorMessage(error, "Couldn't reach Tuti. Try again.") }),
+      ),
+    [client, inOrder],
+  );
+}
 export const ChangelogSavingContext = createContext<{
   pending: boolean;
   setPending: (pending: boolean) => void;
@@ -177,7 +191,8 @@ export function ChangelogSaving({ children }: { children: ReactNode }) {
     <ChangelogSavingContext
       value={{ pending, setPending, publishing, setPublishing, uploading, setUploading, announce, setAnnounce, drafting, setDrafting, locked, setLocked, coverChanged, setCoverChanged, groupsChanged, setGroupsChanged, noGroupPicked, setNoGroupPicked }}
     >
-      {children}
+      {/* The page's one queue: the form's save, the top bar's actions and the sidebar's land in the order they're asked for. */}
+      <InOrderProvider>{children}</InOrderProvider>
     </ChangelogSavingContext>
   );
 }
@@ -553,6 +568,8 @@ function MakeCover({
   }, [headline]);
   const [pending, startTransition] = useTransition();
   const design = pickedCover<never>(covers, picked);
+  const save = useEditorSave();
+  const router = useRouter();
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {/* No taller than the screen (a phone's, with its keyboard up for the headline): it scrolls. */}
@@ -582,13 +599,17 @@ function MakeCover({
               startTransition(async () => {
                 onAsking(true);
                 // Not made, however it failed (an answer with an error, or none at all): the form's own image stays.
-                const result = await composeChangelogCover(projectSlug, number, design, headline).catch(() => ({ error: "Couldn't reach Tuti. Try again." }));
+                const result = await save((trpc) => trpc.changelog.composeCover.mutate({ project: projectSlug, number, design, headline: headline || undefined }));
                 if (result.error) {
                   onAsking(false);
                   toast.error(result.error);
                 } else {
-                  onMade();
-                  setOpen(false);
+                  // Closed with the page read again, in one commit: never the dialog gone before the entry has its cover.
+                  commit(() => {
+                    onMade();
+                    setOpen(false);
+                    router.refresh();
+                  });
                   toast.success("Cover added");
                 }
               })
@@ -606,6 +627,27 @@ function MakeCover({
  * Writes a new entry (`entry` null) or edits one: the title, its featured image and the text, and beside them (under them on
  * phones) its tags, the posts it completes and where readers see it.
  */
+/** The editor's form as changelog.create and changelog.update take it. */
+function entryInput(formData: FormData) {
+  return {
+    title: String(formData.get("title") ?? ""),
+    content: formData.get("content") || undefined,
+    body: formData.get("content") ? undefined : "",
+    tags: formData.getAll("tags").map(String) as TagName[],
+    // Only where the form offers groups (the project has some), so a save never clears ones set by the API otherwise.
+    groups: formData.has("groupsEditable") ? formData.getAll("groups").map(String) : undefined,
+    // Likewise only once changed (WhoSeesIt), so a save never undoes one set meanwhile.
+    emailOnly: formData.has("emailOnlyEditable") ? formData.get("emailOnly") === "1" : undefined,
+    // Published entries show their posts read-only, so the form doesn't send them.
+    posts: formData.has("postsEditable") ? formData.getAll("posts").map(Number) : undefined,
+    // The cover's upload id, empty once removed (no field: uploads aren't set up, so it stays as it is).
+    cover: formData.has("cover") ? String(formData.get("cover")) || null : undefined,
+    // The saved version the form's text was shown from: a save is refused, not putting their lines back, if screenshots
+    // went in since (changelog.takeScreenshots).
+    screenshotsSince: String(formData.get("screenshotsSeenAt") ?? "") || undefined,
+  };
+}
+
 export function ChangelogForm({
   projectSlug,
   entry,
@@ -694,14 +736,28 @@ export function ChangelogForm({
   // The featured image uploading (how many): Save waits, "Uploading…" showing on it.
   const [uploading, setUploading] = useState(0);
   const saving = useContext(ChangelogSavingContext);
-  const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const result = await saveChangelogEntry(projectSlug, entry?.number ?? null, prev, formData);
-    if (!result.error) {
+  const save = useEditorSave();
+  const router = useRouter();
+  const [state, action, pending] = useActionState<FormState, FormData>(async (_prev, formData) => {
+    const input = entryInput(formData);
+    const number = entry?.number;
+    const result = await save((trpc) => (number === undefined ? trpc.changelog.create.mutate({ project: projectSlug, ...input }) : trpc.changelog.update.mutate({ project: projectSlug, number, ...input })));
+    if (result.error) {
+      return { error: result.error };
+    }
+    toast.success("Saved");
+    commit(() => {
+      if (number === undefined) {
+        // A new draft opens on its own page.
+        router.push(`/app/${projectSlug}/changelog/${result.value!.number}`);
+        return;
+      }
+      // Saved, with the page read again, in one commit: Who sees it and Published in start afresh from the saved groups.
       setDirty(false);
       setSaves((n) => n + 1);
-      toast.success("Saved");
-    }
-    return result;
+      router.refresh();
+    });
+    return {};
   }, {});
   // The top bar's Save (ChangelogSaveButton) says when it's saving too.
   useEffect(() => saving?.setPending(pending), [saving, pending]);
@@ -830,7 +886,15 @@ export function ChangelogForm({
           <ScreenshotLines
             projectSlug={projectSlug}
             poll={`/app/${projectSlug}/changelog/${entry.number}/screenshots`}
-            take={(shows) => takeChangelogScreenshots(projectSlug, entry.number, shows)}
+            take={(shows) =>
+              save((trpc) => trpc.changelog.takeScreenshots.mutate({ project: projectSlug, number: entry.number, shots: shows.map((show) => ({ show })) })).then(({ error }) => {
+                // Started: the page read again, its lines' runs with it.
+                if (!error) {
+                  commit(() => router.refresh());
+                }
+                return { error };
+              })
+            }
             screenshots={screenshots}
             canTake={canTakeScreenshots}
             dirty={dirty}
@@ -1254,7 +1318,13 @@ function CompletedPosts({
   onChange: (linked: number[]) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const search = usePostSearch((q) => findPostsToComplete(projectSlug, q, sampleEntry));
+  const client = useTRPCClient();
+  const search = usePostSearch<PostOption>((q) =>
+    client.changelog.findPosts.query({ project: projectSlug, q, sample: sampleEntry }).then(
+      (found) => found,
+      (error: unknown) => ({ error: errorMessage(error) }),
+    ),
+  );
   // Posts picked from the search, not saved yet.
   const [picked, setPicked] = useState<PostOption[]>([]);
   const linkButton = useRef<HTMLButtonElement>(null);
@@ -1389,17 +1459,23 @@ function EntryPullRequests({
   // Asked first (docs/design.md): its line leaves the text, with whatever the team wrote in it, and adding it back
   // brings Autopilot's line or its title.
   const [confirming, setConfirming] = useState<{ url: string; ref: string } | null>(null);
+  const save = useEditorSave();
+  const router = useRouter();
   const takeOut = (url: string) =>
     startTransition(async () => {
       // Its button goes (disabled meanwhile, then gone): focus goes to the section's heading.
       focusPullRequests.next = true;
-      const result = await removeChangelogPullRequest(projectSlug, number, url);
+      const result = await save((trpc) => trpc.changelog.removePullRequest.mutate({ project: projectSlug, number, url }));
       if (result.error) {
         // The dialog stays, to try again or cancel.
         focusPullRequests.next = false;
         toast.error(result.error);
       } else {
-        setConfirming(null);
+        // Closed with the page read again (its line gone from the text), in one commit.
+        commit(() => {
+          setConfirming(null);
+          router.refresh();
+        });
         toast.success("Taken out");
       }
     });
@@ -1474,6 +1550,9 @@ function AddChanges({ projectSlug, addsTo, saved }: { projectSlug: string; addsT
   // Adding (not reading GitHub, which can be left): the dialog stays until it's done, or what's typed meanwhile would be
   // lost when the page reloads with the added lines.
   const [adding, startAdding] = useTransition();
+  const client = useTRPCClient();
+  const save = useEditorSave();
+  const router = useRouter();
   const missing = found?.missing;
   const key = (pr: { repo: string; number: number }) => `${pr.repo}#${pr.number}`;
   const picked = missing?.pullRequests.filter((pr) => !unticked.has(key(pr))) ?? [];
@@ -1482,7 +1561,10 @@ function AddChanges({ projectSlug, addsTo, saved }: { projectSlug: string; addsT
 
   const read = () =>
     startTransition(async () => {
-      const result = await findMissingChanges(projectSlug);
+      const result: { error?: string; missing?: MissingChanges } = await client.changelog.addChanges.query({ project: projectSlug }).then(
+        (missing) => ({ missing }),
+        (error: unknown) => ({ error: errorMessage(error) }),
+      );
       setFound(result);
       setUnticked(untickedByDefault(result.missing?.pullRequests ?? []));
     });
@@ -1491,10 +1573,10 @@ function AddChanges({ projectSlug, addsTo, saved }: { projectSlug: string; addsT
     (addsTo !== null || saved()) &&
     startAdding(async () => {
       focusPullRequests.next = addsTo === null;
-      const result = await addChangelogPullRequests(
-        projectSlug,
-        picked.map(({ repo, number }) => ({ repo, number })),
-      );
+      // In batches into the same running draft (changelog.addPicked): a batch refused after others went in says so, with
+      // how many were added (they stay).
+      const answer = await save((trpc) => trpc.changelog.addPicked.mutate({ project: projectSlug, pullRequests: picked.map(({ repo, number }) => ({ repo, number })) }));
+      const result = { error: answer.error ?? answer.value?.refused, added: answer.value?.added };
       // Nothing added (all in an entry by now, or refused): the list doesn't change, so nothing would clear the flag. Some
       // added (a later batch refused): it does, and focus goes to the section's heading as after a success.
       if (!result.added) {
@@ -1504,10 +1586,19 @@ function AddChanges({ projectSlug, addsTo, saved }: { projectSlug: string; addsT
         // In a toast too, which stays: the dialog may have been closed meanwhile, or (some added before a later batch
         // was refused) the page reloads with them, which remounts it closed in the draft they went into.
         toast.error(result.added ? `Added ${plural(result.added, "pull request")}, then: ${result.error}` : result.error);
-        setFound({ ...found, error: result.error });
+        commit(() => {
+          setFound({ ...found, error: result.error });
+          // Read again whatever it said: those added stay (a later batch refused), and with no answer (the network, a 5xx)
+          // some batches may have gone in. The form would otherwise save the text from before over them; it keeps what's
+          // typed where nothing changed (the page keys it by its saved text).
+          router.refresh();
+        });
         return;
       }
-      setOpen(false);
+      commit(() => {
+        setOpen(false);
+        router.refresh();
+      });
       toast.success(`Added ${plural(result.added ?? 0, "pull request")}${addsTo === null ? "" : ` to “${addsTo}”`}`);
     });
 
@@ -2117,13 +2208,23 @@ export function ChangelogEntryActions({
       saving?.setPublishing(pending);
     }
   }, [saving, part, pending]);
-  const run = (action: typeof publishChangelogEntry, done: string, onDone?: () => void) =>
+  const save = useEditorSave();
+  const router = useRouter();
+  // Done, what it changed and the page read again land in one commit (#1307): Delete goes back to the list instead.
+  const run = (action: (trpc: TrpcClient) => Promise<unknown>, done: string, onDone?: () => void, then?: string) =>
     startTransition(async () => {
-      const result = await action(projectSlug, number);
+      const result = await save(action);
       if (result.error) {
         toast.error(result.error);
       } else {
-        onDone?.();
+        commit(() => {
+          onDone?.();
+          if (then) {
+            router.push(then);
+          } else {
+            router.refresh();
+          }
+        });
         toast.success(done);
       }
     });
@@ -2152,7 +2253,7 @@ export function ChangelogEntryActions({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={pending} onClick={() => run(deleteChangelogEntry, "Deleted")}>
+            <AlertDialogAction variant="destructive" disabled={pending} onClick={() => run((trpc) => trpc.changelog.delete.mutate({ project: projectSlug, number }), "Deleted", undefined, `/app/${projectSlug}/changelog`)}>
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -2183,7 +2284,7 @@ export function ChangelogEntryActions({
           <AlertDialogAction
             disabled={busy || locked}
             onClick={() =>
-              run(draftChangelogEntry, "Drafted with AI", () => {
+              run((trpc) => trpc.changelog.draft.mutate({ project: projectSlug, number }), "Drafted with AI", () => {
                 // Not there yet (the text was unwritten), or about to be made again (the new text remounts the form, often
                 // after the dialog has given the focus back to the button it replaces): it takes the focus as it shows.
                 askAiFocus.expect(number);
@@ -2198,7 +2299,7 @@ export function ChangelogEntryActions({
     </AlertDialog>
   );
   const publishOrUnpublish = published ? (
-    <Button key="publish" variant="outline" disabled={busy} focusableWhenDisabled onClick={() => run(unpublishChangelogEntry, "Unpublished")}>
+    <Button key="publish" variant="outline" disabled={busy} focusableWhenDisabled onClick={() => run((trpc) => trpc.changelog.unpublish.mutate({ project: projectSlug, number }), "Unpublished")}>
       Unpublish
     </Button>
   ) : (
@@ -2279,9 +2380,12 @@ export function ChangelogEntryActions({
             focusableWhenDisabled
             onClick={() =>
               sample || importedOn
-                ? run((slug, n) => publishChangelogEntry(slug, n, false, false, withCover), "Published without announcing")
+                ? run((trpc) => trpc.changelog.publishWithCover.mutate({ project: projectSlug, number, announce: false, emailSubscribers: false, cover: withCover }), "Published without announcing")
                 : // An email-only entry is in no widget: never announced (marked new), whatever the box said before.
-                  run((slug, n) => publishChangelogEntry(slug, n, announce.markNew && !emailOnly, emailing, withCover), "Published")
+                  run(
+                    (trpc) => trpc.changelog.publishWithCover.mutate({ project: projectSlug, number, announce: announce.markNew && !emailOnly, emailSubscribers: emailing, cover: withCover }),
+                    "Published",
+                  )
             }
           >
             Publish
@@ -2293,6 +2397,6 @@ export function ChangelogEntryActions({
   // Its buttons sit with the page's other actions (in the pane's header, PageActions), in the top bar or the phone menu. As the main action,
   // Draft with AI comes last, on the right of Save and Publish: keyed, so it's moved rather than made again (its
   // dialog and the keyboard's focus on it stay) when that changes.
-  const save = <ChangelogSaveButton key="save" />;
-  return <div className="contents">{aiFirst ? [save, publishOrUnpublish, draftWithAi] : [draftWithAi, save, publishOrUnpublish]}</div>;
+  const saveButton = <ChangelogSaveButton key="save" />;
+  return <div className="contents">{aiFirst ? [saveButton, publishOrUnpublish, draftWithAi] : [draftWithAi, saveButton, publishOrUnpublish]}</div>;
 }

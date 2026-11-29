@@ -72,6 +72,12 @@ import {
   updateChangelogComment,
 } from "./changelog-comments";
 import {
+  addPickedPullRequests,
+  findChangelogPosts,
+  getChangelogAddChanges,
+  publishChangelogWithCover,
+} from "./changelog-editor";
+import {
   getWidgetSeen,
   markChangelogSeen,
 } from "./changelog-seen";
@@ -571,10 +577,14 @@ export const all = [
   composeChangelogCover,
   generateImageOperation,
   listMissingChanges,
+  getChangelogAddChanges,
   addChangelogPullRequests,
+  addPickedPullRequests,
   removeChangelogPullRequest,
   draftChangelogEntry,
+  findChangelogPosts,
   publishChangelogEntry,
+  publishChangelogWithCover,
   unpublishChangelogEntry,
   deleteChangelogEntry,
   getChangelogStyle,

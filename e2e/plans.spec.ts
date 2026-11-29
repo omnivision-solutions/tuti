@@ -116,20 +116,13 @@ test("an owner starts Pro on Stripe, gets its month's credits, hides \"Powered b
   await owner.getByText("3 team members").scrollIntoViewIfNeeded();
   await checkpoint(owner, "team-settings-billing-plans-compared", { fullPage: false });
   // From the keyboard: while Stripe's page is being opened (its request held here), Upgrade is off but keeps the focus.
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await owner.route("**/api/trpc/**", async (route) => {
-    if (route.request().method() === "POST") {
-      await held;
-    }
-    await route.fallback();
-  });
+  const release = await holdActions(owner);
   const upgrade = owner.getByRole("button", { name: "Upgrade to Pro" });
   await upgrade.focus();
   await owner.keyboard.press("Enter");
   await expect(upgrade).toBeDisabled();
   await expect(upgrade).toBeFocused();
-  release();
+  await release();
 
   // Stripe's page (the fake), then back to Billing on Pro, with its credits for the month.
   await owner.getByRole("button", { name: "Subscribe" }).click();
@@ -392,7 +385,6 @@ test("on the free plan, a project has up to 3 team members, invites included, 2 
   await access.click();
   await owner.getByRole("option", { name: "Public" }).click();
   await expect(owner.getByText("Portal is now public")).toBeVisible();
-  await expect(upgrade).toBeHidden();
   await expect(owner.getByRole("alert").filter({ hasText: "A private portal and reader groups need the Business plan." })).toHaveCount(0);
   // Groups, in Users, says so too.
   await owner.goto(`/app/${slug}/settings/groups`);

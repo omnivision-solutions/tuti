@@ -117,34 +117,6 @@ const matrix: Matrix = {
     searchApp: { allowed: "MEMBER", call: (slug) => appSearch.searchApp(slug, "matrix") },
   },
   changelog: {
-    saveChangelogEntry: {
-      allowed: "MEMBER",
-      call: (slug) => {
-        const form = new FormData();
-        form.set("title", "From the matrix");
-        return changelog.saveChangelogEntry(slug, null, {}, form);
-      },
-    },
-    findPostsToComplete: { allowed: "MEMBER", call: (slug) => changelog.findPostsToComplete(slug, "Post") },
-    // GitHub (the fake): the fixture's repository's merged pull request #5, and #4 in draft #2.
-    findMissingChanges: { allowed: "MEMBER", call: (slug) => withEnv(githubFake.env, () => changelog.findMissingChanges(slug)) },
-    addChangelogPullRequests: {
-      allowed: "MEMBER",
-      call: (slug, f) => withEnv(githubFake.env, () => changelog.addChangelogPullRequests(slug, [{ repo: `acme/docs-${f.githubRepoId}`, number: 5 }])),
-    },
-    removeChangelogPullRequest: {
-      allowed: "MEMBER",
-      call: (slug, f) => withEnv(githubFake.env, () => changelog.removeChangelogPullRequest(slug, 2, `https://github.com/acme/docs-${f.githubRepoId}/pull/4`)),
-    },
-    draftChangelogEntry: {
-      allowed: "MEMBER",
-      before: () => model.reply(JSON.stringify({ title: "Matrix release", notes: "Shipped." })),
-      call: (slug) => changelog.draftChangelogEntry(slug, 2),
-    },
-    publishChangelogEntry: { allowed: "MEMBER", call: (slug) => changelog.publishChangelogEntry(slug, 1) },
-    composeChangelogCover: { allowed: "MEMBER", call: (slug) => changelog.composeChangelogCover(slug, 1, "title") },
-    // Owners and admins, as screenshots.take: what's asked for goes into the agent's task beside the sign-in. Inline, by Browser Use's fake.
-    takeChangelogScreenshots: { allowed: "ADMIN", call: (slug) => withEnv(browserUse.env, () => changelog.takeChangelogScreenshots(slug, 3, ["The dashboard"])) },
     // The published entry's German (Manual in the fixture), written from its editor's language pill: a first version, then
     // Keep up to date turned off again.
     saveChangelogVersion: {
@@ -162,8 +134,6 @@ const matrix: Matrix = {
       allowed: "MEMBER",
       call: (slug) => changelog.keepChangelogVersionUpToDate(slug, 1, "de", false, contentHash(JSON.stringify([null, translationSource({ title: "Matrix entry", body: "", content: null }).hash]))),
     },
-    unpublishChangelogEntry: { allowed: "MEMBER", call: (slug) => changelog.unpublishChangelogEntry(slug, 1) },
-    deleteChangelogEntry: { allowed: "MEMBER", call: (slug) => changelog.deleteChangelogEntry(slug, 1) },
     reactToChangelogEntry: {
       allowed: "signed in",
       refusesSsoUsers: true,
@@ -1031,12 +1001,73 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   },
   "branding.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.branding.get({ project: slug }) },
   "branding.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.branding.update({ project: slug, seo: { title: "Matrix" } }) },
+  // The editor's Add changes…: GitHub (the fake), the fixture's repository's merged pull request #5, and #4 in draft #2.
+  "changelog.addChanges": { allowed: "MEMBER", scope: "read", call: (caller, slug) => withEnv(githubFake.env, () => caller.changelog.addChanges({ project: slug })) },
+  "changelog.addPicked": {
+    allowed: "MEMBER",
+    scope: "write",
+    // Adding it would analyse it (queued, asking the model after the test): off, as a team turns it off.
+    seed: (f) => prisma.project.update({ where: { id: f.projectId }, data: { analyseCodeChanges: false } }),
+    call: (caller, slug, f) => withEnv(githubFake.env, () => caller.changelog.addPicked({ project: slug, pullRequests: [{ repo: `acme/docs-${f.githubRepoId}`, number: 5 }] })),
+  },
+  // The editor's Make a cover (it replaces the cover, so a second call makes it again).
+  "changelog.composeCover": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.composeCover({ project: slug, number: 1, design: "title" }) },
   "changelog.cover": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.cover({ project: slug, number: 1, design: "title" }) },
+  // The editor's Save, for a new draft.
+  "changelog.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.create({ project: slug, title: "From the matrix" }) },
+  "changelog.delete": {
+    allowed: "MEMBER",
+    scope: "write",
+    // Entry #1 there again for the key's call after the teammate's deleted it.
+    seed: (f) =>
+      prisma.changelogEntry.upsert({
+        where: { projectId_number: { projectId: f.projectId, number: 1 } },
+        create: { projectId: f.projectId, number: 1, title: "Matrix entry", publishedAt: new Date() },
+        update: {},
+      }),
+    call: (caller, slug) => caller.changelog.delete({ project: slug, number: 1 }),
+  },
+  // Draft with AI on draft #2: the model's notes for each call allowed (the teammate's, then the key's).
+  "changelog.draft": {
+    allowed: "MEMBER",
+    scope: "write",
+    seed: async () => model.reply(JSON.stringify({ title: "Matrix release", notes: "Shipped." })),
+    call: (caller, slug) => caller.changelog.draft({ project: slug, number: 2 }),
+  },
+  // The editor's Link post….
+  "changelog.findPosts": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.findPosts({ project: slug, q: "Post" }) },
+  // The editor's Publish.
+  "changelog.publishWithCover": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.publishWithCover({ project: slug, number: 1 }) },
+  // Taking #4 out of draft #2, put back for the key's call after the teammate's.
+  "changelog.removePullRequest": {
+    allowed: "MEMBER",
+    scope: "write",
+    seed: async (f) => {
+      const url = `https://github.com/acme/docs-${f.githubRepoId}/pull/4`;
+      const entry = await prisma.changelogEntry.findUniqueOrThrow({ where: { projectId_number: { projectId: f.projectId, number: 2 } }, select: { id: true } });
+      if (!(await prisma.changelogEntryPullRequest.count({ where: { entryId: entry.id, url } }))) {
+        await prisma.changelogEntryPullRequest.create({ data: { entryId: entry.id, url, repo: `acme/docs-${f.githubRepoId}`, number: 4, title: "Speed up search" } });
+      }
+    },
+    call: (caller, slug, f) => withEnv(githubFake.env, () => caller.changelog.removePullRequest({ project: slug, number: 2, url: `https://github.com/acme/docs-${f.githubRepoId}/pull/4` })),
+  },
   // The editors' polls while screenshots are taken (the cover and screenshot routes), and the covers to pick from: an
   // entry's for the team, Settings → Changelog's samples for owners and admins.
   "changelog.screenshotsStatus": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.screenshotsStatus({ project: slug, number: 1 }) },
+  // Owners and admins, as screenshots.take: what's asked for goes into the agent's task beside the sign-in. Inline, by Browser Use's fake.
+  "changelog.takeScreenshots": {
+    allowed: "ADMIN",
+    scope: "write",
+    // Its line back, and no run: one taken fills it (or is still running).
+    seed: async (f) => {
+      await prisma.screenshotRun.deleteMany({ where: { projectId: f.projectId } });
+      await prisma.changelogEntry.update({ where: { projectId_number: { projectId: f.projectId, number: 3 } }, data: { body: "[Screenshot: The dashboard]", content: Prisma.DbNull } });
+    },
+    call: (caller, slug) => withEnv(browserUse.env, () => caller.changelog.takeScreenshots({ project: slug, number: 3, shots: [{ show: "The dashboard" }] })),
+  },
   // The team's Changelog list (its page): any teammate.
   "changelog.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.team({ project: slug }) },
+  "changelog.unpublish": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.unpublish({ project: slug, number: 1 }) },
   "changelog.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.update({ project: slug, number: 1, title: "Renamed by the matrix" }) },
   // Whose own comments are which, for the widget's Edit and Delete: anyone who may comment.
   "changelogComments.mine": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.changelogComments.mine({ project: slug, number: 1 }) },

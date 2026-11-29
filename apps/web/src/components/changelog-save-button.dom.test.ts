@@ -3,10 +3,9 @@ import { act, createElement as h, useContext, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
-vi.mock("@/server/changelog", () => ({}));
 vi.mock("@/server/rewrite", () => ({}));
 vi.mock("@/server/images", () => ({ generateImage: vi.fn() }));
-vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
+vi.mock("@/components/trpc", async (original) => ({ ...(await original<object>()), useTRPCClient: () => ({}) }));
 vi.mock("@/lib/upload-image", () => ({ uploadImage: vi.fn(), uploadFile: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));

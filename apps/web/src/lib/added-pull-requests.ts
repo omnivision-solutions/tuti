@@ -1,3 +1,6 @@
+/** Pull requests added to the changelog in one request (changelog.addPullRequests): each is read from GitHub, and analysed where Autopilot is on. */
+export const MAX_ADDED_PULL_REQUESTS = 50;
+
 /** The most one "Add changes" adds (in batches of changelog.addPullRequests' own limit): more than a busy release has. */
 export const MAX_PICKED_PULL_REQUESTS = 500;
 
