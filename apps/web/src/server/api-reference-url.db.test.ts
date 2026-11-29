@@ -5,9 +5,8 @@ import { type ApiFake, type SiteFake, startApiFake, startSiteFake } from "@tuti/
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { SIGNED_OUT } from "@/lib/read-access";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
-import * as actions from "@/test/api-reference-actions";
 import { searchDocs } from "./docs-search";
 import {
   countSpecFetch,
@@ -84,7 +83,10 @@ async function addFromUrl(text: string | null = POSTS, path = "/openapi.json") {
   site.answer(path, text);
   return call(createApiReference, as(), { name: "Acme API", url: `${site.origin}${path}` });
 }
-const sync = () => call(syncApiReference, as(), { slug: "acme-api" });
+/** Sync now, or (with `url`) Settings' new address. */
+const sync = (url?: string) => call(syncApiReference, as(), { slug: "acme-api", ...(url && { url }) });
+/** The add dialog's Fetch, through the router as whoever actAs() signed in: the name it suggests, or why not. */
+const preview = (url: string) => asTheApp((caller) => caller.apiReferences.preview({ project: project.slug, url }));
 const stored = () => prisma.apiReference.findUniqueOrThrow({ where: { projectId_slug: { projectId: project.id, slug: "acme-api" } } });
 const keys = async () => (await call(getApiReference, as(), { slug: "acme-api" })).operations.map((o) => [o.key, ...(o.onHelpCenter ? [] : ["off"]), ...(o.new ? ["new"] : [])].join(" "));
 
@@ -111,7 +113,7 @@ describe("added from a URL", () => {
     const refused = ["not an address", "http://example.com/openapi.json", "https://user:secret@example.com/openapi.json", "https://10.0.0.5/openapi.json"];
     for (let at = 0; at < FETCHES_PER_MEMBER_PER_MINUTE; at++) {
       for (const address of refused) {
-        expect(await actions.previewApiReferenceUrl(project.slug, address)).toMatchObject({ error: expect.any(String) });
+        expect(await preview(address)).toMatchObject({ error: expect.any(String) });
       }
     }
     await expect(call(createApiReference, as(), { name: "Typo", url: "http://example.com/openapi.json" })).rejects.toMatchObject({ status: 400 });
@@ -127,7 +129,7 @@ describe("added from a URL", () => {
   test("an address over 2,000 characters is refused, not cut short to another, and not counted", async () => {
     actAs(owner);
     const long = `${site.origin}/${"x".repeat(2_000)}`;
-    expect(await actions.previewApiReferenceUrl(project.slug, long)).toEqual({ error: "Keep the address to 2,000 characters" });
+    expect(await preview(long)).toEqual({ error: "Keep the address to 2,000 characters" });
     expect(await prisma.apiReferenceFetch.count({ where: { userId: owner.id } })).toBe(0);
   });
 
@@ -135,7 +137,7 @@ describe("added from a URL", () => {
     actAs(owner);
     const other = await createProject(owner);
     await prisma.apiReferenceFetch.createMany({ data: Array.from({ length: FETCHES_PER_MEMBER_PER_MINUTE }, () => ({ projectId: other.id, userId: owner.id })) });
-    expect(await actions.previewApiReferenceUrl(project.slug, `${site.origin}/missing.json`)).toEqual({ error: "That's a lot of fetches. Try again in a minute." });
+    expect(await preview(`${site.origin}/missing.json`)).toEqual({ error: "That's a lot of fetches. Try again in a minute." });
     await prisma.apiReferenceFetch.deleteMany({});
     const counted = await Promise.allSettled(Array.from({ length: 15 }, () => countSpecFetch(as())));
     expect(counted.filter((result) => result.status === "fulfilled")).toHaveLength(FETCHES_PER_MEMBER_PER_MINUTE);
@@ -165,9 +167,9 @@ describe("added from a URL", () => {
     actAs(owner);
     const missing = `${site.origin}/missing.json`;
     for (let at = 0; at < FETCHES_PER_MEMBER_PER_MINUTE; at++) {
-      expect(await actions.previewApiReferenceUrl(project.slug, missing)).toEqual({ error: "The address answered 404 Not Found." });
+      expect(await preview(missing)).toEqual({ error: "The address answered 404 Not Found." });
     }
-    expect(await actions.previewApiReferenceUrl(project.slug, missing)).toEqual({ error: "That's a lot of fetches. Try again in a minute." });
+    expect(await preview(missing)).toEqual({ error: "That's a lot of fetches. Try again in a minute." });
     await expect(addFromUrl()).rejects.toMatchObject({ status: 429 });
     // A minute on, the member may again, while the project has room.
     await prisma.apiReferenceFetch.updateMany({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 2 * 60_000) } });
@@ -178,7 +180,6 @@ describe("added from a URL", () => {
       data: Array.from({ length: FETCHES_PER_PROJECT_PER_HOUR }, () => ({ projectId: project.id, userId: "a-teammate" })),
     });
     await expect(sync()).rejects.toMatchObject({ status: 429, message: "This project fetched a lot of specs in the last hour. Try again later." });
-    expect(await actions.syncApiReferenceNow(project.slug, "acme-api")).toEqual({ error: "This project fetched a lot of specs in the last hour. Try again later." });
     await prisma.apiReference.update({ where: { projectId_slug: { projectId: project.id, slug: "acme-api" } }, data: { syncTriedAt: new Date(0) } });
     await prisma.apiReference.updateMany({ where: { projectId: { not: project.id } }, data: { syncTriedAt: new Date() } });
     expect(await handlers.syncApiReferences({}, { info: () => {}, warn: () => {} })).toEqual({ synced: 1, failed: 0 });
@@ -196,19 +197,12 @@ describe("added from a URL", () => {
     expect(await prisma.apiReference.count({ where: { projectId: project.id } })).toBe(0);
   });
 
-  test("the dialog's Fetch reads the address for its name, or says why it can't be added; the add says which field", async () => {
+  test("the dialog's Fetch reads the address for its name, or says why it can't be added", async () => {
     actAs(owner);
     site.answer("/preview.json", POSTS);
-    expect(await actions.previewApiReferenceUrl(project.slug, `${site.origin}/preview.json`)).toEqual({ suggests: "Acme API" });
-    expect(await actions.previewApiReferenceUrl(project.slug, `${site.origin}/nothing.json`)).toEqual({ error: "The address answered 404 Not Found." });
-    expect(await actions.previewApiReferenceUrl(project.slug, "not an address")).toEqual({ error: "Enter a full address, like https://example.com/openapi.json" });
-    const { addApiReference } = actions;
-    const form = new FormData();
-    form.set("name", "Acme API");
-    form.set("url", `${site.origin}/nothing.json`);
-    expect(await addApiReference(project.slug, form)).toEqual({ error: "The address answered 404 Not Found.", field: "url" });
-    form.set("url", `${site.origin}/preview.json`);
-    expect(await addApiReference(project.slug, form)).toEqual({ slug: "acme-api" });
+    expect(await preview(`${site.origin}/preview.json`)).toEqual({ suggests: "Acme API" });
+    expect(await preview(`${site.origin}/nothing.json`)).toEqual({ error: "The address answered 404 Not Found." });
+    expect(await preview("not an address")).toEqual({ error: "Enter a full address, like https://example.com/openapi.json" });
   });
 });
 
@@ -236,7 +230,6 @@ describe("a sync", () => {
     const before = await stored();
     site.answer("/openapi.json", null);
     expect(await sync()).toMatchObject({ changes: null, failure: "The address answered 404 Not Found.", syncError: "The address answered 404 Not Found." });
-    expect(await actions.syncApiReferenceNow(project.slug, "acme-api")).toEqual({ error: "The address answered 404 Not Found." });
     // A spec with nothing to show is a failure too.
     site.answer("/openapi.json", spec({}));
     expect(await sync()).toMatchObject({ changes: null, syncError: "This spec has no operations to show." });
@@ -245,7 +238,7 @@ describe("a sync", () => {
     expect(failed.syncTriedAt.getTime()).toBeGreaterThan(before.syncTriedAt.getTime());
     expect(await keys()).toEqual(["GET /posts", "DELETE /posts"]);
     site.answer("/openapi.json", spec({ "GET /posts": "Posts" }));
-    expect(await actions.syncApiReferenceNow(project.slug, "acme-api")).toEqual({ added: 0, removed: 1, changed: true });
+    expect((await sync()).changes).toEqual({ added: 0, removed: 1, changed: true });
     expect((await stored()).syncError).toBeNull();
   });
 
@@ -279,14 +272,14 @@ describe("a sync", () => {
     await call(updateApiReference, as(), { slug: "acme-api", hideGroups: ["Admin"] });
     const before = await prisma.apiReferenceFetch.count({ where: { userId: owner.id } });
     // Refused before anything is fetched: uncounted, nothing changes.
-    expect(await actions.changeApiReferenceUrl(project.slug, "acme-api", "ftp://example.com/openapi.json")).toEqual({ error: "Enter an address that starts with https://" });
+    await expect(sync("ftp://example.com/openapi.json")).rejects.toMatchObject({ message: "Enter an address that starts with https://" });
     // Fetched and can't be read: counted, nothing changes.
-    expect(await actions.changeApiReferenceUrl(project.slug, "acme-api", `${site.origin}/moved.json`)).toEqual({ error: "The address answered 404 Not Found." });
+    await expect(sync(`${site.origin}/moved.json`)).rejects.toMatchObject({ message: "The address answered 404 Not Found." });
     expect(await stored()).toMatchObject({ sourceUrl: `${site.origin}/openapi.json`, syncError: null });
     expect(await prisma.apiReferenceFetch.count({ where: { userId: owner.id } })).toBe(before + 1);
     // Read: kept, its spec read in with the team's choices, and the address it's synced from from now on.
     site.answer("/v2/moved.json", JSON.stringify({ ...JSON.parse(spec({ "GET /posts": "Posts", "DELETE /posts": "Admin", "GET /users": "Users" })), servers: [{ url: "v1" }] }));
-    expect(await actions.changeApiReferenceUrl(project.slug, "acme-api", `${site.origin}/v2/moved.json`)).toEqual({ added: 1, removed: 0, changed: true });
+    expect((await sync(`${site.origin}/v2/moved.json`)).changes).toEqual({ added: 1, removed: 0, changed: true });
     const row = await stored();
     expect(row.sourceUrl).toBe(`${site.origin}/v2/moved.json`);
     expect((row.doc as { servers: { url: string }[] }).servers[0]!.url).toBe(`${site.origin}/v2/v1`);
@@ -342,9 +335,9 @@ describe("a sync", () => {
   test("Settings' Change to the address it already has syncs it, and says so when that fails", async () => {
     actAs(owner);
     site.answer("/openapi.json", null);
-    expect(await actions.changeApiReferenceUrl(project.slug, "acme-api", `${site.origin}/openapi.json`)).toEqual({ error: "The address answered 404 Not Found." });
+    expect(await sync(`${site.origin}/openapi.json`)).toMatchObject({ changes: null, failure: "The address answered 404 Not Found." });
     site.answer("/openapi.json", POSTS);
-    expect(await actions.changeApiReferenceUrl(project.slug, "acme-api", `${site.origin}/openapi.json`)).toEqual({ added: 0, removed: 0, changed: false });
+    expect((await sync(`${site.origin}/openapi.json`)).changes).toEqual({ added: 0, removed: 0, changed: false });
   });
 
   test("an uploaded reference isn't synced, and a URL's isn't replaced by hand", async () => {
@@ -692,7 +685,7 @@ describe("in the docs' search (A14)", () => {
   test("Settings' new address, and the 6-hourly sync, bring their new operations to search too", async () => {
     actAs(owner);
     site.answer("/v2/openapi.json", USERS);
-    expect(await actions.changeApiReferenceUrl(project.slug, "acme-api", `${site.origin}/v2/openapi.json`)).toMatchObject({ added: 1, changed: true });
+    expect((await sync(`${site.origin}/v2/openapi.json`)).changes).toMatchObject({ added: 1, changed: true });
     expect(await found("users")).toEqual(["acme-api/get-users"]);
 
     site.answer("/v2/openapi.json", spec({ "GET /posts": "Posts", "DELETE /posts": "Admin", "GET /users": "Users", "GET /teams": "Teams" }));

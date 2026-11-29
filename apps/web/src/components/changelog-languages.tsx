@@ -7,7 +7,7 @@ import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, type RefObject, startTransition as inTransition, useActionState, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
+import { type ReactNode, type RefObject, startTransition as inTransition, type TransitionStartFunction, useActionState, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { ChangelogSaveButton, ChangelogSavingContext } from "@/components/changelog";
@@ -336,6 +336,8 @@ export function ChangelogVersionForm({
   // The top bar's Save says when it's saving, and waits (ChangelogSaveButton).
   const saving = useContext(ChangelogSavingContext);
   useEffect(() => saving?.setPending(pending), [saving, pending]);
+  // Keep up to date's save, until its refresh lands (here: Update those sections waits for it too).
+  const [keeping, startKeep] = useTransition();
   // An article's version behind English: in how many sections (the orange line, with Show changes and Update those sections).
   const count = behind?.count ?? 0;
   // Whenever sections are behind (a draft never published, or one kept up to date, too), not only in the "behind" state.
@@ -358,7 +360,7 @@ export function ChangelogVersionForm({
           <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-3 py-2 text-sm", attention ? "bg-highlight text-highlight-foreground" : "bg-soft")}>
             <p className="mr-auto">{line}</p>
             {/* Can't translate (waiting): Show changes still, but no Update those sections, which would do nothing. */}
-            {behind && count > 0 && <BehindActions behind={view.state === "waiting" ? { ...behind, update: null } : behind} defaultName={defaultName} dirty={dirty} />}
+            {behind && count > 0 && <BehindActions behind={view.state === "waiting" ? { ...behind, update: null } : behind} defaultName={defaultName} dirty={dirty} saving={pending || keeping} />}
           </div>
         )}
         <div className="flex flex-col gap-2">
@@ -386,6 +388,8 @@ export function ChangelogVersionForm({
           onSaved={(actedOn, next) => setLoaded((current) => (current === actedOn ? next : current))}
           dirty={dirty}
           keep={keep}
+          pending={keeping}
+          start={startKeep}
           kind={kind}
           defaultName={defaultName}
           on={view.keepUpToDate}
@@ -412,6 +416,8 @@ function KeepUpToDate({
   version,
   onSaved,
   dirty,
+  pending,
+  start,
 }: {
   keep: VersionActions["keep"];
   kind: VersionKind;
@@ -424,6 +430,9 @@ function KeepUpToDate({
   onSaved: (actedOn: string, version: string) => void;
   /** The form has edits not saved yet: refused as changed, the page isn't read again over them. */
   dirty: RefObject<boolean>;
+  /** Its save, until the page's refresh lands: a transition of the form's (useTransition there). */
+  pending: boolean;
+  start: TransitionStartFunction;
 }) {
   const [checked, setChecked] = useState(on);
   // What's saved changing (a save turns it off) shows in place: the switch keeps focus, unsaved edits stay.
@@ -434,7 +443,6 @@ function KeepUpToDate({
   }
   const [confirming, setConfirming] = useState(false);
   const router = useRouter();
-  const [pending, start] = useTransition();
   const save = (next: boolean) => {
     setChecked(next);
     setConfirming(false);
@@ -512,7 +520,7 @@ export const ChangelogVersionSave = () => <ChangelogSaveButton form={VERSION_FOR
 export type Behind = { count: number; changes: ReactNode | null; update: (() => Promise<FormState>) | null; removes?: boolean };
 
 /** The orange line's Show changes (what English changed in those sections) and Update those sections. */
-function BehindActions({ behind, defaultName, dirty }: { behind: Behind; defaultName: string; dirty: RefObject<boolean> }) {
+function BehindActions({ behind, defaultName, dirty, saving }: { behind: Behind; defaultName: string; dirty: RefObject<boolean>; saving: boolean }) {
   const [updating, startUpdate] = useTransition();
   const [confirming, setConfirming] = useState(false);
   const update = behind.update;
@@ -535,7 +543,8 @@ function BehindActions({ behind, defaultName, dirty }: { behind: Behind; default
             type="button"
             variant="ghost"
             size="sm"
-            disabled={updating}
+            // Off while the form saves, until its refresh lands: it sends the read the page shows, which the save changed.
+            disabled={updating || saving}
             focusableWhenDisabled
             onClick={() => {
               // Updating reads the page again: typing not saved couldn't be saved over it after.

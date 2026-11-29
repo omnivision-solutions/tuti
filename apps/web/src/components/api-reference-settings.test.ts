@@ -4,7 +4,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), unstable_rethrow: () => {} }));
-vi.mock("@/server/api-references", () => ({}));
 
 // Its imports reach the server's settings.
 vi.stubEnv("APP_URL", "https://tuti.example");
