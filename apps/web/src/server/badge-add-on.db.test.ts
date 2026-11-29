@@ -6,7 +6,7 @@ import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { branding, updateBranding } from "@/server/operations/branding";
 import { getPlan, setBadgeAddOn, subscribePlan } from "@/server/operations/plan";
 import { call } from "@/server/operations/run";
-import { assignPlanLicense } from "@/server/plan-licenses";
+import { assignPlanLicense } from "@/test/licenses";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** Hiding "Powered by tuti" on tuti.so (docs/plan.md, Plans and Licences): a $49 add-on on a paid plan, hiding the badge while both are paid. */

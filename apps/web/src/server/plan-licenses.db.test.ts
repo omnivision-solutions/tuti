@@ -10,7 +10,7 @@ import { call } from "@/server/operations/run";
 import { actAs, addMember, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 import { said } from "@/test/team";
 
-import { assignPlanLicense, unassignPlanLicense } from "./plan-licenses";
+import { assignPlanLicense, unassignPlanLicense } from "@/test/licenses";
 
 /** Plan licenses (docs/plan.md, Plan licenses): an account's licenses, each giving its plan to the one project it's assigned to. */
 
@@ -95,7 +95,7 @@ test("only its holder assigns it, to a project they own or administer; its holde
   // A member holding one can't put it on the project.
   const member = await addMember(project.id, "MEMBER");
   actAs(member);
-  expect(await assignPlanLicense(project.slug, (await license(member.id)).id)).toEqual({ error: "Only project owners and admins can change the plan" });
+  expect(await assignPlanLicense(project.slug, (await license(member.id)).id)).toEqual({ error: "Only project owners and admins can use project settings" });
   // An admin can; a member who doesn't hold it can't take it off from Account, its holder can, and so can the project's owner.
   const admin = await addMember(project.id, "ADMIN");
   actAs(admin);

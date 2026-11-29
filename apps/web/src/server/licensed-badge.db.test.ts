@@ -10,7 +10,7 @@ import { call } from "@/server/operations/run";
 import { actAs, addMember, callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { applyAppsumoEvent } from "./appsumo";
-import { assignPlanLicense, unassignPlanLicense } from "./plan-licenses";
+import { assignPlanLicense, unassignPlanLicense } from "@/test/licenses";
 
 /** A project given its plan by a plan license buys the "Powered by tuti" add-on on its own: a subscription holding only it. */
 

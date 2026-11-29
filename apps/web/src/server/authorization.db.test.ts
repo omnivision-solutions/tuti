@@ -27,7 +27,6 @@ import * as appWidget from "./app-widget";
 import * as emailPreferences from "./email-preferences";
 import * as groups from "./groups";
 import * as licenseCheckout from "./license-checkout";
-import * as planLicenses from "./plan-licenses";
 import * as readerLanguage from "./reader-language";
 import * as widget from "./widget";
 import { createApiReference } from "./operations/api-references";
@@ -48,7 +47,6 @@ const modules = {
   "email-preferences": emailPreferences,
   groups,
   "license-checkout": licenseCheckout,
-  "plan-licenses": planLicenses,
   "reader-language": readerLanguage,
   widget,
 };
@@ -102,13 +100,6 @@ const matrix: Matrix = {
           licenseCheckout.buyLicense(form({ installation: "matrix-installation", project: "matrix-project" })),
         ),
     },
-  },
-  // A license is its holder's: the fixture's admin holds one to assign, and another account one on its own project.
-  "plan-licenses": {
-    assignPlanLicense: { allowed: "ADMIN", takesIds: true, call: (slug, f) => planLicenses.assignPlanLicense(slug, f.planLicenseId) },
-    unassignPlanLicense: { allowed: "signed in", refusesSsoUsers: true, call: (_, f) => planLicenses.unassignPlanLicense(f.assignedPlanLicenseId) },
-    // A claim for an unclaimed license (from AppSumo's sign-in): it redirects to Licenses once claimed.
-    claimPlanLicense: { allowed: "signed in", refusesSsoUsers: true, call: (_, f) => planLicenses.claimPlanLicense(f.planLicenseClaim) },
   },
   widget: {
     widgetSignIn: {
@@ -680,10 +671,15 @@ const actionIs = (id: string, status: "PENDING" | "SCHEDULED" | "APPLIED") =>
   prisma.codeChangeAction.update({ where: { id }, data: { status, ...(status === "SCHEDULED" && { dueAt: new Date(Date.now() + 86_400_000) }) } });
 
 const procedures: { [N in OperationName]?: ProcedureCase } = {
+  // A claim for an unclaimed license (from AppSumo's sign-in), to the account that makes it.
+  "account.claimLicense": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _, f) => caller.account.claimLicense({ claim: f.planLicenseClaim }) },
+  "account.licenses": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.licenses({}) },
   // The account's own (no project): anyone signed in to the app; never a key, nor a portal's session.
   "account.projects": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.projects({}) },
   "account.setAutopilotEmails": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.account.setAutopilotEmails({ choice: "OFF" }) },
   "account.setAvatar": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.account.setAvatar({ media: null }) },
+  // The license "signed in" holds, on its own project.
+  "account.unassignLicense": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _, f) => caller.account.unassignLicense({ licenseId: f.assignedPlanLicenseId }) },
   "aiFirst.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiFirst.get({ project: slug }) },
   "aiFirst.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiFirst.update({ project: slug, widget: false, email: true, name: "Ada" }) },
   "aiModels.setting": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.setting({ project: slug, group: "changelog" }) },
@@ -1222,6 +1218,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     seed: (f) => prisma.project.update({ where: { id: f.projectId }, data: { supportInbox: true } }),
     call: (caller, slug) => caller.live.widget({ project: slug }),
   },
+  // The fixture's admin's own license, onto the project.
+  "planLicenses.assign": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.planLicenses.assign({ project: slug, licenseId: f.planLicenseId }) },
   "planLicenses.unassign": {
     allowed: "ADMIN",
     scope: "write",

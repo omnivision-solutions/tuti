@@ -9,7 +9,7 @@ import RedeemPage from "@/app/app/(account-pages)/licenses/redeem/page";
 import { actAs, createProject, redirectTarget, signUp } from "@/test/helpers";
 
 import { appsumoSigned, claimToken } from "./appsumo";
-import { assignPlanLicense, claimPlanLicense, unassignPlanLicense } from "./plan-licenses";
+import { assignPlanLicense, claimPlanLicense, unassignPlanLicense } from "@/test/licenses";
 
 /** AppSumo's lifetime deals (docs/plan.md, Plan licenses): its webhook makes and changes licenses; its sign-in claims one to an account. */
 
@@ -329,7 +329,7 @@ test("a claim adds the license to the signed-in account, once: another account c
   }
   expect(await find(later)).toMatchObject({ userId: null });
   actAs(null);
-  expect(await claimPlanLicense(claim)).toEqual({ error: "Sign in to add the license to your account" });
+  expect(await claimPlanLicense(claim)).toEqual({ error: "Sign in to do this" });
 });
 
 test("a deactivated license can't be claimed", async () => {
