@@ -7,10 +7,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CardContent, CardFooter } from "@/components/ui/card";
 import { PROJECT_USES, type ProjectUse } from "@/lib/project-uses";
-import { addSampleContent, setProjectUses } from "@/server/projects";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 
 /** The first run's "What will you use?": several at once, saved on the project before the next step, with sample content for them if asked. */
 export function SetupUses({ projectSlug, picked, sample, next, skip }: { projectSlug: string; picked: string[]; sample: boolean; next: string; skip: ReactNode }) {
+  const trpc = useTRPCClient();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   // Nothing ticked and nothing saved before, Continue would do only what Skip does: it waits for a tick. (Unticking
@@ -33,12 +34,18 @@ export function SetupUses({ projectSlug, picked, sample, next, skip }: { project
         const form = new FormData(event.currentTarget);
         const uses = form.getAll("uses").map(String);
         startTransition(async () => {
-          const result = await setProjectUses(projectSlug, uses);
-          const added = !result.error && form.has("sample") ? await addSampleContent(projectSlug) : {};
-          if (result.error || added.error) {
-            toast.error(result.error ?? added.error);
+          try {
+            // Home's "Get set up" follows the picks (project.update's `uses`); then the samples, if asked for.
+            await trpc.project.update.mutate({ project: projectSlug, uses: uses as ProjectUse[] });
+            if (form.has("sample")) {
+              await trpc.sampleContent.add.mutate({ project: projectSlug });
+            }
+          } catch (error) {
+            toast.error(errorMessage(error));
             return;
           }
+          // The step as saved, should Back bring it again (the picks ticked, no second offer of samples); then on.
+          router.refresh();
           router.push(next);
         });
       }}

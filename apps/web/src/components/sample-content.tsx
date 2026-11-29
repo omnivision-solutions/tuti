@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import {
@@ -13,10 +14,12 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { addSampleContent, removeSampleContent } from "@/server/projects";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 
 /** Home's "Add sample content" (server/sample-content.ts): one click, the empty Home's main action. */
 export function AddSampleContent({ projectSlug }: { projectSlug: string }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
     <Button
@@ -24,12 +27,14 @@ export function AddSampleContent({ projectSlug }: { projectSlug: string }) {
       focusableWhenDisabled
       onClick={() =>
         startTransition(async () => {
-          const result = await addSampleContent(projectSlug);
-          if (result.error) {
-            toast.error(result.error);
+          try {
+            await trpc.sampleContent.add.mutate({ project: projectSlug });
+          } catch (error) {
+            toast.error(errorMessage(error));
             return;
           }
           toast.success("Sample content added");
+          router.refresh();
         })
       }
     >
@@ -40,6 +45,8 @@ export function AddSampleContent({ projectSlug }: { projectSlug: string }) {
 
 /** Home's "Remove sample content": it can't be undone, and takes what the team added to sample items, so it asks first. */
 export function RemoveSampleContent({ projectSlug }: { projectSlug: string }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   return (
@@ -61,13 +68,17 @@ export function RemoveSampleContent({ projectSlug }: { projectSlug: string }) {
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                const result = await removeSampleContent(projectSlug);
-                if (result.error) {
-                  toast.error(result.error);
+                try {
+                  await trpc.sampleContent.remove.mutate({ project: projectSlug });
+                } catch (error) {
+                  toast.error(errorMessage(error));
                   return;
                 }
-                setOpen(false);
                 toast.success("Sample content removed");
+                // Closed with the refresh that takes the samples away: its button stays on, so closed first it could be
+                // opened again on a Home still showing them (#1307).
+                startTransition(() => setOpen(false));
+                router.refresh();
               })
             }
           >

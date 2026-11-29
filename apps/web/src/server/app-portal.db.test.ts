@@ -10,7 +10,7 @@ import { forgetCustomDomain, portalAddress } from "./custom-domains";
 import { createPost } from "./operations/create";
 import { updatePortal } from "./operations/portal";
 import { call } from "./operations/run";
-import { createProject } from "./projects";
+import { createProject } from "@/test/projects";
 
 /**
  * Tuti's own portal under its path on the app's domain (ownPortal.project, tuti.so/help/…): links

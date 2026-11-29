@@ -32,7 +32,6 @@ import * as groups from "./groups";
 import * as licenseCheckout from "./license-checkout";
 import * as media from "./media";
 import * as planLicenses from "./plan-licenses";
-import * as projects from "./projects";
 import * as readerLanguage from "./reader-language";
 import * as widget from "./widget";
 import { createApiReference } from "./operations/api-references";
@@ -58,7 +57,6 @@ const modules = {
   "license-checkout": licenseCheckout,
   media,
   "plan-licenses": planLicenses,
-  projects,
   "reader-language": readerLanguage,
   widget,
 };
@@ -115,16 +113,6 @@ const matrix: Matrix = {
   },
   groups: {
     setUserColumns: { allowed: "ADMIN", call: (slug) => groups.setUserColumns(slug, ["company", "mrr"]) },
-  },
-  projects: {
-    createProject: {
-      allowed: "signed in",
-      refusesSsoUsers: true,
-      call: () => projects.createProject({}, form({ name: "New project", slug: `new-${crypto.randomUUID().slice(0, 8)}` })),
-    },
-    setProjectUses: { allowed: "ADMIN", call: (slug) => projects.setProjectUses(slug, ["feedback", "docs"]) },
-    addSampleContent: { allowed: "ADMIN", call: (slug) => projects.addSampleContent(slug) },
-    removeSampleContent: { allowed: "ADMIN", call: (slug) => projects.removeSampleContent(slug) },
   },
   // Anyone with tuti.so/app/license's link may pay for the licence it names (see license-checkout.db.test.ts).
   "license-checkout": {
@@ -1301,6 +1289,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "posts.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.posts.update({ project: slug, number: 1, eta: "2026-12" }) },
   "project.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.project.get({ project: slug }) },
   "project.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.project.update({ project: slug, name: "Renamed by the matrix" }) },
+  "projects.create": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.projects.create({ name: "New project", slug: `new-${crypto.randomUUID().slice(0, 8)}` }) },
   "propertyFormats.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.propertyFormats.update({ project: slug, formats: { mrr: { label: "MRR", format: "money" } } }) },
   // The portal's and the widget's readers: anyone who can read the portal, signed in or not, never a key. Answering "Was
   // this helpful?" under a published article.
@@ -1364,6 +1353,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "redirects.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.redirects.list({ project: slug }) },
   // Feedback → Roadmap, the team's.
   "roadmap.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.roadmap.team({ project: slug }) },
+  "sampleContent.add": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.sampleContent.add({ project: slug }) },
+  "sampleContent.remove": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.sampleContent.remove({ project: slug }) },
   "screenshotSettings.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.screenshotSettings.get({ project: slug }) },
   // Browser Use (the fake) signs in and takes the screen it lands on, inline; the fixture's project is set up for it.
   "screenshotSettings.test": { allowed: "ADMIN", scope: "write", call: (caller, slug) => withEnv(browserUse.env, () => caller.screenshotSettings.test({ project: slug })) },

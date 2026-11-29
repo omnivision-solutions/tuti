@@ -344,6 +344,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "posts.update": () => ({ number: 1, status: "planned" }),
   "project.get": () => ({}),
   "project.update": () => ({ name: "Renamed by the matrix" }),
+  "projects.create": () => ({ name: "Matrix new", slug: `matrix-${crypto.randomUUID().slice(0, 8)}` }),
   "propertyFormats.update": () => ({ formats: { mrr: { label: "MRR", format: "money" } } }),
   // Ask AI as the portal's reader (the owner, signed in): the AI fake answers; their own answered question to rate and pass on.
   "readerDocs.answer": () => ({ slug: "matrix-article", helpful: false, comment: "From the matrix" }),
@@ -361,6 +362,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "roadmap.get": () => ({}),
   // Internal (tRPC only): through the caller, below.
   "roadmap.team": () => ({ board: "feature-requests" }),
+  "sampleContent.add": () => ({}),
+  "sampleContent.remove": () => ({}),
   // Like the rest of Settings: admins only in the app. The agent is Browser Use's fake; the secret never comes back.
   "screenshotSettings.get": () => ({}),
   "screenshotSettings.scan": () => ({}),
