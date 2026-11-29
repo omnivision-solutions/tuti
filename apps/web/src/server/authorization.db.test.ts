@@ -38,7 +38,6 @@ import * as invitations from "./invitations";
 import * as licenseCheckout from "./license-checkout";
 import * as media from "./media";
 import * as portalHandoff from "./portal-handoff";
-import * as passwordReset from "./password-reset";
 import * as planLicenses from "./plan-licenses";
 import * as projects from "./projects";
 import * as readerLanguage from "./reader-language";
@@ -72,7 +71,6 @@ const modules = {
   invitations,
   "license-checkout": licenseCheckout,
   media,
-  "password-reset": passwordReset,
   "plan-licenses": planLicenses,
   "portal-handoff": portalHandoff,
   projects,
@@ -273,26 +271,6 @@ const matrix: Matrix = {
     // A claim for an unclaimed license (from AppSumo's sign-in): it redirects to Licenses once claimed.
     claimPlanLicense: { allowed: "signed in", refusesSsoUsers: true, call: (_, f) => planLicenses.claimPlanLicense(f.planLicenseClaim) },
   },
-  // Anyone may ask for a reset link on a portal or the app; only the address's owner can use it (see password-reset.db.test.ts).
-  "password-reset": {
-    emailPasswordReset: {
-      allowed: "public",
-      call: async (slug) => {
-        request.host = `${slug}.localhost:3100`;
-        try {
-          return await passwordReset.emailPasswordReset(form({ email: `e2e-${crypto.randomUUID()}@example.com` }));
-        } finally {
-          request.host = "";
-        }
-      },
-    },
-    // The emailed token is the permission (a dead one goes back to "Forgot your password?").
-    setNewPassword: {
-      allowed: "public",
-      call: () => passwordReset.setNewPassword(form({ token: "not-a-token", password: "a-new-password", confirm: "a-new-password" })),
-    },
-  },
-
   widget: {
     widgetSignIn: {
       allowed: "public",
@@ -1661,6 +1639,10 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule: rule! 
  * portal the request came to (its host, never the input); never an API key, and never from another site's page.
  */
 const PUBLIC_PROCEDURES = {
+  // Asked on the portal (or the app): only the address's owner can use what it sends (see password-reset.db.test.ts).
+  "passwordResets.request": (caller: Caller) => caller.passwordResets.request({ email: `e2e-${crypto.randomUUID()}@example.com` }),
+  // A dead token, and on a portal's host: back to "Forgot your password?" (passwords are set on the app's host only).
+  "passwordResets.complete": (caller: Caller) => caller.passwordResets.complete({ token: "not-a-token", password: "a-new-password", confirm: "a-new-password" }),
   "signInLinks.send": (caller: Caller) => caller.signInLinks.send({ email: `e2e-${crypto.randomUUID()}@example.com`, next: "/" }),
   // A dead token: back to the sign-in page (the emailed token is the permission; see sign-in-link.db.test.ts).
   "signInLinks.confirm": (caller: Caller) => caller.signInLinks.confirm({ token: "not-a-token", next: "/" }),

@@ -52,6 +52,8 @@ export type Context = {
    * themselves. Never from REST or MCP.
    */
   pageLanguage?: string;
+  /** For `access: "public"` operations: the request came to the app's own host (not a portal's, nor a host Tuti doesn't serve). */
+  onApp?: boolean;
 };
 
 type Fields<I extends z.ZodType> = {

@@ -25,7 +25,9 @@ import { request } from "@/test/next-headers";
 
 import { forgetCustomDomain } from "./custom-domains";
 import { installationId } from "./license";
-import { emailPasswordReset, setNewPassword } from "./password-reset";
+import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
+import { BASE_HEADER } from "@/lib/portal-base";
+import { emailPasswordReset, setNewPassword } from "@/test/password-resets";
 import { emailSignInLink } from "@/test/sign-in-links";
 import { widgetStartConversation } from "@/test/widget-messages";
 
@@ -317,8 +319,8 @@ test("the notice for a reset asked on a portal is the portal's: its name, and Po
 test("asked at a portal's language address, the reset and its notice are in that language; the app's stay English", async () => {
   // German, live (written by the team: nothing to translate).
   await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", live: true, automatic: false } });
-  // What proxy.ts sets on a German address's request.
-  request.headers = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de" };
+  // Asked from its German page: what the portal's tRPC client says there.
+  request.headers = { [PAGE_LANGUAGE_HEADER]: "de" };
   await ask(user.email, portalHost());
   const link = await linkTo(user.email, "Passwort zurücksetzen");
   expect((await mailbox.latestTo(user.email)).text).toContain(`Jemand hat angefordert, das Passwort für dein Konto bei ${project.name} zurückzusetzen.`);
@@ -330,7 +332,7 @@ test("asked at a portal's language address, the reset and its notice are in that
   expect(notice.text).toContain("„Passwort vergessen?“");
   // Taken offline between asking and setting the password: the notice falls back to the portal's default.
   await prisma.signInLink.deleteMany();
-  request.headers = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de" };
+  request.headers = { [PAGE_LANGUAGE_HEADER]: "de" };
   await ask(user.email, portalHost());
   const second = await linkTo(user.email, "Passwort zurücksetzen");
   request.headers = {};
@@ -618,4 +620,47 @@ test("the app host never sends anyone to a portal's address by itself: dead link
   // A portal that doesn't exist is the app's own reset.
   expect(await ask(user.email, APP_HOST, "no-such-project")).toEqual({ sentTo: user.email });
   expect((await mailbox.latestTo(user.email)).text).toContain("your account on Tuti");
+});
+
+test("the way back to a portal is only a portal that exists, asked on the app: anything else is the app's, with the same answer", async () => {
+  // On the app, an unknown or garbage way back: the same answer, the link is the app's, and after it the app's sign-in.
+  for (const portal of ["no-such-portal", "../../evil", "https://evil.example/help", "x".repeat(500)]) {
+    expect(await ask(user.email, APP_HOST, portal)).toEqual({ sentTo: user.email });
+    expect(await setPassword(await linkTo(user.email))).toEqual({ location: "/app/auth/sign-in?reset=done" });
+  }
+  // On a portal's own host, that portal's, whatever the field names.
+  const other = await createProject(await signUp("Other owner"));
+  expect(await ask(user.email, portalHost(), other.slug)).toEqual({ sentTo: user.email });
+  const { location } = (await setPassword(await linkTo(user.email))) as { location: string };
+  expect(new URLSearchParams(new URL(location, `http://${APP_HOST}`).searchParams.get("next")!.split("?")[1]).get("portal")).toBe(project.slug);
+});
+
+test("asked on Tuti's own portal (under its path on the app's host), the reset is that portal's, as its sign-up's is", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: project.slug } }));
+  // What the proxy says on the app's host under the portal's path.
+  request.headers = { [BASE_HEADER]: `/${project.slug}` };
+  expect(await ask(user.email, APP_HOST)).toEqual({ sentTo: user.email });
+  request.headers = {};
+  const { location } = (await setPassword(await linkTo(user.email))) as { location: string };
+  // After it, the way back to that portal (its own address), as for any portal's.
+  expect(new URLSearchParams(new URL(location, `http://${APP_HOST}`).searchParams.get("next")!.split("?")[1]).get("portal")).toBe(project.slug);
+});
+
+test("signing up on Tuti's own portal with an address that has an account: its owner gets that portal's reset", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: project.slug } }));
+  // The app's host, under the portal's path: what the proxy forwards (BASE_HEADER), as the request Better Auth's hook reads.
+  request.host = APP_HOST;
+  request.headers = { [BASE_HEADER]: `/${project.slug}` };
+  const signUp = await auth.handler(
+    new Request(`http://${APP_HOST}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: { host: APP_HOST, origin: `http://${APP_HOST}`, "content-type": "application/json", [BASE_HEADER]: `/${project.slug}` },
+      body: JSON.stringify({ email: user.email, password: `${OLD_PASSWORD} again`, name: "Someone" }),
+    }),
+  );
+  expect(signUp.status).toBe(200);
+  request.headers = {};
+  const { location } = (await setPassword(await linkTo(user.email))) as { location: string };
+  // The portal's reset: after it, the way back to that portal.
+  expect(new URLSearchParams(new URL(location, `http://${APP_HOST}`).searchParams.get("next")!.split("?")[1]).get("portal")).toBe(project.slug);
 });
