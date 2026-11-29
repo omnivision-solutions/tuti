@@ -23,7 +23,6 @@ import { request } from "@/test/next-headers";
 
 import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
-import * as appSearch from "./app-search";
 import * as appWidget from "./app-widget";
 import * as github from "./github";
 import * as emailPreferences from "./email-preferences";
@@ -47,7 +46,6 @@ import { call } from "./operations/run";
  * lowest level allowed (so the refusals aren't just bad arguments).
  */
 const modules = {
-  "app-search": appSearch,
   "app-widget": appWidget,
   github,
   "email-preferences": emailPreferences,
@@ -88,9 +86,6 @@ const matrix: Matrix = {
   // A token for the account itself (none while ownPortal.widgetProject has SSO off; see app-widget.db.test.ts).
   "app-widget": {
     appWidgetToken: { allowed: "signed in", refusesSsoUsers: true, call: () => appWidget.appWidgetToken() },
-  },
-  "app-search": {
-    searchApp: { allowed: "MEMBER", call: (slug) => appSearch.searchApp(slug, "matrix") },
   },
   "email-preferences": {
     setEmailPreference: { allowed: "signed in", refusesSsoUsers: true, call: (slug) => emailPreferences.setEmailPreference(slug, "followedPosts", false) },
@@ -1041,6 +1036,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     call: (caller, slug) => caller.collections.updateTranslation({ project: slug, slug: "guides", language: "de", keepUpToDate: false, name: "Anleitungen", description: "" }),
   },
   // A post's comment and its like, from the portal's and the team's post pages: anyone who may act in the project.
+  "commandMenu.search": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.commandMenu.search({ project: slug, q: "matrix" }) },
   "comments.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.comments.create({ project: slug, number: 1, body: "Me too" }) },
   "comments.like": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug, f) => caller.comments.like({ project: slug, number: 1, id: f.commentId, liked: true }) },
   // Its details beside it (who it's with is inbox.conversation's `person`): its Activity, and its posts (Link a post's

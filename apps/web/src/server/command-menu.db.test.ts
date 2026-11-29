@@ -1,10 +1,14 @@
 import { prisma } from "@tuti/db";
 import { expect, test } from "vitest";
 
-import { actAs, createProject, signUp } from "@/test/helpers";
+import { actAs, asTheApp, createProject, signUp } from "@/test/helpers";
 
-import { searchApp } from "./app-search";
+import type { AppSearchResult } from "./operations/command-menu";
 import { upsertProjectUser } from "./project-users";
+
+/** ⌘K's search as the app asks it (commandMenu.search), as whoever's signed in: its results, or a refusal's `error`. */
+const searchApp = (project: string, q: string) =>
+  asTheApp((caller) => caller.commandMenu.search({ project, q })) as Promise<{ results?: AppSearchResult[]; error?: string }>;
 
 test("⌘K finds the project's posts, conversations, articles and collections by name (posts and conversations by number too), never another project's", async () => {
   const owner = await signUp("Owner");
@@ -57,13 +61,13 @@ test("⌘K finds the project's posts, conversations, articles and collections by
   expect((await searchApp(project.slug, "%%")).results).toEqual([]);
   // A number too big to be one isn't looked up as one (nor does it fail the search).
   expect((await searchApp(project.slug, "99999999999")).results).toEqual([]);
-  // Longer than the box takes: nothing, rather than what its first 200 characters match.
+  // Longer than the box takes: refused, rather than what its first 200 characters match.
   await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: 8, title: "a".repeat(200) } });
   expect((await searchApp(project.slug, "a".repeat(200))).results!.map((r) => r.href)).toEqual([`${base}/p/8`]);
-  expect((await searchApp(project.slug, `${"a".repeat(200)}b`)).results).toEqual([]);
+  expect(await searchApp(project.slug, `${"a".repeat(200)}b`)).toHaveProperty("error");
   // Too short to search: nothing (the menu still matches pages and actions itself).
   expect((await searchApp(project.slug, "d")).results).toEqual([]);
-  // Someone outside the team gets nothing.
+  // Someone outside the team is refused.
   actAs(await signUp("Stranger"));
-  expect(await searchApp(project.slug, "dark")).toEqual({ error: "Only the project's team can search it" });
+  expect(await searchApp(project.slug, "dark")).toHaveProperty("error");
 });
