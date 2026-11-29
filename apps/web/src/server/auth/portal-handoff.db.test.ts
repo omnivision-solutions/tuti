@@ -20,7 +20,7 @@ import { widgetIdeas } from "@/server/widget";
 import { answerArticle } from "@/server/docs-readers";
 import { portalReaderHome } from "@/server/widget-home";
 import { widgetPerson } from "@/server/widget-person";
-import { continueToPortal } from "@/server/portal-handoff";
+import { continueToPortal } from "@/test/portal-handoff";
 import { getAccountSession, getSession } from "@/server/session";
 import { actAs, addComment, createProject, findSimilarPosts, redirectTarget, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
@@ -168,7 +168,7 @@ test("only hashes are stored", async () => {
 test("without a Tuti account there is nothing to continue with", async () => {
   const before = await prisma.portalHandoff.count();
   actAs(null);
-  expect(await continueToPortal(slug, randomSecret(), "/")).toEqual({ error: "Sign in to continue." });
+  expect(await continueToPortal(slug, randomSecret(), "/")).toEqual({ error: "Sign in to do this" });
   actAs(ada);
   expect(await continueToPortal(slug, "not-a-state", "/")).toEqual({
     error: "This sign-in link isn't valid. Go back to the portal and try again.",

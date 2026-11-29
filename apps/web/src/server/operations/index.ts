@@ -346,6 +346,7 @@ import {
   getRssFile,
   getSitemapFile,
 } from "./portal-files";
+import { continueToPortal } from "./portal-handoff";
 import {
   getPost,
   getRoadmap,
@@ -518,6 +519,7 @@ export const all = [
   acceptInvitation,
   acceptMyInvitation,
   declineMyInvitation,
+  continueToPortal,
   listInboxViews,
   getInboxList,
   getConversationLanguage,

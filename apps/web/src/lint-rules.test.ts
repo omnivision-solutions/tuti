@@ -46,6 +46,9 @@ test("the boundary: pages, components and lib/ take only serverCaller, types and
   const invite = "src/app/app/(account-pages)/auth/invite/[token]/page.tsx";
   expect(await warnings(invite, 'import { getInvitation } from "@/server/invitation-lookup";\nimport { getSession } from "@/server/session";\n\nvoid getInvitation;\nvoid getSession;\n')).toEqual([]);
   expect(await warnings(invite, 'import { prisma } from "@tuti/db";\n\nvoid prisma;\n')).toEqual(["tuti/server-boundary"]);
+  const handoff = "src/app/app/(account-pages)/auth/continue/page.tsx";
+  expect(await warnings(handoff, 'import { getAccountSession } from "@/server/session";\nimport { portalAddress } from "@/server/custom-domains";\n\nvoid getAccountSession;\nvoid portalAddress;\n')).toEqual([]);
+  expect(await warnings(handoff, 'import { prisma } from "@tuti/db";\n\nvoid prisma;\n')).toEqual(["tuti/server-boundary"]);
   // An exemption covers the imports it names, not the whole file.
   expect(await warnings("src/proxy.ts", 'import { getMembership } from "@/server/membership";\n\nvoid getMembership;\n')).toEqual(["tuti/server-boundary"]);
   // proxy.ts's gate decides with server/auth/portal-readers.ts, the context's function; the rest of portal-access isn't its.
