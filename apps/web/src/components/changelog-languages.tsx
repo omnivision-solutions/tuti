@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, type RefObject, useActionState, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
+import { type ReactNode, type RefObject, startTransition as inTransition, useActionState, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { ChangelogSaveButton, ChangelogSavingContext } from "@/components/changelog";
@@ -263,17 +263,21 @@ export function ChangelogVersionForm({
         return result;
       }
       // Its own save is what the next one goes from, unless a newer read was taken meanwhile (its token, not this answer's).
+      // In a transition, so it commits with the page's refresh (the save's), not before it: typing between the two would
+      // otherwise go with the new token against text the page hasn't shown yet (a Publish's `take` replacing it).
       const sentToken = String(formData.get("version") ?? "");
-      setLoaded((now) => (now === sentToken ? result.version! : now));
-      if (edits.current === sent) {
-        dirty.current = false;
-        setEdited(false);
-        drafts.put(null);
-      } else {
-        // Typed after it was sent: still unsaved, carried on from what it saved (never a later read's token).
-        const draft = drafts.take();
-        if (draft) drafts.put({ ...draft, token: result.version! });
-      }
+      inTransition(() => {
+        setLoaded((now) => (now === sentToken ? result.version! : now));
+        if (edits.current === sent) {
+          dirty.current = false;
+          setEdited(false);
+          drafts.put(null);
+        } else {
+          // Typed after it was sent: still unsaved, carried on from what it saved (never a later read's token).
+          const draft = drafts.take();
+          if (draft) drafts.put({ ...draft, token: result.version! });
+        }
+      });
     }
     return result;
   }, {});
@@ -397,7 +401,8 @@ function KeepUpToDate({
         setChecked(!next);
         toast.error(result.error);
       } else {
-        onSaved(version, result.version!);
+        // With the page's refresh (the keep's), as Save's token is.
+        inTransition(() => onSaved(version, result.version!));
       }
     });
   };

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createContext, createElement as h, StrictMode } from "react";
+import { act, createContext, createElement as h, startTransition, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -92,6 +92,25 @@ const type = (input: HTMLInputElement, value: string) => {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 };
 const submit = () => act(async () => void document.querySelector("form")!.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true })));
+
+test("saved, the form goes on from the saved version only with the page's refresh, not before it: typing in between stays against what was shown", async () => {
+  // The page's refresh, as Next's: a transition pending until the new page is in (here, until `refreshed()`).
+  let refreshed = () => {};
+  router.refresh.mockImplementation(() => startTransition(() => new Promise<void>((resolve) => (refreshed = resolve))));
+  // The save refreshes before it answers (AGENTS.md), as ArticleVersionEditor's does.
+  saveChangelogVersion.mockImplementation(async () => {
+    router.refresh();
+    return { version: "v2" };
+  });
+  await form();
+  type(title(), "Dunkler Modus für alle");
+  await submit();
+  const token = () => document.querySelector<HTMLInputElement>('input[name="version"]')!.value;
+  // Saved, its refresh still on its way: the form still says the version it showed.
+  expect(token()).toBe("v1");
+  await act(async () => refreshed());
+  expect(token()).toBe("v2");
+});
 
 test("a failed save keeps what was typed and says why; the top bar's Save shows it's saving meanwhile", async () => {
   let answer = (_: unknown) => {};
