@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import { keepingFields } from "@/lib/forms";
-import { setAvatar } from "@/server/media";
+import { refusalOr, useTRPCClient } from "@/components/trpc";
 
 /** They only sign in with Google or GitHub (`via`): a note instead of changing the password, with a reset to set one when email goes out. */
 type NoPassword = { via: string; reset: boolean };
@@ -62,6 +62,7 @@ function ProfileForm({
   onChangePassword: () => void;
 }) {
   const router = useRouter();
+  const trpc = useTRPCClient();
   const [uploading, setUploading] = useState(0);
   const [error, setError] = useState<string>();
   // The photo's row as the page was opened: it stays through a save (what the form holds is then what was saved, so
@@ -82,7 +83,9 @@ function ProfileForm({
       const chosen = String(data.get("photo") ?? "");
       const last = saved.current;
       const changed = last && (last.image ? chosen !== (last.imageId ?? "") || !data.get("photoUrl") : chosen !== "");
-      const picked = changed ? await setAvatar(chosen || null).catch(() => ({ error: "Couldn't reach Tuti. Try again." })) : {};
+      const picked: { error?: string } = changed
+        ? await trpc.account.setAvatar.mutate({ media: chosen || null }).catch((error: unknown) => ({ error: refusalOr(error, "Couldn't reach Tuti. Try again.") }))
+        : {};
       if (changed && !picked.error) {
         saved.current = { image: String(data.get("photoUrl") ?? "") || null, imageId: chosen || null };
       }

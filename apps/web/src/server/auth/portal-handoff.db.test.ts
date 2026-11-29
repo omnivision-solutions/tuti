@@ -6,8 +6,8 @@ import { GET as startContinue } from "@/app/portal/[project]/(site)/continue/rou
 import { forgetCustomDomain } from "@/server/custom-domains";
 import { getOwnerProject } from "@/server/membership";
 import { portalPreview } from "@/server/customize";
-import { setAutopilotEmails } from "@/server/github";
-import { setAvatar } from "@/server/media";
+import { setAutopilotEmails } from "@/test/account";
+import { setAvatar } from "@/test/account";
 import { askAPerson } from "@/server/operations/docs-escalate";
 import { call } from "@/server/operations/run";
 import { getChangelogEntry } from "@/server/operations/changelog";
@@ -257,8 +257,8 @@ test("a session a portal on its team's own site starts doesn't work on the app h
   expect(await widgetPerson(own.slug, {})).toBeNull();
   expect(await askAPerson(own.slug)).toEqual({ email: "" });
   expect((await portalPreview(own.slug, "/feedback")).token).toBeUndefined();
-  expect(await setAutopilotEmails("OFF")).toEqual({ error: "Sign in first" });
-  expect(await setAvatar(null)).toEqual({ error: "Sign in to change your photo" });
+  expect(await setAutopilotEmails("OFF")).toEqual({ error: "Only someone signed in to the app can do this" });
+  expect(await setAvatar(null)).toEqual({ error: "Only someone signed in to the app can do this" });
 
   // Better Auth's own endpoints on the portal: its account page's rename, nothing else of her account.
   const api = (path: string, body?: object, cookie = stolen) =>

@@ -10,7 +10,6 @@ vi.mock("@/components/trpc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/trpc")>()),
   useTRPCClient: () => ({ branding: { update: { mutate } } }),
 }));
-vi.mock("@/server/media", () => ({}));
 
 const { SeoSettings } = await import("./seo-settings");
 const { usePreviewPage } = await import("./customize-shell");
