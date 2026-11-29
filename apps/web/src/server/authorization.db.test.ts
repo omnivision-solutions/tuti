@@ -25,7 +25,6 @@ import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
 import * as appWidget from "./app-widget";
 import * as emailPreferences from "./email-preferences";
-import * as groups from "./groups";
 import * as licenseCheckout from "./license-checkout";
 import * as planLicenses from "./plan-licenses";
 import * as readerLanguage from "./reader-language";
@@ -46,7 +45,6 @@ import { call } from "./operations/run";
 const modules = {
   "app-widget": appWidget,
   "email-preferences": emailPreferences,
-  groups,
   "license-checkout": licenseCheckout,
   "plan-licenses": planLicenses,
   "reader-language": readerLanguage,
@@ -89,9 +87,6 @@ const matrix: Matrix = {
   // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
   "reader-language": {
     chooseLanguage: { allowed: "public", call: (slug) => readerLanguage.chooseLanguage(slug, "en") },
-  },
-  groups: {
-    setUserColumns: { allowed: "ADMIN", call: (slug) => groups.setUserColumns(slug, ["company", "mrr"]) },
   },
   // Anyone with tuti.so/app/license's link may pay for the licence it names (see license-checkout.db.test.ts).
   "license-checkout": {
@@ -1446,6 +1441,9 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "uploads.create": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, scope: "write", call: (caller, slug) => caller.uploads.create({ project: slug, type: "image/png", size: 1000 }) },
   "uploads.finish": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, slug, f) => caller.uploads.finish({ project: slug, mediaId: f.mediaId }) },
   "uploads.status": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller, slug, f) => caller.uploads.status({ project: slug, mediaId: f.mediaId }) },
+  // Users: the page's read beside its lists, and a user's page (another project's user's id finds no one here).
+  "users.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.users.page({ project: slug }) },
+  "users.person": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.users.person({ project: slug, id: "ext-1" }) },
   // Docs' home, when its read says the Verify all is stuck: moves it on.
   "verify.resume": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.verify.resume({ project: slug }) },
   "votes.set": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.votes.set({ project: slug, number: 1, voted: true }) },

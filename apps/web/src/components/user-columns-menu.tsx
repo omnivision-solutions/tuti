@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { setUserColumns } from "@/server/groups";
 
 /** Users' Columns (owners and admins): which of the users' properties the table shows; a new one goes last. */
 export function UserColumnsMenu({
@@ -21,6 +21,8 @@ export function UserColumnsMenu({
   properties: { name: string; label: string }[];
 }) {
   const router = useRouter();
+  // Each save sends the whole list: its items are off while one saves, so two never overlap.
+  const client = useTRPCClient();
   // Shown as picked while it saves; back to what's saved if it fails.
   const [picked, setPicked] = useState(columns);
   const [saved, setSaved] = useState(columns);
@@ -34,7 +36,10 @@ export function UserColumnsMenu({
     const next = on ? [...picked, name] : picked.filter((column) => column !== name);
     setPicked(next);
     startTransition(async () => {
-      const result = await setUserColumns(projectSlug, next).catch(() => ({ error: "Couldn't reach Tuti. Try again." }));
+      const result = await client.project.update.mutate({ project: projectSlug, userColumns: next }).then(
+        () => ({ error: undefined }),
+        (error: unknown) => ({ error: errorMessage(error, "Couldn't reach Tuti. Try again.") }),
+      );
       if (result.error) {
         toast.error(result.error);
         setPicked(columns);

@@ -476,6 +476,10 @@ import {
   syncUsersOperation,
 } from "./users";
 import {
+  getUserPage,
+  getUsersPage,
+} from "./users-page";
+import {
   listVerifications,
   resumeVerifyAll,
   settleVerifications,
@@ -747,6 +751,8 @@ export const all = [
   suggestGroupValues,
   listUsers,
   listCompanies,
+  getUsersPage,
+  getUserPage,
   getUser,
   syncUsersOperation,
   deleteUser,

@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
-import { projectEmailWaits } from "@tuti/jobs";
 import { ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, SearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 
 import { CompaniesTable } from "@/components/companies-table";
 import { EmptyState } from "@/components/empty-state";
@@ -20,11 +17,8 @@ import { Input } from "@/components/ui/input";
 import { UserColumnsMenu } from "@/components/user-columns-menu";
 import { initial, timeAgo } from "@/lib/format";
 import { formatProperty, propertyHeadings, storedPropertyFormats } from "@/lib/property-formats";
-import { getMembership, isAdminRole } from "@/server/membership";
-import { propertiesInUse, propertyNames } from "@/server/operations/groups";
-import { call } from "@/server/operations/run";
-import { listUsers, USER_SORTS } from "@/server/operations/users";
-import { getSession } from "@/server/session";
+import { USER_SORTS } from "@/server/operations/users";
+import { serverCaller } from "@/server/trpc/server";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Users" };
@@ -47,13 +41,9 @@ const COUNTS: { sort: Exclude<Sort, "name" | "lastSeen">; label: string; key: "p
 export default async function UsersPage(props: PageProps<"/app/[project]/users">) {
   const { project: slug } = await props.params;
   const searchParams = await props.searchParams;
-  const [membership, session] = await Promise.all([getMembership(slug), getSession()]);
-  if (!membership || !session) {
-    notFound();
-  }
-  const { project } = membership;
-  const context = { actor: { kind: "user" as const, userId: session.user.id }, projectId: project.id };
-  const formats = storedPropertyFormats(project.propertyFormats);
+  const caller = await serverCaller();
+  const read = await caller.users.page({ project: slug });
+  const formats = storedPropertyFormats(read.propertyFormats);
   const page = Math.max(1, Number.parseInt(String(searchParams.page ?? "1"), 10) || 1);
   const view = searchParams.view === "companies" || searchParams.view === "subscribers" ? searchParams.view : undefined;
   /**
@@ -94,38 +84,25 @@ export default async function UsersPage(props: PageProps<"/app/[project]/users">
   if (view === "companies") {
     return pane({
       description: "The people who use your app, and what they asked for.",
-      children: <CompaniesTable context={context} page={page} sort={searchParams.sort} formats={formats} />,
+      children: <CompaniesTable slug={slug} page={page} sort={searchParams.sort} formats={formats} />,
     });
   }
   const q = typeof searchParams.q === "string" ? searchParams.q.trim().slice(0, 255) : "";
   if (view === "subscribers") {
-    const { portalAccess } = await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { portalAccess: true } });
-    // Paused first: then nothing's sent at all, private or not.
-    const notSending = (await projectEmailWaits(project.id))
-      ? "Your project's email is paused, so nothing is sent until it's resumed."
-      : portalAccess !== "PUBLIC"
-        ? "Your portal is private, so its changelog is emailed only to subscribers who can read it."
-        : null;
     return pane({
       description: "Who gets your changelog by email.",
-      children: <SubscribersTable slug={slug} page={page} q={q} status={searchParams.status} admin={isAdminRole(membership.role)} notSending={notSending} />,
+      children: <SubscribersTable slug={slug} page={page} q={q} status={searchParams.status} admin={read.admin} notSending={read.notSending} />,
     });
   }
   // A company's people, from Companies (its name as it is).
   const company = typeof searchParams.company === "string" && searchParams.company ? searchParams.company.slice(0, 200) : undefined;
-  const groups = await prisma.readerGroup.findMany({ where: { projectId: project.id }, orderBy: [{ name: "asc" }, { key: "asc" }], select: { key: true, name: true } });
+  const { groups, columns } = read;
   const group = groups.find((g) => g.key === searchParams.group)?.key;
   const sort: Sort = USER_SORTS.find((s) => s === searchParams.sort) ?? "name";
-  const { userColumns } = await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { userColumns: true } });
-  const [{ users, nextCursor, total }, named, picked] = await Promise.all([
-    call(listUsers, context, { q: q || undefined, group, company, sort, limit: PER_PAGE, cursor: (page - 1) * PER_PAGE }),
-    // For Columns, which only owners and admins have.
-    isAdminRole(membership.role) ? propertyNames(project.id) : [],
-    propertiesInUse(project.id, userColumns),
-  ]);
-  // One no user has any more has nothing to show, and goes when Columns is next saved.
-  const columns = picked;
-  const properties = [...new Set([...named, ...columns])].sort();
+  const { users, nextCursor, total } = await caller.users.list({ project: slug, q: q || undefined, group, company, sort, limit: PER_PAGE, cursor: (page - 1) * PER_PAGE });
+  // Columns' choices (owners and admins only): every property, and those picked (one no user has any more has nothing to
+  // show, and goes when Columns is next saved).
+  const properties = [...new Set([...read.properties, ...columns])].sort();
   // The same in Columns and the table's headings, none reading as one of the table's own columns.
   const headings = propertyHeadings(formats, properties, ["User", "Groups", ...COUNTS.map((count) => count.label), "Last seen"]);
   const names = new Map(groups.map((g) => [g.key, g.name]));
@@ -165,7 +142,7 @@ export default async function UsersPage(props: PageProps<"/app/[project]/users">
               <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input type="search" name="q" defaultValue={q} placeholder="Name, email or id" aria-label="Search users" className="h-8 pl-8" />
             </form>
-            {isAdminRole(membership.role) && properties.length > 0 && <span className="max-md:hidden"><UserColumnsMenu projectSlug={slug} columns={columns} properties={properties.map((name) => ({ name, label: headings.get(name)! }))} /></span>}
+            {read.admin && properties.length > 0 && <span className="max-md:hidden"><UserColumnsMenu projectSlug={slug} columns={columns} properties={properties.map((name) => ({ name, label: headings.get(name)! }))} /></span>}
             {groups.length > 0 && (
               <ListFilters
                 filters={[
