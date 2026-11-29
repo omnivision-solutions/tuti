@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { originalKey } from "@tuti/content";
 import { prisma } from "@tuti/db";
-import { billingFile, type BrowserUseFake, configFile, type DnsFake, startBrowserUseFake, type GithubFake, type ModelFake, type S3Fake, type SiteFake, startDnsFake, startGithubFake, startModelFake, startS3Fake, startSiteFake, startStripeFake, type StripeFake } from "@tuti/testkit";
+import { billingFile, type BrowserUseFake, configFile, type DnsFake, startBrowserUseFake, type GithubFake, type ModelFake, type S3Fake, type SiteFake, startDnsFake, startGithubFake, startModelFake, startS3Fake, startSiteFake, startStripeFake, startWebhookReceiver, type StripeFake, type WebhookReceiver } from "@tuti/testkit";
 import { type ApiDoc, readSpec, settle } from "@tuti/shared/api-reference";
 import { type SesFake, startSesFake } from "@tuti/testkit/ses";
 import { hashInvitationToken, languageTranslationsDone, translationSource } from "@tuti/jobs";
@@ -10,7 +10,7 @@ import { contentHash } from "@tuti/shared";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { DELETE, GET, PATCH, POST } from "@/app/api/v1/[...path]/route";
-import { createApiKey } from "@/server/api-keys";
+import { createApiKey } from "@/test/developers";
 import { upsertProjectUser } from "@/server/project-users";
 import { actAs, callerAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
 
@@ -41,6 +41,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "aiModels.get": () => ({}),
   "aiModels.setting": () => ({ group: "changelog" }),
   "aiModels.update": () => ({ answers: "acme/tiny", changelog: "" }),
+  "apiKeys.create": () => ({ name: "Zapier", scope: "READ" }),
+  "apiKeys.revoke": (f) => ({ id: f.apiKeyId }),
   "apiReferences.create": () => ({ name: "Public API", spec: MATRIX_SPEC }),
   "apiReferences.delete": () => ({ slug: "matrix-reference" }),
   "apiReferences.get": () => ({ slug: "matrix-reference", spec: true }),
@@ -333,6 +335,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "settings.billing": () => ({}),
   "settings.branding": () => ({}),
   "settings.contentActions": () => ({}),
+  "settings.developers": () => ({}),
   "settings.domain": () => ({}),
   "settings.domainConnect": () => ({}),
   "settings.github": () => ({}),
@@ -389,6 +392,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // Like groups.create: admins only in the app.
   "users.sync": () => ({ users: [{ id: "matrix-user", properties: { plan: "pro" } }, { id: "matrix-new", email: "e2e-matrix-user@example.com" }] }),
   "votes.set": () => ({ number: 1, voted: true }),
+  // The local receiver (private addresses allowed, as in webhooks.db.test.ts): no DNS lookup.
+  "webhooks.create": () => ({ url: receiver.url, events: ["post.created"] }),
+  "webhooks.delete": (f) => ({ id: f.webhookId }),
+  "webhooks.test": (f) => ({ id: f.webhookId }),
   "widget.get": () => ({}),
   // What's new for the widget's person (/api/widget/seen, by the site's SSO token).
   "widget.seen": () => ({}),
@@ -423,6 +430,7 @@ let ses: SesFake;
 let s3: S3Fake;
 let github: GithubFake;
 let browserUse: BrowserUseFake;
+let receiver: WebhookReceiver;
 let keys: { read: string; write: string; otherWrite: string };
 let project: Awaited<ReturnType<typeof createProject>>;
 
@@ -447,6 +455,8 @@ beforeAll(async () => {
   ses = await startSesFake();
   s3 = await startS3Fake();
   browserUse = await startBrowserUseFake();
+  // Where the fixture's webhook delivers (webhooks.test).
+  receiver = await startWebhookReceiver();
   // GitHub, for the changelog's pull requests: a merged one on the fixture's repository.
   github = await startGithubFake();
   github.pullRequest("acme/matrix", { number: 5, title: "Add a dark theme" });
@@ -466,7 +476,7 @@ beforeAll(async () => {
   };
 });
 
-afterAll(() => Promise.all([model.close(), dns.close(), site.close(), stripe.close(), ses.close(), s3.close(), github.close(), browserUse.close()]));
+afterAll(() => Promise.all([model.close(), dns.close(), site.close(), stripe.close(), ses.close(), s3.close(), github.close(), browserUse.close(), receiver.close()]));
 // Refused calls never reach the model; the allowed one uses its reply.
 afterEach(() => model.done());
 
@@ -707,10 +717,16 @@ async function createFixture(own: "domain" | "site" = "domain") {
   });
   // An empty board beside the first, for boards.delete (a project keeps one).
   const emptyBoard = await prisma.board.create({ data: { projectId: project.id, name: "Empty", slug: `empty-${randomUUID().slice(0, 8)}` } });
+  // A webhook (webhooks.test, webhooks.delete) and a key to revoke (apiKeys.revoke), made afresh each time.
+  await Promise.all([prisma.webhook.deleteMany({ where: { projectId: project.id } }), prisma.apiKey.deleteMany({ where: { projectId: project.id, name: { in: ["Spare", "Zapier"] } } })]);
+  const webhook = await prisma.webhook.create({ data: { projectId: project.id, url: receiver.url, secret: "whsec_matrix", events: ["post.created"], createdById: owner.id } });
+  const apiKey = await prisma.apiKey.create({ data: { projectId: project.id, name: "Spare", scope: "READ", keyHash: randomUUID(), prefix: "tuti_s", createdById: owner.id } });
   // The owner's plan license, on no project (planLicenses.unassign puts it on this one first).
   const planLicense = await prisma.planLicense.create({ data: { source: "manual", externalKey: randomUUID(), plan: "pro", userId: owner.id } });
   return {
     marker,
+    webhookId: webhook.id,
+    apiKeyId: apiKey.id,
     planLicenseId: planLicense.id,
     boardId: board.id,
     emptyBoardId: emptyBoard.id,

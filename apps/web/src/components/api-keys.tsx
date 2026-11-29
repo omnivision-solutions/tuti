@@ -1,10 +1,12 @@
 "use client";
 
 import { CheckIcon, CopyIcon, MoreHorizontalIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { ItemList, ItemRow } from "@/components/item-list";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -22,7 +24,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { timeAgo } from "@/lib/format";
-import { createApiKey, revokeApiKey } from "@/server/api-keys";
 
 const SCOPES = { READ: "Read only", WRITE: "Read and write" } as const;
 type Scope = keyof typeof SCOPES;
@@ -64,6 +65,8 @@ export function CreateKeyDialog({ projectSlug, apiUrl }: { projectSlug: string; 
 }
 
 function CreateKeyForm({ projectSlug, apiUrl, transition: [pending, startTransition], sending }: { sending: React.RefObject<boolean>; projectSlug: string; apiUrl: string; transition: ReturnType<typeof useTransition> }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const [scope, setScope] = useState<Scope>("READ");
   const [created, setCreated] = useState<{ name: string; key: string }>();
   const [copied, setCopied] = useState(false);
@@ -78,14 +81,17 @@ function CreateKeyForm({ projectSlug, apiUrl, transition: [pending, startTransit
           const name = String(new FormData(form).get("name"));
           startTransition(async () => {
             sending.current = true;
-            const result = await createApiKey(projectSlug, name, scope).finally(() => (sending.current = false));
-            if (result.error || !result.key) {
-              toast.error(result.error ?? "Couldn't create the key");
+            let key: string;
+            try {
+              ({ key } = await trpc.apiKeys.create.mutate({ project: projectSlug, name, scope }).finally(() => (sending.current = false)));
+            } catch (error) {
+              toast.error(errorMessage(error, "Couldn't create the key"));
               return;
             }
-            setCreated({ name: name.trim(), key: result.key });
+            setCreated({ name: name.trim(), key });
             setCopied(false);
             form.reset();
+            router.refresh();
           });
         }}
       >
@@ -166,6 +172,8 @@ export function ApiKeys({ projectSlug, keys }: { projectSlug: string; keys: ApiK
 }
 
 function KeyActions({ projectSlug, apiKey }: { projectSlug: string; apiKey: ApiKeyView }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
 
@@ -195,13 +203,16 @@ function KeyActions({ projectSlug, apiKey }: { projectSlug: string; apiKey: ApiK
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                const result = await revokeApiKey(projectSlug, apiKey.id);
-                if (result.error) {
-                  toast.error(result.error);
+                try {
+                  await trpc.apiKeys.revoke.mutate({ project: projectSlug, id: apiKey.id });
+                } catch (error) {
+                  toast.error(errorMessage(error, "Couldn't revoke the key"));
                   return;
                 }
-                setOpen(false);
                 toast.success(`${apiKey.name} revoked`);
+                // Closed with the refresh that takes its row away: closed first, the row could be revoked again.
+                startTransition(() => setOpen(false));
+                router.refresh();
               })
             }
           >

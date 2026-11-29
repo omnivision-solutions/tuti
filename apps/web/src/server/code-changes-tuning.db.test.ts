@@ -3,7 +3,7 @@ import { prisma } from "@tuti/db";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { PATCH } from "@/app/api/v1/[...path]/route";
-import { createApiKey } from "@/server/api-keys";
+import { createApiKey } from "@/test/developers";
 import { getCodeChangesTuning, updateCodeChangesTuning } from "@/server/operations/code-changes-tuning";
 import { call } from "@/server/operations/run";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";

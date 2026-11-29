@@ -29,7 +29,7 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
   const create = dialog.getByRole("button", { name: /^(Create key|Creating…)$/ });
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
-  const developers = `**/app/${slug}/settings/developers`;
+  const developers = "**/api/trpc/apiKeys.create**";
   await owner.route(developers, async (route) => {
     if (route.request().method() !== "POST") {
       return route.fallback();

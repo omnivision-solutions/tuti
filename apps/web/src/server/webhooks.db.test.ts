@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import { actAs, addComment, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createPost } from "@/test/posting";
-import { createWebhook, deleteWebhook, sendTestWebhook } from "./webhooks";
+import { createWebhook, deleteWebhook, sendTestWebhook } from "@/test/developers";
 
 /** A receiver like a customer's (see @tuti/testkit). */
 let receiver: WebhookReceiver;
@@ -184,4 +184,13 @@ test("deliveries whose job never started are queued again, so none is lost", asy
   expect(await handlers.resubmitWebhookDeliveries({}, log)).toEqual({ found: 1, queued: 1 });
   expect(received.map((r) => r.headers["tuti-event-id"])).toEqual(["evt_lost"]);
   expect(await handlers.resubmitWebhookDeliveries({}, log)).toEqual({ found: 0, queued: 0 });
+});
+
+test("a project has up to 10 webhooks: an 11th is refused (409) and not added", async () => {
+  for (let n = 0; n < 10; n++) {
+    expect(await createWebhook(project.slug, `${receiverUrl}/${n}`, ["post.created"])).toEqual({ secret: expect.stringMatching(/^whsec_/) });
+  }
+  const refused = (await callerNow()).webhooks.create({ project: project.slug, url: `${receiverUrl}/10`, events: ["post.created"] });
+  await expect(refused).rejects.toMatchObject({ message: "A project can have up to 10 webhooks", code: "CONFLICT" });
+  expect(await prisma.webhook.count({ where: { projectId: project.id } })).toBe(10);
 });

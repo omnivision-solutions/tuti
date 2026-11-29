@@ -5,7 +5,7 @@ import { GET } from "@/app/api/v1/[...path]/route";
 import { POST } from "@/app/api/mcp/route";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 
-import { createApiKey } from "./api-keys";
+import { createApiKey } from "@/test/developers";
 import { changeTeamRole, removeMember } from "@/test/team";
 
 /** A project API key acts for its team with the powers of whoever created it, only while they still have them. */
