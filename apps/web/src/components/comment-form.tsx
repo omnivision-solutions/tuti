@@ -3,7 +3,7 @@
 import { type Doc, isEmptyDoc, readableBy } from "@tuti/content";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useActionState, useId, useRef, useState } from "react";
+import { startTransition, useActionState, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { votersNote } from "@/lib/format";
@@ -147,11 +147,15 @@ export function CommentForm({
           toast.success(t("commentPosted"));
         }
       }
-      setSubmitted((n) => n + 1);
-      // The next one is a reply again, emailing nobody, unless switched on again.
-      setInternal(false);
-      setEmailVoters(false);
-      onDone?.();
+      // Emptied (and a reply's box closed) with the refresh the save started, in one commit: the comment is never gone from
+      // the box before it's in the thread.
+      startTransition(() => {
+        setSubmitted((n) => n + 1);
+        // The next one is a reply again, emailing nobody, unless switched on again.
+        setInternal(false);
+        setEmailVoters(false);
+        onDone?.();
+      });
     }
     return result;
   }, {});

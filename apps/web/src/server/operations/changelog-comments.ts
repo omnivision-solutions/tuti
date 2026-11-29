@@ -8,7 +8,7 @@ import { attachMedia, displayDoc, readContent } from "../content";
 import { writesAsReader } from "../session";
 import { isTeam, mayReadEntry } from "./changelog";
 import { authorId, describedAuthor, MAX_TEXT_LENGTH, saving } from "./create";
-import { type Actor, defineOperation, OperationError } from "./define";
+import { type Actor, actingUserId, defineOperation, OperationError } from "./define";
 import { commentShape } from "./read";
 
 /**
@@ -122,6 +122,24 @@ export const listChangelogComments = defineOperation({
       teamIds(projectId),
     ]);
     return { comments: comments.map((comment) => view(comment, team)) };
+  },
+});
+
+export const myChangelogComments = defineOperation({
+  name: "changelogComments.mine",
+  title: "Your comments on an entry",
+  summary: "The ids of the caller's own comments on a published entry: the ones they may edit and delete (the widget's person's, or a reader's).",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "anyone",
+  errors: [404],
+  input: z.object({ number: entryNumber }),
+  output: z.object({ ids: z.array(z.string()) }),
+  run: async ({ actor, projectId }, { number }) => {
+    const entry = await visibleEntry(actor, projectId, number);
+    const own = await prisma.changelogComment.findMany({ where: { entryId: entry.id, authorId: actingUserId(actor) }, select: { id: true } });
+    return { ids: own.map(({ id }) => id) };
   },
 });
 

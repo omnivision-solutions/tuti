@@ -2,7 +2,7 @@
 
 import type { Doc } from "@tuti/content";
 import type { MediaUrls } from "@tuti/content/media";
-import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -198,7 +198,8 @@ function EditForm({
   const [state, save, saving] = useActionState<FormState, FormData>(async (prev, formData) => {
     const result = await send(prev, formData);
     if (!result.error) {
-      onDone();
+      // Closed with the refresh the save started, in one commit: never the old text shown again in between.
+      startTransition(onDone);
       toast.success(t("saved"));
     }
     return result;
