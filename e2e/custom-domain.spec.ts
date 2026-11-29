@@ -5,7 +5,7 @@ import { expect, test } from "./fixtures";
 import { checkpoints } from "./checkpoint";
 import { issueCertificate, publishTxt } from "./dns";
 import { APP_URL, portalUrl } from "./env";
-import { apiFor, backToPortal, createProject, fillSignUp, holdActions, newPerson, signUp, trpcRequest } from "./helpers";
+import { apiFor, backToPortal, callsTrpc, createProject, fillSignUp, holdActions, newPerson, signUp, trpcRequest } from "./helpers";
 
 test("the team puts the portal on its own domain: adds it, verifies it with a TXT record, and people sign up and post there", async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
@@ -99,14 +99,23 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   await txt.getByRole("button", { name: "Copy TXT name" }).click();
   await expect(owner.getByText("Copied")).toBeVisible();
   expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(`_tuti.${domain}`);
-  // Back from their DNS provider's one-click flow ("Add with Cloudflare") having cancelled it: nothing's checked.
+  // Back from their DNS provider's one-click flow ("Add with Cloudflare") having cancelled it: nothing's checked. Its
+  // "Copied" means the page has hydrated and run its effects, so a check it made would have been asked by then
+  // (counted below). Clicked once React has the button: before then a click does nothing.
+  let checks = 0;
+  owner.on("request", (request) => {
+    if (callsTrpc(request, "domain.verify")) checks++;
+  });
   await owner.goto(`/app/${slug}/settings/domain?dns=added&error=access_denied`);
-  await owner.waitForLoadState("networkidle");
-  await owner.reload();
+  const copyName = txt.getByRole("button", { name: "Copy TXT name" });
+  await owner.waitForFunction((button) => Object.keys(button!).some((key) => key.startsWith("__reactFiber")), await copyName.elementHandle());
+  await copyName.click();
+  await expect(owner.getByText("Copied")).toBeVisible();
   await expect(domainStep.getByText("Waiting for DNS")).toBeVisible();
   // Back with the records added: checked at once, without Check DNS, and only the once.
   await owner.goto(`/app/${slug}/settings/domain?dns=added`);
   await expect(owner.getByText(`${domain} is verified`)).toBeVisible();
+  expect(checks).toBe(1);
   // The page drops `?dns=added` once it has checked (waited for: it's replaced after the check renders).
   await expect.poll(() => new URL(owner.url()).search).toBe("");
   // Cloudflare gets its certificate once the CNAME points at Tuti.

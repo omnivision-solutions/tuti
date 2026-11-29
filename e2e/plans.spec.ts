@@ -407,14 +407,11 @@ test("on Tuti's cloud, the widget launcher's icon on the free plan opens the upg
   await expect(icons).toHaveCSS("opacity", "1");
   await expect(icons.getByRole("radio", { name: "Megaphone" })).toBeEnabled();
   await expect(icons.getByRole("radio", { name: "Chat" })).toBeChecked();
-  // Choosing one opens the upgrade prompt, and the chat bubble stays. Chosen again until it opens: before the page
-  // hydrates, a click only checks the radio (Chat first puts it back).
+  // Choosing one opens the upgrade prompt, and the chat bubble stays. Once: a click before the page hydrates counts
+  // once it has (Segmented).
   const needsPro = owner.getByRole("dialog", { name: "Choosing the launcher's icon needs the Pro plan." });
-  await expect(async () => {
-    await icons.locator("label").filter({ hasText: "Chat" }).click();
-    await icons.locator("label").filter({ hasText: "Megaphone" }).click();
-    await expect(needsPro).toBeVisible({ timeout: 1_000 });
-  }).toPass();
+  await icons.locator("label").filter({ hasText: "Megaphone" }).click();
+  await expect(needsPro).toBeVisible();
   await expect(needsPro.getByRole("link", { name: "See plans" })).toHaveAttribute("href", `/app/${slug}/settings/billing`);
   await checkpoint(owner, "widget-settings-icon-upgrade");
   await needsPro.getByRole("button", { name: "Not now" }).click();
@@ -466,12 +463,9 @@ test("on Tuti's cloud, the widget launcher's icon on the free plan opens the upg
     "Choosing the launcher's icon needs the Pro plan. Until it's back, the launcher shows the chat bubble; the icon you picked is kept.",
   );
   await expect(icons.getByRole("radio", { name: "Megaphone" })).toBeChecked();
-  // Another icon still opens the prompt (chosen again until the page has hydrated), and the kept one stays.
-  await expect(async () => {
-    await icons.locator("label").filter({ hasText: "Megaphone" }).click();
-    await icons.locator("label").filter({ hasText: "Help" }).click();
-    await expect(needsPro).toBeVisible({ timeout: 1_000 });
-  }).toPass();
+  // Another icon still opens the prompt, and the kept one stays.
+  await icons.locator("label").filter({ hasText: "Help" }).click();
+  await expect(needsPro).toBeVisible();
   await needsPro.getByRole("button", { name: "Not now" }).click();
   await expect(needsPro).toBeHidden();
   await expect(icons.getByRole("radio", { name: "Megaphone" })).toBeChecked();
@@ -515,10 +509,8 @@ test("on Tuti's cloud, the widget launcher's icon on the free plan opens the upg
   }
   await owner.reload();
   await expect(icons.getByRole("radio", { name: "Megaphone" })).toBeChecked();
-  await expect(async () => {
-    await icons.locator("label").filter({ hasText: "Chat" }).click();
-    await expect(owner.getByRole("button", { name: "Save changes" })).toBeEnabled({ timeout: 1_000 });
-  }).toPass();
+  await icons.locator("label").filter({ hasText: "Chat" }).click();
+  await expect(owner.getByRole("button", { name: "Save changes" })).toBeEnabled();
   await owner.getByRole("button", { name: "Save changes" }).click();
   await expect(owner.getByText("Widget saved")).toBeVisible();
   await expect(icons).toHaveAccessibleDescription("Choosing the launcher's icon needs the Pro plan.");

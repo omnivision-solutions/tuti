@@ -14,6 +14,8 @@ test("hostnames as people paste them", () => {
   expect(normalizeHostname("help.acme.com.")).toEqual({ hostname: "help.acme.com" });
   expect(normalizeHostname("acme.com")).toEqual({ hostname: "acme.com" });
   expect(normalizeHostname("docs.xn--bcher-kva.example")).toEqual({ hostname: "docs.xn--bcher-kva.example" });
+  // International names as punycode.
+  expect(normalizeHostname("hilfe.bücher.example")).toEqual({ hostname: "hilfe.xn--bcher-kva.example" });
 });
 
 test("not the app's domain or the portals', nor anything under them", () => {
@@ -25,7 +27,7 @@ test("not the app's domain or the portals', nor anything under them", () => {
 });
 
 test("anything that isn't a hostname", () => {
-  for (const input of ["", "acme", "help..acme.com", "help_desk.acme.com", "help.acme.123", `${"a".repeat(64)}.acme.com`, "help.acme-.com", "user@acme.com"]) {
+  for (const input of ["", "acme", "help..acme.com", "help_desk.acme.com", "help.acme.123", `${"a".repeat(64)}.acme.com`, "help.acme-.com", "-help.acme.com", "user@acme.com", "not a domain", "localhost", "192.168.0.1"]) {
     expect(normalizeHostname(input)).toEqual({ error: "Enter a domain like help.example.com" });
   }
   expect(normalizeHostname("help.acme.com:443")).toEqual({ error: "Enter the domain without a port" });

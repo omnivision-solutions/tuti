@@ -47,7 +47,7 @@ export const NO_AI = "AI isn't set up on this server";
 
 const languageSelect = { code: true, automatic: true, instructions: true, productAvailable: true, live: true } as const;
 
-export async function projectLanguages(projectId: string): Promise<z.output<typeof languagesOutput>> {
+async function projectLanguages(projectId: string): Promise<z.output<typeof languagesOutput>> {
   const project = await prisma.project.findUniqueOrThrow({
     where: { id: projectId },
     select: { plan: true, language: true, sendToLanguage: true, languages: { select: languageSelect, orderBy: [{ createdAt: "asc" }, { code: "asc" }] } },
@@ -98,7 +98,7 @@ export async function projectLanguages(projectId: string): Promise<z.output<type
  * A project's published pages: its articles and changelog entries, what a language translates (Settings → Languages' rows
  * and Add language count against it). Not sample ones (never translated), drafts, or deleted articles.
  */
-export async function publishedPages(projectId: string): Promise<number> {
+async function publishedPages(projectId: string): Promise<number> {
   const live = { projectId, publishedAt: { not: null }, sample: false };
   const [articles, entries] = await Promise.all([prisma.article.count({ where: { ...live, deletedAt: null } }), prisma.changelogEntry.count({ where: live })]);
   return articles + entries;

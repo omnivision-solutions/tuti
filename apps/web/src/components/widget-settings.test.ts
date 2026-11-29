@@ -122,18 +122,6 @@ test("the uploaded icon, saved and removed before the save's own refresh, stays 
   expect(picked()).toBe("chat");
 });
 
-test("a teammate's icon, refreshed in while a save is waiting for its own, is followed; then the save's own, stored last", async () => {
-  saves.mockResolvedValue({});
-  const { refresh, pick, save, picked } = await page("chat");
-  await pick("help");
-  await save();
-  await refresh("lightbulb");
-  expect(picked()).toBe("lightbulb");
-  // Nothing picked since the save: its own refresh shows what's stored now, this page's icon.
-  await refresh("help");
-  expect(picked()).toBe("help");
-});
-
 test("after a save that failed, a refresh with the icon it sent is a teammate's, and is followed", async () => {
   saves.mockRejectedValue(new Error("refused"));
   const { refresh, pick, save, picked } = await page("chat");

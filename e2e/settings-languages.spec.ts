@@ -123,8 +123,9 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   await owner.getByRole("menuitem", { name: "Go live" }).click();
   await expect(owner.getByText("Deutsch is live")).toBeVisible();
   await expect(german).toContainText("Live");
-  // Its toast gone, so the screenshots show the page.
-  await expect(owner.getByText("Deutsch is live")).toBeHidden({ timeout: 10_000 });
+  // Still live after a reload, which also clears its toast, so the screenshots show the page.
+  await owner.reload();
+  await expect(german).toContainText("Live");
   // With another language, the glossary's row: its terms' count.
   await expect(pane.getByRole("heading", { name: "Translating" })).toBeVisible();
   const glossaryRow = pane.getByRole("link", { name: /^Glossary/ });

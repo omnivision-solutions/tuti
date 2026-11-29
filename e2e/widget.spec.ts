@@ -7,7 +7,7 @@ import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createApiKey, createProject, openPersonDetails, newPerson, png, postFeedback, replaceText, signInWithPassword, signUp } from "./helpers";
+import { apiFor, createApiKey, createProject, openPersonDetails, newPerson, png, postFeedback, replaceText, signInWithPassword, signUp, trpcRequest } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { latestEmailTo, linkIn } from "./mail";
 import { heldModelReply, modelRequests, nextDecision, nextModelReply, releaseModelReply } from "./model";
@@ -328,7 +328,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await checkpoint(ada, "widget-similar-while-typing");
   await widget.getByLabel("Title").fill("Export to CSV");
   // With an image, uploaded through tRPC from the widget (its own provider, for the portal's signed-in reader).
-  const uploaded = ada.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/uploads.create"));
+  const uploaded = trpcRequest(ada, "uploads.create");
   await widget.locator('input[type="file"]').setInputFiles({ name: "csv.png", mimeType: "image/png", buffer: await ada.screenshot({ clip: { x: 0, y: 0, width: 200, height: 120 } }) });
   await uploaded;
   const inEditor = widget.getByRole("textbox", { name: "Details" }).locator("img");
@@ -654,7 +654,7 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
   await setting.click();
   await checkpoint(owner, "settings-widget-popup", { fullPage: false });
   // Saved through tRPC (widget.update), not a server action.
-  const saved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/widget.update"));
+  const saved = trpcRequest(owner, "widget.update");
   await owner.getByRole("button", { name: "Save changes" }).click();
   await saved;
   await expect(owner.getByText("Widget saved")).toBeVisible();
@@ -2381,7 +2381,7 @@ test("the team sets up the launcher; a customer's site shows it, opens articles 
   await expect(owner.getByRole("radio", { name: "Chat" })).toBeChecked();
   await expect(owner.getByRole("radio", { name: "Chat" })).toBeFocused();
   // Each save's answer before the next change (one made meanwhile would count as saved).
-  const saved = () => owner.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/api/trpc/widget.update"));
+  const saved = () => trpcRequest(owner, "widget.update").then((request) => request.response());
   let answered = saved();
   await owner.getByRole("button", { name: "Save changes" }).click();
   await answered;

@@ -4,7 +4,7 @@ import { expect, type Page, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { createProject, signUp } from "./helpers";
+import { createProject, signUp, trpcRequest } from "./helpers";
 
 /** A logo to upload, drawn in the browser: a `color` letter on a transparent background (square enough for the sidebar too). */
 async function drawLogo(page: Page, color: string) {
@@ -108,7 +108,7 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   // Saved from the keyboard: focus stays on "Save changes" while it saves and once it's disabled again.
   await save.focus();
   // Saved through tRPC (branding.update), not a server action.
-  const brandingSaved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/branding.update"));
+  const brandingSaved = trpcRequest(owner, "branding.update");
   await save.press("Enter");
   await brandingSaved;
   await expect(owner.getByText("Branding saved")).toBeVisible();
@@ -196,7 +196,7 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   await expect(leave).toHaveCount(0);
   await expect(links.getByLabel("Header link 1 label")).toHaveValue("Docs");
   // Saved through tRPC (branding.update), not a server action.
-  const saved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/branding.update"));
+  const saved = trpcRequest(owner, "branding.update");
   await owner.getByRole("button", { name: "Save changes" }).click();
   await saved;
   await expect(owner.getByText("Navigation saved")).toBeVisible();
@@ -229,6 +229,7 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   await owner.goto(`/app/${slug}/customize/powered-by`);
   await owner.waitForURL(`**/app/${slug}/settings/branding#powered-by`);
   const badge = owner.locator("#powered-by");
+  await expect(badge).toBeInViewport();
   const poweredBy = badge.getByRole("switch", { name: '"Powered by tuti"' });
   // What hiding takes is behind the row's ⓘ.
   await badge.getByRole("button", { name: "More about this setting" }).click();
@@ -249,7 +250,7 @@ test("an admin brands the portal: logos, favicon, colour and links; Powered by t
   await tutiSo.close();
   await expect(dialog.getByText("No licence for this project yet. Once you've bought one, check again.")).toBeVisible();
   // Asked through tRPC (license.check), not a server action.
-  const checked = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/license.check"));
+  const checked = trpcRequest(owner, "license.check");
   await dialog.getByRole("button", { name: "Check now" }).click();
   await checked;
   await expect(dialog.getByText("Checked a moment ago. Try again in a minute.")).toBeVisible();
