@@ -4,11 +4,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { EmptyState } from "@/components/empty-state";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { BuyLicense } from "@/components/buy-license";
+import { buttonVariants } from "@/components/ui/button";
 import { TermsAgreement } from "@/components/terms-agreement";
 import { licenseBilling } from "@/lib/plans";
 import { isCloudInstallation, LICENSE_CLAIM } from "@/server/license";
-import { buyLicense } from "@/server/license-checkout";
 import { LICENSE_ID, licensePrice } from "@/server/license-sales";
 import { licensePrivateKey } from "@/server/license-server";
 
@@ -27,7 +27,7 @@ export default async function LicensePage(props: PageProps<"/app/license">) {
   if (!licensePrivateKey()) {
     notFound();
   }
-  const { installation, project, claim, paid, failed } = await props.searchParams;
+  const { installation, project, claim, paid } = await props.searchParams;
   // A claim (the installation's secret's hash) is optional, for older releases' links; a broken one is a broken link.
   if (
     typeof installation !== "string" ||
@@ -105,26 +105,15 @@ export default async function LicensePage(props: PageProps<"/app/license">) {
           Thanks! The licence turns on as soon as Stripe confirms the payment, usually within seconds: reload this page to see it.
         </p>
       ) : monthly || yearly ? (
-        <form action={buyLicense} className="flex flex-col gap-3">
-          <input type="hidden" name="installation" value={installation} />
-          <input type="hidden" name="project" value={project} />
-          {typeof claim === "string" && <input type="hidden" name="claim" value={claim} />}
-          {failed && <p className="text-sm text-destructive">Couldn&apos;t open Stripe&apos;s checkout. Try again in a moment.</p>}
+        <div className="flex flex-col gap-3">
           <p>Pay by card with Stripe, {billing?.billed}. It renews until you cancel it.</p>
           <TermsAgreement by="buying" />
-          <div className="flex flex-wrap gap-2">
-            {monthly && (
-              <Button type="submit" name="interval" value="month">
-                Buy for ${badgePerMonth("month")} a month
-              </Button>
-            )}
-            {yearly && (
-              <Button type="submit" name="interval" value="year" variant={monthly ? "outline" : "default"}>
-                Buy for ${(badgePerMonth("year") ?? 0) * 12} a year
-              </Button>
-            )}
-          </div>
-        </form>
+          <BuyLicense
+            ids={{ installation, project, ...(typeof claim === "string" && { claim }) }}
+            month={monthly ? (badgePerMonth("month") ?? 0) : null}
+            year={yearly ? (badgePerMonth("year") ?? 0) * 12 : null}
+          />
+        </div>
       ) : (
         <>
           <p>

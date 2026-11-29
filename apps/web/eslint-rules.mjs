@@ -98,6 +98,10 @@ const EXEMPT = [
   { files: /^src\/app\/app\/\(account-pages\)\/auth\/invite\/\[token\]\/page\.tsx$/, imports: /^server\/(invitation-lookup|session)\.ts$/ },
   // The operator's resume page: the paused project the token names, and its portal's address.
   { files: /^src\/app\/app\/\(account-pages\)\/admin\/email\/resume\/page\.tsx$/, imports: /^(@tuti\/db|server\/custom-domains\.ts)$/ },
+  // tuti.so/app/license, opened signed out from an installation's "Get a licence": what its link names (the installation
+  // and project's licence, and whether that installation is Tuti's own), and what a licence sells for. Buying is
+  // licenseCheckout.start.
+  { files: /^src\/app\/app\/\(account-pages\)\/license\/page\.tsx$/, imports: /^(@tuti\/db|server\/(license|license-sales|license-server)\.ts)$/ },
   // Routes that stay routes (T10): the caller from the context function (the cookie session, and until T11 the mobile
   // app's token as api-auth.ts reads it), then createCaller; the streams also need the stream itself.
   { files: /^src\/app\/api\/live\/route\.ts$/, imports: /^server\/(api-auth|live|session|trpc\/context)\.ts$/ },

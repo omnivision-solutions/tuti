@@ -12,6 +12,7 @@ import { afterAll, afterEach, beforeAll, expect, onTestFinished, test, vi } from
 import { DELETE, GET, PATCH, POST } from "@/app/api/v1/[...path]/route";
 import { createApiKey } from "@/test/developers";
 import { claimToken } from "@/server/appsumo";
+import { testLicensePrivateKey } from "@/test/license";
 import { upsertProjectUser } from "@/server/project-users";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
@@ -307,6 +308,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "languages.update": () => ({ languages: [{ code: "de", instructions: "Use du." }] }),
   // Like branding.update: admins only in the app (Check now, Customize → Branding → Powered by tuti).
   "license.check": () => ({}),
+  "licenseCheckout.start": () => ({ installation: "matrix-installation", projectId: `matrix-${randomUUID()}`, interval: "month" as const }),
   "links.remove": (f) => ({ number: 1, id: f.linkId }),
   "live.inbox": () => ({}),
   // The widget's Messages stream: Messages on (below), as the owner signed in on the portal's own site.
@@ -976,6 +978,10 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   for (const [key, value] of Object.entries({ ...ses.env, SUPPORT_EMAIL_DOMAIN: "tuti.email" })) {
     vi.stubEnv(key, testEmail ? value : "");
   }
+  // A licence's checkout: Tuti's licence server, selling the add-on's price. Set or cleared for every case, as above.
+  const checkout = operation.name === "licenseCheckout.start";
+  vi.stubEnv("LICENSE_PRIVATE_KEY", checkout ? testLicensePrivateKey : "");
+  vi.stubEnv("BILLING_CONFIG", checkout ? billingFile() : "");
   // Uploads, for the uploads.* procedures and the widget's attachments.
   for (const [key, value] of Object.entries(s3.env)) {
     // The editor's Publish keeps the cover it composes as an upload; a reply's attachment is one too.
