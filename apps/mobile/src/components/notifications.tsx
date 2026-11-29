@@ -3,10 +3,10 @@ import { router } from "expo-router";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { Alert, AppState, Platform } from "react-native";
 
-import type { Api } from "@/lib/api";
-import { askPermission, behaviourFor, onRegisterAgain, openTarget, registerAgain, registerDevice, registeredFor, shouldOffer, type Target, tapped } from "@/lib/notifications";
-import { forgetChosen } from "@/lib/layout";
-import { type Session, useSession } from "@/lib/session";
+import type { Api } from "~/lib/api";
+import { askPermission, behaviourFor, onRegisterAgain, openTarget, registerAgain, registerDevice, registeredFor, shouldOffer, type Target, tapped } from "~/lib/notifications";
+import { forgetChosen } from "~/lib/layout";
+import { type Session, useSession } from "~/lib/session";
 
 const platform = Platform.OS === "ios" ? "ios" : "android";
 

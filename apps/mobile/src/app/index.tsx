@@ -3,19 +3,19 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Alert, AppState, BackHandler, FlatList, type HostInstance, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
-import { confirmSignOut, openCount, type Project } from "@/app/inbox/projects";
-import { ConversationPane } from "@/app/conversation/[number]";
-import { pickSnooze } from "@/app/inbox/snooze";
-import { InboxRow } from "@/components/inbox-row";
-import { offerNotifications } from "@/components/notifications";
-import { onRead } from "@/lib/conversation";
-import { type Change, snoozeTime, updateConversation } from "@/lib/details";
-import { appendPage, firstRows, type InboxView, latestOnly, listPath, type Page, type Row, rowPath, type ViewName, withRow } from "@/lib/inbox";
-import { listWidth, onForgetChosen, useWide } from "@/lib/layout";
-import { type LiveUpdate, openLive } from "@/lib/live";
-import { cached, cacheGeneration, inboxKey, isOffline, keep as remember, offlineNote, projectsKey, useMinutes, viewsKey } from "@/lib/offline";
-import { useApi, useSession } from "@/lib/session";
-import { type Colors, useColors } from "@/lib/theme";
+import { confirmSignOut, openCount, type Project } from "~/app/inbox/projects";
+import { ConversationPane } from "~/app/conversation/[number]";
+import { pickSnooze } from "~/app/inbox/snooze";
+import { InboxRow } from "~/components/inbox-row";
+import { offerNotifications } from "~/components/notifications";
+import { onRead } from "~/lib/conversation";
+import { type Change, snoozeTime, updateConversation } from "~/lib/details";
+import { appendPage, firstRows, type InboxView, latestOnly, listPath, type Page, type Row, rowPath, type ViewName, withRow } from "~/lib/inbox";
+import { listWidth, onForgetChosen, useWide } from "~/lib/layout";
+import { type LiveUpdate, openLive } from "~/lib/live";
+import { cached, cacheGeneration, inboxKey, isOffline, keep as remember, offlineNote, projectsKey, useMinutes, viewsKey } from "~/lib/offline";
+import { useApi, useSession } from "~/lib/session";
+import { type Colors, useColors } from "~/lib/theme";
 
 /**
  * The list shown, and what it lists (`for`: the project, view and search it was loaded for). `moved`: rows live changes

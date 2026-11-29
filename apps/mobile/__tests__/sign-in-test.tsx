@@ -1,22 +1,22 @@
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
-import SignIn from "@/app/sign-in";
-import type { SignedIn } from "@/lib/sign-in";
+import SignIn from "~/app/sign-in";
+import type { SignedIn } from "~/lib/sign-in";
 
 jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
 // Opened by Google's way back: `tuti://sign-in?state=…&code=…`.
 jest.mock("expo-router", () => ({ useLocalSearchParams: () => ({ state: "state-1", code: "code-1" }) }));
 
 const mockSignIn = jest.fn<(signedIn: SignedIn) => Promise<void>>(() => Promise.resolve());
-jest.mock("@/lib/session", () => ({ useSession: () => ({ signIn: mockSignIn }) }));
+jest.mock("~/lib/session", () => ({ useSession: () => ({ signIn: mockSignIn }) }));
 
 // The way back's exchange waits until the test answers it.
 let mockFinish!: (signedIn: SignedIn) => void;
 const mockContinueWith = jest.fn();
 const mockSignInWithPassword = jest.fn();
-jest.mock("@/lib/sign-in", () => ({
-  ...jest.requireActual<object>("@/lib/sign-in"),
+jest.mock("~/lib/sign-in", () => ({
+  ...jest.requireActual<object>("~/lib/sign-in"),
   finishSignIn: () => new Promise((resolve) => (mockFinish = resolve)),
   continueWith: (...args: unknown[]) => mockContinueWith(...args),
   signInWithPassword: (...args: unknown[]) => mockSignInWithPassword(...args),

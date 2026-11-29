@@ -3,8 +3,8 @@ import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { type ReactNode, type Ref, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, ActivityIndicator, BackHandler, type HostInstance, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { getConversation } from "@/lib/conversation";
-import { ApiError } from "@/lib/api";
+import { getConversation } from "~/lib/conversation";
+import { ApiError } from "~/lib/api";
 import {
   type Activity,
   type ActivityEvent,
@@ -30,11 +30,11 @@ import {
   subscribeTriage,
   triageChanges,
   updateConversation,
-} from "@/lib/details";
-import { lookAt } from "@/lib/notifications";
-import { activityKey, cached, cacheGeneration, isOffline, keep, offlineNote, useMinutes } from "@/lib/offline";
-import { useApi, useSession } from "@/lib/session";
-import { type Colors, useColors } from "@/lib/theme";
+} from "~/lib/details";
+import { lookAt } from "~/lib/notifications";
+import { activityKey, cached, cacheGeneration, isOffline, keep, offlineNote, useMinutes } from "~/lib/offline";
+import { useApi, useSession } from "~/lib/session";
+import { type Colors, useColors } from "~/lib/theme";
 
 const IOS = Platform.OS === "ios";
 

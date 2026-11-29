@@ -2,8 +2,8 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { useApi, useSession } from "@/lib/session";
-import { useColors } from "@/lib/theme";
+import { useApi, useSession } from "~/lib/session";
+import { useColors } from "~/lib/theme";
 
 export type Project = { slug: string; name: string; role: string; openConversations: number };
 

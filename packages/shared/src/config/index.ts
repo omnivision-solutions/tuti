@@ -60,11 +60,9 @@ let loaded: { path: string; config: Config } | null = null;
 
 /** This server's config: the file's values, each one it leaves out its default. Throws, naming the problem, on a file that can't be read or isn't valid. */
 export function config(): Config {
-  const path = process.env.TUTI_CONFIG?.trim() ?? "";
-  if (loaded?.path !== path) {
-    loaded = { path, config: read(path) };
-  }
-  return loaded.config;
+  const path: string = process.env.TUTI_CONFIG?.trim() ?? "";
+  const current = loaded?.path === path ? loaded : (loaded = { path, config: read(path) });
+  return current.config;
 }
 
 function read(path: string): Config {

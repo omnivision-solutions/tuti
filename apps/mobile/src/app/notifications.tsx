@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, type HostInstance, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 
-import { allow } from "@/components/notifications";
-import { permission, registerAgain } from "@/lib/notifications";
-import { useApi } from "@/lib/session";
-import { useColors } from "@/lib/theme";
+import { allow } from "~/components/notifications";
+import { permission, registerAgain } from "~/lib/notifications";
+import { useApi } from "~/lib/session";
+import { useColors } from "~/lib/theme";
 
 type Settings = { showMessageText: boolean };
 

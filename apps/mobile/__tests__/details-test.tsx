@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo, BackHandler } from "react-native";
 
-import Details, { ActivitySection } from "@/app/conversation/[number]/details";
-import { behaviourFor, lookAt } from "@/lib/notifications";
-import { startCache } from "@/lib/offline";
-import { useColors } from "@/lib/theme";
-import { ApiError } from "@/lib/api";
-import { type Activity, type Assignee, getTriage, holdTriage, type Person, screenKey, showTriage, type Triage, triageChanges } from "@/lib/details";
+import Details, { ActivitySection } from "~/app/conversation/[number]/details";
+import { behaviourFor, lookAt } from "~/lib/notifications";
+import { startCache } from "~/lib/offline";
+import { useColors } from "~/lib/theme";
+import { ApiError } from "~/lib/api";
+import { type Activity, type Assignee, getTriage, holdTriage, type Person, screenKey, showTriage, type Triage, triageChanges } from "~/lib/details";
 
 const mockBack = jest.fn();
 const mockPush = jest.fn();
@@ -30,7 +30,7 @@ let mockSetFocused: (focused: boolean) => void = () => {};
 let mockNumber = "12";
 const mockSession = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme", owner: "owner-1" };
 const mockApi = jest.fn<(path: string, init?: { method?: string; body?: unknown }) => Promise<unknown>>();
-jest.mock("@/lib/session", () => ({
+jest.mock("~/lib/session", () => ({
   useApi: () => mockApi,
   useSession: () => ({ session: mockSession }),
 }));

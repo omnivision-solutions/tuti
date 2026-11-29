@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Pressable, Text } from "react-native";
 
-import { cached, cacheGeneration, keep, startCache } from "@/lib/offline";
-import { SessionProvider, useSession } from "@/lib/session";
+import { cached, cacheGeneration, keep, startCache } from "~/lib/offline";
+import { SessionProvider, useSession } from "~/lib/session";
 
 // Secure storage in memory, each write held until the test lets it land.
 const mockStored = new Map<string, string>();
