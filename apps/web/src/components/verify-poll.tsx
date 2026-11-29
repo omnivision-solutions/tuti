@@ -11,8 +11,9 @@ export const VERIFY_POLL_MS = 5_000;
 
 /**
  * While an article's latest Verify run goes, the panel asks every few seconds (articles.settleVerifications, which marks
- * one whose job died as not finished) and reads the page again once it's over. The page's read writes nothing, so this
- * is what settles a stopped run.
+ * one whose job died as not finished) and reads the page again once it's over, till the page shows it over (this goes,
+ * or comes back for a newer run: keyed on the run). The page's read writes nothing, so this is what settles a stopped
+ * run.
  */
 export function VerifyPoll({ projectSlug, slug }: { projectSlug: string; slug: string }) {
   const client = useTRPCClient();
@@ -29,10 +30,12 @@ export function VerifyPoll({ projectSlug, slug }: { projectSlug: string; slug: s
       if (cancelled || !answer || answer.running) {
         return;
       }
-      clearInterval(timer);
-      if (!("gone" in answer)) {
-        router.refresh();
+      if ("gone" in answer) {
+        clearInterval(timer);
+        return;
       }
+      // Over: the page read again, and asked again until it shows so (a refresh that didn't arrive is tried again).
+      router.refresh();
     }, VERIFY_POLL_MS);
     return () => {
       cancelled = true;

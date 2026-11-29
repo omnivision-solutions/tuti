@@ -137,6 +137,38 @@ test("Verify checks an article against the repository: its history, and its fix 
   await expect(portal.getByText("Each plan has 10 seats.")).toBeVisible();
 });
 
+test("a Verify run under way shows as checking in another tab's panel, and its result replaces it there without a reload", async ({ browser }) => {
+  const id = randomUUID().slice(0, 8);
+  const slug = `e2e-${id}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  const article = `Plans ${id}`;
+  const { slug: articleSlug } = await api("/articles", { title: article, body: "Each plan has 10 seats." });
+  await api(`/articles/${articleSlug}/publish`, {});
+  const repo = `acme/verify-poll-${id}`;
+  await connectGithub(owner, slug, { repositories: [{ id: randomInt(1_000_000, 2_000_000_000), fullName: repo }] });
+  const snapshot = await fetch(`${process.env.E2E_GITHUB_URL}/_fake/repository`, { method: "POST", body: JSON.stringify({ repo, commit: "f00dfeed12345", files: { "src/seats.ts": "export const SEATS_PER_PLAN = 10;" } }) });
+  expect(snapshot.ok).toBe(true);
+  // Its pick held until the test lets it go: the run stays under way meanwhile.
+  await heldModelReply(JSON.stringify({ files: ["src/seats.ts"] }), article, `verify-poll-${id}`);
+  await nextModelReply(JSON.stringify({ statements: [{ statement: "Each plan has 10 seats", verdict: "current", evidence: ["src/seats.ts"], note: "SEATS_PER_PLAN is 10." }], reason: "", sections: {} }), article);
+
+  await owner.goto(`/app/${slug}/docs/${articleSlug}?verify`);
+  const panel = owner.getByRole("complementary", { name: "Article tools" });
+  await panel.locator(".docs-tools-scroll").getByRole("button", { name: "Verify", exact: true }).click();
+  // Another tab, its panel open while the run goes.
+  const other = await owner.context().newPage();
+  await other.goto(`/app/${slug}/docs/${articleSlug}?verify`);
+  const otherPanel = other.getByRole("complementary", { name: "Article tools" });
+  await expect(otherPanel.getByRole("region", { name: /^Checking… / })).toBeVisible();
+  await releaseModelReply(`verify-poll-${id}`);
+  // Its ask notices it's over and reads the page again: what it found, in place of "Checking…", no reload.
+  await expect(otherPanel.getByRole("region", { name: /^Checked / })).toContainText(`${repo}@f00dfee`);
+  await expect(otherPanel.getByRole("region", { name: /^Checking… / })).toHaveCount(0);
+  await expect(owner.getByText("Verified: nothing out of date")).toBeVisible();
+});
+
 test("Verify all says what it will cost first, then shows its progress, opened again while it runs", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const id = randomUUID().slice(0, 8);

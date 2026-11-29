@@ -28,17 +28,21 @@ const open = async () => {
 };
 const tick = () => act(async () => vi.advanceTimersByTimeAsync(VERIFY_POLL_MS));
 
-test("while the run goes it asks every few seconds, settling a stopped one; once it's over, the panel is read again and it stops asking", async () => {
-  settle.mockResolvedValueOnce({ running: true }).mockResolvedValueOnce({ running: false });
+test("while the run goes it asks every few seconds, settling a stopped one; once it's over, the panel is read again, and again until the page shows it over", async () => {
+  settle.mockResolvedValueOnce({ running: true }).mockResolvedValue({ running: false });
   const root = await open();
   await tick();
   expect(settle).toHaveBeenCalledWith({ project: "acme", slug: "billing" });
   expect(refresh).not.toHaveBeenCalled();
   await tick();
   expect(refresh).toHaveBeenCalledTimes(1);
+  // The refresh didn't arrive (still here): asked, and read again.
   await tick();
-  expect(settle).toHaveBeenCalledTimes(2);
+  expect(refresh).toHaveBeenCalledTimes(2);
+  // Shown over: the panel takes it away, and nothing more is asked.
   await act(async () => root.unmount());
+  await tick();
+  expect(settle).toHaveBeenCalledTimes(3);
 });
 
 test("the article gone (404): it stops asking without reading the page again; left before an answer, it isn't acted on", async () => {

@@ -80,7 +80,8 @@ export function ArticleVerify({
   const summaries = new Map(Object.entries(summaryOf));
   return (
     <>
-      {runs[0]?.state === "running" && <VerifyPoll projectSlug={projectSlug} slug={article.slug} />}
+      {/* Keyed on the run: a newer one started meanwhile gets an ask of its own. */}
+      {runs[0]?.state === "running" && <VerifyPoll key={runs[0].id} projectSlug={projectSlug} slug={article.slug} />}
       {runs.length === 0 || unavailable ? (
         <Card>
           <CardHeader>

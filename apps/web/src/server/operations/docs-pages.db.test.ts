@@ -42,7 +42,7 @@ test("an article's page finds it at its exact slug only: an old slug, or one too
   expect(await title("payments")).toContain("Payments");
 });
 
-test("the Verify panel's read leaves a stopped run as it is; its ask (articles.settleVerifications) settles it and says it's over", async () => {
+test("the Verify panel's read shows a stopped run as failed and leaves it as it is; articles.settleVerifications settles it and says it's over", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   actAs(owner);
@@ -52,7 +52,7 @@ test("the Verify panel's read leaves a stopped run as it is; its ask (articles.s
   // Marked running, but started a day ago: its job died.
   const run = await prisma.articleVerification.create({ data: { projectId: project.id, articleId: id, startedAt: new Date(Date.now() - 86_400_000) } });
   const read = await caller.docs.article({ project: project.slug, slug, verify: true });
-  expect(read.article?.verifications).toMatchObject([{ id: run.id, state: "running" }]);
+  expect(read.article?.verifications).toMatchObject([{ id: run.id, state: "failed", reason: "It didn't finish. Verify again." }]);
   expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true } })).toEqual({ state: "RUNNING" });
   expect(await caller.articles.settleVerifications({ project: project.slug, slug })).toEqual({ running: false });
   expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true } })).toEqual({ state: "FAILED" });

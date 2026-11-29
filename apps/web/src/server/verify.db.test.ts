@@ -371,13 +371,14 @@ test("Verify's email follows each owner's choice: none for an owner who picked t
   expect(owned(owner.email)).toHaveLength(0);
 });
 
-test("a run left running 30 minutes after it started work (its worker went away) shows as failed, and another starts", async () => {
+test("a run left running 30 minutes after it started work (its worker went away) reads as failed, without the read saving it, and another starts", async () => {
   const article = await published();
   const stuck = await prisma.articleVerification.create({
     data: { projectId: project.id, articleId: article.id, createdAt: new Date(Date.now() - 31 * 60_000), startedAt: new Date(Date.now() - 31 * 60_000) },
   });
   expect((await call(listVerifications, team(), { slug: article.slug })).verifications).toEqual([expect.objectContaining({ id: stuck.id, state: "failed", reason: "It didn't finish. Verify again." })]);
-  await prisma.articleVerification.update({ where: { id: stuck.id }, data: { state: "RUNNING", finishedAt: null } });
+  // A read writes nothing: the row is as it was (the editor's ask, or the Verify below, settles it).
+  expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: stuck.id }, select: { state: true, finishedAt: true } })).toEqual({ state: "RUNNING", finishedAt: null });
   model.reply(PICK);
   model.reply(NOTHING);
   const run = await call(verifyArticle, team(), { slug: article.slug });

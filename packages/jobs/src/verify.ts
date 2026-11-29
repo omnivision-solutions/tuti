@@ -75,10 +75,10 @@ export const settleStale = (articleId: string, db: Prisma.TransactionClient = pr
   });
 
 /** What a run settleStale settled says. */
-const STOPPED = "It didn't finish. Verify again.";
+export const STOPPED = "It didn't finish. Verify again.";
 
-/** Whether a run still marked running has stopped, as settleStale tells (without settling it). */
-const stopped = (run: { startedAt: Date | null; createdAt: Date }) =>
+/** Whether a run still marked running has stopped, as settleStale tells (without settling it): a read shows it as failed. */
+export const stopped = (run: { startedAt: Date | null; createdAt: Date }) =>
   run.startedAt ? run.startedAt.getTime() < Date.now() - RUN_STALE_MS : run.createdAt.getTime() < Date.now() - QUEUED_STALE_MS;
 
 /** A Verify all with none of its runs running this long after the latest ended is stuck (going on failed): it's resumed. */
