@@ -9,7 +9,7 @@ import { APP_URL, portalUrl } from "./env";
 import { setAnalysis } from "./autopilot";
 import { query } from "./db";
 import { connectGithub, mergedOnGithub, mergePullRequest, publishRelease } from "./github";
-import { afterIntersections, apiFor, createProject, holdNavigations, newPerson, postFeedback, replaceText, signUp } from "./helpers";
+import { afterIntersections, apiFor, createProject, holdNavigations, isSave, newPerson, postFeedback, replaceText, signUp } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { publishedOn } from "./changelog-dates";
 import { modelRequests, nextModelReply } from "./model";
@@ -590,7 +590,7 @@ test("an entry's posts in the editor: a merged one doesn't block saving, and unp
   let releaseSave!: () => void;
   const saveHeld = new Promise<void>((resolve) => (releaseSave = resolve));
   await team.route("**/*", async (route) => {
-    if (!route.request().headers()["next-action"]) {
+    if (!isSave(route.request())) {
       return route.fallback();
     }
     const response = await route.fetch();
@@ -631,7 +631,7 @@ test("an entry's posts in the editor: a merged one doesn't block saving, and unp
   let releaseUnpublish!: () => void;
   const unpublishHeld = new Promise<void>((resolve) => (releaseUnpublish = resolve));
   await team.route("**/*", async (route) => {
-    if (!route.request().headers()["next-action"]) {
+    if (!isSave(route.request())) {
       return route.fallback();
     }
     const response = await route.fetch();
@@ -1663,7 +1663,7 @@ test("an entry with no cover gets one composed: picked from its designs as it's 
   await expect(featured.getByRole("button", { name: "Replace featured image" })).toBeVisible();
   const mine = await featured.getByRole("img").getAttribute("src");
   // Tuti not reached: it says so, the dialog stays to try again, and the form keeps its own image.
-  await team.route("**/*", (route) => (route.request().headers()["next-action"] || route.request().url().includes("/api/trpc/uploads.") ? route.abort() : route.fallback()));
+  await team.route("**/*", (route) => (isSave(route.request()) || route.request().url().includes("/api/trpc/uploads.") ? route.abort() : route.fallback()));
   await featured.getByRole("button", { name: "Make a cover" }).click();
   await making.getByRole("button", { name: "Use this cover" }).click();
   await expect(team.getByText("Couldn't reach Tuti. Try again.")).toBeVisible();
@@ -2033,7 +2033,7 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   let releaseAdd!: () => void;
   const addHeld = new Promise<void>((resolve) => (releaseAdd = resolve));
   await team.route("**/*", async (route) => {
-    if (!route.request().headers()["next-action"]) {
+    if (!isSave(route.request())) {
       return route.fallback();
     }
     const response = await route.fetch();
@@ -2075,7 +2075,7 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   let releaseTakeOut!: () => void;
   const takeOutHeld = new Promise<void>((resolve) => (releaseTakeOut = resolve));
   await team.route("**/*", async (route) => {
-    if (!route.request().headers()["next-action"]) {
+    if (!isSave(route.request())) {
       return route.fallback();
     }
     const response = await route.fetch();

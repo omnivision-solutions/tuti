@@ -11,7 +11,7 @@ import { GET as rss } from "@/app/portal/[project]/(site)/changelog/rss.xml/rout
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { postPath } from "@/lib/post-urls";
-import { actAs, createProject, signUp, untilWaitingOnLock } from "@/test/helpers";
+import { actAs, asTheApp, createProject, signUp, untilWaitingOnLock } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 import { entryTold, publishedEntries } from "./changelog-queries";
@@ -22,7 +22,6 @@ import { postsLike, votersToEmail } from "./post-lists";
 import { mailSubdomain } from "./inbound";
 import { createComment, createPost } from "./operations/create";
 import { replyToConversation } from "./operations/conversations";
-import { findPostsToComplete } from "./changelog";
 import { createChangelogEntry, publishChangelogEntry, unpublishChangelogEntry, updateChangelogEntry } from "./operations/changelog";
 import { createArticle, createCollection, publishArticle, updateArticle, updateCollection } from "./operations/docs";
 import { mergePost, updatePost } from "./operations/manage";
@@ -452,7 +451,10 @@ test("a sample update completes sample posts only: saving a real post on it is r
   expect((await prisma.post.findUniqueOrThrow({ where: { id: posts[0]!.id } })).status).toBe("COMPLETED");
 
   // Link post…: on the sample update, the planned sample post only; on the team's own, only theirs.
-  const offered = async (sample: boolean) => ((await findPostsToComplete(project.slug, "", sample)).posts ?? []).map((post) => post.title).sort();
+  const offered = async (sample: boolean) => {
+    const answer = await asTheApp((caller) => caller.changelog.findPosts({ project: project.slug, q: "", sample }));
+    return "error" in answer ? answer : answer.posts.map((post) => post.title).sort();
+  };
   expect(await offered(true)).toEqual(["Dark mode"]);
   expect(await offered(false)).toEqual(["Single sign-on"]);
 });

@@ -7,7 +7,7 @@ import { expect, type Page, test } from "./fixtures";
 import { linkPullRequest } from "./changelog-dates";
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { apiFor, createProject, newPerson, signUp } from "./helpers";
+import { apiFor, createProject, isSave, newPerson, signUp } from "./helpers";
 
 /** An HS256 token, as a customer's app would sign it for /sso (see docs/sso.md). */
 function ssoToken(secret: string, claims: Record<string, unknown>) {
@@ -172,7 +172,7 @@ test("an entry for some groups only: their readers see it on the changelog, ever
   let releaseSave!: () => void;
   const saveHeld = new Promise<void>((resolve) => (releaseSave = resolve));
   await owner.route("**/*", async (route) => {
-    if (!route.request().headers()["next-action"]) {
+    if (!isSave(route.request())) {
       return route.fallback();
     }
     const response = await route.fetch();

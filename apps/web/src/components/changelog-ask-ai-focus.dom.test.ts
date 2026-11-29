@@ -6,12 +6,12 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Doc } from "@tuti/content";
 
 let answer: (result: object) => void = () => {};
-const draftChangelogEntry = vi.fn(() => new Promise<object>((resolve) => (answer = resolve)));
-vi.mock("@/server/changelog", () => ({ draftChangelogEntry }));
+// The editor's Draft with AI, through the router (changelog.draft): answered when the test says.
+const draft = vi.fn(() => new Promise<object>((resolve) => (answer = resolve)));
 vi.mock("@/server/images", () => ({}));
 vi.mock("@/server/rewrite", () => ({}));
 vi.mock("@/server/widget", () => ({}));
-vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
+vi.mock("@/components/trpc", async (original) => ({ ...(await original<object>()), useTRPCClient: () => ({ changelog: { draft: { mutate: draft } } }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 

@@ -102,6 +102,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "branding.get": () => ({}),
   // Like widget.update: admins only in the app (see the authorization matrix).
   "branding.update": () => ({ color: "#5b21b6", headerLinks: [{ label: "Docs", url: "https://docs.example.com" }], poweredBy: true }),
+  // The editor's Add changes…: the missing pull requests and what adding one costs.
+  "changelog.addChanges": () => ({}),
+  // The editor's Add changes…'s Add, in batches.
+  "changelog.addPicked": () => ({ pullRequests: [{ repo: "acme/matrix", number: 5 }] }),
   "changelog.addPullRequests": () => ({ pullRequests: [{ repo: "acme/matrix", number: 5 }] }),
   "changelog.composeCover": () => ({ number: 1 }),
   "changelog.cover": () => ({ number: 1, design: "title" }),
@@ -109,12 +113,16 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "changelog.delete": () => ({ number: 1 }),
   "changelog.draft": () => ({ number: 2 }),
   "changelog.editSection": () => ({ number: 1, append: true, markdown: "Added by the matrix." }),
+  // The editor's Link post…, for the posts a draft completes.
+  "changelog.findPosts": () => ({ q: "matrix" }),
   "changelog.get": () => ({ number: 1 }),
   // The published entry's German (Manual in the fixture): read it, then turn Keep up to date off (a write that needs no `version`).
   "changelog.getTranslation": () => ({ number: 1, language: "de" }),
   "changelog.list": () => ({}),
   "changelog.missingChanges": () => ({}),
   "changelog.publish": () => ({ number: 1 }),
+  // The editor's Publish, with the cover picked in its dialog composed first.
+  "changelog.publishWithCover": () => ({ number: 1, cover: "title" }),
   "changelog.react": () => ({ number: 1, reaction: "tada", reacted: true }),
   "changelog.removePullRequest": () => ({ number: 2, url: "https://github.com/acme/matrix/pull/4" }),
   "changelog.saveTranslation": (f) => ({ number: 1, language: "de", keepUpToDate: false, version: f.changelogVersion }),
@@ -904,12 +912,17 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   }
   // Uploads, for the uploads.* procedures and the widget's attachments.
   for (const [key, value] of Object.entries(s3.env)) {
-    vi.stubEnv(key, operation.name.startsWith("uploads.") || operation.name === "widgetMessages.upload" ? value : "");
+    // The editor's Publish keeps the cover it composes as an upload.
+    vi.stubEnv(key, operation.name.startsWith("uploads.") || ["widgetMessages.upload", "changelog.publishWithCover"].includes(operation.name) ? value : "");
   }
   // GitHub (the fake) for Refresh list, which reads the installation's repositories with the App's own access.
   for (const [key, value] of Object.entries(github.env)) {
-    vi.stubEnv(key, operation.name === "github.refreshRepositories" ? value : "");
+    // Add changes… reads the merged pull requests from GitHub.
+    vi.stubEnv(key, ["github.refreshRepositories", "changelog.addChanges", "changelog.addPicked"].includes(operation.name) ? value : "");
   }
+  // Adding a pull request would analyse it (queued, asking the model after the test): off, as a team turns it off and as
+  // changelog.addPullRequests' case does.
+  await prisma.project.update({ where: { id: project.id }, data: { analyseCodeChanges: operation.name !== "changelog.addPicked" } });
   // The summary of what they need, for the team's note on Ask a person.
   if (operation.name === "readerDocs.escalate") {
     model.reply("They want to invite their team.");
