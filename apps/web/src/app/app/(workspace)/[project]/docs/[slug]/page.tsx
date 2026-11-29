@@ -105,6 +105,7 @@ export default async function ArticlePage(
               article={panelArticle}
               runs={(article.verifications ?? []) as Parameters<typeof ArticleVerify>[0]["runs"]}
               summaries={(article.fixSummaries ?? {}) as Parameters<typeof ArticleVerify>[0]["summaries"]}
+              stale={article.verifyStale ?? false}
               unavailable={article.verifyUnavailable ?? null}
               provider={aiProvider()}
             />

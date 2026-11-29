@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { aiPausedRead, editsInChanges } from "@tuti/jobs";
+import { aiPausedRead, editsInChanges, stopped } from "@tuti/jobs";
 import { aiEnabled, articleVersionsNote, creditsEnabled, imagesEnabled, planIncludes } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
 import { z } from "zod";
@@ -80,6 +80,8 @@ export const getDocsArticle = defineOperation({
         /** With `history`: its saved versions its plan keeps, newest first, each with who saved it and their photo. */
         revisions: z.array(z.unknown()).optional(),
         fixSummaries: z.record(z.string(), z.unknown()).optional(),
+        /** Its latest run stored as running but past the cutoff (it reads as failed): the panel asks once, which settles it. */
+        verifyStale: z.boolean().optional(),
       })
       .nullable(),
   }),
@@ -198,6 +200,7 @@ export const getDocsArticle = defineOperation({
           verifyUnavailable: unavailable,
           verifications: runs,
           fixSummaries: await fixSummaries(article.id, runs),
+          verifyStale: await latestStale(article.id),
         }),
       },
     };
@@ -231,3 +234,9 @@ async function versionsOf(articleId: string) {
 }
 
 export type ArticleVersionRow = Awaited<ReturnType<typeof versionsOf>>[number];
+
+/** Whether an article's latest Verify run is stored as running but past the cutoff (its job died): it reads as failed. */
+async function latestStale(articleId: string) {
+  const latest = await prisma.articleVerification.findFirst({ where: { articleId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { state: true, startedAt: true, createdAt: true } });
+  return latest?.state === "RUNNING" && stopped(latest);
+}

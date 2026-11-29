@@ -71,3 +71,19 @@ test("the article gone (404): it stops asking without reading the page again; le
   await act(async () => answer({ running: false }));
   expect(refresh).not.toHaveBeenCalled();
 });
+
+test("a slow answer isn't asked over: the next ask comes a while after the answer, one at a time", async () => {
+  let answer!: (value: { running: boolean }) => void;
+  settle.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve))).mockResolvedValue({ running: true });
+  const root = await open();
+  await tick();
+  // Still on its way, three more intervals pass: no second ask.
+  await tick();
+  await tick();
+  await tick();
+  expect(settle).toHaveBeenCalledTimes(1);
+  await act(async () => answer({ running: true }));
+  await tick();
+  expect(settle).toHaveBeenCalledTimes(2);
+  await act(async () => root.unmount());
+});

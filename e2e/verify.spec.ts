@@ -6,7 +6,7 @@ import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { connectGithub } from "./github";
 import { apiFor, createProject, signUp } from "./helpers";
-import { heldModelReply, nextModelReply, releaseModelReply } from "./model";
+import { heldModelReply, modelRequests, nextModelReply, releaseModelReply } from "./model";
 
 test("Verify checks an article against the repository: its history, and its fix approved on the article's review", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -157,6 +157,8 @@ test("a Verify run under way shows as checking in another tab's panel, and its r
   await owner.goto(`/app/${slug}/docs/${articleSlug}?verify`);
   const panel = owner.getByRole("complementary", { name: "Article tools" });
   await panel.locator(".docs-tools-scroll").getByRole("button", { name: "Verify", exact: true }).click();
+  // The run exists and is under way once its pick (held) reaches the model: only then is the other tab opened.
+  await expect.poll(async () => (await modelRequests()).some((request) => JSON.stringify(request).includes(article))).toBe(true);
   // Another tab, its panel open while the run goes; its clock the test's, so its ask comes when the test moves it on.
   const other = await owner.context().newPage();
   await other.clock.install();

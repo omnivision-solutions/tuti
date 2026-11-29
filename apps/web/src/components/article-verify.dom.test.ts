@@ -39,10 +39,10 @@ const run = (id: string, state: "running" | "done") => ({
   finishedAt: null,
 });
 
-const open = async (runs: ReturnType<typeof run>[]) => {
+const open = async (runs: ReturnType<typeof run>[], stale = false) => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () =>
-    root.render(h(ArticleVerify, { projectSlug: "acme", article: { id: "a1", slug: "billing", title: "Billing" }, runs: runs as never, summaries: {}, unavailable: null, provider: "OpenAI" })),
+    root.render(h(ArticleVerify, { projectSlug: "acme", article: { id: "a1", slug: "billing", title: "Billing" }, runs: runs as never, stale, summaries: {}, unavailable: null, provider: "OpenAI" })),
   );
   await act(async () => vi.advanceTimersByTimeAsync(VERIFY_POLL_MS));
   return root;
@@ -50,6 +50,12 @@ const open = async (runs: ReturnType<typeof run>[]) => {
 
 test("while its latest run goes, the panel asks (articles.settleVerifications): what settles a run whose job died", async () => {
   const root = await open([run("r2", "running"), run("r1", "done")]);
+  expect(settle).toHaveBeenCalledWith({ project: "acme", slug: "billing" });
+  await act(async () => root.unmount());
+});
+
+test("its latest run read as failed but stored as running (its job died: stale), the panel asks once more, which settles it", async () => {
+  const root = await open([run("r2", "done"), run("r1", "done")].map((r, i) => (i === 0 ? { ...r, state: "failed" as never } : r)), true);
   expect(settle).toHaveBeenCalledWith({ project: "acme", slug: "billing" });
   await act(async () => root.unmount());
 });

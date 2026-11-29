@@ -21,25 +21,27 @@ export function VerifyPoll({ projectSlug, slug }: { projectSlug: string; slug: s
   useEffect(() => {
     // Left (another page, the panel closed) while an answer is on its way: it's not acted on there.
     let cancelled = false;
-    const timer = setInterval(async () => {
+    let timer: ReturnType<typeof setTimeout>;
+    // The next ask a while after this one's answer, never while one is on its way (a slow server gets one at a time).
+    const ask = async () => {
       const answer = await client.articles.settleVerifications.mutate({ project: projectSlug, slug }).then(
         (result) => result,
         // The article gone, off the team now, or signed out: nothing more to ask. A dropped connection is asked again.
         (error: unknown) => (error instanceof TRPCClientError && [401, 403, 404].includes(error.data?.httpStatus) ? { running: false, gone: true } : null),
       );
-      if (cancelled || !answer || answer.running) {
+      if (cancelled || (answer && "gone" in answer)) {
         return;
       }
-      if ("gone" in answer) {
-        clearInterval(timer);
-        return;
+      if (answer && !answer.running) {
+        // Over: the page read again, and asked again until it shows so (a refresh that didn't arrive is tried again).
+        router.refresh();
       }
-      // Over: the page read again, and asked again until it shows so (a refresh that didn't arrive is tried again).
-      router.refresh();
-    }, VERIFY_POLL_MS);
+      timer = setTimeout(ask, VERIFY_POLL_MS);
+    };
+    timer = setTimeout(ask, VERIFY_POLL_MS);
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, [client, router, projectSlug, slug]);
   return null;

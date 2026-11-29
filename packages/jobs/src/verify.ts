@@ -64,10 +64,13 @@ const QUEUED_STALE_MS = 24 * 60 * 60_000;
  * The article's runs that have stopped (see RUN_STALE_MS), settled as failed, so neither the history, the API, Verify
  * all nor Autopilot's decision to verify (verify-decision) waits on them. A job that was only slow writes nothing after this: it claims its run as it saves (verify-article).
  */
-export const settleStale = (articleId: string, db: Prisma.TransactionClient = prisma) =>
+export const settleStale = (articleId: string, db: Prisma.TransactionClient = prisma) => settleStaleWhere({ articleId }, db);
+
+/** settleStale for the runs `where` picks (an article's, a Verify all's). */
+const settleStaleWhere = (where: Prisma.ArticleVerificationWhereInput, db: Prisma.TransactionClient = prisma) =>
   db.articleVerification.updateMany({
     where: {
-      articleId,
+      ...where,
       state: "RUNNING",
       OR: [{ startedAt: { lt: new Date(Date.now() - RUN_STALE_MS) } }, { startedAt: null, createdAt: { lt: new Date(Date.now() - QUEUED_STALE_MS) } }],
     },
@@ -464,7 +467,12 @@ export async function continueVerifyAll(verifyAllId: string, log: JobLogger, { w
   const step = await prisma.$transaction(async (tx) => {
     await lockProject(tx, projectId);
     const all = await tx.verifyAll.findUniqueOrThrow({ where: { id: verifyAllId }, select: { state: true, articleIds: true, taken: true, startedById: true } });
-    if (all.state !== "RUNNING" || (await tx.articleVerification.count({ where: { verifyAllId, state: "RUNNING" } })) > 0) {
+    if (all.state !== "RUNNING") {
+      return null;
+    }
+    // Its run whose job died (past the cutoff, never answering) is settled first, so it never waits on one for good.
+    await settleStaleWhere({ verifyAllId }, tx);
+    if ((await tx.articleVerification.count({ where: { verifyAllId, state: "RUNNING" } })) > 0) {
       return null;
     }
     for (let taken = all.taken; taken < all.articleIds.length; taken++) {

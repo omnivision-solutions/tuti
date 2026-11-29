@@ -64,6 +64,7 @@ export function ArticleVerify({
   projectSlug,
   article,
   runs,
+  stale = false,
   summaries: summaryOf,
   unavailable,
   provider,
@@ -71,6 +72,8 @@ export function ArticleVerify({
   projectSlug: string;
   article: { id: string; slug: string; title: string };
   runs: VerificationView[];
+  /** Its latest run is stored as running but past the cutoff (its job died; it reads as failed): asked about, which settles it. */
+  stale?: boolean;
   /** Each fix's change in words, by its id. */
   summaries: Record<string, ReturnType<typeof fixSummary>>;
   /** Why Verify can't run now (null: it can). */
@@ -81,7 +84,7 @@ export function ArticleVerify({
   return (
     <>
       {/* Keyed on the run: a newer one started meanwhile gets an ask of its own. */}
-      {runs[0]?.state === "running" && <VerifyPoll key={runs[0].id} projectSlug={projectSlug} slug={article.slug} />}
+      {(runs[0]?.state === "running" || stale) && <VerifyPoll key={runs[0]?.id} projectSlug={projectSlug} slug={article.slug} />}
       {runs.length === 0 || unavailable ? (
         <Card>
           <CardHeader>

@@ -1,5 +1,6 @@
 import { prisma } from "@tuti/db";
-import { grantCredits, handlers, verifyAllsSettled } from "@tuti/jobs";
+import { continueVerifyAll, grantCredits, handlers, verifyAllsSettled } from "@tuti/jobs";
+import { log } from "@tuti/shared";
 import { creditsOn, type GithubFake, type ModelFake, type OpenAIFake, startGithubFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -266,6 +267,23 @@ test("one whose article's run stopped (its worker went away): Docs' home reads i
   expect(await caller.verify.resume({ project: project.slug })).toEqual({ resumed: true });
   expect(await ended(all.id)).toMatchObject({ id: all.id, state: "done", checked: 2, failed: 1 });
   expect((await caller.docs.home({ project: project.slug })).verify).toMatchObject({ stuck: false });
+  expect((await runs(all.id)).map((run) => [run.article.title, run.state])).toEqual([
+    ["Seats", "FAILED"],
+    ["Billing", "DONE"],
+  ]);
+});
+
+test("one whose article's job died (past the cutoff, never answering) doesn't wait on it: going on settles that run and starts the next, with no look at Docs' home", async () => {
+  const seats = await published("Seats");
+  const billing = await published("Billing");
+  const all = await prisma.verifyAll.create({ data: { projectId: project.id, startedById: owner.id, articleIds: [seats.id, billing.id], taken: 1 } });
+  await prisma.articleVerification.create({
+    data: { projectId: project.id, articleId: seats.id, verifyAllId: all.id, startedAt: new Date(Date.now() - 31 * 60_000), createdAt: new Date(Date.now() - 32 * 60_000) },
+  });
+  replies("Billing", CURRENT);
+  // Going on (a run ending, a start, Docs' home's ask): not held up by the dead run.
+  await continueVerifyAll(all.id, log, { wait: false });
+  await verifyAllsSettled();
   expect((await runs(all.id)).map((run) => [run.article.title, run.state])).toEqual([
     ["Seats", "FAILED"],
     ["Billing", "DONE"],
