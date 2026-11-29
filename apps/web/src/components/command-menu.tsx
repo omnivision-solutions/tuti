@@ -23,7 +23,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { COMMAND_MENU_NAVIGATE, MAX_QUERY, OPEN_COMMAND_MENU } from "@/lib/command-menu-event";
 import { cn } from "@/lib/utils";
-import { type AppSearchResult, searchApp } from "@/server/app-search";
+import { useTRPCClient } from "@/components/trpc";
+import type { AppSearchResult } from "@/server/operations/command-menu";
 
 // The sidebar's icon for each part of the app, so every option says where it leads.
 const SECTION_ICONS = {
@@ -93,6 +94,7 @@ export function CommandMenu({ projectSlug, items }: { projectSlug: string; items
 
 function Menu({ projectSlug, items, onClose }: { projectSlug: string; items: CommandItem[]; onClose: () => void }) {
   const router = useRouter();
+  const client = useTRPCClient();
   const listId = useId();
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<AppSearchResult[]>([]);
@@ -116,12 +118,13 @@ function Menu({ projectSlug, items, onClose }: { projectSlug: string; items: Com
     setSearching(true);
     timer.current = setTimeout(async () => {
       try {
-        const result = await searchApp(projectSlug, value);
+        // commandMenu.search, which takes what the box does (MAX_QUERY characters).
+        const { results } = await client.commandMenu.search.query({ project: projectSlug, q: value });
         if (asked === latest.current) {
-          setFound(result.results ?? []);
+          setFound(results);
         }
       } catch {
-        // Offline, say: nothing found this time; typing again tries again.
+        // Offline, or refused (no longer on the team): nothing found this time; typing again tries again.
       } finally {
         if (asked === latest.current) {
           setSearching(false);

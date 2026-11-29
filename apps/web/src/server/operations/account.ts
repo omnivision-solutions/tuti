@@ -1,7 +1,11 @@
+import { imageKey, imageWidths } from "@tuti/content";
+import { prisma } from "@tuti/db";
+import { savedPicture } from "@tuti/shared/media-links";
 import { z } from "zod";
 
 import { listMyProjects } from "../membership";
-import { defineOperation } from "./define";
+import { lastingImage } from "../media-urls";
+import { type Actor, defineOperation, OperationError } from "./define";
 
 /**
  * The account's own (`access: "account"`): acting in no project, for someone signed in to the app.
@@ -22,5 +26,85 @@ export const listAccountProjects = defineOperation({
   run: async ({ actor }) => {
     const projects = await listMyProjects(actor.kind === "user" ? actor.userId : "");
     return { projects: projects.map(({ slug, name, role, openConversations }) => ({ slug, name, role, openConversations })) };
+  },
+});
+
+const userOf = (actor: Actor) => (actor as Extract<Actor, { kind: "user" }>).userId;
+
+/** A time zone this server knows (Intl's), as the browser reported it. */
+const knownZone = (zone: string) => {
+  try {
+    return Boolean(new Intl.DateTimeFormat("en", { timeZone: zone }));
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Account's avatar: the signed-in person's processed upload (a lasting link to its smallest size, so it shows
+ * on every portal and in emails), or none (`null`, back to their initials).
+ * ponytail: the upload belongs to the project it was made in, so leaving its team (release-media clears the photo)
+ * or deleting the project takes the photo with it, and initials show again; keep avatars apart from projects if that bites.
+ */
+export const setAvatar = defineOperation({
+  name: "account.setAvatar",
+  title: "Set your photo",
+  summary: "The signed-in person's photo: one of their processed uploads, or none (their initials).",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "account",
+  errors: [404],
+  input: z.object({ media: z.string().max(100).nullable() }),
+  output: z.object({}),
+  run: async ({ actor }, { media: mediaId }) => {
+    const userId = userOf(actor);
+    if (mediaId === null) {
+      await prisma.user.update({ where: { id: userId }, data: { image: null, imageId: null } });
+      return {};
+    }
+    const media = await prisma.media.findFirst({
+      // An upload in a project they're on the team of: a reader's uploads stay their posts' and comments'.
+      where: { id: mediaId, uploaderId: userId, status: "READY", project: { team: { some: { userId } } } },
+      select: { id: true, status: true, width: true, height: true },
+    });
+    const image = lastingImage(media);
+    if (!image) {
+      throw new OperationError(404, "not_found", "Upload not found", "media");
+    }
+    await prisma.$transaction([
+      prisma.media.update({ where: { id: image.id }, data: { attachedAt: new Date() } }),
+      // Its stored file, not a link: the link is made when it's read (@tuti/db), so it follows APP_URL and the route.
+      prisma.user.update({ where: { id: userId }, data: { image: savedPicture(imageKey(image.id, imageWidths(image.width)[0]!)), imageId: image.id } }),
+    ]);
+    return {};
+  },
+});
+
+/**
+ * Account → Autopilot's email: as each change is analysed, a daily digest (in the morning of `timeZone`,
+ * the one their browser reports), or off (owners still hear what goes out by itself).
+ */
+export const setAutopilotEmails = defineOperation({
+  name: "account.setAutopilotEmails",
+  title: "Choose Autopilot's emails",
+  summary: "When the signed-in person hears from Autopilot: as changes are analysed, a daily digest in their time zone, or off.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "account",
+  input: z
+    .object({
+      choice: z.enum(["AS_THEY_HAPPEN", "DIGEST", "OFF"], { error: "Pick when you hear from Autopilot" }),
+      timeZone: z.string().max(100, "Your browser didn't say which time zone you're in").optional(),
+    })
+    .refine(({ choice, timeZone }) => choice !== "DIGEST" || (timeZone !== undefined && knownZone(timeZone)), {
+      error: "Your browser didn't say which time zone you're in",
+      path: ["timeZone"],
+    }),
+  output: z.object({}),
+  run: async ({ actor }, { choice, timeZone }) => {
+    await prisma.user.update({ where: { id: userOf(actor) }, data: { autopilotEmails: choice, ...(choice === "DIGEST" && { autopilotTimeZone: timeZone }) } });
+    return {};
   },
 });
