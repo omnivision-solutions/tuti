@@ -1516,6 +1516,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "sso.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.sso.get({ project: slug }) },
   "sso.rotate": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.sso.rotate({ project: slug }) },
   "sso.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.sso.update({ project: slug, signInUrl: "https://app.example.com/login" }) },
+  // A post's Subscribe on the portal: signed in, never another project's SSO user.
+  "subscriptions.set": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.subscriptions.set({ project: slug, number: 1, subscribed: true }) },
   "support.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.support.get({ project: slug }) },
   "tabs.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.create({ project: slug, name: `API ${crypto.randomUUID().slice(0, 8)}` }) },
   "tabs.delete": {
