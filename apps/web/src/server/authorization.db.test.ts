@@ -25,7 +25,6 @@ import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
 import * as appSearch from "./app-search";
 import * as appWidget from "./app-widget";
-import * as changelog from "./changelog";
 import * as changelogSeen from "./changelog-seen";
 import * as codeChanges from "./code-changes";
 import * as github from "./github";
@@ -34,7 +33,6 @@ import * as emailPreferences from "./email-preferences";
 import * as groups from "./groups";
 import * as licenseCheckout from "./license-checkout";
 import * as media from "./media";
-import * as portalHandoff from "./portal-handoff";
 import * as planLicenses from "./plan-licenses";
 import * as projects from "./projects";
 import * as readerLanguage from "./reader-language";
@@ -53,7 +51,6 @@ import { call } from "./operations/run";
  * lowest level allowed (so the refusals aren't just bad arguments).
  */
 const modules = {
-  changelog,
   "changelog-seen": changelogSeen,
   "code-changes": codeChanges,
   "app-search": appSearch,
@@ -65,7 +62,6 @@ const modules = {
   "license-checkout": licenseCheckout,
   media,
   "plan-licenses": planLicenses,
-  "portal-handoff": portalHandoff,
   projects,
   "reader-language": readerLanguage,
   widget,
@@ -104,30 +100,6 @@ const matrix: Matrix = {
   "app-search": {
     searchApp: { allowed: "MEMBER", call: (slug) => appSearch.searchApp(slug, "matrix") },
   },
-  changelog: {
-    // The published entry's German (Manual in the fixture), written from its editor's language pill: a first version, then
-    // Keep up to date turned off again.
-    saveChangelogVersion: {
-      allowed: "MEMBER",
-      call: (slug) => {
-        const form = new FormData();
-        form.set("title", "Matrix-Eintrag");
-        form.set("content", JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Von der Matrix." }] }] }));
-        // As changelog.getTranslation gives it for no version yet, beside the fixture entry's text.
-        form.set("version", contentHash(JSON.stringify([null, translationSource({ title: "Matrix entry", body: "", content: null }).hash])));
-        return changelog.saveChangelogVersion(slug, 1, "de", {}, form);
-      },
-    },
-    keepChangelogVersionUpToDate: {
-      allowed: "MEMBER",
-      call: (slug) => changelog.keepChangelogVersionUpToDate(slug, 1, "de", false, contentHash(JSON.stringify([null, translationSource({ title: "Matrix entry", body: "", content: null }).hash]))),
-    },
-    reactToChangelogEntry: {
-      allowed: "signed in",
-      refusesSsoUsers: true,
-      call: (slug) => changelog.reactToChangelogEntry(slug, 1, "tada", true),
-    },
-  },
   "changelog-seen": {
     markChangelogSeen: { allowed: "signed in", refusesSsoUsers: true, call: (slug) => changelogSeen.markChangelogSeen(slug, new Date().toISOString()) },
   },
@@ -162,13 +134,6 @@ const matrix: Matrix = {
     undoCodeChange: { allowed: "MEMBER", takesIds: true, call: (slug, f) => codeChanges.undoCodeChange(slug, f.appliedActionId) },
     publishCodeChangesNow: { allowed: "MEMBER", takesIds: true, call: (slug, f) => codeChanges.publishCodeChangesNow(slug, [f.scheduledActionId]) },
     stopCodeChanges: { allowed: "MEMBER", takesIds: true, call: (slug, f) => codeChanges.stopCodeChanges(slug, [f.stoppableActionId]) },
-    // With AI on and a repository: GitHub isn't set up here, so the run stops there, unread.
-    verifyArticle: {
-      allowed: "MEMBER",
-      call: (slug) => codeChanges.verifyArticle(slug, "matrix-article"),
-    },
-    // Each published article's run stops at GitHub, unread, as Verify's does.
-    verifyAll: { allowed: "MEMBER", call: (slug) => codeChanges.verifyAll(slug) },
   },
   github: {
     setAutopilotEmails: { allowed: "signed in", call: () => github.setAutopilotEmails("OFF") },
@@ -179,14 +144,6 @@ const matrix: Matrix = {
   },
   groups: {
     setUserColumns: { allowed: "ADMIN", call: (slug) => groups.setUserColumns(slug, ["company", "mrr"]) },
-  },
-  "portal-handoff": {
-    // Any Tuti account may sign in to any portal as itself.
-    continueToPortal: {
-      allowed: "signed in",
-      refusesSsoUsers: true,
-      call: (slug) => portalHandoff.continueToPortal(slug, "a".repeat(43), "/"),
-    },
   },
   projects: {
     createProject: {
@@ -902,6 +859,10 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
       return caller.articles.updateTranslation({ project: slug, slug: "matrix-article", language: "de", sections: ["Gone\u001f0"], version: read.version });
     },
   },
+  // With AI on and a repository: GitHub isn't set up here, so the run stops there, unread.
+  "articles.verify": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.verify({ project: slug, slug: "matrix-article" }) },
+  // Each published article's run stops at GitHub, unread, as Verify's does.
+  "articles.verifyAll": { allowed: "MEMBER", scope: "write", peopleOnly: true, call: (caller, slug) => caller.articles.verifyAll({ project: slug }) },
   // Another project's revision id, with this team's own slug, reads nothing.
   "articles.version": {
     allowed: "MEMBER",
@@ -986,6 +947,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "changelog.findPosts": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.findPosts({ project: slug, q: "Post" }) },
   // The editor's Publish.
   "changelog.publishWithCover": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.publishWithCover({ project: slug, number: 1 }) },
+  // A reader's reaction to the published entry, on the portal.
+  "changelog.react": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.changelog.react({ project: slug, number: 1, reaction: "tada", reacted: true }) },
   // Taking #4 out of draft #2, put back for the key's call after the teammate's.
   "changelog.removePullRequest": {
     allowed: "MEMBER",
@@ -998,6 +961,22 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
       }
     },
     call: (caller, slug, f) => withEnv(githubFake.env, () => caller.changelog.removePullRequest({ project: slug, number: 2, url: `https://github.com/acme/docs-${f.githubRepoId}/pull/4` })),
+  },
+  // The published entry's German (Manual in the fixture), written from its editor's language pill: a first version, from
+  // the token changelog.getTranslation gives for none (put back to none for the key's call).
+  "changelog.saveTranslation": {
+    allowed: "MEMBER",
+    scope: "write",
+    seed: (f) => prisma.changelogTranslation.deleteMany({ where: { entry: { projectId: f.projectId, number: 1 }, language: "de" } }),
+    call: (caller, slug) =>
+      caller.changelog.saveTranslation({
+        project: slug,
+        number: 1,
+        language: "de",
+        title: "Matrix-Eintrag",
+        content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Von der Matrix." }] }] },
+        version: contentHash(JSON.stringify([null, translationSource({ title: "Matrix entry", body: "", content: null }).hash])),
+      }),
   },
   // The editors' polls while screenshots are taken (the cover and screenshot routes), and the covers to pick from: an
   // entry's for the team, Settings → Changelog's samples for owners and admins.
@@ -1272,6 +1251,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "portalFiles.robots": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.robots({ project: slug }) },
   "portalFiles.rss": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.rss({ project: slug }) },
   "portalFiles.sitemap": { allowed: "public", scope: "read", call: (caller, slug) => caller.portalFiles.sitemap({ project: slug }) },
+  // Any Tuti account may sign in to any portal as itself (the portal's state proves it asked: see portal-handoff.db.test.ts).
+  "portalHandoff.continue": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, slug) => caller.portalHandoff.continue({ portal: slug, state: "a".repeat(43), redirect: "/" }) },
   "portalReaders.add": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.portalReaders.add({ project: slug, emails: ["e2e-matrix-reader@example.com"] }) },
   "portalReaders.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.portalReaders.list({ project: slug }) },
   // The fixture's reader, by address; put back before the key's call, after the allowed one removed it.

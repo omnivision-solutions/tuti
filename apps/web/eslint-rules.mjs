@@ -120,6 +120,9 @@ const EXEMPT = [
   { files: /^src\/app\/portal\/\[project\]\/\(site\)\/og\/\[\[\.\.\.path\]\]\/route\.tsx$/, imports: /^server\/portal-files\/(serve|card)\.ts$/ },
   // Signing in itself, built from server/auth: Better Auth's handler and the hand-offs on both sides.
   { files: /^src\/app\/(api\/auth\/|portal\/\[project\]\/\(site\)\/(continue|sso)\/route\.ts$|app\/\(account-pages\)\/auth\/continue\/page\.tsx$)/, imports: /^server\/auth\// },
+  // The app's side of the portal's hand-off (/app/auth/continue): who's signed in, and the portal's address it shows and
+  // sends them to; "Continue as" itself is portalHandoff.continue.
+  { files: /^src\/app\/app\/\(account-pages\)\/auth\/continue\/page\.tsx$/, imports: /^server\/(session|custom-domains)\.ts$/ },
   // proxy.ts: its gate in front of a private portal (the reader and team function, server/auth/portal-readers.ts) and
   // its routing reads.
   {

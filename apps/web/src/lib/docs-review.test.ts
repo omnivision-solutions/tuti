@@ -10,7 +10,9 @@ describe("Docs review summaries", () => {
   it("summarises the changed words with enough context to understand the fix", () => {
     expect(fixSummary("Each plan includes 5 seats.", "Each plan includes 10 seats.")).toBe('“5 seats” becomes “10 seats”');
     expect(fixSummary("Same.", "Same.")).toBeNull();
-    expect(fixSummary("", "A new paragraph.")).toContain("A new paragraph");
+    expect(fixSummary("One. Two.", "One.\n\nTwo.")).toBeNull();
+    expect(fixSummary("", "A new paragraph.")).toBe("Adds “A new paragraph”");
+    expect(fixSummary("An old paragraph.", "")).toBe("Removes “An old paragraph”");
   });
   it("finds a quoted source inside paragraphs with other quantities or number words", () => {
     expect(matchingSentence("Each plan has 5 seats.", ["Each plan has 5 seats. You can add up to 10 more from Billing."])).toBe(0);

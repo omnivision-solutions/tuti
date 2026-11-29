@@ -10,9 +10,8 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Progress } from "@/components/ui/progress";
 import { plural } from "@/lib/autopilot-words";
 import { timeAgo } from "@/lib/format";
-import { useTRPCClient } from "@/components/trpc";
+import { refusalOr, useTRPCClient } from "@/components/trpc";
 import { shownRun, watchedRun } from "@/lib/verify-all-dialog";
-import { verifyAll } from "@/server/code-changes";
 import type { VerifyAllEstimate, VerifyAllView } from "@/server/operations/verify";
 
 /** Credits as the dialog says them: whole ones, or a decimal under 10 (the model fake's slivers, a cheap model's). */
@@ -115,9 +114,12 @@ export function VerifyAll({
 
   const start = () =>
     startTransition(async () => {
-      const { error, verifyAll: run } = await verifyAll(projectSlug);
-      if (error || !run) {
-        toast.error(error ?? "Couldn't start Verify all");
+      const { error, run } = await client.articles.verifyAll.mutate({ project: projectSlug }).then(
+        (run) => ({ run, error: undefined }),
+        (error: unknown) => ({ run: undefined, error: refusalOr(error, "Couldn't start Verify all") }),
+      );
+      if (!run) {
+        toast.error(error);
         return;
       }
       focusClose.current = true;

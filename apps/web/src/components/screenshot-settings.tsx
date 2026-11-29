@@ -23,6 +23,8 @@ type Settings = Awaited<ReturnType<typeof settingsView>>;
 type SignIn = Settings["signIn"];
 /** A host found for the app's sign-in; `skipped` when removed (as saved: the field's own list says what's removed now). */
 type Found = { host: string; provider: string; skipped: boolean };
+/** screenshotSettings.scan's and signInDomains' answer. */
+type SignInAnswer = { domains: Found[]; checking: boolean };
 
 const SIGN_INS = [
   { value: "password", label: "Password" },
@@ -82,17 +84,30 @@ export function ScreenshotSettings({ projectSlug, settings, aboutMax }: { projec
   const router = useRouter();
   // The page's queue: a Test clicked while a save is on its way tests what it saves.
   const inOrder = useInOrder();
-  // Saves that went through: each reads the sign-in domains again (the address may have changed).
+  // Saves that went through.
   const [saves, setSaves] = useState(0);
+  // Saves that kept the address: each reads the sign-in domains again.
+  const [rereads, setRereads] = useState(0);
+  // A save that changed the address starts its read as soon as it's through (the server reads what it saved); its answer
+  // is taken once that address arrives, so the read isn't started twice.
+  const readStarted = useRef<{ address: string; answer: Promise<SignInAnswer | null> } | null>(null);
   const { state, pending, form } = useCustomizeForm({
     onSaved: () => setSaves((count) => count + 1),
     // Saved, they're never shown again, nor sent again: an address changed next to another site must get new ones.
     clearOnSave: ["password", "signInLink", "domainPassword"],
     save: async (_prev, formData) => {
+      const input = settingsInput(formData);
       try {
-        await inOrder(() => trpc.screenshotSettings.update.mutate({ project: projectSlug, ...settingsInput(formData) }));
+        await inOrder(() => trpc.screenshotSettings.update.mutate({ project: projectSlug, ...input }));
       } catch (error) {
         return { error: errorMessage(error) };
+      }
+      // As the server saves it (trimmed).
+      const address = input.appUrl.trim();
+      if (address === settings.appUrl) {
+        setRereads((count) => count + 1);
+      } else {
+        readStarted.current = { address, answer: trpc.screenshotSettings.scan.mutate({ project: projectSlug }).catch(() => null) };
       }
       toast.success("Screenshot settings saved");
       router.refresh();
@@ -108,25 +123,27 @@ export function ScreenshotSettings({ projectSlug, settings, aboutMax }: { projec
   // The server is reading the app (in the background): asked again every few seconds, for as long as a read can take.
   const [checking, setChecking] = useState(false);
   useEffect(() => {
+    // Taken, or dropped: one for another address is never taken later.
+    const started = readStarted.current?.address === settings.appUrl ? readStarted.current.answer : undefined;
+    readStarted.current = null;
     if (!settings.appUrl) {
       return;
     }
     let current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let polls = CHECK_FOR_MS / CHECK_EVERY_MS;
-    // The first look may start a read (screenshotSettings.scan); the next ones only ask how it went (the query).
-    const ask = (start: boolean) =>
-      (start ? trpc.screenshotSettings.scan.mutate({ project: projectSlug }) : trpc.screenshotSettings.signInDomains.query({ project: projectSlug }))
-        .catch(() => null)
+    // The first look may start a read (screenshotSettings.scan, or the save's); the next ones only ask how it went (the query).
+    const ask = (first?: Promise<SignInAnswer | null>) =>
+      (first ?? trpc.screenshotSettings.signInDomains.query({ project: projectSlug }).catch(() => null))
         .then((answer) => {
           if (!current) {
             return;
           }
           // A look again that failed (a deploy's restart, a dropped connection) changes nothing shown and asks again;
           // the first look's failure shows none.
-          if (!answer && !start) {
+          if (!answer && !first) {
             if (polls-- > 0) {
-              timer = setTimeout(() => void ask(false), CHECK_EVERY_MS);
+              timer = setTimeout(() => void ask(), CHECK_EVERY_MS);
             }
             return;
           }
@@ -136,15 +153,22 @@ export function ScreenshotSettings({ projectSlug, settings, aboutMax }: { projec
           setChecking(result.checking);
           setReadFor(settings.appUrl);
           if (result.checking && polls-- > 0) {
-            timer = setTimeout(() => void ask(false), CHECK_EVERY_MS);
+            timer = setTimeout(() => void ask(), CHECK_EVERY_MS);
           }
         });
-    void ask(true);
+    void ask(started ?? trpc.screenshotSettings.scan.mutate({ project: projectSlug }).catch(() => null));
     return () => {
       current = false;
       clearTimeout(timer);
     };
-  }, [projectSlug, settings.appUrl, saves, trpc]);
+  }, [projectSlug, settings.appUrl, rereads, trpc]);
+  // A save's read the effect above didn't take as the save ended (its refresh, in the same commit, brought another address
+  // or the same one again) is dropped: it's never taken later.
+  useEffect(() => {
+    if (!pending) {
+      readStarted.current = null;
+    }
+  }, [pending]);
 
   return (
     <>

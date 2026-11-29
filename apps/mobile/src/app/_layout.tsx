@@ -46,6 +46,7 @@ function Navigator() {
           <Stack.Screen name="conversation/[number]" options={{ title: "" }} />
           <Stack.Screen name="conversation/[number]/details" options={{ title: "Details", presentation: "formSheet", sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true, sheetCornerRadius: Platform.OS === "android" ? 28 : undefined, headerShown: false }} />
           <Stack.Screen name="notifications" options={{ title: "Notifications", headerLargeTitleEnabled: false }} />
+          <Stack.Screen name="about" options={{ title: "About this app", presentation: "formSheet", sheetAllowedDetents: "fitToContents", sheetGrabberVisible: true, sheetCornerRadius: Platform.OS === "android" ? 28 : undefined, headerShown: false }} />
         </Stack.Protected>
       </Stack>
       <StatusBar style="auto" />

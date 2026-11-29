@@ -2,6 +2,7 @@
 
 import type { Doc, MediaUrls } from "@tuti/content";
 import type { Editor } from "@tiptap/react";
+import { TRPCClientError } from "@trpc/client";
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
@@ -10,6 +11,7 @@ import { type ReactNode, type RefObject, startTransition as inTransition, useAct
 import { toast } from "sonner";
 
 import { ChangelogSaveButton, ChangelogSavingContext } from "@/components/changelog";
+import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 import { pillClass } from "@/components/filter-pills";
 import { BARE_TITLE, RichEditor } from "@/components/rich-editor";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -160,6 +162,52 @@ type Carried = { title: string; content: Doc; token: string; mediaUrls: MediaUrl
 export function ChangelogVersionEditor({ formKey, ...props }: Omit<Parameters<typeof ChangelogVersionForm>[0], "drafts"> & { formKey: string }) {
   const [drafts] = useState(draftStore);
   return <ChangelogVersionForm key={formKey} {...props} drafts={drafts} />;
+}
+
+/** A changelog entry's version editor (its page's language pill): its Save and Keep up to date through /api/trpc. */
+export function ChangelogEntryVersionEditor({
+  number,
+  language,
+  ...props
+}: Omit<Parameters<typeof ChangelogVersionEditor>[0], "save" | "keep"> & { number: number; language: string }) {
+  return <ChangelogVersionEditor {...props} {...useVersionSaves(props.projectSlug, number, language)} />;
+}
+
+/**
+ * An entry's version's Save and Keep up to date through /api/trpc (changelog.saveTranslation): one at a time with the
+ * page's other saves (useInOrder), refused in the operation's words, and the page read again before each returns, inside
+ * the save's own action or transition, so what it changed shows with what the form makes of the answer. Refused as
+ * changed meanwhile, Keep up to date says so (`changed`): the editor reads the page again, or keeps what's typed.
+ */
+function useVersionSaves(projectSlug: string, number: number, language: string): VersionActions {
+  const client = useTRPCClient();
+  const inOrder = useInOrder();
+  const router = useRouter();
+  const target = { project: projectSlug, number, language: language as Parameters<typeof client.changelog.saveTranslation.mutate>[0]["language"] };
+  const said = (error: unknown) => ({ error: errorMessage(error, "Couldn't reach Tuti. Try again.") });
+  return {
+    save: (_state, formData) =>
+      inOrder(() =>
+        client.changelog.saveTranslation.mutate({
+          ...target,
+          title: String(formData.get("title") ?? ""),
+          content: formData.get("content") || undefined,
+          version: String(formData.get("version") ?? ""),
+        }),
+      ).then(({ version }) => {
+        router.refresh();
+        // What it says now: the form's next save goes from it (its text may be unchanged, so it isn't loaded again).
+        return { version };
+      }, said),
+    keep: (on, version) =>
+      inOrder(() => client.changelog.saveTranslation.mutate({ ...target, keepUpToDate: on, version })).then(
+        (saved) => {
+          router.refresh();
+          return { version: saved.version };
+        },
+        (error: unknown) => ({ ...said(error), changed: error instanceof TRPCClientError && (error.data as { code?: string } | undefined)?.code === "changed" }),
+      ),
+  };
 }
 
 /** The editor's unsaved draft, across the forms it mounts, and which of them is the one shown (the last mounted). */

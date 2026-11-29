@@ -3,9 +3,27 @@ import { act, createContext, createElement as h, startTransition, StrictMode } f
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { TRPCClientError } from "@trpc/client";
+
+// The version's Save and Keep up to date, as each is answered here: what a save sent (the form) and a Keep's switch,
+// answered `{ version }` or `{ error, changed? }` as the editor reads them.
 const saveChangelogVersion = vi.fn();
 const keepChangelogVersionUpToDate = vi.fn();
-vi.mock("@/server/changelog", () => ({ saveChangelogVersion, keepChangelogVersionUpToDate }));
+/** changelog.saveTranslation through /api/trpc: a save (its form's fields) or a Keep up to date, answered by the fakes above. */
+const saveTranslation = vi.fn(async (input: { project: string; number: number; language: string; title?: string; content?: unknown; version: string; keepUpToDate?: boolean }) => {
+  const form = new FormData();
+  for (const [name, value] of Object.entries({ title: input.title, content: input.content, version: input.version })) {
+    if (value !== undefined) form.set(name, String(value));
+  }
+  const answer = (await (input.keepUpToDate === undefined
+    ? saveChangelogVersion(input.project, input.number, input.language, {}, form)
+    : keepChangelogVersionUpToDate(input.project, input.number, input.language, input.keepUpToDate, input.version))) as { version?: string; error?: string; changed?: boolean };
+  if (answer.error) {
+    // Refused as the router refuses: its message, and the operation's code ("changed": changed meanwhile).
+    throw Object.assign(new TRPCClientError(answer.error), { shape: { message: answer.error }, data: { code: answer.changed ? "changed" : "refused" } });
+  }
+  return { version: answer.version };
+});
 // The editor's saving context (its Save in the top bar says when it's saving), without the rest of the changelog editor.
 const setPending = vi.fn();
 const ChangelogSavingContext = createContext<{ setPending: (pending: boolean) => void } | null>(null);
@@ -13,14 +31,14 @@ vi.mock("@/components/changelog", () => ({ ChangelogSavingContext, ChangelogSave
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("next/link", () => ({ default: ({ href, ...props }: { href: string }) => h("a", { href, ...props }) }));
-vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
+vi.mock("@/components/trpc", async (original) => ({ ...(await original<object>()), useTRPCClient: () => ({ changelog: { saveTranslation: { mutate: saveTranslation } } }) }));
 // The editor's Ask AI (its server action reads the app's addresses as it loads): unused here, and kept offline.
 const uploadImage = vi.fn();
 vi.mock("@/lib/upload-image", () => ({ uploadImage, uploadFile: vi.fn() }));
 const toast = Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() });
 vi.mock("sonner", () => ({ toast }));
 
-const { ArticleVersionSave, ChangelogVersionEditor } = await import("./changelog-languages");
+const { ArticleVersionSave, ChangelogEntryVersionEditor } = await import("./changelog-languages");
 const { versionFormKey, versionTextKey } = await import("@/lib/changelog-versions");
 type VersionView = import("./changelog-languages").VersionView;
 const { forgetPageTries } = await import("./rich-editor");
@@ -33,6 +51,8 @@ let shownMedia: Record<string, string> | null = null;
 beforeEach(() => {
   saveChangelogVersion.mockReset();
   keepChangelogVersionUpToDate.mockReset();
+  // Its calls counted from each test's own start (its answers come from the two fakes above, reset too).
+  saveTranslation.mockClear();
   setPending.mockReset();
   shownMedia = null;
   router.refresh.mockReset();
@@ -64,13 +84,13 @@ async function form(props: Partial<typeof view> = {}, extra: Record<string, unkn
           ChangelogSavingContext,
           { value: { setPending } },
           // Keyed as the page keys it (versionFormKey, versionTextKey), so a re-render here remounts the form exactly where the page would.
-          h(ChangelogVersionEditor, {
+          h(ChangelogEntryVersionEditor, {
             key: versionFormKey({ ...view, ...changes }),
             formKey: versionTextKey({ ...view, ...changes }),
             projectSlug: "acme",
-            // The page passes them bound to the entry and the language.
-            save: (state: object, formData: FormData) => saveChangelogVersion("acme", 1, "de", state, formData),
-            keep: (on: boolean, version: string) => keepChangelogVersionUpToDate("acme", 1, "de", on, version),
+            // The entry and the language, as the page passes them.
+            number: 1,
+            language: "de",
             defaultName: "English",
             view: { ...view, ...changes },
             mediaUrls: shownMedia,
@@ -170,6 +190,41 @@ test("a failed save keeps what was typed and says why; the top bar's Save shows 
   expect(setPending).toHaveBeenLastCalledWith(false);
   expect(title().value).toBe("Dunkler Modus für alle");
   expect(document.body.textContent).toContain("It or the entry changed since you opened it");
+  // Refused, nothing changed: the page isn't read again.
+  expect(router.refresh).not.toHaveBeenCalled();
+});
+
+test("a save and a Keep up to date that land read the page again, as their server actions did", async () => {
+  saveChangelogVersion.mockResolvedValue({ version: "v2" });
+  keepChangelogVersionUpToDate.mockResolvedValue({ version: "v3" });
+  await form();
+  type(title(), "Dunkler Modus für alle");
+  await submit();
+  expect(router.refresh).toHaveBeenCalledTimes(1);
+  await act(async () => keep().click());
+  expect(keepChangelogVersionUpToDate).toHaveBeenCalled();
+  expect(router.refresh).toHaveBeenCalledTimes(2);
+});
+
+test("a Keep up to date asked for while a save is on its way waits for it: one at a time, in the order asked", async () => {
+  let answer = (_: unknown) => {};
+  saveChangelogVersion.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  // The save before it changed the text: from the token it was asked from, it's refused as changed meanwhile.
+  keepChangelogVersionUpToDate.mockResolvedValue({ error: "It or the entry changed since you opened it", changed: true });
+  await form();
+  type(title(), "Dunkler Modus für alle");
+  await submit();
+  await act(async () => keep().click());
+  // Not sent while the save is on its way: it could land first, and the save's answer would undo it.
+  expect(saveTranslation).toHaveBeenCalledTimes(1);
+  expect(keepChangelogVersionUpToDate).not.toHaveBeenCalled();
+  await act(async () => answer({ version: "v2" }));
+  expect(saveTranslation).toHaveBeenCalledTimes(2);
+  // From the token it was asked from, never one the save answered: what Keep up to date's confirmation accounted for. The
+  // text changed since, so it's refused and says so, the switch put back (never a translation over the text just written).
+  expect(keepChangelogVersionUpToDate).toHaveBeenCalledWith("acme", 1, "de", false, "v1");
+  expect(keep().checked).toBe(true);
+  expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("It changed meanwhile"));
 });
 
 test("Keep up to date follows what's saved, and unsaved edits stay as it changes", async () => {

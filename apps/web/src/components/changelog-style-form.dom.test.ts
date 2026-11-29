@@ -3,7 +3,6 @@ import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
-vi.mock("@/server/changelog", () => ({}));
 vi.mock("@/server/widget", () => ({}));
 const mutate = vi.fn<(input: Record<string, unknown>) => Promise<object>>(async () => ({}));
 vi.mock("@/components/trpc", async (importOriginal) => ({

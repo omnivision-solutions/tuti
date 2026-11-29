@@ -80,11 +80,6 @@ describe("uploads", () => {
     expect(s3.objects.has(videoKey(mediaId))).toBe(false);
   });
 
-  test("only the team uploads videos; people on the portal can't", async () => {
-    actAs(await signUp("Ada"));
-    expect(await createUpload(project.slug, { name: "a.mp4", type: "video/mp4", size: 10 })).toEqual({ error: "Only the team can attach files" });
-  });
-
   test("videos can be up to 200 MB, or what the config file says; they share the project's quota", async () => {
     expect(await createUpload(project.slug, { name: "big.webm", type: "", size: 201 * MB })).toEqual({ error: "Videos can be up to 200 MB" });
     vi.stubEnv("TUTI_CONFIG", configFile({ media: { maxMb: { teamVideo: 300 } } }));

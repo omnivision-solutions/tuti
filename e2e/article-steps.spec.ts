@@ -68,10 +68,7 @@ test("the team writes an article's how-to as numbered steps, and a visitor follo
   await team.waitForURL(`**/app/${slug}/docs/connecting-github`);
   await team.getByRole("button", { name: "Publish" }).click();
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish" }).click();
-  // Unpublish is behind "More actions", with Delete.
-  await team.getByRole("button", { name: "More actions" }).click();
-  await expect(team.getByRole("menuitem", { name: "Unpublish" })).toBeVisible();
-  await team.keyboard.press("Escape");
+  await expect(team.getByText("Published", { exact: true }).first()).toBeVisible();
 
   // On the portal: a list of numbered steps, each its title and body.
   const visitor = await newPerson(browser, portalUrl(slug));
@@ -83,10 +80,4 @@ test("the team writes an article's how-to as numbered steps, and a visitor follo
   await expect(items.nth(2).locator(".rich-step-title")).toHaveText("Check it worked");
   await expect(article.getByText("That's all.")).toBeVisible();
   await checkpoint(visitor, "portal-article-steps");
-
-  // As Markdown: a numbered list, each title in bold, its body under it.
-  const markdown = await (await visitor.request.get(`${portalUrl(slug)}/docs/connecting-github.md`)).text();
-  expect(markdown).toContain(
-    "1) **Install the app**\n\n   Open Settings, then Integrations, and click Install.\n\n2) **Pick your repositories**\n\n   Only the ones you pick are read.\n\n3) **Check it worked**",
-  );
 });

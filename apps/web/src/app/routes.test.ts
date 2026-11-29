@@ -47,8 +47,6 @@ const LEFT_AS_THEY_ARE = [
   "api/appsumo/redirect",
   // Installations' daily call, with their own licence token.
   "api/license/refresh",
-  // Until T11 deletes it.
-  "api/v1/projects",
 ];
 
 /** The context function, and what's built on it: the callers (server/trpc/server.ts) and the portal files' route (serve.ts). */

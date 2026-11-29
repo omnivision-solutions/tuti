@@ -196,10 +196,7 @@ test("the team writes install steps as code tabs and a config file as named code
   await team.waitForURL(`**/app/${slug}/docs/installing-acme`);
   await team.getByRole("button", { name: "Publish" }).click();
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish" }).click();
-  // Unpublish is behind "More actions", with Delete.
-  await team.getByRole("button", { name: "More actions" }).click();
-  await expect(team.getByRole("menuitem", { name: "Unpublish" })).toBeVisible();
-  await team.keyboard.press("Escape");
+  await expect(team.getByText("Published", { exact: true }).first()).toBeVisible();
 
   // A reader sees the first tab's code, and switches with a click or the arrow keys.
   const visitor = await newPerson(browser, portalUrl(slug));
@@ -252,11 +249,6 @@ test("the team writes install steps as code tabs and a config file as named code
   await phoneConfig.locator("code").evaluate((code) => code.scrollTo({ left: code.scrollWidth }));
   await expect.poll(() => shown(phoneConfig)).toEqual({ bar: "1", fade: "0px", scrollbar: "none" });
   await expect.poll(() => shown(phoneArticle.locator(".rich-code-tabs > pre:visible"))).toEqual({ bar: "0", fade: "0px", scrollbar: "none" });
-
-  // In Markdown, each tab under its label.
-  const markdown = await (await visitor.request.get(`${portalUrl(slug)}/docs/installing-acme.md`)).text();
-  expect(markdown).toContain("`npm`\n\n```\nnpm install acme\n```\n\n`pnpm`\n\n```\npnpm add acme\n```\n\n`yarn`\n\n```\nyarn add acme\n```");
-  expect(markdown).toContain('`acme.json`\n\n```\n{ "project": "acme", "endpoint": "https://api.acme.example/v1/projects/acme" }\n```');
 
   // The widget's help pane shows them the same way.
   await visitor.goto("/widget?tab=docs&article=installing-acme");

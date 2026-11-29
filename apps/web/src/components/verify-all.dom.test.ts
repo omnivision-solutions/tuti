@@ -10,8 +10,6 @@ vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOrigin
 // One router for the page, as Next's: the same object on every render.
 const router = { refresh, push: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-// Its Start (articles.verifyAll, still a server action).
-vi.mock("@/server/code-changes", () => ({ verifyAll: vi.fn() }));
 
 const { VerifyAll } = await import("./verify-all");
 

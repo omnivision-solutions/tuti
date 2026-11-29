@@ -17,7 +17,12 @@ export function fixSummary(before: string, after: string) {
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
   while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
   const quote = (words: string[]) => `“${words.join(" ").slice(0, 100).replace(/[.,;:!?]+$/, "")}”`;
-  return `${quote(a.slice(start, a.length - Math.max(0, end - 1)))} becomes ${quote(b.slice(start, b.length - Math.max(0, end - 1)))}`;
+  const removed = a.slice(start, a.length - Math.max(0, end - 1)), added = b.slice(start, b.length - Math.max(0, end - 1));
+  // Only spacing changed (a paragraph split, say): no words to name.
+  if (!removed.length && !added.length) return null;
+  if (!removed.length) return `Adds ${quote(added)}`;
+  if (!added.length) return `Removes ${quote(removed)}`;
+  return `${quote(removed)} becomes ${quote(added)}`;
 }
 
 /** Keep original UTF-16 offsets so matched words can be underlined across inline formatting. */

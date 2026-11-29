@@ -11,7 +11,7 @@ import { call } from "@/server/operations/run";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
-import { DELETE, GET, PATCH, POST } from "./[...path]/route";
+import { GET, POST } from "./[trpc]/route";
 
 /**
  * The mobile app's phones and push notifications (packages/jobs push.ts): a teammate registers their phone with their
@@ -49,21 +49,31 @@ beforeEach(async () => {
 
 const tokenOf = (user: TestUser) => /session_token=([^;]+)/.exec(user.cookie)![1]!;
 
-/** Calls the API as the app does: the teammate's session as the bearer token, the project in Tuti-Project. */
+/** Each call as its REST route, the procedure the app calls for it through the router. */
+const PROCEDURES: Record<string, [procedure: string, mutation: boolean]> = {
+  "POST /devices": ["devices.register", true],
+  "DELETE /devices": ["devices.remove", true],
+  "GET /notifications": ["notifications.get", false],
+  "PATCH /notifications": ["notifications.update", true],
+};
+
+/** Calls the router as the app does: the teammate's session as the bearer token with Tuti-Client, each call naming its project. */
 async function api(user: TestUser, method: "GET" | "PATCH" | "POST" | "DELETE", path: string, body?: unknown, slug = project.slug) {
-  const url = new URL(`${appUrl().origin}/api/v1${path}`);
+  const [, route, deviceId] = /^(\/[a-z]+)(?:\/(.+))?$/.exec(path)!;
+  const [procedure, mutation] = PROCEDURES[`${method} ${route}`]!;
+  const input = { project: slug, ...(deviceId && { deviceId: decodeURIComponent(deviceId) }), ...(body as object) };
+  const url = new URL(`${appUrl().origin}/api/trpc/${procedure}`);
+  if (!mutation) {
+    url.searchParams.set("input", JSON.stringify({ json: input }));
+  }
   const request = new Request(url, {
-    method,
-    headers: {
-      host: appUrl().host,
-      authorization: `Bearer ${tokenOf(user)}`,
-      "tuti-project": slug,
-      ...(body !== undefined && { "content-type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    method: mutation ? "POST" : "GET",
+    headers: { host: appUrl().host, authorization: `Bearer ${tokenOf(user)}`, "tuti-client": "mobile", ...(mutation && { "content-type": "application/json" }) },
+    ...(mutation && { body: JSON.stringify({ json: input }) }),
   });
-  const response = await { GET, PATCH, POST, DELETE }[method](request, { params: Promise.resolve({ path: url.pathname.split("/").slice(3) }) });
-  return { status: response.status, body: await response.json() };
+  const response = await (mutation ? POST : GET)(request);
+  const answer = (await response.json()) as { result?: { data: { json: unknown } }; error?: { json: { message: string } } };
+  return { status: response.status, body: answer.result ? answer.result.data.json : { error: answer.error?.json.message } };
 }
 
 const phone = (user: TestUser, name: string) => api(user, "POST", "/devices", { deviceId: `${name}-id`, token: `ExponentPushToken[${name}]`, platform: "ios" });

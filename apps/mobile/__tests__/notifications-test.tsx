@@ -443,6 +443,12 @@ describe("the notifications' settings", () => {
     expect(mockSystem.asked).toBe(0);
   });
 
+  it("opens About from the version line at the bottom", async () => {
+    await render(<NotificationSettings />);
+    await fireEvent.press(await screen.findByRole("button", { name: /^About this app, Tuti / }));
+    expect(mockPush).toHaveBeenCalledWith("/about");
+  });
+
   it("asks the system when it never was", async () => {
     mockSystem.permissions = { granted: false, status: "undetermined", canAskAgain: true };
     await render(<NotificationSettings />);

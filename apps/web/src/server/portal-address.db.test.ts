@@ -18,7 +18,7 @@ import { escalateDocs } from "./operations/docs-escalate";
 import { addPortalReaders, updatePortal } from "./operations/portal";
 import { createArticle, getArticle, publishArticle } from "./operations/docs";
 import { call } from "./operations/run";
-import { continueToPortal } from "./portal-handoff";
+import { continueToPortal } from "@/test/portal-handoff";
 import { emailSignInLink } from "@/test/sign-in-links";
 
 /**
