@@ -1,3 +1,4 @@
+import { prisma } from "@tuti/db";
 import { expect, test, vi } from "vitest";
 
 import { teamDocs } from "@/server/team-docs";
@@ -32,8 +33,25 @@ test("an article's page finds it at its exact slug only: an old slug, or one too
   await caller.articles.update({ project: project.slug, slug: "billing", title: "Payments" });
   expect(await caller.docs.article({ project: project.slug, slug: "billing" })).toEqual({ article: null });
   expect(await caller.docs.article({ project: project.slug, slug: "a".repeat(201) })).toEqual({ article: null });
+  // As the address has it: with a space after it, or only a space, it's no article's (not trimmed into one, nor refused).
+  expect(await caller.docs.article({ project: project.slug, slug: "payments " })).toEqual({ article: null });
+  expect(await caller.docs.article({ project: project.slug, slug: " " })).toEqual({ article: null });
   const { generateMetadata } = await import("@/app/app/(workspace)/[project]/docs/[slug]/page");
   const title = async (slug: string) => (await generateMetadata({ params: Promise.resolve({ project: project.slug, slug }) } as never)).title;
   expect(await title("billing")).toBe("Docs");
   expect(await title("payments")).toContain("Payments");
+});
+
+test("the Verify panel reads its runs as they are: a stopped run isn't settled as the page loads (Verify's own poll does)", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  actAs(owner);
+  const caller = await callerNow();
+  const article = await caller.articles.create({ project: project.slug, title: "Billing", body: "Pay by card." });
+  const { id } = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug: article.slug }, select: { id: true } });
+  // Marked running, but started a day ago: settleStale would mark it failed.
+  const run = await prisma.articleVerification.create({ data: { projectId: project.id, articleId: id, startedAt: new Date(Date.now() - 86_400_000) } });
+  const { ArticleVerify } = await import("@/components/article-verify");
+  await ArticleVerify({ projectSlug: project.slug, article: { id, slug: article.slug, title: "Billing" }, unavailable: null, provider: "openai" });
+  expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true } })).toEqual({ state: "RUNNING" });
 });

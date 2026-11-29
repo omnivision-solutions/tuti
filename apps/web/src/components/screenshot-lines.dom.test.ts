@@ -46,10 +46,12 @@ test("placed while the form has unsaved changes, it says so instead of reading t
   await act(async () => root.unmount());
 });
 
-test("nothing placed (the saved text as shown), nothing happens", async () => {
+test("nothing placed (every screenshot failed: the saved text as shown), the page is read again for why, saying nothing done", async () => {
   vi.stubGlobal("fetch", answers("r1"));
   const root = await open(false);
-  expect(refresh).not.toHaveBeenCalled();
+  const { toast } = await import("sonner");
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(toast.success).not.toHaveBeenCalled();
   expect(document.body.textContent).not.toContain("The screenshots are in the saved text.");
   await act(async () => root.unmount());
 });

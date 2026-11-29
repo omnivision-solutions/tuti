@@ -109,8 +109,10 @@ export function ScreenshotLines({
         return;
       }
       stop();
-      // Left over and nothing went in: nothing to say or read again.
+      // Left over and nothing went in (every screenshot failed): read again for why, without "Screenshots done" (the text
+      // is as shown, so what's typed is kept).
       if (running === null && result.savedAt === shownSavedAt.current) {
+        router.refresh();
         return;
       }
       // The saved text changed (its screenshots went in) while the form has changes: reading it again would lose them.
