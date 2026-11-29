@@ -199,6 +199,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "docs.escalate": (f) => ({ questionId: f.questionId, email: `e2e-${crypto.randomUUID()}@example.com`, note: "From the matrix" }),
   "docs.home": () => ({}),
   "docs.insights": () => ({}),
+  "docs.newArticle": () => ({}),
   "docs.tab": () => ({ slug: "docs" }),
   "docs.tree": () => ({}),
   "domain.get": () => ({}),

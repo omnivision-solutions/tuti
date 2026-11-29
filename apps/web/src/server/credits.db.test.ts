@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { aiFor, creditBalance, emailIfCreditsLow, grantCredits, OutOfCredits } from "@tuti/jobs";
+import { aiFor, aiPausedRead, creditBalance, emailIfCreditsLow, grantCredits, OutOfCredits } from "@tuti/jobs";
 import { type AiUsage, log } from "@tuti/shared";
 import { configFile, creditsOn } from "@tuti/testkit";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -260,6 +260,16 @@ test("every project gets credits.free once, lasting like a top-up, however many 
   // Another project gets its own.
   const other = await createProject(owner);
   expect((await creditBalance(other.id)).balance).toBe(50);
+});
+
+test("a read gives no free credits, and a project not given them yet isn't paused", async () => {
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ free: 50 }));
+  expect(await aiPausedRead(project.id)).toBe(false);
+  expect(await prisma.creditGrant.count({ where: { projectId: project.id } })).toBe(0);
+  // Given and spent: paused.
+  await creditBalance(project.id);
+  await answered(0.5);
+  expect(await aiPausedRead(project.id)).toBe(true);
 });
 
 test("a project's credits go with it", async () => {

@@ -1286,6 +1286,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // "Dismiss" on a question in Reporting's Unanswered questions and Searches.
   "docs.dismissGap": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.docs.dismissGap({ project: slug, question: "How do I invite?" }) },
   "docs.home": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.home({ project: slug }) },
+  "docs.newArticle": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.newArticle({ project: slug }) },
   "docs.tab": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.tab({ project: slug, slug: "docs" }) },
   "docs.tree": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.tree({ project: slug }) },
   "domain.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.domain.get({ project: slug }) },
