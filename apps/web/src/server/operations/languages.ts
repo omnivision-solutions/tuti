@@ -310,6 +310,8 @@ export const addLanguage = defineOperation({
   internal: true,
   scope: "write",
   access: "admin",
+  // A language past the plan's limit (changeLanguages).
+  errors: [402],
   input: z.object({ code }),
   output: languagesOutput,
   run: async ({ projectId }, { code: added }) => changeOthers(projectId, (codes) => [...codes.map((saved) => ({ code: saved })), { code: added }]),
