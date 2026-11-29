@@ -108,7 +108,7 @@ export default async function UsersPage(props: PageProps<"/app/[project]/users">
         : null;
     return pane({
       description: "Who gets your changelog by email.",
-      children: <SubscribersTable context={context} slug={slug} page={page} q={q} status={searchParams.status} admin={isAdminRole(membership.role)} notSending={notSending} />,
+      children: <SubscribersTable slug={slug} page={page} q={q} status={searchParams.status} admin={isAdminRole(membership.role)} notSending={notSending} />,
     });
   }
   // A company's people, from Companies (its name as it is).

@@ -234,7 +234,6 @@ const matrix: Matrix = {
   },
   groups: {
     setUserColumns: { allowed: "ADMIN", call: (slug) => groups.setUserColumns(slug, ["company", "mrr"]) },
-    removeChangelogSubscriber: { allowed: "ADMIN", call: (slug) => groups.removeChangelogSubscriber(slug, "e2e-matrix-subscriber@example.com") },
   },
   "portal-handoff": {
     // Any Tuti account may sign in to any portal as itself.
@@ -1053,6 +1052,10 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "changelogStyle.cover": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.changelogStyle.cover({ project: slug, design: "title" }) },
   "changelogStyle.settings": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.changelogStyle.settings({ project: slug }) },
   "changelogStyle.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.changelogStyle.update({ project: slug, tone: "Matrix tone" }) },
+  // Users → Subscribers: any teammate reads them.
+  "changelogSubscribers.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelogSubscribers.list({ project: slug }) },
+  // Users → Subscribers' Remove: owners and admins.
+  "changelogSubscribers.remove": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.changelogSubscribers.remove({ project: slug, emails: ["e2e-matrix-subscriber@example.com"] }) },
   // The portal's "Get updates by email": anyone who can read the portal, signed in or not.
   "changelogSubscribers.request": { allowed: "public", scope: "write", call: (caller, slug) => caller.changelogSubscribers.request({ project: slug, email: "e2e-matrix-request@example.com" }) },
   // What an Autopilot email's button acts on (the act route).
