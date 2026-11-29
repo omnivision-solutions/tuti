@@ -243,8 +243,15 @@ function TuningForm({
   });
   // What was reset is a field of the form: a reset that leaves a field's text as it was (0.495 shows as the server's
   // 50%) is still a change to save, and "Save changes" hears of each reset, which no one typed.
-  useEffect(() => onPending(pending), [onPending, pending]);
-  useEffect(() => onFailed(!!state.error), [onFailed, state.error]);
+  // Each says false as the form goes (a project no longer editable), or the page would stop following what's stored.
+  useEffect(() => {
+    onPending(pending);
+    return () => onPending(false);
+  }, [onPending, pending]);
+  useEffect(() => {
+    onFailed(!!state.error);
+    return () => onFailed(false);
+  }, [onFailed, state.error]);
   const reset = useRef<HTMLInputElement>(null);
   useFieldChanged(reset, resets.join());
   return (
