@@ -65,8 +65,8 @@ An update reaches only builds with the same native code: the runtime version is 
 (the native modules, their patches in `patches/`, and `app.config.ts`). A change to any of those needs a new build, and
 updates published after it go to the new builds only.
 
-The app applies a published update on the next open: it opens straight in, checks at launch and each return from the
-background, and a new one downloads behind "Updating Tuti…" before the app restarts on it
-(`src/components/update-gate.tsx`). Offline, or past 10 seconds, it goes on as it is; while a reply, file, Draft with AI,
-a notification's Reply or Close, or a sign-in is on its way, or over a notification's conversation just opened, it waits
-for the next open.
+Updates apply at launch, or on return after 15 minutes away (`src/components/update-gate.tsx`): the app opens straight
+in and checks behind it, and a new update downloads behind "Updating Tuti…" before the app restarts on it. Offline, or
+past 10 seconds, it goes on as it is. A shorter return only downloads, quietly, as does a launch while something a restart
+would lose is on its way (a sign-in's way back) or over a notification's conversation just opened: the update applies at
+the next launch, or with About's Restart to update.

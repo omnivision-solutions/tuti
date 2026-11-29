@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals
 import { act, render, screen } from "@testing-library/react-native";
 import { AppState, Text } from "react-native";
 
-import { GATE_LIMIT_MS, holdUpdates, UpdateGate } from "~/components/update-gate";
+import { AWAY_MS, GATE_LIMIT_MS, holdUpdates, UpdateGate } from "~/components/update-gate";
 import { attach, draftWithAi, trackSend } from "~/lib/conversation";
 
 const mockUpdates = {
@@ -34,6 +34,8 @@ beforeEach(() => {
   mockUpdates.checkForUpdateAsync.mockReset().mockResolvedValue({ isAvailable: true });
   mockUpdates.fetchUpdateAsync.mockReset().mockResolvedValue({ isNew: true });
   mockUpdates.reloadAsync.mockReset().mockResolvedValue(undefined);
+  // Launched in front, unless a test says otherwise.
+  Object.assign(AppState, { currentState: "active" });
   jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
     foreground = listener as (state: string) => void;
     return { remove: () => {} };
@@ -46,13 +48,16 @@ afterEach(async () => {
   await act(async () => foreground?.("background"));
   foreground = undefined;
   setDev(dev);
+  jest.restoreAllMocks();
   jest.useRealTimers();
 });
 
-// Back from the background: an open.
-const comeBack = () =>
+// Back from `ms` in the background: by default long enough that it's an open like a launch.
+const comeBack = (ms = AWAY_MS) =>
   act(async () => {
+    const left = Date.now();
     foreground!("background");
+    jest.spyOn(Date, "now").mockReturnValue(left + ms);
     foreground!("active");
   });
 const app = () => render(<UpdateGate><Text>Inbox</Text></UpdateGate>);
@@ -124,7 +129,9 @@ describe("the update gate", () => {
     await act(() => jest.advanceTimersByTimeAsync(GATE_LIMIT_MS));
     await act(async () => answer({ isAvailable: true }));
     expect(screen.queryByText("Updating Tuti…")).toBeNull();
-    expect(mockUpdates.fetchUpdateAsync).not.toHaveBeenCalled();
+    // Downloaded quietly, for the next launch.
+    expect(mockUpdates.fetchUpdateAsync).toHaveBeenCalledTimes(1);
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
   });
 
   it("lets the app go on when the check fails (offline)", async () => {
@@ -157,42 +164,89 @@ describe("the update gate", () => {
     expect(mockUpdates.checkForUpdateAsync).not.toHaveBeenCalled();
   });
 
-  it("checks again on coming back to the foreground", async () => {
+  it("applies an update on a return after 15 minutes away, like a launch", async () => {
     mockUpdates.checkForUpdateAsync.mockResolvedValue({ isAvailable: false });
     await app();
     await settle();
     mockUpdates.checkForUpdateAsync.mockResolvedValue({ isAvailable: true });
-    await comeBack();
-    expect(mockUpdates.checkForUpdateAsync).toHaveBeenCalledTimes(2);
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await comeBack(20 * 60_000);
+    expect(screen.getByText("Updating Tuti…")).toBeTruthy();
+    await act(async () => finish({ isNew: true }));
     expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
   });
 
-  it("never restarts while a reply is on its way", async () => {
-    let sent!: () => void;
-    trackSend("unsent-1", new Promise<void>((resolve) => (sent = resolve)));
+  it("only downloads on a short return: no gate, no restart", async () => {
     mockUpdates.checkForUpdateAsync.mockResolvedValue({ isAvailable: false });
     await app();
     await settle();
-    // Sending at launch: this round is skipped.
-    expect(mockUpdates.checkForUpdateAsync).not.toHaveBeenCalled();
-    // A reply sent meanwhile (a notification's Reply) while the update downloads: downloaded, kept for the next launch.
-    let finish!: (result: { isNew: boolean }) => void;
     mockUpdates.checkForUpdateAsync.mockResolvedValue({ isAvailable: true });
+    let finish!: (result: { isNew: boolean }) => void;
     mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
-    await act(async () => sent());
-    await comeBack();
+    await comeBack(2 * 60_000);
+    expect(mockUpdates.fetchUpdateAsync).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+  });
+
+  it("started in the background (a notification's action), has its launch round once first in front", async () => {
+    Object.assign(AppState, { currentState: "background" });
+    await app();
+    await settle();
+    expect(mockUpdates.checkForUpdateAsync).not.toHaveBeenCalled();
+    await act(async () => foreground!("active"));
+    expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("raises no gate while something a restart would lose is on its way: it only downloads", async () => {
+    trackSend("unsent-1", new Promise<void>((resolve) => leftOver.push(resolve)));
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    await settle();
+    expect(mockUpdates.fetchUpdateAsync).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+  });
+
+  it("raises no gate over a notification's conversation just opened: it only downloads", async () => {
+    let answer!: (result: { isAvailable: boolean }) => void;
+    mockUpdates.checkForUpdateAsync.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    holdUpdates();
+    await act(async () => answer({ isAvailable: true }));
+    expect(mockUpdates.fetchUpdateAsync).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+  });
+
+  it("never restarts once a reply starts sending during the download", async () => {
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    await settle();
+    // A notification's Reply while the update downloads: downloaded, kept for the next launch.
     trackSend("unsent-2", new Promise<void>((resolve) => leftOver.push(resolve)));
     await act(async () => finish({ isNew: true }));
     expect(screen.queryByText("Updating Tuti…")).toBeNull();
     expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
   });
 
-  it("never restarts while Draft with AI works", async () => {
-    const client = { project: "acme", trpc: { conversations: { suggestReply: { mutate: () => new Promise((resolve) => leftOver.push(() => resolve({ status: "no_answer" }))) } } } };
-    void draftWithAi(client as unknown as Parameters<typeof draftWithAi>[0], 7);
+  it("never restarts once Draft with AI starts during the download", async () => {
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     await app();
     await settle();
-    expect(mockUpdates.checkForUpdateAsync).not.toHaveBeenCalled();
+    const client = { project: "acme", trpc: { conversations: { suggestReply: { mutate: () => new Promise((resolve) => leftOver.push(() => resolve({ status: "no_answer" }))) } } } };
+    void draftWithAi(client as unknown as Parameters<typeof draftWithAi>[0], 7);
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
   });
 
   it("never restarts over a notification's conversation, till the app has been in the background", async () => {

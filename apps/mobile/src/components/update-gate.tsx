@@ -15,13 +15,15 @@ export const holdUpdates = () => void (held = true);
 
 const UPDATING = "Updating Tuti…";
 
+/** Away at least this long, a return is an open like a launch: the gate may restart the app. Shorter, it only downloads. */
+export const AWAY_MS = 15 * 60_000;
+
 /**
- * Every open (launch, and each return from the background) runs the newest update: the app opens straight in and checks
- * behind it; one published since is downloaded behind "Updating Tuti…" and the app restarts on it. Offline, slow
- * (`GATE_LIMIT_MS`) or failing, the gate goes and the app runs as it is. Never while a reply, note, file, Draft with AI,
- * a notification's Reply or Close, or a sign-in is on its way (`isBusy`), nor over a notification's conversation just opened: the round is skipped, and an update already
- * downloaded waits for the next launch or About's Restart to update. Drafts are kept on the phone, so a restart loses
- * nothing else.
+ * Updates apply at launch, or on return after `AWAY_MS` away: the app opens straight in and checks behind it; one
+ * published since is downloaded behind "Updating Tuti…" and the app restarts on it. Offline, slow (`GATE_LIMIT_MS`) or
+ * failing, the gate goes and the app runs as it is. A shorter return only downloads, quietly: the update applies at the
+ * next launch or with About's Restart to update. So does one found while a restart is off: something on its way that a
+ * restart would lose (`isBusy`: at launch only a sign-in's way back), or a notification's conversation just opened.
  */
 export function UpdateGate({ children }: { children: ReactNode }) {
   const [updating, setUpdating] = useState(false);
@@ -30,31 +32,36 @@ export function UpdateGate({ children }: { children: ReactNode }) {
     if (__DEV__ || !Updates.isEnabled) {
       return;
     }
-    const round = async () => {
-      if (running.current || isBusy() || held) {
+    const restartOff = () => isBusy() || held;
+    // `open`: a launch or a long return, where the gate may restart the app.
+    const round = async (open: boolean) => {
+      if (running.current) {
         return;
       }
       running.current = true;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      // A check answering after the limit raises no gate.
+      // A check answering after the limit raises no gate: its update only downloads.
       let over = false;
       const limit = new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), GATE_LIMIT_MS)));
       // A rollback to the built-in code (`eas update:roll-back-to-embedded`) applies the same way.
       const work = Updates.checkForUpdateAsync().then(async ({ isAvailable, isRollBackToEmbedded }) => {
-        if (!(isAvailable || isRollBackToEmbedded) || over) {
+        if (!(isAvailable || isRollBackToEmbedded)) {
           return false;
         }
-        setUpdating(true);
-        Keyboard.dismiss();
-        AccessibilityInfo.announceForAccessibility(UPDATING);
+        const gate = open && !over && !restartOff();
+        if (gate) {
+          setUpdating(true);
+          Keyboard.dismiss();
+          AccessibilityInfo.announceForAccessibility(UPDATING);
+        }
         const fetched = await Updates.fetchUpdateAsync();
-        return fetched.isNew || fetched.isRollBackToEmbedded;
+        return gate && (fetched.isNew || fetched.isRollBackToEmbedded);
       });
       // The limit lets the app go on but stops neither the check nor the download: no next round till they're done.
       void work.catch(() => {}).finally(() => (running.current = false));
       try {
-        const fetched = await Promise.race([limit, work]);
-        if (fetched && !isBusy() && !held) {
+        const restart = await Promise.race([limit, work]);
+        if (restart && !restartOff()) {
           await Updates.reloadAsync();
         }
       } catch {
@@ -65,17 +72,25 @@ export function UpdateGate({ children }: { children: ReactNode }) {
         setUpdating(false);
       }
     };
-    void round();
-    // Been in the background since the last round: iOS's Notification Center, app switcher or a system alert only make
-    // the app inactive, and coming back from those isn't an open.
-    let away = false;
+    // A process started in the background (a notification's action) has its launch round once it's first in front.
+    let launched = AppState.currentState === "active";
+    if (launched) {
+      void round(true);
+    }
+    // When it went to the background. iOS's Notification Center, app switcher or a system alert only make the app
+    // inactive: coming back from those isn't a return.
+    let leftAt: number | null = null;
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "background") {
         held = false;
-        away = true;
-      } else if (state === "active" && away) {
-        away = false;
-        void round();
+        leftAt = Date.now();
+      } else if (state === "active" && !launched) {
+        launched = true;
+        void round(true);
+      } else if (state === "active" && leftAt !== null) {
+        const away = Date.now() - leftAt;
+        leftAt = null;
+        void round(away >= AWAY_MS);
       }
     });
     return () => subscription.remove();
