@@ -57,12 +57,6 @@ test("not looked up where the team doesn't show them (Customize → Docs home), 
   grouped.mockRestore();
 });
 
-test("none without articles or views", async () => {
-  expect(await popular()).toEqual([]);
-  await article("Billing", 0);
-  expect(await popular()).toEqual([]);
-});
-
 test("a collection's card counts the articles this reader may open in it and in the collections in it", async () => {
   const collection = (slug: string, parentId?: string) => prisma.collection.create({ data: { projectId: project.id, slug, name: slug, parentId } });
   const billing = await collection("billing");

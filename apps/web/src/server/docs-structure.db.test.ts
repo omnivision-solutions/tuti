@@ -9,6 +9,7 @@ import { teamDocs } from "./team-docs";
 import {
   createArticle,
   createCollection,
+  createTab,
   deleteCollection,
   getArticle,
   listArticles,
@@ -188,6 +189,8 @@ describe("nested collections", () => {
     await chain("Taxes", "Europe");
     await call(reorderCollection, as(), { slug: "taxes", parent: "invoices" });
     await call(createCollection, as(), { name: "Receipts", parent: "invoices" });
+    // A tab, which takes Billing: the ones moved up still have none of their own.
+    await call(createTab, as(), { name: "Guides" });
     expect(await tree()).toEqual([
       "billing",
       "billing/cards",
