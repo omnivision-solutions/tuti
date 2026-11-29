@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import type { Page } from "@playwright/test";
+
 import { expect, type Locator, test } from "./fixtures";
 import pg from "pg";
 
@@ -2471,25 +2473,55 @@ test("Feedback's picked rows go by the list as it is now: Merge keeps the one wi
   await expect(team.getByRole("alertdialog").getByRole("radio", { name: /Night theme/ })).toBeChecked();
 });
 
-test("a status change's toast shows below Feedback's header and its selection bar, not over them; the bar's menus draw over it; on a phone too, after a scroll", async ({ browser }) => {
+// A status change's toast (`text`) held by the pointer at its right end, which the bar's menus don't cover (covered, it
+// would lose the pointer, and close after its 4 seconds): it stays up however long the checks take.
+async function holdToast(team: Page, text: string) {
+  const toast = team.locator("[data-sonner-toast]").filter({ hasText: text });
+  const { width, height } = (await toast.boundingBox())!;
+  await toast.hover({ position: { x: width - 12, y: height / 2 } });
+  return toast;
+}
+
+// The toast below Feedback's pane header (its selection bar and the statuses' pills under it), still held (polled: it
+// slides in from above).
+async function clearOfHeader(team: Page, toast: Locator) {
+  const bottom = async (locator: Locator) => ((box) => box.y + box.height)((await locator.boundingBox())!);
+  const headerBottom = Math.max(await bottom(team.getByRole("toolbar", { name: "Selected posts" })), await bottom(team.getByRole("navigation", { name: "Statuses" })));
+  await expect.poll(async () => (await toast.boundingBox())!.y).toBeGreaterThanOrEqual(headerBottom);
+  expect(await toast.evaluate((el) => el.matches(":hover"))).toBe(true);
+}
+
+test("a status change's toast shows below Feedback's header and its selection bar on a laptop, not over them", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(team, "Acme", slug);
+  const api = await apiFor(team, slug);
+  for (const title of ["Dark mode", "Night theme", "Export to PDF"]) {
+    await api("/posts", { board: "feature-requests", title });
+  }
+  // The live stream never opens (its changes are this tab's): opening, it refreshes the page.
+  await team.route("**/api/live?*", () => {});
+  await team.goto(`/app/${slug}/feedback?status=all`);
+  await team.getByRole("checkbox", { name: "Select Dark mode" }).check();
+  await team.getByRole("checkbox", { name: "Select Night theme" }).check();
+  const other = team.getByRole("main").getByRole("listitem").filter({ hasText: "Export to PDF" });
+  await other.getByRole("button", { name: /^Status: / }).click();
+  await team.getByRole("menuitemradio", { name: "Planned" }).click();
+  await clearOfHeader(team, await holdToast(team, "Status: Planned"));
+});
+
+test("a status change's toast shows below Feedback's header and its selection bar on a phone, after a scroll; the bar's menus draw over it", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(team, "Acme", slug);
   const api = await apiFor(team, slug);
   // Enough to scroll on a phone; the newest three at the top.
-  for (const title of ["Idea 1", "Idea 2", "Idea 3", "Idea 4", "Idea 5", "Idea 6", "Night theme", "Dark mode", "Export to PDF"]) {
+  for (const title of ["Idea 1", "Idea 2", "Idea 3", "Idea 4", "Night theme", "Dark mode", "Export to PDF"]) {
     await api("/posts", { board: "feature-requests", title });
   }
   const row = (title: string) => team.getByRole("main").getByRole("listitem").filter({ hasText: title });
   const statuses = team.getByRole("navigation", { name: "Statuses" });
   const bar = team.getByRole("toolbar", { name: "Selected posts" });
-  // Below the bar and the statuses' pills under it (polled: it slides in from above).
-  const clearOfHeader = async (text: string) => {
-    const toast = team.locator("[data-sonner-toast]").filter({ hasText: text });
-    const bottom = async (locator: Locator) => ((box) => box.y + box.height)((await locator.boundingBox())!);
-    const headerBottom = Math.max(await bottom(bar), await bottom(statuses));
-    await expect.poll(async () => (await toast.boundingBox())!.y).toBeGreaterThanOrEqual(headerBottom);
-  };
 
   // On a phone, rows picked with the page scrolled (the header higher up), then back at the top: the toast goes below
   // the header where it is now.
@@ -2507,12 +2539,7 @@ test("a status change's toast shows below Feedback's header and its selection ba
   await expect.poll(async () => (await statuses.boundingBox())!.y).toBe(atTop);
   await row("Export to PDF").getByRole("button", { name: /^Status: / }).click();
   await team.getByRole("menuitemradio", { name: "Planned" }).click();
-  // The pointer rests on the toast, which keeps it up (it closes after 4 seconds otherwise) however long the checks take:
-  // at its right end, which the bar's menu doesn't cover (covered, the toast would lose the pointer, and close).
-  const toast = team.locator("[data-sonner-toast]").filter({ hasText: "Status: Planned" });
-  const { width, height } = (await toast.boundingBox())!;
-  await toast.hover({ position: { x: width - 12, y: height / 2 } });
-  await clearOfHeader("Status: Planned");
+  await clearOfHeader(team, await holdToast(team, "Status: Planned"));
   // The list refreshed (before a menu opens, which the refresh would close).
   await expect(row("Export to PDF").getByRole("button", { name: "Status: Planned" })).toBeVisible();
 
@@ -2537,14 +2564,6 @@ test("a status change's toast shows below Feedback's header and its selection ba
   };
   expect(await menu.evaluate(menuOverToast)).toBe("menu on top");
   await team.keyboard.press("Escape");
-
-  // On a laptop: below the header too. The same toast, held again where it is now (its time, paused while held, had
-  // just started running again).
-  await team.setViewportSize({ width: 1280, height: 720 });
-  const laptop = (await toast.boundingBox())!;
-  await toast.hover({ position: { x: laptop.width - 12, y: laptop.height / 2 } });
-  await clearOfHeader("Status: Planned");
-  expect(await toast.evaluate((el) => el.matches(":hover"))).toBe(true);
 });
 
 test("Feedback's picked row that leaves the list and comes back (its status set from the pane) isn't picked any more", async ({ browser }) => {
