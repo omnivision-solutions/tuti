@@ -18,7 +18,6 @@ vi.mock("@/components/trpc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/trpc")>()),
   useTRPCClient: () => client,
 }));
-vi.mock("@/server/posts", () => ({ createPost: vi.fn() }));
 // The details' editor's (never opened here).
 vi.mock("@/server/rewrite", () => ({}));
 vi.mock("@/server/images", () => ({}));
