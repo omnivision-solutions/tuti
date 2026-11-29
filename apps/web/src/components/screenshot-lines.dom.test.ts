@@ -19,10 +19,10 @@ afterEach(() => {
 });
 
 /** An article's lines with a run left over (it ended without placing its screenshots), as the editor opens. */
-const open = async (dirty: boolean) => {
+const open = async (dirty: boolean, keepsUnsaved = false) => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   const screenshots = { savedAt: "r1", asked: 1, lines: ["The billing page"], available: true as const, running: null, ran: false, failed: [], estimate: null, credits: false, leftover: true };
-  await act(async () => root.render(h(ScreenshotLines, { projectSlug: "acme", poll: "/app/acme/docs/billing/screenshots", take: vi.fn(), screenshots, canTake: true, dirty })));
+  await act(async () => root.render(h(ScreenshotLines, { projectSlug: "acme", poll: "/app/acme/docs/billing/screenshots", take: vi.fn(), screenshots, canTake: true, dirty, keepsUnsaved })));
   await act(async () => {});
   return root;
 };
@@ -51,5 +51,12 @@ test("nothing placed (the saved text as shown), nothing happens", async () => {
   const root = await open(false);
   expect(refresh).not.toHaveBeenCalled();
   expect(document.body.textContent).not.toContain("The screenshots are in the saved text.");
+  await act(async () => root.unmount());
+});
+
+test("the article editor keeps what's typed through a refresh itself (keepsUnsaved): with changes not saved, it reads the page again", async () => {
+  vi.stubGlobal("fetch", answers("r2"));
+  const root = await open(true, true);
+  expect(refresh).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
 });
