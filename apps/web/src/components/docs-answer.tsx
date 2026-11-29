@@ -14,7 +14,7 @@ import { useWidgetSignIn } from "@/components/widget-feedback";
 import { useVisitor, visitorStore } from "@/components/widget-messages";
 import { answerBlocks, webPage } from "@/lib/answer-text";
 import { askDocs, escalateDocs, rateDocsAnswer } from "@/server/docs-readers";
-import { widgetStartConversation } from "@/server/widget-inbox";
+import { useMessages } from "@/components/widget-messages-calls";
 import type { DocsAnswer as Answer } from "@/server/operations/docs-ask";
 import { askedFrom, useDocsAssistant } from "@/components/docs-assistant-context";
 import { usePortalHref } from "@/components/portal-base";
@@ -274,6 +274,7 @@ export function AskAPerson({
   /** Closes the assistant around it when "Open Messages" leaves for the Messages tab. */
   onLeave?: () => void;
 }) {
+  const { widgetStartConversation } = useMessages();
   const [open, setOpen] = useState(false);
   const [sentHere, setSent] = useState(false);
   const sent = sentHere || !!sentBefore;

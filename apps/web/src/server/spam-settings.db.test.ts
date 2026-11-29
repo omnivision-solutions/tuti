@@ -18,7 +18,7 @@ import { getSpamSettings, trySpamFilter, updateSpamSettings } from "./operations
 import { upsertProjectUser } from "./project-users";
 import { arrivalOf, lockSpamRules, SPAM_CHECKS, spamChoices, spamVerdict } from "./spam";
 import type { SpamRuleField, SpamRuleMatcher } from "@/lib/spam-rules";
-import { widgetStartConversation } from "./widget-inbox";
+import { widgetStartConversation } from "@/test/widget-messages";
 
 /**
  * Settings → Spam (docs/plan.md, Inbox automation, W2 and W2b): the block rules and the allowed list through

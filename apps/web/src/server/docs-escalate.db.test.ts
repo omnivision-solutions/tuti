@@ -33,7 +33,7 @@ vi.mock("./operations/conversations", async (importOriginal) => {
   };
 });
 import { upsertProjectUser } from "./project-users";
-import { widgetConversation } from "./widget-inbox";
+import { widgetConversation } from "@/test/widget-messages";
 
 /**
  * "Ask a person": passing a question the AI couldn't help with to the team as a conversation in the

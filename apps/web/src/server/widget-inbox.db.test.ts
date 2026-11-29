@@ -11,7 +11,7 @@ import { replyToConversation, startConversation, updateConversation } from "./op
 import { call } from "./operations/run";
 import { upsertProjectUser } from "./project-users";
 import { listening, notifyInboxNow, subscribeInbox } from "./live";
-import { widgetConversation, widgetConversations, widgetHere, widgetSendMessage, widgetStartConversation } from "./widget-inbox";
+import { widgetConversation, widgetConversations, widgetHere, widgetSendMessage, widgetStartConversation } from "@/test/widget-messages";
 import { hears, listener } from "./widget-person";
 
 async function setup(inbox = true) {
@@ -100,12 +100,17 @@ test("nobody reaches another person's conversations, another project's, or any w
     expect(await widgetConversations(project.slug, bad)).toMatchObject(signInFirst);
     expect(await widgetConversation(project.slug, bad, 1)).toEqual(signInFirst);
   }
-  // A widget token that doesn't check out isn't taken as someone signed out either.
-  expect(await widgetStartConversation(project.slug, { token: "not-a-token" }, "Hi", "e2e-kim@example.com")).toEqual(signInFirst);
+  // A widget token that doesn't check out: the panel sends no address with it (the page signed them in), so nothing is
+  // started, as nobody's. (With an address it'd be a visitor's like any other: a token proves nothing it doesn't check out.)
+  const before = await prisma.conversation.count({ where: { projectId: project.id } });
+  expect(await widgetStartConversation(project.slug, { token: "not-a-token" }, "Hi")).toEqual({ error: "Enter a valid email address" });
+  expect(await prisma.conversation.count({ where: { projectId: project.id } })).toBe(before);
 
+  // Messages off: refused as off, for anyone.
   const off = await setup(false);
-  expect(await widgetConversations(off.project.slug, off.auth)).toEqual(signInFirst);
-  expect(await widgetStartConversation(off.project.slug, {}, "Hi", "e2e-kim@example.com")).toEqual(signInFirst);
+  const isOff = { error: "Messages are off for this project" };
+  expect(await widgetConversations(off.project.slug, off.auth)).toEqual(isOff);
+  expect(await widgetStartConversation(off.project.slug, {}, "Hi", "e2e-kim@example.com")).toEqual(isOff);
   expect(await prisma.conversation.count({ where: { projectId: { in: [other.project.id, off.project.id] } } })).toBe(0);
 });
 
@@ -191,7 +196,7 @@ test("someone signed out gives their email, gets a visitor token, and sees only 
 
   // With Messages off for now, the token isn't said to have run out: the panel keeps it for when they're back on.
   await prisma.project.update({ where: { id: project.id }, data: { supportInbox: false } });
-  expect(await widgetConversations(project.slug, visitor)).toEqual(signInFirst);
+  expect(await widgetConversations(project.slug, visitor)).toEqual({ error: "Messages are off for this project" });
   await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
 
   // A visitor token runs out after 30 days, and the answer says so (the panel then forgets it).

@@ -11,7 +11,7 @@ import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 import { mailSubdomain } from "./inbound";
-import { widgetConversation } from "./widget-inbox";
+import { widgetConversation } from "@/test/widget-messages";
 import { unseenRepliesOf } from "./widget-person";
 
 /** The inbox from Featurebase (docs/plan.md, Switching from Featurebase, I5), against the Featurebase and S3 fakes. */

@@ -14,7 +14,7 @@ import { getConversation, replyToConversation } from "./operations/conversations
 import { OperationError } from "./operations/define";
 import { call } from "./operations/run";
 import { upsertProjectUser } from "./project-users";
-import { widgetConversation, widgetStartConversation } from "./widget-inbox";
+import { widgetConversation, widgetStartConversation } from "@/test/widget-messages";
 
 /** Who the reply box's calls below act as. */
 let acting: TestUser | null = null;

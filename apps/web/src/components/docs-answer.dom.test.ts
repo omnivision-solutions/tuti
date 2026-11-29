@@ -6,7 +6,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 const answer = { id: "q1", status: "answered", answer: "From the Team page.", sources: [{ slug: "team", title: "Your team", url: null }] };
 const rateDocsAnswer = vi.fn(async () => ({}));
 vi.mock("@/server/docs-readers", () => ({ askDocs: vi.fn(async () => answer), rateDocsAnswer, escalateDocs: vi.fn() }));
-vi.mock("@/server/widget-inbox", () => ({ widgetStartConversation: vi.fn() }));
+vi.mock("@/components/widget-messages-calls", () => ({ useMessages: () => ({ widgetStartConversation: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 // Its imports reach the server's settings.
 vi.stubEnv("APP_URL", "https://tuti.example");

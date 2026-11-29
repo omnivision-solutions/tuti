@@ -391,6 +391,15 @@ import {
   updateWidgetSettings,
 } from "./widget";
 import {
+  askWidgetPerson,
+  getWidgetMessages,
+  listWidgetMessages,
+  sendWidgetMessage,
+  startWidgetMessages,
+  uploadWidgetAttachment,
+  widgetMessagesHere,
+} from "./widget-messages";
+import {
   createWorkflow,
   deleteWorkflow,
   getWorkflow,
@@ -421,6 +430,13 @@ export const all = [
   finishGithubConnect,
   getInboxLive,
   getWidgetLive,
+  widgetMessagesHere,
+  listWidgetMessages,
+  getWidgetMessages,
+  startWidgetMessages,
+  uploadWidgetAttachment,
+  sendWidgetMessage,
+  askWidgetPerson,
   getCodeChangeButton,
   getChangelogCover,
   getChangelogStyleCover,

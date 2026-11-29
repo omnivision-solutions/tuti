@@ -1,12 +1,9 @@
-"use server";
-
 import { type Prisma, prisma } from "@tuti/db";
 import { replyRecipient, translationSettings } from "@tuti/jobs";
 import { headers } from "next/headers";
 import { z } from "zod";
 
 import { rowLine } from "@/lib/format";
-import { visitorHash } from "@/server/auth/visitor-session";
 
 import { type AiAnswer, askPerson } from "./ai-turn";
 import { attachmentLinks, checkUploads, claimUploads, startUpload, type Uploader } from "./attachments";
@@ -18,12 +15,12 @@ import { notifyInboxNow } from "./live";
 import { presenceKey, touchPresence } from "./presence";
 import { arrivalOf, spamVerdict } from "./spam";
 import { usualReplyMs } from "./widget-home";
-import { newWidgetVisitor, unseenReplies, type WidgetAuth, type WidgetPerson, widgetPerson } from "./widget-person";
+import { newWidgetVisitor, unseenReplies, type WidgetPerson } from "./widget-person";
 
 /**
  * Messages in the widget (docs/plan.md, Support inbox): someone's conversations with the
- * project's team, as server/widget-person.ts says who's here. Someone signed out gives an email
- * address that's never verified and never linked to a user.
+ * project's team, for whoever's here (server/widget-person.ts: messagesPerson, the widgetMessages operations' caller).
+ * Someone signed out gives an email address that's never verified and never linked to a user.
  */
 
 const NEW_CONVERSATIONS_PER_DAY = 20;
@@ -36,26 +33,15 @@ const email = z.email("Enter a valid email address").max(320);
 
 type Person = WidgetPerson;
 
-const person = widgetPerson;
-
 /**
  * Their Messages is on screen: they're online for the team (server/presence.ts). The panel says so
  * when it's shown and every minute while it is; never while it's hidden, so closing it lets them go.
  */
-export async function widgetHere(projectSlug: string, auth: WidgetAuth): Promise<object> {
-  const who = await person(projectSlug, auth);
-  if (who && (await touchPresence(who.projectId, presenceKey(who)))) {
+export async function widgetHere(who: Person): Promise<object> {
+  if (await touchPresence(who.projectId, presenceKey(who))) {
     await notifyInboxNow({ projectId: who.projectId, conversationId: "", userId: who.userId, visitorHash: who.visitorHash });
   }
   return {};
-}
-
-const signInFirst = { error: "Sign in to message the team" };
-
-/** Whether a visitor token is no good for a project whose Messages are on (not just off for now). */
-async function visitorExpired(projectSlug: string, token: string) {
-  const project = await prisma.project.findUnique({ where: { slug: String(projectSlug) }, select: { id: true, supportInbox: true } });
-  return !!project?.supportInbox && visitorHash(project.id, String(token)) === null;
 }
 
 /**
@@ -65,27 +51,19 @@ async function visitorExpired(projectSlug: string, token: string) {
  * messages they haven't seen; and how many they haven't seen in all (`unseen`, for the launcher's dot, older
  * conversations included).
  */
-export async function widgetConversations(projectSlug: string, auth: WidgetAuth): Promise<
-  | Result<{
-      conversations: {
-        number: number;
-        subject: string;
-        line: string | undefined;
-        yours: boolean;
-        replied: boolean;
-        closed: boolean;
-        lastMessageAt: Date;
-        unseen: number;
-      }[];
-      unseen: number;
-    }>
-  | { error: string; expired: true }
-> {
-  const who = await person(projectSlug, auth);
-  if (!who) {
-    // A visitor's token that's run out (or was never ours), as opposed to Messages being off: the panel forgets it.
-    return auth.visitor && (await visitorExpired(projectSlug, auth.visitor)) ? { ...signInFirst, expired: true } : signInFirst;
-  }
+export async function widgetConversations(who: Person): Promise<{
+  conversations: {
+    number: number;
+    subject: string;
+    line: string | undefined;
+    yours: boolean;
+    replied: boolean;
+    closed: boolean;
+    lastMessageAt: Date;
+    unseen: number;
+  }[];
+  unseen: number;
+}> {
   const [rows, unseen] = await Promise.all([
     prisma.conversation.findMany({
       where: { projectId: who.projectId, ...who.where },
@@ -135,7 +113,7 @@ async function theirConversation(who: Person, number: number) {
  * and how long the team usually takes to reply (`replyMs`, usualReplyMs). `withAi`: the AI has it (W13), `answering` while
  * its turn is due, and `askPerson` while Ask a person would hand it to the team (not once their latest message was).
  */
-export async function widgetConversation(projectSlug: string, auth: WidgetAuth, number: number, markSeen = true): Promise<
+export async function widgetConversation(who: Person, number: number, markSeen = true): Promise<
   Result<{
     subject: string;
     awaitingReply: boolean;
@@ -168,10 +146,9 @@ export async function widgetConversation(projectSlug: string, auth: WidgetAuth, 
     }[];
   }>
 > {
-  const who = await person(projectSlug, auth);
-  const conversation = who && (await theirConversation(who, number));
+  const conversation = await theirConversation(who, number);
   if (!conversation) {
-    return who ? { error: "Conversation not found" } : signInFirst;
+    return { error: "Conversation not found" };
   }
   if (markSeen !== false) {
     await prisma.conversationMessage.updateMany({
@@ -263,29 +240,26 @@ async function overLimit(who: Person, starting: boolean) {
  * from then on (`visitor`, new or the one they had).
  */
 export async function widgetStartConversation(
-  projectSlug: string,
-  auth: WidgetAuth,
+  projectId: string,
+  /** Who's here (messagesPerson): null for someone signed out with no visitor token yet, who gets one. */
+  here: Person | null,
   text: string,
   address?: string,
   /** Files they uploaded for it (someone already known here: a new visitor gets their token with this message). */
   attachments: string[] = [],
 ): Promise<Result<{ number: number; visitor?: string }>> {
   const parsed = body.safeParse(text);
-  let who = await person(projectSlug, auth);
+  let who = here;
   let visitor: string | undefined;
   let signedOutEmail: string | null = null;
   if (!who || who.visitorHash) {
-    const project = await prisma.project.findUnique({ where: { slug: String(projectSlug) }, select: { id: true, supportInbox: true } });
-    if (!project?.supportInbox || auth.token) {
-      return signInFirst;
-    }
     const given = email.safeParse(String(address ?? "").trim());
     if (!given.success) {
       return { error: given.error.issues[0]!.message };
     }
     signedOutEmail = given.data.toLowerCase();
     if (!who) {
-      const fresh = newWidgetVisitor(project.id);
+      const fresh = newWidgetVisitor(projectId);
       visitor = fresh.token;
       who = fresh.person;
     }
@@ -335,7 +309,6 @@ export async function widgetStartConversation(
   return { number: conversation.number, ...(visitor && { visitor }) };
 }
 
-/** Adds their message to one of their conversations (opening it again if it was waiting or closed). */
 /** Whose their uploads are: their account's, or (signed out) their visitor token's. */
 const uploader = (who: Person): Uploader => (who.userId ? { userId: who.userId } : { visitorHash: who.visitorHash! });
 
@@ -357,14 +330,9 @@ async function theirUploads(who: Person, attachments: unknown) {
 
 /** Starts uploading a file they're attaching: where the panel PUTs it, and its id to send with their message. */
 export async function widgetUploadAttachment(
-  projectSlug: string,
-  auth: WidgetAuth,
+  who: Person,
   file: { filename: string; contentType: string; size: number },
 ): Promise<Result<{ id: string; contentType: string; uploadUrl: string }>> {
-  const who = await person(projectSlug, auth);
-  if (!who) {
-    return signInFirst;
-  }
   const parsed = z.object({ filename: z.string().max(1000), contentType: z.string().max(200), size: z.number().int() }).safeParse(file);
   if (!parsed.success) {
     return { error: "That file can't be attached" };
@@ -379,11 +347,11 @@ export async function widgetUploadAttachment(
   }
 }
 
-export async function widgetSendMessage(projectSlug: string, auth: WidgetAuth, number: number, text: string, attachments: string[] = []): Promise<Result<object>> {
-  const who = await person(projectSlug, auth);
-  const conversation = who && (await theirConversation(who, number));
-  if (!who || !conversation) {
-    return who ? { error: "Conversation not found" } : signInFirst;
+/** Adds their message to one of their conversations (opening it again if it was waiting or closed). */
+export async function widgetSendMessage(who: Person, number: number, text: string, attachments: string[] = []): Promise<Result<object>> {
+  const conversation = await theirConversation(who, number);
+  if (!conversation) {
+    return { error: "Conversation not found" };
   }
   const parsed = body.safeParse(text);
   if (!parsed.success) {
@@ -416,11 +384,10 @@ export async function widgetSendMessage(projectSlug: string, auth: WidgetAuth, n
 }
 
 /** "Ask a person" under the AI's answers in one of their conversations (W13): the team has it from then on. */
-export async function widgetAskPerson(projectSlug: string, auth: WidgetAuth, number: number): Promise<Result<object>> {
-  const who = await person(projectSlug, auth);
-  const conversation = who && (await theirConversation(who, number));
-  if (!who || !conversation) {
-    return who ? { error: "Conversation not found" } : signInFirst;
+export async function widgetAskPerson(who: Person, number: number): Promise<Result<object>> {
+  const conversation = await theirConversation(who, number);
+  if (!conversation) {
+    return { error: "Conversation not found" };
   }
   if ((await askPerson(who.projectId, conversation)) === "busy") {
     return { error: "The AI is answering. Try again in a moment." };

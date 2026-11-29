@@ -5,6 +5,7 @@ import { newVisitor, visitorHash } from "@/server/auth/visitor-session";
 import { widgetTokenUser } from "@/server/auth/widget-session";
 
 import type { InboxChange } from "./live";
+import { type Actor, OperationError } from "./operations/define";
 import { canActIn } from "./membership";
 import { sessionIn } from "./session";
 
@@ -117,6 +118,29 @@ export async function widgetPerson(projectSlug: string, auth: WidgetAuth): Promi
   }
   const hash = auth.visitor ? visitorHash(project.id, String(auth.visitor)) : null;
   return hash ? visitor(project.id, hash, await shownIn(project.id)) : null;
+}
+
+/**
+ * Who's here in the widget's Messages for a call through the router (its context's actor, as live.widget has them): the
+ * widget's person by their token, the portal's own signed-in reader, or a visitor by their token; null for someone signed
+ * out with none (or a token that's no good, which reads the same). Refused while the project's Messages are off, and for
+ * anyone who isn't a person, or a portal session that can't act in the project (never a visitor token beside it instead).
+ */
+export async function messagesPerson({ actor, projectId }: { actor: Actor; projectId: string }): Promise<WidgetPerson | null> {
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportInbox: true } });
+  if (!project.supportInbox) {
+    throw new OperationError(404, "not_found", "Messages are off for this project");
+  }
+  if (actor.kind === "visitor") {
+    return actor.visitorHash ? visitor(projectId, actor.visitorHash, await shownIn(projectId)) : null;
+  }
+  if (actor.kind !== "user") {
+    throw new OperationError(403, "people_only", "Only people write in Messages");
+  }
+  if (!actor.viaWidget && !(await canActIn(actor.userId, projectId))) {
+    throw new OperationError(403, "forbidden", "You can't do this in this project");
+  }
+  return signedIn(projectId, actor.userId);
 }
 
 /** A new signed-out visitor: who they are from now on, and the token the panel keeps. */

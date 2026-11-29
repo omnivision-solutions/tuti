@@ -19,7 +19,7 @@ import { addMessage, createConversation, replyToConversation, updateConversation
 import { call } from "./operations/run";
 import { createWorkflow } from "./operations/workflows";
 import { upsertProjectUser } from "./project-users";
-import { widgetConversation, widgetStartConversation } from "./widget-inbox";
+import { widgetConversation, widgetStartConversation } from "@/test/widget-messages";
 
 /**
  * "About to go to a person" (docs/plan.md, Inbox automation, W11): every conversation the AI doesn't answer (nothing

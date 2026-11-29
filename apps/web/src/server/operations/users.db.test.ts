@@ -12,7 +12,7 @@ import { widgetToken, widgetTokenUser } from "@/server/auth/widget-session";
 
 import { canActIn } from "../membership";
 import { widgetIdeaNews } from "../widget";
-import { widgetConversations } from "../widget-inbox";
+import { widgetConversations } from "@/test/widget-messages";
 import { createConversation, getConversation } from "./conversations";
 import { createComment, createPost } from "./create";
 import { createGroup } from "./groups";

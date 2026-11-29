@@ -26,23 +26,15 @@ import { WIDGET_LABEL, WIDGET_ROW } from "@/lib/portal-look";
 import { widgetSourceHref } from "@/lib/widget-docs";
 import { WIDGET_SHOWN_MESSAGE, WIDGET_UNSEEN_MESSAGES } from "@/lib/widget-messages";
 import { rateDocsAnswer } from "@/server/docs-readers";
-import {
-  widgetAskPerson,
-  widgetConversation,
-  widgetConversations,
-  widgetHere,
-  widgetSendMessage,
-  widgetStartConversation,
-  widgetUploadAttachment,
-} from "@/server/widget-inbox";
+import { type MessagesCalls, useMessages } from "@/components/widget-messages-calls";
 import type { WidgetAuth } from "@/server/widget-person";
 
 /** How often an open Messages tab checks for replies when its live stream can't stay open. */
 const POLL_MS = 10_000;
 
 type View = { kind: "list" } | { kind: "new" } | { kind: "conversation"; number: number };
-type Listed = Extract<Awaited<ReturnType<typeof widgetConversations>>, { conversations: unknown }>["conversations"];
-type Opened = Extract<Awaited<ReturnType<typeof widgetConversation>>, { messages: unknown }>;
+type Listed = Extract<Awaited<ReturnType<MessagesCalls["widgetConversations"]>>, { conversations: unknown }>["conversations"];
+type Opened = Extract<Awaited<ReturnType<MessagesCalls["widgetConversation"]>>, { messages: unknown }>;
 type Visitor = { token: string; email: string };
 
 /** Tells the page how many of the team's messages they haven't seen (the launcher's dot, Tuti.unseen). */
@@ -278,6 +270,7 @@ function Messages({
 
 /** While their Messages is on screen, tells the team they're here (now, then every minute); a hidden panel doesn't. */
 function useHere(projectSlug: string, auth: WidgetAuth) {
+  const { widgetHere } = useMessages();
   const shown = useShown();
   useEffect(() => {
     if (!shown) {
@@ -287,7 +280,7 @@ function useHere(projectSlug: string, auth: WidgetAuth) {
     here();
     const timer = setInterval(here, 60_000);
     return () => clearInterval(timer);
-  }, [projectSlug, auth, shown]);
+  }, [widgetHere, projectSlug, auth, shown]);
 }
 
 /**
@@ -428,6 +421,7 @@ function ConversationList({
   onOpen: (number: number) => void;
   onNew: () => void;
 }) {
+  const { widgetConversations } = useMessages();
   const t = useTranslations("widget");
   const language = useLocale();
   const [conversations, setConversations] = useState<Listed | null>(null);
@@ -686,6 +680,7 @@ function FirstMessage({
   /** It turned out they'd signed in on the portal meanwhile (no visitor token came back): the conversation is theirs. */
   onSignedIn: (number: number) => void;
 }) {
+  const { widgetStartConversation } = useMessages();
   const t = useTranslations("widget");
   const at = usePortalHref();
   return (
@@ -738,6 +733,7 @@ function NewConversation({
   onStarted: (number: number) => void;
   onNewVisitor: (number: number) => void;
 }) {
+  const { widgetStartConversation, widgetUploadAttachment } = useMessages();
   const t = useTranslations("widget");
   return (
     <div className="flex flex-col gap-3">
@@ -782,6 +778,7 @@ function Conversation({
   number: number;
   onBack: () => void;
 }) {
+  const { widgetAskPerson, widgetConversation, widgetConversations, widgetSendMessage, widgetUploadAttachment } = useMessages();
   const t = useTranslations("widget");
   const language = useLocale();
   const [opened, setOpened] = useState<Opened | null>(null);
