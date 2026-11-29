@@ -8,7 +8,7 @@ import { FAKE_CANT_SIGN_IN, FAKE_SIGN_IN_REFUSED } from "@tuti/testkit";
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
 import { expect, test } from "./fixtures";
-import { createProject, holdNavigations, signUp } from "./helpers";
+import { callsTrpc, createProject, holdNavigations, signUp, trpcRequest } from "./helpers";
 
 test("an owner sets up screenshots of their app, signing in with a password kept secret, and tests it: the screen it lands on, or why it couldn't sign in", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -394,6 +394,80 @@ test("a save that changes the app's address starts one read of its sign-in, not 
     await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
     await expect(identity).toBeHidden();
     expect(scans).toBe(1);
+  } finally {
+    await new Promise((resolve) => app.close(resolve));
+  }
+});
+
+test("a save's read for an address changed elsewhere before its refresh lands isn't kept: that address read again when it arrives, or is saved", async ({ browser }) => {
+  // The team's app, on this machine: its first page's script calls Firebase Auth, /plain has nothing to find.
+  const app = createServer((request, response) => {
+    if (request.url === "/main.js") {
+      response.writeHead(200, { "content-type": "text/javascript" }).end('const a="identitytoolkit.googleapis.com";');
+    } else {
+      response.writeHead(200, { "content-type": "text/html" }).end(request.url === "/plain" ? "<html></html>" : '<html><script src="/main.js"></script></html>');
+    }
+  });
+  await new Promise<void>((resolve) => app.listen(0, "127.0.0.1", resolve));
+  try {
+    const slug = `e2e-${randomUUID().slice(0, 8)}`;
+    const owner = await signUp(browser, APP_URL, "Rita Race");
+    await createProject(owner, "Acme", slug);
+    await owner.goto(`/app/${slug}/settings/screenshots`);
+    const identity = owner.getByRole("button", { name: "Remove identitytoolkit.googleapis.com" });
+    const appAddress = owner.getByLabel("App address");
+    const save = owner.getByRole("button", { name: "Save changes" });
+    const root = `http://localhost:${(app.address() as AddressInfo).port}/`;
+    const plain = `${root}plain`;
+    await appAddress.fill(root);
+    await save.click();
+    await expect(identity).toBeVisible();
+
+    let scans = 0;
+    owner.on("request", (request) => void (callsTrpc(request, "screenshotSettings.scan") && (scans += 1)));
+    // The owner moves the app to /plain: the save starts its read, its refresh held.
+    const release = await holdNavigations(owner, /\/settings\/screenshots/);
+    let read = trpcRequest(owner, "screenshotSettings.scan");
+    await appAddress.fill(plain);
+    await save.click();
+    await read;
+    // Before it lands, another tab moves the app back: the refresh brings the address the page already shows.
+    const other = await owner.context().newPage();
+    await other.goto(`/app/${slug}/settings/screenshots`);
+    const changeElsewhere = async (address: string) => {
+      await other.getByLabel("App address").fill(address);
+      const updated = other.waitForResponse((response) => callsTrpc(response.request(), "screenshotSettings.update"));
+      await other.getByRole("button", { name: "Save changes" }).click();
+      await updated;
+    };
+    await changeElsewhere(root);
+    await expect(owner.getByRole("button", { name: "Saving…" })).toBeVisible();
+    await release();
+    // The save done once its refresh is in (the button says so).
+    await expect(save).toBeVisible();
+    await expect(identity).toBeVisible();
+    // The other tab moves the app to /plain, brought here by a refresh (a running Test's): read as it arrives, not
+    // the first save's answer.
+    await changeElsewhere(plain);
+    read = trpcRequest(owner, "screenshotSettings.scan");
+    await owner.evaluate(() => (window as unknown as { next: { router: { refresh(): void } } }).next.router.refresh());
+    await read;
+    await expect(identity).toBeHidden();
+    // And back.
+    await changeElsewhere(root);
+    read = trpcRequest(owner, "screenshotSettings.scan");
+    await owner.evaluate(() => (window as unknown as { next: { router: { refresh(): void } } }).next.router.refresh());
+    await read;
+    await expect(identity).toBeVisible();
+    // The owner saves /plain again (with a note: the form counts /plain as saved, what it last sent): read for this
+    // save, not the first one's answer.
+    read = trpcRequest(owner, "screenshotSettings.scan");
+    await appAddress.fill(plain);
+    await owner.getByLabel("About your app").fill("Close the welcome tour.");
+    await save.click();
+    await read;
+    await expect(identity).toBeHidden();
+    expect(scans).toBe(4);
   } finally {
     await new Promise((resolve) => app.close(resolve));
   }

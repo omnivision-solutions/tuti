@@ -105,10 +105,8 @@ export function ScreenshotSettings({ projectSlug, settings, aboutMax }: { projec
       // As the server saves it (trimmed).
       const address = input.appUrl.trim();
       if (address === settings.appUrl) {
-        // Another save's read for an address left before it landed is never shown: a later return there reads again.
-        readStarted.current = null;
         setRereads((count) => count + 1);
-      } else if (readStarted.current?.address !== address) {
+      } else {
         readStarted.current = { address, answer: trpc.screenshotSettings.scan.mutate({ project: projectSlug }).catch(() => null) };
       }
       toast.success("Screenshot settings saved");
@@ -125,6 +123,9 @@ export function ScreenshotSettings({ projectSlug, settings, aboutMax }: { projec
   // The server is reading the app (in the background): asked again every few seconds, for as long as a read can take.
   const [checking, setChecking] = useState(false);
   useEffect(() => {
+    // Taken, or dropped: one for another address is never taken later.
+    const started = readStarted.current?.address === settings.appUrl ? readStarted.current.answer : undefined;
+    readStarted.current = null;
     if (!settings.appUrl) {
       return;
     }
@@ -155,16 +156,19 @@ export function ScreenshotSettings({ projectSlug, settings, aboutMax }: { projec
             timer = setTimeout(() => void ask(), CHECK_EVERY_MS);
           }
         });
-    const started = readStarted.current?.address === settings.appUrl ? readStarted.current.answer : undefined;
-    if (started) {
-      readStarted.current = null;
-    }
     void ask(started ?? trpc.screenshotSettings.scan.mutate({ project: projectSlug }).catch(() => null));
     return () => {
       current = false;
       clearTimeout(timer);
     };
   }, [projectSlug, settings.appUrl, rereads, trpc]);
+  // A save's read the effect above didn't take as the save ended (its refresh, in the same commit, brought another address
+  // or the same one again) is dropped: it's never taken later.
+  useEffect(() => {
+    if (!pending) {
+      readStarted.current = null;
+    }
+  }, [pending]);
 
   return (
     <>
