@@ -5,7 +5,7 @@ import { LightbulbIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useEffectEvent, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { keepingFields } from "@/lib/forms";
@@ -16,10 +16,9 @@ import { Input } from "@/components/ui/input";
 import { Field, FieldError, FieldGroup } from "@/components/ui/field";
 import { boardPath, postPath } from "@/lib/post-urls";
 import type { FormState } from "@/server/form-state";
-import { createPost } from "@/server/posts";
 import type { SimilarPost } from "@/server/operations/similar-posts";
 import { usePortalHere, usePortalHref } from "@/components/portal-base";
-import { useTRPCClient, widgetCall } from "@/components/trpc";
+import { errorMessage, useTRPCClient, widgetCall } from "@/components/trpc";
 import { Card } from "@/components/ui/card";
 
 const SUGGEST_DELAY_MS = 300;
@@ -60,7 +59,6 @@ export function NewPostForm({
   boardSlug,
   mediaUrls,
   linkTarget,
-  submit,
   defaultTitle,
   titlePlaceholder,
   detailsPlaceholder,
@@ -78,8 +76,6 @@ export function NewPostForm({
   mediaUrls: MediaUrls | null;
   /** "_blank" in the widget: suggested posts open on the portal, not in the panel, and so does signing in (coming back to the board). */
   linkTarget?: "_blank";
-  /** Posts the form instead of the portal's createPost (the widget posts with its own sign-in). */
-  submit?: (prev: FormState, formData: FormData) => Promise<FormState>;
   /** A title to start the first post with (the question from the docs' "Post this as feedback"). */
   defaultTitle?: string;
   /** The submit button's words (the board's own). */
@@ -92,7 +88,7 @@ export function NewPostForm({
   onPosted?: () => void;
   /** A vote button for each similar post, in place of its count (the widget's). */
   similarVote?: (post: SimilarPost) => React.ReactNode;
-  /** Who the widget's signed in (its token), for whether they voted for the similar posts. */
+  /** Who the widget's signed in (its token): they post as themselves, and whether they voted for the similar posts says so. */
   widgetToken?: string | null;
   /** Each answer of similar posts (the widget keeps their votes with its lists'). */
   /** `sent`: when its search was sent (performance.now()), for a caller that keeps the newest of overlapping answers. */
@@ -129,21 +125,44 @@ export function NewPostForm({
     return at(`/sign-in?${new URLSearchParams({ next: back.size ? `${path}?${back}` : path })}`);
   };
 
-  const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const result = await (submit ?? createPost)(prev, formData);
+  // Posted through /api/trpc (posts.create): as the widget's person where the panel has their token, else whoever's
+  // signed in here (the page's cookie).
+  const [state, action, pending] = useActionState<FormState, FormData>(async (_prev, formData) => {
+    const value = (name: string) => {
+      const field = formData.get(name);
+      return typeof field === "string" ? field : undefined;
+    };
+    const result: FormState = await client.posts.create
+      .mutate(
+        { project: projectSlug, board: boardSlug, title: value("title") ?? "", content: value("content") || undefined, body: value("body") },
+        widgetCall(widgetToken),
+      )
+      .then(
+        () => ({}),
+        (error: unknown) => ({ error: errorMessage(error) }),
+      );
     if (!result.error) {
-      formRef.current?.reset();
-      setSubmitted((n) => n + 1);
       searched.current = "";
       latestQuery.current++;
-      setSimilar([]);
       toast.success(t("feedbackPosted"));
-      onPosted?.();
+      // The board again with the post on it, and the form emptied, in one commit (never an empty box before the post shows).
+      startTransition(() => {
+        setSubmitted((n) => n + 1);
+        setSimilar([]);
+        onPosted?.();
+        router.refresh();
+      });
     }
     return result;
   }, {});
 
   useEffect(() => () => clearTimeout(timer.current), []);
+  // Emptied once a post's commit lands (with the refresh that shows it), not before.
+  useEffect(() => {
+    if (submitted > 0) {
+      formRef.current?.reset();
+    }
+  }, [submitted]);
 
   const [initialTitle] = useState(defaultTitle);
   const found = useEffectEvent((posts: SimilarPost[], sent: number) => {
@@ -246,8 +265,6 @@ export function NewPostForm({
         <input type="hidden" name="next" value={returnTo} />
       ) : (
         <>
-          <input type="hidden" name="projectSlug" value={projectSlug} />
-          <input type="hidden" name="boardSlug" value={boardSlug} />
         </>
       )}
       <FieldGroup className={cn(oneLine && "flex-row flex-wrap items-center gap-2")}>

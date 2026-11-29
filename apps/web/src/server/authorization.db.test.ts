@@ -47,7 +47,6 @@ import * as media from "./media";
 import * as portalHandoff from "./portal-handoff";
 import * as passwordReset from "./password-reset";
 import * as planLicenses from "./plan-licenses";
-import * as posts from "./posts";
 import * as projects from "./projects";
 import * as readerLanguage from "./reader-language";
 import * as rewrite from "./rewrite";
@@ -93,7 +92,6 @@ const modules = {
   "password-reset": passwordReset,
   "plan-licenses": planLicenses,
   "portal-handoff": portalHandoff,
-  posts,
   projects,
   "reader-language": readerLanguage,
   rewrite,
@@ -392,14 +390,6 @@ const matrix: Matrix = {
       call: (slug) => portalHandoff.continueToPortal(slug, "a".repeat(43), "/"),
     },
   },
-  posts: {
-    createPost: {
-      allowed: "signed in",
-      refusesSsoUsers: true,
-      call: (slug) =>
-        posts.createPost({}, form({ projectSlug: slug, boardSlug: "feature-requests", title: "Dark mode" })),
-    },
-  },
   projects: {
     createProject: {
       allowed: "signed in",
@@ -489,16 +479,6 @@ const matrix: Matrix = {
       call: async (slug) => {
         const project = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true } });
         return widget.widgetIdeaNews(slug, widgetToken(project.id, users.MEMBER.id));
-      },
-    },
-    widgetCreatePost: {
-      allowed: "public",
-      call: async (slug) => {
-        const project = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true } });
-        const form = new FormData();
-        form.set("boardSlug", "feature-requests");
-        form.set("title", "From the widget");
-        return widget.widgetCreatePost(slug, widgetToken(project.id, users.MEMBER.id), {}, form);
       },
     },
     // Reads only what the portal shows whoever's asking.
@@ -1372,6 +1352,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     seed: (f) => prisma.portalReader.upsert({ where: { projectId_email: { projectId: f.projectId, email: "e2e-reader@example.com" } }, create: { projectId: f.projectId, email: "e2e-reader@example.com" }, update: {} }),
     call: (caller, slug) => caller.portalReaders.remove({ project: slug, email: "e2e-reader@example.com" }),
   },
+  // Posting from the portal's and the widget's form: signed in, never another project's SSO user.
+  "posts.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.posts.create({ project: slug, board: "feature-requests", title: `Matrix idea ${crypto.randomUUID()}` }) },
   // A post's page, its suggestions and Feedback's bulk bar: #2 merged into #1 (unmerged again for the next caller).
   "posts.merge": {
     allowed: "MEMBER",

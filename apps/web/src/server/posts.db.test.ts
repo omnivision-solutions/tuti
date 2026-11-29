@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import { actAs, addComment, createProject, signUp } from "@/test/helpers";
 
-import { createPost } from "./posts";
+import { createPost } from "@/test/posting";
 
 function postForm(projectSlug: string, title: string) {
   const form = new FormData();
@@ -47,7 +47,7 @@ test("signed-out visitors can't post", async () => {
   const owner = await signUp();
   const project = await createProject(owner);
   actAs(null);
-  expect(await createPost({}, postForm(project.slug, "Dark mode"))).toEqual({ error: "Sign in to post feedback" });
+  expect(await createPost({}, postForm(project.slug, "Dark mode"))).toEqual({ error: "Sign in to do this" });
   expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
 });
 

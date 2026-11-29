@@ -8,9 +8,7 @@ import type { Reaction } from "@/lib/reactions";
 import { widgetToken, widgetTokenUser, widgetUser } from "@/server/auth/widget-session";
 import { verifySsoToken } from "@/server/auth/sso";
 
-import type { FormState } from "./form-state";
 import { canActIn } from "./membership";
-import { createPost as createPostOperation } from "./operations/create";
 import { type Actor, OperationError } from "./operations/define";
 import { reactToChangelogEntry } from "./operations/changelog";
 import { call } from "./operations/run";
@@ -68,33 +66,6 @@ export async function widgetIdeaNews(projectSlug: string, token: string): Promis
   const project = await prisma.project.findUnique({ where: { slug: String(projectSlug) }, select: { id: true } });
   const userId = project && (await widgetTokenUser(project.id, String(token)));
   return project && userId ? ideaNews(project.id, userId, undefined, true) : [];
-}
-
-/** Posts feedback from the widget as the person its token is for (like the portal's createPost). */
-export async function widgetCreatePost(projectSlug: string, token: string, _prev: FormState, formData: FormData): Promise<FormState> {
-  const value = (name: string) => {
-    const field = formData.get(name);
-    return typeof field === "string" ? field : undefined;
-  };
-  const project = await prisma.project.findUnique({ where: { slug: String(projectSlug) }, select: { id: true } });
-  const userId = project && token && (await widgetPerson(project.id, token));
-  if (!project || !userId) {
-    return { error: "Sign in to post feedback" };
-  }
-  try {
-    await call(createPostOperation, { actor: widgetActor(userId, token), projectId: project.id }, {
-      board: value("boardSlug") ?? "",
-      title: value("title") ?? "",
-      content: value("content") || undefined,
-      body: value("body"),
-    });
-  } catch (error) {
-    if (error instanceof OperationError) {
-      return { error: error.message };
-    }
-    throw error;
-  }
-  return {};
 }
 
 /**

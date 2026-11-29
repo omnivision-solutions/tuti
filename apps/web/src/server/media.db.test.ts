@@ -19,7 +19,7 @@ import { request } from "@/test/next-headers";
 
 import { setAvatar } from "./media";
 import { postVoters } from "./post-lists";
-import { createPost } from "./posts";
+import { createPost } from "@/test/posting";
 
 let s3: S3Fake;
 let owner: TestUser;

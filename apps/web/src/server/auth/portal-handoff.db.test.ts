@@ -15,7 +15,7 @@ import { createComment as createCommentOperation } from "@/server/operations/cre
 import { listComments } from "@/server/operations/read";
 import { currentPostViewer, mayRead, readerOf } from "@/server/portal-access";
 import { portalVisitor } from "@/server/auth/portal-readers";
-import { createPost } from "@/server/posts";
+import { createPost } from "@/test/posting";
 import { widgetIdeas } from "@/server/widget";
 import { answerArticle } from "@/server/docs-readers";
 import { portalReaderHome } from "@/server/widget-home";
@@ -231,7 +231,7 @@ test("a session a portal on its team's own site starts doesn't work on the app h
     form.set("title", "Posted as Ada");
     return createPost({}, form);
   };
-  expect(await post(own.slug)).toEqual({ error: "Board not found" });
+  expect(await post(own.slug)).toEqual({ error: "No such project, or it isn't yours" });
   expect(await post(slug)).toEqual({});
   // Nor is it the team's, even on its own project: whoever runs the portal's site may be on its team too.
   await prisma.teamMember.create({ data: { projectId: portal.id, userId: ada.id, role: "OWNER" } });

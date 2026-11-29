@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 
 import { actAs, addComment, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 
-import { createPost } from "./posts";
+import { createPost } from "@/test/posting";
 import { createWebhook, deleteWebhook, sendTestWebhook } from "./webhooks";
 
 /** A receiver like a customer's (see @tuti/testkit). */
