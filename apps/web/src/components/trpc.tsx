@@ -33,6 +33,13 @@ export function useTRPCClient(): TRPCClient<AppRouter> {
 export const errorMessage = (error: unknown, otherwise = "Something went wrong. Try again.") => (error instanceof TRPCClientError && error.shape ? error.message : otherwise);
 
 /**
+ * As errorMessage, for a button with its own words for failing: a refusal says why (a 4xx, or a 502/503 the operation
+ * chose); an unexpected failure (a 500, the router's "Something went wrong"), offline or a proxy's page is `otherwise`.
+ */
+export const refusalOr = (error: unknown, otherwise: string) =>
+  error instanceof TRPCClientError && error.data?.httpStatus === 500 ? otherwise : errorMessage(error, otherwise);
+
+/**
  * A call as the widget's person (server/trpc/context.ts): someone the customer's site signed in (their widget token), or
  * a signed-out visitor (their visitor token). Without either, the call is the page's cookie session, as any other.
  * Pass as the call's options: `client.votes.set.mutate(input, widgetCall(token))`.

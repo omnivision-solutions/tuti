@@ -7,8 +7,6 @@ const settle = vi.fn(async () => ({ running: true }));
 const client = { articles: { settleVerifications: { mutate: settle } } };
 vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/components/trpc")>()), useTRPCClient: () => client }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }), usePathname: () => "/app/acme/docs/billing", useSearchParams: () => new URLSearchParams("verify") }));
-// Verify's own button (articles.verify, still a server action).
-vi.mock("@/server/code-changes", () => ({ verifyArticle: vi.fn() }));
 
 const { ArticleVerify } = await import("./article-verify");
 const { VERIFY_POLL_MS } = await import("./verify-poll");
