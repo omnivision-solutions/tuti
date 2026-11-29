@@ -158,6 +158,16 @@ test("an error from the action is said in the result area", async () => {
   expect(refresh).not.toHaveBeenCalled();
 });
 
+test("no answer at all (the connection dropped) says it couldn't reach Tuti, and keeps no image", async () => {
+  generateImage.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  const { click, type } = await dialog();
+  await type("A parrot");
+  await click("Generate");
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe("Couldn't reach Tuti. Try again.");
+  expect(document.querySelectorAll('img[src^="https://media.example/made"]')).toHaveLength(0);
+  expect(refresh).not.toHaveBeenCalled();
+});
+
 test("Uses credits is said only where credits are on", async () => {
   await dialog();
   expect(document.body.textContent).not.toContain("Uses credits");
