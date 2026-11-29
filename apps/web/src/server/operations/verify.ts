@@ -404,11 +404,7 @@ export async function latestVerifyAll(projectId: string): Promise<VerifyAllView 
   if (latest?.state !== "RUNNING" || !verifyAllStuck(latest)) {
     return latest && verifyAllView(latest);
   }
-  // Its run whose worker went away is settled first, so it goes on to the next article.
-  const running = latest.runs.find((run) => run.state === "RUNNING");
-  if (running) {
-    await settleStale(running.articleId);
-  }
+  // Going on settles its run whose worker went away first (continueVerifyAll), then starts the next article.
   await continueVerifyAll(latest.id, log, inBackground());
   return verifyAllView(await prisma.verifyAll.findUniqueOrThrow({ where: { id: latest.id }, select: verifyAllSelect }));
 }
