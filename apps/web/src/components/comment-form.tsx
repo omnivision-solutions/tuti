@@ -125,6 +125,9 @@ export function CommentForm({
   // The draft in storage couldn't be read here (onCreate below): it isn't saved over while this page is open.
   // A stored draft this page can't read: kept as it is until a new comment is written here (then that's the draft).
   const draftUnreadable = useRef(false);
+  // Posted, and its box not yet made afresh (that waits for the refresh): what's typed meanwhile is never kept as the
+  // draft, which would bring the posted words back into the new box.
+  const posted = useRef(false);
   const [draftKept, setDraftKept] = useState(false);
   const keptNoteId = useId();
   const [internal, setInternal] = useState(false);
@@ -141,6 +144,7 @@ export function CommentForm({
     const result = await send(prev, formData);
     if (!result.error) {
       if (portal) {
+        posted.current = true;
         drafts.save(draftKey, null);
         // The box is above the thread: a new comment may land out of view, so say it's posted (a reply's is under its box).
         if (!replyTo) {
@@ -181,6 +185,7 @@ export function CommentForm({
           key={submitted}
           // The portal box's draft, read once as it's made (in the browser, so the page renders the same on both sides).
           onCreate={(editor) => {
+            posted.current = false;
             const draft = portal && drafts.take(draftKey);
             // A draft written by a newer release (a deploy running both) that this one can't read: left in storage, as it
             // is, rather than restored without what it can't show and saved over.
@@ -195,7 +200,7 @@ export function CommentForm({
             }
           }}
           onChange={(editor) => {
-            if (!portal) {
+            if (!portal || posted.current) {
               return;
             }
             // Writing here starts a new comment: from then on it's the draft kept (sign-in or a reload keeps it).

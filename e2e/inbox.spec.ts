@@ -8,7 +8,7 @@ import { spendCredits } from "./credits";
 import { publishMx } from "./dns";
 import { setThisMonthsEmails, setTodaysEmails } from "./email-days";
 import { APP_PORTAL_OWNER, APP_URL, CLOUD_URL, cloudPortalUrl, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, expectMoreView, isSave, moreView, openPersonDetails, png, signUp, trpcRequest } from "./helpers";
+import { apiFor, createProject, expectMoreView, holdNavigations, isSave, moreView, openPersonDetails, png, signUp, trpcRequest } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { nextModelReply } from "./model";
@@ -1393,23 +1393,6 @@ test("Needs reply lists the latest message first, as every view does: a new mess
   open();
   await expect(list.getByRole("link")).toHaveText([/Sam Smith/, /e2e-asker/]);
 });
-
-/** Holds the page's navigations to addresses `what` matches (not prefetches) until the function it returns is called. */
-async function holdNavigations(page: Page, what: RegExp) {
-  let release!: () => void;
-  const held = new Promise<void>((done) => (release = done));
-  await page.route(what, async (route) => {
-    const headers = route.request().headers();
-    if (headers["rsc"] && !headers["next-router-prefetch"]) {
-      await held;
-    }
-    await route.fallback();
-  });
-  return async () => {
-    release();
-    await page.unroute(what);
-  };
-}
 
 test("a view lists a hundred conversations, and a hundred more with each Load more: they stay listed as one of them opens", async ({ browser }, testInfo) => {
   // A hundred and two conversations made through the API first.
