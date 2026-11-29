@@ -348,15 +348,21 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
   // from the page then has to make one up (lib/reader-cookie.ts). Never on a file (robots.txt, the sitemap, the feed,
   // llms.txt, a page's Markdown, the link card), even opened as a document, nor on anything a shared cache may keep: one
   // kept would hand the same reader id to everyone it's served to. Where it's set, no shared cache keeps the response.
+  // (A page's slug may have a dot in it, v2.1 or node.js: only the files below are files.)
   const dest = request.headers.get("sec-fetch-dest");
-  const file = markdown || path.endsWith("/md") || /\.[a-z0-9]+$/i.test(pathname) || pathname === "/og" || pathname.startsWith("/og/");
+  const file = markdown || path.endsWith("/md") || PORTAL_FILES.has(pathname) || pathname === "/og" || pathname.startsWith("/og/");
   const shared = /\b(public|s-maxage)\b/i.test(response.headers.get("cache-control") ?? "");
   if ((dest === "document" || dest === "iframe") && !file && !shared && !READER_ID.test(request.cookies.get(READER_COOKIE)?.value ?? "")) {
     response.cookies.set(READER_COOKIE, crypto.randomUUID(), readerCookieOptions(pathname === "/widget", origin.startsWith("https:")));
-    response.headers.set("cache-control", "private, no-store");
+    // Private: never stored by a shared cache (set here, it wins over the page's own), while the browser's back and
+    // forward cache still keeps it.
+    response.headers.set("cache-control", "private");
   }
   return pathname === "/widget" ? response : framedByApp(response);
 }
+
+/** The portal's site-wide files, as their addresses are (pages' Markdown and the link card are told apart by their routes). */
+const PORTAL_FILES = new Set(["/robots.txt", "/sitemap.xml", "/changelog/rss.xml", "/llms.txt", "/llms-full.txt"]);
 
 /**
  * Whether an Accept header asks for Markdown (text/markdown, named) at least as much as HTML
