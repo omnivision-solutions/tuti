@@ -172,10 +172,10 @@ describe("on the portal, through the router", () => {
     const ssoUser = await signUp("SSO user");
     const otherProject = await createProject(owner);
     await prisma.ssoIdentity.create({ data: { projectId: otherProject.id, externalId: "ext-1", userId: ssoUser.id } });
-    await expect(send(ssoUser, "Hi")).rejects.toThrow();
+    await expect(send(ssoUser, "Hi")).rejects.toMatchObject({ code: "FORBIDDEN", message: "You can't do this in this project" });
 
     await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
-    await expect(send(reader, "Hi")).rejects.toThrow();
+    await expect(send(reader, "Hi")).rejects.toMatchObject({ code: "FORBIDDEN", message: "You can't do this in this project" });
     expect(await rows()).toBe(0);
     // One of its readers may.
     await prisma.portalReader.create({ data: { projectId: project.id, email: reader.email } });

@@ -261,9 +261,15 @@ test("a private portal sends visitors to sign in and back to where they were; si
     expect(await visit(project.slug, path), path).toBe("served");
   }
   expect(await visit(project.slug, "/changelog")).toBe(`sign in: /sign-in?${new URLSearchParams({ next: "/changelog" })}`);
+  // The page's router asking for the next page's payload gets no redirect (followed, it would show sign-in inside the
+  // portal's layout), a 403; neither answer is kept by a shared cache.
+  const host = `${project.slug}.localhost:3100`;
+  const refused = (headers: Record<string, string>) => proxy(new NextRequest(`http://${host}/roadmap`, { headers: { host, ...headers } }));
+  const routerFetch = await refused({ "sec-fetch-dest": "empty" });
+  expect([routerFetch.status, routerFetch.headers.get("location"), routerFetch.headers.get("cache-control")]).toEqual([403, null, "private, no-store"]);
+  expect((await refused({ "sec-fetch-dest": "document" })).headers.get("cache-control")).toBe("private, no-store");
   // Allowed readers' feeds and files are theirs: no shared cache may keep them.
   actAs(owner);
-  const host = `${project.slug}.localhost:3100`;
   const response = await proxy(new NextRequest(`http://${host}/llms.txt`, { headers: { host, cookie: owner.cookie } }));
   expect(response.headers.get("cache-control")).toBe("private, no-store");
 });

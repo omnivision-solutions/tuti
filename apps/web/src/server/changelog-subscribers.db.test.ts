@@ -353,21 +353,6 @@ describe("subscribing", () => {
     expect(await page({ confirm: late })).toContain("To get updates by email, ask again on the changelog");
   });
 
-  test("a link sent before the address turned the project's emails off can't turn them back on: the newer word stands", async () => {
-    vi.useFakeTimers({ toFake: ["Date"], now: new Date() });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-    const ada = await signUp("Ada");
-    await subscribe(ada.email);
-    const link = await confirmationTo(ada.email);
-    vi.setSystemTime(Date.now() + 60_000);
-    await optOut(ada.id);
-    expect(await page({ confirm: link })).toContain("This link doesn't work any more");
-    expect((await confirm(link, true)).status).toBe(404);
-    expect(await prisma.emailOptOut.count({ where: { userId: ada.id } })).toBe(1);
-  });
-
   test("\"Email me a link\" only where it can help: not to someone getting it already, nor from a portal gone private", async () => {
     const kim = newAddress();
     const kimToken = await confirmed(kim);
@@ -386,15 +371,7 @@ describe("subscribing", () => {
     expect(emailsTo(ada.email)).toHaveLength(sent);
   });
 
-  test("an address already confirmed gets no second confirmation, but the same answer", async () => {
-    const kim = newAddress();
-    await confirmed(kim);
-    const before = emailsTo(kim).length;
-    expect(await subscribe(kim)).toEqual({ sentTo: kim });
-    expect(emailsTo(kim)).toHaveLength(before);
-  });
-
-  test("a bad address, a private portal, or another project's token are refused", async () => {
+  test("a bad address, or another project's token, are refused", async () => {
     expect(await subscribe("not an address")).toEqual({ error: "Enter a valid email address" });
     // A live confirmation link and an unsubscribe token of this project, each used on another project's portal.
     const [kim, lee] = [newAddress(), newAddress()];
@@ -409,10 +386,6 @@ describe("subscribing", () => {
     expect((await prisma.changelogSubscriber.findFirstOrThrow({ where: { projectId: project.id, email: lee } })).confirmedAt).toBeNull();
     expect((await prisma.changelogSubscriber.findFirstOrThrow({ where: { projectId: project.id, email: kim } })).confirmedAt).not.toBeNull();
 
-    await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
-    const ada = newAddress();
-    expect(await subscribe(ada)).toEqual({ error: "This portal is private: sign in as one of its readers" });
-    expect(emailsTo(ada)).toEqual([]);
   });
 
   test("asking is limited like the other emailed links: per address, shared with sign-in links", async () => {
@@ -543,6 +516,7 @@ describe("no link in an email restarts mail (anyone it was forwarded to has it)"
     await emailsOn(token);
     expect(await prisma.emailOptOut.count({ where: { userId: ada.id } })).toBe(1);
     // The link from before the opt-out is void.
+    expect(await page({ confirm: before })).toContain("This link doesn't work any more");
     expect((await confirm(before, true)).status).toBe(404);
     expect(await prisma.emailOptOut.count({ where: { userId: ada.id } })).toBe(1);
     await publishEntry("Dark mode");

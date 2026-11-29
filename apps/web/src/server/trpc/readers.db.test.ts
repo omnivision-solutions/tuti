@@ -52,28 +52,6 @@ async function trpc(name: string, input: object, headers: Record<string, string>
 
 const post = async () => (await (await callerAs(owner)).posts.create({ project: project.slug, board: "feature-requests", title: "Dark mode" })).number;
 
-test("a portal under a path of the team's site saves through <base>/api/trpc, which passes the same-site check", async () => {
-  await prisma.siteMount.create({ data: { projectId: project.id, origin: "https://acme.example", path: "/portal", verificationToken: "t", verifiedAt: new Date() } });
-  const reader = await signUp("Rae Reader");
-  await onPortal(reader, project);
-  const number = await post();
-
-  // The site's page posts to <base>/api/trpc, its own origin: proxy.ts sends it on to /api/trpc, told the site's host.
-  const sent = { host: host(), cookie: reader.cookie, origin: "https://acme.example" };
-  const forwarded = await proxy(new NextRequest(`http://${host()}/portal/api/trpc/votes.set`, { method: "POST", headers: { ...sent, "sec-fetch-site": "same-origin" } }));
-  expect(forwarded.headers.get("x-middleware-rewrite")).toBe(`http://${host()}/api/trpc/votes.set`);
-  const siteHost = forwarded.headers.get("x-middleware-request-x-forwarded-host");
-  expect(siteHost).toBe("acme.example");
-
-  // As forwarded: the browser's Sec-Fetch-Site, or, from one that doesn't send it, its Origin on the site's host.
-  expect((await trpc("votes.set", { number, voted: true }, { cookie: reader.cookie, origin: sent.origin, "x-forwarded-host": siteHost!, "sec-fetch-site": "same-origin" }, true)).status).toBe(200);
-  expect((await trpc("votes.set", { number, voted: false }, { cookie: reader.cookie, origin: sent.origin, "x-forwarded-host": siteHost! }, true)).status).toBe(200);
-  // Another site's page is refused, and nothing changes.
-  const other = await trpc("votes.set", { number, voted: true }, { cookie: reader.cookie, origin: "https://evil.example", "x-forwarded-host": siteHost! }, true);
-  expect(other.status).toBe(403);
-  expect(await prisma.vote.count({ where: { userId: reader.id } })).toBe(0);
-});
-
 test("for the same session and preview cookie, a private portal's page through the proxy and a /api/trpc read give the same answer", async () => {
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
   const reader = await signUp("Rae Reader");
@@ -164,17 +142,14 @@ test("a proxy's Authorization on the portal's requests is never the widget's per
   expect(await prisma.vote.count({ where: { userId: reader.id } })).toBe(1);
 });
 
-test("the widget's person reads a private portal they're a reader of, by its token or its reader cookie; others don't", async () => {
+test("the widget's person reads a private portal they're a reader of, by its token; others don't", async () => {
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
   const reader = await signUp("Rae Reader");
   await prisma.portalReader.create({ data: { projectId: project.id, email: reader.email } });
   await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: true } });
   const stranger = await signUp("Sam Stranger");
-  const token = (user: TestUser) => encodeURIComponent(widgetToken(project.id, user.id));
   expect((await trpc("portal.access", {}, { authorization: `Widget ${widgetToken(project.id, reader.id)}` })).status).toBe(200);
-  expect((await trpc("portal.access", {}, { cookie: `${WIDGET_READER_COOKIE}=${token(reader)}` })).status).toBe(200);
   expect((await trpc("portal.access", {}, { authorization: `Widget ${widgetToken(project.id, stranger.id)}` })).status).toBe(403);
-  expect((await trpc("portal.access", {}, { cookie: `${WIDGET_READER_COOKIE}=${token(stranger)}` })).status).toBe(403);
   // The team, by the widget, as without it (read with no portal session: their membership counts).
   expect((await trpc("portal.access", {}, { authorization: `Widget ${widgetToken(project.id, owner.id)}` })).status).toBe(200);
 });

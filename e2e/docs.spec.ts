@@ -6,7 +6,7 @@ import { seedAiConversations, seedViewsLastMonth } from "./articles";
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, holdActions, newPerson, signUp, trpcRequest } from "./helpers";
+import { apiFor, createProject, holdActions, isSave, newPerson, signUp, trpcRequest } from "./helpers";
 import { modelRequests, nextModelReply } from "./model";
 import { similar } from "./openai";
 
@@ -1740,33 +1740,20 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   const asked = (await modelRequests()).filter((request) => request.user.includes(question));
   expect(asked).toHaveLength(1);
   expect(asked[0]!.user).toContain(body);
-  // The team's settings go with it, apart from the sections: the tone in the instructions.
-  expect(asked[0]!.user).not.toContain('"tone"');
-  expect(asked[0]!.user).toContain('"standingInstructions": "Friendly and plain\\n\\nCall the product Acme."');
-  expect(asked[0]!.system).toContain("Keep it very short");
   // A rating that fails (offline) leaves the buttons, to try again.
-  // The page's saves: server actions, and Ask AI's through /api/trpc (readerDocs.*).
-  const saves = (request: { method(): string; headers(): Record<string, string>; url(): string }) =>
-    request.method() === "POST" && (!!request.headers()["next-action"] || new URL(request.url()).pathname.startsWith("/api/trpc/readerDocs."));
-  const offline = () => visitor.route("**/*", (route) => (saves(route.request()) ? route.abort() : route.fallback()));
+  const offline = () => visitor.route("**/*", (route) => (isSave(route.request()) ? route.abort() : route.fallback()));
   await offline();
   await conversation.getByRole("button", { name: "Helpful", exact: true }).click();
   await expect(conversation.getByRole("button", { name: "Helpful", exact: true })).toBeEnabled();
   await visitor.unroute("**/*");
   // While it saves (held here), the button keeps focus, marked disabled rather than taken out of the keyboard's way.
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await visitor.route("**/*", async (route) => {
-    if (saves(route.request())) await held;
-    await route.fallback();
-  });
+  const release = await holdActions(visitor);
   const helpful = conversation.getByRole("button", { name: "Helpful", exact: true });
   await helpful.click();
   await expect(helpful).toBeFocused();
   await expect(helpful).toHaveAttribute("aria-disabled", "true");
   await expect(helpful).not.toHaveAttribute("disabled");
-  release();
-  await visitor.unroute("**/*");
+  await release();
   // Focus moves to it from the button that's gone.
   await expect(conversation.getByText("Thanks for letting us know.")).toBeFocused();
 

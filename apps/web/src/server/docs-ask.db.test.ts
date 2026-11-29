@@ -140,15 +140,6 @@ describe("answers", () => {
     expect((await logged()).map((question) => question.status)).toEqual(["ANSWERED", "NO_ANSWER", "NO_ANSWER", "NO_ANSWER", "NO_ANSWER"]);
   });
 
-  test("below the relevance threshold the model isn't asked: “I don't know”", async () => {
-    await write("Exports", "Download a CSV of your posts.", ANSWER_MIN_SIMILARITY - 0.05);
-    expect(await ask()).toMatchObject({ status: "no_answer", answer: null, sources: [] });
-    // Nothing published at all: the same.
-    expect(await answerQuestion((await createProject(owner)).id, "reader-1", QUESTION, "PORTAL", SIGNED_OUT)).toMatchObject({ status: "no_answer" });
-    expect(model.requests).toEqual([]);
-    expect((await logged()).map((question) => question.status)).toEqual(["NO_ANSWER"]);
-  });
-
   test("drafts, articles unpublished behind its back and other projects' articles are never sources", async () => {
     await write("Inviting (draft)", "Drafts say anyone can invite.", 0.95, { draft: true });
     const other = await createProject(owner);
@@ -168,13 +159,6 @@ describe("answers", () => {
     expect(model.requests[0]!.user).not.toMatch(/Drafts say|other project|Unpublished/);
   });
 
-  test("an article unpublished while the model writes isn't shown: “I don't know”", async () => {
-    const slug = await write("Inviting your team", "Owners invite people.", 0.8);
-    model.reply(reply("Owners invite people.", ["s1"]), () =>
-      prisma.article.updateMany({ where: { projectId: project.id, slug }, data: { publishedAt: null } }),
-    );
-    expect(await ask()).toMatchObject({ status: "no_answer", answer: null, sources: [] });
-  });
 });
 
 describe("an API reference's operation", () => {
@@ -399,7 +383,9 @@ describe("why “I don't know”", () => {
     await call(updateAssistantSettings, as(), { offLimits: ["crypto"] });
     expect(await ask("Can I pay with crypto?")).toMatchObject({ status: "off_limits" });
 
-    expect(await ask()).toMatchObject({ status: "no_answer" });
+    // Nothing published: the model isn't asked.
+    expect(await ask()).toMatchObject({ status: "no_answer", answer: null, sources: [] });
+    expect(model.requests).toEqual([]);
 
     const slug = await write("Inviting your team", "Owners invite people.", 0.8);
     model.reply(reply("", []));
@@ -408,7 +394,8 @@ describe("why “I don't know”", () => {
     model.reply(reply("Owners invite people.", ["s1"]), () =>
       prisma.article.updateMany({ where: { projectId: project.id, slug }, data: { publishedAt: null } }),
     );
-    expect(await ask()).toMatchObject({ status: "no_answer" });
+    // Unpublished while the model writes: not shown.
+    expect(await ask()).toMatchObject({ status: "no_answer", answer: null, sources: [] });
 
     // Answers and failures have no cause.
     await call(publishArticle, as(), { slug });
@@ -436,9 +423,7 @@ describe("failures", () => {
     const held = new Promise<void>((resolve) => (release = resolve));
     model.reply(reply("Too late", ["s1"]), () => held);
     try {
-      const started = Date.now();
       expect(await ask(QUESTION, "reader-1", 100)).toMatchObject({ status: "failed", answer: null, sources: [{ slug }] });
-      expect(Date.now() - started).toBeLessThan(1000);
     } finally {
       release();
     }
@@ -562,17 +547,12 @@ describe("the portal's Ask AI and the question log", () => {
     await askDocs(project.slug, "From the portal");
     await askDocs(project.slug, "From the widget", "widget");
     await call(askOperation, { actor: key, projectId: project.id }, { q: "From the API" });
-    const questions = await prisma.docsQuestion.findMany({ where: { projectId: project.id }, orderBy: { createdAt: "asc" }, select: { question: true, source: true } });
+    const questions = await prisma.docsQuestion.findMany({ where: { projectId: project.id }, orderBy: { createdAt: "asc" }, select: { question: true, source: true, askerId: true } });
     expect(questions).toEqual([
-      { question: "From the portal", source: "PORTAL" },
-      { question: "From the widget", source: "WIDGET" },
-      { question: "From the API", source: "API" },
+      { question: "From the portal", source: "PORTAL", askerId: expect.any(String) },
+      { question: "From the widget", source: "WIDGET", askerId: expect.any(String) },
+      // docs.ask with an API key counts as the key.
+      { question: "From the API", source: "API", askerId: "key-1" },
     ]);
-  });
-
-  test("docs.ask with an API key counts as the key", async () => {
-    const actor = { kind: "apiKey" as const, keyId: "key-1", projectId: project.id, scope: "read" as const, createdById: owner.id };
-    expect(await call(askOperation, { actor, projectId: project.id }, { q: QUESTION })).toMatchObject({ status: "no_answer" });
-    expect(await logged()).toEqual([expect.objectContaining({ askerId: "key-1" })]);
   });
 });

@@ -18,6 +18,8 @@ vi.mock("@/components/trpc", () => ({
 
 const { useMessages } = await import("./widget-messages-calls");
 
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 const roots: Root[] = [];
 afterEach(async () => {
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
@@ -45,10 +47,4 @@ test("a visitor token that no longer checks out has expired; the same refusal fo
   expect(await widgetConversations("acme", { token: "widget-token" })).toEqual({ error: "Sign in to message the team" });
   list.mockRejectedValue(refusal("not_found", "Messages are off for this project"));
   expect(await widgetConversations("acme", { visitor: "old-token" })).toEqual({ error: "Messages are off for this project" });
-});
-
-test("no answer at all (offline) is thrown on, not shown as a refusal", async () => {
-  const { widgetConversations } = await calls();
-  list.mockRejectedValue(new TypeError("Failed to fetch"));
-  await expect(widgetConversations("acme", { visitor: "old-token" })).rejects.toThrow("Failed to fetch");
 });

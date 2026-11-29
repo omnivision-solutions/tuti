@@ -449,13 +449,3 @@ export async function addComment(_prev: object, form: FormData): Promise<{ error
     }),
   );
 }
-
-/** A comment's like as its button sends it (comments.like through the router, as whoever actAs() signed in). */
-export async function setCommentLike(commentId: string, liked: boolean): Promise<{ error?: string }> {
-  const comment = await prisma.comment.findUnique({ where: { id: commentId }, select: { post: { select: { number: true, project: { select: { slug: true } } } } } });
-  if (!comment) {
-    return { error: "Comment not found" };
-  }
-  const caller = await cookieCallerNow();
-  return asForm(() => caller.comments.like({ project: comment.post.project.slug, number: comment.post.number, id: commentId, liked }));
-}

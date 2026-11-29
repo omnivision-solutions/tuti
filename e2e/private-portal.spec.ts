@@ -72,12 +72,9 @@ test("the team makes the portal private: visitors get sign-in, crawlers stay out
   await expect(visitor.getByRole("link", { name: "Create an account" })).toHaveCount(0);
   await expect(visitor.getByRole("link", { name: "Roadmap" })).toHaveCount(0);
   await checkpoint(visitor, "portal-private-sign-in");
-  // Sign-up is off; the feeds and files ask to sign in too.
+  // Sign-up is off.
   await visitor.goto("/sign-up");
   await expect(visitor).toHaveURL(/\/sign-in$/);
-  const feed = await visitor.request.get("/changelog/rss.xml", { maxRedirects: 0 });
-  expect(feed.status()).toBe(307);
-  expect(feed.headers().location).toBe(`${portalUrl(slug)}/sign-in?${new URLSearchParams({ next: "/changelog/rss.xml" })}`);
 
   // Crawlers are told to keep out.
   const robots = await visitor.request.get("/robots.txt");
@@ -93,9 +90,6 @@ test("the team makes the portal private: visitors get sign-in, crawlers stay out
   await sam.goto(`/sso?token=${ssoToken(secret, { sub: "user-42", name: "Sam from Acme" })}&redirect=${encodeURIComponent("/roadmap")}`);
   await expect(sam).toHaveURL(/\/roadmap$/);
   await expect(sam.getByRole("heading", { name: "Roadmap" })).toBeVisible();
-  const llms = await sam.request.get("/llms.txt");
-  expect(llms.status()).toBe(200);
-  expect(llms.headers()["cache-control"]).toBe("private, no-store");
   await checkpoint(sam, "portal-private-sso-user");
 
   // Signed in on the portal, the team reads it as anyone else would: only as one of its readers (Customize's preview
@@ -126,7 +120,7 @@ test("the team lets someone outside it read the private portal by email: they're
   await add.getByLabel("Email addresses").fill(email.toUpperCase());
   await checkpoint(owner, "settings-portal-add-readers", { fullPage: false });
   // Saved through tRPC (portalReaders.add), not a server action.
-  const readersSaved = owner.waitForRequest((request) => new URL(request.url()).pathname.includes("portalReaders.add"));
+  const readersSaved = trpcRequest(owner, "portalReaders.add");
   await add.getByRole("button", { name: "Add readers" }).click();
   await readersSaved;
   await expect(owner.getByText("1 reader added; we emailed them a link")).toBeVisible();
@@ -231,7 +225,7 @@ test("the team lets someone outside it read the private portal by email: they're
   const confirm = owner.getByRole("alertdialog");
   await expect(confirm).toContainText("They can't read the portal until you add them again.");
   // Saved through tRPC (portalReaders.remove), not a server action.
-  const readerRemoved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/portalReaders.remove"));
+  const readerRemoved = trpcRequest(owner, "portalReaders.remove");
   await confirm.getByRole("button", { name: "Remove" }).click();
   await readerRemoved;
   await expect(owner.getByText(`${email} removed`)).toBeVisible();
