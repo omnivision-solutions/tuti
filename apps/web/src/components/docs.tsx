@@ -60,6 +60,7 @@ import {
 import type { LineScreenshots } from "@/server/operations/screenshots";
 import { useRefreshingSave } from "@/components/refreshing-save";
 import { useDocsSaves } from "@/components/docs-saves";
+import { useInOrder } from "@/components/trpc";
 
 type Article = {
   slug: string;
@@ -213,6 +214,8 @@ export function ArticleForm({
   /** Ask AI on selected text, where the server has AI; `paused`: the project is out of credits. */
   askAi?: { paused: boolean } | null;
 }) {
+  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
+  const inOrder = useInOrder();
   const [wide] = useState(sections);
   // The text shown (`opened`) and the version its saves are made on (`base`), kept while it has edits not saved,
   // whatever is saved meanwhile (Autopilot's edit landing, a teammate's save): what was typed is never replaced, and its
@@ -278,7 +281,7 @@ export function ArticleForm({
     if (had) {
       formData.set("edited", JSON.stringify(editedSections(had, text)));
     }
-    const result = await saveArticle(projectSlug, article?.slug ?? null, prev, formData);
+    const result = await inOrder(() => saveArticle(projectSlug, article?.slug ?? null, prev, formData));
     // A save that changed nothing leaves the editor as it was, unless it has the newest exactly now (staysAsItWas).
     const unchanged = staysAsItWas(result.saved, title);
     if (!result.error) {
@@ -379,7 +382,7 @@ export function ArticleForm({
           <ScreenshotLines
             projectSlug={projectSlug}
             poll={`/app/${projectSlug}/docs/${article.slug}/screenshots`}
-            take={(shows) => takeArticleScreenshots(projectSlug, article.slug, shows)}
+            take={(shows) => inOrder(() => takeArticleScreenshots(projectSlug, article.slug, shows))}
             screenshots={screenshots}
             canTake={canTakeScreenshots}
             dirty={dirty}
@@ -487,6 +490,8 @@ export function ArticleActions({
   /** The ids of Autopilot's edits waiting in the draft as the page loaded: publishing it takes those live (and only those). */
   autopilotEdits?: string[];
 }) {
+  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
+  const inOrder = useInOrder();
   const router = useRouter();
   const moreFocus = useDocsMoreFocus();
   const [pending, startTransition] = useTransition();
@@ -505,7 +510,7 @@ export function ArticleActions({
       // Set before it runs: the page it refreshes to may render the bar's Publish before this goes on.
       focusPublishNext = action === unpublishArticle && !moreFocus;
       // The edits shown: one landing since refuses it.
-      const result = await action(projectSlug, slug, shown);
+      const result = await inOrder(() => action(projectSlug, slug, shown));
       if (result.error) {
         focusPublishNext = false;
         toast.error(result.error);
@@ -635,12 +640,14 @@ export function ArticleChanges({
   saved: string;
   diff: ReactNode;
 }) {
+  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
+  const inOrder = useInOrder();
   const [pending, startTransition] = useTransition();
   const [reviewing, setReviewing] = useState(false);
   const stateHost = useEditorSlot(compact ? "article-state-tools" : undefined);
   const run = (action: typeof publishArticleChanges, done: string) =>
     startTransition(async () => {
-      const result = await action(projectSlug, slug, savedAt);
+      const result = await inOrder(() => action(projectSlug, slug, savedAt));
       if (result.error) {
         toast.error(result.error);
       } else {
@@ -760,6 +767,8 @@ export function RestoreVersionButton({
   revision: string;
   published: boolean;
 }) {
+  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
+  const inOrder = useInOrder();
   const [pending, startTransition] = useTransition();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -799,7 +808,7 @@ export function RestoreVersionButton({
             onClick={() =>
               startTransition(async () => {
                 // The edits named, and only those: one landing meanwhile is named again.
-                const result = await restoreArticle(projectSlug, slug, revision, takesOut?.edits ?? []);
+                const result = await inOrder(() => restoreArticle(projectSlug, slug, revision, takesOut?.edits ?? []));
                 if (result.confirm) {
                   setTakesOut(result.confirm);
                 } else if (result.error) {
@@ -822,6 +831,8 @@ export function RestoreVersionButton({
 
 /** Brings a deleted article back as a draft (`revision` is its newest version, which says which article). */
 export function RestoreDeletedButton({ projectSlug, slug, revision, title }: { projectSlug: string; slug: string; revision: string; title: string }) {
+  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
+  const inOrder = useInOrder();
   const [pending, startTransition] = useTransition();
   return (
     <Button
@@ -831,7 +842,7 @@ export function RestoreDeletedButton({ projectSlug, slug, revision, title }: { p
       aria-label={`Restore “${title}”`}
       onClick={() =>
         startTransition(async () => {
-          const result = await restoreArticle(projectSlug, slug, revision);
+          const result = await inOrder(() => restoreArticle(projectSlug, slug, revision));
           if (result.error) {
             toast.error(result.error);
           } else {

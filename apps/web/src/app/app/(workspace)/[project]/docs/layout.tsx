@@ -26,7 +26,8 @@ export default async function TeamDocsLayout({ children, params }: LayoutProps<"
     prisma.article.count({ where: { projectId, deletedAt: { gte: restorableSince() } } }),
   ]);
   return (
-    // One queue for every docs page's saves (useInOrder): the tree's moves, the page's forms and lists land in the order made.
+    // One queue for every docs page's saves (useInOrder): the tree's moves, the page's forms and lists, and an article's own
+    // actions (its editor's Save, publish, delete, restore: server actions still, run through the queue) land in the order made.
     <InOrderProvider>
     <DocsWorkspace
       portal={await portalAddress(slug)}
