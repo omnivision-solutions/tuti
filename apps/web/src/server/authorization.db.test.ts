@@ -162,13 +162,6 @@ const matrix: Matrix = {
     undoCodeChange: { allowed: "MEMBER", takesIds: true, call: (slug, f) => codeChanges.undoCodeChange(slug, f.appliedActionId) },
     publishCodeChangesNow: { allowed: "MEMBER", takesIds: true, call: (slug, f) => codeChanges.publishCodeChangesNow(slug, [f.scheduledActionId]) },
     stopCodeChanges: { allowed: "MEMBER", takesIds: true, call: (slug, f) => codeChanges.stopCodeChanges(slug, [f.stoppableActionId]) },
-    // With AI on and a repository: GitHub isn't set up here, so the run stops there, unread.
-    verifyArticle: {
-      allowed: "MEMBER",
-      call: (slug) => codeChanges.verifyArticle(slug, "matrix-article"),
-    },
-    // Each published article's run stops at GitHub, unread, as Verify's does.
-    verifyAll: { allowed: "MEMBER", call: (slug) => codeChanges.verifyAll(slug) },
   },
   github: {
     setAutopilotEmails: { allowed: "signed in", call: () => github.setAutopilotEmails("OFF") },
@@ -903,6 +896,10 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     },
   },
   // Another project's revision id, with this team's own slug, reads nothing.
+  // With AI on and a repository: GitHub isn't set up here, so the run stops there, unread.
+  "articles.verify": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.verify({ project: slug, slug: "matrix-article" }) },
+  // Each published article's run stops at GitHub, unread, as Verify's does.
+  "articles.verifyAll": { allowed: "MEMBER", scope: "write", peopleOnly: true, call: (caller, slug) => caller.articles.verifyAll({ project: slug }) },
   "articles.version": {
     allowed: "MEMBER",
     scope: "read",
