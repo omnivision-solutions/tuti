@@ -157,15 +157,18 @@ test("a Verify run under way shows as checking in another tab's panel, and its r
   await owner.goto(`/app/${slug}/docs/${articleSlug}?verify`);
   const panel = owner.getByRole("complementary", { name: "Article tools" });
   await panel.locator(".docs-tools-scroll").getByRole("button", { name: "Verify", exact: true }).click();
-  // Another tab, its panel open while the run goes.
+  // Another tab, its panel open while the run goes; its clock the test's, so its ask comes when the test moves it on.
   const other = await owner.context().newPage();
+  await other.clock.install();
   await other.goto(`/app/${slug}/docs/${articleSlug}?verify`);
   const otherPanel = other.getByRole("complementary", { name: "Article tools" });
   await expect(otherPanel.getByRole("region", { name: /^Checking… / })).toBeVisible();
   await releaseModelReply(`verify-poll-${id}`);
-  // Its ask notices it's over and reads the page again: what it found, in place of "Checking…", no reload. It asks every
-  // 5 seconds (VERIFY_POLL_MS), then reads the page: allowed two asks and the read.
-  await expect(otherPanel.getByRole("region", { name: /^Checked / })).toContainText(`${repo}@f00dfee`, { timeout: 20_000 });
+  // Done (the first tab's Verify answered), then the other tab's next ask (every 5 seconds, VERIFY_POLL_MS): it notices
+  // it's over and reads the page again, what it found in place of "Checking…", no reload.
+  await expect(owner.getByText("Verified: nothing out of date")).toBeVisible();
+  await other.clock.runFor(5_000);
+  await expect(otherPanel.getByRole("region", { name: /^Checked / })).toContainText(`${repo}@f00dfee`);
   await expect(otherPanel.getByRole("region", { name: /^Checking… / })).toHaveCount(0);
 });
 
