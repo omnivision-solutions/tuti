@@ -6,7 +6,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
-import { apiFor, createProject, signUp } from "./helpers";
+import { apiFor, createProject, holdActions, isSave, signUp, trpcRequest } from "./helpers";
 import { sesComplaint } from "./ses";
 
 test("the team syncs its users over the API and finds them on the Users page, by name and by group", async ({ browser }, testInfo) => {
@@ -348,7 +348,10 @@ test("who's asking: Feedback totals the property the team picks over each post's
   await owner.keyboard.press("Escape");
   await mrr.getByRole("combobox", { name: "Format of mrr" }).click();
   await expect(owner.getByRole("option")).toHaveText(["Number", "Money", "Date"]);
+  // Saved through tRPC (propertyFormats.update), not a server action.
+  const saved = trpcRequest(owner, "propertyFormats.update");
   await owner.getByRole("option", { name: "Money" }).click();
+  await saved;
   await expect(owner.getByText("Saved how mrr shows")).toBeVisible();
   await expect(mrr.getByRole("combobox", { name: "Format of mrr" })).toContainText("Money");
   await expect(mrr.getByRole("combobox", { name: "Currency of mrr" })).toContainText("USD");
@@ -394,21 +397,13 @@ test("who's asking: Feedback totals the property the team picks over each post's
   await company.getByRole("button", { name: "Actions for company" }).click();
   await owner.getByRole("menuitem", { name: "Rename" }).click();
   await dialog.getByRole("textbox", { name: "Name shown" }).fill("Employer");
-  let releaseRename = () => {};
-  const renameHeld = new Promise<void>((resolve) => (releaseRename = resolve));
-  await owner.route(`**/app/${slug}/settings/properties`, async (route) => {
-    if (route.request().method() === "POST") {
-      await renameHeld;
-    }
-    await route.continue();
-  });
+  const releaseRename = await holdActions(owner);
   await dialog.getByRole("button", { name: "Save" }).click();
   await owner.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(company.getByRole("combobox", { name: "Format of company" })).toHaveAttribute("aria-readonly", "true");
-  releaseRename();
+  await releaseRename();
   await expect(owner.getByText("Saved how company shows")).toBeVisible();
-  await owner.unroute(`**/app/${slug}/settings/properties`);
   await expect(company.getByRole("combobox", { name: "Format of company" })).not.toHaveAttribute("aria-readonly", "true");
   // The rename's toast gone, the next one is the format's.
   await expect(owner.getByText("Saved how company shows")).toHaveCount(0, { timeout: 15_000 });
@@ -424,7 +419,7 @@ test("who's asking: Feedback totals the property the team picks over each post's
   await owner.getByRole("option", { name: "Text" }).click();
   await expect(owner.getByText("Saved how company shows")).toBeVisible();
   // A save that doesn't get through says so and puts the format back to what's kept.
-  await owner.route(`**/app/${slug}/settings/properties`, (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
+  await owner.route("**/api/trpc/**", (route) => (isSave(route.request()) ? route.abort() : route.continue()));
   await mrr.getByRole("combobox", { name: "Format of mrr" }).click();
   await owner.getByRole("option", { name: "Date" }).click();
   await expect(owner.getByText("Couldn't reach Tuti. Try again.")).toBeVisible();
@@ -441,7 +436,7 @@ test("who's asking: Feedback totals the property the team picks over each post's
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect(mrr).toContainText("MRR");
-  await owner.unroute(`**/app/${slug}/settings/properties`);
+  await owner.unroute("**/api/trpc/**");
   // Beside its name on a wide card, a row's key and format are level with it; on a phone they go under it, and nothing runs past the edge.
   const label = mrr.getByText("MRR", { exact: true });
   const format = mrr.getByRole("combobox", { name: "Format of mrr" });

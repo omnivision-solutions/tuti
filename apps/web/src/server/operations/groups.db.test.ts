@@ -8,9 +8,8 @@ import type { groupConditions as groupConditionsSchema } from "@tuti/shared/grou
 
 import { lastingMediaUrl, savedPicture } from "@tuti/shared/media-links";
 import type { Properties } from "@tuti/shared/user-properties";
-import { actAs, addMember, callerAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
+import { addMember, callerAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
 
-import { setPropertyFormats } from "../groups";
 import { syncUsers } from "../project-users";
 import { createCollection, updateCollection } from "./docs";
 import { createGroup, deleteGroup, listGroups, previewGroup, propertiesInUse, propertyNames, updateGroup } from "./groups";
@@ -446,22 +445,19 @@ test("Users' picked columns: those some user has, in their order, even past the 
 });
 
 test("User properties saves the rows changed on top of what's kept now: what someone saved since the page opened stays", async () => {
-  actAs(owner);
-  expect(await setPropertyFormats(project.slug, { mrr: { label: "MRR", format: "money" } })).toEqual({});
+  await call(updatePropertyFormats, team(), { formats: { mrr: { label: "MRR", format: "money" } } });
   // Saved meanwhile, elsewhere (another admin, the API).
   await prisma.project.update({ where: { id: project.id }, data: { propertyFormats: { mrr: { label: "MRR", format: "money" }, seats: { format: "number" } } } });
-  expect(await setPropertyFormats(project.slug, { mrr: { label: "Monthly revenue", format: "money", currency: "EUR" } })).toEqual({});
+  await call(updatePropertyFormats, team(), { formats: { mrr: { label: "Monthly revenue", format: "money", currency: "EUR" } } });
   const kept = async () => (await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).propertyFormats;
   expect(await kept()).toEqual({ mrr: { label: "Monthly revenue", format: "money", currency: "EUR" }, seats: { format: "number" } });
   // A row cleared is one dropped.
-  expect(await setPropertyFormats(project.slug, { seats: { label: "", format: "text" } })).toEqual({});
+  await call(updatePropertyFormats, team(), { formats: { seats: { label: "", format: "text" } } });
   expect(await kept()).toEqual({ mrr: { label: "Monthly revenue", format: "money", currency: "EUR" } });
 });
 
 test("two admins saving User properties at once each keep the other's rows", async () => {
-  actAs(owner);
-  const saves = await Promise.all(Array.from({ length: 5 }, (_, i) => setPropertyFormats(project.slug, { [`p${i}`]: { label: `P${i}` } })));
-  expect(saves).toEqual(Array.from({ length: 5 }, () => ({})));
+  await Promise.all(Array.from({ length: 5 }, (_, i) => call(updatePropertyFormats, team(), { formats: { [`p${i}`]: { label: `P${i}` } } })));
   const { propertyFormats } = await prisma.project.findUniqueOrThrow({ where: { id: project.id } });
   expect(Object.keys(propertyFormats as object).sort()).toEqual(["p0", "p1", "p2", "p3", "p4"]);
 });

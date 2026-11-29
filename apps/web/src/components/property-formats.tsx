@@ -13,16 +13,19 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CURRENCIES, formatOf, type PropertyFormat, type PropertyFormats, isAmount, readableName } from "@/lib/property-formats";
-import { setPropertyFormats } from "@/server/groups";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 
 const FORMATS = { text: "Text", number: "Number", money: "Money", date: "Date" } as const;
 /** For an amount with number values, which is a number until it's something else: "text" isn't kept (it's what a property is with nothing set), so it isn't offered. */
 const AMOUNT_FORMATS = { number: FORMATS.number, money: FORMATS.money, date: FORMATS.date };
 const CURRENCY_ITEMS = Object.fromEntries(CURRENCIES.map((currency) => [currency, currency]));
 
-/** One property's row saved on top of the rest (setPropertyFormats); the error to show, if any. */
-async function saveProperty(projectSlug: string, name: string, format: PropertyFormat) {
-  const result = await setPropertyFormats(projectSlug, { [name]: format }).catch(() => ({ error: "Couldn't reach Tuti. Try again." }));
+/** One property's row saved on top of the rest (propertyFormats.update); whether it saved (a toast says so either way). */
+async function saveProperty(trpc: ReturnType<typeof useTRPCClient>, projectSlug: string, name: string, format: PropertyFormat) {
+  const result: { error?: string } = await trpc.propertyFormats.update.mutate({ project: projectSlug, formats: { [name]: format } }).then(
+    () => ({}),
+    (error: unknown) => ({ error: errorMessage(error, "Couldn't reach Tuti. Try again.") }),
+  );
   if (result.error) {
     toast.error(result.error);
   } else {
@@ -51,6 +54,7 @@ export function PropertyFormatsList({ projectSlug, properties, numbers, formats 
 /** Left as they are, the name and format that show without the team's aren't saved, so they follow the values. */
 function PropertyRow({ projectSlug, name, saved, amount }: { projectSlug: string; name: string; saved: PropertyFormat; amount: boolean }) {
   const router = useRouter();
+  const trpc = useTRPCClient();
   // What was picked shows while it saves; a save that fails puts back what's kept.
   const [format, setFormat] = useOptimistic(saved);
   const [renaming, setRenaming] = useState(false);
@@ -68,7 +72,7 @@ function PropertyRow({ projectSlug, name, saved, amount }: { projectSlug: string
       }
       startSaving(async () => {
         setFormat(next);
-        const done = await saveProperty(projectSlug, name, next);
+        const done = await saveProperty(trpc, projectSlug, name, next);
         resolve(done);
         if (done) {
           startSaving(() => router.refresh());
@@ -135,6 +139,8 @@ function RenameForm({ name, label: kept, save, close }: { name: string; label: s
       onSubmit={async (event) => {
         event.preventDefault();
         setPending(true);
+        // Closed as soon as it's saved: it can't be opened again until the page has the name (the row's ⋯ is off while
+        // it saves), so it never shows the one before.
         if (await save(label)) {
           close();
         }
