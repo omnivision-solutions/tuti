@@ -1813,6 +1813,8 @@ test("readers comment on an entry's page: they edit and delete their own, the te
   await comments.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(ada.getByText("Comment posted")).toBeVisible();
   await expect(box).toHaveText("Finally! My eyes thank you.");
+  // Locked meanwhile: what's typed then would be lost with the box made afresh.
+  await expect(box).not.toBeEditable();
   await expect(comments.getByRole("heading", { name: "0 comments" })).toBeVisible();
   await releasePosted();
   await expect(comments.getByRole("heading", { name: "1 comment" })).toBeVisible();
@@ -1855,6 +1857,7 @@ test("readers comment on an entry's page: they edit and delete their own, the te
   await comments.getByRole("button", { name: "Save" }).click();
   await expect(ada.getByText("Comment saved")).toBeVisible();
   await expect(edit).toHaveText("Finally! Works on my phone too.");
+  await expect(edit).not.toBeEditable();
   await releaseSaved();
   await expect(comments.getByRole("textbox", { name: "Edit your comment" })).toHaveCount(0);
   // The keyboard's back on Edit.

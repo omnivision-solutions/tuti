@@ -195,9 +195,12 @@ function EditForm({
   const t = useTranslations("changelog");
   const f = useTranslations("feedback");
   const errorId = useId();
+  // Saved, till it closes with the refresh: locked, as what's typed meanwhile would be lost with it.
+  const [saved, setSaved] = useState(false);
   const [state, save, saving] = useActionState<FormState, FormData>(async (prev, formData) => {
     const result = await send(prev, formData);
     if (!result.error) {
+      setSaved(true);
       // Closed with the refresh the save started, in one commit: never the old text shown again in between.
       startTransition(onDone);
       toast.success(t("saved"));
@@ -216,6 +219,7 @@ function EditForm({
           mediaUrls={mediaUrls}
           invalid={!!state.error}
           describedBy={errorId}
+          readOnly={saving || saved}
           onCreate={(editor) => editor.commands.focus("end")}
         />
         {state.error && <FieldError id={errorId}>{state.error}</FieldError>}
