@@ -129,13 +129,11 @@ test("a tab's settings show its name in each language: German kept up to date, F
   await expect(dialog).toBeHidden();
   await expect(row("fr")).toContainText("Guides pratiques");
   await expect(row("fr")).toContainText("Edited");
-  // Its toast gone, so the screenshot shows the page.
-  await expect(owner.getByText("Saved the Français name")).toBeHidden({ timeout: 10_000 });
 
   await owner.setViewportSize({ width: 390, height: 844 });
   await row("fr").scrollIntoViewIfNeeded();
   expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await checkpoint(owner, "tab-translations-phone", { fullPage: false });
+  await checkpoint(owner, "tab-translations-phone", { fullPage: false, toasts: false });
 });
 
 test("a board's settings show its name in each language, after its details: German kept up to date, French added by the team; on a phone too", async ({ browser }, testInfo) => {
@@ -176,7 +174,6 @@ test("a board's settings show its name in each language, after its details: Germ
   await expect(row("fr")).toContainText("Edited");
   await expect(owner.getByText("Board updated")).toHaveCount(0);
   await expect(edit).toBeVisible();
-  await expect(owner.getByText("Saved the Français name")).toBeHidden({ timeout: 10_000 });
   // The board's own Save, after its Translations, still saves its details (its button's words: nothing to translate again).
   await edit.getByRole("textbox", { name: "Button" }).fill("Request a feature");
   await edit.getByRole("button", { name: "Save", exact: true }).click();
@@ -184,14 +181,13 @@ test("a board's settings show its name in each language, after its details: Germ
   await expect(edit).toBeHidden();
   await owner.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(edit.getByRole("textbox", { name: "Button" })).toHaveValue("Request a feature");
-  await expect(owner.getByText("Board updated")).toBeHidden({ timeout: 10_000 });
 
   // On a phone: the rows fit.
   await owner.setViewportSize({ width: 390, height: 844 });
   await row("fr").scrollIntoViewIfNeeded();
   await expect(row("de").getByText("Automatic").filter({ visible: true })).toBeInViewport();
   expect(await edit.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-  await checkpoint(owner, "board-translations-phone", { fullPage: false });
+  await checkpoint(owner, "board-translations-phone", { fullPage: false, toasts: false });
 
   // Only the team's: readers don't see it, so nothing translates it (no Keep up to date, as on a sample collection).
   await query(`UPDATE board b SET "postVisibility" = 'TEAM', translations = '{}' FROM project p WHERE p.id = b."projectId" AND p.slug = $1`, [slug]);
