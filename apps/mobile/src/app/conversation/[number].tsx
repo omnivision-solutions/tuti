@@ -74,7 +74,7 @@ import { getTriage, holdTriage, screenKey, showTriage, standing, subscribeTriage
 import { lookAt } from "~/lib/notifications";
 import { cached, cacheGeneration, conversationKey, isOffline, keep as keepCached, offlineNote, useMinutes } from "~/lib/offline";
 import { forgetChosen, useWide } from "~/lib/layout";
-import { useApi, useSession } from "~/lib/session";
+import { useClient, useSession } from "~/lib/session";
 import { type Colors, useColors } from "~/lib/theme";
 
 type Kind = "reply" | "note";
@@ -126,7 +126,7 @@ export function ConversationPane({ number, onLeave }: { number: number; onLeave:
 
 function ConversationScreen({ number, draftKey, pane = false, onLeave }: { number: number; draftKey: string; pane?: boolean; onLeave?: () => void }) {
   const colors = useColors();
-  const api = useApi();
+  const client = useClient();
   const { session } = useSession();
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
@@ -165,7 +165,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     const triageSince = triageChanges(draftKey);
     const cacheSince = cacheGeneration();
     const cacheKey = conversationKey(session!, number);
-    return getConversation(api, number).then(
+    return getConversation(client, number).then(
       (loaded) => {
         // A reply whose id a message has arrived (its answer lost): gone, from any fetch (that's never stale), but not
         // into the next teammate's drafts if they signed out meanwhile.
@@ -178,7 +178,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
           setError(null);
           setSavedAt(null);
           keepCached(cacheKey, loaded, cacheSince, session!.owner);
-          markReadIfLooking(api, loaded, focused.current && AppState.currentState === "active");
+          markReadIfLooking(client, loaded, focused.current && AppState.currentState === "active");
         }
         return loaded;
       },
@@ -202,7 +202,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
         throw e;
       },
     );
-  }, [api, number, draftKey, session]);
+  }, [client, number, draftKey, session]);
   const refresh = useCallback(() => void load().catch(() => {}), [load]);
   // VoiceOver has no live regions: a failed fetch is announced (TalkBack reads the live region), and so is showing what
   // was kept.
@@ -310,7 +310,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     setNotice(null);
     tookOver.current = true;
     try {
-      showTriage(draftKey, await updateConversation(api, number, { handledBy: "team" }));
+      showTriage(draftKey, await updateConversation(client, number, { handledBy: "team" }));
       AccessibilityInfo.announceForAccessibility("Taken over");
       // What's kept of it for reading offline says so too.
       refresh();
@@ -323,7 +323,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
   };
 
   const deliver = async (unsent: Unsent) => {
-    const sent = await sendUnsent(api, draftKey, number, unsent, load);
+    const sent = await sendUnsent(client, draftKey, number, unsent, load);
     if (!sent) {
       // An edit kept as its first version had gone out is said by the effect below, with why; a reply that went but
       // wasn't closed says so (its error), never "Not sent".
@@ -383,7 +383,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
       return;
     }
     setNotice(null);
-    void attachFile(api, draftKey, picked);
+    void attachFile(client, draftKey, picked);
   };
   const pickPhoto = async () => {
     const picked = await ImagePicker.launchImageLibraryAsync({
@@ -411,7 +411,7 @@ function ConversationScreen({ number, draftKey, pane = false, onLeave }: { numbe
     setDrafting(true);
     setNotice(null);
     const since = draftsGeneration();
-    const result = await draftWithAi(api, number);
+    const result = await draftWithAi(client, number);
     setDrafting(false);
     if ("draft" in result) {
       setDraft((now) => ({ ...now, reply: withDraft(now.reply, result.draft) }), since);

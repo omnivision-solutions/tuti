@@ -3,7 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import { authRequest } from "./api";
 import { type SignedIn, STORE_OPTIONS } from "./sign-in";
 
-/** The signed-in teammate's session: the server, its token for /api/v1, its cookie for /api/auth, and the project they chose. */
+/** The signed-in teammate's session: the server, its token for the router (/api/trpc) and the live stream, its cookie for /api/auth, and the project they chose. */
 export type Session = SignedIn & { project?: string; owner?: string };
 
 const KEY = "session";
@@ -21,8 +21,8 @@ export const writeSession = (session: Session | null) =>
  * Whether a restored session still holds. Reading it keeps it going (API calls don't). Only the server saying it ended
  * (`null`) is a no: offline, or a page that isn't the server's, keeps it.
  */
-export const sessionHolds = (session: Session) =>
-  authRequest<unknown>(session.server, "/get-session", { cookie: session.cookie }).then(
+export const sessionHolds = (session: Session, fetchFn: typeof fetch = fetch) =>
+  authRequest<unknown>(session.server, "/get-session", { cookie: session.cookie }, fetchFn).then(
     (current) => current !== null,
     () => true,
   );

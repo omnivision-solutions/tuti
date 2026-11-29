@@ -3,12 +3,12 @@ import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { AppState, Platform } from "react-native";
 
-import { ApiError, createApi, fetchUntil } from "./api";
+import { ApiError, fetchUntil } from "./api";
 import { createTrpc, viaTrpc } from "./trpc";
 import { draftsGeneration, sendReply, trackSend, type Unsent, updateDraft } from "./conversation";
 import { screenKey, updateConversation } from "./details";
 import { CHANNEL, forThisSignIn, isTheirs, type Target, targetOf } from "./notifications";
-import { readSession } from "./session-store";
+import { readSession, sessionHolds } from "./session-store";
 
 /**
  * Reply and Close on a notification itself (docs/plan.md, Mobile app, M8): the server's pushes name the `conversation`
@@ -123,8 +123,9 @@ export async function act(response: Notifications.NotificationResponse) {
     return true;
   };
   const drop = (id: string) => change((all) => (all.some((one) => one.id === id) ? all.filter((one) => one.id !== id) : all));
-  const projects = () =>
-    viaTrpc(createTrpc({ server: session.server, token: session.token }, () => {}, timedFetch).account.projects.query({})).then((answer) => answer.projects.map((p) => p.slug));
+  // The router as the teammate, within the action's deadline.
+  const trpc = createTrpc({ server: session.server, token: session.token }, () => {}, timedFetch);
+  const projects = () => viaTrpc(trpc.account.projects.query({})).then((answer) => answer.projects.map((p) => p.slug));
   // Its id is made from the notification and the text: the same reply sent again is the one already saved, never a second.
   let unsent: Unsent | undefined;
   // Ends the reply's "Sending…" with how it went (`trackSend`): a Retry tapped meanwhile hears that it didn't go.
@@ -147,8 +148,8 @@ export async function act(response: Notifications.NotificationResponse) {
         await tell(response, target, NOT_YOURS, false);
         return;
       }
-      const api = createApi({ ...session, project: target.project }, () => {}, timedFetch);
-      await (unsent ? sendReply(api, target.number, unsent) : updateConversation(api, target.number, { status: "closed" }));
+      const client = { trpc, project: target.project };
+      await (unsent ? sendReply(client, target.number, unsent) : updateConversation(client, target.number, { status: "closed" }));
       // No longer sending, before the draft says what happened.
       settle?.(true);
     } catch (error) {
@@ -161,9 +162,9 @@ export async function act(response: Notifications.NotificationResponse) {
     await remove(response);
   } catch (error) {
     forget(response);
-    // Kept only while it's still this session (`change`); not after a 401: the session's over, and the next launch
-    // forgets its drafts.
-    const ended = error instanceof ApiError && error.status === 401;
+    // Kept only while it's still this session (`change`); not once the session's over (a 401 the session's read confirms:
+    // a server older than the app answers one to a session that holds), as the next launch forgets its drafts.
+    const ended = error instanceof ApiError && error.status === 401 && !(await sessionHolds(session, timedFetch));
     const failed = unsent;
     const kept = !!failed && !ended && (await change((all) => all.map((one) => (one.id === failed.id ? { ...one, error: reasonOf(error) } : one))));
     if (failed && !kept) {

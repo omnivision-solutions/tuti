@@ -1,6 +1,6 @@
-import type { Api } from "./api";
 import type { Conversation } from "./conversation";
 import { withAi } from "./inbox";
+import { type Client, type Outputs, viaTrpc } from "./trpc";
 
 /**
  * A conversation's details sheet: who it's with (`conversations.person`), who it can be assigned to
@@ -9,37 +9,18 @@ import { withAi } from "./inbox";
  * conversations.ts).
  */
 
-export type PostStatus = "open" | "under_review" | "planned" | "in_progress" | "completed" | "closed";
-type PostLink = { number: number; title: string; status: PostStatus };
-
-export type Person = {
-  id: string | null;
-  name: string | null;
-  email: string | null;
-  verified: boolean;
-  account: boolean;
-  blocked: boolean;
-  maybe: { name: string; id: string | null } | null;
-  properties: { key: string; label: string; text: string }[];
-  groups: { key: string; name: string }[];
-  posts: PostLink[];
-  postCount: number;
-  votes: PostLink[];
-  voteCount: number;
-  conversations: { number: number; subject: string; status: Conversation["status"]; lastMessageAt: string; line: string | null }[];
-  conversationCount: number;
-};
-
-export type Assignee = { name: string; email: string; image: string | null; you: boolean };
+export type Person = Outputs["conversations"]["person"];
+export type PostStatus = Person["posts"][number]["status"];
+export type Assignee = Outputs["conversations"]["assignees"]["assignees"][number];
 
 /** What the sheet changes, and the header shows. */
-export type Triage = Pick<Conversation, "status" | "assignee" | "spam" | "snoozedUntil" | "handledBy" | "priority" | "handBack">;
+export type Triage = Pick<Conversation, "status" | "assignee" | "spam" | "snoozedUntil" | "handledBy" | "priority"> & Partial<Pick<Conversation, "handBack">>;
 
-export const getPerson = (api: Api, number: number) => api<Person>(`/conversations/${number}/person`);
+export const getPerson = ({ trpc, project }: Client, number: number) => viaTrpc(trpc.conversations.person.query({ project, number }));
 
 /** The team, the teammate asking first ("You"), the others in the order they joined. */
-export const getAssignees = (api: Api) =>
-  api<{ assignees: Assignee[] }>("/inbox/assignees").then(({ assignees }) => [...assignees.filter((a) => a.you), ...assignees.filter((a) => !a.you)]);
+export const getAssignees = ({ trpc, project }: Client) =>
+  viaTrpc(trpc.conversations.assignees.query({ project })).then(({ assignees }) => [...assignees.filter((a) => a.you), ...assignees.filter((a) => !a.you)]);
 
 /**
  * `handledBy`: Take over, from the AI ("team"), or Hand back to the AI ("ai", with `ifNobodyWaits`: the server refuses it
@@ -54,7 +35,7 @@ export type Change =
   | { handledBy: "ai"; ifNobodyWaits: true }
   | { priority: boolean };
 
-export const updateConversation = (api: Api, number: number, change: Change) => api<Triage>(`/conversations/${number}`, { method: "PATCH", body: change });
+export const updateConversation = ({ trpc, project }: Client, number: number, change: Change) => viaTrpc(trpc.conversations.update.mutate({ project, number, ...change }));
 
 /** One conversation screen's key: its server, project and number (the sheet over it uses the same). */
 export const screenKey = (session: { server: string; project?: string }, number: number | string) => `${session.server}|${session.project ?? ""}|${number}`;
@@ -167,21 +148,12 @@ export const dayOf = (at: string) => new Date(at).toLocaleDateString("en-GB", { 
 
 /** A conversation's Activity (`conversations.activity`, W16): each row told in the server's words, newest first. */
 export type ActivityFilter = "all" | "workflows" | "people";
-export type ActivityEvent = {
-  id: string;
-  kind: string;
-  actor: "teammate" | "api_key" | "user" | "workflow" | "spam_filter" | "ai" | "tuti";
-  who: string | null;
-  text: string;
-  detail: string | null;
-  workflows: { name: string; what: string }[];
-  createdAt: string;
-};
-export type Activity = { events: ActivityEvent[]; next: string | null };
+export type Activity = Outputs["conversations"]["activity"];
+export type ActivityEvent = Activity["events"][number];
 
 /** A page of it: the newest (`before` none), or the ones earlier than `before`; `limit` past the server's 20 to read again as far back as shown. */
-export const getActivity = (api: Api, number: number, filter: ActivityFilter, { before, limit }: { before?: string; limit?: number } = {}) =>
-  api<Activity>(`/conversations/${number}/activity?${new URLSearchParams({ filter, ...(before && { before }), ...(limit && { limit: String(limit) }) })}`);
+export const getActivity = ({ trpc, project }: Client, number: number, filter: ActivityFilter, { before, limit }: { before?: string; limit?: number } = {}) =>
+  viaTrpc(trpc.conversations.activity.query({ project, number, filter, ...(before && { before }), ...(limit && { limit }) }));
 
 /** When a row happened, as the web's Activity says it: the time today, else the day and the time ("12 Nov, 09:30"). */
 export function activityTime(at: string, now = new Date()) {

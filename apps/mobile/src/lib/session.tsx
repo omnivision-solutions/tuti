@@ -1,8 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 
-import { type Api, createApi } from "./api";
-import { createTrpc, type Trpc } from "./trpc";
+import { type Client, createTrpc, type Trpc } from "./trpc";
 import { draftsGoWith, forgetDrafts } from "./conversation";
 import { latestOnly } from "./inbox";
 import { dismissDelivered, forgetDeviceId, removeDevice } from "./notifications";
@@ -18,8 +17,6 @@ type SessionContext = {
   signIn: (signedIn: SignedIn) => Promise<void>;
   signOut: () => Promise<void>;
   setProject: (slug: string) => Promise<void>;
-  /** The API as the teammate, in their project: null when signed out. */
-  api: Api | null;
   /** The web app's router (/api/trpc) as the teammate: null when signed out, or when the server is `outdated`. Each call names its project. */
   trpc: Trpc | null;
   /** The session's server runs an older Tuti than the app needs (it doesn't serve the app's own calls): nothing is asked of it. */
@@ -157,13 +154,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut,
       // Shown once saved, and only if it's still the session in use (signed out meanwhile stays signed out).
       setProject: (project) => (session ? choose(session, project) : Promise.resolve()),
-      api: session ? createApi(session, () => void ended(session)) : null,
       // A 401 from the router is checked before signing out: a server older than the app's token (outdated) answers one
       // to a session that still holds.
       trpc: session && !outdated ? createTrpc(session, () => void endedUnlessHolds(session)) : null,
       outdated,
     }),
-    [session, save, signOut, ended, endedUnlessHolds, choose, outdated],
+    [session, save, signOut, endedUnlessHolds, choose, outdated],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
@@ -176,13 +172,11 @@ export function useSession() {
   return context;
 }
 
-/** For signed-in screens: the API as the teammate. */
-export function useApi(): Api {
-  const { api } = useSession();
-  if (!api) {
-    throw new Error("useApi is used on a signed-out screen");
-  }
-  return api;
+/** For signed-in screens: the router as the teammate, in the project they chose (each call names it). */
+export function useClient(): Client {
+  const trpc = useTrpc();
+  const project = useSession().session?.project;
+  return useMemo(() => ({ trpc, project }), [trpc, project]);
 }
 
 /** For signed-in screens: the router as the teammate. */

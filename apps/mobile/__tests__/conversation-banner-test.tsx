@@ -3,6 +3,7 @@ import { act, render, screen } from "@testing-library/react-native";
 
 import ConversationRoute from "~/app/conversation/[number]";
 import { behaviourFor } from "~/lib/notifications";
+import { restTrpc } from "./fake-trpc";
 
 // The native header as nothing, and the screen's focus as the test says (`mockFocus`).
 jest.mock("expo-router", () => {
@@ -31,7 +32,9 @@ const mockApi = jest.fn(async () => ({
   onlineUntil: null,
   messages: [],
 }));
-jest.mock("~/lib/session", () => ({ useApi: () => mockApi, useSession: () => ({ session: mockSession }) }));
+// The router as the teammate in acme, answered by REST route (__tests__/fake-trpc.ts): a test serves and checks mockApi.
+const mockClient = { trpc: restTrpc(mockApi, () => mockSession.project), project: mockSession.project };
+jest.mock("~/lib/session", () => ({ useClient: () => mockClient, useSession: () => ({ session: mockSession }) }));
 
 const banner = (project: string, conversation: number) => behaviourFor({ request: { content: { title: "Ada · Acme", data: { project, conversation } } } } as never).shouldShowBanner;
 
