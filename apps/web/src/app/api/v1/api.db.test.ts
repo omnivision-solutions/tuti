@@ -5,7 +5,7 @@ import { hashApiKey } from "@/lib/api-keys";
 import { createApiKey, revokeApiKey } from "@/test/developers";
 import { createPost as createPostOperation } from "@/server/operations/create";
 import { call } from "@/server/operations/run";
-import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addMember, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { firstLine } from "@/server/api-reference-queries";
 import { matchOperation, operations } from "@/server/operations";
@@ -120,6 +120,19 @@ describe("keys", () => {
     expect(await createApiKey(project.slug, "Mine", "READ")).toEqual({
       error: "Only project owners and admins can use project settings",
     });
+  });
+
+  test("a project has up to 25 working keys: a 26th is refused (409); a revoked one frees its place", async () => {
+    const working = await prisma.apiKey.count({ where: { projectId: project.id, revokedAt: null } });
+    await prisma.apiKey.createMany({
+      data: Array.from({ length: 25 - working }, (_, n) => ({ projectId: project.id, name: `Key ${n}`, scope: "READ" as const, keyHash: `hash-${n}`, prefix: "tuti_x", createdById: owner.id })),
+    });
+    const refused = (await callerNow()).apiKeys.create({ project: project.slug, name: "One more", scope: "READ" });
+    await expect(refused).rejects.toMatchObject({ message: "A project can have up to 25 keys. Revoke one you don't use.", code: "CONFLICT" });
+    expect(await prisma.apiKey.count({ where: { projectId: project.id, revokedAt: null } })).toBe(25);
+    const { id } = await prisma.apiKey.findFirstOrThrow({ where: { projectId: project.id, name: "Key 0" } });
+    expect(await revokeApiKey(project.slug, id)).toEqual({});
+    expect(await createApiKey(project.slug, "One more", "READ")).toEqual({ key: expect.stringMatching(/^tuti_/) });
   });
 });
 
