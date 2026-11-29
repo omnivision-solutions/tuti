@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, type HostInstance, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 
+import { AboutFooter } from "~/components/about";
 import { allow } from "~/components/notifications";
 import { permission, registerAgain } from "~/lib/notifications";
 import { useSession, useTrpc } from "~/lib/session";
@@ -141,12 +142,13 @@ export default function NotificationSettings() {
           )}
         </View>
       )}
+      <AboutFooter />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 8 },
+  page: { flexGrow: 1, padding: 16, gap: 8 },
   group: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 16, paddingVertical: 12 },
   rowText: { flex: 1, gap: 2 },
