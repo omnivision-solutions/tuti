@@ -14,7 +14,7 @@ import { updatePost } from "./operations/manage";
 import { setVote } from "./operations/more";
 import { call } from "./operations/run";
 import { resumeEmailSending } from "./email-pause";
-import { emailSignInLink } from "./sign-in-link";
+import { emailSignInLink } from "@/test/sign-in-links";
 
 /**
  * A plan's monthly email limit (emailsPerMonth; packages/jobs/src/email-limits.ts): a project's email to its users is

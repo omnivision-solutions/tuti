@@ -1,8 +1,14 @@
+import { prisma } from "@tuti/db";
 import { type TRPCMutationProcedure, type TRPCQueryProcedure, TRPCError } from "@trpc/server";
+import { headers } from "next/headers";
 
 import { checkedPageLanguage } from "./page-language";
 import { all, allOperations } from "../operations";
-import { type InputOf, type Operation, OperationError, type OutputOf, procedureFor } from "../operations/define";
+import { appPortalMount } from "@/lib/app-portal";
+import { BASE_HEADER } from "@/lib/portal-base";
+
+import { requestTarget } from "../custom-domains";
+import { type Actor, type InputOf, type Operation, OperationError, type OutputOf, procedureFor } from "../operations/define";
 import { baseProcedure, type ProjectField, projectOf, router, signedInProcedure } from "./init";
 
 /**
@@ -41,6 +47,9 @@ function procedure(operation: Operation) {
   if (operation.access === "account") {
     return accountProcedure(operation, allowed);
   }
+  if (operation.access === "public") {
+    return publicProcedure(operation, allowed);
+  }
   // Anyone who can read the portal, signed in or not, for `reader` operations (and whoever writes in the widget's
   // Messages, `messages`); someone signed in for the rest.
   const built = (operation.access === "reader" || operation.access === "messages" ? baseProcedure : signedInProcedure)
@@ -77,6 +86,46 @@ function accountProcedure(operation: Operation, allowed: ReturnType<typeof proce
     .input(inputOf(operation));
   const resolve = ({ ctx, input }: { ctx: { run: (input: unknown) => Promise<unknown> }; input: unknown }) => ctx.run(input);
   return operation.method === "GET" ? built.query(resolve) : built.mutation(resolve);
+}
+
+/**
+ * Signing in (`access: "public"`): anyone, signed in or not, on a private portal too, never a key, and only from the
+ * page's own site, cookie or not (a sign-in another site's page made would sign the browser in as someone else). The
+ * portal is the one the request came to (its host, as the page's links), never one the input names: the run's
+ * `projectId` is its project's, or empty off a portal (the app's own host).
+ */
+/**
+ * The portal a request came to: its host's (a portal's address, or its custom domain), or on the app's own host, Tuti's
+ * own portal under its path (lib/app-portal.ts), which the proxy forwards with that path (BASE_HEADER), as auth.ts reads it.
+ */
+async function portalOfRequest(requestHeaders: Headers): Promise<string | null> {
+  const target = await requestTarget(requestHeaders.get("host"));
+  if (target.kind === "portal") {
+    return target.slug;
+  }
+  const own = appPortalMount();
+  return target.kind === "app" && own && requestHeaders.get(BASE_HEADER) === own.path ? own.slug : null;
+}
+
+function publicProcedure(operation: Operation, allowed: ReturnType<typeof procedureFor>) {
+  const built = baseProcedure
+    .use(async ({ ctx, next }) => {
+      const { who } = ctx;
+      if (who?.kind === "apiKey") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "An API key can't do this" });
+      }
+      if (!ctx.sameSite) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Refused: this change didn't come from this site's own page" });
+      }
+      const slug = await portalOfRequest(await headers());
+      const project = slug ? await prisma.project.findUnique({ where: { slug }, select: { id: true } }) : null;
+      const actor: Actor = who?.kind === "session" ? { kind: "user", userId: who.userId } : { kind: "visitor", visitorHash: null };
+      // The page's language, checked for the portal (a live one), as for every portal call: its email's and its link's.
+      const run = await allowed({ actor, projectId: project?.id ?? "", pageLanguage: project ? await checkedPageLanguage(ctx, project.id) : undefined }, null);
+      return next({ ctx: { run } });
+    })
+    .input(inputOf(operation));
+  return built.mutation(({ ctx, input }) => ctx.run(input));
 }
 
 const record: { [group: string]: { [name: string]: ReturnType<typeof procedure> } } = {};

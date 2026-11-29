@@ -15,7 +15,7 @@ import { updatePost } from "./operations/manage";
 import { addPortalReaders } from "./operations/portal";
 import { call } from "./operations/run";
 import { emailPasswordReset } from "./password-reset";
-import { emailSignInLink } from "./sign-in-link";
+import { emailSignInLink } from "@/test/sign-in-links";
 
 /**
  * What a project sends its users comes from the project (docs/plan.md, Support inbox, item 13):

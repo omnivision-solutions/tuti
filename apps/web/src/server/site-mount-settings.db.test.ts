@@ -16,7 +16,7 @@ import { getSite, removeSite, setSite, verifySite } from "./operations/site";
 import { call } from "./operations/run";
 import { emailPasswordReset } from "./password-reset";
 import { continueToPortal } from "./portal-handoff";
-import { emailSignInLink } from "./sign-in-link";
+import { emailSignInLink } from "@/test/sign-in-links";
 
 /**
  * Putting the portal under a path of the team's site: they set the address, make the site forward

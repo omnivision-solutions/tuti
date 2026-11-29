@@ -21,7 +21,7 @@ import { setVote } from "./operations/more";
 import { call } from "./operations/run";
 import { resumeEmailSending } from "./email-pause";
 import { votersToEmail } from "./post-lists";
-import { emailSignInLink } from "./sign-in-link";
+import { emailSignInLink } from "@/test/sign-in-links";
 
 /** The operator's resume page for `token`, as markup. */
 const resumePage = async (token: string) =>

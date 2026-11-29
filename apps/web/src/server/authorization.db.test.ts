@@ -43,7 +43,6 @@ import * as planLicenses from "./plan-licenses";
 import * as projects from "./projects";
 import * as readerLanguage from "./reader-language";
 import * as rewrite from "./rewrite";
-import * as signInLink from "./sign-in-link";
 import * as widget from "./widget";
 import { createApiReference } from "./operations/api-references";
 import { createCollection, createTab } from "./operations/docs";
@@ -79,7 +78,6 @@ const modules = {
   projects,
   "reader-language": readerLanguage,
   rewrite,
-  "sign-in-link": signInLink,
   widget,
 };
 
@@ -274,15 +272,6 @@ const matrix: Matrix = {
     unassignPlanLicense: { allowed: "signed in", refusesSsoUsers: true, call: (_, f) => planLicenses.unassignPlanLicense(f.assignedPlanLicenseId) },
     // A claim for an unclaimed license (from AppSumo's sign-in): it redirects to Licenses once claimed.
     claimPlanLicense: { allowed: "signed in", refusesSsoUsers: true, call: (_, f) => planLicenses.claimPlanLicense(f.planLicenseClaim) },
-  },
-  // Signing in: anyone may ask for a link; only the address's owner can use it (see sign-in-link.db.test.ts).
-  "sign-in-link": {
-    emailSignInLink: {
-      allowed: "public",
-      call: (slug) => signInLink.emailSignInLink(slug, "/", form({ email: `e2e-${crypto.randomUUID()}@example.com` })),
-    },
-    // The emailed token is the permission (a dead one goes back to the sign-in page).
-    confirmSignInLink: { allowed: "public", call: () => signInLink.confirmSignInLink(form({ token: "not-a-token", next: "/" })) },
   },
   // Anyone may ask for a reset link on a portal or the app; only the address's owner can use it (see password-reset.db.test.ts).
   "password-reset": {
@@ -1665,4 +1654,34 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule: rule! 
   }
   await rule.seed?.(fixture);
   expect(await procedureOutcome(rule.call(await callerAs(writeKey), fixture.slug, fixture))).toBe(byKey);
+});
+
+/**
+ * Signing in (`access: "public"`, docs/plan.md "One way in"): anyone, signed out too, on a private portal too, on the
+ * portal the request came to (its host, never the input); never an API key, and never from another site's page.
+ */
+const PUBLIC_PROCEDURES = {
+  "signInLinks.send": (caller: Caller) => caller.signInLinks.send({ email: `e2e-${crypto.randomUUID()}@example.com`, next: "/" }),
+  // A dead token: back to the sign-in page (the emailed token is the permission; see sign-in-link.db.test.ts).
+  "signInLinks.confirm": (caller: Caller) => caller.signInLinks.confirm({ token: "not-a-token", next: "/" }),
+} satisfies Partial<Record<OperationName, (caller: Caller) => Promise<unknown>>>;
+
+test.each(Object.entries(PUBLIC_PROCEDURES).map(([name, call]) => ({ name, call })))("public procedure $name", async ({ name, call }) => {
+  const fixture = await createFixture("domain");
+  await prisma.project.update({ where: { id: fixture.projectId }, data: { portalAccess: "PRIVATE" } });
+  request.host = `${fixture.slug}.localhost:3100`;
+  // Signed out, on a private portal, and signed in as a reader who isn't on it: both go through.
+  expect(await procedureOutcome(call(await callerAs(null)))).toBe("ok");
+  expect(await procedureOutcome(call(await callerAs(users.outsider)))).toBe("ok");
+  // A key signs nobody in, its own project's portal or not.
+  expect(await procedureOutcome(call(await callerAs({ apiKeyId: fixture.apiKeyId })))).toBe("FORBIDDEN");
+  // Another site's page, cookie or not: refused (it would sign the browser in as someone else).
+  const [{ createCaller }, { requestContext }] = await Promise.all([import("@/server/trpc/server"), import("@/server/trpc/context")]);
+  const elsewhere = createCaller(await requestContext(new Headers({ host: request.host, "sec-fetch-site": "cross-site", origin: "https://elsewhere.example" })));
+  expect(await procedureOutcome(call(elsewhere as unknown as Caller))).toBe("FORBIDDEN");
+  // Off a portal (the app's own host), there's no portal to email a link for (a link opened there goes back to sign in).
+  request.host = "";
+  if (name === "signInLinks.send") {
+    expect(await procedureOutcome(call(await callerAs(null)))).toBe("NOT_FOUND");
+  }
 });

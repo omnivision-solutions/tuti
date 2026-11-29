@@ -576,6 +576,11 @@ test("a visitor signs in to a portal with an emailed link and comes back to the 
   // A card without a line inside it, as every portal card (its footer's line is the app's).
   await expect(vera.locator('[data-slot="card-footer"]')).toHaveCSS("border-top-width", "0px");
   await checkpoint(vera, "portal-sign-in-link-confirm");
+  // Offline when they press it: it says so, and the button stays to try again (the link isn't used up).
+  await vera.route("**/api/trpc/signInLinks.confirm**", (route) => route.abort(), { times: 1 });
+  await vera.getByRole("main").getByRole("button", { name: "Sign in" }).click();
+  await expect(vera.getByRole("main").getByRole("alert")).toHaveText("That sign-in didn't work. Try again.");
+  await checkpoint(vera, "portal-sign-in-link-failed", { fullPage: false });
   await vera.getByRole("main").getByRole("button", { name: "Sign in" }).click();
   await vera.waitForURL(/\/feedback\/feature-requests/);
   // The idea they started is in the box, ready to send; the address has given it up (a reload doesn't bring it back).
@@ -625,17 +630,17 @@ test("a visitor signs in to a portal with an emailed link and comes back to the 
   await wes.keyboard.press("Tab");
   await expect(wes.getByRole("button", { name: "Send another link" })).toBeFocused();
   // Offline: it says so, and can be tried again.
-  await wes.route("**/sign-in*", (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
+  await wes.route("**/api/trpc/signInLinks.send**", (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
   await wes.getByRole("button", { name: "Send another link" }).click();
   await expect(wes.getByRole("status")).toHaveText("We couldn't send the email. Try again.");
   await expect(wes.getByRole("button", { name: "Send another link" })).toBeVisible();
-  await wes.unroute("**/sign-in*");
+  await wes.unroute("**/api/trpc/signInLinks.send**");
   // While another link is on its way, "Use a different email" waits: the answer is about this address.
   let release!: () => void;
   const released = new Promise<void>((resolve) => (release = resolve));
   let holding!: () => void;
   const held = new Promise<void>((resolve) => (holding = resolve));
-  await wes.route("**/sign-in*", async (route) => {
+  await wes.route("**/api/trpc/signInLinks.send**", async (route) => {
     if (route.request().method() === "POST") {
       holding();
       await released;
@@ -652,7 +657,7 @@ test("a visitor signs in to a portal with an emailed link and comes back to the 
   release();
   await expect(wes.getByRole("status")).toHaveText("Another link is on its way.");
   await expect.poll(() => countEmailsTo(wesEmail)).toBe(2);
-  await wes.unroute("**/sign-in*");
+  await wes.unroute("**/api/trpc/signInLinks.send**");
   // Back where they came from.
   await expect(wes.getByRole("link", { name: "Back to Acme" })).toHaveAttribute("href", "/");
   await checkpoint(wes, "portal-sign-in-link-sent-actions");

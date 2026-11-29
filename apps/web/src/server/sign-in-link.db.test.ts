@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, expect, test } from "vitest";
+import { configFile } from "@tuti/testkit";
+import { beforeEach, expect, test, vi } from "vitest";
 
 import SignInLinkPage from "@/app/portal/[project]/(site)/sign-in/link/page";
 import { auth } from "@/server/auth/auth";
@@ -12,11 +13,14 @@ import {
   SIGN_IN_LINKS_PER_CLIENT_PER_HOUR,
   SIGN_IN_LINKS_PER_PORTAL_PER_HOUR,
 } from "@/lib/sign-in-link";
+import { appUrl } from "@/lib/hosts";
+import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
+import { BASE_HEADER } from "@/lib/portal-base";
 import { actAs, createProject, redirectTarget, signUp } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 
-import { confirmSignInLink, emailSignInLink } from "./sign-in-link";
+import { confirmSignInLink, emailSignInLink } from "@/test/sign-in-links";
 
 let project: Awaited<ReturnType<typeof createProject>>;
 
@@ -106,22 +110,31 @@ test("the email has a link to a page that asks to confirm, then signs a new addr
 
 test("asked at a language's address, the email is in that language and its link opens at that address (/de/sign-in/link), so its page is too", async () => {
   const email = newAddress();
-  // What proxy.ts sets on a German address's request.
-  request.headers = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de" };
+  // German live, and asked from its page: what the portal's tRPC client says there.
+  await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", live: true, automatic: false } });
+  request.headers = { [PAGE_LANGUAGE_HEADER]: "de" };
   expect(await ask(email)).toEqual({ sentTo: email });
   const link = await linkTo(email, `Bei ${project.name} anmelden`);
   expect((await mailbox.latestTo(email)).text).toContain(`Hier ist dein Link, um dich bei ${project.name} anzumelden.`);
   expect(link.origin + link.pathname).toBe(`http://${portalHost()}/de/sign-in/link`);
-  // Confirmed there (the page at /de, German live): a new account takes German for its emails.
-  await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", live: true, automatic: false } });
+  // Confirmed there (the page at /de): a new account takes German for its emails.
   const { user } = await confirm(link);
   expect((await prisma.user.findUniqueOrThrow({ where: { id: user!.id } })).language).toBe("de");
+});
+
+test("asked at the portal's own address, the email is in the portal's default language", async () => {
+  const email = newAddress();
+  // A portal in German, asked at /sign-in (no language's address: the page says none).
+  await prisma.project.update({ where: { id: project.id }, data: { language: "de" } });
+  expect(await ask(email)).toEqual({ sentTo: email });
+  const link = await linkTo(email, `Bei ${project.name} anmelden`);
+  expect(link.origin + link.pathname).toBe(`http://${portalHost()}/sign-in/link`);
 });
 
 test("signing in with a link at a language's address keeps the language an account chose", async () => {
   const email = newAddress();
   await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", live: true, automatic: false } });
-  request.headers = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de" };
+  request.headers = { [PAGE_LANGUAGE_HEADER]: "de" };
   await ask(email);
   const { user } = await confirm(await linkTo(email, `Bei ${project.name} anmelden`));
   await prisma.user.update({ where: { id: user!.id }, data: { language: "fr" } });
@@ -401,4 +414,15 @@ test("Better Auth's own magic-link endpoints aren't served (they'd skip the limi
   expect(post.status).toBe(404);
   const verify = await auth.handler(new Request(`http://${host}/api/auth/magic-link/verify?token=x`, { headers: { host } }));
   expect(verify.status).toBe(404);
+});
+
+test("Tuti's own portal, under its path on the app's host: its links are sent and used there", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ ownPortal: { project: project.slug } }));
+  const email = newAddress();
+  // What the proxy says on the app's host under the portal's path.
+  request.host = appUrl().host;
+  request.headers = { [BASE_HEADER]: `/${project.slug}` };
+  expect(await ask(email)).toEqual({ sentTo: email });
+  const { location, user } = await confirm(await linkTo(email), appUrl().host);
+  expect([location, user?.email]).toEqual(["/", email]);
 });
