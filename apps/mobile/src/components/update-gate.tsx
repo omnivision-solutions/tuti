@@ -39,21 +39,21 @@ export function UpdateGate({ children }: { children: ReactNode }) {
       // A check answering after the limit raises no gate.
       let over = false;
       const limit = new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), GATE_LIMIT_MS)));
+      // A rollback to the built-in code (`eas update:roll-back-to-embedded`) applies the same way.
+      const work = Updates.checkForUpdateAsync().then(async ({ isAvailable, isRollBackToEmbedded }) => {
+        if (!(isAvailable || isRollBackToEmbedded) || over) {
+          return false;
+        }
+        setUpdating(true);
+        Keyboard.dismiss();
+        AccessibilityInfo.announceForAccessibility(UPDATING);
+        const fetched = await Updates.fetchUpdateAsync();
+        return fetched.isNew || fetched.isRollBackToEmbedded;
+      });
+      // The limit lets the app go on but stops neither the check nor the download: no next round till they're done.
+      void work.catch(() => {}).finally(() => (running.current = false));
       try {
-        const fetched = await Promise.race([
-          limit,
-          // A rollback to the built-in code (`eas update:roll-back-to-embedded`) applies the same way.
-          Updates.checkForUpdateAsync().then(async ({ isAvailable, isRollBackToEmbedded }) => {
-            if (!(isAvailable || isRollBackToEmbedded) || over) {
-              return false;
-            }
-            setUpdating(true);
-            Keyboard.dismiss();
-            AccessibilityInfo.announceForAccessibility(UPDATING);
-            const fetched = await Updates.fetchUpdateAsync();
-            return fetched.isNew || fetched.isRollBackToEmbedded;
-          }),
-        ]);
+        const fetched = await Promise.race([limit, work]);
         if (fetched && !isBusy() && !held) {
           await Updates.reloadAsync();
         }
@@ -63,7 +63,6 @@ export function UpdateGate({ children }: { children: ReactNode }) {
         over = true;
         clearTimeout(timer);
         setUpdating(false);
-        running.current = false;
       }
     };
     void round();

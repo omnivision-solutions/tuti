@@ -100,6 +100,22 @@ describe("the update gate", () => {
     expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
   });
 
+  it("starts no second check while a download past the limit still runs", async () => {
+    jest.useFakeTimers();
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    await act(() => jest.advanceTimersByTimeAsync(GATE_LIMIT_MS));
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
+    await comeBack();
+    expect(mockUpdates.checkForUpdateAsync).toHaveBeenCalledTimes(1);
+    // Once it's done, the next open checks again.
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+    await comeBack();
+    expect(mockUpdates.checkForUpdateAsync).toHaveBeenCalledTimes(2);
+  });
+
   it("raises no gate for a check that answers after the limit", async () => {
     jest.useFakeTimers();
     let answer!: (result: { isAvailable: boolean }) => void;
