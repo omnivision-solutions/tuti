@@ -204,6 +204,22 @@ test("a save and a Keep up to date that land read the page again, as their serve
   expect(router.refresh).toHaveBeenCalledTimes(2);
 });
 
+test("a Keep up to date asked for while a save is on its way waits for it: one at a time, in the order asked", async () => {
+  let answer = (_: unknown) => {};
+  saveChangelogVersion.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  keepChangelogVersionUpToDate.mockResolvedValue({ version: "v3" });
+  await form();
+  type(title(), "Dunkler Modus für alle");
+  await submit();
+  await act(async () => keep().click());
+  // Not sent while the save is on its way: it could land first, and the save's answer would undo it.
+  expect(saveTranslation).toHaveBeenCalledTimes(1);
+  expect(keepChangelogVersionUpToDate).not.toHaveBeenCalled();
+  await act(async () => answer({ version: "v2" }));
+  expect(keepChangelogVersionUpToDate).toHaveBeenCalledTimes(1);
+  expect(saveTranslation).toHaveBeenCalledTimes(2);
+});
+
 test("Keep up to date follows what's saved, and unsaved edits stay as it changes", async () => {
   keepChangelogVersionUpToDate.mockResolvedValue({ version: "v-kept" });
   const { render } = await form();
