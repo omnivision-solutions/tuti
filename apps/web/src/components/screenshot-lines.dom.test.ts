@@ -7,7 +7,7 @@ const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 
-const { ScreenshotLines } = await import("./screenshot-lines");
+const { LeftoverScreenshots, ScreenshotLines } = await import("./screenshot-lines");
 
 /** The poll's answer: the run's done, and the saved text is at `savedAt`. */
 const answers = (savedAt: string) => vi.fn(async () => new Response(JSON.stringify({ running: false, savedAt }), { status: 200 }));
@@ -85,4 +85,18 @@ test("left before the left-over run's answer comes back, it's not acted on: no t
   const { toast } = await import("sonner");
   expect(toast.success).not.toHaveBeenCalled();
   expect(refresh).not.toHaveBeenCalled();
+});
+
+test("where the lines aren't shown (an entry's version in another language), a run's leftover screenshots are placed all the same: the page read again only if they went in", async () => {
+  for (const [savedAt, read] of [["r2", 1], ["r1", 0]] as const) {
+    refresh.mockClear();
+    const poll = answers(savedAt);
+    vi.stubGlobal("fetch", poll);
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    await act(async () => root.render(h(LeftoverScreenshots, { poll: "/app/acme/changelog/3/screenshots", savedAt: "r1" })));
+    await act(async () => {});
+    expect(poll).toHaveBeenCalledWith("/app/acme/changelog/3/screenshots");
+    expect(refresh).toHaveBeenCalledTimes(read);
+    await act(async () => root.unmount());
+  }
 });

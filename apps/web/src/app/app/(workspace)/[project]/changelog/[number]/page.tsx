@@ -18,6 +18,7 @@ import { SampleBadge } from "@/components/sample-badge";
 import { COMMENTS_HEADING } from "@/lib/comment-threads";
 import { formatDate } from "@/lib/format";
 import { pageTitle } from "@/lib/page-title";
+import { LeftoverScreenshots } from "@/components/screenshot-lines";
 import { serverCaller } from "@/server/trpc/server";
 
 /** The entry's number from the address, or none (a 404). */
@@ -81,7 +82,12 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
     covers,
     me,
     commentUploads,
-  } = await caller.changelog.editor({ project: slug, number, language: typeof language === "string" ? language : undefined });
+  } = await caller.changelog.editor({
+    project: slug,
+    number,
+    // One the read takes (a language's code); anything else opens the default language, as an unknown one does.
+    language: typeof language === "string" && language.length <= 20 ? language : undefined,
+  });
   const commentDocs = new Map(comments.map((comment) => [comment.id, comment.doc]));
 
   return (
@@ -159,6 +165,10 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
               afresh; publishing or unpublishing keeps unsaved edits, and so does a new saved cover (one composed in
               the Publish dialog or by "Make a cover": the form's cover follows it, FeaturedImage).
             */}
+            {version && (screenshots as { leftover?: boolean; savedAt: string }).leftover && (
+              // Placed as the default language's screenshot lines would (they aren't shown here).
+              <LeftoverScreenshots poll={`/app/${slug}/changelog/${entry.number}/screenshots`} savedAt={(screenshots as { savedAt: string }).savedAt} />
+            )}
             {version ? (
               // One per language, carrying what's typed; its form mounted afresh for each read with new text.
               <ChangelogEntryVersionEditor

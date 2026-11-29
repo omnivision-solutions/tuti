@@ -25,6 +25,30 @@ import type { LineScreenshots } from "@/server/operations/screenshots";
 
 /** How often the editor asks whether a screenshot run is done. */
 const SCREENSHOTS_REFRESH_MS = 5_000;
+
+/**
+ * Where the screenshot lines aren't shown (a changelog entry's version in another language): a run's screenshots its job
+ * left out (the editor's read says `leftover`) placed all the same, as ScreenshotLines has them placed as it opens: its
+ * status route asked once, and the page read again only if the saved text changed.
+ */
+export function LeftoverScreenshots({ poll, savedAt }: { poll: string; savedAt: string }) {
+  const router = useRouter();
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(poll)
+      .then((response) => (response.ok ? (response.json() as Promise<{ running?: boolean; savedAt?: string }>) : null))
+      .then((result) => {
+        if (!cancelled && result?.running === false && result.savedAt !== savedAt) {
+          router.refresh();
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [poll, savedAt, router]);
+  return null;
+}
 /** Set as the form starts afresh with a run's screenshots: the new section takes focus. */
 const screenshotsDone = { next: false };
 
