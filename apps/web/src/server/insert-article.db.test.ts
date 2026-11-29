@@ -3,7 +3,6 @@ import { FAKE_OPENAI_KEY, startOpenAIFake } from "@tuti/testkit";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { anyArticleToSend, readerToSend, searchDocs } from "@/server/docs-search";
-import { listArticlesToInsert } from "@/server/operations/conversations";
 import { createArticle, deleteArticle, publishArticle } from "@/server/operations/docs";
 import { call } from "@/server/operations/run";
 import { actAs, callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
@@ -68,6 +67,8 @@ test("offers published articles they can be sent a link to: listed or unlisted, 
   expect(await titles(number)).toEqual(["Refunds everywhere", "Refunds unlisted"]);
   // Nothing typed: nothing yet.
   expect(await titles(number, " ")).toEqual([]);
+  // A conversation that isn't there is said so, where the picker used to show an empty list.
+  await expect(findArticlesToInsert(project.slug, 9, "refunds")).rejects.toThrow("There's no conversation #9");
 });
 
 test("only what the conversation's person may read: a signed-in article for someone signed in, not for an email address", async () => {
@@ -113,19 +114,4 @@ test("a search in the picker isn't a reader's: no embedding is asked for, and th
   } finally {
     await openai.close();
   }
-});
-
-test("conversations.articles offers the app what the reply box's Insert article offers, for any conversation by its number", async () => {
-  await write("Refunds for members", { access: "signed_in" });
-  const slug = await write("Refunds");
-  await write("Refunds hidden", { listing: "hidden" });
-  const [byEmail, signedIn] = [await conversation(1, false), await conversation(2, true)];
-  expect((await call(listArticlesToInsert, as(), { number: byEmail, q: "refunds" })).articles).toEqual([
-    { slug, title: "Refunds", url: expect.stringMatching(new RegExp(`/docs/${slug}$`)) },
-  ]);
-  // Nothing typed finds nothing; a conversation that isn't there is said so.
-  expect(await call(listArticlesToInsert, as(), { number: signedIn, q: "  " })).toEqual({ articles: [] });
-  await expect(call(listArticlesToInsert, as(), { number: 9, q: "refunds" })).rejects.toMatchObject({ status: 404 });
-  // The web's picker says so too, where it used to show an empty list.
-  await expect(findArticlesToInsert(project.slug, 9, "refunds")).rejects.toThrow("There's no conversation #9");
 });

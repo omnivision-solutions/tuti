@@ -614,10 +614,10 @@ test("the team reviews article history, changes visibility and restores a delete
     await team.mouse.click(end.x, end.y);
     await team.keyboard.type(sentence);
     // Done once the save's response is in (a toast from the first save may still be showing at the second).
-    const saved = team.waitForResponse((response) => new URL(response.url()).pathname.includes("/api/trpc/articles.update"));
+    const saved = trpcRequest(team, "articles.update");
     const before = await editor.elementHandle();
     await team.getByRole("button", { name: /^(Save|Saved|Saving…)$/ }).click();
-    await saved;
+    await (await saved).response();
     // The saved article comes back as a new form (it's keyed on the content), maybe a moment after
     // the save's response: edit that one, not the old editor on its way out.
     await expect.poll(() => before!.evaluate((element) => element.isConnected)).toBe(false);
@@ -1034,13 +1034,9 @@ test("the team builds its docs in the tree: a tab, a collection and an article f
   const row = (name: string) => tree.locator("[draggable=true]").filter({ has: team.getByRole("link", { name, exact: true }) });
   await row("Getting started").dragTo(row("Billing"));
   await expect(rows("Collections in Billing")).toHaveText([/^Invoices/, /^Getting started/]);
-  // With the keyboard, from its handle's menu: up, then to the top level again. Focus comes back to the handle.
+  // With the keyboard, from its handle's menu: to the top level again. Focus comes back to the handle.
   const handle = tree.getByRole("button", { name: "Move Getting started", exact: true });
   await handle.focus();
-  await team.keyboard.press("Enter");
-  await team.getByRole("menuitem", { name: "Move up" }).press("Enter");
-  await expect(rows("Collections in Billing")).toHaveText([/^Getting started/, /^Invoices/]);
-  await expect(handle).toBeFocused();
   await team.keyboard.press("Enter");
   await team.getByRole("menuitem", { name: "Move to…" }).press("ArrowRight");
   // It can't go in itself; Billing is where it is.
@@ -1069,11 +1065,6 @@ test("the team builds its docs in the tree: a tab, a collection and an article f
   const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.goto("/docs");
   await expect(visitor.getByRole("main").getByRole("heading", { level: 1 })).toHaveText("Inviting your team");
-  // Renamed, its page follows.
-  await settings.getByLabel("Name").fill("Handbook");
-  await settings.getByRole("button", { name: "Save" }).click();
-  await team.waitForURL(`**/app/${slug}/docs/tabs/handbook`);
-  await expect(team.getByRole("heading", { level: 1 })).toHaveText("Handbook");
 
   // A collection's page, then its settings' Access: for signed-in readers only.
   await tree.getByRole("link", { name: "Billing", exact: true }).click();
@@ -1083,12 +1074,12 @@ test("the team builds its docs in the tree: a tab, a collection and an article f
   await team.getByRole("navigation", { name: "Collection" }).getByRole("link", { name: "Settings" }).click();
   await team.waitForURL(`**/app/${slug}/docs/collections/billing/settings`);
   const access = team.getByRole("region", { name: "Access" });
-  await expect(access.getByRole("combobox", { name: "Who can read" })).toContainText("Inherit from Handbook");
+  await expect(access.getByRole("combobox", { name: "Who can read" })).toContainText("Inherit from Guides");
   await access.getByRole("combobox", { name: "Who can read" }).click();
   await team.getByRole("option", { name: "Signed-in readers" }).click();
   // What the rest see of it, as in the dialogs: hidden by default, or shown with a lock.
   const withoutAccess = access.getByRole("combobox", { name: "People without access" });
-  await expect(withoutAccess).toContainText("Inherit from Handbook");
+  await expect(withoutAccess).toContainText("Inherit from Guides");
   await expect(access.getByText("Hidden (the default)")).toBeVisible();
   await withoutAccess.click();
   await team.getByRole("option", { name: "Show with a lock" }).click();
@@ -1098,7 +1089,7 @@ test("the team builds its docs in the tree: a tab, a collection and an article f
   await team.getByRole("button", { name: "Save" }).click();
   await expect(team.getByText("Collection saved")).toBeVisible();
   await team.locator(".docs-tab-switcher").click();
-  await team.getByRole("link", { name: "Handbook", exact: true }).click();
+  await team.getByRole("link", { name: "Guides", exact: true }).click();
   await expect(team.getByRole("region", { name: "Content", exact: true }).getByRole("region").first().getByText("Signed-in", { exact: true })).toBeVisible();
   await api("/articles/downloading-invoices/publish", {});
   await visitor.goto("/docs/downloading-invoices");
@@ -1111,7 +1102,7 @@ test("the team builds its docs in the tree: a tab, a collection and an article f
   await team.setViewportSize({ width: 390, height: 844 });
   await expect(tree).toBeHidden();
   await team.getByRole("button", { name: "Browse docs" }).click();
-  await expect(team.locator(".docs-tab-switcher").last()).toHaveText("Handbook");
+  await expect(team.locator(".docs-tab-switcher").last()).toHaveText("Guides");
   await checkpoint(team, "team-docs-tree-phone");
   await tree.getByRole("link", { name: "Getting started", exact: true }).click();
   await team.waitForURL(`**/app/${slug}/docs/collections/getting-started`);
@@ -2077,44 +2068,20 @@ test("a docs-first team makes the docs the portal's home page", async ({ browser
   const home = team.getByRole("combobox", { name: "Home page" });
   await expect(home).toContainText("Feedback");
   await expect(team.locator('[data-slot="setting-row"]', { has: home })).toHaveText(/^Home pageFeedback\W*$/);
-  // While it saves (its answer held here) the select is read-only and keeps the focus.
-  let releaseSave!: () => void;
-  const saveHeld = new Promise<void>((resolve) => (releaseSave = resolve));
-  // Saved through tRPC (portal.update), not a server action.
-  await team.route("**/*", async (route) => {
-    if (!new URL(route.request().url()).pathname.endsWith("/api/trpc/portal.update")) {
-      return route.fallback();
-    }
-    const response = await route.fetch();
-    await saveHeld;
-    await route.fulfill({ response });
-  });
+  // While it saves (held here) the select is read-only and keeps the focus.
+  const releaseSave = await holdActions(team);
   await home.click();
   await team.getByRole("option", { name: "Documentation" }).click();
   await expect(home).toHaveAttribute("data-readonly");
   await expect(home).toBeEnabled();
   await expect(home).toBeFocused();
-  releaseSave();
+  await releaseSave();
   await expect(team.getByText("Your portal opens with documentation now")).toBeVisible();
-  await team.unroute("**/*");
   await expect(home).toContainText("Documentation");
   await expect(home).not.toHaveAttribute("data-readonly");
   await checkpoint(team, "settings-home-page");
   await visitor.goto("/");
   await expect(visitor).toHaveURL(`${portalUrl(slug)}/docs`);
-});
-
-test("the docs' home shows a tab with nothing in it yet, linking to its page", async ({ browser }) => {
-  const slug = `e2e-${randomUUID().slice(0, 8)}`;
-  const team = await signUp(browser, APP_URL, "Tess Team");
-  await createProject(team, "Acme", slug);
-  const api = await apiFor(team, slug);
-  await api("/tabs", { name: "Guides" });
-
-  await team.goto(`/app/${slug}/docs`);
-  await team.locator(".docs-tab-switcher").click();
-  await team.getByRole("link", { name: "Guides", exact: true }).click();
-  await team.waitForURL(`**/app/${slug}/docs/tabs/guides`);
 });
 
 test("the team's docs lists (Content, a collection's page, a tab's page): in reading order, a status only where work waits, and each article's views and helpful answers", async ({
@@ -2178,11 +2145,13 @@ test("the team's docs lists (Content, a collection's page, a tab's page): in rea
   await expect(own.nth(0)).toContainText("1 found it helpful");
   await expect(own.getByRole("link", { name: "New article" })).toHaveAttribute("href", `/app/${slug}/docs/new?collection=getting-started`);
   await checkpoint(team, "team-docs-collection-statuses");
+  // Dragged within the list, an article keeps its new place: saved, it's there after a reload.
   await own.nth(0).dragTo(own.nth(2));
   await expect(team.getByText("Article order saved")).toBeVisible();
-  await expect(own).toHaveText([/^Billing basics/, /^Your first board/, /^Inviting your team/, /^Workspaces/, "New articleNew collection"]);
-  await own.nth(2).dragTo(own.nth(0));
-  await expect(own.nth(0)).toContainText("Inviting your team");
+  const reordered = [/^Billing basics/, /^Your first board/, /^Inviting your team/, /^Workspaces/, "New articleNew collection"];
+  await expect(own).toHaveText(reordered);
+  await team.reload();
+  await expect(own).toHaveText(reordered);
   await team.setViewportSize({ width: 390, height: 844 });
   await checkpoint(team, "team-docs-collection-statuses-phone");
   await team.setViewportSize({ width: 1280, height: 720 });

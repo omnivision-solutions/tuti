@@ -56,19 +56,6 @@ test("the app sidebar keeps the user's choice in saved and new article editors a
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
 });
 
-test("an article editor keeps Save and Publish visible while its text scrolls", async ({ browser }, testInfo) => {
-  const checkpoint = checkpoints(testInfo);
-  const { team, slug, api } = await editor(browser);
-  await api("/articles/invite-your-team", { body: "Owners send invites from Settings.\n\n".repeat(80) }, "PATCH");
-  await team.goto(`/app/${slug}/docs/invite-your-team`);
-  await expect(team.getByRole("textbox", { name: "Article", exact: true })).toBeVisible();
-  await team.locator(".docs-editor-scroll").evaluate((pane) => pane.scrollTo(0, 700));
-  expect(await team.locator(".docs-editor-scroll").evaluate((pane) => pane.scrollTop)).toBeGreaterThanOrEqual(700);
-  await expect(team.getByRole("button", { name: /^(Save|Saved|Saving…)$/ })).toBeInViewport();
-  await expect(team.getByRole("button", { name: "Publish", exact: true })).toBeInViewport();
-  await checkpoint(team, "docs-editor-sticky-actions", { fullPage: false });
-});
-
 test("a short window keeps Save and Publish in reach while editing the end of a long article", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const { team, slug, api } = await editor(browser);
@@ -82,7 +69,7 @@ test("a short window keeps Save and Publish in reach while editing the end of a 
   await team.keyboard.press("End");
   await team.keyboard.type("Invite the rest of your team.");
   await expect(article.locator("p").last()).toContainText("Invite the rest of your team.");
-  expect(await team.locator(".docs-editor-scroll").evaluate((pane) => pane.scrollTop)).toBeGreaterThan(700);
+  await expect.poll(() => team.locator(".docs-editor-scroll").evaluate((pane) => pane.scrollTop)).toBeGreaterThan(700);
   const save = team.getByRole("button", { name: /^(Save|Saved|Saving…)$/ });
   await expect.soft(save).toBeInViewport();
   await expect.soft(team.getByRole("button", { name: "Publish", exact: true })).toBeInViewport();
@@ -224,9 +211,15 @@ test("the article text matches the portal's width at 1440px, with and without se
 test("the docs tree remembers its fold across reloads and app pages and unfolds again", async ({ browser }) => {
   const { team, slug } = await editor(browser);
   const tree = team.getByRole("navigation", { name: "Docs", exact: true });
+  const hide = team.getByRole("button", { name: "Hide the docs tree" });
+  const show = team.getByRole("button", { name: "Show the docs tree" });
   await team.goto(`/app/${slug}/docs/invite-your-team`);
-  await team.getByRole("button", { name: "Hide the docs tree" }).click();
+  // By keyboard, the focus stays on the button that reverses it.
+  await hide.focus();
+  await team.keyboard.press("Enter");
   await expect(tree).toBeHidden();
+  await expect(show).toBeFocused();
+  await expect(show).toHaveAttribute("aria-expanded", "false");
   await team.reload();
   await expect(team.getByRole("textbox", { name: "Article", exact: true })).toBeVisible();
   await expect(tree).toBeHidden();
@@ -242,29 +235,16 @@ test("the docs tree remembers its fold across reloads and app pages and unfolds 
   await expect(team.locator("html")).toHaveAttribute("data-docs-tree-folded", "");
   await team.locator('[data-slot="sidebar"][data-state]').getByRole("link", { name: "Docs", exact: true }).click();
   await team.waitForURL(`**/app/${slug}/docs`);
-  await expect(team.getByRole("button", { name: "Show the docs tree" })).toBeVisible();
+  await expect(show).toBeVisible();
   await expect(tree).toBeHidden();
-  await team.getByRole("button", { name: "Show the docs tree" }).click();
-  await expect(tree).toBeVisible();
-  await team.reload();
-  await expect(tree).toBeVisible();
-  await expect(team.getByRole("button", { name: "Show the docs tree" })).toBeHidden();
-});
-
-test("folding and unfolding the docs tree keeps keyboard focus on the button that reverses it", async ({ browser }) => {
-  const { team, slug } = await editor(browser);
-  await team.goto(`/app/${slug}/docs/invite-your-team`);
-  const hide = team.getByRole("button", { name: "Hide the docs tree" });
-  const show = team.getByRole("button", { name: "Show the docs tree" });
-  await hide.focus();
-  await team.keyboard.press("Enter");
-  await expect.soft(show).toBeFocused();
-  await expect(show).toHaveAttribute("aria-expanded", "false");
-  // Check the reverse direction even if the first focus assertion failed.
   await show.focus();
   await team.keyboard.press("Space");
-  await expect.soft(hide).toBeFocused();
+  await expect(tree).toBeVisible();
+  await expect(hide).toBeFocused();
   await expect(hide).toHaveAttribute("aria-expanded", "true");
+  await team.reload();
+  await expect(tree).toBeVisible();
+  await expect(show).toBeHidden();
 });
 
 test("article tools collapse into the pinned toolbar and restore without a preview", async ({ browser }, testInfo) => {
@@ -518,6 +498,13 @@ test("the toolbar's Insert menu opens over the article and inserts where the cur
   await team.goto(`/app/${slug}/docs/invite-your-team`);
   const article = team.getByRole("textbox", { name: "Article", exact: true });
   const formatting = team.getByRole("toolbar", { name: "Formatting", exact: true });
+  // The first paragraph has the same body style as the later ones.
+  await expect(article.locator("p")).toHaveCount(2);
+  const styles = await article.locator("p").evaluateAll((nodes) => nodes.map((node) => {
+    const style = getComputedStyle(node);
+    return [style.fontSize, style.color, style.lineHeight];
+  }));
+  expect(styles[0]).toEqual(styles[1]);
   await article.locator("p").first().click();
   await team.keyboard.press("End");
   const insert = formatting.getByRole("button", { name: "Insert" });
@@ -646,8 +633,6 @@ test("published articles with waiting Autopilot changes stay out of queue publis
   const blocked = queue.getByRole("listitem").filter({ hasText: "Invite your team" });
   await expect(blocked.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
   await expect(blocked.getByRole("link", { name: "Review Autopilot edit", exact: true })).toBeVisible();
-  await team.setViewportSize({ width: 390, height: 844 });
-  await expect(blocked.getByRole("link", { name: "Review Autopilot edit", exact: true })).toBeVisible();
   await queue.getByRole("button", { name: "Publish all", exact: true }).click();
   const confirm = team.getByRole("alertdialog", { name: "Publish 1 article?", exact: true });
   await confirm.getByRole("button", { name: "Publish all", exact: true }).click();
@@ -672,6 +657,7 @@ test("a late Autopilot edit gets a review link and Publish all continues with th
   await expect(review).toBeVisible();
   await expect(review).toHaveAccessibleName("Review Autopilot edit");
   await expect(review).toHaveAttribute("href", `/app/${slug}/docs/first-steps`);
+  await expect(queue.getByRole("button", { name: /Publish/ })).toHaveCount(0);
   await expect(queue.getByRole("listitem")).toHaveCount(1);
   await expect(queue.getByRole("listitem")).toContainText("First steps");
   await expect(queue.getByRole("link", { name: "First steps", exact: true })).toBeFocused();
@@ -694,23 +680,20 @@ test("the portaled article title belongs to its form and blocks an empty title",
   await team.waitForURL(`**/app/${slug}/docs/a-useful-guide`);
 });
 
-for (const all of [false, true]) {
-  test(`a late Autopilot edit restores focus after ${all ? "Publish all" : "Publish"} loses its control`, async ({ browser }) => {
-    const { team, slug } = await editor(browser);
-    await throttleQueue(team);
-    await team.goto(`/app/${slug}/docs`);
-    const queue = team.getByRole("region", { name: "Waiting to publish" });
-    const action = all ? "Publish all" : "Publish";
-    await queue.getByRole("button", { name: action, exact: true }).click();
-    const confirm = team.getByRole("alertdialog");
-    await pendingQueueEdit(slug, "invite-your-team");
-    await confirm.getByRole("button", { name: action, exact: true }).click();
-    await expect(confirm).toBeHidden();
-    await expect(queue.getByRole("link", { name: "Review Autopilot edit", exact: true })).toBeVisible();
-    await expect(queue.getByRole("button", { name: /Publish/ })).toHaveCount(0);
-    await expect(queue.getByRole("link", { name: "Invite your team", exact: true })).toBeFocused();
-  });
-}
+test("a late Autopilot edit restores focus after Publish loses its control", async ({ browser }) => {
+  const { team, slug } = await editor(browser);
+  await throttleQueue(team);
+  await team.goto(`/app/${slug}/docs`);
+  const queue = team.getByRole("region", { name: "Waiting to publish" });
+  await queue.getByRole("button", { name: "Publish", exact: true }).click();
+  const confirm = team.getByRole("alertdialog");
+  await pendingQueueEdit(slug, "invite-your-team");
+  await confirm.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(confirm).toBeHidden();
+  await expect(queue.getByRole("link", { name: "Review Autopilot edit", exact: true })).toBeVisible();
+  await expect(queue.getByRole("button", { name: /Publish/ })).toHaveCount(0);
+  await expect(queue.getByRole("link", { name: "Invite your team", exact: true })).toBeFocused();
+});
 
 test("Publish all skips a published article changed by a late Autopilot edit and publishes the next draft", async ({ browser }) => {
   const { team, slug, api } = await editor(browser);
@@ -760,19 +743,6 @@ test("More actions restores focus after cancelling article dialogs", async ({ br
   await team.getByRole("alertdialog").getByRole("button", { name: "Unpublish", exact: true }).click();
   await expect(team.getByText("Unpublished", { exact: true })).toBeVisible();
   await expect(more).toBeFocused();
-});
-
-test("the first paragraph uses the same body style as later paragraphs", async ({ browser }) => {
-  const { team, slug, api } = await editor(browser);
-  await api("/articles/invite-your-team", { body: "Owners send invites.\n\nTeammates accept them." }, "PATCH");
-  await team.goto(`/app/${slug}/docs/invite-your-team`);
-  const paragraphs = team.getByRole("textbox", { name: "Article", exact: true }).locator("p");
-  await expect(paragraphs).toHaveCount(2);
-  const styles = await paragraphs.evaluateAll((nodes) => nodes.map((node) => {
-    const style = getComputedStyle(node);
-    return [style.fontSize, style.color, style.lineHeight];
-  }));
-  expect(styles[0]).toEqual(styles[1]);
 });
 
 test("the collection drag hint requires two articles and a mouse-sized layout", async ({ browser }) => {

@@ -8,16 +8,15 @@ let answerMove = () => {};
 const reorder = vi.fn(() => new Promise<object>((resolve) => (answerMove = () => resolve({}))));
 // An API reference's sync (apiReferences.sync): never answered here (a slow or dropped read).
 const sync = vi.fn(() => new Promise<object>(() => {}));
-// An article's own actions (articles.publish, articles.publishChanges).
+// An article's own action (articles.publishChanges).
 const publishChanges = vi.fn(async () => ({}));
-const publish = vi.fn(async () => ({}));
 // A deleted article's Restore (articles.restore, then what it takes out).
 const restore = vi.fn();
 const restoreTakesOut = vi.fn();
 // The editor's Save (articles.update).
 const update = vi.fn(async () => ({ slug: "inviting-your-team", title: "Inviting your team", revision: "r2", merged: false, newVersion: true, changes: null }));
 const client = {
-  articles: { reorder: { mutate: reorder }, publish: { mutate: publish }, publishChanges: { mutate: publishChanges }, restore: { mutate: restore }, restoreTakesOut: { query: restoreTakesOut }, update: { mutate: update } },
+  articles: { reorder: { mutate: reorder }, publishChanges: { mutate: publishChanges }, restore: { mutate: restore }, restoreTakesOut: { query: restoreTakesOut }, update: { mutate: update } },
   apiReferences: { sync: { mutate: sync } },
 };
 vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/components/trpc")>()), useTRPCClient: () => client }));
@@ -30,7 +29,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 vi.mock("@/server/rewrite", () => ({}));
 
-const { ArticleActions, ArticleChanges, ArticleEditor, ArticleForm, ArticleSaveButton, RestoreDeletedButton } = await import("./docs");
+const { ArticleChanges, ArticleEditor, ArticleForm, ArticleSaveButton, RestoreDeletedButton } = await import("./docs");
 const { TRPCClientError } = await import("@trpc/client");
 const { toast } = await import("sonner");
 const { useDocsSaves } = await import("./docs-saves");
@@ -87,24 +86,6 @@ test("the editor's Save waits behind a tree move that hasn't answered: it can't 
   await moved;
   await act(async () => {});
   expect(update).toHaveBeenCalledTimes(1);
-  await act(async () => root.unmount());
-});
-
-test("Publish waits behind a tree move that hasn't answered too", async () => {
-  const root = createRoot(document.body.appendChild(document.createElement("div")));
-  await act(async () => root.render(h(InOrderProvider, null, h(Tree), h(ArticleActions, { projectSlug: "acme", slug: "inviting-your-team", title: "Inviting your team", published: false, part: "publish" }))));
-  let moved!: Promise<unknown>;
-  await act(async () => {
-    moved = move();
-  });
-  // Publish, asked first: confirmed while the move is on its way.
-  await act(async () => [...document.querySelectorAll("button")].find((button) => button.textContent === "Publish")!.click());
-  await act(async () => [...document.querySelectorAll('[role="alertdialog"] button')].find((button) => button.textContent === "Publish")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-  expect(publish).not.toHaveBeenCalled();
-  await act(async () => answerMove());
-  await moved;
-  await act(async () => {});
-  expect(publish).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
 });
 

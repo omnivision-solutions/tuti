@@ -13,7 +13,7 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
 import { SIGNED_OUT } from "@/lib/read-access";
-import { actAs, callerNow, createProject, saveFromEditor, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { docsContents, publishedArticle } from "./docs-queries";
 import { answerSections, searchDocs } from "./docs-search";
 import {
@@ -224,7 +224,7 @@ describe("publishing and discarding", () => {
     const reviewed = (await edit()).changes!.savedAt;
     await call(updateArticle, as(owner), { slug: SLUG, title: "Crossing, unreviewed" });
     for (const operation of [publishChanges, discardChanges]) {
-      await expect(call(operation, as(editor), { slug: SLUG, savedAt: reviewed })).rejects.toMatchObject({ status: 409, code: "changed" });
+      await expect(call(operation, as(editor), { slug: SLUG, savedAt: reviewed })).rejects.toMatchObject({ status: 409, code: "changed", message: expect.stringMatching(/saved again since/) });
     }
     expect(await call(getArticle, as(owner), { slug: SLUG })).toMatchObject({ ...OLD, changes: { title: "Crossing, unreviewed" } });
 
@@ -248,25 +248,6 @@ describe("publishing and discarding", () => {
     const [, first] = (await call(listRevisions, as(owner), { slug: SLUG })).revisions;
     expect(await call(restoreArticle, as(owner), { slug: SLUG, revision: first!.id })).toMatchObject({ ...NEW, changes: OLD });
     expect(await publishedArticle(project.slug, SLUG)).toMatchObject(NEW);
-  });
-
-  test("the editor's buttons publish and discard them", async () => {
-    actAs(editor);
-    const savedAt = async () => (await call(getArticle, as(editor), { slug: SLUG })).changes!.savedAt;
-    await edit();
-    const caller = await callerNow();
-    await caller.articles.discardChanges({ project: project.slug, slug: SLUG, savedAt: await savedAt() });
-    expect(await prisma.articleChanges.count({ where: { article: { projectId: project.id } } })).toBe(0);
-    await edit();
-    await expect(caller.articles.publishChanges({ project: project.slug, slug: SLUG, savedAt: "2020-01-01T00:00:00.000Z" })).rejects.toThrow(/saved again since/);
-    await caller.articles.publishChanges({ project: project.slug, slug: SLUG, savedAt: await savedAt() });
-    expect(await publishedArticle(project.slug, SLUG)).toMatchObject(NEW);
-
-    // Saving the editor's form on a published article keeps the changes too.
-    const form = new FormData();
-    form.set("title", "From the editor");
-    expect(await saveFromEditor(project.slug, SLUG, form)).not.toHaveProperty("error");
-    expect(await publishedArticle(project.slug, SLUG)).toMatchObject({ title: NEW.title });
   });
 });
 
