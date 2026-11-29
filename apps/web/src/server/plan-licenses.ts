@@ -44,15 +44,11 @@ async function stillCharging(projectId: string, recorded: string | null): Promis
   }
 }
 
-/**
- * Takes the change in a transaction holding the license's row, if `userId` holds it, or (`orProjectAdmin`) owns or
- * administers the project it's on.
- */
-async function change(userId: string, licenseId: string, run: (tx: Prisma.TransactionClient) => Promise<void>, orProjectAdmin = false) {
-  const theirs = { OR: [{ userId }, ...(orProjectAdmin ? [{ project: { team: { some: { userId, role: { in: ["OWNER" as const, "ADMIN" as const] } } } } }] : [])] };
+/** Takes the change in a transaction holding the license's row, if `userId` holds it. */
+async function change(userId: string, licenseId: string, run: (tx: Prisma.TransactionClient) => Promise<void>) {
   try {
     await prisma.$transaction(async (tx) => {
-      if (!(await lockPlanLicense(tx, licenseId)) || !(await tx.planLicense.count({ where: { id: licenseId, ...theirs } }))) {
+      if (!(await lockPlanLicense(tx, licenseId)) || !(await tx.planLicense.count({ where: { id: licenseId, userId } }))) {
         throw new Refused("That license isn't on your account");
       }
       await run(tx);
@@ -121,37 +117,19 @@ export async function assignPlanLicense(projectSlug: string, licenseId: string):
 }
 
 /**
- * "Unassign" a license from its project: the project is back on its own plan (the default, or its trial's). Its holder,
- * or the project's owners and admins (a license whose holder left the team, or that was revoked, mustn't keep the
- * project from buying a plan).
+ * Account → Licenses' "Unassign": its holder takes the license off its project, which is back on its own plan (the
+ * default, or its trial's). A project's owners and admins have Billing's (planLicenses.unassign).
  */
-export async function unassignPlanLicense(licenseId: string, projectSlug?: string): Promise<{ error?: string }> {
+export async function unassignPlanLicense(licenseId: string): Promise<{ error?: string }> {
   const session = await getAccountSession();
   if (!session) {
     return { error: "Sign in to manage your licenses" };
   }
-  // An owner or admin of that project who doesn't hold the license hears it moved too, not that it isn't theirs.
-  const moved = { error: "This license isn't on this project any more. Reload the page." };
-  if (projectSlug !== undefined) {
-    const project = await getAdminProject(String(projectSlug));
-    if (project && !(await prisma.planLicense.count({ where: { id: String(licenseId), projectId: project.id } }))) {
-      return moved;
-    }
-  }
   let from: string | null = null;
-  const result = await change(
-    session.user.id,
-    String(licenseId),
-    async (tx) => {
-      // From a project's Billing (`projectSlug`): that project's license only, should it have moved since the page loaded.
-      if (projectSlug !== undefined && !(await tx.planLicense.count({ where: { id: licenseId, project: { slug: String(projectSlug) } } }))) {
-        throw new Refused(moved.error);
-      }
-      from = (await tx.planLicense.findUniqueOrThrow({ where: { id: licenseId }, select: { projectId: true } })).projectId;
-      await releasePlanLicense(tx, licenseId);
-    },
-    true,
-  );
+  const result = await change(session.user.id, String(licenseId), async (tx) => {
+    from = (await tx.planLicense.findUniqueOrThrow({ where: { id: licenseId }, select: { projectId: true } })).projectId;
+    await releasePlanLicense(tx, licenseId);
+  });
   if (from && !result.error) {
     await endBadgeWithLicense(from);
   }

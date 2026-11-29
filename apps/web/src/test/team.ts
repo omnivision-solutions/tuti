@@ -6,7 +6,7 @@ import { callerNow } from "./helpers";
  * Settings → Team & roles' saves (team.*, invitations.*), through tRPC as the page makes them, as the person acting
  * (actAs): what they answer, or `{ error }` with the refusal's message. Anything else (the database down) is thrown.
  */
-const said = <T,>(answer: Promise<T>): Promise<Partial<T> & { error?: string }> =>
+export const said = <T,>(answer: Promise<T>): Promise<Partial<T> & { error?: string }> =>
   answer.then(
     (result) => result as Partial<T> & { error?: string },
     (error: unknown) => {

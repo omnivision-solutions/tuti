@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { UsageMonths } from "@/components/usage-months";
 
-import { createProject, signUp } from "@/test/helpers";
+import { callerAs, createProject, signUp } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 import { createPost } from "./operations/create";
@@ -77,7 +77,7 @@ test("past a paid plan's included emails, each spends credits.perEmail (0.2) and
   // Emails aren't AI requests.
   expect(month).toMatchObject({ requests: 0, credits: 0.4 });
   // Billing's Usage: an Emails row with its count and credits, said in the month's line, in its credits.
-  const usage = renderToStaticMarkup((await UsageMonths({ projectId: project.id }))!).replaceAll("&#x27;", "'");
+  const usage = renderToStaticMarkup(UsageMonths(await (await callerAs(owner)).usage.get({ project: project.slug, months: 12 }))).replaceAll("&#x27;", "'");
   expect(usage).toMatch(/<td[^>]*>Emails<\/td><td[^>]*>2<\/td><td[^>]*>0<\/td><td[^>]*>0\.4<\/td>/);
   expect(usage).toContain("; 2 emails past the plan's");
   expect(usage).toContain(">0.4 credits<");

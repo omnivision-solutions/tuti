@@ -7,11 +7,15 @@ import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { topUpCredits } from "@/server/operations/credits";
 import { getPlan, subscribePlan } from "@/server/operations/plan";
 import { call } from "@/server/operations/run";
-import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addMember, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
+import { said } from "@/test/team";
 
 import { assignPlanLicense, unassignPlanLicense } from "./plan-licenses";
 
 /** Plan licenses (docs/plan.md, Plan licenses): an account's licenses, each giving its plan to the one project it's assigned to. */
+
+/** Billing's Unassign (planLicenses.unassign), as the person acting. */
+const unassignFromBilling = async (slug: string, licenseId: string) => said((await callerNow()).planLicenses.unassign({ project: slug, licenseId }));
 
 let stripe: StripeFake;
 let owner: TestUser;
@@ -82,7 +86,7 @@ test("a license replaces a running trial's plan, and the trial is back once it's
   expect(await planOf()).toBe("pro");
 });
 
-test("only its holder assigns it, to a project they own or administer; its holder or the project's owners and admins unassign it", async () => {
+test("only its holder assigns it, to a project they own or administer; its holder unassigns it, or the project's owners and admins from Billing", async () => {
   const someone = await signUp("Someone");
   const theirs = await license(someone.id);
   expect(await assignPlanLicense(project.slug, theirs.id)).toEqual({ error: "That license isn't on your account" });
@@ -99,14 +103,17 @@ test("only its holder assigns it, to a project they own or administer; its holde
   expect(await assignPlanLicense(project.slug, admins.id)).toEqual({});
   actAs(member);
   expect(await unassignPlanLicense(admins.id)).toEqual({ error: "That license isn't on your account" });
+  expect(await unassignFromBilling(project.slug, admins.id)).toEqual({ error: "Only project owners and admins can use project settings" });
   expect(await planOf()).toBe("appsumo-2");
   actAs(admin);
   expect(await unassignPlanLicense(admins.id)).toEqual({});
   expect(await assignPlanLicense(project.slug, admins.id)).toEqual({});
-  // Its holder gone from the team, the owner takes it off, and the project can buy a plan.
+  // Its holder gone from the team, the owner takes it off from Billing (not from Account: it isn't theirs), and the
+  // project can buy a plan.
   await prisma.teamMember.deleteMany({ where: { projectId: project.id, userId: admin.id } });
   actAs(owner);
-  expect(await unassignPlanLicense(admins.id)).toEqual({});
+  expect(await unassignPlanLicense(admins.id)).toEqual({ error: "That license isn't on your account" });
+  expect(await unassignFromBilling(project.slug, admins.id)).toEqual({});
   expect(await planOf()).toBe("free");
   expect(await prisma.planLicense.findUniqueOrThrow({ where: { id: admins.id } })).toMatchObject({ userId: admin.id, projectId: null });
 });
@@ -175,13 +182,13 @@ test("unassigning from a project's Billing takes the license off that project on
   // Moved since (another tab), then Billing's old page says unassign: refused, still on the other project.
   expect(await unassignPlanLicense(held.id)).toEqual({});
   expect(await assignPlanLicense(other.slug, held.id)).toEqual({});
-  expect(await unassignPlanLicense(held.id, project.slug)).toEqual({ error: "This license isn't on this project any more. Reload the page." });
+  expect(await unassignFromBilling(project.slug, held.id)).toEqual({ error: "This license isn't on this project any more. Reload the page." });
   expect(await planOf(other.id)).toBe("appsumo-2");
-  expect(await unassignPlanLicense(held.id, other.slug)).toEqual({});
+  expect(await unassignFromBilling(other.slug, held.id)).toEqual({});
   expect(await planOf(other.id)).toBe("free");
 });
 
-test("the holder, no longer an admin of the Billing page's project, can't take the license off the project it moved to", async () => {
+test("the holder, no longer an admin of the Billing page's project, can't take the license off from there", async () => {
   // The holder's own project Q, and P where they're a plain member (demoted since opening P's Billing).
   const holder = await signUp("Holder");
   const p = await createProject(owner);
@@ -190,7 +197,7 @@ test("the holder, no longer an admin of the Billing page's project, can't take t
   const q = await createProject(holder);
   const held = await license(holder.id);
   expect(await assignPlanLicense(q.slug, held.id)).toEqual({});
-  expect(await unassignPlanLicense(held.id, p.slug)).toEqual({ error: "This license isn't on this project any more. Reload the page." });
+  expect(await unassignFromBilling(p.slug, held.id)).toEqual({ error: "Only project owners and admins can use project settings" });
   expect(await prisma.planLicense.findUniqueOrThrow({ where: { id: held.id }, select: { projectId: true } })).toEqual({ projectId: q.id });
 });
 
@@ -203,7 +210,7 @@ test("an admin who doesn't hold the license, unassigning from Billing after it m
   const mine = await createProject(owner);
   expect(await assignPlanLicense(mine.slug, held.id)).toEqual({});
   actAs(admin);
-  expect(await unassignPlanLicense(held.id, project.slug)).toEqual({ error: "This license isn't on this project any more. Reload the page." });
+  expect(await unassignFromBilling(project.slug, held.id)).toEqual({ error: "This license isn't on this project any more. Reload the page." });
   expect(await prisma.planLicense.findUniqueOrThrow({ where: { id: held.id }, select: { projectId: true } })).toEqual({ projectId: mine.id });
 });
 
