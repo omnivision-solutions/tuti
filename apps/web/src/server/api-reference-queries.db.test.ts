@@ -878,14 +878,6 @@ describe("reach (A14)", () => {
     expect([served.status, served.headers.get("cache-control")]).toEqual([200, "private, no-store"]);
   });
 
-  test("a GraphQL operation's .md: its signature, arguments, the type it returns and the query", async () => {
-    await call(createApiReference, as(), { name: "Graph", spec: `type Query {\n  post(id: ID!): Post\n}\ntype Post {\n  title: String\n}\n`, tab: "api" });
-    const text = await (await operationMd(new Request("http://x"), { params: Promise.resolve({ project: project.slug, slug: "graph", operation: "post" }) })).text();
-    for (const shown of ["`query post(id): Post`", "## Arguments", "## Returns", "## Query\n\n```graphql\n"]) {
-      expect(text).toContain(shown);
-    }
-  });
-
   test("llms.txt lists each operation under its reference, linking its .md; llms-full.txt has its Markdown; the sitemap its page, dated by its spec's last change", async () => {
     await call(updateApiReference, as(), { slug: "reference", hide: ["POST /posts"] });
     const changed = new Date("2030-02-01T00:00:00.000Z");

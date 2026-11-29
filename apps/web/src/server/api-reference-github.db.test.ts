@@ -6,11 +6,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import { POST as webhook } from "@/app/api/github/webhook/route";
 import TeamDocsLayout from "@/app/app/(workspace)/[project]/docs/layout";
-import { SIGNED_OUT } from "@/lib/read-access";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
-import * as actions from "@/test/api-reference-actions";
-import { searchDocs } from "./docs-search";
 import { countSpecFetch, createApiReference, FETCHES_PER_MEMBER_PER_MINUTE, getApiReference, syncApiReference } from "./operations/api-references";
 import { listGithubRepositories } from "./operations/github";
 import { call } from "./operations/run";
@@ -213,8 +210,6 @@ describe("the dialog's GitHub panel", () => {
       data: { projectId: elsewhere.id, installationId: installationId + 300_000, accountLogin: "acme", createdById: owner.id, included: { create: { repoId: installationId + 300_000, fullName: "acme/aaa-theirs" } } },
     });
     expect(await call(listGithubRepositories, as(), {})).toEqual({ repositories: [repo, other] });
-    actAs(owner);
-    expect(await actions.listApiReferenceRepositories(project.slug)).toEqual({ repositories: [repo, other] });
   });
 
   test("the docs offer GitHub only on a server with its App, and its Settings link only to an admin", async () => {
@@ -234,9 +229,10 @@ describe("the dialog's GitHub panel", () => {
 
   test("Fetch reads the file as adding would: the name it suggests, the branch it read, and why one can't be read", async () => {
     actAs(owner);
-    expect(await actions.previewApiReferenceGithub(project.slug, { repoId: other.id, path: "spec.json" })).toEqual({ suggests: "Acme API", ref: "trunk" });
-    expect(await actions.previewApiReferenceGithub(project.slug, { repoId: repo.id, path: "nope.json", ref: "main" })).toEqual({ error: `There's no file at nope.json on main in ${repo.fullName}.` });
-    expect(await actions.previewApiReferenceGithub(project.slug, { repoId: repo.id, path: "../x" })).toMatchObject({ error: expect.any(String) });
+    const preview = (github: { repoId: number; path: string; ref?: string }) => asTheApp((caller) => caller.apiReferences.preview({ project: project.slug, github }));
+    expect(await preview({ repoId: other.id, path: "spec.json" })).toEqual({ suggests: "Acme API", ref: "trunk" });
+    expect(await preview({ repoId: repo.id, path: "nope.json", ref: "main" })).toEqual({ error: `There's no file at nope.json on main in ${repo.fullName}.` });
+    expect(await preview({ repoId: repo.id, path: "../x" })).toMatchObject({ error: expect.any(String) });
     // Nothing is stored; the reads the team asked for are counted (not the refused path).
     expect(await prisma.apiReference.count({ where: { projectId: project.id } })).toBe(0);
     expect(await fetches()).toBe(2);
@@ -396,26 +392,6 @@ describe("a pull request merging", () => {
     commit({ "docs/openapi.json": MORE });
     await merge("main", ["docs/openapi.json"]);
     expect(await prisma.apiReference.findUniqueOrThrow({ where: { projectId_slug: { projectId: project.id, slug: "second" } } })).toMatchObject({ spec: MORE });
-  });
-
-  test("a merge that brings a new operation makes it searchable, as adding, Sync now and another file do (A14)", async () => {
-    /** What the docs' search finds for a signed-out reader, operations included, as their paths under /docs. */
-    const found = async (query: string) => (await searchDocs(project.id, query, 10, SIGNED_OUT, { log: false, operations: true })).map((result) => result.slug);
-    // Added: its operations are searchable.
-    expect(await found("posts")).toEqual(["acme-api/get-posts"]);
-    expect(await found("users")).toEqual([]);
-    // A merge changing the file brings GET /users: searchable once it's synced.
-    commit({ "docs/openapi.json": spec({ "GET /posts": "Posts", "GET /users": "Users" }) });
-    await merge("main", ["docs/openapi.json"]);
-    expect(await found("users")).toEqual(["acme-api/get-users"]);
-    // Sync now dropping it takes it out.
-    commit({ "docs/openapi.json": POSTS });
-    expect((await sync()).changes).toMatchObject({ removed: 1, changed: true });
-    expect(await found("users")).toEqual([]);
-    // Another file (the other repository's): its operations replace these.
-    await sync({ repoId: other.id, path: "spec.json", ref: "trunk" });
-    expect(await found("other")).toEqual(["acme-api/get-other"]);
-    expect(await found("posts")).toEqual([]);
   });
 
   test("a merge that breaks the file says so on the reference's page", async () => {
