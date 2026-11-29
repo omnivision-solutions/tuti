@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
 import { aiProvider, codeChangesEnabled } from "@tuti/shared";
 import { cn } from "cn";
 import { ChevronRightIcon, GitMergeIcon, HashIcon, SquareKanbanIcon, TicketIcon } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 
 import { GithubAccountChoice } from "@/components/github-connection";
 import { GithubMark } from "@tuti/ui/github-mark";
@@ -13,9 +11,8 @@ import { SettingBlock, SettingsCard, SettingsPane } from "@/components/settings-
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { githubConfig } from "@/lib/github";
-import { accountsFromCookie, ACCOUNTS_COOKIE } from "@/server/github-connect";
-import { getAdminProject } from "@/server/membership";
+import { ACCOUNTS_COOKIE, githubConfig } from "@/lib/github";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Integrations · Settings" };
 
@@ -40,18 +37,14 @@ const GITHUB_RESULTS: Record<string, string> = {
 export default async function IntegrationsSettingsPage(props: PageProps<"/app/[project]/settings/integrations">) {
   const { project: slug } = await props.params;
   const { github: githubResult } = await props.searchParams;
-  const project = await getAdminProject(slug);
-  if (!project) {
-    notFound();
-  }
   const github = githubConfig();
-  // Back from "Connect GitHub" with the accounts the person has the app on.
-  const accounts =
-    githubResult === "choose" ? accountsFromCookie((await cookies()).get(ACCOUNTS_COOKIE)?.value ?? "", project.id) : [];
-  const [installation, { analyseCodeChanges }] = await Promise.all([
-    prisma.githubInstallation.findUnique({ where: { projectId: project.id }, select: { accountLogin: true } }),
-    prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { analyseCodeChanges: true } }),
-  ]);
+  const trpc = await serverCaller();
+  // Owners and admins only (settings.integrations): anyone else gets a 404. Back from "Connect GitHub", with the accounts
+  // the person has the app on (a signed cookie, checked for this project there).
+  const { github: installation, analyseCodeChanges, accounts } = await trpc.settings.integrations({
+    project: slug,
+    ...(githubResult === "choose" && { accounts: (await cookies()).get(ACCOUNTS_COOKIE)?.value ?? "" }),
+  });
 
   // As GitHub's own page: Autopilot reads pull requests only while the project has it on.
   const githubFor = codeChangesEnabled() && analyseCodeChanges ? "Pull requests for the changelog and Autopilot" : "Pull requests for the changelog";
@@ -65,7 +58,7 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
       )}
       <SettingsCard>
         {installation ? (
-          <Link href={`/app/${project.slug}/settings/integrations/github`} className={cn(ROW, "rounded-xl transition-colors hover:bg-muted/50")}>
+          <Link href={`/app/${slug}/settings/integrations/github`} className={cn(ROW, "rounded-xl transition-colors hover:bg-muted/50")}>
             <GithubMark className="size-6 shrink-0" />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="font-medium wrap-anywhere">GitHub · {installation.accountLogin}</span>
@@ -84,7 +77,7 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
               </div>
               {github && accounts.length === 0 && (
                 <a
-                  href={`/api/github/install?${new URLSearchParams({ project: project.slug })}`}
+                  href={`/api/github/install?${new URLSearchParams({ project: slug })}`}
                   className={buttonVariants({ variant: "outline", size: "sm", className: "shrink-0" })}
                   aria-label="Connect GitHub"
                 >
@@ -100,7 +93,7 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
             ) : (
               (accounts.length > 0 || codeChangesEnabled()) && (
                 <SettingBlock className="text-sm">
-                  {accounts.length > 0 && <GithubAccountChoice projectSlug={project.slug} accounts={accounts} />}
+                  {accounts.length > 0 && <GithubAccountChoice projectSlug={slug} accounts={accounts} />}
                   {/* What leaves the server once it's connected, said before connecting. */}
                   {codeChangesEnabled() && (
                     <p className="text-muted-foreground">

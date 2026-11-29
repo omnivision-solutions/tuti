@@ -1,19 +1,14 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
-import { listedRepositories } from "@tuti/jobs";
 import { cookies } from "next/headers";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 
 import { GithubAccountChoice, GithubConnectionMenu, GithubRepositories } from "@/components/github-connection";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { SettingBlock, SettingsCard, SettingsPane } from "@/components/settings-card";
 import { formatDate } from "@/lib/format";
-import { githubConfig, installationSettingsUrl } from "@/lib/github";
-import { repositoryRows } from "@/lib/github-repository-rows";
-import { accountsFromCookie, ACCOUNTS_COOKIE } from "@/server/github-connect";
-import { getAdminProject } from "@/server/membership";
-import { getSession } from "@/server/session";
+import { ACCOUNTS_COOKIE, githubConfig, installationSettingsUrl } from "@/lib/github";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "GitHub · Settings" };
 
@@ -28,52 +23,18 @@ const GITHUB_RESULTS: Record<string, string> = {
 export default async function GithubIntegrationPage(props: PageProps<"/app/[project]/settings/integrations/github">) {
   const { project: slug } = await props.params;
   const { github: githubResult } = await props.searchParams;
-  const project = await getAdminProject(slug);
-  if (!project) {
-    notFound();
-  }
   const github = githubConfig();
-  const installation = await prisma.githubInstallation.findUnique({
-    where: { projectId: project.id },
-    select: {
-      id: true,
-      installationId: true,
-      accountLogin: true,
-      accountType: true,
-      repositories: true,
-      createdAt: true,
-      included: { select: { repoId: true, fullName: true } },
-    },
+  const trpc = await serverCaller();
+  // Owners and admins only (settings.github): anyone else gets a 404. Back from "Switch account", with the other
+  // accounts the person has the app on (a signed cookie, checked for this project there).
+  const { connection: installation, repositories, accounts } = await trpc.settings.github({
+    project: slug,
+    ...(githubResult === "choose" && { accounts: (await cookies()).get(ACCOUNTS_COOKIE)?.value ?? "" }),
   });
-  const integrations = `/app/${project.slug}/settings/integrations`;
+  const integrations = `/app/${slug}/settings/integrations`;
   if (!installation) {
     redirect(integrations);
   }
-  // Another project's name shows only to people on its team.
-  const viewerId = (await getSession())?.user.id ?? "";
-  const projectName = (other: { name: string; team: unknown[] }) => (other.team.length > 0 ? other.name : "another project");
-  // Back from "Switch account" with the other accounts the person has the app on.
-  const accounts =
-    githubResult === "choose"
-      ? accountsFromCookie((await cookies()).get(ACCOUNTS_COOKIE)?.value ?? "", project.id).filter(
-          (account) => account.id !== installation.installationId,
-        )
-      : null;
-  // The list, and the project's own even if it isn't on it (a reconnect by someone who can't access one, as it was added), to remove.
-  const listed = listedRepositories(installation.repositories);
-  const repositories = [
-    ...listed,
-    ...installation.included.filter((row) => !listed.some((repo) => repo.id === row.repoId)).map((row) => ({ id: row.repoId, fullName: row.fullName })),
-  ];
-  const elsewhere = await prisma.githubRepository.findMany({
-    where: { repoId: { in: repositories.map((repo) => repo.id) }, connectionId: { not: installation.id } },
-    select: {
-      repoId: true,
-      connection: {
-        select: { installationId: true, project: { select: { name: true, team: { where: { userId: viewerId }, select: { userId: true } } } } },
-      },
-    },
-  });
 
   const connected = `Connected · ${installation.accountLogin}`;
 
@@ -88,10 +49,10 @@ export default async function GithubIntegrationPage(props: PageProps<"/app/[proj
             <span className="truncate">{connected}</span>
           </Badge>
           <GithubConnectionMenu
-            projectSlug={project.slug}
+            projectSlug={slug}
             account={installation.accountLogin}
             connected={formatDate(installation.createdAt)}
-            switchUrl={github ? `/api/github/install?${new URLSearchParams({ project: project.slug })}` : null}
+            switchUrl={github ? `/api/github/install?${new URLSearchParams({ project: slug })}` : null}
           />
         </>
       }
@@ -121,30 +82,21 @@ export default async function GithubIntegrationPage(props: PageProps<"/app/[proj
           }
         >
           <SettingBlock className="text-sm">
-            <GithubAccountChoice projectSlug={project.slug} accounts={accounts} />
+            <GithubAccountChoice projectSlug={slug} accounts={accounts} />
           </SettingBlock>
         </SettingsCard>
       )}
 
       <GithubRepositories
-        projectSlug={project.slug}
+        projectSlug={slug}
         account={installation.accountLogin}
-        repositories={repositoryRows(
-          repositories,
-          installation.included.map((row) => row.repoId),
-          elsewhere.map((row) => ({
-            repoId: row.repoId,
-            installationId: row.connection.installationId,
-            project: projectName(row.connection.project),
-          })),
-          installation.installationId,
-        )}
+        repositories={repositories}
         manageUrl={
           github
             ? installationSettingsUrl(github, installation.installationId, { login: installation.accountLogin, type: installation.accountType })
             : null
         }
-        reconnectUrl={`/api/github/use?${new URLSearchParams({ project: project.slug, installation: String(installation.installationId) })}`}
+        reconnectUrl={`/api/github/use?${new URLSearchParams({ project: slug, installation: String(installation.installationId) })}`}
       />
     </SettingsPane>
   );

@@ -3,20 +3,39 @@ import { readFileSync } from "node:fs";
 import { type Prisma, prisma } from "@tuti/db";
 import { listedRepositories, syncRepositories } from "@tuti/jobs";
 import { type GithubFake, startGithubFake } from "@tuti/testkit";
+import { TRPCError } from "@trpc/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { signValue, verifyValue } from "@/lib/github";
-import { actAs, addMember, callerAs, createProject, redirectTarget, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addMember, callerAs, callerNow, createProject, redirectTarget, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 import { publishChangelogEntry } from "@/server/operations/changelog";
 import { call } from "@/server/operations/run";
-import { disconnectGithub, refreshGithubRepositories, setGithubRepository } from "@/server/github";
 import { accountsFromCookie } from "@/server/github-connect";
 
 import { GithubRepositories } from "@/components/github-connection";
 import GithubIntegrationPage from "@/app/app/(workspace)/[project]/settings/(admin)/integrations/github/page";
 
 import { GET as callback } from "./callback/route";
+
+/**
+ * Settings → Integrations → GitHub's saves, through tRPC as the page makes them, as the person acting (actAs): what they
+ * answer, or the refusal's message. Anything else (the database down) is thrown, as the server's own error.
+ */
+const said = <T,>(answer: Promise<T>): Promise<T | { error: string }> =>
+  answer.then(
+    (result) => result,
+    (error: unknown) => {
+      if (error instanceof TRPCError && error.code !== "INTERNAL_SERVER_ERROR") {
+        return { error: error.message };
+      }
+      throw error;
+    },
+  );
+const setGithubRepository = async (slug: string, repoId: number, included: boolean) =>
+  said((await callerNow()).github.setRepository({ project: slug, repoId, included }));
+const refreshGithubRepositories = async (slug: string) => said((await callerNow()).github.refreshRepositories({ project: slug }));
+const disconnectGithub = async (slug: string) => said((await callerNow()).github.disconnect({ project: slug }));
 import { GET as install } from "./install/route";
 import { GET as setup } from "./setup/route";
 import { GET as pickAccount } from "./use/route";

@@ -66,6 +66,9 @@ export function verifyWebhookSignature(secret: string, body: string, header: str
 /** A GitHub account the Tuti App is installed on: "Organization" or "User". */
 export type GithubAccount = { login: string; type: string };
 
+/** Cookie with the GitHub accounts "Connect GitHub" found the person has Tuti on, for them to pick one (server/github-connect.ts reads it). */
+export const ACCOUNTS_COOKIE = "tuti_github_accounts";
+
 /**
  * The person who came back from GitHub's web authorization flow: we exchange its `code` for
  * their token, to ask GitHub (as them) which of the App's installations they can see and which

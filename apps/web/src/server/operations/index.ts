@@ -191,7 +191,14 @@ import {
 } from "./domain";
 import { updateEmailPreferences } from "./email-preferences";
 import { getFeedbackList } from "./feedback-list";
-import { listGithubRepositories } from "./github";
+import {
+  disconnectGithub,
+  getGithubSettings,
+  getIntegrationsSettings,
+  listGithubRepositories,
+  refreshGithubRepositories,
+  setGithubRepository,
+} from "./github";
 import {
   finishGithubConnect,
   getGithubConnect,
@@ -542,6 +549,11 @@ export const all = [
   syncApiReference,
   deleteApiReference,
   listGithubRepositories,
+  getIntegrationsSettings,
+  getGithubSettings,
+  setGithubRepository,
+  refreshGithubRepositories,
+  disconnectGithub,
   listGroups,
   createGroup,
   updateGroup,

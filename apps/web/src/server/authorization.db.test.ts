@@ -330,25 +330,6 @@ const matrix: Matrix = {
     verifyAll: { allowed: "MEMBER", call: (slug) => codeChanges.verifyAll(slug) },
   },
   github: {
-    disconnectGithub: { allowed: "ADMIN", call: (slug) => github.disconnectGithub(slug) },
-    // Reads the installation's repositories from GitHub (the fake), with the App's own access.
-    refreshGithubRepositories: {
-      allowed: "ADMIN",
-      call: async (slug) => {
-        const before = Object.keys(githubFake.env).map((name) => [name, process.env[name] ?? ""] as const);
-        for (const [name, value] of Object.entries(githubFake.env)) {
-          vi.stubEnv(name, value);
-        }
-        try {
-          return await github.refreshGithubRepositories(slug);
-        } finally {
-          for (const [name, value] of before) {
-            vi.stubEnv(name, value);
-          }
-        }
-      },
-    },
-    setGithubRepository: { allowed: "ADMIN", takesIds: true, call: (slug, f) => github.setGithubRepository(slug, f.githubRepoId, true) },
     setCodeChangeAnalysis: { allowed: "OWNER", call: (slug) => github.setCodeChangeAnalysis(slug, false) },
     setAutoApplyLinks: { allowed: "OWNER", call: (slug) => github.setAutoApplyLinks(slug, true) },
     setAutopilotSwitch: { allowed: "OWNER", call: (slug) => github.setAutopilotSwitch(slug, "complete", true) },
@@ -1329,6 +1310,21 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "feedback.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.feedback.list({ project: slug }) },
   // Feedback's menu, beside its list, the Roadmap, Boards and a post.
   "feedback.menu": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.feedback.menu({ project: slug }) },
+  // Back for the next caller once one disconnected it.
+  "github.disconnect": {
+    allowed: "ADMIN",
+    scope: "write",
+    seed: (f) =>
+      prisma.githubInstallation.upsert({
+        where: { projectId: f.projectId },
+        create: { projectId: f.projectId, installationId: f.githubRepoId, accountLogin: "acme", createdById: users.OWNER.id, repositories: [{ id: f.githubRepoId, fullName: `acme/app-${f.githubRepoId}` }] },
+        update: {},
+      }),
+    call: (caller, slug) => caller.github.disconnect({ project: slug }),
+  },
+  // Reads the installation's repositories from GitHub (the fake), with the App's own access.
+  "github.refreshRepositories": { allowed: "ADMIN", scope: "write", call: (caller, slug) => withEnv(githubFake.env, () => caller.github.refreshRepositories({ project: slug })) },
+  "github.setRepository": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug, f) => caller.github.setRepository({ project: slug, repoId: f.githubRepoId, included: true }) },
   // Connecting GitHub (the /api/github routes): owners and admins, as Settings → Integrations. A state that isn't ours
   // finishes nothing, for whoever may.
   "githubConnect.finish": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.githubConnect.finish({ project: slug, state: "not-a-state" }) },
@@ -1471,8 +1467,10 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "settings.contentActions": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.contentActions({ project: slug }) },
   "settings.domain": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.domain({ project: slug }) },
   "settings.domainConnect": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.domainConnect({ project: slug }) },
+  "settings.github": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.github({ project: slug }) },
   "settings.groups": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.groups({ project: slug }) },
   "settings.import": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.import({ project: slug }) },
+  "settings.integrations": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.integrations({ project: slug }) },
   "settings.portal": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.portal({ project: slug }) },
   "settings.properties": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.properties({ project: slug }) },
   "settings.widget": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.widget({ project: slug }) },
