@@ -1,4 +1,8 @@
-import { listAccountProjects } from "./account";
+import {
+  listAccountProjects,
+  setAutopilotEmails,
+  setAvatar,
+} from "./account";
 import {
   getAiFirst,
   updateAiFirst,
@@ -517,6 +521,8 @@ export const all = [
   createProject,
   addSampleContent,
   removeSampleContent,
+  setAvatar,
+  setAutopilotEmails,
   getDevelopersSettings,
   createApiKey,
   revokeApiKey,

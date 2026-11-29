@@ -17,7 +17,7 @@ vi.mock("@tuti/jobs", async (importOriginal) => {
 import { actAs, uploadsAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
-import { setAvatar } from "./media";
+import { setAvatar } from "@/test/account";
 import { postVoters } from "./post-lists";
 import { createPost } from "@/test/posting";
 

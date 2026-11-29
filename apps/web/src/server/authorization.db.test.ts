@@ -25,11 +25,9 @@ import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
 import * as appSearch from "./app-search";
 import * as appWidget from "./app-widget";
-import * as github from "./github";
 import * as emailPreferences from "./email-preferences";
 import * as groups from "./groups";
 import * as licenseCheckout from "./license-checkout";
-import * as media from "./media";
 import * as planLicenses from "./plan-licenses";
 import * as readerLanguage from "./reader-language";
 import * as widget from "./widget";
@@ -49,11 +47,9 @@ import { call } from "./operations/run";
 const modules = {
   "app-search": appSearch,
   "app-widget": appWidget,
-  github,
   "email-preferences": emailPreferences,
   groups,
   "license-checkout": licenseCheckout,
-  media,
   "plan-licenses": planLicenses,
   "reader-language": readerLanguage,
   widget,
@@ -98,13 +94,6 @@ const matrix: Matrix = {
   // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
   "reader-language": {
     chooseLanguage: { allowed: "public", call: (slug) => readerLanguage.chooseLanguage(slug, "en") },
-  },
-  github: {
-    setAutopilotEmails: { allowed: "signed in", call: () => github.setAutopilotEmails("OFF") },
-  },
-  media: {
-    // Their own avatar, from their own upload.
-    setAvatar: { allowed: "signed in", call: () => media.setAvatar(null) },
   },
   groups: {
     setUserColumns: { allowed: "ADMIN", call: (slug) => groups.setUserColumns(slug, ["company", "mrr"]) },
@@ -698,6 +687,8 @@ const actionIs = (id: string, status: "PENDING" | "SCHEDULED" | "APPLIED") =>
 const procedures: { [N in OperationName]?: ProcedureCase } = {
   // The account's own (no project): anyone signed in to the app; never a key, nor a portal's session.
   "account.projects": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.projects({}) },
+  "account.setAutopilotEmails": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.account.setAutopilotEmails({ choice: "OFF" }) },
+  "account.setAvatar": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.account.setAvatar({ media: null }) },
   "aiFirst.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiFirst.get({ project: slug }) },
   "aiFirst.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiFirst.update({ project: slug, widget: false, email: true, name: "Ada" }) },
   "aiModels.setting": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.setting({ project: slug, group: "changelog" }) },

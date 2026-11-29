@@ -37,6 +37,8 @@ const MATRIX_SPEC = JSON.stringify({ openapi: "3.1.0", info: { title: "Matrix AP
 const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // The account's own: the owner's projects (no project of its own; the `project` the matrix sends is ignored).
   "account.projects": () => ({}),
+  "account.setAutopilotEmails": () => ({ choice: "DIGEST", timeZone: "Europe/Berlin" }),
+  "account.setAvatar": () => ({ media: null }),
   "aiFirst.get": () => ({}),
   // Each changed from the fixture's, so a refused write would show.
   "aiFirst.update": () => ({ widget: false, email: true, name: "Ada" }),
