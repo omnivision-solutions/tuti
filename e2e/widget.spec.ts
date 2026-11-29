@@ -2701,20 +2701,14 @@ test("with the support inbox on, someone the page signs in messages the team fro
   let listRead = false;
   // The widget tokens the list's reads carried.
   const listTokens = new Set<string>();
-  // Reading the list (and saying they're here) sends [project, { token }]; trading a sign-in, a string.
-  const listToken = (body: string | null) => {
-    try {
-      const auth = (JSON.parse(body ?? "") as unknown[])[1];
-      return typeof auth === "object" && auth ? String((auth as { token?: unknown }).token) : null;
-    } catch {
-      return null;
-    }
-  };
+  // Reading the list (and saying they're here) goes through /api/trpc as the widget's person: their token in its
+  // `Authorization: Widget <token>` ("null" for nobody's).
+  const listToken = (authorization: string | undefined) => /^Widget (\S+)$/.exec(authorization ?? "")?.[1] ?? "null";
   await visitor.route(
-    (url) => url.pathname === "/widget",
+    (url) => /^\/api\/trpc\/widgetMessages\.(list|here)$/.test(url.pathname),
     async (route) => {
       // Only the list's reads: a held sign-in would hold up the tab's navigation behind it too.
-      const token = route.request().headers()["next-action"] ? listToken(route.request().postData()) : null;
+      const token = listToken(route.request().headers()["authorization"]);
       if (token !== null) {
         listRead = true;
         listTokens.add(token);
@@ -3013,11 +3007,9 @@ test("signed out, a visitor leaves their email to message the team, and their br
     }).observe(document, { childList: true, characterData: true, subtree: true });
   });
   // The list takes a moment too (longer than the status waits before it speaks).
-  const slowReads = (url: URL) => url.pathname === "/widget";
+  const slowReads = (url: URL) => url.pathname === "/api/trpc/widgetMessages.list";
   await visitor.route(slowReads, async (route) => {
-    if (route.request().headers()["next-action"]) {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
     await route.fallback();
   });
   await visitor.reload();
