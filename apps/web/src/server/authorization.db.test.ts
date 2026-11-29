@@ -895,11 +895,11 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
       return caller.articles.updateTranslation({ project: slug, slug: "matrix-article", language: "de", sections: ["Gone\u001f0"], version: read.version });
     },
   },
-  // Another project's revision id, with this team's own slug, reads nothing.
   // With AI on and a repository: GitHub isn't set up here, so the run stops there, unread.
   "articles.verify": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.verify({ project: slug, slug: "matrix-article" }) },
   // Each published article's run stops at GitHub, unread, as Verify's does.
   "articles.verifyAll": { allowed: "MEMBER", scope: "write", peopleOnly: true, call: (caller, slug) => caller.articles.verifyAll({ project: slug }) },
+  // Another project's revision id, with this team's own slug, reads nothing.
   "articles.version": {
     allowed: "MEMBER",
     scope: "read",
