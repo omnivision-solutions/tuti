@@ -1651,6 +1651,9 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await expect(team.getByLabel("Tone", { exact: true })).toHaveCount(0);
   const instructions = team.getByLabel("Instructions");
   await expect(instructions).toHaveValue("Friendly and plain");
+  // Filled once the form has hydrated (its "Save changes" is there): hydrating midway through the fill drops its
+  // select-all, and the new text goes in front of the saved one instead of replacing it.
+  await expect(team.getByRole("button", { name: "Save changes" })).toBeDisabled();
   await instructions.fill("Friendly and plain\n\nCall the product Acme.");
   const length = team.getByRole("radiogroup", { name: "Answer length" });
   await length.getByText("Short", { exact: true }).click();
@@ -2224,6 +2227,12 @@ test("a collection's settings are one page: its name, description, icon and plac
   await expect(team.getByRole("radio")).toHaveCount(0);
   // One Save for both, in the page's heading.
   const save = team.getByRole("button", { name: "Save" });
+  // Reloaded, then typed in once the page has hydrated (Save, drawn in the heading's slot, is there only then): hydrating
+  // midway through a fill drops its select-all, and the new text goes in front of the saved one instead of replacing it.
+  const reload = async () => {
+    await team.reload();
+    await expect(save).toBeVisible();
+  };
   await expect(save).toHaveCount(1);
   await expect(save).toBeInViewport();
   // Rows: a field beside its label, and Delete in a card of its own after them.
@@ -2265,7 +2274,7 @@ test("a collection's settings are one page: its name, description, icon and plac
   await save.click();
   await expect(team.getByText("Collection saved")).toBeVisible();
   await team.waitForURL(`**/app/${slug}/docs/collections/invoices/settings`);
-  await team.reload();
+  await reload();
   await expect(whoCanRead).toContainText("Signed-in readers");
   await expect(details.getByLabel("Name")).toHaveValue("Invoices");
   await expect(details.getByLabel("Description")).toHaveValue("Paying and downloading invoices.");
@@ -2279,7 +2288,7 @@ test("a collection's settings are one page: its name, description, icon and plac
   const saved = team.waitForResponse((response) => isCollectionSave(response.request()));
   await save.click();
   await saved;
-  await team.reload();
+  await reload();
   await expect(details.getByLabel("Description")).toHaveValue("Downloading invoices.");
   await expect(whoCanRead).toContainText("Inherit from Getting started");
 
@@ -2293,7 +2302,7 @@ test("a collection's settings are one page: its name, description, icon and plac
   const savedAgain = team.waitForResponse((response) => isCollectionSave(response.request()));
   await save.click();
   await savedAgain;
-  await team.reload();
+  await reload();
   await expect(details.getByLabel("Description")).toHaveValue("Paying and downloading invoices.");
   await expect(details.getByRole("combobox", { name: "Parent collection" })).toContainText("None (top level)");
 
@@ -2310,7 +2319,7 @@ test("a collection's settings are one page: its name, description, icon and plac
   const savedTyped = team.waitForResponse((response) => isCollectionSave(response.request()));
   await save.click();
   await savedTyped;
-  await team.reload();
+  await reload();
   await expect(details.getByLabel("Description")).toHaveValue("Typed, not saved yet.");
   await expect(details.getByRole("button", { name: "wallet Change icon" })).toBeVisible();
 
@@ -2328,7 +2337,7 @@ test("a collection's settings are one page: its name, description, icon and plac
   const savedPlace = team.waitForResponse((response) => isCollectionSave(response.request()));
   await save.click();
   await savedPlace;
-  await team.reload();
+  await reload();
   await expect(details.getByRole("combobox", { name: "Parent collection" })).toContainText("None (top level)");
 
   // Typed while a save is on its way: the next save sends it.
@@ -2351,7 +2360,7 @@ test("a collection's settings are one page: its name, description, icon and plac
   const savedLater = team.waitForResponse((response) => isCollectionSave(response.request()));
   await save.click();
   await savedLater;
-  await team.reload();
+  await reload();
   await expect(details.getByLabel("Description")).toHaveValue("Typed while saving.");
 
   // Who can read it, changed here, saves; the name stays.
@@ -2366,7 +2375,7 @@ test("a collection's settings are one page: its name, description, icon and plac
   await expect(whoCanRead).toHaveAccessibleDescription("Readers must sign in to read it");
   await save.click();
   await expect(team.getByText("Collection saved").first()).toBeVisible();
-  await team.reload();
+  await reload();
   await expect(whoCanRead).toContainText("Signed-in readers");
   await expect(details.getByLabel("Name")).toHaveValue("Invoices");
 
