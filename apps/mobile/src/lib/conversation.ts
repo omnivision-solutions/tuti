@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from "expo-file-system";
 
 import { ApiError } from "./api";
+import { busyCount, busyWhile } from "./busy";
 import { type Client, liveRequest, type Outputs, viaTrpc } from "./trpc";
 
 /**
@@ -487,14 +488,8 @@ export function attach(client: Client, key: string, picked: Picked): Promise<voi
 
 const sends = new Map<string, Promise<Sent | null>>();
 export const isSending = (id: string) => sends.has(id);
-/** Other work a restart would lose (Draft with AI, a notification's Reply or Close, a sign-in), till it settles. */
-let working = 0;
-export function busyWhile<T>(work: Promise<T>): Promise<T> {
-  working++;
-  return work.finally(() => working--);
-}
 /** Whether a reply, note, file or other `busyWhile` work is on its way: the update gate never restarts the app then. */
-export const isBusy = () => sends.size > 0 || uploads.size > 0 || working > 0;
+export const isBusy = () => sends.size > 0 || uploads.size > 0 || busyCount() > 0;
 
 /**
  * A reply being sent from elsewhere (a notification's Reply, src/lib/notification-actions.ts) till `done` settles: a

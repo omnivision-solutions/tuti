@@ -5,7 +5,8 @@ import { AppState, Platform } from "react-native";
 
 import { ApiError, fetchUntil } from "./api";
 import { createTrpc, viaTrpc } from "./trpc";
-import { busyWhile, draftsGeneration, sendReply, trackSend, type Unsent, updateDraft } from "./conversation";
+import { busyWhile } from "./busy";
+import { draftsGeneration, sendReply, trackSend, type Unsent, updateDraft } from "./conversation";
 import { screenKey, updateConversation } from "./details";
 import { CHANNEL, forThisSignIn, isTheirs, type Target, targetOf } from "./notifications";
 import { readSession, sessionHolds } from "./session-store";

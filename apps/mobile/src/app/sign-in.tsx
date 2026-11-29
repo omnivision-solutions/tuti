@@ -4,7 +4,7 @@ import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "
 import { AccessibilityInfo, ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { busyWhile } from "~/lib/conversation";
+import { busyWhile } from "~/lib/busy";
 import { useSession } from "~/lib/session";
 import { CLOUD_SERVER, hostOf, normalizeServer, reachable } from "~/lib/server";
 import { awaitingReturn, continueWith, finishSignIn, forgotPasswordUrl, type SignedIn, signInWithPassword } from "~/lib/sign-in";

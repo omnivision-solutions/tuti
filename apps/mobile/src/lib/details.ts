@@ -1,4 +1,5 @@
-import { busyWhile, type Conversation } from "./conversation";
+import { busyWhile } from "./busy";
+import type { Conversation } from "./conversation";
 import { withAi } from "./inbox";
 import { type Client, type Outputs, viaTrpc } from "./trpc";
 
