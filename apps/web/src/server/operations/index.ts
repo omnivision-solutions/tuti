@@ -1,4 +1,8 @@
-import { listAccountProjects } from "./account";
+import {
+  listAccountProjects,
+  setAutopilotEmails,
+  setAvatar,
+} from "./account";
 import {
   getAiFirst,
   updateAiFirst,
@@ -126,6 +130,7 @@ import {
   getTuningPage,
   updateCodeChangesTuning,
 } from "./code-changes-tuning";
+import { searchApp } from "./command-menu";
 import { getConversationActivity } from "./conversation-activity";
 import { getConversationPerson } from "./conversation-person";
 import {
@@ -517,6 +522,8 @@ export const all = [
   createProject,
   addSampleContent,
   removeSampleContent,
+  setAvatar,
+  setAutopilotEmails,
   getDevelopersSettings,
   createApiKey,
   revokeApiKey,
@@ -562,6 +569,7 @@ export const all = [
   sendWidgetMessage,
   askWidgetPerson,
   getCodeChangeButton,
+  searchApp,
   getChangelogCover,
   getChangelogStyleCover,
   getEntryScreenshotsStatus,

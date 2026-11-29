@@ -1446,10 +1446,7 @@ test("on their account, someone picks when they hear from Autopilot; a choice th
   let release!: () => void;
   const reached = new Promise<void>((resolve) => (arrived = resolve));
   const held = new Promise<void>((resolve) => (release = resolve));
-  await owner.route("**/app/account", async (route) => {
-    if (route.request().method() !== "POST") {
-      return route.continue();
-    }
+  await owner.route("**/api/trpc/account.setAutopilotEmails**", async (route) => {
     arrived();
     await held;
     await route.continue();
@@ -1464,7 +1461,7 @@ test("on their account, someone picks when they hear from Autopilot; a choice th
   await expect(digest).toBeChecked();
   release();
   await expect(saving).not.toHaveAttribute("aria-busy", "true");
-  await owner.unroute("**/app/account");
+  await owner.unroute("**/api/trpc/account.setAutopilotEmails**");
   await owner.reload();
   await expect(digest).toBeChecked();
   await expect(owner.getByText(/^Daily at 8 am \(/)).toBeVisible();
@@ -1484,7 +1481,7 @@ test("on their account, someone picks when they hear from Autopilot; a choice th
   // as soon as the save fails, and check() would call that a click that didn't take.
   await owner.context().clearCookies();
   await option(owner, "As they happen").click();
-  await expect(owner.getByText("Sign in first")).toBeVisible();
+  await expect(owner.getByText("Sign in to do this")).toBeVisible();
   await expect(digest).toBeChecked();
 });
 

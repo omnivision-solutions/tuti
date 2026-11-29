@@ -22,8 +22,6 @@ vi.mock("@/components/trpc", async (importOriginal) => {
 // Rendered on its own, outside the app router: a save refreshes the page.
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ refresh: () => {} }) }));
 
-vi.mock("@/server/github", () => ({}));
-
 const { AiModelSetting } = await import("./ai-model-setting");
 const { AutopilotChecksSwitch } = await import("./autopilot-settings");
 const { InOrderProvider } = await import("@/components/trpc");

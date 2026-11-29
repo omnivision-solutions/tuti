@@ -23,13 +23,10 @@ import { request } from "@/test/next-headers";
 
 import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
-import * as appSearch from "./app-search";
 import * as appWidget from "./app-widget";
-import * as github from "./github";
 import * as emailPreferences from "./email-preferences";
 import * as groups from "./groups";
 import * as licenseCheckout from "./license-checkout";
-import * as media from "./media";
 import * as planLicenses from "./plan-licenses";
 import * as readerLanguage from "./reader-language";
 import * as widget from "./widget";
@@ -47,13 +44,10 @@ import { call } from "./operations/run";
  * lowest level allowed (so the refusals aren't just bad arguments).
  */
 const modules = {
-  "app-search": appSearch,
   "app-widget": appWidget,
-  github,
   "email-preferences": emailPreferences,
   groups,
   "license-checkout": licenseCheckout,
-  media,
   "plan-licenses": planLicenses,
   "reader-language": readerLanguage,
   widget,
@@ -89,22 +83,12 @@ const matrix: Matrix = {
   "app-widget": {
     appWidgetToken: { allowed: "signed in", refusesSsoUsers: true, call: () => appWidget.appWidgetToken() },
   },
-  "app-search": {
-    searchApp: { allowed: "MEMBER", call: (slug) => appSearch.searchApp(slug, "matrix") },
-  },
   "email-preferences": {
     setEmailPreference: { allowed: "signed in", refusesSsoUsers: true, call: (slug) => emailPreferences.setEmailPreference(slug, "followedPosts", false) },
   },
   // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
   "reader-language": {
     chooseLanguage: { allowed: "public", call: (slug) => readerLanguage.chooseLanguage(slug, "en") },
-  },
-  github: {
-    setAutopilotEmails: { allowed: "signed in", call: () => github.setAutopilotEmails("OFF") },
-  },
-  media: {
-    // Their own avatar, from their own upload.
-    setAvatar: { allowed: "signed in", call: () => media.setAvatar(null) },
   },
   groups: {
     setUserColumns: { allowed: "ADMIN", call: (slug) => groups.setUserColumns(slug, ["company", "mrr"]) },
@@ -698,6 +682,8 @@ const actionIs = (id: string, status: "PENDING" | "SCHEDULED" | "APPLIED") =>
 const procedures: { [N in OperationName]?: ProcedureCase } = {
   // The account's own (no project): anyone signed in to the app; never a key, nor a portal's session.
   "account.projects": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.projects({}) },
+  "account.setAutopilotEmails": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.account.setAutopilotEmails({ choice: "OFF" }) },
+  "account.setAvatar": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.account.setAvatar({ media: null }) },
   "aiFirst.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiFirst.get({ project: slug }) },
   "aiFirst.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiFirst.update({ project: slug, widget: false, email: true, name: "Ada" }) },
   "aiModels.setting": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.setting({ project: slug, group: "changelog" }) },
@@ -1059,6 +1045,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     call: (caller, slug) => caller.collections.updateTranslation({ project: slug, slug: "guides", language: "de", keepUpToDate: false, name: "Anleitungen", description: "" }),
   },
   // A post's comment and its like, from the portal's and the team's post pages: anyone who may act in the project.
+  "commandMenu.search": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.commandMenu.search({ project: slug, q: "matrix" }) },
   "comments.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.comments.create({ project: slug, number: 1, body: "Me too" }) },
   "comments.like": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug, f) => caller.comments.like({ project: slug, number: 1, id: f.commentId, liked: true }) },
   // Its details beside it (who it's with is inbox.conversation's `person`): its Activity, and its posts (Link a post's
