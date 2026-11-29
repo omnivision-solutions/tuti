@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { createProject, postFeedback, signUp } from "./helpers";
+import { createProject, holdActions, postFeedback, signUp, trpcRequest } from "./helpers";
 
 test("an admin creates an API key, reads posts with it and revokes it", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -27,19 +27,11 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
   await name.fill("Zapier");
   // While the key is made, its button stays focused (disabled, not dropped), so the keyboard keeps its place.
   const create = dialog.getByRole("button", { name: /^(Create key|Creating…)$/ });
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => (release = resolve));
-  const developers = "**/api/trpc/apiKeys.create**";
-  await owner.route(developers, async (route) => {
-    if (route.request().method() !== "POST") {
-      return route.fallback();
-    }
-    const response = await route.fetch();
-    await held;
-    await route.fulfill({ response });
-  });
+  const release = await holdActions(owner);
+  const creating = trpcRequest(owner, "apiKeys.create");
   await create.focus();
   await owner.keyboard.press("Enter");
+  await creating;
   await expect(create).toHaveText("Creating…");
   await expect(create).toHaveAttribute("aria-disabled", "true");
   await expect(create).toBeFocused();
@@ -48,10 +40,9 @@ test("an admin creates an API key, reads posts with it and revokes it", async ({
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toBeVisible();
   await create.focus();
-  release();
+  await release();
   await expect(create).toHaveText("Create key");
   await expect(create).toBeFocused();
-  await owner.unroute(developers);
   const shown = dialog.getByRole("alert").filter({ hasText: "Copy the key for Zapier now" });
   const key = (await shown.locator("code").first().innerText()).trim();
   expect(key).toMatch(/^tuti_/);
