@@ -45,7 +45,8 @@ import { hashSecret, randomSecret } from "./portal-handoff";
  *    `error_description`): `signup_disabled` for someone with no account (they make one on the web first), a
  *    provider's own otherwise. The app takes only a `state` it made up.
  * 3. `POST /app/session { code, verifier }` → `{ token, cookie }`, within two minutes, once. `token` is the bearer
- *    token for /api/v1 (`Authorization: Bearer <token>`, with `Tuti-Project`); `cookie` is the `Cookie` header for
+ *    token for /api/trpc (`Authorization: Bearer <token>`, with `Tuti-Client`; app builds from before it sent it to
+ *    /api/v1 with `Tuti-Project`, accepted until T11's last step); `cookie` is the `Cookie` header for
  *    /api/auth itself (`GET /get-session`, which also extends the session; `POST /sign-out`). Both go in the device's
  *    secure storage. Anything wrong (401 `INVALID_CODE`: the verifier isn't the challenge's, the code was used, is
  *    unknown or too old) ends the session behind the code: someone else has it. So the app posts a code once.
@@ -54,9 +55,10 @@ import { hashSecret, randomSecret } from "./portal-handoff";
  * person would be signing in from that app.
  *
  * Signed in, the Inbox stays current while it's open through `GET /api/live` (not /api/auth; not in the API reference
- * yet), a Server-Sent Events stream with the same headers as /api/v1: `Authorization: Bearer <token>` and
- * `Tuti-Project: <slug>`, one stream per project. Refused as /api/v1 refuses (401 session, 400 project_required, 403
- * forbidden, 429 rate_limited; the stream's opening counts as one request). Its events:
+ * yet), a Server-Sent Events stream signed in as /api/trpc signs in: `Authorization: Bearer <token>` with `Tuti-Client`,
+ * and `?project=<slug>`, one stream per project. Refused as /api/trpc refuses (401 for a session that's over, 403 off
+ * the team or with no `project`, 429 rate_limited; the stream's opening counts as one request). App builds from before it send /api/v1's
+ * headers instead (`Tuti-Project: <slug>`, refused as /api/v1 refuses), accepted until T11's last step. Its events:
  * - `ready`, once open and again after each reconnect: fetch everything shown, since changes until then were missed.
  * - `change` with `{ "conversation": <number> }`: that conversation changed (new, a message, its status or assignee, an
  *   email's delivery). Fetch it, its row and the views' counts; a number the list hasn't got is a new conversation.
