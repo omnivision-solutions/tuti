@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { createChangelogEntry, publishChangelogEntry, updateChangelogEntry } from "@/server/operations/changelog";
 import { call } from "@/server/operations/run";
 import { entryScreenshots, entryScreenshotsRunning, placeLeftoverScreenshots, SCREENSHOTS_PLACED, takeChangelogScreenshots, takeScreenshots, updateScreenshotSettings } from "@/server/operations/screenshots";
-import { actAs, asTheApp, createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
+import { actAs, asTheApp, callerNow, createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 
 /** The editor's Save, through the router (changelog.update) as the request's own session: `{}`, or the refusal's message. */
 const editorSave = (number: number, input: { title: string; content: string; screenshotsSince: string }) =>
@@ -129,7 +129,7 @@ test("an image the agent didn't describe gets what its line asked for as alt tex
   expect(((await saved(number)).content as Doc).content).toMatchObject([{ type: "image", attrs: { alt: "The billing page" } }]);
 });
 
-test("a run whose job didn't place its screenshots (an older worker's) has them placed by the editor's read, once", async () => {
+test("a run whose job didn't place its screenshots (an older worker's) has them placed as the editor opens, once: the editor's read says so, writing nothing", async () => {
   await setUp();
   const { number } = await draft("[Screenshot: The billing page]");
   const run = await take(number);
@@ -137,8 +137,16 @@ test("a run whose job didn't place its screenshots (an older worker's) has them 
   await prisma.screenshotRun.update({ where: { id: run.id }, data: { placedAt: null } });
   await call(updateChangelogEntry, as(), { number, body: "[Screenshot: The billing page]" });
   const { id } = await saved(number);
-  expect(await placeLeftoverScreenshots({ changelogEntryId: id })).toBe(true);
-  expect(((await saved(number)).content as Doc).content!.map((block) => block.type)).toEqual(["image"]);
+  const blocks = async () => ((await saved(number)).content as Doc | null)?.content?.map((block) => block.type) ?? ["paragraph"];
+  // The editor's read says it's left over (not going) and places nothing; the editor's screenshot lines then ask
+  // changelog.screenshotsStatus as it opens, which places them.
+  actAs(owner);
+  const caller = await callerNow();
+  expect((await caller.changelog.editor({ project: project.slug, number })).screenshots).toMatchObject({ leftover: true, running: null });
+  expect(await blocks()).toEqual(["paragraph"]);
+  await caller.changelog.screenshotsStatus({ project: project.slug, number });
+  expect(await blocks()).toEqual(["image"]);
+  expect((await caller.changelog.editor({ project: project.slug, number })).screenshots).toMatchObject({ leftover: false, ran: true });
   // The same line written again later isn't filled again by that run.
   await call(updateChangelogEntry, as(), { number, body: "[Screenshot: The billing page]" });
   expect(await placeLeftoverScreenshots({ changelogEntryId: id })).toBe(false);

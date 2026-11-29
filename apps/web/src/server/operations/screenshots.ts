@@ -687,8 +687,8 @@ export async function lineScreenshots(projectId: string, target: LinesOf, doc: D
 export type LineScreenshots = Awaited<ReturnType<typeof lineScreenshots>>;
 
 /** A changelog entry's (lineScreenshots): `savedAt` when it was saved, which its save sends back (`screenshotsSince`). */
-export const entryScreenshots = (projectId: string, entry: { id: string; content: unknown; body: string; updatedAt: Date }) =>
-  lineScreenshots(projectId, { changelogEntryId: entry.id }, displayDoc(entry), entry.updatedAt.toISOString());
+export const entryScreenshots = (projectId: string, entry: { id: string; content: unknown; body: string; updatedAt: Date }, options?: { settle?: boolean }) =>
+  lineScreenshots(projectId, { changelogEntryId: entry.id }, displayDoc(entry), entry.updatedAt.toISOString(), options);
 
 /** An article's (lineScreenshots), as last saved: `savedAt` its newest version's id (the editor's own checks use it). */
 export const articleScreenshots = (projectId: string, article: { id: string; body: string; content: unknown; changes: { body: string; content: unknown } | null }, revision: string | null, options?: { settle?: boolean }) =>

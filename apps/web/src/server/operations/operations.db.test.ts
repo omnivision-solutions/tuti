@@ -121,6 +121,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "changelog.delete": () => ({ number: 1 }),
   "changelog.draft": () => ({ number: 2 }),
   "changelog.editSection": () => ({ number: 1, append: true, markdown: "Added by the matrix." }),
+  // The entry editor's page: everything it shows, in German (the fixture's language).
+  "changelog.editor": () => ({ number: 1, language: "de" }),
   // The editor's Link post…, for the posts a draft completes.
   "changelog.findPosts": () => ({ q: "matrix" }),
   "changelog.get": () => ({ number: 1 }),
@@ -128,6 +130,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "changelog.getTranslation": () => ({ number: 1, language: "de" }),
   "changelog.list": () => ({}),
   "changelog.missingChanges": () => ({}),
+  // A new entry's editor: what it offers before anything is saved.
+  "changelog.newEntry": () => ({}),
   "changelog.publish": () => ({ number: 1 }),
   // The editor's Publish, with the cover picked in its dialog composed first.
   "changelog.publishWithCover": () => ({ number: 1, cover: "title" }),

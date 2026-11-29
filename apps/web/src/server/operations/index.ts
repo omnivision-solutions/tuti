@@ -83,6 +83,10 @@ import {
   publishChangelogWithCover,
 } from "./changelog-editor";
 import {
+  getChangelogEditor,
+  getNewChangelogEntry,
+} from "./changelog-editor-page";
+import {
   getWidgetSeen,
   markChangelogSeen,
 } from "./changelog-seen";
@@ -619,6 +623,8 @@ export const all = [
   findChangelogPosts,
   publishChangelogEntry,
   publishChangelogWithCover,
+  getChangelogEditor,
+  getNewChangelogEntry,
   unpublishChangelogEntry,
   deleteChangelogEntry,
   getChangelogStyle,
