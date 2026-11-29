@@ -1,15 +1,24 @@
 import { describe, expect, it } from "vitest";
 
-import { ageOf, appendPage, firstRows, initialsOf, latestOnly, lineOf, listPath, type Page, type Row, rowPath, searchAgeOf, spokenAgeOf, withRow } from "./inbox";
+import { ageOf, appendPage, firstRows, initialsOf, latestOnly, lineOf, listInput, type Page, type Row, rowInput, searchAgeOf, spokenAgeOf, withRow } from "./inbox";
 
 const NOW = Date.parse("2026-11-25T12:00:00Z");
 const row = (number: number, minutesAgo: number, more: Partial<Row> = {}): Row => ({
   number,
   subject: `Subject ${number}`,
   status: "open",
-  user: { name: "Maya Chen", email: "e2e-maya@example.com" },
+  origin: "widget",
+  user: { id: null, name: "Maya Chen", email: "e2e-maya@example.com", verified: false },
   assignee: null,
+  spam: false,
+  spamReason: null,
+  handledBy: "team",
+  priority: false,
   lastMessageAt: new Date(NOW - minutesAgo * 60_000).toISOString(),
+  waitingSince: null,
+  snoozedUntil: null,
+  createdAt: new Date(NOW - minutesAgo * 60_000).toISOString(),
+  url: `https://tuti.example.com/app/acme/inbox/${number}`,
   company: null,
   unread: false,
   latestMessage: null,
@@ -19,10 +28,10 @@ const row = (number: number, minutesAgo: number, more: Partial<Row> = {}): Row =
 const message = (more: Partial<NonNullable<Row["latestMessage"]>>) => ({ author: "user" as const, name: null, fromYou: false, fromAddress: null, line: "Thanks!", ...more });
 
 describe("the list's requests", () => {
-  it("lists a view, or searches every view, a page at a time", () => {
-    expect(listPath({ view: "mine" })).toBe("/conversations?view=mine&limit=25&cursor=0");
-    expect(listPath({ view: "mine", q: "refund & tax", cursor: "25" })).toBe("/conversations?q=refund%20%26%20tax&limit=25&cursor=25");
-    expect(rowPath("open", 12)).toBe("/conversations?view=open&q=%2312&limit=100");
+  it("lists a view, or searches every view, a page at a time, in the project shown", () => {
+    expect(listInput("acme", { view: "mine" })).toEqual({ project: "acme", view: "mine", limit: 25, cursor: 0 });
+    expect(listInput("acme", { view: "mine", q: "refund & tax", cursor: "25" })).toEqual({ project: "acme", q: "refund & tax", limit: 25, cursor: "25" });
+    expect(rowInput("acme", "open", 12)).toEqual({ project: "acme", view: "open", q: "#12", limit: 100 });
   });
 });
 
@@ -30,26 +39,29 @@ describe("firstRows", () => {
   const page = (numbers: number[], nextCursor: string | null): Page => ({ conversations: numbers.map((n) => row(n, n)), nextCursor, total: 300 });
 
   it("fetches one page for a list of a page or less, and as many pages of up to 100 as a longer list shown needs", async () => {
-    const asked: string[] = [];
-    const get = async <T,>(path: string) => {
-      asked.push(path);
-      const cursor = Number(/cursor=(\d+)/.exec(path)![1]);
-      const limit = Number(/limit=(\d+)/.exec(path)![1]);
-      return page(Array.from({ length: limit }, (_, i) => cursor + i), String(cursor + limit)) as T;
+    const asked: unknown[] = [];
+    const list = async (input: { cursor?: unknown; limit?: unknown }) => {
+      asked.push(input);
+      const cursor = Number(input.cursor);
+      const limit = Number(input.limit);
+      return page(Array.from({ length: limit }, (_, i) => cursor + i), String(cursor + limit));
     };
-    expect((await firstRows(get, "open", "")).conversations).toHaveLength(25);
-    expect(asked).toEqual(["/conversations?view=open&limit=25&cursor=0"]);
+    expect((await firstRows(list, "acme", "open", "")).conversations).toHaveLength(25);
+    expect(asked).toEqual([{ project: "acme", view: "open", limit: 25, cursor: 0 }]);
 
     asked.length = 0;
-    const longer = await firstRows(get, "open", "", 230);
-    expect(asked).toEqual(["/conversations?view=open&limit=100&cursor=0", "/conversations?view=open&limit=100&cursor=100", "/conversations?view=open&limit=30&cursor=200"]);
+    const longer = await firstRows(list, "acme", "open", "", 230);
+    expect(asked).toEqual([
+      { project: "acme", view: "open", limit: 100, cursor: 0 },
+      { project: "acme", view: "open", limit: 100, cursor: "100" },
+      { project: "acme", view: "open", limit: 30, cursor: "200" },
+    ]);
     expect(longer.conversations).toHaveLength(230);
     expect(longer.nextCursor).toBe("230");
   });
 
   it("stops at the list's end", async () => {
-    const get = async <T,>() => page([1, 2, 3], null) as T;
-    expect(await firstRows(get, "open", "", 130)).toMatchObject({ nextCursor: null });
+    expect(await firstRows(async () => page([1, 2, 3], null), "acme", "open", "", 130)).toMatchObject({ nextCursor: null });
   });
 });
 

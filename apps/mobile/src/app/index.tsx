@@ -10,7 +10,7 @@ import { InboxRow } from "~/components/inbox-row";
 import { offerNotifications } from "~/components/notifications";
 import { onRead } from "~/lib/conversation";
 import { type Change, snoozeTime, updateConversation } from "~/lib/details";
-import { appendPage, firstRows, type InboxView, latestOnly, listPath, type Page, type Row, rowPath, type ViewName, withRow } from "~/lib/inbox";
+import { appendPage, firstRows, type InboxView, latestOnly, listInput, type Row, rowInput, type ViewName, withRow } from "~/lib/inbox";
 import { listWidth, onForgetChosen, useWide } from "~/lib/layout";
 import { type LiveUpdate, openLive } from "~/lib/live";
 import { cached, cacheGeneration, inboxKey, isOffline, keep as remember, offlineNote, projectsKey, useMinutes, viewsKey } from "~/lib/offline";
@@ -155,14 +155,14 @@ export default function Inbox() {
   const loadCounts = useCallback(
     (mine = loads.current()) => {
       const since = cacheGeneration();
-      return api<{ views: InboxView[] }>("/inbox/views").then((answer) => {
+      return viaTrpc(trpc.conversations.views.query({ project: session!.project })).then((answer) => {
         if (loads.isLatest(mine)) {
           setCounts({ for: session!.project, views: answer.views });
           remember(viewsKey(session!), answer.views, since, session!.owner);
         }
       });
     },
-    [api, loads, session],
+    [trpc, loads, session],
   );
 
   // Everything shown: the views' counts and the list from its start (`keep`: as many rows as are shown, so a reload keeps
@@ -187,7 +187,7 @@ export default function Inbox() {
         const kept = cached<InboxView[]>(viewsKey(session!), session!.owner)?.data;
         setCounts((now) => (now?.for === session!.project || !kept ? now : { for: session!.project, views: kept }));
       });
-      const rows = firstRows(api, view, q, keep).then((page) => {
+      const rows = firstRows((input) => viaTrpc(trpc.conversations.list.query(input)), project, view, q, keep).then((page) => {
         if (loads.isLatest(mine)) {
           const fresh = { for: key, since, loadedAt: Date.now(), rows: page.conversations, next: page.nextCursor, total: page.total, moved: 0 };
           setList(fresh);
@@ -235,7 +235,7 @@ export default function Inbox() {
         },
       );
     },
-    [api, project, view, q, key, loads, loadCounts, changeSwipes, session, setNow],
+    [trpc, project, view, q, key, loads, loadCounts, changeSwipes, session, setNow],
   );
   useEffect(() => {
     void loadAll();
@@ -283,7 +283,7 @@ export default function Inbox() {
     const moved = from.moved;
     setError(null);
     try {
-      const page = await api<Page>(listPath({ view, q, cursor: from.next }));
+      const page = await viaTrpc(trpc.conversations.list.query(listInput(project, { view, q, cursor: from.next })));
       if (loads.isLatest(mine)) {
         // Rows a live change added or removed while it loaded move the next page's start too.
         setList(
@@ -322,7 +322,7 @@ export default function Inbox() {
       const turn = (rowLoads.get(number) ?? 0) + 1;
       rowLoads.set(number, turn);
       try {
-        const page = await api<Page>(rowPath(view, number));
+        const page = await viaTrpc(trpc.conversations.list.query(rowInput(project, view, number)));
         // A row with a swipe waiting comes with the list's reload after the answer.
         if (loads.isLatest(mine) && rowLoads.get(number) === turn && !swipesNow.current.has(swipeKey(project, number))) {
           const found = page.conversations.find((row) => row.number === number);
@@ -341,7 +341,7 @@ export default function Inbox() {
         // The next change, or the stream's next opening, fetches it again.
       }
     },
-    [api, project, view, loads, rowLoads, setNow],
+    [trpc, project, view, loads, rowLoads, setNow],
   );
 
   // A swipe's change: the row is hidden at once. When the server answers, either way, the list shown then is loaded again

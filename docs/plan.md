@@ -1235,6 +1235,7 @@ Decided (2026-11-27):
 - **Pages stay server-rendered.** A page's reads run on the server, in process, through the caller; React Query is only for what the browser fetches or saves. After a save the page refreshes (`router.refresh()`) or the query is invalidated.
 - **Stable names, inputs that only grow.** A procedure's name never changes, and its input only gains optional fields, so a tab or an installed app from before a deploy keeps working, unsaved changes included. Outputs only gain fields. No versions on procedures.
 - **The mobile app uses tRPC like the web app**: it imports the router's type (type only, nothing of the web app runs in it), and its hand-written response types go. REST becomes only the public API for API keys and stops taking session tokens.
+  Mobile turns dates into ISO strings after superjson; outputs otherwise as on the web.
 - **Libraries:** `@trpc/server`, `@trpc/client` and `@trpc/tanstack-react-query` 11, `@tanstack/react-query` 5, `superjson` (dates arrive as dates).
 
 Order: T1 alone first; then T2, and T10 before T11 (the mobile app's live stream reads the session token until T10 moves it), beside the screens (T3 to T9b), two at a time, one PR per screen as AGENTS.md asks; T12 last. Screens the Languages lane is still editing wait for its PRs.
