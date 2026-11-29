@@ -5,7 +5,7 @@ import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { apiFor, backToPortal, createProject, fillSignUp, holdActions, newPerson, signUp } from "./helpers";
+import { apiFor, backToPortal, createProject, fillSignUp, holdActions, newPerson, signUp, trpcRequest } from "./helpers";
 import { latestEmailTo, linkIn } from "./mail";
 import { nextModelReply } from "./model";
 import { similar } from "./openai";
@@ -184,7 +184,7 @@ test("the team puts the portal under a path of its own site: its site forwards i
   await visitor.getByRole("button", { name: "New post" }).click();
   await visitor.getByLabel("Title").fill("Dark mode on our site");
   // An image in it, uploaded through the path (the site forwards only <path>/*): its tRPC calls under it.
-  const uploadCall = visitor.waitForRequest((request) => request.url().includes("/api/trpc/uploads.create"));
+  const uploadCall = trpcRequest(visitor, "uploads.create");
   await visitor.locator('input[type="file"]').setInputFiles({ name: "dark.png", mimeType: "image/png", buffer: await visitor.screenshot({ clip: { x: 0, y: 0, width: 200, height: 120 } }) });
   expect((await uploadCall).url().startsWith(`${siteUrl()}/portal/api/trpc/`)).toBe(true);
   const inEditor = visitor.getByRole("textbox", { name: "Details" }).locator("img");
