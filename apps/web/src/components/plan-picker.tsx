@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { BilledToggle, PlanLineItem } from "@tuti/ui/plan-line";
 import { CheckIcon, ChevronDownIcon, EllipsisIcon, ExternalLinkIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -23,8 +25,6 @@ import { FieldError } from "@/components/ui/field";
 import { billedAs, yearlyNote } from "@/lib/plans";
 import type { PlanFacts, PricingPlan } from "@/lib/pricing-plans";
 import { cn } from "@/lib/utils";
-import { manageSubscription, setBadge, subscribe } from "@/server/credits";
-import { unassignPlanLicense } from "@/server/plan-licenses";
 
 type Plan = PricingPlan & { facts: PlanFacts };
 type Interval = "month" | "year";
@@ -246,14 +246,16 @@ export function PlanPicker({ projectSlug, plans, current, trial = false, pricing
 
 /** Starting a plan: Stripe's payment page, or why it can't. */
 function useUpgrade(projectSlug: string) {
+  const trpc = useTRPCClient();
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
   const upgrade = (plan: string, interval: "month" | "year") =>
     startTransition(async () => {
-      const result = await subscribe(projectSlug, plan, interval);
-      setError(result.error);
-      if (result.url) {
-        window.location.assign(result.url);
+      setError(undefined);
+      try {
+        window.location.assign((await trpc.plan.subscribe.mutate({ project: projectSlug, plan, interval })).url);
+      } catch (failed) {
+        setError(errorMessage(failed, "We couldn't open Stripe. Try again."));
       }
     });
   return { upgrade, pending, error };
@@ -261,14 +263,16 @@ function useUpgrade(projectSlug: string) {
 
 /** "Manage plan": Stripe's customer portal (change or cancel the plan, the card, invoices). */
 export function ManagePlan({ projectSlug }: { projectSlug: string }) {
+  const trpc = useTRPCClient();
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
   const manage = () =>
     startTransition(async () => {
-      const result = await manageSubscription(projectSlug);
-      setError(result.error);
-      if (result.url) {
-        window.location.assign(result.url);
+      setError(undefined);
+      try {
+        window.location.assign((await trpc.plan.manage.mutate({ project: projectSlug })).url);
+      } catch (failed) {
+        setError(errorMessage(failed, "We couldn't open Stripe. Try again."));
       }
     });
   return (
@@ -289,6 +293,8 @@ export function ManagePlan({ projectSlug }: { projectSlug: string }) {
  * "⋯" (the plan's row, where it's rarely wanted), not a button of its own.
  */
 export function UnassignLicense({ projectSlug, licenseId, active, badge = false, menu = false }: { projectSlug: string; licenseId: string; active: boolean; badge?: boolean; menu?: boolean }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [asking, setAsking] = useState(false);
   const done = useRef(false);
@@ -304,13 +310,15 @@ export function UnassignLicense({ projectSlug, licenseId, active, badge = false,
   );
   const unassign = () =>
     startTransition(async () => {
-      const result = await unassignPlanLicense(licenseId, projectSlug);
-      if (result.error) {
-        toast.error(result.error);
-      } else {
-        done.current = true;
-        toast.success("License unassigned");
+      try {
+        await trpc.planLicenses.unassign.mutate({ project: projectSlug, licenseId });
+      } catch (failed) {
+        toast.error(errorMessage(failed, "We couldn't unassign the license. Try again."));
+        return;
       }
+      done.current = true;
+      toast.success("License unassigned");
+      router.refresh();
     });
   // Deactivated, it gives no plan: unassigning asks only when the project's add-on would stop with it.
   if (!active && !badge) {
@@ -360,6 +368,8 @@ export function UnassignLicense({ projectSlug, licenseId, active, badge = false,
 /** The "Powered by tuti" add-on on a paid plan: "Hide the badge" (after saying what it costs), or "Show the badge again". */
 /** `licensed`: a plan license's project, which buys the add-on on its own, billed each month or year. */
 export function BadgeAddOn({ projectSlug, on, perMonth, licensed }: { projectSlug: string; on: boolean; perMonth: number; licensed?: "monthly" | "yearly" }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   // Shown again, the offer to hide it takes the button's place: the keyboard's place moves to it.
   const moved = useRef(false);
@@ -371,15 +381,20 @@ export function BadgeAddOn({ projectSlug, on, perMonth, licensed }: { projectSlu
   }, [on]);
   const change = (hide: boolean) =>
     startTransition(async () => {
-      const result = await setBadge(projectSlug, hide);
-      if (result.error) {
-        toast.error(result.error);
-      } else if (result.url) {
+      let url: string | undefined;
+      try {
+        ({ url } = await trpc.plan.badge.mutate({ project: projectSlug, on: hide }));
+      } catch (failed) {
+        toast.error(errorMessage(failed, "We couldn't change the add-on. Try again."));
+        return;
+      }
+      if (url) {
         // A licensed project's add-on is paid on Stripe's page.
-        window.location.assign(result.url);
+        window.location.assign(url);
       } else {
         moved.current = !hide;
         toast.success(hide ? '"Powered by tuti" is hidden' : '"Powered by tuti" is back on your portal');
+        router.refresh();
       }
     });
   if (on && licensed) {

@@ -198,6 +198,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // People only too, and a device only from the app's session (devices.db.test.ts).
   "devices.register": () => ({ deviceId: "matrix-phone", token: "ExponentPushToken[matrix]", platform: "ios" }),
   "devices.remove": () => ({ deviceId: "matrix-phone" }),
+  // Internal (tRPC only): the article editor, with its Verify findings.
+  "docs.article": () => ({ slug: "matrix-article", verify: true }),
   "docs.ask": () => ({ q: "How do I invite my team?" }),
   // Internal (tRPC only): the Docs pages' reads.
   "docs.collection": () => ({ slug: "basics" }),
@@ -273,6 +275,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "plan.get": () => ({}),
   "plan.manage": () => ({}),
   "plan.subscribe": () => ({ plan: "pro", interval: "month" }),
+  "planLicenses.unassign": (f) => ({ licenseId: f.planLicenseId }),
   "portal.access": () => ({}),
   // Like branding.update: admins only in the app. The team's keys keep working on a private portal (portal-access.db.test.ts).
   "portal.get": () => ({}),
@@ -329,6 +332,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "settings.asking": () => ({}),
   "settings.autopilot": () => ({}),
   "settings.autopilotTuning": () => ({}),
+  "settings.billing": () => ({}),
   "settings.branding": () => ({}),
   "settings.contentActions": () => ({}),
   "settings.developers": () => ({}),
@@ -717,10 +721,13 @@ async function createFixture(own: "domain" | "site" = "domain") {
   await Promise.all([prisma.webhook.deleteMany({ where: { projectId: project.id } }), prisma.apiKey.deleteMany({ where: { projectId: project.id, name: { in: ["Spare", "Zapier"] } } })]);
   const webhook = await prisma.webhook.create({ data: { projectId: project.id, url: receiver.url, secret: "whsec_matrix", events: ["post.created"], createdById: owner.id } });
   const apiKey = await prisma.apiKey.create({ data: { projectId: project.id, name: "Spare", scope: "READ", keyHash: randomUUID(), prefix: "tuti_s", createdById: owner.id } });
+  // The owner's plan license, on no project (planLicenses.unassign puts it on this one first).
+  const planLicense = await prisma.planLicense.create({ data: { source: "manual", externalKey: randomUUID(), plan: "pro", userId: owner.id } });
   return {
     marker,
     webhookId: webhook.id,
     apiKeyId: apiKey.id,
+    planLicenseId: planLicense.id,
     boardId: board.id,
     emptyBoardId: emptyBoard.id,
     // What articles.saveTranslation's `version` is for the German version as it is (articles.getTranslation's).
@@ -872,6 +879,9 @@ test("every operation is in this matrix", () => {
  */
 test.each(allOperations.filter((operation) => operation.internal).map((operation) => ({ name: operation.name, operation })))("$name (internal)", async ({ operation }) => {
   const fixture = await createFixture("domain");
+  if (operation.name === "planLicenses.unassign") {
+    await prisma.planLicense.update({ where: { id: fixture.planLicenseId }, data: { projectId: project.id } });
+  }
   // Uploads, for the uploads.* procedures and the widget's attachments.
   for (const [key, value] of Object.entries(s3.env)) {
     vi.stubEnv(key, operation.name.startsWith("uploads.") || operation.name === "widgetMessages.upload" ? value : "");

@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
-import { creditBalance, emailsThisMonth } from "@tuti/jobs";
 import { badgeOffered, badgePrice, boardLimit, creditsEnabled, creditsPerTopupDollar, defaultPlanKey, effectivePlan, onDefaultPlan, planDisplay, planSalesEnabled, plansEnabled, topupExpiryDays, topupsEnabled, trialState } from "@tuti/shared";
-import { notFound } from "next/navigation";
+
 
 import { BuyCredits } from "@/components/buy-credits";
 import { BadgeAddOn, ManagePlan, UnassignLicense, UpgradePlans } from "@/components/plan-picker";
@@ -16,8 +14,8 @@ import { formatDate, formatShortDate } from "@/lib/format";
 import { planPriceText } from "@/lib/plans";
 import { plansWithFacts, pricingPage } from "@/lib/pricing-plans";
 import { credits } from "@/lib/usage-format";
-import { getAdminProject } from "@/server/membership";
 import { TOPUP_DOLLARS } from "@/server/operations/credits";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Billing · Settings" };
 
@@ -55,25 +53,10 @@ function Meter({ label, left, of, used }: { label: string; left: number | null; 
  */
 export default async function BillingSettingsPage(props: PageProps<"/app/[project]/settings/billing">) {
   const { project: slug } = await props.params;
-  const project = await getAdminProject(slug);
-  if (!project) {
-    notFound();
-  }
-  const [{ balance, grants }, plan, emails] = await Promise.all([
-    creditsEnabled() ? creditBalance(project.id) : { balance: 0, grants: [] },
-    prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: {
-        plan: true,
-        planInterval: true,
-        planStatus: true,
-        planPeriodEnd: true,
-        planEndsAt: true,
-        badgeAddOn: true,
-        trialEndsAt: true,
-        planLicense: { select: { id: true, source: true, revokedAt: true, creditsThrough: true } },
-      },
-    }),
-    // Its email to its users this month, against its plan's limit (null without plans).
-    emailsThisMonth(project.id),
+  const trpc = await serverCaller();
+  const [{ plan, emails, balance, grants, monthly, titles }, { months }] = await Promise.all([
+    trpc.settings.billing({ project: slug }),
+    trpc.usage.get({ project: slug, months: 12 }),
   ]);
   // Back from Stripe's payment page: the credits or the plan come with Stripe's word that it's paid, usually within seconds.
   const searchParams = await props.searchParams;
@@ -98,25 +81,9 @@ export default async function BillingSettingsPage(props: PageProps<"/app/[projec
   // ones too (the meter then reads 0); the rest (a trial's, the free ones, top-ups) are listed under it.
   // ponytail: a Stripe plan's credits stay in the list; into This month too when its period is a month, if asked for.
   // The license's month while it runs (its own: a plan with no email limit has it too): over and the next not given
-  // yet (the hourly job late), there's none to show.
+  // yet (the hourly job late), there's none to show (settings.billing gives its grants then).
   const until = emails && licensed && license?.creditsThrough && license.creditsThrough > new Date() ? license.creditsThrough : null;
-  const monthly =
-    licensed && until && creditsEnabled()
-      ? (
-          await prisma.creditGrant.findMany({
-            where: { projectId: project.id, planLicenseId: license!.id, kind: "AI", expiresAt: until },
-            select: { id: true, credits: true, remaining: true },
-          })
-        ).map((grant) => ({ id: grant.id, credits: grant.credits.toNumber(), remaining: grant.remaining.toNumber() }))
-      : [];
   const extra = grants.filter((grant) => !monthly.some(({ id }) => id === grant.id));
-  // What gave a plan's credits ("Starter trial", "Pro plan": the grant's note, written by Tuti), so two of them aren't
-  // both "Plan". Other notes are the operator's own (credits given by hand), and stay theirs.
-  const titles = new Map(
-    (await prisma.creditGrant.findMany({ where: { id: { in: extra.filter(({ source }) => source === "PLAN").map(({ id }) => id) }, note: { not: "" } }, select: { id: true, note: true } })).map(
-      ({ id, note }) => [id, note],
-    ),
-  );
   // What the project owes (a refund's credits already spent, a request that ran past the last): the balance has it
   // taken off, the meter and the list don't, so with a meter it's said.
   const owed = sum(monthly, "remaining") + sum(extra, "remaining") - balance;
@@ -264,7 +231,7 @@ export default async function BillingSettingsPage(props: PageProps<"/app/[projec
                   <tbody>
                     {extra.map((grant) => (
                       <tr key={grant.id}>
-                        <td className="w-1/3 py-1">{titles.get(grant.id) ?? SOURCES[grant.source]}</td>
+                        <td className="w-1/3 py-1">{titles[grant.id] ?? SOURCES[grant.source]}</td>
                         <td className="w-20 py-1 text-right tabular-nums">{credits(grant.remaining)}</td>
                         <td className="py-1 text-right">{grant.expiresAt ? `until ${formatShortDate(grant.expiresAt)}` : "Never"}</td>
                       </tr>
@@ -310,7 +277,7 @@ export default async function BillingSettingsPage(props: PageProps<"/app/[projec
           </SettingRow>
         </SettingsCard>
       )}
-      <UsageMonths projectId={project.id} />
+      <UsageMonths months={months} />
     </SettingsPane>
   );
 }

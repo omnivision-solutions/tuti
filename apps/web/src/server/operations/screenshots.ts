@@ -635,12 +635,16 @@ const ESTIMATE_SHOTS = 20;
  * it didn't take that are still there with why, and what taking them would cost in credits, from recent screenshots
  * (with credits on; null when none has been priced yet). `doc` is its text as saved; `savedAt` which version that is.
  */
-export async function lineScreenshots(projectId: string, target: LinesOf, doc: Doc, savedAt: string) {
+export async function lineScreenshots(projectId: string, target: LinesOf, doc: Doc, savedAt: string, { settle = true } = {}) {
   const latest = await prisma.screenshotRun.findFirst({ where: target, orderBy: { createdAt: "desc" }, select: { id: true, state: true, placedAt: true } });
   // Going until its screenshots are placed, as screenshotsRunning says: one ended a moment before its job places
   // them still has the editor asking.
   const going = latest !== null && (latest.state === "RUNNING" || !latest.placedAt);
-  if (latest?.state === "RUNNING") {
+  // For a read (writing nothing): one that ended without its screenshots in the text (an older worker's, a job that
+  // died) isn't going, it's left over, for the editor to have placed as it opens (its poll places them).
+  const leftover = !settle && latest !== null && latest.state !== "RUNNING" && !latest.placedAt;
+  // (Not for a read, a GET writing nothing: the editor's poll while one runs settles it.)
+  if (latest?.state === "RUNNING" && settle) {
     await settleStaleScreenshotRuns(projectId);
   }
   const asked = screenshotsAsked(doc);
@@ -669,7 +673,8 @@ export async function lineScreenshots(projectId: string, target: LinesOf, doc: D
     // The lines, for Take screenshots to list before it sends them (the first MAX_SHOTS).
     lines: asked.slice(0, MAX_SHOTS),
     available: screenshotsAvailable() && setUp ? true : screenshotsAvailable() ? ("not_set_up" as const) : false,
-    running: run && going ? run.screenshots.length : null,
+    running: run && going && !leftover ? run.screenshots.length : null,
+    leftover,
     // A run for it ended: the section stays (focus goes to it after one), saying when every line is filled.
     ran: Boolean(run && !going),
     failed,
@@ -686,8 +691,8 @@ export const entryScreenshots = (projectId: string, entry: { id: string; content
   lineScreenshots(projectId, { changelogEntryId: entry.id }, displayDoc(entry), entry.updatedAt.toISOString());
 
 /** An article's (lineScreenshots), as last saved: `savedAt` its newest version's id (the editor's own checks use it). */
-export const articleScreenshots = (projectId: string, article: { id: string; body: string; content: unknown; changes: { body: string; content: unknown } | null }, revision: string | null) =>
-  lineScreenshots(projectId, { articleId: article.id }, savedText(article), revision ?? "");
+export const articleScreenshots = (projectId: string, article: { id: string; body: string; content: unknown; changes: { body: string; content: unknown } | null }, revision: string | null, options?: { settle?: boolean }) =>
+  lineScreenshots(projectId, { articleId: article.id }, savedText(article), revision ?? "", options);
 
 export const SCREENSHOTS_PLACED =
   "Screenshots went into the saved text since you opened this entry. Reload the page to see them: saving now would put the lines back in place of them.";

@@ -1710,8 +1710,9 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await expect(team.getByText("Answers Claude Opus 5.5 · Summaries Claude Sonnet 5.5", { exact: true })).toBeVisible();
   await checkpoint(team, "team-ai-answers-settings");
 
-  // A published article whose only section is close to the visitor's question.
-  const question = "How do I add a colleague to my project?";
+  // A published article whose only section is close to the visitor's question (this project's own: the model fake's log is
+  // the whole run's).
+  const question = `How do I add a colleague to Acme ${slug}?`;
   const body = "Owners and admins send invites from the Team page. Each invite is good for 7 days.";
   await similar(question, `Inviting your team\n\n${body}`, 0.8);
   const article = await api("/articles", { title: "Inviting your team", body });
@@ -1769,7 +1770,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await expect(conversation.getByText("Thanks for letting us know.")).toBeFocused();
 
   // A follow-up: the docs are searched with the question before it, and the AI gets the conversation so far.
-  const followUp = "Can members do it too?";
+  const followUp = `Can members of Acme ${slug} do it too?`;
   await similar(`${question}\n${followUp}`, `Inviting your team\n\n${body}`, 0.8);
   await nextModelReply(JSON.stringify({ answer: "Only owners and admins can send invites.", sources: ["s1"] }), followUp);
   // Typed key by key (each a render): the thanks takes focus only once, so every key stays in the box.
@@ -1792,7 +1793,7 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await visitor.setViewportSize({ width: 1280, height: 720 });
 
   // Asked again from the header with the panel open: the same panel asks it, not reloaded, so the conversation stays.
-  const again = "Do invites expire?";
+  const again = `Do invites to Acme ${slug} expire?`;
   await similar(`${question}\n${followUp}\n${again}`, `Inviting your team\n\n${body}`, 0.8);
   await nextModelReply(JSON.stringify({ answer: "Yes, after 7 days.", sources: ["s1"] }), again);
   await typeSearch(visitor, again);
@@ -1919,11 +1920,13 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await expect(ai.getByRole("button", { name: "Ask AI" })).toHaveCSS("background-color", await token(visitor, "--primary"));
   await ai.getByRole("button", { name: "Ask AI" }).click();
   await expect(ai.getByText("I don't know")).toBeVisible();
-  const answers = (await modelRequests()).length;
   await ai.getByRole("button", { name: "Ask a follow-up" }).click();
   await expect(conversation).toContainText(another);
   await expect(conversation.getByText("I don't know")).toBeVisible();
-  expect((await modelRequests()).length).toBe(answers);
+  // Asked once, on the search page (this project's questions: the model isn't asked when nothing in the docs is close).
+  expect(
+    await query(`SELECT count(*)::int AS asked FROM docs_question q JOIN project p ON p.id = q."projectId" WHERE p.slug = $1 AND q.question = $2`, [slug, another]),
+  ).toEqual([{ asked: 1 }]);
   await assistant.getByRole("button", { name: "Close the assistant" }).click();
 
   // An off-limits topic: the fixed reply, without asking the model.

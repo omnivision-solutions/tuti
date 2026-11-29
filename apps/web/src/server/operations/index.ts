@@ -29,6 +29,10 @@ import {
   updateAutopilotSettings,
 } from "./autopilot";
 import {
+  getBillingSettings,
+  unassignPlanLicense,
+} from "./billing";
+import {
   createBoard,
   deleteBoard,
   getBoardsPage,
@@ -180,6 +184,7 @@ import {
   updateCollection,
   updateTab,
 } from "./docs";
+import { getDocsArticle } from "./docs-article";
 import { askDocs } from "./docs-ask";
 import { escalateDocs } from "./docs-escalate";
 import {
@@ -461,6 +466,8 @@ export const all = [
   listTeam,
   getSettingsRole,
   getTeamSettings,
+  getBillingSettings,
+  unassignPlanLicense,
   changeTeamRole,
   removeTeamMember,
   leaveTeam,
@@ -574,6 +581,7 @@ export const all = [
   getDocsTree,
   getCollectionSettings,
   dismissDocsGap,
+  getDocsArticle,
   getDocsHome,
   getDocsCollection,
   getDocsTab,

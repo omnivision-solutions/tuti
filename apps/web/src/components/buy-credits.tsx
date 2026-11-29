@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
-import { buyCredits } from "@/server/credits";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 
 const AMOUNTS = [10, 25, 50, 100];
 
@@ -30,13 +30,15 @@ export function BuyCredits({
   const [dollars, setDollars] = useState(25);
   const [other, setOther] = useState(false);
   const [error, setError] = useState<string>();
+  const trpc = useTRPCClient();
   const [pending, startTransition] = useTransition();
   const buy = () =>
     startTransition(async () => {
-      const result = await buyCredits(projectSlug, dollars);
-      setError(result.error);
-      if (result.url) {
-        window.location.assign(result.url);
+      setError(undefined);
+      try {
+        window.location.assign((await trpc.credits.topUp.mutate({ project: projectSlug, dollars })).url);
+      } catch (failed) {
+        setError(errorMessage(failed, "We couldn't open Stripe. Try again."));
       }
     });
   const valid = Number.isInteger(dollars) && dollars >= min && dollars <= max;

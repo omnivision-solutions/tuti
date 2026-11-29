@@ -29,7 +29,6 @@ import * as appWidget from "./app-widget";
 import * as changelog from "./changelog";
 import * as changelogSeen from "./changelog-seen";
 import * as codeChanges from "./code-changes";
-import * as credits from "./credits";
 import * as github from "./github";
 import * as docsReaders from "./docs-readers";
 import * as emailPause from "./email-pause";
@@ -67,7 +66,6 @@ const modules = {
   changelog,
   "changelog-seen": changelogSeen,
   "code-changes": codeChanges,
-  credits,
   "app-search": appSearch,
   "app-widget": appWidget,
   github,
@@ -125,15 +123,6 @@ const matrix: Matrix = {
   },
   "app-search": {
     searchApp: { allowed: "MEMBER", call: (slug) => appSearch.searchApp(slug, "matrix") },
-  },
-
-  credits: {
-    buyCredits: { allowed: "ADMIN", call: (slug) => withEnv({ TUTI_CONFIG: configFile({ customDomains: { target: "customers.example.net" }, credits: { enabled: true } }) }, () => credits.buyCredits(slug, 10)) },
-    // Plans on just for that call; Manage plan opens Stripe's portal for the fixture's customer.
-    subscribe: { allowed: "ADMIN", call: (slug) => withEnv({ BILLING_CONFIG: billingFile() }, () => credits.subscribe(slug, "pro", "month")) },
-    manageSubscription: { allowed: "ADMIN", call: (slug) => credits.manageSubscription(slug) },
-    // Off on the free plan: nothing to remove (adding it is in plans.db.test.ts).
-    setBadge: { allowed: "ADMIN", call: (slug) => credits.setBadge(slug, false) },
   },
   changelog: {
     saveChangelogEntry: {
@@ -1171,6 +1160,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   },
   "customize.preview": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.customize.preview({ project: slug, path: "/" }) },
   // Docs' pages: a collection's, the home, a tab's, the tree beside every page and a collection's Settings: the team's.
+  "docs.article": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.article({ project: slug, slug: "matrix-article", verify: true }) },
   "docs.collection": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.collection({ project: slug, slug: "basics" }) },
   "docs.collectionSettings": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.collectionSettings({ project: slug, slug: "basics" }) },
   // "Dismiss" on a question in Reporting's Unanswered questions and Searches.
@@ -1291,6 +1281,15 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     seed: (f) => prisma.project.update({ where: { id: f.projectId }, data: { supportInbox: true } }),
     call: (caller, slug) => caller.live.widget({ project: slug }),
   },
+  "planLicenses.unassign": {
+    allowed: "ADMIN",
+    scope: "write",
+    peopleOnly: true,
+    takesIds: true,
+    // The admin's license on the project, as Billing shows it.
+    seed: (f) => prisma.planLicense.update({ where: { id: f.planLicenseId }, data: { projectId: f.projectId } }),
+    call: (caller, slug, f) => caller.planLicenses.unassign({ project: slug, licenseId: f.planLicenseId }),
+  },
   // The portal's gate: anyone who can read the portal, signed in or not (a private one: portal-readers.db.test.ts).
   "portal.access": { allowed: "public", scope: "read", call: (caller, slug) => caller.portal.access({ project: slug }) },
   "portal.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.portal.get({ project: slug }) },
@@ -1397,6 +1396,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "settings.asking": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.asking({ project: slug }) },
   "settings.autopilot": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.autopilot({ project: slug }) },
   "settings.autopilotTuning": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.autopilotTuning({ project: slug }) },
+  "settings.billing": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.billing({ project: slug }) },
   "settings.branding": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.branding({ project: slug }) },
   "settings.contentActions": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.contentActions({ project: slug }) },
   "settings.developers": { allowed: "ADMIN", scope: "read", peopleOnly: true, call: (caller, slug) => caller.settings.developers({ project: slug }) },
