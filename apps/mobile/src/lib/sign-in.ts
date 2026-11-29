@@ -55,14 +55,15 @@ export async function signInWithPassword(server: string, email: string, password
   }
 }
 
-/** Said of a server too old for the app: one whose `conversations.reply` takes no `requestId` (#1070). */
+/** Said of a server too old for the app: one whose `conversations.reply` takes no `requestId` (#1070), or below MOBILE_CALLS. */
 export const OUTDATED_SERVER = "This server runs an older Tuti than the app needs. Ask whoever runs it to update Tuti, then sign in here.";
 /** Said of a Tuti server whose spec couldn't be read just now (a 5xx, a broken answer): not signed in to unchecked. */
 export const UNCHECKED_SERVER = "Couldn't check this server's version just now. Try again in a moment.";
 
 /**
  * Before anything is sent (docs/plan.md, M10): the server's API spec, which every Tuti server serves with no session,
- * must have `conversations.reply` take a `requestId`, or a Retry after a lost answer could send a reply twice. No shim
+ * must have `conversations.reply` take a `requestId`, or a Retry after a lost answer could send a reply twice, and serve
+ * the app's own calls (MOBILE_CALLS: the internal tRPC procedures the spec doesn't list). No shim
  * for an older server (one whose spec lacks it, or that has none): it isn't signed in to. A Tuti server whose spec can't
  * be read just now isn't signed in to either, unchecked; a server that can't be reached, or another site, is left to the
  * sign-in's own request, and its error.
@@ -86,7 +87,7 @@ export async function checkServer(server: string) {
   }
   const { openapi, paths } = (spec ?? {}) as { openapi?: unknown; paths?: unknown };
   const isSpec = typeof openapi === "string" && !!paths && typeof paths === "object";
-  if (isSpec && replyTakesRequestId(spec as OpenApi)) {
+  if (isSpec && replyTakesRequestId(spec as OpenApi) && servesApp(spec as OpenApi)) {
     return;
   }
   // The rest is said only of a Tuti server: another site (one serving an API of its own there too) keeps the sign-in's
@@ -113,8 +114,19 @@ export async function checkServer(server: string) {
   throw new Error(isSpec || status === 404 ? OUTDATED_SERVER : UNCHECKED_SERVER);
 }
 
+/**
+ * The app's own calls a server must serve (its spec's `info["x-tuti-mobile"]`, apps/web operations/openapi.ts): raised
+ * with the server's as the app starts calling a new internal procedure. 1: the project list, account.projects.
+ */
+export const MOBILE_CALLS = 1;
+const servesApp = (spec: OpenApi) => {
+  const served = spec.info?.["x-tuti-mobile"];
+  return typeof served === "number" && served >= MOBILE_CALLS;
+};
+
 type Schema = { $ref?: string; properties?: Record<string, unknown> };
 type OpenApi = {
+  info?: { "x-tuti-mobile"?: unknown };
   paths: Record<string, Record<string, { operationId?: string; requestBody?: { content?: Record<string, { schema?: Schema }> } } | undefined>>;
   components?: { schemas?: Record<string, Schema> };
 };

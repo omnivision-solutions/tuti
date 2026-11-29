@@ -385,6 +385,10 @@ export function openApiSpec(serverUrl: string) {
       title: "Tuti API",
       version: "1",
       description: overview,
+      // The mobile app's own calls this server serves (its internal tRPC procedures, which the spec doesn't list): the
+      // app's sign-in refuses a server below what it needs (apps/mobile sign-in.ts). Raised as the app needs new ones;
+      // 1 is account.projects.
+      "x-tuti-mobile": 1,
     },
     servers: [{ url: serverUrl }],
     tags: groups.map(({ name, description }) => ({ name, description })),
