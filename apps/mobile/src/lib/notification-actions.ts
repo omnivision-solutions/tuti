@@ -5,7 +5,7 @@ import { AppState, Platform } from "react-native";
 
 import { ApiError, fetchUntil } from "./api";
 import { createTrpc, viaTrpc } from "./trpc";
-import { draftsGeneration, sendReply, trackSend, type Unsent, updateDraft } from "./conversation";
+import { busyWhile, draftsGeneration, sendReply, trackSend, type Unsent, updateDraft } from "./conversation";
 import { screenKey, updateConversation } from "./details";
 import { CHANNEL, forThisSignIn, isTheirs, type Target, targetOf } from "./notifications";
 import { readSession, sessionHolds } from "./session-store";
@@ -79,7 +79,9 @@ function forget({ actionIdentifier, userText, notification }: Notifications.Noti
  * being sent, from before it's sent until it's saved (the app's process can end meanwhile), and stays there with Retry
  * when it fails; signed out, for a sign-in since left, or in a project that isn't theirs, nothing is sent or kept: only why.
  */
-export async function act(response: Notifications.NotificationResponse) {
+export const act = (response: Notifications.NotificationResponse) => busyWhile(actOn(response));
+
+async function actOn(response: Notifications.NotificationResponse) {
   const { actionIdentifier: action } = response;
   const { identifier, content } = response.notification.request;
   const data = dataOf(content);

@@ -18,8 +18,8 @@ const UPDATING = "Updating Tuti…";
 /**
  * Every open (launch, and each return from the background) runs the newest update: the app opens straight in and checks
  * behind it; one published since is downloaded behind "Updating Tuti…" and the app restarts on it. Offline, slow
- * (`GATE_LIMIT_MS`) or failing, the gate goes and the app runs as it is. Never while a reply, note, file or Draft with AI
- * is on its way, nor over a notification's conversation just opened: the round is skipped, and an update already
+ * (`GATE_LIMIT_MS`) or failing, the gate goes and the app runs as it is. Never while a reply, note, file, Draft with AI,
+ * a notification's Reply or Close, or a sign-in is on its way (`isBusy`), nor over a notification's conversation just opened: the round is skipped, and an update already
  * downloaded waits for the next launch or About's Restart to update. Drafts are kept on the phone, so a restart loses
  * nothing else.
  */

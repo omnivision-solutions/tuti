@@ -320,8 +320,9 @@ export async function upload({ trpc, project }: Client, picked: Picked, now = Da
 }
 
 /** Draft with AI (`conversations.suggestReply`): the draft, or why there's none, in the web's words. */
-export async function draftWithAi({ trpc, project }: Client, number: number): Promise<{ draft: string } | { notice: string }> {
-  drafting++;
+export const draftWithAi = (client: Client, number: number) => busyWhile(suggestReply(client, number));
+
+async function suggestReply({ trpc, project }: Client, number: number): Promise<{ draft: string } | { notice: string }> {
   try {
     const answer = await viaTrpc(trpc.conversations.suggestReply.mutate({ project, number }));
     if (answer.status === "suggested" && answer.draft) {
@@ -338,11 +339,8 @@ export async function draftWithAi({ trpc, project }: Client, number: number): Pr
   } catch (error) {
     // The operation's own words: "AI isn't set up on this server", or why it couldn't be reached.
     return { notice: error instanceof Error ? error.message : String(error) };
-  } finally {
-    drafting--;
   }
 }
-let drafting = 0;
 
 /** A draft into the reply, below anything already written there. */
 export const withDraft = (reply: string, draft: string) => (reply.trim() ? `${reply.trimEnd()}\n\n${draft}` : draft);
@@ -489,8 +487,14 @@ export function attach(client: Client, key: string, picked: Picked): Promise<voi
 
 const sends = new Map<string, Promise<Sent | null>>();
 export const isSending = (id: string) => sends.has(id);
-/** Whether a reply, note, file or Draft with AI is on its way (a notification's Reply too): the update gate never restarts the app then. */
-export const isBusy = () => sends.size > 0 || uploads.size > 0 || drafting > 0;
+/** Other work a restart would lose (Draft with AI, a notification's Reply or Close, a sign-in), till it settles. */
+let working = 0;
+export function busyWhile<T>(work: Promise<T>): Promise<T> {
+  working++;
+  return work.finally(() => working--);
+}
+/** Whether a reply, note, file or other `busyWhile` work is on its way: the update gate never restarts the app then. */
+export const isBusy = () => sends.size > 0 || uploads.size > 0 || working > 0;
 
 /**
  * A reply being sent from elsewhere (a notification's Reply, src/lib/notification-actions.ts) till `done` settles: a

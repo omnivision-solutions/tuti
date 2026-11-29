@@ -4,6 +4,7 @@ import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "
 import { AccessibilityInfo, ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { busyWhile } from "~/lib/conversation";
 import { useSession } from "~/lib/session";
 import { CLOUD_SERVER, hostOf, normalizeServer, reachable } from "~/lib/server";
 import { awaitingReturn, continueWith, finishSignIn, forgotPasswordUrl, type SignedIn, signInWithPassword } from "~/lib/sign-in";
@@ -30,10 +31,15 @@ export default function SignIn() {
     setBusy(what);
     setError(null);
     try {
-      const signedIn = await work();
-      if (signedIn) {
-        await signIn(signedIn);
-      }
+      // Busy till the session is stored: a restart for an update (the browser's hand-off brings the app back to the
+      // front) would lose the code exchange.
+      await busyWhile(
+        work().then((signedIn) => {
+          if (signedIn) {
+            return signIn(signedIn);
+          }
+        }),
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -47,12 +53,13 @@ export default function SignIn() {
   const returning = awaitingReturn(link, settledLink);
   useEffect(() => {
     let live = true;
-    finishSignIn(JSON.parse(link))
-      .then((signedIn) => {
+    busyWhile(
+      finishSignIn(JSON.parse(link)).then((signedIn) => {
         if (live && signedIn) {
           return signIn(signedIn);
         }
-      })
+      }),
+    )
       // Saving the session can fail too, not only the exchange: either is shown.
       .catch((e: unknown) => {
         if (live) {
