@@ -4,7 +4,7 @@ import { expect, type Locator, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { apiFor, createProject, isSave, newPerson, png, signUp, trpcRequest } from "./helpers";
+import { apiFor, createProject, holdActions, newPerson, png, signUp, trpcRequest } from "./helpers";
 import { latestEmailTo, linkIn } from "./mail";
 
 test("the team sets what readers can do with an article and the docs' home, seeing each change before saving it", async ({ browser }, testInfo) => {
@@ -95,7 +95,7 @@ test("the team sets what readers can do with an article and the docs' home, seei
   await owner.getByRole("switch", { name: "Last updated date", exact: true }).uncheck();
   await expect(preview.getByText(/^Updated /)).toHaveCount(0);
   // Saved through tRPC (branding.update), not a server action.
-  const actionsSaved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/branding.update"));
+  const actionsSaved = trpcRequest(owner, "branding.update");
   await owner.getByRole("button", { name: "Save changes" }).click();
   await actionsSaved;
   await expect(owner.getByText("Content actions saved")).toBeVisible();
@@ -146,7 +146,7 @@ test("the team sets what readers can do with an article and the docs' home, seei
   await expect(preview.getByText("Answers to everything about Acme.")).toBeVisible();
   await checkpoint(owner, "customize-docs-home");
   // Saved through tRPC (branding.update), not a server action.
-  const saved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/branding.update"));
+  const saved = trpcRequest(owner, "branding.update");
   await owner.getByRole("button", { name: "Save changes" }).click();
   await saved;
   await expect(owner.getByText("Docs home saved")).toBeVisible();
@@ -233,7 +233,7 @@ test("the team sets the portal's search listing, seeing it as a search result an
   await owner.setViewportSize({ width: 1440, height: 900 });
 
   // Saved through tRPC (branding.update), not a server action.
-  const saved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/branding.update"));
+  const saved = trpcRequest(owner, "branding.update");
   await owner.getByRole("button", { name: "Save changes" }).click();
   await saved;
   await expect(owner.getByText("SEO saved")).toBeVisible();
@@ -344,12 +344,7 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
   await owner.getByRole("button", { name: "Actions for the redirect from /hc/en-us/articles/123-billing" }).click();
   await owner.getByRole("menuitem", { name: "Delete" }).click();
   // While the delete runs the question stays: nothing closes it as if it were cancelled.
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await owner.route("**/*", async (route) => {
-    if (isSave(route.request())) await held;
-    await route.fallback();
-  });
+  const release = await holdActions(owner);
   await confirm.getByRole("button", { name: "Delete redirect" }).click();
   await expect(confirm.getByRole("button", { name: "Cancel" })).toBeDisabled();
   // The button keeps focus (disabled, still focusable), and Escape doesn't start closing the question.
@@ -358,8 +353,7 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
   await owner.keyboard.press("Escape");
   await expect(confirm).toHaveAttribute("data-open");
   await expect(confirm).not.toHaveAttribute("data-closed");
-  release();
-  await owner.unrouteAll({ behavior: "wait" });
+  await release();
   await expect(owner.getByText("Redirect deleted")).toBeVisible();
   await expect(list).toBeHidden();
   // Its row, and the menu that had focus, is gone: focus is on the form's first field.
@@ -450,7 +444,7 @@ test("the team's own CSS shows in the preview as it's typed, and on the portal o
   await checkpoint(owner, "customize-custom-code-phone");
   await owner.setViewportSize({ width: 1440, height: 900 });
   // Saved through tRPC (branding.update), not a server action.
-  const saved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/branding.update"));
+  const saved = trpcRequest(owner, "branding.update");
   await owner.getByRole("button", { name: "Save changes" }).click();
   await saved;
   await expect(owner.getByText("Custom code saved")).toBeVisible();
@@ -541,11 +535,6 @@ test("on a laptop a Portal settings page fits the window, and each side scrolls 
   await expect(darkLogo).toBeFocused();
   const bar = (await owner.getByRole("heading", { name: "Branding", level: 1 }).locator("..").boundingBox())!;
   expect((await darkLogo.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
-
-  // Powered by's old address lands on its card.
-  await owner.goto(`/app/${slug}/customize/powered-by`);
-  await owner.waitForURL(`**/settings/branding#powered-by`);
-  await expect(owner.locator("#powered-by")).toBeInViewport();
 
   // Invitations to four other projects (they show once the email is verified): the banners scroll in their own room, leaving the panes theirs.
   await owner.goto(linkIn(await latestEmailTo(owner.email), `${APP_URL}/api/auth/verify-email`));

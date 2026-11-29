@@ -187,18 +187,8 @@ test("a lookup that was under way when the domain was removed doesn't keep it an
   expect(await requestTarget(host)).toEqual({ kind: "unknown" });
 });
 
-test("only hostnames that can be a domain of the team's own", async () => {
-  for (const [input, message] of [
-    ["not a domain", "Enter a domain like help.example.com"],
-    ["localhost", "Enter a domain like help.example.com"],
-    ["help.example.com:8080", "Enter the domain without a port"],
-    ["192.168.0.1", "Enter a domain like help.example.com"],
-    ["-help.example.com", "Enter a domain like help.example.com"],
-  ]) {
-    await expect(call(setDomain, as(), { hostname: input! })).rejects.toMatchObject({ status: 400, message });
-  }
-  // International names are stored as punycode.
-  expect((await call(setDomain, as(), { hostname: "hilfe.bücher.example" })).domain.hostname).toBe("hilfe.xn--bcher-kva.example");
+test("a hostname that can't be a domain of the team's own is refused (lib/custom-domains.test has the cases)", async () => {
+  await expect(call(setDomain, as(), { hostname: "not a domain" })).rejects.toMatchObject({ status: 400, message: "Enter a domain like help.example.com" });
 });
 
 test("off unless the server says where domains point; one added before keeps showing so it can be removed", async () => {

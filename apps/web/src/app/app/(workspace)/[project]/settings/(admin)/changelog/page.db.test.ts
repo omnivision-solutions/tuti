@@ -47,7 +47,8 @@ test("with AI, the page has its AI model too, and its link is still with the por
     vi.stubEnv(name, value);
   }
   expect((await form()).props.model).toBeTruthy();
-  expect(portal()).toEqual(["Branding", "Navigation", "Docs home", "Content actions", "Changelog", "Widget", "SEO", "Languages", "Custom code"]);
+  // The Portal group's pages, in order: customize.spec's rail.
+  expect(portal()).toContain("Changelog");
   expect(ai()).not.toContain("Changelog");
   vi.unstubAllEnvs();
 });
