@@ -233,9 +233,14 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(article.getByRole("heading", { name: "Who can invite", level: 2 })).toBeVisible();
   await expect(article.getByRole("columnheader", { name: "Can invite" })).toBeVisible();
   await expect(article.getByRole("cell", { name: "Admin" })).toBeVisible();
-  // Search engines get its own title and description.
+  // Search engines get its own title and description: one, in the page as its address sends it. (Not the visitor's <head>
+  // here: Next.js renders a page's metadata in a Suspense boundary of its own, and a link clicked before that boundary
+  // hydrated leaves the last page's server-rendered tags in <head> beside the new page's.)
   await expect(visitor).toHaveTitle("Inviting your team · Acme");
-  await expect(visitor.locator('meta[name="description"]')).toHaveAttribute("content", /^Who can invite Owners and admins send invites/);
+  const head = (await (await visitor.request.get(`${portalUrl(slug)}/docs/inviting-your-team`)).text()).split("</head>")[0];
+  expect([...head.matchAll(/<meta name="description" content="([^"]*)"/g)].map(([, content]) => content)).toEqual([
+    expect.stringMatching(/^Who can invite Owners and admins send invites/),
+  ]);
   // Beside it, the docs as a tree with the article marked, and its sections ("On this page").
   const tree = visitor.getByRole("navigation", { name: "Docs", exact: true });
   await expect(tree.getByRole("link", { name: "Getting started" }).locator("svg.lucide-rocket")).toBeVisible();
