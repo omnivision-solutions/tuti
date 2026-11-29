@@ -6,7 +6,7 @@ import { request } from "./next-headers";
  * The widget's Messages calls as its panel sends them (components/widget-messages-calls.ts): widgetMessages.* through
  * /api/trpc's context, as the widget's person (`Authorization: Widget <token>`) or a visitor (`Visitor <token>`), else
  * the request's own cookie (actAs, onPortal), from the portal's host. Each answers what it did, or `{ error }` with the
- * refusal's message (`expired` too for a visitor token that no longer checks out), with dates as dates.
+ * refusal's message (and, for the list, the code the browser gets), with dates as dates.
  */
 
 async function caller(projectSlug: string, auth: WidgetAuth) {
@@ -37,10 +37,9 @@ export async function widgetConversations(projectSlug: string, auth: WidgetAuth)
   return (await caller(projectSlug, auth))
     .list({ project: projectSlug })
     .then(({ conversations, unseen }) => ({ conversations: conversations.map((c) => ({ ...c, lastMessageAt: new Date(c.lastMessageAt) })), unseen }))
-    .catch((error) => {
-      const { error: message, code } = refused(error);
-      return auth.visitor && code === "unauthorized" ? { error: message, expired: true as const } : { error: message };
-    });
+    // With the operation's code, as the browser gets it: the panel decides from it whether a visitor token has expired
+    // (components/widget-messages-calls.ts, tested in its DOM test).
+    .catch((error) => refused(error));
 }
 
 export async function widgetConversation(projectSlug: string, auth: WidgetAuth, number: number, markSeen = true) {

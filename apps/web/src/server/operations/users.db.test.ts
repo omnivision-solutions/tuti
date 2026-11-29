@@ -511,7 +511,7 @@ test("delete forgets a user: their details, votes, follows, sessions and changel
   ).toEqual([{ fromAddress: null }, { fromAddress: colleague }]);
   // A widget token from before acts no more, nor reads their conversations.
   expect(await canActIn(ada, project.id)).toBe(false);
-  expect(await widgetConversations(project.slug, { token })).toEqual({ error: expect.any(String) });
+  expect(await widgetConversations(project.slug, { token })).toMatchObject({ error: expect.any(String) });
   expect(await widgetIdeaNews(project.slug, token)).toEqual([]);
   expect(await widgetTokenUser(project.id, token)).toBeNull();
   expect(await similar()).toEqual([]);

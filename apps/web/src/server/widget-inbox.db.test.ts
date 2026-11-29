@@ -109,7 +109,7 @@ test("nobody reaches another person's conversations, another project's, or any w
   // Messages off: refused as off, for anyone.
   const off = await setup(false);
   const isOff = { error: "Messages are off for this project" };
-  expect(await widgetConversations(off.project.slug, off.auth)).toEqual(isOff);
+  expect(await widgetConversations(off.project.slug, off.auth)).toEqual({ ...isOff, code: "not_found" });
   expect(await widgetStartConversation(off.project.slug, {}, "Hi", "e2e-kim@example.com")).toEqual(isOff);
   expect(await prisma.conversation.count({ where: { projectId: { in: [other.project.id, off.project.id] } } })).toBe(0);
 });
@@ -196,13 +196,13 @@ test("someone signed out gives their email, gets a visitor token, and sees only 
 
   // With Messages off for now, the token isn't said to have run out: the panel keeps it for when they're back on.
   await prisma.project.update({ where: { id: project.id }, data: { supportInbox: false } });
-  expect(await widgetConversations(project.slug, visitor)).toEqual({ error: "Messages are off for this project" });
+  expect(await widgetConversations(project.slug, visitor)).toEqual({ error: "Messages are off for this project", code: "not_found" });
   await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
 
-  // A visitor token runs out after 30 days, and the answer says so (the panel then forgets it).
+  // A visitor token runs out after 30 days: the answer says to sign in, as `unauthorized` (the panel then forgets it).
   vi.useFakeTimers({ now: Date.now() + 31 * 24 * 60 * 60_000, toFake: ["Date"] });
   try {
-    expect(await widgetConversations(project.slug, visitor)).toEqual({ ...signInFirst, expired: true });
+    expect(await widgetConversations(project.slug, visitor)).toEqual({ ...signInFirst, code: "unauthorized" });
   } finally {
     vi.useRealTimers();
   }
