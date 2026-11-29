@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore, useT
 import { toast } from "sonner";
 
 import { useDecided } from "@/components/autopilot-list";
+import { useAutopilotActions } from "@/components/autopilot-actions";
 import { ScheduledButtons } from "@/components/code-changes";
 import { GoesOut } from "@/components/goes-out";
 import { focusChipsAfterRefresh } from "@/components/pull-request-chip";
@@ -26,7 +27,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Textarea } from "@/components/ui/textarea";
 import { commentToApprove, type Outcome as OutcomeKind, outcomeOf, plural, POST_COMMENT_LIMIT, postWaits, progressWarning, STATUS_LABELS, statusChange, undoQuestion, whenApproved } from "@/lib/autopilot-words";
 import { timeAgo } from "@/lib/format";
-import { approveCodeChanges, dismissCodeChange, undoCodeChange } from "@/server/code-changes";
 import type { TargetReview } from "@/server/operations/code-changes";
 
 /** A post's update, made of each pull request's part (`parts`), approved as the version shown (`version`): see withPostUpdate. */
@@ -95,6 +95,7 @@ export function PostReview({
   notice?: ReactNode;
 }) {
   const router = useRouter();
+  const actions = useAutopilotActions(projectSlug);
   const markDecided = useDecided();
   const [pending, startTransition] = useTransition();
   const [confirming, setConfirming] = useState(false);
@@ -146,9 +147,9 @@ export function PostReview({
   const approve = () =>
     startTransition(async () => {
       const comment = commentToApprove(update, text);
-      const result = await approveCodeChanges(projectSlug, [{ id: update.id, ...(comment !== undefined && { comment }), ...(update.version && { revision: update.version }) }]);
+      const result = await actions.approve({ id: update.id, ...(comment !== undefined && { comment }), ...(update.version && { revision: update.version }) });
       setConfirming(false);
-      const failed = result.error ?? result.failed?.[0]?.message;
+      const failed = result.error;
       if (failed) {
         toast.error(failed);
         // Someone else may have decided it meanwhile: the page as it is now.
@@ -161,7 +162,7 @@ export function PostReview({
   const dismiss = (reason: string) =>
     new Promise<boolean>((resolve) =>
       startTransition(async () => {
-        const result = await dismissCodeChange(projectSlug, update.id, reason, update.version);
+        const result = await actions.dismiss(update.id, reason, update.version);
         if (result.error) {
           toast.error(result.error);
           router.refresh();
@@ -320,6 +321,7 @@ const OUTCOMES: Record<OutcomeKind, string> = {
  */
 export function Outcome({ projectSlug, updates, href, label, status }: { projectSlug: string; updates: Update[]; href: string; label: string; status?: string }) {
   const router = useRouter();
+  const actions = useAutopilotActions(projectSlug);
   const [working, startTransition] = useTransition();
   const [undoing, setUndoing] = useState(false);
   // Undone, its Undo goes with the refresh: focus goes to the pull requests' chip row once it's in (as a chip's Undo).
@@ -337,7 +339,7 @@ export function Outcome({ projectSlug, updates, href, label, status }: { project
   const question = undoQuestion(by, updates);
   const undo = () =>
     startTransition(async () => {
-      const done = await undoCodeChange(projectSlug, by.id);
+      const done = await actions.undo(by.id);
       went.current = !done.error;
       if (!done.error) {
         focusChipsAfterRefresh();

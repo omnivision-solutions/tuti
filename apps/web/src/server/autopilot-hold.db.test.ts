@@ -6,7 +6,6 @@ import { billingFile, startModelFake, startWebhookReceiver } from "@tuti/testkit
 import { afterAll, beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { POST as due } from "@/app/api/autopilot/due/route";
-import { publishCodeChangesNow, stopCodeChanges } from "@/server/code-changes";
 import { updateAutopilotSettings } from "@/server/operations/autopilot";
 import type { InputOf } from "@/server/operations/define";
 import { createPost } from "@/server/operations/create";
@@ -15,9 +14,14 @@ import { createArticle, publishArticle, unpublishArticle, updateArticle } from "
 import { homeOverview } from "@/server/home";
 import { applyCodeChangeAction, applyCodeChangeActions, dismissCodeChangeAction, getCodeChange, getCodeChangeTarget, listCodeChangeTargets, publishCodeChangeActionNow, runDueAutopilot, stopCodeChangeAction, undoCodeChangeAction } from "@/server/operations/code-changes";
 import { call } from "@/server/operations/run";
-import { actAs, createProject, failTeamLookupAfterComment, failTransaction, landArticleEdit, signUp, type TestUser } from "@/test/helpers";
+import { actAs, asTheApp, createProject, failTeamLookupAfterComment, failTransaction, landArticleEdit, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
+
+/** Publish now on Home or the review page (codeChangeActions.publishSeveralNow), as the app calls it. */
+const publishCodeChangesNow = (slug: string, ids: string[]) => asTheApp((caller) => caller.codeChangeActions.publishSeveralNow({ project: slug, ids }));
+/** Stop (codeChangeActions.stopSeveral), as the app calls it. */
+const stopCodeChanges = (slug: string, ids: string[]) => asTheApp((caller) => caller.codeChangeActions.stopSeveral({ project: slug, ids }));
 
 let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;
@@ -1070,7 +1074,7 @@ test("a Publish now that fails leaves the update waiting for anyone, not looking
   await scheduleByItself(project.id, progress.codeChangeId);
   // Moving the post fails, before anything's saved.
   failTransaction(new Error("Connection lost"), { skip: 1 });
-  await expect(publishCodeChangesNow(project.slug, [progress.action.id])).rejects.toThrow("Connection lost");
+  expect(await publishCodeChangesNow(project.slug, [progress.action.id])).toEqual({ error: "Connection lost" });
   expect(await statusOf(progress.action.id)).toMatchObject({ status: "PENDING", decidedById: null });
 });
 

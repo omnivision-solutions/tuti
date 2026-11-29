@@ -4,7 +4,6 @@ import { roleDefaultModel } from "@tuti/shared";
 import { billingFile, creditsOn, type FakeDecision, type GithubFake, type ModelFake, type ModelRequest, type OpenAIFake, startGithubFake, startModelFake, configFile } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { publishCodeChangesNow } from "@/server/code-changes";
 import {
   analyseCodeChange,
   applyCodeChangeAction,
@@ -18,9 +17,12 @@ import {
 } from "@/server/operations/code-changes";
 import { publishArticle, unpublishArticle, updateArticle } from "@/server/operations/docs";
 import { call } from "@/server/operations/run";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { POST as webhook } from "./webhook/route";
+
+/** Publish now on Home or the review page (codeChangeActions.publishSeveralNow), as the app calls it. */
+const publishCodeChangesNow = (slug: string, ids: string[]) => asTheApp((caller) => caller.codeChangeActions.publishSeveralNow({ project: slug, ids }));
 
 // The tools' end, watched: every analysis that ran the agent ends its tools (the search worker), whatever happened.
 const closed = vi.hoisted(() => ({ calls: 0 }));

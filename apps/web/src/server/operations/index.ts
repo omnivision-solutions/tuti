@@ -367,6 +367,10 @@ import {
 import { getReports } from "./reports";
 import { getTeamRoadmap } from "./roadmap";
 import {
+  publishScheduledNow,
+  stopScheduled,
+} from "./scheduled-updates";
+import {
   getArticleScreenshotsStatus,
   getEntryScreenshotsStatus,
 } from "./screenshot-status";
@@ -730,6 +734,8 @@ export const all = [
   undoCodeChangeAction,
   publishCodeChangeActionNow,
   stopCodeChangeAction,
+  publishScheduledNow,
+  stopScheduled,
   dismissCodeChangeAction,
   setVote,
   likeComment,

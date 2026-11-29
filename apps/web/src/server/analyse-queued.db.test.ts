@@ -3,11 +3,10 @@ import { claimCodeChange, handlers, retryCodeChanges } from "@tuti/jobs";
 import { FAKE_MODEL_KEY } from "@tuti/testkit";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { analyseCodeChange as analyseCodeChangeAction } from "@/server/code-changes";
 import { analyseCodeChange, getCodeChangeTarget } from "@/server/operations/code-changes";
 import { createArticle, publishArticle } from "@/server/operations/docs";
 import { call } from "@/server/operations/run";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
 // On Hatchet the analysis only queues: the job runs later. Here it's queued and never run.
 const jobs = vi.hoisted(() => ({ enqueue: vi.fn<(name: string, input: unknown) => Promise<void>>(async () => {}) }));
@@ -235,8 +234,8 @@ test("an edit counts as being written only while its run could still be going: o
 
 test("a second Write it again while the first is queued queues nothing more; each says it's only queued", async () => {
   const change = await pullRequest(5);
-  // The button's action: queued, so it doesn't say "Analysed".
-  expect(await analyseCodeChangeAction(project.slug, change.id)).toEqual({ queued: true });
+  // The button's ask: still analysing (queued), so it doesn't say "Analysed".
+  expect(await asTheApp((caller) => caller.codeChanges.analyse({ project: project.slug, id: change.id }))).toMatchObject({ state: "analysing" });
   await call(analyseCodeChange, team(), { id: change.id });
   expect(jobs.enqueue.mock.calls.filter(([, input]) => (input as { codeChangeId: string }).codeChangeId === change.id)).toHaveLength(1);
   expect((await prisma.codeChange.findUniqueOrThrow({ where: { id: change.id } })).state).toBe("ANALYSING");

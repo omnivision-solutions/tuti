@@ -15,8 +15,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useAutopilotActions } from "@/components/autopilot-actions";
 import { Button } from "@/components/ui/button";
-import { analyseCodeChange, publishCodeChangesNow, resumeCodeChanges, stopCodeChanges } from "@/server/code-changes";
 import { completingWarning } from "@/lib/autopilot-words";
 
 /** "Analyse anyway" (nothing to do), "Analyse again" (failed) or "Resume" (paused, out of credits). */
@@ -37,6 +37,8 @@ export function AnalyseCodeChangeButton({
   /** Said when it's only queued (on Hatchet the job runs later), instead of "Analysed". */
   queued?: string;
 }) {
+  const router = useRouter();
+  const actions = useAutopilotActions(projectSlug);
   const [pending, startTransition] = useTransition();
   return (
     <Button
@@ -46,12 +48,14 @@ export function AnalyseCodeChangeButton({
       focusableWhenDisabled
       onClick={() =>
         startTransition(async () => {
-          const result = await analyseCodeChange(projectSlug, codeChangeId);
+          const result = await actions.analyse(codeChangeId);
           if (result.error) {
             toast.error(result.error);
           } else {
             toast.success(result.queued && queued ? queued : "Analysed");
             onDone?.();
+            // Its notice and button as they are now (analysing, or done).
+            router.refresh();
           }
         })
       }
@@ -63,6 +67,8 @@ export function AnalyseCodeChangeButton({
 
 /** "Resume all": every merged pull request Autopilot paused for want of credits (Home). */
 export function ResumeAllButton({ projectSlug }: { projectSlug: string }) {
+  const router = useRouter();
+  const actions = useAutopilotActions(projectSlug);
   const [pending, startTransition] = useTransition();
   return (
     <Button
@@ -71,14 +77,18 @@ export function ResumeAllButton({ projectSlug }: { projectSlug: string }) {
       disabled={pending}
       onClick={() =>
         startTransition(async () => {
-          const result = await resumeCodeChanges(projectSlug);
+          const result = await actions.resume();
           if (result.error) {
             toast.error(result.error);
-          } else if (result.failed) {
+            return;
+          }
+          if (result.failed) {
             toast.warning(`Resumed; ${result.failed === 1 ? "1 analysis" : `${result.failed} analyses`} stopped. See Autopilot.`);
           } else {
             toast.success("Resumed");
           }
+          // Home's Paused section as it is now.
+          router.refresh();
         })
       }
     >
@@ -119,9 +129,10 @@ export function ScheduledButtons({
   const [pending, startTransition] = useTransition();
   const [asking, setAsking] = useState(false);
   const one = actionIds.length === 1;
-  const run = (act: typeof publishCodeChangesNow, done: string) =>
+  const actions = useAutopilotActions(projectSlug);
+  const run = (act: (ids: string[]) => Promise<{ error?: string }>, done: string) =>
     startTransition(async () => {
-      const result = await act(projectSlug, actionIds);
+      const result = await act(actionIds);
       setAsking(false);
       if (result.error) {
         toast.error(result.error);
@@ -130,11 +141,11 @@ export function ScheduledButtons({
       }
       router.refresh();
     });
-  const publish = () => run(publishCodeChangesNow, "Published");
+  const publish = () => run(actions.publishNow, "Published");
   return (
     <div className={cn("flex gap-2", className)}>
       {before?.(pending)}
-      <Button variant="outline" size="sm" disabled={pending || disabled} focusableWhenDisabled onClick={() => run(stopCodeChanges, one ? "Stopped: it waits for you" : "Stopped: they wait for you")}>
+      <Button variant="outline" size="sm" disabled={pending || disabled} focusableWhenDisabled onClick={() => run(actions.stop, one ? "Stopped: it waits for you" : "Stopped: they wait for you")}>
         Stop
       </Button>
       <Button variant="outline" size="sm" disabled={pending || disabled} focusableWhenDisabled onClick={() => (emails > 0 ? setAsking(true) : publish())}>

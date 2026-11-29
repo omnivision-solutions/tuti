@@ -26,7 +26,6 @@ import { getTranslation } from "./operations/translations";
 import * as appSearch from "./app-search";
 import * as appWidget from "./app-widget";
 import * as changelogSeen from "./changelog-seen";
-import * as codeChanges from "./code-changes";
 import * as github from "./github";
 import * as docsReaders from "./docs-readers";
 import * as emailPreferences from "./email-preferences";
@@ -52,7 +51,6 @@ import { call } from "./operations/run";
  */
 const modules = {
   "changelog-seen": changelogSeen,
-  "code-changes": codeChanges,
   "app-search": appSearch,
   "app-widget": appWidget,
   github,
@@ -119,21 +117,6 @@ const matrix: Matrix = {
     searchDocsAsTyped: { allowed: "public", call: (slug) => docsReaders.searchDocsAsTyped(slug, "matr") },
     logDocsSearch: { allowed: "public", call: (slug) => docsReaders.logDocsSearch(slug, "matrix", 1) },
 
-  },
-  "code-changes": {
-    // Analysed inline with AI on (its repository isn't the project's, so it stops there, unread).
-    analyseCodeChange: {
-      allowed: "MEMBER",
-      takesIds: true,
-      call: (slug, f) => codeChanges.analyseCodeChange(slug, f.codeChangeId),
-    },
-    resumeCodeChanges: { allowed: "MEMBER", call: (slug) => codeChanges.resumeCodeChanges(slug) },
-    applyCodeChange: { allowed: "MEMBER", takesIds: true, call: (slug, f) => codeChanges.applyCodeChange(slug, f.linkActionId) },
-    dismissCodeChange: { allowed: "MEMBER", takesIds: true, call: (slug, f) => codeChanges.dismissCodeChange(slug, f.dismissActionId, "Not this one") },
-    approveCodeChanges: { allowed: "MEMBER", takesIds: true, call: (slug, f) => codeChanges.approveCodeChanges(slug, [{ id: f.linkActionId }]) },
-    undoCodeChange: { allowed: "MEMBER", takesIds: true, call: (slug, f) => codeChanges.undoCodeChange(slug, f.appliedActionId) },
-    publishCodeChangesNow: { allowed: "MEMBER", takesIds: true, call: (slug, f) => codeChanges.publishCodeChangesNow(slug, [f.scheduledActionId]) },
-    stopCodeChanges: { allowed: "MEMBER", takesIds: true, call: (slug, f) => codeChanges.stopCodeChanges(slug, [f.stoppableActionId]) },
   },
   github: {
     setAutopilotEmails: { allowed: "signed in", call: () => github.setAutopilotEmails("OFF") },
@@ -737,6 +720,10 @@ async function messagesOn(f: { projectId: string }) {
   }
 }
 
+/** An Autopilot update put back to `status`, for a procedure case that decides it. */
+const actionIs = (id: string, status: "PENDING" | "SCHEDULED" | "APPLIED") =>
+  prisma.codeChangeAction.update({ where: { id }, data: { status, ...(status === "SCHEDULED" && { dueAt: new Date(Date.now() + 86_400_000) }) } });
+
 const procedures: { [N in OperationName]?: ProcedureCase } = {
   // The account's own (no project): anyone signed in to the app; never a key, nor a portal's session.
   "account.projects": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.projects({}) },
@@ -1007,8 +994,50 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "changelogSubscribers.remove": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.changelogSubscribers.remove({ project: slug, emails: ["e2e-matrix-subscriber@example.com"] }) },
   // The portal's "Get updates by email": anyone who can read the portal, signed in or not.
   "changelogSubscribers.request": { allowed: "public", scope: "write", call: (caller, slug) => caller.changelogSubscribers.request({ project: slug, email: "e2e-matrix-request@example.com" }) },
+  // Autopilot's review and Home: each update put back as it was before each call that decides it (the read and write
+  // key's after the allowed one's).
+  "codeChangeActions.apply": {
+    allowed: "MEMBER",
+    scope: "write",
+    takesIds: true,
+    seed: (f) => actionIs(f.linkActionId, "PENDING"),
+    // `.apply.call`: the caller's `.apply(…)` is Function.prototype.apply to tRPC's proxy, not the procedure.
+    call: (caller, slug, f) => caller.codeChangeActions.apply.call(undefined, { project: slug, id: f.linkActionId }),
+  },
+  // Not `takesIds`: another project's ids aren't refused but come back failed ("Action not found") in its results.
+  "codeChangeActions.applyMany": {
+    allowed: "MEMBER",
+    scope: "write",
+    seed: (f) => actionIs(f.linkActionId, "PENDING"),
+    call: (caller, slug, f) => caller.codeChangeActions.applyMany({ project: slug, actions: [{ id: f.linkActionId }] }),
+  },
+  "codeChangeActions.dismiss": {
+    allowed: "MEMBER",
+    scope: "write",
+    takesIds: true,
+    seed: (f) => actionIs(f.dismissActionId, "PENDING"),
+    call: (caller, slug, f) => caller.codeChangeActions.dismiss({ project: slug, id: f.dismissActionId, reason: "Not this one" }),
+  },
+  "codeChangeActions.publishSeveralNow": {
+    allowed: "MEMBER",
+    scope: "write",
+    takesIds: true,
+    seed: (f) => actionIs(f.scheduledActionId, "SCHEDULED"),
+    call: (caller, slug, f) => caller.codeChangeActions.publishSeveralNow({ project: slug, ids: [f.scheduledActionId] }),
+  },
+  "codeChangeActions.stopSeveral": {
+    allowed: "MEMBER",
+    scope: "write",
+    takesIds: true,
+    seed: (f) => actionIs(f.stoppableActionId, "SCHEDULED"),
+    call: (caller, slug, f) => caller.codeChangeActions.stopSeveral({ project: slug, ids: [f.stoppableActionId] }),
+  },
+  "codeChangeActions.undo": { allowed: "MEMBER", scope: "write", takesIds: true, seed: (f) => actionIs(f.appliedActionId, "APPLIED"), call: (caller, slug, f) => caller.codeChangeActions.undo({ project: slug, id: f.appliedActionId }) },
+  // Analysed inline with AI on (its repository isn't the project's, so it stops there, unread).
+  "codeChanges.analyse": { allowed: "MEMBER", scope: "write", takesIds: true, call: (caller, slug, f) => caller.codeChanges.analyse({ project: slug, id: f.codeChangeId }) },
   // What an Autopilot email's button acts on (the act route).
   "codeChanges.button": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.codeChanges.button({ project: slug, id: "none", actions: [] }) },
+  "codeChanges.resume": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.codeChanges.resume({ project: slug }) },
   "codeChangesTuning.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.codeChangesTuning.get({ project: slug }) },
   // Owners only (plans are off here, so every project has Advanced tuning).
   "codeChangesTuning.update": { allowed: "OWNER", scope: "write", call: (caller, slug) => caller.codeChangesTuning.update({ project: slug, "decide.rounds": 6 }) },

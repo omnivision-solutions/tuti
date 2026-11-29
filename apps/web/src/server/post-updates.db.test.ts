@@ -5,7 +5,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { GET as act } from "@/app/app/(workspace)/[project]/autopilot/[id]/act/route";
 import { POST_COMMENT_LIMIT, postWaits } from "@/lib/autopilot-words";
-import { applyCodeChange, approveCodeChanges, dismissCodeChange } from "@/server/code-changes";
 import {
   applyCodeChangeAction,
   dismissCodeChangeAction,
@@ -16,7 +15,7 @@ import {
 import { createComment, createPost, MAX_TEXT_LENGTH } from "@/server/operations/create";
 import { updatePost } from "@/server/operations/manage";
 import { call } from "@/server/operations/run";
-import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, asTheApp, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 /** A post's update from several pull requests (docs/plan.md, V4): one status change with one comment, each pull request's part kept. */
@@ -316,8 +315,8 @@ test("a completion's comment comments.create refuses (its limits drifting from t
   const refused = createComment.input.safeParse({ number: 1, body: "x".repeat(MAX_TEXT_LENGTH * 2 + 1) });
   vi.spyOn(createComment.input, "safeParse").mockReturnValueOnce(refused as ReturnType<typeof createComment.input.safeParse>);
   const completes = await part("RESOLVES");
-  const result = await applyCodeChange(project.slug, completes.id, { comment: "It's out.", revision: postVersion([completes.id]) });
-  expect(result.error).toBeTruthy();
+  const result = await asTheApp((caller) => caller.codeChangeActions.apply.call(undefined, { project: project.slug, id: completes.id, comment: "It's out.", revision: postVersion([completes.id]) }));
+  expect("error" in result && result.error).toBeTruthy();
   expect(await postNow()).toMatchObject({ status: "PLANNED", commentCount: 0, comments: [] });
   expect(await statuses(completes.id)).toEqual(["PENDING"]);
 });
@@ -521,11 +520,11 @@ test("approved from its page with its comment as shown, too long to post: refuse
   await part("MOVES_FORWARD", long("monthly"));
   const { comment, revision } = (await review()).update!;
   // The page's Approve sends the card's comment and the update's version.
-  const refused = await approveCodeChanges(project.slug, [{ id: first.id, comment, revision }]);
+  const refused = await asTheApp((caller) => caller.codeChangeActions.applyMany({ project: project.slug, actions: [{ id: first.id, comment, revision }] }));
   // (Refused as the call's input: the page shows it as its error.)
   expect(refused).toEqual({ error: `Its comment is too long to post (${comment.length.toLocaleString("en")} of 5,000 characters): shorten it` });
   expect((await postNow()).comments).toEqual([]);
-  expect(await approveCodeChanges(project.slug, [{ id: first.id, comment: "Weekly and monthly repeats are out.", revision }])).toEqual({ applied: 1, failed: [] });
+  expect(await asTheApp((caller) => caller.codeChangeActions.applyMany({ project: project.slug, actions: [{ id: first.id, comment: "Weekly and monthly repeats are out.", revision }] }))).toEqual({ results: [{ id: first.id, status: "applied" }] });
   expect((await postNow()).comments).toEqual([{ body: "Weekly and monthly repeats are out." }]);
 });
 
@@ -565,7 +564,7 @@ test("dismissing a post's whole update as reviewed takes every part out at once:
   await expect(call(dismissCodeChangeAction, team(), { id: unsure.id, revision })).rejects.toMatchObject({ status: 409, code: "changed" });
   expect(await statuses(unsure.id, sure.id, going.id, third.id)).toEqual(["PENDING", "PENDING", "SCHEDULED", "PENDING"]);
   // An empty version (from the page) is refused too, never dismissing only that part instead.
-  expect((await dismissCodeChange(project.slug, unsure.id, undefined, "")).error).toBeTruthy();
+  expect(await asTheApp((caller) => caller.codeChangeActions.dismiss({ project: project.slug, id: unsure.id, revision: "" }))).toEqual({ error: expect.any(String) });
   expect(await statuses(unsure.id, sure.id, going.id, third.id)).toEqual(["PENDING", "PENDING", "SCHEDULED", "PENDING"]);
   // As it is now: all of it, the one going out by itself too, nothing scheduled.
   const now = (await review()).update!.revision;

@@ -9,6 +9,7 @@ import { toast } from "sonner";
 
 import { useDecided } from "@/components/autopilot-list";
 import { Stopped } from "@/components/autopilot-review";
+import { useAutopilotActions } from "@/components/autopilot-actions";
 import { AnalyseCodeChangeButton, ScheduledButtons } from "@/components/code-changes";
 import { type CollectionItem, CollectionSelect } from "@/components/collection-select";
 import { GoesOut } from "@/components/goes-out";
@@ -27,7 +28,6 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { dismissOrder, type DraftPick, draftPick, goesLive, lookAgainIn, STILL_AFTER, nothingToShow, partState as statusOf, plural, POST_PART, undoQuestion, updateKind } from "@/lib/autopilot-words";
-import { analyseCodeChange, applyCodeChange, dismissCodeChange, undoCodeChange } from "@/server/code-changes";
 import type { TargetReview } from "@/server/operations/code-changes";
 
 type Update = TargetReview["actions"][number];
@@ -141,6 +141,7 @@ export function ArticleReview({
   proposed?: string | null;
 }) {
   const router = useRouter();
+  const actions = useAutopilotActions(projectSlug);
   const markDecided = useDecided();
   const [pending, startTransition] = useTransition();
   const [asking, setAsking] = useState<"approve" | "dismiss" | null>(null);
@@ -178,8 +179,7 @@ export function ArticleReview({
   const approve = () =>
     startTransition(async () => {
       // An article's edit: the version reviewed, and whether it was published then (unpublished since, it's refused).
-      const result = await applyCodeChange(
-        projectSlug,
+      const result = await actions.apply(
         waiting[0]!.id,
         revision ? { revision, reviewedAs: onDraft ? "draft" : "published" } : collection !== proposed ? { collection } : {},
       );
@@ -205,7 +205,7 @@ export function ArticleReview({
   const writeAgain = () =>
     startTransition(async () => {
       for (const id of rewritable) {
-        const result = await analyseCodeChange(projectSlug, id);
+        const result = await actions.analyse(id);
         if (result.error) {
           toast.error(result.error);
           router.refresh();
@@ -254,7 +254,7 @@ export function ArticleReview({
   const dismissStale = () =>
     startTransition(async () => {
       for (const update of dismissOrder(stale)) {
-        const result = await dismissCodeChange(projectSlug, update.id);
+        const result = await actions.dismiss(update.id);
         if (result.error) {
           toast.error(result.error);
           router.refresh();
@@ -267,7 +267,7 @@ export function ArticleReview({
   const dismissAll = () =>
     startTransition(async () => {
       for (const update of dismissOrder(updates)) {
-        const result = await dismissCodeChange(projectSlug, update.id);
+        const result = await actions.dismiss(update.id);
         if (result.error) {
           toast.error(result.error);
           setAsking(null);
@@ -461,6 +461,7 @@ export function PartChip({
   also?: TargetReview["also"];
 } & ({ pr: PullRequest } | { verification: Verification; articleSlug: string })) {
   const router = useRouter();
+  const actions = useAutopilotActions(projectSlug);
   const markDecided = useDecided();
   const [working, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
@@ -521,7 +522,7 @@ export function PartChip({
           {/* A post's part going out by itself too: only its part comes out of the post's update. */}
           {(((update.status === "pending" || update.status === "stale") && update.kind === "article_edit") ||
             ((update.status === "pending" || update.status === "scheduled") && POST_PART.has(update.kind))) && (
-            <Button variant="outline" size="sm" disabled={working} focusableWhenDisabled onClick={() => run(() => dismissCodeChange(projectSlug, update.id), "Dismissed")}>
+            <Button variant="outline" size="sm" disabled={working} focusableWhenDisabled onClick={() => run(() => actions.dismiss(update.id), "Dismissed")}>
               Dismiss
             </Button>
           )}
@@ -566,7 +567,7 @@ export function PartChip({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={working}>Cancel</AlertDialogCancel>
-            <AlertDialogAction disabled={working} onClick={() => asked && run(() => undoCodeChange(projectSlug, asked.id), "Undone")}>
+            <AlertDialogAction disabled={working} onClick={() => asked && run(() => actions.undo(asked.id), "Undone")}>
               {working ? "Undoing…" : "Undo"}
             </AlertDialogAction>
           </AlertDialogFooter>
