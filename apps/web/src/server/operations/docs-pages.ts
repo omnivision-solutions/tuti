@@ -1,4 +1,5 @@
 import { prisma } from "@tuti/db";
+import { aiPausedIn } from "@tuti/jobs";
 import { aiEnabled, isLanguage, LANGUAGES } from "@tuti/shared";
 import { cache } from "react";
 import { z } from "zod";
@@ -6,14 +7,15 @@ import { z } from "zod";
 import { type Listing, LISTINGS } from "@/lib/article-listing";
 import { levelSelect } from "@/lib/reader-groups";
 
-import { accessChoices } from "../docs-queries";
+import { accessChoices, collectionOptions } from "../docs-queries";
+import { mediaUrls } from "../media-urls";
 import { accessBadgeFor, articleStats, contentsMeta, type TeamDocs, teamDocs, treeArticle } from "../team-docs";
 import { defineOperation, OperationError } from "./define";
 import { restorableSince, tabOutput } from "./docs";
 import { tabTranslations } from "./label-translations";
 import { latestVerifyAll, verifyAllEstimate, verifyAllOutput, verifyAllUnavailable } from "./verify";
 
-/** The app's Docs pages: the docs' home (`docs.home`), a collection's page (`docs.collection`) and a tab's (`docs.tab`). */
+/** The app's Docs pages: the docs' home (`docs.home`), a collection's page (`docs.collection`), a tab's (`docs.tab`) and a new article's (`docs.newArticle`). */
 
 /**
  * Every live article's row details, by slug (once per request): its state, listing, access, sample, last save, and its
@@ -429,6 +431,27 @@ export const getDocsTab = defineOperation({
         ai: aiEnabled(),
       },
     };
+  },
+});
+
+/**
+ * A new article's editor: the collections it can go in (named with the ones they're in, in tree order), with AI on whether
+ * it's paused (no credits left; null: AI off; giving no free credits: a GET writes nothing, the project's layout gives
+ * them), and the media addresses (null: no media storage, so no uploads).
+ */
+export const getNewArticle = defineOperation({
+  name: "docs.newArticle",
+  title: "Read a new article's editor",
+  summary: "The collections a new article can go in, and whether Ask AI is paused.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "team",
+  input: z.object({}),
+  output: z.object({ collections: z.array(named), aiPaused: z.boolean().nullable(), mediaUrls: z.record(z.string(), z.string()).nullable() }),
+  run: async ({ projectId }) => {
+    const [collections, aiPaused, media] = await Promise.all([collectionOptions(projectId), aiEnabled() ? aiPausedIn(prisma, projectId) : null, mediaUrls()]);
+    return { collections, aiPaused, mediaUrls: media };
   },
 });
 

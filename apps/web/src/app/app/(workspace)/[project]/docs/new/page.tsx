@@ -1,8 +1,5 @@
 import type { Metadata } from "next";
 import { cn } from "cn";
-import { aiPaused } from "@tuti/jobs";
-import { aiEnabled } from "@tuti/shared";
-import { notFound } from "next/navigation";
 
 import { ArticleSettings } from "@/components/article-settings";
 import {
@@ -11,10 +8,8 @@ import {
   ArticleSaveButton,
 } from "@/components/docs";
 import { DocsPageHeader } from "@/components/docs-page-header";
-import { collectionOptions } from "@/server/docs-queries";
-import { getMembership } from "@/server/membership";
 import { MAX_ARTICLE_TITLE } from "@/server/operations/docs";
-import { mediaUrls } from "@/server/media-urls";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "New article · Docs" };
 
@@ -26,11 +21,7 @@ export default async function NewArticlePage(
     props.params,
     props.searchParams,
   ]);
-  const membership = await getMembership(slug);
-  if (!membership) {
-    notFound();
-  }
-  const collections = await collectionOptions(membership.project.id);
+  const { collections, aiPaused, mediaUrls } = await (await serverCaller()).docs.newArticle({ project: slug });
   return (
     // Another "+" starts it afresh in its collection.
     <ArticleEditor
@@ -90,8 +81,8 @@ export default async function NewArticlePage(
           <ArticleForm
             projectSlug={slug}
             article={null}
-            mediaUrls={await mediaUrls()}
-            askAi={aiEnabled() ? { paused: await aiPaused(membership.project.id) } : null}
+            mediaUrls={mediaUrls}
+            askAi={aiPaused === null ? null : { paused: aiPaused }}
             defaultTitle={
               typeof title === "string"
                 ? title.trim().slice(0, MAX_ARTICLE_TITLE)

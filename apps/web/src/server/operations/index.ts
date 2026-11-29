@@ -176,6 +176,7 @@ import {
   getDocsCollection,
   getDocsHome,
   getDocsTab,
+  getNewArticle,
 } from "./docs-pages";
 import {
   getCollectionSettings,
@@ -499,6 +500,7 @@ export const all = [
   getDocsHome,
   getDocsCollection,
   getDocsTab,
+  getNewArticle,
   getReports,
   createArticle,
   updateArticle,
