@@ -17,16 +17,22 @@ export type SiteFake = {
   close(): Promise<void>;
 };
 
-/** A local stand-in for a team's own website, with a path that goes to a Tuti portal (portals under a site's path). */
+/**
+ * A local stand-in for a team's own website, with a path that goes to a Tuti portal (portals under a site's path). Each
+ * host it's asked for is a site of its own (journeys side by side each use one, like site-<id>.localhost:<port>):
+ * `/_fake/*` sets up the host it's posted to; `answer` and `forward`, `origin`'s.
+ */
 export async function startSiteFake(): Promise<SiteFake> {
   const answers = new Map<string, string>();
   const forwards = new Map<string, string>();
-  const answer = (path: string, body: string | null) => (body === null ? answers.delete(path) : answers.set(path, body));
-  const forward = (path: string, target: string) => forwards.set(path, target);
+  // Keyed by host and path.
+  const answer = (host: string, path: string, body: string | null) => (body === null ? answers.delete(host + path) : answers.set(host + path, body));
+  const forward = (host: string, path: string, target: string) => forwards.set(host + path, target);
   let next: (() => Promise<unknown>) | undefined;
 
   const server = createServer(async (request, response) => {
     const url = new URL(request.url!, "http://localhost");
+    const host = request.headers.host!;
     if (request.method === "POST" && url.pathname.startsWith("/_fake/")) {
       let body = "";
       for await (const chunk of request) {
@@ -34,9 +40,9 @@ export async function startSiteFake(): Promise<SiteFake> {
       }
       const input = JSON.parse(body) as { path: string; body?: string | null; target?: string };
       if (url.pathname === "/_fake/answer") {
-        answer(input.path, input.body ?? null);
+        answer(host, input.path, input.body ?? null);
       } else {
-        forward(input.path, input.target!);
+        forward(host, input.path, input.target!);
       }
       response.writeHead(200).end();
       return;
@@ -46,12 +52,13 @@ export async function startSiteFake(): Promise<SiteFake> {
       next = undefined;
       await fn();
     }
-    const fixed = answers.get(url.pathname);
+    const fixed = answers.get(host + url.pathname);
     if (fixed !== undefined) {
       response.writeHead(200, { "content-type": "text/plain" }).end(fixed);
       return;
     }
-    const [path, target] = [...forwards].find(([path]) => url.pathname === path || url.pathname.startsWith(`${path}/`)) ?? [];
+    const site = `${host}${url.pathname}`;
+    const [path, target] = [...forwards].find(([path]) => site === path || site.startsWith(`${path}/`)) ?? [];
     if (!path || !target) {
       response.writeHead(404, { "content-type": "text/html" }).end("<h1>The site's own page</h1>");
       return;
@@ -71,10 +78,11 @@ export async function startSiteFake(): Promise<SiteFake> {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
+  const own = `127.0.0.1:${port}`;
   return {
-    origin: `http://127.0.0.1:${port}`,
-    answer,
-    forward,
+    origin: `http://${own}`,
+    answer: (path, body) => answer(own, path, body),
+    forward: (path, target) => forward(own, path, target),
     during: (fn) => {
       next = fn;
     },

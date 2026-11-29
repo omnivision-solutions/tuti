@@ -1,5 +1,13 @@
-/** The team's own website (the site fake, see global-setup.ts): its origin, and making it forward a path to a portal. */
-export const siteUrl = () => process.env.E2E_SITE_URL!;
+import { test } from "@playwright/test";
+
+/**
+ * The team's own website (the site fake, see global-setup.ts): its origin, and making it forward a path to a portal. One
+ * per journey (and per repeat and retry), so journeys side by side don't replace each other's forwards.
+ */
+export const siteUrl = () => {
+  const { testId, repeatEachIndex, retry } = test.info();
+  return `http://site-${testId}-${repeatEachIndex}-${retry}.localhost:${new URL(process.env.E2E_SITE_URL!).port}`;
+};
 
 export async function forwardToPortal(path: string, portal: string) {
   const response = await fetch(`${siteUrl()}/_fake/forward`, {
