@@ -13,10 +13,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { enterSaves } from "@/lib/forms";
-import { glossaryKey, mergeMeanwhile, type MergeRow } from "@/lib/glossary-merge";
-import { type GlossarySaved, type GlossaryTermInput, saveGlossary } from "@/server/glossary";
+import { useRouter } from "next/navigation";
+
+import { errorMessage, useTRPCClient } from "@/components/trpc";
+import { type GlossaryTermInput, glossaryKey, mergeMeanwhile, type MergeRow } from "@/lib/glossary-merge";
 
 type Language = { code: string; native: string };
+/** A save's answer: what it translates again and marks behind, and the new version; or why not, with the glossary as it is now when a teammate saved since. */
+type GlossarySaved = { error?: string; retranslating?: number; behind?: number; hash?: string; latest?: { terms: GlossaryTermInput[]; hash: string } };
 type Row = MergeRow;
 
 /** Languages side by side up to this many; with more, each term is a card (as on phones), its languages under it. */
@@ -62,6 +66,19 @@ function GlossaryEditor({ projectSlug, languages, terms, hash }: { projectSlug: 
     setSent(hash);
     setLatest({ hash, terms });
   }
+  const trpc = useTRPCClient();
+  const router = useRouter();
+  /** glossary.update over the version `over` (or with `dryRun`, only what it would do); refused, the newer version if there is one. */
+  const saveGlossary = async (list: GlossaryTermInput[], over: string, dryRun = false): Promise<GlossarySaved> => {
+    try {
+      const done = await trpc.glossary.update.mutate({ project: projectSlug, terms: list as { term: string; keep: boolean; translations: Record<never, string> }[], hash: over, dryRun });
+      return { retranslating: done.retranslating, behind: done.behind, hash: done.hash };
+    } catch (error) {
+      const refused = { error: errorMessage(error) };
+      const now = await trpc.glossary.get.query({ project: projectSlug }).catch(() => null);
+      return now && now.hash !== over ? { ...refused, latest: { terms: now.terms, hash: now.hash } } : refused;
+    }
+  };
   const [pending, startTransition] = useTransition();
   // The dialog's counts, and the terms they're for: what Save took when it was pressed (edits after it aren't in it, and stay unsaved).
   const [confirm, setConfirm] = useState<{ retranslating: number; behind: number; terms: GlossaryTermInput[] } | null>(null);
@@ -118,7 +135,7 @@ function GlossaryEditor({ projectSlug, languages, terms, hash }: { projectSlug: 
   };
   const commit = (terms: GlossaryTermInput[]) =>
     startTransition(async () => {
-      const result = await saveGlossary(projectSlug, terms, base);
+      const result = await saveGlossary(terms, base);
       setConfirm(null);
       if (result.error) {
         refused(result);
@@ -129,6 +146,7 @@ function GlossaryEditor({ projectSlug, languages, terms, hash }: { projectSlug: 
       setLatest({ hash: result.hash!, terms });
       setRows((list) => list.map((row) => ({ ...row, meanwhile: undefined, theirs: undefined })));
       toast.success("Saved the glossary");
+      router.refresh();
     });
   const save = () => {
     if (unnamed) {
@@ -140,7 +158,7 @@ function GlossaryEditor({ projectSlug, languages, terms, hash }: { projectSlug: 
     const terms = toSave();
     startTransition(async () => {
       // What saving would change first: pages that use a changed term are worth asking about (docs/plan.md, "Nothing large without asking").
-      const preview = await saveGlossary(projectSlug, terms, base, true);
+      const preview = await saveGlossary(terms, base, true);
       if (preview.error) {
         refused(preview);
         return;

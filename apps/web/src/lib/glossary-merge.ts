@@ -1,4 +1,5 @@
-import type { GlossaryTermInput } from "@/server/glossary";
+/** A term as the Glossary editor saves it (glossary.update's): its word in each language, by code. */
+export type GlossaryTermInput = { term: string; keep: boolean; translations: Record<string, string> };
 
 /** A term as the Glossary editor holds it. */
 export type MergeRow = GlossaryTermInput & {

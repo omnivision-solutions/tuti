@@ -7,7 +7,7 @@ import { type ApiDoc, readSpec, settle } from "@tuti/shared/api-reference";
 import { type SesFake, startSesFake } from "@tuti/testkit/ses";
 import { hashInvitationToken, languageTranslationsDone, translationSource } from "@tuti/jobs";
 import { contentHash } from "@tuti/shared";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 
 import { DELETE, GET, PATCH, POST } from "@/app/api/v1/[...path]/route";
 import { createApiKey } from "@/test/developers";
@@ -258,7 +258,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "invitations.revoke": (f) => ({ id: f.pendingInvitationId }),
   "invitations.send": (f) => ({ id: f.unsentInvitationId }),
   "invitations.sendAll": () => ({}),
+  "languages.add": () => ({ code: "fr" }),
+  "languages.change": () => ({ code: "de", instructions: "Use du." }),
   "languages.get": () => ({}),
+  "languages.remove": () => ({ code: "de" }),
   // German, which the fixture adds (Manual for new pages, so nothing is asked of the model).
   "languages.retranslate": () => ({ code: "de", waiting: true }),
   "languages.update": () => ({ languages: [{ code: "de", instructions: "Use du." }] }),
@@ -346,6 +349,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "settings.groups": () => ({}),
   "settings.import": () => ({}),
   "settings.integrations": () => ({}),
+  "settings.languages": () => ({}),
   "settings.portal": () => ({}),
   "settings.properties": () => ({}),
   "settings.role": () => ({}),
@@ -495,6 +499,8 @@ async function createFixture(own: "domain" | "site" = "domain") {
   });
   ses.identities.set("matrix.example.com", { tags: { "tuti-project": project.id }, tokens: ["matrixtoken1"], configurationSet: "tuti-test", verified: true });
   await prisma.post.deleteMany({ where: { projectId: project.id } });
+  // German only (Manual: publishing asks no model), whatever languages.add or languages.remove left.
+  await prisma.projectLanguage.deleteMany({ where: { projectId: project.id, code: { not: "de" } } });
   await prisma.projectLanguage.upsert({ where: { projectId_code: { projectId: project.id, code: "de" } }, create: { projectId: project.id, code: "de", automatic: false }, update: {} });
   await prisma.changelogEntry.deleteMany({ where: { projectId: project.id } });
   // Who's asking on `seats`, so companies.list has a total to return.
@@ -906,6 +912,18 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   if (operation.name === "readerDocs.escalate") {
     model.reply("They want to invite their team.");
   }
+  if (operation.name === "languages.add") {
+    // Without AI: the language is added, its pages wait to be translated (what adding one translates: authorization.db.test.ts).
+    for (const name of Object.keys(model.env)) {
+      vi.stubEnv(name, "");
+    }
+    // Back on for the cases after it (stubs here last the file).
+    onTestFinished(() => {
+      for (const [name, value] of Object.entries(model.env)) {
+        vi.stubEnv(name, value);
+      }
+    });
+  }
   const [group, name] = operation.name.split(".") as [string, string];
   const caller = (await callerAs(operation.name === "team.leave" ? teammate : owner)) as unknown as Record<string, Record<string, (input: unknown) => Promise<unknown>>>;
   const untouched = operation.method === "GET" ? await everyTable() : null;
@@ -913,6 +931,8 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   if (untouched) {
     expect(await everyTable()).toEqual(untouched);
   }
+  // What it queued in the background (inline here, as a language added translates) is done before the next case.
+  await languageTranslationsDone();
 });
 
 test.each(operations.map((operation) => ({ name: operation.name, operation })))("$name", async ({ operation }) => {
@@ -943,11 +963,11 @@ test.each(operations.map((operation) => ({ name: operation.name, operation })))(
     vi.stubEnv(name, ["changelog.missingChanges", "changelog.addPullRequests", "changelog.removePullRequest"].includes(operation.name) ? value : "");
   }
 
-  if (operation.name === "languages.update" || operation.name === "languages.retranslate") {
+  if (["languages.update", "languages.retranslate"].includes(operation.name)) {
     // The collection, tab and board names there are, translated into the language (docs/plan.md L13, L14), whichever project's key.
     model.otherwise(JSON.stringify({ segments: { "0.n": "Abrechnung", "1.n": "Schnittstelle", "2.n": "Funktionswünsche" } }), '"0.n":"Billing"');
   }
-  if (operation.name === "languages.update" || operation.name === "languages.retranslate" || operation.name === "glossary.update") {
+  if (["languages.update", "languages.retranslate", "glossary.update"].includes(operation.name)) {
     // A project whose only label is its first board (L14): the other project's, whichever key.
     model.otherwise(JSON.stringify({ segments: { "0.n": "Funktionswünsche" } }), '"0.n":"Feature requests"');
   }

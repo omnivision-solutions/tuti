@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { GlossaryTermInput } from "@/server/glossary";
+import type { GlossaryTermInput } from "./glossary-merge";
 
 import { glossaryKey, mergeMeanwhile, type MergeRow, NEVER } from "./glossary-merge";
 
