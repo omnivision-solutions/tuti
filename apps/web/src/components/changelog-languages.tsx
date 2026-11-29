@@ -178,41 +178,21 @@ export function ChangelogEntryVersionEditor({
  * page's other saves (useInOrder), refused in the operation's words, and the page read again before each returns, inside
  * the save's own action or transition, so what it changed shows with what the form makes of the answer. Refused as
  * changed meanwhile, Keep up to date says so (`changed`): the editor reads the page again, or keeps what's typed.
- *
- * A call waiting its turn goes from the token as it is when it's sent: one this page's save or Keep up to date before it
- * replaced is followed to what that answered (never to someone else's change, which still refuses it).
  */
 function useVersionSaves(projectSlug: string, number: number, language: string): VersionActions {
   const client = useTRPCClient();
   const inOrder = useInOrder();
   const router = useRouter();
-  // Each token this page's own calls replaced, by what their answers say now.
-  const [replaced] = useState(() => new Map<string, string>());
-  const now = (token: string) => {
-    let current = token;
-    for (const seen = new Set<string>(); replaced.has(current) && !seen.has(current); current = replaced.get(current)!) {
-      seen.add(current);
-    }
-    return current;
-  };
-  /** Sends `call` from the token as it is by then, and keeps what its answer replaced. */
-  const sent = <T extends { version: string }>(token: string, call: (version: string) => Promise<T>) =>
-    inOrder(async () => {
-      const version = now(token);
-      const answer = await call(version);
-      replaced.set(version, answer.version);
-      return answer;
-    });
   const target = { project: projectSlug, number, language: language as Parameters<typeof client.changelog.saveTranslation.mutate>[0]["language"] };
   const said = (error: unknown) => ({ error: errorMessage(error, "Couldn't reach Tuti. Try again.") });
   return {
     save: (_state, formData) =>
-      sent(String(formData.get("version") ?? ""), (version) =>
+      inOrder(() =>
         client.changelog.saveTranslation.mutate({
           ...target,
           title: String(formData.get("title") ?? ""),
           content: formData.get("content") || undefined,
-          version,
+          version: String(formData.get("version") ?? ""),
         }),
       ).then(({ version }) => {
         router.refresh();
@@ -220,7 +200,7 @@ function useVersionSaves(projectSlug: string, number: number, language: string):
         return { version };
       }, said),
     keep: (on, version) =>
-      sent(version, (from) => client.changelog.saveTranslation.mutate({ ...target, keepUpToDate: on, version: from })).then(
+      inOrder(() => client.changelog.saveTranslation.mutate({ ...target, keepUpToDate: on, version })).then(
         (saved) => {
           router.refresh();
           return { version: saved.version };
