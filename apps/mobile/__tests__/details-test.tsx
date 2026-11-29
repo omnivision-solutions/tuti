@@ -134,7 +134,6 @@ afterEach(() => {
 });
 
 describe("the details sheet", () => {
-
   it("marks its conversation while in focus, also again after a conversation opened over it closes", async () => {
     serve(SAM);
     const banner = () => behaviourFor({ request: { content: { title: "Ada · Acme", data: { project: "acme", conversation: 12 } } } } as never).shouldShowBanner;
