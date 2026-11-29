@@ -11,7 +11,7 @@ import { countEmailedLink } from "../email-link-limits";
 import { inboxPath } from "../inbox-path";
 import { sessionIn } from "../session";
 import { arrivalOf, spamVerdict } from "../spam";
-import { newWidgetVisitor, type WidgetAuth, widgetPerson } from "../widget-person";
+import { newWidgetVisitor, type WidgetPerson } from "../widget-person";
 import { emailAddress, limitHeaders } from "./assistant";
 import { actingUserId, defineOperation, OperationError } from "./define";
 import { earlierTurns } from "./docs-ask";
@@ -133,7 +133,7 @@ export async function summarize(
 /**
  * Passes question `questionId` to the team as a conversation in the support inbox, if `askerId` asked it in the
  * last hour and hasn't yet. `requestHeaders` tell visitors apart for the per-visitor limit. The conversation is with
- * whoever the portal or the widget says is here (`who.widget`), or over the API with the user acting, or for a key
+ * whoever's here on the portal or in the widget (`who.person`: null for someone signed out with no visitor token yet), or over the API with the user acting, or for a key
  * with the address given (`who.userId`).
  */
 export async function escalateQuestion(
@@ -141,7 +141,7 @@ export async function escalateQuestion(
   askerId: string,
   input: z.infer<typeof escalateFields>,
   requestHeaders: Headers,
-  who: { widget: WidgetAuth } | { userId: string | null },
+  who: { person: WidgetPerson | null } | { userId: string | null },
   timeoutMs = SUMMARY_TIMEOUT_MS,
 ) {
   const settings = await prisma.project.findUniqueOrThrow({
@@ -226,7 +226,7 @@ async function escalationContext(projectId: string, askerId: string, question: E
 /**
  * "Ask a person": a conversation, with the question (and their note) from them, the AI's answer, and for
  * the team only, a note with the AI's summary. On the portal and in the widget, with the person they say
- * is here (`who.widget`), or, signed out, the address they typed (a new visitor, whose token comes back to
+ * is here (`who.person`), or, signed out, the address they typed (a new visitor, whose token comes back to
  * keep, as when they write in Messages). Over the API, with the user acting, or for a key, the address given.
  */
 async function toConversation(
@@ -235,14 +235,10 @@ async function toConversation(
   askerId: string,
   question: Escalated & { escalatedAt: Date | null },
   input: z.infer<typeof escalateFields>,
-  from: { widget: WidgetAuth } | { userId: string | null },
+  from: { person: WidgetPerson | null } | { userId: string | null },
   timeoutMs: number,
 ) {
-  const here = "widget" in from ? await widgetPerson(projectSlug, from.widget) : { userId: from.userId, visitorHash: null };
-  // A widget token that doesn't check out is nobody, not a new visitor.
-  if (!here && "widget" in from && from.widget.token) {
-    throw new OperationError(403, "forbidden", "Sign in again to ask a person");
-  }
+  const here = "person" in from ? from.person : { userId: from.userId, visitorHash: null };
   const fresh = here ? null : newWidgetVisitor(projectId);
   const who = here ?? fresh!.person;
   const { count } = await prisma.docsQuestion.updateMany({ where: { id: question.id, escalatedAt: null }, data: { escalatedAt: new Date() } });
@@ -266,7 +262,7 @@ async function toConversation(
       body: note ? `${question.question}\n\n${note}` : question.question,
       origin: "ESCALATION",
       // The portal's Messages are the widget's.
-      channel: "widget" in from ? "WIDGET" : "API",
+      channel: "person" in from ? "WIDGET" : "API",
       // The spam filter, as in Messages: by who's signed in, never by an address typed or given.
       filter: async (tx, first) => spamVerdict(tx, { ...(await arrivalOf(tx, projectId, who.userId)), ...first }),
       then: [

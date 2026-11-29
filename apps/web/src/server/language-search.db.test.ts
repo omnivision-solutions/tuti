@@ -12,7 +12,8 @@ import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { portalAddress } from "./custom-domains";
-import { askDocs, searchDocsAsTyped } from "./docs-readers";
+import { searchDocsAsTyped } from "./docs-readers";
+import { askDocs } from "@/test/ask-ai";
 import { searchesLogged, searchForReader } from "./docs-search";
 import { answerQuestion } from "./operations/docs-ask";
 import { createArticle, publishArticle } from "./operations/docs";

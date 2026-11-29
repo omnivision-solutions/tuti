@@ -127,11 +127,16 @@ export async function widgetPerson(projectSlug: string, auth: WidgetAuth): Promi
  * for a widget token that didn't check out, and for
  * anyone who isn't a person, or a portal session that can't act in the project (never a visitor token beside it instead).
  */
-export async function messagesPerson({ actor, projectId }: { actor: Actor; projectId: string }): Promise<WidgetPerson | null> {
-  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { supportInbox: true } });
+export async function messagesPerson(context: { actor: Actor; projectId: string }): Promise<WidgetPerson | null> {
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: context.projectId }, select: { supportInbox: true } });
   if (!project.supportInbox) {
     throw new OperationError(404, "not_found", "Messages are off for this project");
   }
+  return widgetPersonOf(context);
+}
+
+/** Who's here for the router's actor (messagesPerson), whether or not the project's Messages are on (its caller checks). */
+export async function widgetPersonOf({ actor, projectId }: { actor: Actor; projectId: string }): Promise<WidgetPerson | null> {
   if (actor.kind === "visitor") {
     // A widget token that didn't check out isn't taken as someone signed out: they were signed in, and sign in again.
     if (actor.staleWidget) {

@@ -10,7 +10,7 @@ import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 
-import { escalateDocs } from "./docs-readers";
+import { escalateDocs } from "@/test/ask-ai";
 import { runWorkflows } from "./inbox-path";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { createConversation, replyToConversation, startConversation, updateConversation } from "./operations/conversations";

@@ -307,6 +307,11 @@ import {
   listPosts,
 } from "./read";
 import {
+  askReaderDocs,
+  escalateReaderDocs,
+  rateReaderDocs,
+} from "./reader-docs";
+import {
   createRedirect,
   deleteRedirect,
   listRedirects,
@@ -520,6 +525,9 @@ export const all = [
   searchArticles,
   answerArticle,
   askDocs,
+  askReaderDocs,
+  rateReaderDocs,
+  escalateReaderDocs,
   escalateDocs,
   getAssistantSettings,
   updateAssistantSettings,

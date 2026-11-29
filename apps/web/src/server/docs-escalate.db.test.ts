@@ -12,7 +12,7 @@ import { SIGN_IN_LINKS_PER_ADDRESS_PER_HOUR, SIGN_IN_LINKS_PER_CLIENT_PER_HOUR, 
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
-import { escalateDocs } from "./docs-readers";
+import { escalateDocs } from "@/test/ask-ai";
 import { createApiReference, updateApiReference } from "./operations/api-references";
 import { askAPerson, escalateDocs as escalateOperation } from "./operations/docs-escalate";
 import { getDocsInsights } from "./operations/docs-insights";

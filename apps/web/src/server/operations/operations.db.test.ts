@@ -295,6 +295,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "project.get": () => ({}),
   "project.update": () => ({ name: "Renamed by the matrix" }),
   "propertyFormats.update": () => ({ formats: { mrr: { label: "MRR", format: "money" } } }),
+  // Ask AI as the portal's reader (the owner, signed in): the AI fake answers; their own answered question to rate and pass on.
+  "readerDocs.ask": () => ({ q: "How do I invite my team?" }),
+  "readerDocs.escalate": (f) => ({ questionId: f.ownersQuestionId, email: "e2e-matrix-asker@example.com", note: "From the matrix" }),
+  "readerDocs.rate": (f) => ({ questionId: f.ownersQuestionId, helpful: false }),
   // Like the rest of Customize: admins only in the app.
   "redirects.create": () => ({ from: "/hc/en-us/articles/1", to: "/docs" }),
   "redirects.delete": (f) => ({ id: f.redirectId }),
@@ -614,6 +618,10 @@ async function createFixture(own: "domain" | "site" = "domain") {
   const question = await prisma.docsQuestion.create({
     data: { projectId: project.id, askerId: writeKey.id, question: "Can I pay with crypto?", source: "API", status: "NO_ANSWER" },
   });
+  // And one the owner asked on the portal, answered: theirs to rate, and to pass to a person (readerDocs.*).
+  const ownersQuestion = await prisma.docsQuestion.create({
+    data: { projectId: project.id, askerId: owner.id, question: "How do I invite my team?", answer: "From Team.", source: "PORTAL", status: "ANSWERED" },
+  });
   // A redirect, to delete (redirects.create adds another, from its own address).
   await prisma.portalRedirect.deleteMany({ where: { projectId: project.id } });
   const redirect = await prisma.portalRedirect.create({ data: { projectId: project.id, from: "/old/matrix", to: "/docs" } });
@@ -682,6 +690,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     suggestionId: suggestion.id,
     revisionId: revision.id,
     questionId: question.id,
+    ownersQuestionId: ownersQuestion.id,
     redirectId: redirect.id,
     workflowId: workflow.id,
     codeChangeId: codeChange.id,
@@ -822,6 +831,10 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   // GitHub (the fake) for Refresh list, which reads the installation's repositories with the App's own access.
   for (const [key, value] of Object.entries(github.env)) {
     vi.stubEnv(key, operation.name === "github.refreshRepositories" ? value : "");
+  }
+  // The summary of what they need, for the team's note on Ask a person.
+  if (operation.name === "readerDocs.escalate") {
+    model.reply("They want to invite their team.");
   }
   const [group, name] = operation.name.split(".") as [string, string];
   const caller = (await callerAs(owner)) as unknown as Record<string, Record<string, (input: unknown) => Promise<unknown>>>;

@@ -14,7 +14,7 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@
 import { useWidgetSignIn } from "@/components/widget-feedback";
 import { MAX_QUESTION, widgetSourceHref } from "@/lib/widget-docs";
 import { WIDGET_ASK_MESSAGE, WIDGET_ASK_READY_MESSAGE } from "@/lib/widget-messages";
-import { askDocs, rateDocsAnswer } from "@/server/docs-readers";
+import { useAskAi } from "@/components/ask-ai-calls";
 import type { DocsAnswer } from "@/server/operations/docs-ask";
 
 /** One turn of the conversation: what they asked, and the answer once it's come (or why it didn't). */
@@ -67,6 +67,7 @@ export function DocsAssistantProvider({
   askAPerson: { email: string } | null;
   children: React.ReactNode;
 }) {
+  const { askDocs } = useAskAi();
   const slug = usePortalSlug();
   // In the page's language on the portal; English in the widget, for now (the root layout's messages).
   const t = useTranslations("answers");
@@ -153,7 +154,7 @@ export function DocsAssistantProvider({
         update(turn, { error: t("unreachable") });
       }
     },
-    [slug, update, t],
+    [askDocs, slug, update, t],
   );
 
   const assistant = useMemo<DocsAssistant>(
@@ -367,6 +368,7 @@ function AssistantReply({
   onEscalated: () => void;
   onLeave: () => void;
 }) {
+  const { rateDocsAnswer } = useAskAi();
   const slug = usePortalSlug();
   const at = usePortalHref();
   const t = useTranslations("answers");

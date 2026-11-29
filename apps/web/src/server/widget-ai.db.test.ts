@@ -11,7 +11,7 @@ import { widgetToken } from "@/server/auth/widget-session";
 import { actAs, createProject, signUp } from "@/test/helpers";
 
 import { runAiTurn } from "./ai-turn";
-import { rateDocsAnswer } from "./docs-readers";
+import { rateDocsAnswer } from "@/test/ask-ai";
 import { createArticle, publishArticle } from "./operations/docs";
 import { replyToConversation } from "./operations/conversations";
 import { createWorkflow } from "./operations/workflows";

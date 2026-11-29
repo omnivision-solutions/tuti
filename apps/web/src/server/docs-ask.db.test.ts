@@ -21,7 +21,7 @@ import { call } from "@/server/operations/run";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
-import { askDocs, rateDocsAnswer } from "./docs-readers";
+import { askDocs, rateDocsAnswer } from "@/test/ask-ai";
 
 /**
  * AI answers on the docs (docs.ask): sections found through the OpenAI fake's
@@ -528,7 +528,7 @@ describe("the portal's Ask AI and the question log", () => {
     expect(await rateDocsAnswer(project.slug, (unanswered as { id: string }).id, true)).toEqual({ error: "There's no such answer" });
     expect((await logged()).map((question) => question.helpful)).toEqual([true, null]);
 
-    expect(await askDocs(project.slug, " ")).toEqual({ error: "Type a question" });
+    expect(await askDocs(project.slug, " ")).toMatchObject({ error: "Type a question" });
   });
 
   test("records where each question was asked: the portal, the widget or the API", async () => {
