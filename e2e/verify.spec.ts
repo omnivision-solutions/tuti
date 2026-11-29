@@ -6,7 +6,7 @@ import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { connectGithub } from "./github";
 import { apiFor, createProject, signUp } from "./helpers";
-import { heldModelReply, nextModelReply, releaseModelReply } from "./model";
+import { heldModelReply, modelRequests, nextModelReply, releaseModelReply } from "./model";
 
 test("Verify checks an article against the repository: its history, and its fix approved on the article's review", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -135,6 +135,48 @@ test("Verify checks an article against the repository: its history, and its fix 
   const portal = await owner.context().newPage();
   await portal.goto(`${portalUrl(slug)}/docs/${articleSlug}`);
   await expect(portal.getByText("Each plan has 10 seats.")).toBeVisible();
+});
+
+test("a Verify run under way shows as checking in another tab's panel, and its result replaces it there without a reload", async ({ browser }) => {
+  const id = randomUUID().slice(0, 8);
+  const slug = `e2e-${id}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  const article = `Plans ${id}`;
+  const { slug: articleSlug } = await api("/articles", { title: article, body: "Each plan has 10 seats." });
+  await api(`/articles/${articleSlug}/publish`, {});
+  const repo = `acme/verify-poll-${id}`;
+  await connectGithub(owner, slug, { repositories: [{ id: randomInt(1_000_000, 2_000_000_000), fullName: repo }] });
+  const snapshot = await fetch(`${process.env.E2E_GITHUB_URL}/_fake/repository`, { method: "POST", body: JSON.stringify({ repo, commit: "f00dfeed12345", files: { "src/seats.ts": "export const SEATS_PER_PLAN = 10;" } }) });
+  expect(snapshot.ok).toBe(true);
+  // Its pick held until the test lets it go: the run stays under way meanwhile.
+  await heldModelReply(JSON.stringify({ files: ["src/seats.ts"] }), article, `verify-poll-${id}`);
+  await nextModelReply(JSON.stringify({ statements: [{ statement: "Each plan has 10 seats", verdict: "current", evidence: ["src/seats.ts"], note: "SEATS_PER_PLAN is 10." }], reason: "", sections: {} }), article);
+
+  await owner.goto(`/app/${slug}/docs/${articleSlug}?verify`);
+  const panel = owner.getByRole("complementary", { name: "Article tools" });
+  await panel.locator(".docs-tools-scroll").getByRole("button", { name: "Verify", exact: true }).click();
+  // The run exists and is under way once its pick (held) reaches the model: only then is the other tab opened.
+  await expect.poll(async () => (await modelRequests()).some((request) => JSON.stringify(request).includes(article))).toBe(true);
+  // Another window, signed in as the same person, its panel open while the run goes: its clock the test's and paused (a
+  // context's clock is all of its pages', so a window of its own: the first tab's keeps running), so its ask comes only
+  // when the test moves it on.
+  const other = await (await browser.newContext({ baseURL: APP_URL, storageState: await owner.context().storageState() })).newPage();
+  await other.clock.install();
+  await other.clock.pauseAt(new Date());
+  await other.goto(`/app/${slug}/docs/${articleSlug}?verify`);
+  const otherPanel = other.getByRole("complementary", { name: "Article tools" });
+  await expect(otherPanel.getByRole("region", { name: /^Checking… / })).toBeVisible();
+  await releaseModelReply(`verify-poll-${id}`);
+  // Done (the first tab's Verify answered), then the other tab's next ask (every 5 seconds, VERIFY_POLL_MS): it notices
+  // it's over and reads the page again, what it found in place of "Checking…", no reload.
+  await expect(owner.getByText("Verified: nothing out of date")).toBeVisible();
+  // Its ask's timer exists once the page has hydrated (the text's editor is drawn only then): moved on only after that.
+  await expect(other.getByRole("textbox", { name: "Article", exact: true })).toBeVisible();
+  await other.clock.runFor(5_000);
+  await expect(otherPanel.getByRole("region", { name: /^Checked / })).toContainText(`${repo}@f00dfee`);
+  await expect(otherPanel.getByRole("region", { name: /^Checking… / })).toHaveCount(0);
 });
 
 test("Verify all says what it will cost first, then shows its progress, opened again while it runs", async ({ browser }, testInfo) => {

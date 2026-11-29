@@ -64,22 +64,45 @@ const QUEUED_STALE_MS = 24 * 60 * 60_000;
  * The article's runs that have stopped (see RUN_STALE_MS), settled as failed, so neither the history, the API, Verify
  * all nor Autopilot's decision to verify (verify-decision) waits on them. A job that was only slow writes nothing after this: it claims its run as it saves (verify-article).
  */
-export const settleStale = (articleId: string, db: Prisma.TransactionClient = prisma) =>
-  db.articleVerification.updateMany({
+export const settleStale = (articleId: string, db: Prisma.TransactionClient = prisma) => settleStaleWhere({ articleId }, db);
+
+/**
+ * settleStale for the runs `where` picks (an article's, a Verify all's). Each is saved as finished when it stopped
+ * counting as going (stopsAt), as reads already show it: a read before and after settling agree.
+ */
+const settleStaleWhere = async (where: Prisma.ArticleVerificationWhereInput, db: Prisma.TransactionClient = prisma) => {
+  const stale = await db.articleVerification.findMany({
     where: {
-      articleId,
+      ...where,
       state: "RUNNING",
       OR: [{ startedAt: { lt: new Date(Date.now() - RUN_STALE_MS) } }, { startedAt: null, createdAt: { lt: new Date(Date.now() - QUEUED_STALE_MS) } }],
     },
-    data: { state: "FAILED", reason: STOPPED, finishedAt: new Date() },
+    select: { id: true, startedAt: true, createdAt: true },
   });
+  for (const run of stale) {
+    await db.articleVerification.updateMany({ where: { id: run.id, state: "RUNNING" }, data: { state: "FAILED", reason: STOPPED, finishedAt: stopsAt(run) } });
+  }
+  return { count: stale.length };
+};
+
+/**
+ * A run still running and not stopped (see settleStale): what its job's saves claim, so one that reads as failed past
+ * the cutoff (`stopped`, a read writing nothing) is never saved as done or failed by a job that was only slow.
+ */
+const live = () => ({
+  state: "RUNNING" as const,
+  OR: [{ startedAt: { gte: new Date(Date.now() - RUN_STALE_MS) } }, { startedAt: null, createdAt: { gte: new Date(Date.now() - QUEUED_STALE_MS) } }],
+});
 
 /** What a run settleStale settled says. */
-const STOPPED = "It didn't finish. Verify again.";
+export const STOPPED = "It didn't finish. Verify again.";
 
-/** Whether a run still marked running has stopped, as settleStale tells (without settling it). */
-const stopped = (run: { startedAt: Date | null; createdAt: Date }) =>
-  run.startedAt ? run.startedAt.getTime() < Date.now() - RUN_STALE_MS : run.createdAt.getTime() < Date.now() - QUEUED_STALE_MS;
+/** When a run still marked running stops counting as going (settleStale's cutoff): a read shows it as failed from then. */
+export const stopsAt = (run: { startedAt: Date | null; createdAt: Date }) =>
+  new Date(run.startedAt ? run.startedAt.getTime() + RUN_STALE_MS : run.createdAt.getTime() + QUEUED_STALE_MS);
+
+/** Whether a run still marked running has stopped, as settleStale tells (without settling it): a read shows it as failed. */
+export const stopped = (run: { startedAt: Date | null; createdAt: Date }) => stopsAt(run).getTime() < Date.now();
 
 /** A Verify all with none of its runs running this long after the latest ended is stuck (going on failed): it's resumed. */
 export const STUCK_MS = 60_000;
@@ -234,16 +257,27 @@ async function verifyOne(input: JobInput<"verifyArticle">, log: JobLogger): Prom
     return { skipped: true };
   }
   // Claimed as it starts work (the stale cutoff counts from here, not from its time in the queue): a second execution of
-  // the same run (a redelivery) finds it taken and does nothing, so it's read and asked about once.
-  const { count: claimed } = await prisma.articleVerification.updateMany({ where: { id: run.id, state: "RUNNING", startedAt: null }, data: { startedAt: new Date() } });
+  // the same run (a redelivery) finds it taken and does nothing, so it's read and asked about once. Not one queued past
+  // its cutoff (QUEUED_STALE_MS: it reads as failed): that one is settled so, as it reads, and a Verify all goes on.
+  const { count: claimed } = await prisma.articleVerification.updateMany({
+    where: { id: run.id, state: "RUNNING", startedAt: null, createdAt: { gte: new Date(Date.now() - QUEUED_STALE_MS) } },
+    data: { startedAt: new Date() },
+  });
   if (claimed === 0) {
+    await settleStale(run.articleId);
     return { skipped: true };
   }
   // What its AI requests cost in dollars, as the provider said (null: none said): kept on the run, for Verify all's estimate.
   let cost: number | null = null;
-  // Only while it's still running: one settled meanwhile (marked failed as stale) keeps what it says.
-  const finish = (data: Prisma.ArticleVerificationUpdateManyMutationInput) =>
-    prisma.articleVerification.updateMany({ where: { id: run.id, state: "RUNNING" }, data: { ...data, cost, finishedAt: new Date() } });
+  // Only while it's still running and not stopped: one settled meanwhile (marked failed as stale) keeps what it says;
+  // one past the cutoff (read as failed) is settled so, as it reads, and a Verify all goes on past it.
+  const finish = async (data: Prisma.ArticleVerificationUpdateManyMutationInput) => {
+    const saved = await prisma.articleVerification.updateMany({ where: { id: run.id, ...live() }, data: { ...data, cost, finishedAt: new Date() } });
+    if (saved.count === 0) {
+      await settleStale(run.articleId);
+    }
+    return saved;
+  };
   const fail = async (reason: string) => {
     await finish({ state: "FAILED", reason });
     log.info(`Verify ${run.id}: failed (${reason})`);
@@ -331,9 +365,11 @@ async function verifyOne(input: JobInput<"verifyArticle">, log: JobLogger): Prom
     const outcome = await prisma.$transaction(async (tx) => {
       await lockProject(tx, run.projectId);
       // Claimed first: a run settled meanwhile (marked failed as stale while the AI answered, or done by another
-      // execution of this job) writes nothing.
-      const { count: claimed } = await tx.articleVerification.updateMany({ where: { id: run.id, state: "RUNNING" }, data: { state: "DONE", finishedAt: new Date() } });
+      // execution of this job), or past the cutoff (read as failed), writes nothing.
+      const { count: claimed } = await tx.articleVerification.updateMany({ where: { id: run.id, ...live() }, data: { state: "DONE", finishedAt: new Date() } });
       if (claimed === 0) {
+        // Past the cutoff: settled as it reads (failed), so a Verify all goes on past it.
+        await settleStale(run.articleId, tx);
         return "settled" as const;
       }
       const save = (data: Prisma.ArticleVerificationUpdateInput) => tx.articleVerification.update({ where: { id: run.id }, data });
@@ -444,7 +480,12 @@ export async function continueVerifyAll(verifyAllId: string, log: JobLogger, { w
   const step = await prisma.$transaction(async (tx) => {
     await lockProject(tx, projectId);
     const all = await tx.verifyAll.findUniqueOrThrow({ where: { id: verifyAllId }, select: { state: true, articleIds: true, taken: true, startedById: true } });
-    if (all.state !== "RUNNING" || (await tx.articleVerification.count({ where: { verifyAllId, state: "RUNNING" } })) > 0) {
+    if (all.state !== "RUNNING") {
+      return null;
+    }
+    // Its run whose job died (past the cutoff, never answering) is settled first, so it never waits on one for good.
+    await settleStaleWhere({ verifyAllId }, tx);
+    if ((await tx.articleVerification.count({ where: { verifyAllId, state: "RUNNING" } })) > 0) {
       return null;
     }
     for (let taken = all.taken; taken < all.articleIds.length; taken++) {

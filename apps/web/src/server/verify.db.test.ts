@@ -371,13 +371,14 @@ test("Verify's email follows each owner's choice: none for an owner who picked t
   expect(owned(owner.email)).toHaveLength(0);
 });
 
-test("a run left running 30 minutes after it started work (its worker went away) shows as failed, and another starts", async () => {
+test("a run left running 30 minutes after it started work (its worker went away) reads as failed, without the read saving it, and another starts", async () => {
   const article = await published();
   const stuck = await prisma.articleVerification.create({
     data: { projectId: project.id, articleId: article.id, createdAt: new Date(Date.now() - 31 * 60_000), startedAt: new Date(Date.now() - 31 * 60_000) },
   });
   expect((await call(listVerifications, team(), { slug: article.slug })).verifications).toEqual([expect.objectContaining({ id: stuck.id, state: "failed", reason: "It didn't finish. Verify again." })]);
-  await prisma.articleVerification.update({ where: { id: stuck.id }, data: { state: "RUNNING", finishedAt: null } });
+  // A read writes nothing: the row is as it was (the editor's ask, or the Verify below, settles it).
+  expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: stuck.id }, select: { state: true, finishedAt: true } })).toEqual({ state: "RUNNING", finishedAt: null });
   model.reply(PICK);
   model.reply(NOTHING);
   const run = await call(verifyArticle, team(), { slug: article.slug });
@@ -416,6 +417,38 @@ test("a run settled while the AI answered (marked failed as stale, or done by an
   expect(await prisma.codeChangeAction.count({ where: { verificationId: run.id } })).toBe(0);
   expect(await changes(article.id)).toBeNull();
   expect(owned(owner.email)).toHaveLength(0);
+});
+
+test("a job only slow, answering after its run went past the 30 minutes (read as failed), saves nothing of what it found: no fix, the run settled as failed, as it read", async () => {
+  const article = await published();
+  model.reply(PICK);
+  // While the AI answers, its run reaches the cutoff (started 31 minutes ago), and nothing settled it.
+  model.reply(CHECK, () => prisma.articleVerification.updateMany({ where: { articleId: article.id, state: "RUNNING" }, data: { startedAt: new Date(Date.now() - 31 * 60_000) } }));
+  const run = await call(verifyArticle, team(), { slug: article.slug });
+  expect(run).toMatchObject({ state: "failed", reason: "It didn't finish. Verify again.", fix: null, finishedAt: expect.any(String) });
+  expect(await prisma.codeChangeAction.count({ where: { verificationId: run.id } })).toBe(0);
+  expect(await changes(article.id)).toBeNull();
+  // Settled as it read (so a Verify all goes on past it), and read the same way through the API.
+  expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true, reason: true } })).toEqual({ state: "FAILED", reason: "It didn't finish. Verify again." });
+  expect((await call(listVerifications, team(), { slug: article.slug })).verifications).toEqual([expect.objectContaining({ id: run.id, state: "failed", finishedAt: run.finishedAt })]);
+});
+
+test("a job only slow whose run ends without checking (an unusable answer, past the 30 minutes by then) saves nothing of its own: the run is settled as failed, as it read", async () => {
+  const article = await published();
+  model.reply(PICK);
+  // While the AI answers (with nothing usable), its run reaches the cutoff (started 31 minutes ago), and nothing settled it.
+  model.reply("not an answer", () => prisma.articleVerification.updateMany({ where: { articleId: article.id, state: "RUNNING" }, data: { startedAt: new Date(Date.now() - 31 * 60_000) } }));
+  const run = await call(verifyArticle, team(), { slug: article.slug });
+  expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true, reason: true } })).toEqual({ state: "FAILED", reason: "It didn't finish. Verify again." });
+});
+
+test("a run queued past its day (it reads as failed) isn't started when its job finally comes: settled as failed, as it read, and nothing checked or written", async () => {
+  const article = await published();
+  const run = await prisma.articleVerification.create({ data: { projectId: project.id, articleId: article.id, createdAt: new Date(Date.now() - 25 * 3_600_000) } });
+  expect(await handlers.verifyArticle({ verificationId: run.id }, { info: () => {}, warn: () => {} })).toEqual({ skipped: true });
+  expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true, reason: true, startedAt: true } })).toEqual({ state: "FAILED", reason: "It didn't finish. Verify again.", startedAt: null });
+  expect(await prisma.codeChangeAction.count({ where: { verificationId: run.id } })).toBe(0);
+  expect(model.requests).toHaveLength(0);
 });
 
 test("time in the queue doesn't count toward the 30 minutes: a run that started work lately is still running; one never picked up in a day is settled", async () => {

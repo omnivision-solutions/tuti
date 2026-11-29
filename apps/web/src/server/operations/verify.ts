@@ -1,7 +1,6 @@
 import { prisma, type Prisma } from "@tuti/db";
-import { analysisOn, articlesViews, continueVerifyAll, creditBalance, enqueue, lockProject, newestRevision, noAi, NO_REPOSITORY, settleStale, type Statement, VERIFY_OFF, verifyAllRunSelect, verifyAllStuck, WAITING_FIX } from "@tuti/jobs";
+import { analysisOn, articlesViews, continueVerifyAll, creditBalance, enqueue, lockProject, newestRevision, noAi, NO_REPOSITORY, settleStale, type Statement, STOPPED, stopped, stopsAt, VERIFY_OFF, verifyAllRunSelect, verifyAllStuck, WAITING_FIX } from "@tuti/jobs";
 import { codeChangesEnabled, creditsEnabled, creditsPerUsageDollar, log } from "@tuti/shared";
-import { cache } from "react";
 import { z } from "zod";
 
 import { aiOrRefuse } from "./credits";
@@ -106,6 +105,7 @@ const verificationSelect = {
   unclear: true,
   statements: true,
   createdAt: true,
+  startedAt: true,
   finishedAt: true,
   startedBy: { select: { name: true } },
   startedReason: true,
@@ -117,12 +117,15 @@ const FIX_STATUSES = { PENDING: "waiting", SCHEDULED: "waiting", STALE: "waiting
 /** A run as the API and the app show it. */
 export function verificationView(run: Prisma.ArticleVerificationGetPayload<{ select: typeof verificationSelect }>) {
   const fix = run.fixes[0];
+  // Still marked running past settleStale's cutoff (its job died): read as it will be settled, without saving it (a read
+  // writes nothing; the editor's ask or the next Verify settles the row).
+  const gone = run.state === "RUNNING" && stopped(run);
   return {
     id: run.id,
     /** running, done, changed (another edit landed while it ran: no fix written), failed, or skipped (verified at this commit already). */
-    state: run.state.toLowerCase() as "running" | "done" | "changed" | "failed" | "skipped",
+    state: (gone ? "failed" : run.state.toLowerCase()) as "running" | "done" | "changed" | "failed" | "skipped",
     /** Why it failed, was skipped, or wrote no fix. */
-    reason: run.reason,
+    reason: gone ? STOPPED : run.reason,
     repo: run.repo,
     commit: run.commit,
     /** The article's revision it checked. */
@@ -145,19 +148,17 @@ export function verificationView(run: Prisma.ArticleVerificationGetPayload<{ sel
     /** Why Autopilot started it, after pull requests' edits piled up on the article (empty: someone did). */
     startedReason: run.startedReason,
     createdAt: run.createdAt.toISOString(),
-    finishedAt: run.finishedAt?.toISOString() ?? null,
+    // Read as failed: from when it stopped counting as going (its job can't save it after: it claims a live run).
+    finishedAt: (gone ? stopsAt(run) : run.finishedAt)?.toISOString() ?? null,
   };
 }
 
 export type VerificationView = ReturnType<typeof verificationView>;
 
-/** An article's verification history, newest first. ponytail: the latest 20; page when teams need older ones. */
-export const articleVerifications = cache(async (articleId: string) => {
-  await settleStale(articleId);
-  return readVerifications(articleId);
-});
-
-/** articleVerifications as they're stored, a stopped run not settled first: for a read (a GET writes nothing). */
+/**
+ * An article's verification history, newest first, as stored: a read (a GET) writes nothing, so a stopped run isn't
+ * settled here, it reads as failed (verificationView). ponytail: the latest 20; page when teams need older ones.
+ */
 export const readVerifications = async (articleId: string) =>
   (await prisma.articleVerification.findMany({ where: { articleId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 20, select: verificationSelect })).map(verificationView);
 
@@ -168,6 +169,30 @@ const teamArticle = async (projectId: string, articleSlug: string) => {
   }
   return article;
 };
+
+/**
+ * Settles a stopped Verify run of article `slug` (its job died: it's marked as not finished), and whether its latest run
+ * is still going: the editor's Verify panel asks while one runs, and reads the panel again once it isn't. Not a GET: it
+ * writes.
+ */
+export const settleVerifications = defineOperation({
+  name: "articles.settleVerifications",
+  title: "Settle an article's stopped checks",
+  summary: "Mark a stopped Verify run of an article as not finished, and say whether its latest run still goes.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "team",
+  errors: [404],
+  input: z.object({ slug }),
+  output: z.object({ running: z.boolean() }),
+  run: async ({ projectId }, input) => {
+    const { id } = await teamArticle(projectId, input.slug);
+    await settleStale(id);
+    const latest = await prisma.articleVerification.findFirst({ where: { articleId: id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { state: true } });
+    return { running: latest?.state === "RUNNING" };
+  },
+});
 
 /** Why Verify can't run on an article now (null: it can), as articles.verify refuses it (409, `code`), credits aside. */
 async function whyNot(projectId: string, published: boolean): Promise<{ code: string; message: string } | null> {
@@ -270,7 +295,7 @@ export const listVerifications = defineOperation({
   access: "team",
   input: z.object({ slug }),
   output: z.object({ verifications: z.array(verificationOutput).describe("Its runs, newest first") }).describe("The article's verification history"),
-  run: async ({ projectId }, input) => ({ verifications: await articleVerifications((await teamArticle(projectId, input.slug)).id) }),
+  run: async ({ projectId }, input) => ({ verifications: await readVerifications((await teamArticle(projectId, input.slug)).id) }),
 });
 
 /**
@@ -379,11 +404,7 @@ export async function latestVerifyAll(projectId: string): Promise<VerifyAllView 
   if (latest?.state !== "RUNNING" || !verifyAllStuck(latest)) {
     return latest && verifyAllView(latest);
   }
-  // Its run whose worker went away is settled first, so it goes on to the next article.
-  const running = latest.runs.find((run) => run.state === "RUNNING");
-  if (running) {
-    await settleStale(running.articleId);
-  }
+  // Going on settles its run whose worker went away first (continueVerifyAll), then starts the next article.
   await continueVerifyAll(latest.id, log, inBackground());
   return verifyAllView(await prisma.verifyAll.findUniqueOrThrow({ where: { id: latest.id }, select: verifyAllSelect }));
 }

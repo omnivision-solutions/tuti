@@ -59,7 +59,7 @@ export default async function ArticlePage(
   // Opened from Autopilot's review (Edit before publishing): kept through its panels' links, for the way back.
   const fromReview = search.from === "autopilot";
   const keep = fromReview ? "&from=autopilot" : "";
-  const { article } = await (await serverCaller()).docs.article({ project: slug, slug: articleSlug, verify: showsVerify });
+  const { article } = await (await serverCaller()).docs.article({ project: slug, slug: articleSlug, verify: showsVerify, history: showsHistory });
   if (!article) {
     notFound();
   }
@@ -86,6 +86,7 @@ export default async function ArticlePage(
             <ArticleHistory
               projectSlug={slug}
               article={panelArticle}
+              revisions={(article.revisions ?? []) as Parameters<typeof ArticleHistory>[0]["revisions"]}
               current={edited as Parameters<typeof ArticleHistory>[0]["current"]}
               limit={typeof search.versions === "string" ? Math.min(1000, Math.max(10, Number(search.versions) || 10)) : 10}
               keep={keep}
@@ -102,6 +103,9 @@ export default async function ArticlePage(
             <ArticleVerify
               projectSlug={slug}
               article={panelArticle}
+              runs={(article.verifications ?? []) as Parameters<typeof ArticleVerify>[0]["runs"]}
+              summaries={(article.fixSummaries ?? {}) as Parameters<typeof ArticleVerify>[0]["summaries"]}
+              stale={article.verifyStale ?? false}
               unavailable={article.verifyUnavailable ?? null}
               provider={aiProvider()}
             />

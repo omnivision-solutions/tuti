@@ -1,11 +1,11 @@
 import { prisma } from "@tuti/db";
-import { aiPausedRead, editsInChanges } from "@tuti/jobs";
+import { aiPausedRead, editsInChanges, stopped } from "@tuti/jobs";
 import { aiEnabled, articleVersionsNote, creditsEnabled, imagesEnabled, planIncludes } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
 import { z } from "zod";
 
 import { type Listing } from "@/lib/article-listing";
-import { markedRun } from "@/lib/docs-review";
+import { fixSummary, markedRun } from "@/lib/docs-review";
 import { previewUrl } from "@/lib/portal-base";
 import { fromNoAccess, fromReadAccess, publishReaders } from "@/lib/read-access";
 import { claimsOf, levelSelect } from "@/lib/reader-groups";
@@ -17,6 +17,7 @@ import { accessChoices, collectionOptions, namedLevel } from "../docs-queries";
 import { mediaUrls } from "../media-urls";
 import { actingUserId, defineOperation } from "./define";
 import { articleScreenshots } from "./screenshots";
+import { articleRevisions } from "./docs";
 import { readVerifications, verifyUnavailable } from "./verify";
 
 const text = { title: true, body: true, content: true, collection: { select: { slug: true, name: true } } } as const;
@@ -42,7 +43,7 @@ export const getDocsArticle = defineOperation({
   access: "team",
   // As the address has it, untrimmed and of any length: a slug no article has (an over-long one, one with a space or
   // only spaces) finds nothing, so the page is a 404.
-  input: z.object({ slug: z.string().min(1), verify: z.boolean().optional() }),
+  input: z.object({ slug: z.string().min(1), verify: z.boolean().optional(), history: z.boolean().optional() }),
   output: z.object({
     article: z
       .object({
@@ -74,10 +75,17 @@ export const getDocsArticle = defineOperation({
         imageEditing: z.object({ credits: z.boolean(), paused: z.boolean(), logo: z.unknown() }).nullable(),
         findings: z.array(z.unknown()).optional(),
         verifyUnavailable: z.string().nullable().optional(),
+        /** With `verify`: its Verify panel's history (the latest 20 runs, newest first, as stored: a stopped one is settled by the panel's ask), and each fix's change in words by its id. */
+        verifications: z.array(z.unknown()).optional(),
+        /** With `history`: its saved versions its plan keeps, newest first, each with who saved it and their photo. */
+        revisions: z.array(z.unknown()).optional(),
+        fixSummaries: z.record(z.string(), z.unknown()).optional(),
+        /** Its latest run stored as running but past the cutoff (it reads as failed): the panel asks once, which settles it. */
+        verifyStale: z.boolean().optional(),
       })
       .nullable(),
   }),
-  run: async ({ actor, projectId }, { slug, verify }) => {
+  run: async ({ actor, projectId }, { slug, verify, history }) => {
     const where = { projectId, slug, deletedAt: null };
     // The newest version, read before the text (see above); its time is the header's "Edited …" (`updatedAt` moves on
     // writes that aren't saves, a move).
@@ -120,14 +128,15 @@ export const getDocsArticle = defineOperation({
     const parent = article.collection ? collections.find((c) => c.slug === article.collection!.slug) : access.firstTab;
     const paused = aiEnabled() && (await aiPausedRead(projectId));
     const imagesOn = imagesEnabled() && Boolean(mediaStorage());
-    const [languages, media, screenshots, logo, findings, unavailable] = await Promise.all([
+    const [languages, media, screenshots, logo, runs, unavailable, revisions] = await Promise.all([
       articleLanguages(projectId, project.slug, article),
       mediaUrls(content),
       articleScreenshots(projectId, article, newest?.id ?? null, { settle: false }),
       imagesOn ? generatorSources(projectId, { type: "doc", content: [] }).then((sources) => sources.logo) : undefined,
       // As the portal measures it (portal-docs' `outlined`).
-      verify ? readVerifications(article.id).then((runs) => markedRun(runs)?.statements ?? []) : undefined,
+      verify ? readVerifications(article.id) : undefined,
       verify ? verifyUnavailable(projectId, article.publishedAt !== null) : undefined,
+      history ? versionsOf(article.id) : undefined,
     ]);
     const shown = (version: typeof edited) => ({ title: version.title, body: version.body, content: version.content, collection: version.collection });
     return {
@@ -185,8 +194,49 @@ export const getDocsArticle = defineOperation({
         askAi: aiEnabled() ? { paused } : null,
         // Edit with AI on the text's images (AI images): the project's logo to work from, the editor's own image first.
         imageEditing: imagesOn ? { credits: creditsEnabled(), paused, logo } : null,
-        ...(verify && { findings, verifyUnavailable: unavailable }),
+        ...(revisions && { revisions }),
+        ...(runs && {
+          findings: markedRun(runs)?.statements ?? [],
+          verifyUnavailable: unavailable,
+          verifications: runs,
+          fixSummaries: await fixSummaries(article.id, runs),
+          verifyStale: await latestStale(article.id),
+        }),
       },
     };
   },
 });
+
+/** Each run's fix (an Autopilot edit), its change in words (fixSummary), by its id: null when its payload has none. */
+async function fixSummaries(articleId: string, runs: Awaited<ReturnType<typeof readVerifications>>) {
+  const fixes = await prisma.codeChangeAction.findMany({ where: { articleId, id: { in: runs.flatMap((run) => (run.fix ? [run.fix.id] : [])) } }, select: { id: true, payload: true } });
+  return Object.fromEntries(
+    fixes.map((fix) => {
+      const payload = fix.payload as { before?: string; body?: string };
+      return [fix.id, typeof payload.before === "string" && typeof payload.body === "string" ? fixSummary(payload.before, payload.body) : null];
+    }),
+  );
+}
+
+/**
+ * An article's versions for its History panel (articleRevisions: the ones its plan keeps, newest first), each with who
+ * saved it and their photo (people are shown with their photo everywhere; none when their account is gone).
+ */
+async function versionsOf(articleId: string) {
+  const revisions = await articleRevisions(articleId);
+  const photos = await prisma.articleRevision.findMany({ where: { id: { in: revisions.map((r) => r.id) } }, select: { id: true, author: { select: { image: true } } } });
+  const photoOf = new Map(photos.map((r) => [r.id, r.author?.image ?? null]));
+  return revisions.map(({ author, createdAt, ...revision }) => ({
+    ...revision,
+    savedAt: createdAt.toISOString(),
+    author: author && { name: author.name, image: photoOf.get(revision.id) ?? null },
+  }));
+}
+
+export type ArticleVersionRow = Awaited<ReturnType<typeof versionsOf>>[number];
+
+/** Whether an article's latest Verify run is stored as running but past the cutoff (its job died): it reads as failed. */
+async function latestStale(articleId: string) {
+  const latest = await prisma.articleVerification.findFirst({ where: { articleId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { state: true, startedAt: true, createdAt: true } });
+  return latest?.state === "RUNNING" && stopped(latest);
+}

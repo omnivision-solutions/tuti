@@ -425,6 +425,7 @@ import {
 import {
   listVerifications,
   resumeVerifyAll,
+  settleVerifications,
   verifyAll,
   verifyArticle,
 } from "./verify";
@@ -618,6 +619,7 @@ export const all = [
   getRestoreTakesOut,
   verifyArticle,
   listVerifications,
+  settleVerifications,
   verifyAll,
   resumeVerifyAll,
   getArticleVersion,
