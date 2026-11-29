@@ -881,6 +881,9 @@ test("the team arranges the docs: collections three levels deep, moves with the 
     /^Inviting your team/,
   ]);
   await checkpoint(team, "team-docs-structure");
+  // On a phone the move's toast slides over "Browse docs"; a click that lands on it hovers it, and hovered it stays, so
+  // it's gone first.
+  await expect(team.getByText("Your first board moved")).toHaveCount(0);
   await team.setViewportSize({ width: 390, height: 844 });
   await team.getByRole("button", { name: "Browse docs" }).click();
   await checkpoint(team, "team-docs-structure-phone");
