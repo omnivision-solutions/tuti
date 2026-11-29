@@ -377,7 +377,7 @@ test("Publish all reports a deleted draft and publishes the other confirmed arti
   await expect(team.locator(".docs-live-footer")).toContainText("2 articles live");
 });
 
-test("Publish all closes with partial success after a server action loses its connection", async ({ browser }, testInfo) => {
+test("Publish all closes with partial success after a publish loses its connection", async ({ browser }, testInfo) => {
   const { team, slug, api } = await editor(browser);
   await throttleQueue(team);
   for (const title of ["Unreachable draft", "First draft"]) await api("/articles", { title, body: "Open Settings." });
@@ -385,8 +385,8 @@ test("Publish all closes with partial success after a server action loses its co
   const queue = team.getByRole("region", { name: "Waiting to publish" });
   await expect(queue.getByRole("listitem").first()).toContainText("First draft");
   let requests = 0;
-  await team.route(`**/app/${slug}/docs`, async (route) => {
-    if (route.request().method() === "POST" && route.request().headers()["next-action"] && ++requests === 2) await route.abort("connectionfailed");
+  await team.route("**/api/trpc/articles.publish*", async (route) => {
+    if (++requests === 2) await route.abort("connectionfailed");
     else await route.fallback();
   });
   await queue.getByRole("button", { name: "Publish all", exact: true }).click();

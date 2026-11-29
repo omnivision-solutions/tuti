@@ -1413,6 +1413,32 @@ export const restoreArticle = defineOperation({
   },
 });
 
+/**
+ * What restoring article `slug`'s version `revision` would take out: the edits waiting in its unpublished changes, named,
+ * for Restore to confirm (then sent as articles.restore's `dismissEdits`). None: nothing in the way.
+ */
+export const getRestoreTakesOut = defineOperation({
+  name: "articles.restoreTakesOut",
+  title: "Read what a restore takes out",
+  summary: "The Autopilot edits restoring an article's version would take out, named, for Restore to confirm.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "team",
+  input: z.object({ slug: articleSlug, revision: z.string().trim().min(1).max(100) }),
+  errors: [404],
+  output: z.object({ message: z.string().nullable(), edits: z.array(z.string()) }),
+  run: async ({ projectId }, { slug, revision }) => {
+    // As articles.restore finds it (a deleted article's versions too): another project's, or none, is a 404.
+    const found = await prisma.articleRevision.count({ where: { id: revision, article: { projectId, slug, OR: [{ deletedAt: null }, { deletedAt: { gte: restorableSince() } }] } } });
+    if (found === 0) {
+      throw new OperationError(404, "not_found", `“${slug}” has no version “${revision}”`);
+    }
+    const taken = await restoreTakesOut(projectId, slug, revision);
+    return { message: taken.length > 0 ? takesOutMessage(taken) : null, edits: taken.map((edit) => edit.actionId) };
+  },
+});
+
 export const publishArticle = defineOperation({
   name: "articles.publish",
   title: "Publish an article",

@@ -8,11 +8,12 @@ let answerMove = () => {};
 const reorder = vi.fn(() => new Promise<object>((resolve) => (answerMove = () => resolve({}))));
 // An API reference's sync (apiReferences.sync): never answered here (a slow or dropped read).
 const sync = vi.fn(() => new Promise<object>(() => {}));
-const client = { articles: { reorder: { mutate: reorder } }, apiReferences: { sync: { mutate: sync } } };
-// The article's own actions, still server actions until articles move to tRPC.
-const publishArticleChanges = vi.fn(async () => ({}));
+// An article's own actions (articles.publish, articles.publishChanges).
+const publishChanges = vi.fn(async () => ({}));
+const publish = vi.fn(async () => ({}));
+const client = { articles: { reorder: { mutate: reorder }, publish: { mutate: publish }, publishChanges: { mutate: publishChanges } }, apiReferences: { sync: { mutate: sync } } };
+// The editor's Save, still a server action.
 const saveArticle = vi.fn(async () => ({}));
-const publishArticle = vi.fn(async () => ({}));
 vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/components/trpc")>()), useTRPCClient: () => client }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
@@ -21,7 +22,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
   usePathname: () => "/app/acme/docs/inviting-your-team",
 }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
-vi.mock("@/server/docs", () => ({ publishArticle, publishArticleChanges, saveArticle, unpublishArticle: vi.fn(), deleteArticle: vi.fn(), discardArticleChanges: vi.fn() }));
+vi.mock("@/server/docs", () => ({ saveArticle }));
 vi.mock("@/server/images", () => ({}));
 vi.mock("@/server/rewrite", () => ({}));
 
@@ -43,7 +44,7 @@ function Tree() {
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => document.body.replaceChildren());
 
-test("an article's own action (still a server action) waits behind a tree move that hasn't answered: one queue for the docs pages", async () => {
+test("an article's own action waits behind a tree move that hasn't answered: one queue for the docs pages", async () => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () =>
     root.render(h(InOrderProvider, null, h(Tree), h(ArticleChanges, { projectSlug: "acme", slug: "inviting-your-team", savedAt: "2026-11-28T09:00:00.000Z", saved: "now", diff: null }))),
@@ -56,11 +57,11 @@ test("an article's own action (still a server action) waits behind a tree move t
   expect(reorder).toHaveBeenCalledTimes(1);
   // Then its changes published: not sent while the move is unanswered (sent first, it could put the article back).
   await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Publish changes"]')!.click());
-  expect(publishArticleChanges).not.toHaveBeenCalled();
+  expect(publishChanges).not.toHaveBeenCalled();
   await act(async () => answerMove());
   await moved;
   await act(async () => {});
-  expect(publishArticleChanges).toHaveBeenCalledWith("acme", "inviting-your-team", "2026-11-28T09:00:00.000Z");
+  expect(publishChanges).toHaveBeenCalledWith({ project: "acme", slug: "inviting-your-team", savedAt: "2026-11-28T09:00:00.000Z" });
   await act(async () => root.unmount());
 });
 
@@ -83,7 +84,7 @@ test("the editor's Save (still a server action) waits behind a tree move that ha
   await act(async () => root.unmount());
 });
 
-test("Publish (still a server action) waits behind a tree move that hasn't answered too", async () => {
+test("Publish waits behind a tree move that hasn't answered too", async () => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () => root.render(h(InOrderProvider, null, h(Tree), h(ArticleActions, { projectSlug: "acme", slug: "inviting-your-team", title: "Inviting your team", published: false, part: "publish" }))));
   let moved!: Promise<unknown>;
@@ -93,11 +94,11 @@ test("Publish (still a server action) waits behind a tree move that hasn't answe
   // Publish, asked first: confirmed while the move is on its way.
   await act(async () => [...document.querySelectorAll("button")].find((button) => button.textContent === "Publish")!.click());
   await act(async () => [...document.querySelectorAll('[role="alertdialog"] button')].find((button) => button.textContent === "Publish")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-  expect(publishArticle).not.toHaveBeenCalled();
+  expect(publish).not.toHaveBeenCalled();
   await act(async () => answerMove());
   await moved;
   await act(async () => {});
-  expect(publishArticle).toHaveBeenCalledTimes(1);
+  expect(publish).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
 });
 

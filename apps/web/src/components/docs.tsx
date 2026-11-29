@@ -47,16 +47,8 @@ import type { AccessChoices } from "@/server/docs-queries";
 import type { ArticleSaveState, NewestVersion as NewestVersionData } from "@/server/docs";
 import type { FormState } from "@/server/form-state";
 import type { DocsLanding } from "@/server/operations/docs";
-import {
-  deleteArticle,
-  discardArticleChanges,
-  publishArticle,
-  publishArticleChanges,
-  restoreArticle,
-  saveArticle,
-  takeArticleScreenshots,
-  unpublishArticle,
-} from "@/server/docs";
+import { saveArticle } from "@/server/docs";
+import { type ArticleActionResult, useArticleSaves } from "@/components/article-saves";
 import type { LineScreenshots } from "@/server/operations/screenshots";
 import { useRefreshingSave } from "@/components/refreshing-save";
 import { useDocsSaves } from "@/components/docs-saves";
@@ -216,6 +208,7 @@ export function ArticleForm({
 }) {
   // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
   const inOrder = useInOrder();
+  const saves = useArticleSaves(projectSlug);
   const [wide] = useState(sections);
   // The text shown (`opened`) and the version its saves are made on (`base`), kept while it has edits not saved,
   // whatever is saved meanwhile (Autopilot's edit landing, a teammate's save): what was typed is never replaced, and its
@@ -382,7 +375,7 @@ export function ArticleForm({
           <ScreenshotLines
             projectSlug={projectSlug}
             poll={`/app/${projectSlug}/docs/${article.slug}/screenshots`}
-            take={(shows) => inOrder(() => takeArticleScreenshots(projectSlug, article.slug, shows))}
+            take={(shows) => saves.takeScreenshots(article.slug, shows)}
             screenshots={screenshots}
             canTake={canTakeScreenshots}
             dirty={dirty}
@@ -490,8 +483,8 @@ export function ArticleActions({
   /** The ids of Autopilot's edits waiting in the draft as the page loaded: publishing it takes those live (and only those). */
   autopilotEdits?: string[];
 }) {
-  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
-  const inOrder = useInOrder();
+  // Through tRPC in the page's save queue, behind the tree's moves and the rest (useArticleSaves).
+  const saves = useArticleSaves(projectSlug);
   const router = useRouter();
   const moreFocus = useDocsMoreFocus();
   const [pending, startTransition] = useTransition();
@@ -505,19 +498,19 @@ export function ArticleActions({
   const [open, setOpen] = useState(false);
   // What the dialog was opened for: it says so till it's closed, though the article changes under it once it's done.
   const [unpublishing, setUnpublishing] = useState(published);
-  const run = (action: typeof publishArticle, done: string) =>
+  const run = (action: () => Promise<ArticleActionResult>, done: string, unpublish = false) =>
     startTransition(async () => {
       // Set before it runs: the page it refreshes to may render the bar's Publish before this goes on.
-      focusPublishNext = action === unpublishArticle && !moreFocus;
-      // The edits shown: one landing since refuses it.
-      const result = await inOrder(() => action(projectSlug, slug, shown));
+      focusPublishNext = unpublish && !moreFocus;
+      const result = await action();
       if (result.error) {
         focusPublishNext = false;
         toast.error(result.error);
         // Changed since (an edit landed): shown as it is now.
         router.refresh();
       } else {
-        setOpen(false);
+        // Closed with the refresh it saved with (in this transition).
+        inTransition(() => setOpen(false));
         toast.success(done);
       }
     });
@@ -550,7 +543,7 @@ export function ArticleActions({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={pending} focusableWhenDisabled onClick={() => run(deleteArticle, "Deleted")}>
+            <AlertDialogAction variant="destructive" disabled={pending} focusableWhenDisabled onClick={() => run(() => saves.delete(slug), "Deleted")}>
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -609,7 +602,8 @@ export function ArticleActions({
           <AlertDialogAction
             disabled={pending}
             focusableWhenDisabled
-            onClick={() => (unpublishing ? run(unpublishArticle, "Unpublished") : run(publishArticle, "Published"))}
+            // The edits shown: one landing since refuses it.
+            onClick={() => (unpublishing ? run(() => saves.unpublish(slug), "Unpublished", true) : run(() => saves.publish(slug, shown), "Published"))}
           >
             {unpublishing ? "Unpublish" : "Publish"}
           </AlertDialogAction>
@@ -640,23 +634,23 @@ export function ArticleChanges({
   saved: string;
   diff: ReactNode;
 }) {
-  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
-  const inOrder = useInOrder();
+  // Through tRPC in the page's save queue, behind the tree's moves and the rest (useArticleSaves).
+  const saves = useArticleSaves(projectSlug);
   const [pending, startTransition] = useTransition();
   const [reviewing, setReviewing] = useState(false);
   const stateHost = useEditorSlot(compact ? "article-state-tools" : undefined);
-  const run = (action: typeof publishArticleChanges, done: string) =>
+  const run = (action: (slug: string, savedAt: string) => Promise<ArticleActionResult>, done: string) =>
     startTransition(async () => {
-      const result = await inOrder(() => action(projectSlug, slug, savedAt));
+      const result = await action(slug, savedAt);
       if (result.error) {
         toast.error(result.error);
       } else {
-        setReviewing(false);
+        inTransition(() => setReviewing(false));
         toast.success(done);
       }
     });
   const publish = (
-    <Button aria-label="Publish changes" disabled={pending} onClick={() => run(publishArticleChanges, "Changes published")}>
+    <Button aria-label="Publish changes" disabled={pending} onClick={() => run(saves.publishChanges, "Changes published")}>
       {compact ? "Publish" : "Publish changes"}
     </Button>
   );
@@ -675,7 +669,7 @@ export function ArticleChanges({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={pending} onClick={() => run(discardArticleChanges, "Changes discarded")}>
+            <AlertDialogAction variant="destructive" disabled={pending} onClick={() => run(saves.discardChanges, "Changes discarded")}>
               Discard changes
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -767,8 +761,8 @@ export function RestoreVersionButton({
   revision: string;
   published: boolean;
 }) {
-  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
-  const inOrder = useInOrder();
+  // Through tRPC in the page's save queue, behind the tree's moves and the rest (useArticleSaves).
+  const saves = useArticleSaves(projectSlug);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -808,15 +802,17 @@ export function RestoreVersionButton({
             onClick={() =>
               startTransition(async () => {
                 // The edits named, and only those: one landing meanwhile is named again.
-                const result = await inOrder(() => restoreArticle(projectSlug, slug, revision, takesOut?.edits ?? []));
+                const result = await saves.restore(slug, revision, takesOut?.edits ?? []);
                 if (result.confirm) {
                   setTakesOut(result.confirm);
                 } else if (result.error) {
                   toast.error(result.error);
                 } else {
-                  setOpen(false);
+                  inTransition(() => {
+                    setOpen(false);
+                    router.push(`/app/${projectSlug}/docs/${result.slug}`);
+                  });
                   toast.success("Version restored");
-                  router.push(`/app/${projectSlug}/docs/${result.slug}`);
                 }
               })
             }
@@ -831,8 +827,8 @@ export function RestoreVersionButton({
 
 /** Brings a deleted article back as a draft (`revision` is its newest version, which says which article). */
 export function RestoreDeletedButton({ projectSlug, slug, revision, title }: { projectSlug: string; slug: string; revision: string; title: string }) {
-  // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
-  const inOrder = useInOrder();
+  // Through tRPC in the page's save queue, behind the tree's moves and the rest (useArticleSaves).
+  const saves = useArticleSaves(projectSlug);
   const [pending, startTransition] = useTransition();
   return (
     <Button
@@ -842,7 +838,7 @@ export function RestoreDeletedButton({ projectSlug, slug, revision, title }: { p
       aria-label={`Restore “${title}”`}
       onClick={() =>
         startTransition(async () => {
-          const result = await inOrder(() => restoreArticle(projectSlug, slug, revision));
+          const result = await saves.restore(slug, revision);
           if (result.error) {
             toast.error(result.error);
           } else {

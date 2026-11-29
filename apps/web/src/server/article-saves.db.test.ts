@@ -4,12 +4,12 @@ import { prisma } from "@tuti/db";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import TeamArticlePage from "@/app/app/(workspace)/[project]/docs/[slug]/page";
-import { restoreArticle as restoreFromEditor, saveArticle } from "@/server/docs";
+import { saveArticle } from "@/server/docs";
 
 import { ARTICLE_REVISIONS_KEPT, createArticle, createCollection, deleteArticle, publishArticle, restoreArticle, restoreTakesOut, updateArticle } from "@/server/operations/docs";
 import { applyCodeChangeAction } from "@/server/operations/code-changes";
 import { call } from "@/server/operations/run";
-import { actAs, createProject, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
+import { actAs, callerNow, createProject, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
 
 /**
  * V3's save rules (docs/plan.md): while Autopilot's edits wait in an article's unpublished changes, a save says the
@@ -214,8 +214,8 @@ test("Restore's confirmation names the edits it takes out on a deleted article t
   const before = await newest(article.id);
   const edit = await landArticleEdit(project.id, article.id, 76, rewrite("Light", "Pick Light or Dark in Settings."));
   await call(deleteArticle, team(), { slug: article.slug });
-  const result = await restoreFromEditor(project.slug, article.slug, before);
-  expect(result.confirm).toEqual({
+  // What Restore asks to confirm, by name (useArticleSaves reads it after articles.restore's edits_waiting).
+  expect(await (await callerNow()).articles.restoreTakesOut({ project: project.slug, slug: article.slug, revision: before })).toEqual({
     message: "Restoring this version takes out PR #76's edit, which waits in the unpublished changes: it's dismissed if you restore it",
     edits: [edit.id],
   });

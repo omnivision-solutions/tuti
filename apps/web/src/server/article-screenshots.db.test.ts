@@ -5,12 +5,11 @@ import { type BrowserUseFake, type S3Fake, startBrowserUseFake, startS3Fake } fr
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { displayDoc } from "@/server/content";
-import { takeArticleScreenshots as takeFromEditor } from "@/server/docs";
 import { createArticle, publishArticle, publishChanges, updateArticle } from "@/server/operations/docs";
 import { applyCodeChangeAction, getCodeChangeTarget, undoCodeChangeAction } from "@/server/operations/code-changes";
 import { call } from "@/server/operations/run";
 import { articleScreenshots, articleScreenshotsRunning, placeLeftoverScreenshots, takeArticleScreenshots, updateScreenshotSettings } from "@/server/operations/screenshots";
-import { actAs, addMember, createProject, landArticleEdit, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addMember, callerNow, createProject, landArticleEdit, signUp, type TestUser } from "@/test/helpers";
 
 /** Help center articles' "[Screenshot: …]" lines filled with screenshots (docs/plan.md, SC3): Browser Use's fake, jobs inline. */
 
@@ -170,7 +169,7 @@ test("refused for a member, without Screenshots set up, without lines, for a lin
   await setUp();
   // Owners and admins only, as screenshots.take (the authorization matrix has the rest).
   actAs(await addMember(project.id, "MEMBER"));
-  expect(await takeFromEditor(project.slug, slug, ["The billing page"])).toEqual({ error: "Only project owners and admins can take screenshots" });
+  await expect((await callerNow()).articles.takeScreenshots({ project: project.slug, slug, shots: [{ show: "The billing page" }] })).rejects.toMatchObject({ code: "FORBIDDEN" });
   const plain = await write(doc(paragraph("Nothing to show.")));
   await expect(take(plain, ["The billing page"])).rejects.toMatchObject({ status: 409, code: "no_markers" });
   // Only lines the admin confirmed, each still one of its own: one added since isn't sent, one gone is refused.

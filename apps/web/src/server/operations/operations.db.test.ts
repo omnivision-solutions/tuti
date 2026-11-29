@@ -65,6 +65,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "articles.publishTranslation": () => ({ slug: "matrix-article", language: "de" }),
   "articles.reorder": () => ({ slug: "matrix-draft", collection: "basics", position: 0 }),
   "articles.restore": (f) => ({ slug: "matrix-draft", revision: f.revisionId }),
+  "articles.restoreTakesOut": (f) => ({ slug: "matrix-draft", revision: f.revisionId }),
   "articles.revisions": () => ({ slug: "matrix-article" }),
   "articles.saveTranslation": (f) => ({ slug: "matrix-article", language: "de", version: f.translationVersion, content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Von der Matrix." }] }] } }),
   "articles.screenshotsStatus": () => ({ slug: "matrix-screenshots" }),

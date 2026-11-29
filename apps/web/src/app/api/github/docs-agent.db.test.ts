@@ -5,7 +5,6 @@ import { billingFile, creditsOn, type FakeDecision, type GithubFake, type ModelF
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { publishCodeChangesNow } from "@/server/code-changes";
-import { publishArticle as publishFromDocs } from "@/server/docs";
 import {
   analyseCodeChange,
   applyCodeChangeAction,
@@ -864,9 +863,9 @@ describe("edits to drafts", () => {
   test("published from Docs, the page having shown no edits: one landed since, so it's refused", async () => {
     editing(90);
     await merge(90);
-    // The queue can distinguish a review requirement without changing ordinary action errors.
-    expect(await publishFromDocs(project.slug, "themes-draft")).toMatchObject({ error: expect.any(String), code: "edits_required" });
-    expect(await publishFromDocs(project.slug, "themes-draft", [])).toEqual({ error: "The article changed since. Reload the page to review it." });
+    // The queue tells a review requirement (its code) from the article having changed since.
+    await expect(call(publishArticle, team(), { slug: "themes-draft" })).rejects.toMatchObject({ code: "edits_required" });
+    await expect(call(publishArticle, team(), { slug: "themes-draft", edits: [] })).rejects.toMatchObject({ code: "changed", message: "The article changed since. Reload the page to review it." });
     expect(await draftOf()).toMatchObject({ publishedAt: null });
     expect(await editOf(90)).toMatchObject({ status: "PENDING" });
   });
