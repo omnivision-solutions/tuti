@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { startTransition as inTransition, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -65,7 +65,8 @@ export function VerifyAll({
   const shown = shownRun(latest, watched);
   const running = shown?.state === "running";
 
-  // Stuck (the page's read says so; a read moves nothing): moved on once (verify.resume), then read again if it was.
+  // Stuck (the page's read says so; a read moves nothing): asked to go on (verify.resume) on each read that says so (one
+  // that failed is asked again with the next, as the dialog's refreshes come), then read again if it moved.
   const client = useTRPCClient();
   useEffect(() => {
     if (!stuck) {
@@ -75,7 +76,7 @@ export function VerifyAll({
     client.verify.resume.mutate({ project: projectSlug }).then(
       ({ resumed }) => {
         if (!cancelled && resumed) {
-          router.refresh();
+          inTransition(() => router.refresh());
         }
       },
       // Not moved on now (the connection): the page's next read asks again.
@@ -84,7 +85,7 @@ export function VerifyAll({
     return () => {
       cancelled = true;
     };
-  }, [stuck, client, router, projectSlug]);
+  }, [stuck, latest, client, router, projectSlug]);
 
   // While it runs and the dialog is open, its progress is read again every few seconds.
   useEffect(() => {
