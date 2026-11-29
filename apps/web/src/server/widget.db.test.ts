@@ -8,17 +8,13 @@ import { generateSsoSecret } from "@/server/auth/sso";
 import { widgetToken } from "@/server/auth/widget-session";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
-import { actAs, createProject, findSimilarPosts, onPortal, signUp, type TestUser } from "@/test/helpers";
+import { actAs, callerAs, createProject, findSimilarPosts, onPortal, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { WIDGET_READER_COOKIE } from "./auth/portal-readers";
 import { currentReader } from "./portal-access";
 import {
-  widgetComment,
-  widgetComments,
   widgetCreatePost,
-  widgetDeleteComment,
-  widgetEditComment,
   widgetIdeaNews,
   widgetIdeas,
   widgetReact,
@@ -263,11 +259,30 @@ test("the widget reacts to a published entry as its person, and says which react
   expect(await widgetReacted(project.slug, null, 1)).toEqual(["thumbs_up"]);
 });
 
-const text = (body: string) => {
-  const data = new FormData();
-  data.set("body", body);
-  return data;
-};
+
+/**
+ * The widget panel's calls for comments, as it sends them: through /api/trpc's context, as the widget's person
+ * (`Authorization: Widget <token>`), else the portal's own cookie session.
+ */
+async function panel(token: string | null) {
+  const headers = new Headers({
+    host: `${project.slug}.localhost:3100`,
+    "sec-fetch-site": "same-origin",
+    ...(token && { authorization: `Widget ${token}` }),
+    ...(request.cookie && { cookie: request.cookie }),
+  });
+  const caller = createCaller(await requestContext(headers));
+  const at = { project: project.slug };
+  return {
+    comment: (number: number, body: string) => caller.changelogComments.create({ ...at, number, body }),
+    edit: (number: number, id: string, body: string) => caller.changelogComments.update({ ...at, number, id, body }),
+    remove: (number: number, id: string) => caller.changelogComments.delete({ ...at, number, id }),
+    mine: (number: number) => caller.changelogComments.mine({ ...at, number }).then(({ ids }) => ids),
+  };
+}
+
+/** The refusal's code, or "ok". */
+const answer = (call: Promise<unknown>) => call.then(() => "ok", (error: { code?: string }) => error.code ?? String(error));
 
 test("the widget comments on a published entry as its person, who edits and deletes their own; nobody's for nobody, nor on drafts", async () => {
   const fan = await signUp("Fan");
@@ -279,44 +294,39 @@ test("the widget comments on a published entry as its person, who edits and dele
     ],
   });
   const token = widgetToken(project.id, fan.id);
-  const { id } = await widgetComment(project.slug, token, 1, {}, text("Love it"));
-  expect(id).toEqual(expect.any(String));
-  const theirs = await widgetComment(project.slug, widgetToken(project.id, other.id), 1, {}, text("Me too"));
-  expect(await widgetComments(project.slug, token, 1)).toEqual({
-    comments: [
-      expect.objectContaining({ id, body: "Love it", author: { name: "Fan", team: false }, mine: true }),
-      expect.objectContaining({ id: theirs.id, body: "Me too", mine: false }),
-    ],
+  const asFan = await panel(token);
+  const { id } = await asFan.comment(1, "Love it");
+  const theirs = await (await panel(widgetToken(project.id, other.id))).comment(1, "Me too");
+  expect(await asFan.mine(1)).toEqual([id]);
+  await expect((await callerAs(owner)).changelogComments.list({ project: project.slug, number: 1 })).resolves.toMatchObject({
+    comments: [{ id, body: "Love it", author: { name: "Fan", team: false } }, { id: theirs.id, body: "Me too" }],
   });
 
-  expect(await widgetEditComment(project.slug, token, 1, id!, {}, text("Love it, thanks"))).toEqual({});
-  expect(await widgetEditComment(project.slug, token, 1, theirs.id!, {}, text("Hijacked"))).toEqual({ error: "Only its author can edit a comment" });
-  expect(await widgetDeleteComment(project.slug, token, 1, theirs.id!)).toEqual({ error: "Only its author or the team can delete a comment" });
+  await asFan.edit(1, id, "Love it, thanks");
+  await expect(asFan.edit(1, theirs.id, "Hijacked")).rejects.toMatchObject({ message: "Only its author can edit a comment" });
+  await expect(asFan.remove(1, theirs.id)).rejects.toMatchObject({ message: "Only its author or the team can delete a comment" });
   expect((await prisma.changelogComment.findMany({ where: { entry: { projectId: project.id } }, orderBy: { createdAt: "asc" }, select: { body: true } })).map((c) => c.body)).toEqual(["Love it, thanks", "Me too"]);
 
-  // Nobody, or a token that doesn't check out.
-  for (const nobody of [null, "made.up.token"]) {
-    expect(await widgetComments(project.slug, nobody, 1)).toEqual({ error: "Sign in to comment" });
-    expect(await widgetComment(project.slug, nobody, 1, {}, text("Hi"))).toEqual({ error: "Sign in to comment" });
-    expect(await widgetEditComment(project.slug, nobody, 1, id!, {}, text("Hi"))).toEqual({ error: "Sign in to comment" });
-    expect(await widgetDeleteComment(project.slug, nobody, 1, id!)).toEqual({ error: "Sign in to comment" });
-  }
-  // Another project's token is nobody here.
+  // Nobody, a token that doesn't check out, or another project's token: nobody here.
   const elsewhere = await createProject(await signUp());
-  const elsewhereToken = widgetToken(elsewhere.id, fan.id);
-  expect(await widgetComments(project.slug, elsewhereToken, 1)).toEqual({ error: "Sign in to comment" });
-  expect(await widgetComment(project.slug, elsewhereToken, 1, {}, text("Hi"))).toEqual({ error: "Sign in to comment" });
-  expect(await widgetDeleteComment(project.slug, elsewhereToken, 1, id!)).toEqual({ error: "Sign in to comment" });
+  for (const nobody of [null, "made.up.token", widgetToken(elsewhere.id, fan.id)]) {
+    const asNobody = await panel(nobody);
+    for (const call of [asNobody.mine(1), asNobody.comment(1, "Hi"), asNobody.edit(1, id, "Hi"), asNobody.remove(1, id)]) {
+      expect(await answer(call), String(nobody)).not.toBe("ok");
+    }
+  }
   // A draft, as the operations answer: there's no such entry to anyone off the team.
-  expect(await widgetComments(project.slug, token, 2)).toEqual({ error: "There's no changelog entry #2" });
-  expect(await widgetComment(project.slug, token, 2, {}, text("Early"))).toEqual({ error: "There's no changelog entry #2" });
+  await expect(asFan.mine(2)).rejects.toMatchObject({ message: "There's no changelog entry #2" });
+  await expect(asFan.comment(2, "Early")).rejects.toMatchObject({ message: "There's no changelog entry #2" });
   expect(await prisma.changelogComment.count({ where: { entry: { projectId: project.id } } })).toBe(2);
 
   // Without a token, on the portal's own site: its signed-in reader.
   actAs(fan);
-  expect((await widgetComments(project.slug, null, 1)).comments?.map((c) => c.mine)).toEqual([true, false]);
-  expect(await widgetDeleteComment(project.slug, null, 1, id!)).toEqual({});
-  expect(await widgetComment(project.slug, null, 1, {}, text("Back again"))).toEqual({ id: expect.any(String) });
+  await onPortal(fan, project);
+  const asReader = await panel(null);
+  expect(await asReader.mine(1)).toEqual([id]);
+  await asReader.remove(1, id);
+  await asReader.comment(1, "Back again");
   expect((await prisma.changelogComment.findMany({ where: { entry: { projectId: project.id } }, orderBy: { createdAt: "asc" }, select: { body: true } })).map((c) => c.body)).toEqual(["Me too", "Back again"]);
 });
 
@@ -325,10 +335,11 @@ test("a private portal's widget lists and takes comments only from those who may
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
   const outsider = await signUp("Outsider");
   const token = widgetToken(project.id, outsider.id);
-  expect(await widgetComments(project.slug, token, 1)).toEqual({ error: "Sign in to comment" });
-  expect(await widgetComment(project.slug, token, 1, {}, text("Let me in"))).toEqual({ error: "Sign in to comment" });
+  expect(await answer((await panel(token)).mine(1))).not.toBe("ok");
+  expect(await answer((await panel(token)).comment(1, "Let me in"))).not.toBe("ok");
   actAs(outsider);
-  expect(await widgetComment(project.slug, null, 1, {}, text("Let me in"))).toEqual({ error: "Sign in to comment" });
+  await onPortal(outsider, project);
+  expect(await answer((await panel(null)).comment(1, "Let me in"))).not.toBe("ok");
   expect(await prisma.changelogComment.count({ where: { entry: { projectId: project.id } } })).toBe(0);
 
   // A reader with access comments, until the team takes it away (their token outlives it).
@@ -336,13 +347,14 @@ test("a private portal's widget lists and takes comments only from those who may
   await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: true } });
   const access = await prisma.portalReader.create({ data: { projectId: project.id, email: reader.email } });
   actAs(reader);
-  const { id } = await widgetComment(project.slug, null, 1, {}, text("Inside"));
-  expect((await widgetComments(project.slug, null, 1)).comments).toEqual([expect.objectContaining({ id, mine: true })]);
+  await onPortal(reader, project);
+  const { id } = await (await panel(null)).comment(1, "Inside");
+  expect(await (await panel(null)).mine(1)).toEqual([id]);
   await prisma.portalReader.delete({ where: { id: access.id } });
   actAs(null);
-  const readerToken = widgetToken(project.id, reader.id);
-  expect(await widgetEditComment(project.slug, readerToken, 1, id!, {}, text("Still here?"))).toEqual({ error: "Sign in to comment" });
-  expect(await widgetDeleteComment(project.slug, readerToken, 1, id!)).toEqual({ error: "Sign in to comment" });
+  const asFormerReader = await panel(widgetToken(project.id, reader.id));
+  expect(await answer(asFormerReader.edit(1, id, "Still here?"))).not.toBe("ok");
+  expect(await answer(asFormerReader.remove(1, id))).not.toBe("ok");
   expect(await prisma.changelogComment.count({ where: { entry: { projectId: project.id } } })).toBe(1);
 });
 
@@ -353,7 +365,7 @@ test("a teammate the customer's site signs in is a reader in the widget: their c
   await post("Out in the open", { voteCount: 1 });
   const token = widgetToken(project.id, owner.id);
 
-  const { id } = await widgetComment(project.slug, token, 1, {}, text("From the widget"));
+  const { id } = await (await panel(token)).comment(1, "From the widget");
   expect(await prisma.changelogComment.findUniqueOrThrow({ where: { id: id! }, select: { asReader: true } })).toEqual({ asReader: true });
   expect((await widgetIdeas(project.slug, token)).map((idea) => idea.title)).toEqual(["Out in the open"]);
   // Their ideas' news (both theirs, both just planned) and the ideas like what they type: the open one only.

@@ -679,37 +679,6 @@ const matrix: Matrix = {
         return widget.widgetReact(slug, widgetToken(project.id, users.MEMBER.id), 1, "tada", true);
       },
     },
-    widgetComments: {
-      allowed: "public",
-      call: async (slug) => {
-        const project = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true } });
-        return widget.widgetComments(slug, widgetToken(project.id, users.MEMBER.id), 1);
-      },
-    },
-    widgetComment: {
-      allowed: "public",
-      call: async (slug) => {
-        const project = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true } });
-        return widget.widgetComment(slug, widgetToken(project.id, users.MEMBER.id), 1, {}, form({ body: "Nice" }));
-      },
-    },
-    // Its author's own: the other project's owner wrote it (see editChangelogComment), its token theirs.
-    widgetEditComment: {
-      allowed: "public",
-      takesIds: true,
-      call: async (slug, f) => {
-        const project = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true } });
-        return widget.widgetEditComment(slug, widgetToken(project.id, users.outsider.id), 1, f.entryCommentId, {}, form({ body: "Edited" }));
-      },
-    },
-    widgetDeleteComment: {
-      allowed: "public",
-      takesIds: true,
-      call: async (slug, f) => {
-        const project = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true } });
-        return widget.widgetDeleteComment(slug, widgetToken(project.id, users.outsider.id), 1, f.entryCommentId);
-      },
-    },
   },
   rewrite: {
     // An article's selection (the model fake answers); nothing is saved.
@@ -1310,6 +1279,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // entry's for the team, Settings → Changelog's samples for owners and admins.
   "changelog.screenshotsStatus": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.screenshotsStatus({ project: slug, number: 1 }) },
   "changelog.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.update({ project: slug, number: 1, title: "Renamed by the matrix" }) },
+  // Whose own comments are which, for the widget's Edit and Delete: anyone who may comment.
+  "changelogComments.mine": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.changelogComments.mine({ project: slug, number: 1 }) },
   "changelogStyle.cover": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.changelogStyle.cover({ project: slug, design: "title" }) },
   "changelogStyle.settings": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.changelogStyle.settings({ project: slug }) },
   "changelogStyle.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.changelogStyle.update({ project: slug, tone: "Matrix tone" }) },

@@ -58,6 +58,7 @@ import {
   createChangelogComment,
   deleteChangelogComment,
   listChangelogComments,
+  myChangelogComments,
   updateChangelogComment,
 } from "./changelog-comments";
 import {
@@ -446,6 +447,7 @@ export const all = [
   getChangelogEntry,
   reactToChangelogEntry,
   listChangelogComments,
+  myChangelogComments,
   createChangelogComment,
   updateChangelogComment,
   deleteChangelogComment,

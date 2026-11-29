@@ -270,3 +270,23 @@ export async function replaceText(editor: Locator, text: string) {
   await editor.page().keyboard.insertText(text);
   await expect(editor).toHaveText(text);
 }
+
+/**
+ * Holds the page's navigations and refreshes (router.refresh: an RSC request, not a prefetch) to addresses `what` matches,
+ * until the function it returns is called.
+ */
+export async function holdNavigations(page: Page, what: RegExp) {
+  let release!: () => void;
+  const held = new Promise<void>((done) => (release = done));
+  await page.route(what, async (route) => {
+    const headers = route.request().headers();
+    if (headers["rsc"] && !headers["next-router-prefetch"]) {
+      await held;
+    }
+    await route.fallback();
+  });
+  return async () => {
+    release();
+    await page.unroute(what);
+  };
+}

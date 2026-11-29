@@ -7,7 +7,7 @@ import { APP_URL, portalUrl } from "./env";
 import { setAnalysis } from "./autopilot";
 import { query } from "./db";
 import { connectGithub, mergedOnGithub, mergePullRequest, publishRelease } from "./github";
-import { afterIntersections, apiFor, createProject, newPerson, postFeedback, replaceText, signUp } from "./helpers";
+import { afterIntersections, apiFor, createProject, holdNavigations, newPerson, postFeedback, replaceText, signUp } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { publishedOn } from "./changelog-dates";
 import { modelRequests, nextModelReply } from "./model";
@@ -1805,10 +1805,20 @@ test("readers comment on an entry's page: they edit and delete their own, the te
   const ada = await signUp(browser, portalUrl(slug), "Ada Reader");
   await ada.goto("/changelog/1");
   const comments = ada.getByRole("region", { name: "Comments" });
-  await comments.getByRole("textbox", { name: "Comment" }).fill("Finally! My eyes thank you.");
+  const box = comments.getByRole("textbox", { name: "Comment" });
+  await box.fill("Finally! My eyes thank you.");
+  // Posted, the box empties as the comment shows in the thread, in one commit: until the page's refresh lands (held here),
+  // the box keeps what was posted.
+  const releasePosted = await holdNavigations(ada, /\/changelog\/1\?_rsc=/);
   await comments.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(ada.getByText("Comment posted")).toBeVisible();
+  await expect(box).toHaveText("Finally! My eyes thank you.");
+  // Locked meanwhile: what's typed then would be lost with the box made afresh.
+  await expect(box).not.toBeEditable();
+  await expect(comments.getByRole("heading", { name: "0 comments" })).toBeVisible();
+  await releasePosted();
   await expect(comments.getByRole("heading", { name: "1 comment" })).toBeVisible();
+  await expect(box).toHaveText("");
   await expect(comments.getByRole("listitem").filter({ hasText: "Ada Reader" })).toContainText("Finally! My eyes thank you.");
   await checkpoint(ada, "portal-entry-commented");
   // The team's answer (by the key's creator) is marked as the team's; Ada's isn't.
@@ -1842,8 +1852,13 @@ test("readers comment on an entry's page: they edit and delete their own, the te
   await expect(edit).toContainText("Finally! My eyes thank you.");
   await expect(comments.getByText("Write something first")).toHaveCount(0);
   await replaceText(edit, "Finally! Works on my phone too.");
+  // Saved, the editor closes as the comment shows its new text, in one commit: never the old text in between.
+  const releaseSaved = await holdNavigations(ada, /\/changelog\/1\?_rsc=/);
   await comments.getByRole("button", { name: "Save" }).click();
   await expect(ada.getByText("Comment saved")).toBeVisible();
+  await expect(edit).toHaveText("Finally! Works on my phone too.");
+  await expect(edit).not.toBeEditable();
+  await releaseSaved();
   await expect(comments.getByRole("textbox", { name: "Edit your comment" })).toHaveCount(0);
   // The keyboard's back on Edit.
   await expect(comments.getByRole("button", { name: "Edit your comment" })).toBeFocused();

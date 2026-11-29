@@ -3,6 +3,7 @@
 import type { Doc } from "@tuti/content";
 import type { MediaUrls } from "@tuti/content/media";
 import { MessageCircleIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { createContext, startTransition, use, useEffect, useState } from "react";
 
 import { ChangelogComment } from "@/components/changelog-comment";
@@ -11,10 +12,20 @@ import { usePortalHref } from "@/components/portal-base";
 import type { EditorUploads } from "@/components/rich-editor";
 import { buttonVariants } from "@/components/ui/button";
 import { signInTo, useWidgetSignIn } from "@/components/widget-feedback";
-import { widgetComment, widgetComments, widgetDeleteComment, widgetEditComment } from "@/server/widget";
+import { errorMessage, useTRPCClient, widgetCall } from "@/components/trpc";
+import type { FormState } from "@/server/form-state";
 import { useTranslations } from "next-intl";
 
 const NONE = new Set<string>();
+
+/** A comment's text as the editor sends it. */
+const commentText = (formData: FormData) => {
+  const field = (name: string) => {
+    const value = formData.get(name);
+    return typeof value === "string" ? value : undefined;
+  };
+  return { content: field("content") || undefined, body: field("body") };
+};
 
 /**
  * What a save answers while the page trades a token: without one the server would act for the portal's session, which may
@@ -75,41 +86,48 @@ export function WidgetComments({
   const [mine, setMine] = useState<{ for: string | null; ids: Set<string> }>({ for: null, ids: NONE });
   const read = !portalSignedIn && !!person && mine.for === person;
   const own = portalSignedIn ? new Set(portalMine) : read ? mine.ids : NONE;
+  const client = useTRPCClient();
+  const router = useRouter();
 
   useEffect(() => {
     if (!token || !person) {
       return;
     }
     let current = true;
-    widgetComments(projectSlug, token, number).then(
-      (result) => current && setMine({ for: person, ids: new Set(result.comments?.filter((c) => c.mine).map((c) => c.id)) }),
+    client.changelogComments.mine.query({ project: projectSlug, number }, widgetCall(token)).then(
+      (result) => current && setMine({ for: person, ids: new Set(result.ids) }),
       // Unread, none are theirs to edit: they can still comment.
       () => current && setMine({ for: person, ids: NONE }),
     );
     return () => {
       current = false;
     };
-  }, [projectSlug, token, person, number]);
+  }, [client, projectSlug, token, person, number]);
 
   const box = portalSignedIn ? (
-    <CommentForm postId={`${entryId}:portal`} action={widgetComment.bind(null, projectSlug, null, number)} signedIn uploads={uploads} />
+    <CommentForm postId={`${entryId}:portal`} entry={{ project: projectSlug, number }} signedIn uploads={uploads} />
   ) : read ? (
     <CommentForm
       // Theirs: one person's draft is never another's box.
       key={person}
       postId={`${entryId}:${person}`}
       waiting={!token}
-      action={async (prev, formData) => {
+      action={async (_prev, formData) => {
         if (!token) {
           return SIGNING_IN;
         }
-        const result = await widgetComment(projectSlug, token, number, prev, formData);
-        const id = result.id;
-        if (id) {
-          // Only while they're still who's here: a comment saved after the page switched people is nobody else's.
-          startTransition(() => setMine((m) => (m.for !== person ? m : { for: person, ids: new Set([...m.ids, id]) })));
-        }
-        return result;
+        return client.changelogComments.create.mutate({ project: projectSlug, number, ...commentText(formData) }, widgetCall(token)).then(
+          ({ id }) => {
+            // Theirs from now on, and the panel's list again, committed together. Only while they're still who's here: a
+            // comment saved after the page switched people is nobody else's.
+            startTransition(() => {
+              setMine((m) => (m.for !== person ? m : { for: person, ids: new Set([...m.ids, id]) }));
+              router.refresh();
+            });
+            return {};
+          },
+          (error: unknown) => ({ error: errorMessage(error) }),
+        );
       }}
       signedIn
     />
@@ -150,6 +168,19 @@ export function WidgetComment({ commentId, author, doc, children }: { commentId:
   // Someone the page signs in acts only with their token: never the portal session's fallback (SIGNING_IN).
   const signingIn = !portal && !token;
   const theirs = mine.has(commentId);
+  const client = useTRPCClient();
+  const router = useRouter();
+  // As the widget's person (their token), or the portal's signed-in reader (its cookie); the panel's list again once done.
+  const edit = async (formData: FormData): Promise<FormState> =>
+    client.changelogComments.update.mutate({ project: projectSlug, number, id: commentId, ...commentText(formData) }, widgetCall(token)).then(
+      () => (router.refresh(), {}),
+      (error: unknown) => ({ error: errorMessage(error) }),
+    );
+  const remove = async (): Promise<FormState> =>
+    client.changelogComments.delete.mutate({ project: projectSlug, number, id: commentId }, widgetCall(token)).then(
+      () => (startTransition(() => router.refresh()), {}),
+      (error: unknown) => ({ error: errorMessage(error) }),
+    );
   return (
     <ChangelogComment
       // Remounted per person (not per token: the same person's fresh one keeps their edit open): one's edit or delete left
@@ -164,8 +195,8 @@ export function WidgetComment({ commentId, author, doc, children }: { commentId:
       canDelete={theirs}
       uploads={uploads}
       mediaUrls={mediaUrls}
-      onEdit={async (prev, formData) => (signingIn ? SIGNING_IN : widgetEditComment(projectSlug, token, number, commentId, prev, formData))}
-      onDelete={async () => (signingIn ? SIGNING_IN : widgetDeleteComment(projectSlug, token, number, commentId))}
+      onEdit={async (_prev, formData) => (signingIn ? SIGNING_IN : edit(formData))}
+      onDelete={async () => (signingIn ? SIGNING_IN : remove())}
     >
       {children}
     </ChangelogComment>

@@ -3,7 +3,7 @@
 import { type Doc, isEmptyDoc, readableBy } from "@tuti/content";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useActionState, useId, useRef, useState } from "react";
+import { startTransition, useActionState, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { votersNote } from "@/lib/format";
@@ -125,6 +125,9 @@ export function CommentForm({
   // The draft in storage couldn't be read here (onCreate below): it isn't saved over while this page is open.
   // A stored draft this page can't read: kept as it is until a new comment is written here (then that's the draft).
   const draftUnreadable = useRef(false);
+  // Posted, and its box not yet made afresh (that waits for the refresh): locked till then, as what's typed meanwhile
+  // would be lost with it.
+  const [sent, setSent] = useState(false);
   const [draftKept, setDraftKept] = useState(false);
   const keptNoteId = useId();
   const [internal, setInternal] = useState(false);
@@ -140,6 +143,7 @@ export function CommentForm({
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
     const result = await send(prev, formData);
     if (!result.error) {
+      setSent(true);
       if (portal) {
         drafts.save(draftKey, null);
         // The box is above the thread: a new comment may land out of view, so say it's posted (a reply's is under its box).
@@ -147,11 +151,15 @@ export function CommentForm({
           toast.success(t("commentPosted"));
         }
       }
-      setSubmitted((n) => n + 1);
-      // The next one is a reply again, emailing nobody, unless switched on again.
-      setInternal(false);
-      setEmailVoters(false);
-      onDone?.();
+      // Emptied (and a reply's box closed) with the refresh the save started, in one commit: the comment is never gone from
+      // the box before it's in the thread.
+      startTransition(() => {
+        setSubmitted((n) => n + 1);
+        // The next one is a reply again, emailing nobody, unless switched on again.
+        setInternal(false);
+        setEmailVoters(false);
+        onDone?.();
+      });
     }
     return result;
   }, {});
@@ -177,6 +185,7 @@ export function CommentForm({
           key={submitted}
           // The portal box's draft, read once as it's made (in the browser, so the page renders the same on both sides).
           onCreate={(editor) => {
+            setSent(false);
             const draft = portal && drafts.take(draftKey);
             // A draft written by a newer release (a deploy running both) that this one can't read: left in storage, as it
             // is, rather than restored without what it can't show and saved over.
@@ -209,6 +218,8 @@ export function CommentForm({
             drafts.save(draftKey, isEmptyDoc(words) ? null : words);
           }}
           profile="comment"
+          // Sent, till its box is made afresh with the refresh: nothing typed meanwhile would be kept.
+          readOnly={pending || sent}
           uploads={uploads}
           name="content"
           label={replyTo ? t("reply") : t("comment")}

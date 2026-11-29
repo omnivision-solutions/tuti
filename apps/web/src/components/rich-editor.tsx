@@ -195,7 +195,10 @@ export function RichEditor({
   findings,
   imageEditing,
   askAi,
+  readOnly = false,
 }: {
+  /** Locked for now, and announced so (a save in flight: what's typed then would be lost when its form is made afresh). */
+  readOnly?: boolean;
   profile: Profile;
   name: string;
   placeholder?: string;
@@ -639,12 +642,17 @@ export function RichEditor({
       // Locked, and why: read with the text box, not only as the page loads. Still in the Tab order (read-only, like
       // a readonly input), so it can be reached and read.
       ...(unreadable ? { "aria-readonly": "true", tabindex: "0" } : invalid && { "aria-invalid": "true" }),
+      // Locked for a moment (a save in flight): still in the Tab order, and the keyboard stays where it was.
+      ...(readOnly && !unreadable && { "aria-readonly": "true", tabindex: "0" }),
       ...(description && { "aria-describedby": description }),
     };
     if (editor && !editor.isDestroyed) {
+      if (!unreadableRef.current) {
+        editor.setEditable(!readOnly);
+      }
       editor.view.dispatch(editor.state.tr);
     }
-  }, [editor, invalid, describedBy, hintId, unreadable, unreadableNote]);
+  }, [editor, invalid, describedBy, hintId, unreadable, unreadableNote, readOnly]);
 
   // While an image uploads, its form doesn't submit (it would save without the image). Stopped
   // on the form itself, before React's handler for the form's action or onSubmit sees the event.

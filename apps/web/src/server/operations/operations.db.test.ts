@@ -119,6 +119,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "changelogComments.create": () => ({ number: 1, body: "From the matrix" }),
   "changelogComments.delete": (f) => ({ number: 1, id: f.entryCommentId }),
   "changelogComments.list": () => ({ number: 1 }),
+  "changelogComments.mine": () => ({ number: 1 }),
   // The key's creator wrote it.
   "changelogComments.update": (f) => ({ number: 1, id: f.entryCommentId, body: "Edited by the matrix" }),
   "changelogStyle.cover": () => ({ design: "title" }),
