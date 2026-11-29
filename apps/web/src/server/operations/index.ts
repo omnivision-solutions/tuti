@@ -81,6 +81,7 @@ import {
   removeChangelogSubscribers,
   requestChangelogEmails,
 } from "./changelog-subscribers";
+import { getTeamChangelog } from "./changelog-team";
 import {
   getChangelogTranslation,
   saveChangelogTranslation,
@@ -546,6 +547,7 @@ export const all = [
   getRoadmap,
   getTeamRoadmap,
   listChangelog,
+  getTeamChangelog,
   getChangelogEntry,
   reactToChangelogEntry,
   listChangelogComments,

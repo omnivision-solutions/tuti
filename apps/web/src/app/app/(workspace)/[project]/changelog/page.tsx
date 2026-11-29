@@ -1,10 +1,6 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
-import { aiPaused, autopilotLines, onlyPullRequestTitles } from "@tuti/jobs";
-import { aiEnabled } from "@tuti/shared";
 import { PlusIcon, SparklesIcon } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 
 import { changelogTag } from "@/components/changelog-pages";
 import { TAG_LABELS, TAG_VARIANTS } from "@/components/changelog-tag";
@@ -17,10 +13,7 @@ import { SampleBadge } from "@/components/sample-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { formatDay, formatShortDate } from "@/lib/format";
-import { REACTIONS } from "@/lib/reactions";
-import { draftToWrite, reactionCounts } from "@/server/changelog-queries";
-import { lastingImage } from "@/server/media-urls";
-import { getMembership } from "@/server/membership";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Changelog" };
 
@@ -35,61 +28,19 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count} ${cou
 export default async function TeamChangelogPage(props: PageProps<"/app/[project]/changelog">) {
   const { project: slug } = await props.params;
   const params = await props.searchParams;
-  const membership = await getMembership(slug);
-  if (!membership) {
-    notFound();
-  }
   const q = (typeof params.q === "string" ? params.q : undefined)?.trim().slice(0, 255) || undefined;
   const tag = changelogTag(params.tag);
-  const projectId = membership.project.id;
-  // The search as words, as the app's other searches take it: its % and _ aren't patterns.
-  const has = q && { contains: q.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const };
-  const [found, total, ready] = await Promise.all([
-    prisma.changelogEntry.findMany({
-      where: { projectId, ...(has && { OR: [{ title: has }, { body: has }] }) },
-      orderBy: [{ publishedAt: { sort: "desc", nulls: "first" } }, { updatedAt: "desc" }],
-      select: {
-        id: true,
-        number: true,
-        title: true,
-        tags: true,
-        publishedAt: true,
-        collecting: true,
-        releasedAt: true,
-        sample: true,
-        updatedAt: true,
-        cover: { select: { id: true, status: true, width: true, height: true } },
-        // Its posts as its editor lists them (not merged ones: their votes moved to the post they were merged into).
-        _count: { select: { posts: { where: { post: { duplicateOfId: null } } }, pullRequests: true, comments: true } },
-      },
-    }),
-    q ? prisma.changelogEntry.count({ where: { projectId } }) : null,
-    // Release notes waiting to be written: the draft the newest release closed, else the running one with merged pull requests.
-    draftToWrite(projectId),
-  ]);
+  // The team's (others get a 404): the search's entries, how many there are in all, and the draft whose notes wait.
+  const { entries: found, total, ready, draftWithAi } = await (await serverCaller()).changelog.team({ project: slug, q });
   // The tags the search's entries have (and the one picked, even with none), as pills; the list, those with the tag picked.
   const tags = (Object.keys(TAG_LABELS) as (keyof typeof TAG_LABELS)[]).filter((t) => t === tag || found.some((e) => e.tags.includes(t)));
   const listed = tag ? found.filter((e) => e.tags.includes(tag)) : found;
-  const reactions = await reactionCounts(listed.filter((e) => e.publishedAt).map((e) => e.id));
-  const first = (e: (typeof listed)[number]) => (e.number === ready?.number ? 2 : e.collecting ? 1 : 0);
+  const first = (e: (typeof listed)[number]) => (e.number === ready ? 2 : e.collecting ? 1 : 0);
   const drafts = listed.filter((e) => !e.publishedAt).sort((a, b) => first(b) - first(a));
   const years = Map.groupBy(
     listed.filter((e) => e.publishedAt),
     (e) => String(e.publishedAt!.getUTCFullYear()),
   );
-  // Draft with AI is the way into the draft whose notes wait while AI can run and its text is still its pull requests'
-  // titles or Autopilot's lines (as its editor decides, where Draft with AI then leads); Write it otherwise (and if it
-  // was deleted since draftToWrite read it).
-  const draftWithAi =
-    ready &&
-    aiEnabled() &&
-    !(await aiPaused(projectId)) &&
-    (await prisma.changelogEntry
-      .findUnique({
-        where: { projectId_number: { projectId, number: ready.number } },
-        select: { content: true, pullRequests: { select: { repo: true, number: true, title: true, url: true } } },
-      })
-      .then(async (draft) => draft !== null && onlyPullRequestTitles(draft.content, draft.pullRequests, await autopilotLines(projectId, draft.pullRequests.map((pr) => pr.url)))));
   const base = `/app/${slug}/changelog`;
   const view = (t: typeof tag, search: string | undefined) => {
     const query = new URLSearchParams({ ...(search && { q: search }), ...(t && { tag: t.toLowerCase() }) }).toString();
@@ -104,14 +55,13 @@ export default async function TeamChangelogPage(props: PageProps<"/app/[project]
   );
 
   // Covers' places kept only where some entry has one (titles line up); with none, no empty boxes.
-  const anyCover = listed.some((e) => lastingImage(e.cover));
+  const anyCover = listed.some((e) => e.cover);
   const row = (entry: (typeof listed)[number]) => {
     const href = `${base}/${entry.number}`;
-    const cover = lastingImage(entry.cover)?.url;
-    const writeIt = entry.number === ready?.number;
+    const cover = entry.cover;
+    const writeIt = entry.number === ready;
     const date = entry.publishedAt ?? entry.updatedAt;
-    const counts = entry.publishedAt ? reactions(entry.id) : null;
-    const reacted = counts ? REACTIONS.reduce((sum, r) => sum + counts[r], 0) : 0;
+    const reacted = entry.reactions;
     return (
       <ItemRow
         key={entry.number}
@@ -157,9 +107,9 @@ export default async function TeamChangelogPage(props: PageProps<"/app/[project]
               ]
             : []),
           ...[
-            !entry.publishedAt && entry._count.pullRequests > 0 && plural(entry._count.pullRequests, "merged pull request"),
-            entry._count.posts > 0 && plural(entry._count.posts, "post"),
-            entry._count.comments > 0 && plural(entry._count.comments, "comment"),
+            !entry.publishedAt && entry.pullRequests > 0 && plural(entry.pullRequests, "merged pull request"),
+            entry.posts > 0 && plural(entry.posts, "post"),
+            entry.comments > 0 && plural(entry.comments, "comment"),
           ]
             .filter(Boolean)
             .map((part) => <span key={String(part)}> · {part}</span>),

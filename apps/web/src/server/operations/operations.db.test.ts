@@ -122,6 +122,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "changelog.screenshotsStatus": () => ({ number: 3 }),
   "changelog.seen": () => ({ at: "2026-10-20T09:00:00Z", author: { id: "matrix-reader" } }),
   "changelog.takeScreenshots": () => ({ number: 3, shots: [{ show: "The dashboard" }] }),
+  // The team's Changelog list, searched.
+  "changelog.team": () => ({ q: "matrix" }),
   "changelog.unpublish": () => ({ number: 1 }),
   "changelog.update": () => ({ number: 1, title: "Renamed by the matrix" }),
   "changelogComments.create": () => ({ number: 1, body: "From the matrix" }),
