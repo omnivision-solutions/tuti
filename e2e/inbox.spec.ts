@@ -2236,7 +2236,9 @@ test("the team's own address: add it, put SES's records in DNS, check, a test em
   await expect(owner.getByLabel("Your company's address")).toHaveCount(0);
   await setUp.click();
   await owner.getByLabel("Your company's address").fill(`support@${domain}`);
+  const added = trpcRequest(owner, "support.setEmailDomain");
   await owner.getByRole("button", { name: "Use this address" }).click();
+  await added;
   await expect(owner.getByRole("region", { name: "Sending emails" }).getByText("Waiting for DNS")).toBeVisible();
   // The row says where it stands and where replies come from meanwhile; a setup under way opens showing its steps.
   await expect(ownRow).toContainText("Waiting for DNS");
@@ -2285,7 +2287,9 @@ test("the team's own address: add it, put SES's records in DNS, check, a test em
   for (const record of await records.all()) {
     await expect(record).toContainText("Verified");
   }
+  const sent = trpcRequest(owner, "support.testEmailDomain");
   await owner.getByRole("button", { name: "Send a test email" }).click();
+  await sent;
   await expect(owner.getByText("Test email sent to you")).toBeVisible();
   const test = await latestEmailTo(owner.email, { subject: /A test from/ });
   expect(test.from).toBe(`"Acme" <support@${domain}>`);

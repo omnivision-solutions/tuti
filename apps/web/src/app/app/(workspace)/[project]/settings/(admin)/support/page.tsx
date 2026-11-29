@@ -1,48 +1,33 @@
 import type { Metadata } from "next";
 import { pausedNotice } from "@tuti/email";
 import { aiEnabled, creditsEnabled } from "@tuti/shared";
-import { notFound } from "next/navigation";
 
 import { CopyValue } from "@/components/dns-setup";
 import { EmailDomainSettings } from "@/components/inbox/email-domain";
 import { GetSupportAddressButton, SupportInboxSwitch, TranslationSettings } from "@/components/inbox/support-settings";
 import { SettingBlock, SettingRow, SettingsCard, SettingsPane } from "@/components/settings-card";
 import { timeAgo } from "@/lib/format";
-import { appUrl } from "@/lib/hosts";
-import { mailProvider } from "@/lib/mail-providers";
 import { upgradePrompt } from "@/lib/upgrade-prompt";
-import { mxHosts } from "@/server/custom-domains";
-import { oneClickDns } from "@/server/domain-connect";
-import { getAdminProject } from "@/server/membership";
-import { supportSettings } from "@/server/operations/support";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Inbox and email · Settings" };
 
 /** Settings → Inbox and email: the support inbox (docs/plan.md, Support inbox), translating its conversations (L22), and its email address where the server receives email. */
 export default async function SupportSettingsPage(props: PageProps<"/app/[project]/settings/support">) {
   const { project: slug } = await props.params;
-  const project = await getAdminProject(slug);
-  if (!project) {
-    notFound();
-  }
-  const settings = await supportSettings(project.id);
-  // Its DKIM records (<token>._domainkey.<domain>) added by its DNS provider in one click while it waits
-  // for them. Not awaited: the button shows once its lookup is in.
+  const trpc = await serverCaller();
+  // Owners and admins only (settings.access): anyone else gets a 404.
+  const [, settings] = await Promise.all([trpc.settings.access({ project: slug }), trpc.support.get({ project: slug })]);
+  // While the own address waits: its DKIM records added by its DNS provider in one click, and who receives its email
+  // (for how to forward it). Not awaited: each shows once its lookup is in.
   const own = settings.email?.ownDomain;
-  const dkim = own?.records.map((record) => record.name.split("._domainkey."));
-  const oneClick =
-    own?.included && !own.verified && dkim?.length === 3
-      ? oneClickDns(dkim[0]![1]!, "email-domain", { dkim1: dkim[0]![0]!, dkim2: dkim[1]![0]!, dkim3: dkim[2]![0]! }, new URL(`/app/${project.slug}/settings/support`, appUrl()).href)
-      : null;
-  // Who receives the address's email (its domain's MX), for how to forward it, until it's forwarded.
-  // Not awaited either: the general guide shows until it's in.
-  const receiver =
-    own?.address && !own.receivedAt ? mxHosts(own.address.slice(own.address.lastIndexOf("@") + 1)).then(mailProvider, () => "other" as const) : null;
+  const oneClick = own?.included && !own.verified && own.records.length === 3 ? trpc.settings.emailDomainConnect({ project: slug }).then((found) => found.oneClick, () => null) : null;
+  const receiver = own?.address && !own.receivedAt ? trpc.settings.emailReceiver({ project: slug }).then((found) => found.receiver ?? ("other" as const), () => "other" as const) : null;
   return (
     <SettingsPane title="Inbox and email">
       <SettingsCard title="Inbox">
-        <SupportInboxSwitch projectSlug={project.slug} on={settings.inbox} />
-        <TranslationSettings projectSlug={project.slug} translate={settings.translate} teamLanguage={settings.teamLanguage} ai={aiEnabled()} credits={creditsEnabled()} />
+        <SupportInboxSwitch projectSlug={slug} on={settings.inbox} />
+        <TranslationSettings projectSlug={slug} translate={settings.translate} teamLanguage={settings.teamLanguage} ai={aiEnabled()} credits={creditsEnabled()} />
       </SettingsCard>
       {settings.email && (
         <SettingsCard title="Email">
@@ -62,18 +47,18 @@ export default async function SupportSettingsPage(props: PageProps<"/app/[projec
               )}
               {settings.email.ownDomain && (
                 <EmailDomainSettings
-                  projectSlug={project.slug}
+                  projectSlug={slug}
                   own={settings.email.ownDomain}
                   supportAddress={settings.email.address}
                   oneClick={oneClick}
                   receiver={receiver}
-                  upgrade={settings.email.ownDomain.included ? null : upgradePrompt("emailDomain", project.slug, true)}
+                  upgrade={settings.email.ownDomain.included ? null : upgradePrompt("emailDomain", slug, true)}
                 />
               )}
             </>
           ) : (
             <SettingRow label="Support address" description="Your project gets one of its own, for good." inline>
-              <GetSupportAddressButton projectSlug={project.slug} />
+              <GetSupportAddressButton projectSlug={slug} />
             </SettingRow>
           )}
         </SettingsCard>

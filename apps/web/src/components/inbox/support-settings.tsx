@@ -14,10 +14,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { nativeLanguageName } from "@/lib/language-name";
-import { getSupportAddress, setSupportInbox, setTranslation } from "@/server/inbox";
 
 /** Turns the support inbox on or off. */
 export function SupportInboxSwitch({ projectSlug, on }: { projectSlug: string; on: boolean }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [checked, setChecked] = useState(on);
   return (
@@ -37,13 +38,15 @@ export function SupportInboxSwitch({ projectSlug, on }: { projectSlug: string; o
           const next = event.currentTarget.checked;
           setChecked(next);
           startTransition(async () => {
-            const result = await setSupportInbox(projectSlug, next);
-            if (result.error) {
+            try {
+              await trpc.support.update.mutate({ project: projectSlug, inbox: next });
+            } catch (error) {
               setChecked(!next);
-              toast.error(result.error);
-            } else {
-              toast.success(next ? "Messages on" : "Messages off");
+              toast.error(errorMessage(error));
+              return;
             }
+            toast.success(next ? "Messages on" : "Messages off");
+            router.refresh();
           });
         }}
       />
@@ -68,6 +71,8 @@ export function TranslationSettings({
   ai: boolean;
   credits: boolean;
 }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [on, setOn] = useState(translate);
   const [language, setLanguage] = useState(teamLanguage);
@@ -77,13 +82,15 @@ export function TranslationSettings({
   const items = languages.map((code) => ({ value: code, label: isLanguage(code) ? LANGUAGES[code].native : nativeLanguageName(code) }));
   const save = (change: { translate?: boolean; teamLanguage?: string }, undo: () => void, done: string) =>
     startTransition(async () => {
-      const result = await setTranslation(projectSlug, change);
-      if (result.error) {
+      try {
+        await trpc.support.update.mutate({ project: projectSlug, ...change });
+      } catch (error) {
         undo();
-        toast.error(result.error);
-      } else {
-        toast.success(done);
+        toast.error(errorMessage(error));
+        return;
       }
+      toast.success(done);
+      router.refresh();
     });
   return (
     <>
@@ -147,6 +154,8 @@ export function TranslationSettings({
 
 /** Gives the project its support email address (it's its for good). */
 export function GetSupportAddressButton({ projectSlug }: { projectSlug: string }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
     <Button
@@ -156,10 +165,14 @@ export function GetSupportAddressButton({ projectSlug }: { projectSlug: string }
       focusableWhenDisabled
       onClick={() =>
         startTransition(async () => {
-          const result = await getSupportAddress(projectSlug);
-          if (result.error) {
-            toast.error(result.error);
+          try {
+            await trpc.support.update.mutate({ project: projectSlug, email: true });
+          } catch (error) {
+            toast.error(errorMessage(error));
+            return;
           }
+          // The address takes the button's place.
+          router.refresh();
         })
       }
     >

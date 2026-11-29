@@ -4,8 +4,10 @@ import { createRoot } from "react-dom/client";
 import { toast } from "sonner";
 import { afterEach, expect, test, vi } from "vitest";
 
-const setTranslation = vi.hoisted(() => vi.fn(async (): Promise<{ error?: string }> => ({})));
-vi.mock("@/server/inbox", () => ({ setTranslation }));
+// support.update as the page calls it: resolves, or rejects with the refusal.
+const update = vi.hoisted(() => vi.fn(async (_input: Record<string, unknown>): Promise<unknown> => ({})));
+vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({ support: { update: { mutate: update } } }), errorMessage: (error: Error) => error.message }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
 const { TranslationSettings } = await import("./support-settings");
 
@@ -18,8 +20,8 @@ async function render(props: { translate?: boolean; teamLanguage?: string } = {}
 
 afterEach(() => {
   vi.restoreAllMocks();
-  setTranslation.mockReset();
-  setTranslation.mockImplementation(async () => ({}));
+  update.mockReset();
+  update.mockImplementation(async () => ({}));
   document.body.replaceChildren();
 });
 
@@ -35,23 +37,23 @@ test("a team language set through the API that isn't offered here is still shown
 
 test("while the switch saves it keeps focus and takes no second change; a refused save puts it back and says why", async () => {
   const refused = vi.spyOn(toast, "error");
-  let answer!: (result: { error?: string }) => void;
-  setTranslation.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  let refuse!: (error: Error) => void;
+  update.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
   const { toggle } = await render();
   toggle.focus();
   await act(async () => toggle.click());
-  expect(setTranslation).toHaveBeenCalledWith("acme", { translate: true });
+  expect(update).toHaveBeenCalledWith({ project: "acme", translate: true });
   expect([toggle.checked, toggle.disabled, toggle.getAttribute("aria-disabled"), document.activeElement === toggle]).toEqual([true, false, "true", true]);
   await act(async () => toggle.click());
-  expect(setTranslation).toHaveBeenCalledTimes(1);
-  await act(async () => answer({ error: "AI isn't set up on this server" }));
+  expect(update).toHaveBeenCalledTimes(1);
+  await act(async () => refuse(new Error("AI isn't set up on this server")));
   expect(toggle.checked).toBe(false);
   expect(refused.mock.calls).toEqual([["AI isn't set up on this server"]]);
 });
 
 test("while a change saves, the team language stays focusable but read-only", async () => {
-  let answer!: (result: { error?: string }) => void;
-  setTranslation.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  let answer!: (result: unknown) => void;
+  update.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
   const { root, toggle } = await render();
   const trigger = root.querySelector<HTMLElement>("#team-language")!;
   expect(trigger.hasAttribute("data-readonly")).toBe(false);

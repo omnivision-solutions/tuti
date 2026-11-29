@@ -13,6 +13,7 @@ import { DELETE, GET, PATCH, POST } from "@/app/api/v1/[...path]/route";
 import { createApiKey } from "@/server/api-keys";
 import { upsertProjectUser } from "@/server/project-users";
 import { actAs, callerAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
+import { mailbox } from "@/test/mailbox";
 
 import { allOperations, type OperationName, operations, type PublicOperation } from "./index";
 import { errorStatuses } from "./openapi";
@@ -335,6 +336,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "settings.contentActions": () => ({}),
   "settings.domain": () => ({}),
   "settings.domainConnect": () => ({}),
+  "settings.emailDomainConnect": () => ({}),
+  "settings.emailReceiver": () => ({}),
   "settings.github": () => ({}),
   "settings.groups": () => ({}),
   "settings.import": () => ({}),
@@ -364,6 +367,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "support.removeEmailDomain": () => ({}),
   // With Amazon SES (the fake; see below): the fixture's project sends from matrix.example.com, so another project can't take it.
   "support.setEmailDomain": () => ({ address: "help@matrix.example.com" }),
+  "support.testEmailDomain": () => ({}),
   // Off: the fixture has it on (for docs.escalate), so a refused write would show.
   "support.update": () => ({ inbox: false }),
   "tabs.create": () => ({ name: "API" }),
@@ -865,6 +869,14 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   const fixture = await createFixture("domain");
   if (operation.name === "planLicenses.unassign") {
     await prisma.planLicense.update({ where: { id: fixture.planLicenseId }, data: { projectId: project.id } });
+  }
+  // A test email: from the fixture's address, verified, through SES's settings to the local SMTP fake.
+  const testEmail = operation.name === "support.testEmailDomain";
+  if (testEmail) {
+    await prisma.emailDomain.update({ where: { projectId: project.id }, data: { verifiedAt: new Date() } });
+    for (const [key, value] of Object.entries({ ...ses.env, SUPPORT_EMAIL_DOMAIN: "tuti.email", SMTP_HOST: mailbox.host, SMTP_PORT: String(mailbox.port) })) {
+      vi.stubEnv(key, value);
+    }
   }
   // Uploads, for the uploads.* procedures and the widget's attachments.
   for (const [key, value] of Object.entries(s3.env)) {

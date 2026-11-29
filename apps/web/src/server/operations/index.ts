@@ -366,9 +366,12 @@ import {
 } from "./sso";
 import {
   checkEmailDomainOperation,
+  getEmailDomainConnect,
+  getEmailReceiver,
   getSupportSettings,
   removeEmailDomain,
   setEmailDomain,
+  testEmailDomain,
   updateSupportSettings,
 } from "./support";
 import {
@@ -522,6 +525,9 @@ export const all = [
   setEmailDomain,
   checkEmailDomainOperation,
   removeEmailDomain,
+  testEmailDomain,
+  getEmailDomainConnect,
+  getEmailReceiver,
   listBoards,
   getRoadmap,
   getTeamRoadmap,
