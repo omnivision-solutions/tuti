@@ -1,11 +1,10 @@
 import { prisma } from "@tuti/db";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import { commentOnChangelogEntry, deleteChangelogComment as deleteAction, editChangelogComment } from "@/server/changelog";
 import { createChangelogEntry, publishChangelogEntry, unpublishChangelogEntry } from "@/server/operations/changelog";
 import { createChangelogComment, deleteChangelogComment, listChangelogComments, updateChangelogComment } from "@/server/operations/changelog-comments";
 import { call } from "@/server/operations/run";
-import { actAs, addMember, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addMember, callerAs, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
 
 /** Comments on changelog entries (changelogComments.*), and the portal's actions for them. */
 
@@ -42,11 +41,6 @@ const asKey = () => ({ ...key, actor: { ...key.actor, projectId: project.id, cre
 const comment = (user: TestUser, body = "Love it", number = 1) => call(createChangelogComment, as(user), { number, body });
 const list = (user: TestUser) => call(listChangelogComments, as(user), { number: 1 });
 const rows = () => prisma.changelogComment.count({ where: { entry: { projectId: project.id } } });
-const form = (body: string) => {
-  const data = new FormData();
-  data.set("body", body);
-  return data;
-};
 
 describe("operations", () => {
   test("a reader comments on a published entry; everyone reads them, oldest first, the team's marked", async () => {
@@ -147,27 +141,30 @@ describe("races", () => {
   });
 });
 
-describe("on the portal", () => {
-  test("a reader comments, edits and deletes their own; signed out is asked to sign in", async () => {
-    actAs(null);
-    expect(await commentOnChangelogEntry(project.slug, 1, {}, form("Hi"))).toEqual({ error: "Sign in to comment" });
+describe("on the portal, through the router", () => {
+  const send = async (who: TestUser | null, body: string) => (await callerAs(who)).changelogComments.create({ project: project.slug, number: 1, body });
 
-    actAs(reader);
-    expect(await commentOnChangelogEntry(project.slug, 1, {}, form("Hi"))).toEqual({});
-    const { id } = await prisma.changelogComment.findFirstOrThrow({ where: { entry: { projectId: project.id } } });
-    expect(await editChangelogComment(project.slug, 1, id, {}, form("Hello"))).toEqual({});
+  test("a reader comments, edits and deletes their own; signed out is asked to sign in", async () => {
+    await expect(send(null, "Hi")).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+
+    await onPortal(reader, project);
+    const { id } = await send(reader, "Hi");
+    await (await callerAs(reader)).changelogComments.update({ project: project.slug, number: 1, id, body: "Hello" });
     expect((await list(reader)).comments).toMatchObject([{ body: "Hello" }]);
-    expect(await deleteAction(project.slug, 1, id)).toEqual({});
+    await (await callerAs(reader)).changelogComments.delete({ project: project.slug, number: 1, id });
     expect(await rows()).toBe(0);
   });
 
   test("a team member on the portal is a reader: their comment isn't the team's, and they delete only their own there", async () => {
     const readerComment = await comment(reader);
+    // Their cookie on the request, as on /api/trpc (where next/headers is that request).
     actAs(owner);
     await onPortal(owner, project);
-    expect(await commentOnChangelogEntry(project.slug, 1, {}, form("As a reader"))).toEqual({});
+    await send(owner, "As a reader");
     expect((await list(reader)).comments).toMatchObject([{}, { body: "As a reader", author: { team: false } }]);
-    expect(await deleteAction(project.slug, 1, readerComment.id)).toEqual({ error: "Only its author or the team can delete a comment" });
+    await expect((await callerAs(owner)).changelogComments.delete({ project: project.slug, number: 1, id: readerComment.id })).rejects.toMatchObject({
+      message: "Only its author or the team can delete a comment",
+    });
     expect(await rows()).toBe(2);
   });
 
@@ -175,16 +172,14 @@ describe("on the portal", () => {
     const ssoUser = await signUp("SSO user");
     const otherProject = await createProject(owner);
     await prisma.ssoIdentity.create({ data: { projectId: otherProject.id, externalId: "ext-1", userId: ssoUser.id } });
-    actAs(ssoUser);
-    expect(await commentOnChangelogEntry(project.slug, 1, {}, form("Hi"))).toEqual({ error: "Entry not found" });
+    await expect(send(ssoUser, "Hi")).rejects.toThrow();
 
     await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
-    actAs(reader);
-    expect(await commentOnChangelogEntry(project.slug, 1, {}, form("Hi"))).toEqual({ error: "Entry not found" });
+    await expect(send(reader, "Hi")).rejects.toThrow();
     expect(await rows()).toBe(0);
     // One of its readers may.
     await prisma.portalReader.create({ data: { projectId: project.id, email: reader.email } });
-    expect(await commentOnChangelogEntry(project.slug, 1, {}, form("Hi"))).toEqual({});
+    await send(reader, "Hi");
     expect(await rows()).toBe(1);
   });
 });

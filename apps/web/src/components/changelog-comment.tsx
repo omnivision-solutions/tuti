@@ -22,8 +22,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError } from "@/components/ui/field";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import type { FormState } from "@/server/form-state";
-import { deleteChangelogComment, editChangelogComment } from "@/server/changelog";
 
 const ACTION = "inline-flex h-8 items-center rounded-lg px-1.5 -mx-1.5 text-sm font-medium text-muted-foreground hover:text-foreground";
 
@@ -42,8 +42,8 @@ export function ChangelogComment({
   mine = canEdit,
   uploads,
   mediaUrls,
-  onEdit = (prev, formData) => editChangelogComment(projectSlug, number, commentId, prev, formData),
-  onDelete = () => deleteChangelogComment(projectSlug, number, commentId),
+  onEdit,
+  onDelete,
   children,
 }: {
   projectSlug: string;
@@ -58,7 +58,10 @@ export function ChangelogComment({
   uploads?: EditorUploads;
   /** Its images' signed URLs, for its editor when there are no `uploads`. */
   mediaUrls?: MediaUrls | null;
-  /** Saves an edit, and deletes it (the widget's act for whoever the customer's page signed in); the portal's server actions by default. */
+  /**
+   * Saves an edit, and deletes it (the widget's act for whoever the customer's page signed in); by default
+   * changelogComments.update and .delete through /api/trpc, the page refreshed once it's done.
+   */
   onEdit?: (prev: FormState, formData: FormData) => Promise<FormState>;
   /** `waiting`: refused before anything was sent (the widget, signing someone in): it's still there. */
   onDelete?: () => Promise<FormState & { waiting?: boolean }>;
@@ -78,6 +81,30 @@ export function ChangelogComment({
   }, [editing]);
   const [deleting, startDelete] = useTransition();
   const router = useRouter();
+  const client = useTRPCClient();
+  const save =
+    onEdit ??
+    (async (_prev: FormState, formData: FormData): Promise<FormState> => {
+      const value = (name: string) => {
+        const field = formData.get(name);
+        return typeof field === "string" ? field : undefined;
+      };
+      return client.changelogComments.update
+        .mutate({ project: projectSlug, number, id: commentId, content: value("content") || undefined, body: value("body") })
+        .then(
+          // Saved: the page again, refreshed inside the save's action, before it returns.
+          () => (router.refresh(), {}),
+          (error: unknown) => ({ error: errorMessage(error) }),
+        );
+    });
+  const remove =
+    onDelete ??
+    (async (): Promise<FormState> =>
+      client.changelogComments.delete.mutate({ project: projectSlug, number, id: commentId }).then(
+        // Deleted: the page again. After an await a transition has to be started again, so the refresh is in its own.
+        () => (startDelete(() => router.refresh()), {}),
+        (error: unknown) => ({ error: errorMessage(error) }),
+      ));
   // Its Delete pressed for a comment that's gone: once the list drops it, the keyboard goes to the comments' heading.
   const gone = useRef(false);
   useEffect(
@@ -90,7 +117,7 @@ export function ChangelogComment({
   );
 
   if (editing) {
-    return <EditForm save={onEdit} doc={doc} uploads={uploads} mediaUrls={mediaUrls} onDone={() => setEditing(false)} />;
+    return <EditForm save={save} doc={doc} uploads={uploads} mediaUrls={mediaUrls} onDone={() => setEditing(false)} />;
   }
   return (
     <>
@@ -123,7 +150,7 @@ export function ChangelogComment({
                     focusableWhenDisabled
                     onClick={() =>
                       startDelete(async () => {
-                        const result = await onDelete();
+                        const result: FormState & { waiting?: boolean } = await remove();
                         if (result.error) {
                           toast.error(result.error);
                           // Deleted meanwhile (another tab, the team): the list as it is now, which takes this comment (and

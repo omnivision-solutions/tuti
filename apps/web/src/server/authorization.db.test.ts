@@ -240,22 +240,6 @@ const matrix: Matrix = {
       refusesSsoUsers: true,
       call: (slug) => changelog.reactToChangelogEntry(slug, 1, "tada", true),
     },
-    commentOnChangelogEntry: {
-      allowed: "signed in",
-      refusesSsoUsers: true,
-      call: (slug) => changelog.commentOnChangelogEntry(slug, 1, {}, form({ body: "Nice" })),
-    },
-    // Its author's own: the one allowed to act ("signed in": the other project's owner) wrote it.
-    editChangelogComment: {
-      allowed: "signed in",
-      refusesSsoUsers: true,
-      call: (slug, f) => changelog.editChangelogComment(slug, 1, f.entryCommentId, {}, form({ body: "Edited" })),
-    },
-    deleteChangelogComment: {
-      allowed: "signed in",
-      refusesSsoUsers: true,
-      call: (slug, f) => changelog.deleteChangelogComment(slug, 1, f.entryCommentId),
-    },
   },
   "changelog-seen": {
     markChangelogSeen: { allowed: "signed in", refusesSsoUsers: true, call: (slug) => changelogSeen.markChangelogSeen(slug, new Date().toISOString()) },
