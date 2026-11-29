@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { createProject, newPerson, signUp } from "./helpers";
+import { createProject, newPerson, signUp, trpcRequest } from "./helpers";
 import { latestEmailTo, linkIn } from "./mail";
 
 /** An HS256 token, as a customer's app would sign it for /sso (see docs/sso.md). */
@@ -39,7 +39,7 @@ test("the team makes the portal private: visitors get sign-in, crawlers stay out
   await checkpoint(owner, "settings-access-public");
   await access.click();
   // Saved through tRPC (portal.update), not a server action.
-  const accessSaved = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/portal.update"));
+  const accessSaved = trpcRequest(owner, "portal.update");
   await owner.getByRole("option", { name: "Private" }).click();
   await accessSaved;
   await expect(owner.getByText("Portal is now private")).toBeVisible();

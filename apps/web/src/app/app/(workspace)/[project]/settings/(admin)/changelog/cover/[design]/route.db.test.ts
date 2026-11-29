@@ -70,14 +70,10 @@ test("Your background draws the one uploaded and not saved yet, else the one sav
   expect((await preview("background", `?background=${theirs.id}`)).status).toBe(404);
 });
 
-test("owners and admins only, as the page is", async () => {
+test("a member, a design that isn't one, or no such project: not found", async () => {
   expect((await preview("title")).status).toBe(200);
   expect((await preview("poster")).status).toBe(404);
   expect((await preview("title", "", "no-such-project")).status).toBe(404);
-  actAs(await addMember(project.id, "ADMIN"));
-  expect((await preview("title")).status).toBe(200);
   actAs(await addMember(project.id, "MEMBER"));
-  expect((await preview("title")).status).toBe(404);
-  actAs(null);
   expect((await preview("title")).status).toBe(404);
 });

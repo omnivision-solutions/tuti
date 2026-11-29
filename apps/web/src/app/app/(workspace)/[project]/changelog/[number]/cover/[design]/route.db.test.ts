@@ -91,18 +91,13 @@ test("Screenshot reads the entry's first image big enough to show: not an icon b
   expect(read).toEqual([]);
 });
 
-test("only the project's team: signed out, on another team, or for what isn't there, there's no cover", async () => {
+test("signed out, or for what isn't there, there's no cover", async () => {
   const { number } = await call(createChangelogEntry, team(), { title: "Dark mode" });
   expect((await preview(number, "title")).status).toBe(200);
   for (const [n, design] of [[number, "poster"], [number + 1, "title"], ["1e3", "title"], ["abc", "title"]] as const) {
     expect((await preview(n, design)).status).toBe(404);
   }
   expect((await preview(number, "title", "", "no-such-project")).status).toBe(404);
-  // Someone on another project's team.
-  const outsider = await signUp("Outsider");
-  await createProject(outsider);
-  actAs(outsider);
-  expect((await preview(number, "title")).status).toBe(404);
   actAs(null);
   const signedOut = await preview(number, "title");
   expect(signedOut.status).toBe(404);

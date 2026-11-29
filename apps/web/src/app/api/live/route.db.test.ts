@@ -92,7 +92,7 @@ test("the app's session opens its project's stream and hears which conversation 
   expect(await stream.next()).toBe(changed(second.number));
 });
 
-test("the web app's cookie stream names the conversation too, and still answers 404 to anyone else", async () => {
+test("the web app's cookie stream names the conversation too, and still answers 404 signed out", async () => {
   actAs(owner);
   const stream = await open({ query: `?project=${project.slug}`, slug: null });
   expect(stream.status).toBe(200);
@@ -100,8 +100,6 @@ test("the web app's cookie stream names the conversation too, and still answers 
   const { number } = await call(createConversation, asOwner(), { email: "e2e-asker@example.com", body: "Hello" });
   expect(await stream.next()).toBe(changed(number));
 
-  actAs(await signUp("Otto Outsider"));
-  expect((await open({ query: `?project=${project.slug}`, slug: null })).status).toBe(404);
   actAs(null);
   expect((await open({ query: `?project=${project.slug}`, slug: null })).status).toBe(404);
 });

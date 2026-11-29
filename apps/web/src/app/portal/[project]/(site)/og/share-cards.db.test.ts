@@ -15,18 +15,28 @@ import { createArticle, createCollection, createTab, publishArticle } from "@/se
 import { call } from "@/server/operations/run";
 import { actAs, createProject, signUp } from "@/test/helpers";
 
-import { shareCard } from "@/server/share-card";
+import { cardImage } from "@/server/portal-files/card";
+import { cookieCaller } from "@/server/trpc/server";
 
 import { GET as shareImage } from "./[[...path]]/route";
 
-// Drawn as usual, with what each card says kept to check.
-vi.mock("@/server/share-card", async (original) => {
-  const actual = await original<typeof import("@/server/share-card")>();
-  return { ...actual, shareCard: vi.fn(actual.shareCard) };
-});
-
 const image = (slug: string, path: string[], headers: Record<string, string> = {}) =>
   shareImage(new Request("http://x", { headers }), { params: Promise.resolve({ project: slug, path }) });
+
+const bytes = async (response: Response) => Buffer.from(await response.arrayBuffer());
+
+/**
+ * What a page's card says, as the router gives it for this project, path and reader, once the route has drawn exactly
+ * that card: its image byte for byte the router's card drawn as the route draws one (cardImage), and its caching the card's.
+ */
+async function drawn(slug: string, path: string[]) {
+  const response = await image(slug, path);
+  expect(response.status).toBe(200);
+  const found = await (await cookieCaller()).portalFiles.card({ project: slug, path });
+  expect(response.headers.get("cache-control")).toBe(found.cacheControl);
+  expect((await bytes(response)).equals(await bytes(await cardImage(slug, found)))).toBe(true);
+  return found.card;
+}
 
 async function portalWithPost(visibility: "PUBLIC" | "PRIVATE" = "PUBLIC") {
   const owner = await signUp("Owner");
@@ -157,11 +167,7 @@ test("a tab showing its one API reference, and /docs when the first tab or the d
   const { slug } = await call(createArticle, as(), { title: "Welcome", body: "Hello.", collection });
   await call(publishArticle, as(), { slug });
   await call(createApiReference, as(), { name: "Acme API", spec, tab: "api" });
-  const card = async (path: string[]) => {
-    vi.mocked(shareCard).mockClear();
-    expect((await image(project.slug, path)).status).toBe(200);
-    return vi.mocked(shareCard).mock.calls[0]?.[1];
-  };
+  const card = (path: string[]) => drawn(project.slug, path);
   const reference = { eyebrow: "Documentation", title: "Acme API", picture: "page" };
   expect(await card(["docs", "api"])).toEqual(reference);
   // The first tab holding it alone: /docs.
@@ -190,9 +196,7 @@ test("the portal's own card, its sections' and a title in any script: made here,
 test("a public post on a Team only board: its card doesn't name the board", async () => {
   const { project, board } = await portalWithPost();
   await prisma.board.update({ where: { id: board.id }, data: { postVisibility: "TEAM", name: "Secret plans" } });
-  vi.mocked(shareCard).mockClear();
-  expect((await image(project.slug, ["feedback", board.slug, "dark-mode-7"])).status).toBe(200);
-  expect(vi.mocked(shareCard).mock.calls[0]?.[1]).toEqual({ eyebrow: "Feedback", title: "Dark mode", facts: ["Open", "12 votes"], picture: { votes: 12 } });
+  expect(await drawn(project.slug, ["feedback", board.slug, "dark-mode-7"])).toEqual({ eyebrow: "Feedback", title: "Dark mode", facts: ["Open", "12 votes"], picture: { votes: 12 } });
 });
 
 test("the page the portal opens on has the team's own description and share image; every other page has its card", async () => {
@@ -253,11 +257,7 @@ test("a board's and the roadmap's counts are of the posts the reader may see, as
     ],
   });
   actAs(null);
-  const facts = async (path: string[]) => {
-    vi.mocked(shareCard).mockClear();
-    expect((await image(project.slug, path)).status).toBe(200);
-    return vi.mocked(shareCard).mock.calls[0]?.[1].facts;
-  };
+  const facts = async (path: string[]) => (await drawn(project.slug, path)).facts;
   expect(await facts(["feedback", board.slug])).toEqual(["1 idea"]);
   expect(await facts(["roadmap"])).toEqual(["1 planned", "1 in progress"]);
   actAs(someone);
@@ -290,11 +290,7 @@ test("a page for the reader alone (signing in) isn't for search engines", async 
 test("each kind of page has its own drawing: a page for the docs, ideas for feedback, columns for the roadmap, a timeline for the changelog, a post's votes", async () => {
   const { owner, project, board } = await portalWithPost();
   await prisma.changelogEntry.create({ data: { projectId: project.id, createdById: owner.id, number: 1, title: "Dark mode", body: "", publishedAt: new Date() } });
-  const picture = async (path: string[]) => {
-    vi.mocked(shareCard).mockClear();
-    expect((await image(project.slug, path)).status).toBe(200);
-    return vi.mocked(shareCard).mock.calls[0]?.[1].picture;
-  };
+  const picture = async (path: string[]) => (await drawn(project.slug, path)).picture;
   expect(await picture([])).toBe("page");
   expect(await picture(["docs"])).toBe("page");
   expect(await picture(["feedback"])).toBe("board");
