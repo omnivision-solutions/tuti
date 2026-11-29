@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Alert, Share } from "react-native";
+import { AccessibilityInfo, Alert, Share } from "react-native";
 
 import About from "~/app/about";
 import { AboutFooter, published } from "~/components/about";
@@ -93,6 +93,19 @@ describe("the About sheet", () => {
     expect(screen.getByText("New update downloaded")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Restart to update" }));
     expect(mockUpdates.reloadAsync).toHaveBeenCalled();
+  });
+
+  it("announces an update downloaded while the sheet is open to VoiceOver (Jest's platform is iOS), not one already waiting", async () => {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => {});
+    await render(<About />);
+    mockUpdates.isUpdatePending = true;
+    await screen.rerender(<About />);
+    expect(announce).toHaveBeenCalledWith("New update downloaded");
+    expect(announce).toHaveBeenCalledTimes(1);
+
+    await screen.unmount();
+    await render(<About />);
+    expect(announce).toHaveBeenCalledTimes(1);
   });
 
   it("says why when the restart fails", async () => {
