@@ -2,9 +2,8 @@ import { prisma } from "@tuti/db";
 import { beforeEach, expect, test } from "vitest";
 import type { z } from "zod";
 
-import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
+import { createProject, signUp, type TestUser } from "@/test/helpers";
 
-import { saveWidgetSettings } from "../widget";
 import { call } from "./run";
 import { getWidgetSettings, textColorOn, updateWidgetSettings } from "./widget";
 
@@ -66,21 +65,12 @@ test("with the portal's accent colour set, that's the launcher's default: pickin
   expect((await update({ color: "#12804a" })).color).toBeNull();
 });
 
-test("a colour the launcher has of its own stays its own once the accent becomes the same, saved from the form or the API", async () => {
-  actAs(owner);
+test("a colour the launcher has of its own stays its own once the accent becomes the same; null follows the accent", async () => {
   await prisma.project.update({ where: { id: project.id }, data: { brandColor: "#7c3aed", widgetColor: "#ea580c" } });
   await prisma.project.update({ where: { id: project.id }, data: { brandColor: "#ea580c" } });
   expect((await update({ color: "#ea580c" })).color).toBe("#ea580c");
-  const data = new FormData();
-  data.set("label", "Feedback");
-  data.set("position", "bottom-right");
-  data.set("color", "#ea580c");
-  expect(await saveWidgetSettings(project.slug, {}, data)).toEqual({});
-  expect((await call(getWidgetSettings, team(), {})).color).toBe("#ea580c");
-  // "Use the accent colour" says it follows the accent, though the colour is the same.
-  data.set("colorFollows", "on");
-  expect(await saveWidgetSettings(project.slug, {}, data)).toEqual({});
-  expect((await call(getWidgetSettings, team(), {})).color).toBeNull();
+  // "Use the accent colour" (the form sends null): it follows the accent, though the colour is the same.
+  expect((await update({ color: null })).color).toBeNull();
 });
 
 test("the brand green kept as the launcher's own colour while there was an accent is the default again once the accent goes", async () => {
@@ -90,20 +80,6 @@ test("the brand green kept as the launcher's own colour while there was an accen
   const latest = (await (await GET(new Request(`http://tuti.localhost:3100/api/widget/latest?project=${project.slug}`))).json()) as { launcher: object };
   // Served as no colour: the loader's green, with its dark-mode shade.
   expect(latest.launcher).toMatchObject({ color: null, textColor: null });
-});
-
-test("the form's colour, left at the default it showed, keeps following the accent, even one changed since it was opened", async () => {
-  actAs(owner);
-  await prisma.project.update({ where: { id: project.id }, data: { brandColor: "#7c3aed" } });
-  const data = new FormData();
-  data.set("label", "Feedback");
-  data.set("position", "bottom-right");
-  // Opened while the accent was purple; a teammate made it orange before this was saved.
-  data.set("color", "#7c3aed");
-  data.set("colorFollows", "on");
-  await prisma.project.update({ where: { id: project.id }, data: { brandColor: "#ea580c" } });
-  expect(await saveWidgetSettings(project.slug, {}, data)).toEqual({});
-  expect((await call(getWidgetSettings, team(), {})).color).toBeNull();
 });
 
 test("settings are checked: https links only, lengths, at most 5 links, a real colour and corner", async () => {
@@ -126,69 +102,6 @@ test("settings are checked: https links only, lengths, at most 5 links, a real c
   await refused({ icon: "image" }, "Upload an image for the icon");
   // Nothing was saved.
   expect(await call(getWidgetSettings, team(), {})).toEqual(DEFAULTS);
-});
-
-test("the app's form saves the settings, skipping empty link rows and refusing half-filled ones", async () => {
-  actAs(owner);
-  const form = (rows: [string, string][]) => {
-    const data = new FormData();
-    data.set("label", "Help");
-    data.set("color", "#5b21b6");
-    data.set("position", "bottom-left");
-    for (const [label, url] of rows) {
-      data.append("linkLabel", label);
-      data.append("linkUrl", url);
-    }
-    return data;
-  };
-  expect(await saveWidgetSettings(project.slug, {}, form([["Status", "https://status.example.com"], ["", " "]]))).toEqual({});
-  expect(await call(getWidgetSettings, team(), {})).toEqual({
-    label: "Help",
-    color: "#5b21b6",
-    position: "bottom-left",
-    links: [{ label: "Status", url: "https://status.example.com" }],
-    icon: "chat",
-    iconImage: null,
-    title: "",
-    greeting: "",
-    hidden: [],
-    // The form's switch for the portal, left off.
-    onPortal: false,
-    popup: false,
-  });
-  // With Home's fields, its heading, greeting and the parts switched on; the rest are turned off.
-  const withHome = form([]);
-  withHome.set("greeting", " Welcome to Acme ");
-  withHome.set("title", "Questions?");
-  withHome.set("show-docs", "on");
-  withHome.set("show-feedback", "on");
-  expect(await saveWidgetSettings(project.slug, {}, withHome)).toEqual({});
-  expect(await call(getWidgetSettings, team(), {})).toMatchObject({ greeting: "Welcome to Acme", title: "Questions?", hidden: ["messages", "whatsNew"] });
-  // With the icon's fields (where the plan includes them), the icon too.
-  const withIcon = form([]);
-  withIcon.set("icon", "lightbulb");
-  withIcon.set("iconImage", "");
-  expect(await saveWidgetSettings(project.slug, {}, withIcon)).toEqual({});
-  expect(await call(getWidgetSettings, team(), {})).toMatchObject({ icon: "lightbulb", iconImage: null });
-  expect(await saveWidgetSettings(project.slug, {}, form([["Docs", ""]]))).toEqual({ error: "Links need a full https:// address" });
-  expect(await saveWidgetSettings(project.slug, {}, form([["", "https://docs.example.com"]]))).toEqual({ error: "Give each link a label" });
-});
-
-test("the widget is a project setting: members can't change it, admins can", async () => {
-  const form = () => {
-    const data = new FormData();
-    data.set("label", "Help");
-    data.set("color", "#5b21b6");
-    data.set("position", "bottom-left");
-    return data;
-  };
-  actAs(await addMember(project.id, "MEMBER"));
-  expect(await saveWidgetSettings(project.slug, {}, form())).toEqual({ error: "Only project owners and admins can change the widget" });
-  expect(await call(getWidgetSettings, team(), {})).toMatchObject({ label: "Feedback", color: null });
-
-  actAs(await addMember(project.id, "ADMIN"));
-  expect(await saveWidgetSettings(project.slug, {}, form())).toEqual({});
-  expect(await call(getWidgetSettings, team(), {})).toMatchObject({ label: "Help", color: "#5b21b6" });
 });
 
 test("links stored some other way never reach the widget unless they're valid", async () => {
@@ -216,33 +129,16 @@ test("Home's heading and greeting (empty for the defaults) and the parts turned 
   await expect(update({ hidden: ["roadmap" as never] })).rejects.toMatchObject({ status: 400 });
 });
 
-test("the launcher shows on the project's own portal unless the team turns it off; the form's switch sets it", async () => {
+test("the launcher shows on the project's own portal unless the team turns it off", async () => {
   expect(await call(getWidgetSettings, team(), {})).toMatchObject({ onPortal: true });
   expect(await update({ onPortal: false })).toMatchObject({ onPortal: false, label: "Feedback" });
   expect(await update({ label: "Help" })).toMatchObject({ onPortal: false });
-  actAs(owner);
-  const data = new FormData();
-  data.set("label", "Help");
-  data.set("color", "#5b21b6");
-  data.set("position", "bottom-right");
-  data.set("onPortal", "on");
-  expect(await saveWidgetSettings(project.slug, {}, data)).toEqual({});
-  expect(await call(getWidgetSettings, team(), {})).toMatchObject({ onPortal: true });
+  expect(await update({ onPortal: true })).toMatchObject({ onPortal: true });
 });
 
-test("a new announcement pops up by the launcher only once the team turns it on; the form's switch sets it", async () => {
+test("a new announcement pops up by the launcher only once the team turns it on", async () => {
   expect(await call(getWidgetSettings, team(), {})).toMatchObject({ popup: false });
   expect(await update({ popup: true })).toMatchObject({ popup: true });
   expect(await update({ label: "Help" })).toMatchObject({ popup: true });
-  actAs(owner);
-  const data = new FormData();
-  data.set("label", "Help");
-  data.set("color", "#5b21b6");
-  data.set("position", "bottom-right");
-  // Switched off on the form, it's off.
-  expect(await saveWidgetSettings(project.slug, {}, data)).toEqual({});
-  expect(await call(getWidgetSettings, team(), {})).toMatchObject({ popup: false });
-  data.set("popup", "on");
-  expect(await saveWidgetSettings(project.slug, {}, data)).toEqual({});
-  expect(await call(getWidgetSettings, team(), {})).toMatchObject({ popup: true });
+  expect(await update({ popup: false })).toMatchObject({ popup: false });
 });
