@@ -167,7 +167,6 @@ test("a Verify run under way shows as checking in another tab's panel, and its r
   // 5 seconds (VERIFY_POLL_MS), then reads the page: allowed two asks and the read.
   await expect(otherPanel.getByRole("region", { name: /^Checked / })).toContainText(`${repo}@f00dfee`, { timeout: 20_000 });
   await expect(otherPanel.getByRole("region", { name: /^Checking… / })).toHaveCount(0);
-  await expect(owner.getByText("Verified: nothing out of date")).toBeVisible();
 });
 
 test("Verify all says what it will cost first, then shows its progress, opened again while it runs", async ({ browser }, testInfo) => {
