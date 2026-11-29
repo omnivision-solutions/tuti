@@ -48,8 +48,14 @@ export function isoDates(value: unknown): unknown {
 export type Outputs = Json<inferRouterOutputs<AppRouter>>;
 export type Inputs = inferRouterInputs<AppRouter>;
 
-/** The header that makes the session's bearer token count on /api/trpc. */
+/** The header that makes the session's bearer token count on /api/trpc, and on the live stream. */
 export const CLIENT_HEADER = "Tuti-Client";
+
+/** The project's live stream (/api/live), the session sent as the router takes it: its token with CLIENT_HEADER, the project in the query. */
+export const liveRequest = (session: { server: string; token: string; project?: string }) => ({
+  url: `${session.server}/api/live?project=${encodeURIComponent(session.project ?? "")}`,
+  headers: { accept: "text/event-stream", authorization: `Bearer ${session.token}`, [CLIENT_HEADER]: "mobile" },
+});
 
 /** The router as the session's teammate. A 401 means the session is over (signed out elsewhere, expired): `onUnauthorized` signs out here too. */
 export function createTrpc(session: { server: string; token: string }, onUnauthorized: () => void, fetchFn: typeof fetch = fetch): Trpc {

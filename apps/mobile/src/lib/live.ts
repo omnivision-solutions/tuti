@@ -1,8 +1,10 @@
 /**
- * The project's live updates while the Inbox is open: `/api/live`, a Server-Sent Events stream with the session's
- * headers (apps/web/src/server/auth/app-sign-in.ts has the contract). React Native has no EventSource; Expo's fetch (the global
+ * The project's live updates while the Inbox is open: `/api/live`, a Server-Sent Events stream with the session sent as
+ * the router takes it (trpc.ts `liveRequest`; apps/web/src/server/auth/app-sign-in.ts has the contract). React Native has no EventSource; Expo's fetch (the global
  * `fetch` in the app) streams the body, read here line by line.
  */
+
+import { liveRequest } from "./trpc";
 
 /** What the screen does: `all` fetch everything shown (the stream opened, a bare change, or a poll while it's down); `conversation` that one. */
 export type LiveUpdate = { kind: "all" } | { kind: "conversation"; number: number };
@@ -88,8 +90,9 @@ export function openLive(session: Session, onUpdate: (update: LiveUpdate) => voi
   async function connect() {
     controller = new AbortController();
     try {
-      const response = await fetchFn(`${session.server}/api/live`, {
-        headers: { accept: "text/event-stream", authorization: `Bearer ${session.token}`, ...(session.project ? { "tuti-project": session.project } : {}) },
+      const { url, headers } = liveRequest(session);
+      const response = await fetchFn(url, {
+        headers,
         credentials: "omit",
         signal: controller.signal,
       });
