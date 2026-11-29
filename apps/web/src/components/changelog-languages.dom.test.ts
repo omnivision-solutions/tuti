@@ -51,6 +51,8 @@ let shownMedia: Record<string, string> | null = null;
 beforeEach(() => {
   saveChangelogVersion.mockReset();
   keepChangelogVersionUpToDate.mockReset();
+  // Its calls counted from each test's own start (its answers come from the two fakes above, reset too).
+  saveTranslation.mockClear();
   setPending.mockReset();
   shownMedia = null;
   router.refresh.mockReset();
