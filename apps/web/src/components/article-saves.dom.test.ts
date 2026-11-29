@@ -7,10 +7,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 const restore = vi.fn();
 const restoreTakesOut = vi.fn();
 const publish = vi.fn();
-const client = { articles: { restore: { mutate: restore }, restoreTakesOut: { query: restoreTakesOut }, publish: { mutate: publish } } };
-const refresh = vi.fn();
+const remove = vi.fn();
+const client = { articles: { restore: { mutate: restore }, restoreTakesOut: { query: restoreTakesOut }, publish: { mutate: publish }, delete: { mutate: remove } } };
+// The order the page is refreshed and navigated in.
+const navigated: string[] = [];
+const refresh = vi.fn(() => navigated.push("refresh"));
+const push = vi.fn((to: string) => navigated.push(to));
 vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/components/trpc")>()), useTRPCClient: () => client }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push }) }));
 
 const { useArticleSaves } = await import("./article-saves");
 
@@ -25,6 +29,7 @@ function Page() {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  navigated.length = 0;
   await act(async () => createRoot(document.body.appendChild(document.createElement("div"))).render(h(Page)));
 });
 afterEach(() => document.body.replaceChildren());
@@ -67,4 +72,10 @@ test("a refusal keeps its code for the publish queue: the operation's (the forma
   publish.mockRejectedValueOnce(new TypeError("Failed to fetch"));
   expect(await saves.publish("billing")).toEqual({ error: "Couldn't reach the server", code: "unreachable" });
   expect(refresh).not.toHaveBeenCalled();
+});
+
+test("Delete opens the docs' home, then refreshes it: the docs' tree, kept by the navigation, loses the article", async () => {
+  remove.mockResolvedValueOnce({});
+  expect(await saves.delete("billing")).toEqual({});
+  expect(navigated).toEqual(["/app/acme/docs", "refresh"]);
 });

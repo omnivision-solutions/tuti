@@ -48,8 +48,15 @@ export function useArticleSaves(projectSlug: string) {
     /** "Discard changes": if they're still those saved at `savedAt`. */
     discardChanges: (slug: string, savedAt?: string) => save(() => client.articles.discardChanges.mutate({ project, slug, savedAt })),
     unpublish: (slug: string) => save(() => client.articles.unpublish.mutate({ project, slug })),
-    /** Deleted: the docs' home opens (its page is gone). */
-    delete: (slug: string) => save(() => client.articles.delete.mutate({ project, slug }), () => router.push(`/app/${project}/docs`)),
+    /** Deleted: the docs' home opens (its page is gone), then refreshed: the docs' tree, which the navigation keeps, loses it. */
+    delete: (slug: string) =>
+      save(
+        () => client.articles.delete.mutate({ project, slug }),
+        () => {
+          router.push(`/app/${project}/docs`);
+          router.refresh();
+        },
+      ),
     /** "Take screenshots": the "[Screenshot: …]" lines confirmed, filled in the background. */
     takeScreenshots: (slug: string, shows: string[]) => save(() => client.articles.takeScreenshots.mutate({ project, slug, shots: shows.map((show) => ({ show })) })),
     /**
