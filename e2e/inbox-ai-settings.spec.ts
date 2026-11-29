@@ -5,7 +5,9 @@ import pg from "pg";
 import { checkpoints } from "./checkpoint";
 import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
 import { expect, test } from "./fixtures";
-import { createProject, holdActions, signUp, trpcRequest } from "./helpers";
+import { apiFor, createProject, holdActions, signUp, trpcRequest } from "./helpers";
+import { nextModelReply } from "./model";
+import { similar } from "./openai";
 
 /** A query on the journeys' database. */
 async function query(sql: string, values: unknown[]) {
@@ -18,11 +20,21 @@ async function query(sql: string, values: unknown[]) {
   }
 }
 
-test("an owner sets the Inbox's AI model and instructions for drafts", async ({ browser }, testInfo) => {
+test("an owner sets the Inbox's AI model and instructions for drafts, and Draft with AI fills a reply", async ({ browser }, testInfo) => {
+  test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
+  // A published article close to what a user asks (both this journey's own: the fakes are shared).
+  const question = `How do I export invoices for ${slug}?`;
+  const body = `Billing → Invoices → Export downloads them for ${slug}.`;
+  await similar(question, `Exporting invoices\n\n${body}`, 0.8);
+  const api = await apiFor(owner, slug);
+  const article = await api("/articles", { title: "Exporting invoices", body });
+  await api(`/articles/${article.slug}/publish`, {});
+  await api("/conversations", { email: "e2e-asker@example.com", subject: "Invoices", body: question });
+
   // Settings → AI → Inbox, after AI answers in the menu.
   await owner.goto(`/app/${slug}/settings/ai-answers`);
   const menu = owner.locator(`a[href^="/app/${slug}/settings/"]`);
@@ -96,6 +108,16 @@ test("an owner sets the Inbox's AI model and instructions for drafts", async ({ 
   expect(await paneBody.evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await checkpoint(owner, "team-settings-inbox-ai-phone");
+  await owner.setViewportSize({ width: 1440, height: 900 });
+
+  // Draft with AI fills the reply box, its sources under it. (What the model is asked, the team's instructions in it:
+  // support-ai.db.)
+  await nextModelReply(JSON.stringify({ answer: "Billing → Invoices → Export downloads them. Did that help?", sources: ["s1"] }), question);
+  await owner.goto(`/app/${slug}/inbox/1`);
+  const drafting = trpcRequest(owner, "conversations.suggestReply");
+  await owner.getByRole("button", { name: "Draft with AI" }).click();
+  await drafting;
+  await expect(owner.getByRole("textbox", { name: "Reply" })).toHaveValue(/^Billing → Invoices → Export downloads them\. Did that help\?\n\n- Exporting invoices: /);
 });
 
 // On Tuti's cloud, which sells plans: levels are on Pro.
