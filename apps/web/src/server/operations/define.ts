@@ -16,12 +16,17 @@ export type Scope = "read" | "write";
  * none (null), someone reading a portal signed out. `sessionId`: the app session a teammate called the API with
  * (server/api-auth.ts), which a device they register belongs to. `viaWidget`: someone the customer's site signed in to
  * the widget, a reader whatever their role (the embedding site holds their token): never the team, in what they see
- * either. A visitor acts only where `access` is "reader".
+ * either. A visitor acts only where `access` is "reader" (or "messages").
  */
 export type Actor =
   | { kind: "user"; userId: string; sessionId?: string; viaWidget?: true }
   | { kind: "apiKey"; keyId: string; projectId: string; scope: Scope; createdById: string }
-  | { kind: "visitor"; visitorHash: string | null };
+  | {
+      kind: "visitor";
+      visitorHash: string | null;
+      /** Sent as the widget's person with a token that didn't check out (expired, or not this project's): nobody, as signed out. */
+      staleWidget?: true;
+    };
 export type ApiKeyActor = Extract<Actor, { kind: "apiKey" }>;
 
 /**
@@ -71,9 +76,11 @@ type Fields<I extends z.ZodType> = {
    * Who may run it: the project's team, only its owners and admins (project settings, like the Settings page), only its
    * owners (settings only they change, like Autopilot's: a key works only while whoever created it owns the project),
    * anyone signed in who may post in the project, or anyone who can read its portal, signed in or not (a visitor
-   * too). Keys count as the team, with their creator's current role. Checked before the run, never inside it (authorize).
+   * too). `messages`: the widget's Messages, for whoever writes in it (a visitor, the widget's person, someone signed in),
+   * whatever the portal's privacy, as the support inbox has always been (the operation says who: messagesPerson). Keys
+   * count as the team, with their creator's current role. Checked before the run, never inside it (authorize).
    */
-  access: "team" | "admin" | "owner" | "anyone" | "reader";
+  access: "team" | "admin" | "owner" | "anyone" | "reader" | "messages";
   /**
    * The statuses besides those every operation may answer with (openapi.ts: `errorStatuses`) that its run, or a helper
    * it calls, can raise: 402 (its plan or credits), 404 (something its input names, where its path names nothing),
@@ -179,8 +186,10 @@ const roleIn = async (projectId: string, userId: string) =>
  * (none once they left the team); `team`, `admin` and `owner` need that role; `anyone` needs someone signed in who may
  * act in the project (canActIn: not another project's single sign-on user, a reader of a private portal); `reader`
  * needs someone who can read the project's portal (`mayRead`: the middleware's answer for the request's reader, its
- * preview and widget cookies included; else the actor's), and a key counts as the team. A visitor (nobody signed in)
- * acts only where `access` is `reader`, and the widget's person (`viaWidget`) only where it's `anyone` or `reader`. `role`: the actor's, when the caller already read it. Returns the context to run
+ * preview and widget cookies included; else the actor's), and a key counts as the team; `messages` lets in whoever writes
+ * in the widget's Messages, whatever the portal's privacy (the operation decides who: messagesPerson). A visitor (nobody
+ * signed in) acts only where `access` is `reader` or `messages`, and the widget's person (`viaWidget`) only where it's
+ * `anyone`, `reader` or `messages`. `role`: the actor's, when the caller already read it. Returns the context to run
  * with (with `ownerId` for owner operations).
  */
 export async function authorize<C extends Context>(
@@ -194,17 +203,17 @@ export async function authorize<C extends Context>(
   const canRead = async (userId: string | null) => (await import("../auth/portal-readers")).canReadPortal({ id: projectId }, userId);
   const refusedReader = () => new OperationError(403, "forbidden", "This portal is private: sign in as one of its readers");
   if (actor.kind === "visitor") {
-    if (operation.access !== "reader") {
+    if (operation.access !== "reader" && operation.access !== "messages") {
       throw new OperationError(401, "unauthorized", "Sign in to do this");
     }
-    if (!(await (mayRead ?? (() => canRead(null)))())) {
+    if (operation.access === "reader" && !(await (mayRead ?? (() => canRead(null)))())) {
       throw refusedReader();
     }
     return context;
   }
   // The widget's person: a reader whatever their role (the embedding site holds their token), so never the team's
   // operations, however they're reached (the router, or runOperation in a chain).
-  if (actor.kind === "user" && actor.viaWidget && operation.access !== "anyone" && operation.access !== "reader") {
+  if (actor.kind === "user" && actor.viaWidget && operation.access !== "anyone" && operation.access !== "reader" && operation.access !== "messages") {
     throw new OperationError(403, "forbidden", "This can't be done from the widget");
   }
   const userId = actor.kind === "user" ? actor.userId : actor.createdById;
@@ -216,7 +225,7 @@ export async function authorize<C extends Context>(
       throw new OperationError(403, "forbidden", "This key can only read. Create a read + write key to change things.");
     }
   }
-  const needsRole = actor.kind === "apiKey" || (operation.access !== "anyone" && operation.access !== "reader");
+  const needsRole = actor.kind === "apiKey" || (operation.access !== "anyone" && operation.access !== "reader" && operation.access !== "messages");
   const current = needsRole ? (role === undefined ? await roleIn(projectId, userId) : role) : null;
   if (needsRole && !current) {
     throw new OperationError(403, "forbidden", actor.kind === "apiKey" ? "This API key stopped working when whoever created it left the team" : "You're not on this project's team");

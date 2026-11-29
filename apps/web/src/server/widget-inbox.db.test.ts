@@ -11,7 +11,7 @@ import { replyToConversation, startConversation, updateConversation } from "./op
 import { call } from "./operations/run";
 import { upsertProjectUser } from "./project-users";
 import { listening, notifyInboxNow, subscribeInbox } from "./live";
-import { widgetConversation, widgetConversations, widgetHere, widgetSendMessage, widgetStartConversation } from "./widget-inbox";
+import { widgetConversation, widgetConversations, widgetHere, widgetSendMessage, widgetStartConversation } from "@/test/widget-messages";
 import { hears, listener } from "./widget-person";
 
 async function setup(inbox = true) {
@@ -100,12 +100,17 @@ test("nobody reaches another person's conversations, another project's, or any w
     expect(await widgetConversations(project.slug, bad)).toMatchObject(signInFirst);
     expect(await widgetConversation(project.slug, bad, 1)).toEqual(signInFirst);
   }
-  // A widget token that doesn't check out isn't taken as someone signed out either.
+  // A widget token that doesn't check out isn't taken as someone signed out either, address or not.
+  const before = await prisma.conversation.count({ where: { projectId: project.id } });
   expect(await widgetStartConversation(project.slug, { token: "not-a-token" }, "Hi", "e2e-kim@example.com")).toEqual(signInFirst);
+  expect(await widgetStartConversation(project.slug, { token: "not-a-token" }, "Hi")).toEqual(signInFirst);
+  expect(await prisma.conversation.count({ where: { projectId: project.id } })).toBe(before);
 
+  // Messages off: refused as off, for anyone.
   const off = await setup(false);
-  expect(await widgetConversations(off.project.slug, off.auth)).toEqual(signInFirst);
-  expect(await widgetStartConversation(off.project.slug, {}, "Hi", "e2e-kim@example.com")).toEqual(signInFirst);
+  const isOff = { error: "Messages are off for this project" };
+  expect(await widgetConversations(off.project.slug, off.auth)).toEqual({ ...isOff, code: "not_found" });
+  expect(await widgetStartConversation(off.project.slug, {}, "Hi", "e2e-kim@example.com")).toEqual(isOff);
   expect(await prisma.conversation.count({ where: { projectId: { in: [other.project.id, off.project.id] } } })).toBe(0);
 });
 
@@ -191,13 +196,13 @@ test("someone signed out gives their email, gets a visitor token, and sees only 
 
   // With Messages off for now, the token isn't said to have run out: the panel keeps it for when they're back on.
   await prisma.project.update({ where: { id: project.id }, data: { supportInbox: false } });
-  expect(await widgetConversations(project.slug, visitor)).toEqual(signInFirst);
+  expect(await widgetConversations(project.slug, visitor)).toEqual({ error: "Messages are off for this project", code: "not_found" });
   await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
 
-  // A visitor token runs out after 30 days, and the answer says so (the panel then forgets it).
+  // A visitor token runs out after 30 days: the answer says to sign in, as `unauthorized` (the panel then forgets it).
   vi.useFakeTimers({ now: Date.now() + 31 * 24 * 60 * 60_000, toFake: ["Date"] });
   try {
-    expect(await widgetConversations(project.slug, visitor)).toEqual({ ...signInFirst, expired: true });
+    expect(await widgetConversations(project.slug, visitor)).toEqual({ ...signInFirst, code: "unauthorized" });
   } finally {
     vi.useRealTimers();
   }
@@ -506,4 +511,27 @@ test("a translated reply reaches them in their language, with what the team wrot
       { fromTeam: true, body: "Unter Abrechnung → Rechnungen.", original: "In Billing → Invoices.", language: "de" },
     ],
   });
+});
+
+test("opening a conversation is a read that marks nothing seen; the panel's own save (widgetMessages.seen) marks the team's replies seen", async () => {
+  const { project, team, auth } = await setup();
+  await widgetStartConversation(project.slug, auth, "Where's my invoice?");
+  await call(replyToConversation, team, { number: 1, body: "In Billing → Invoices." });
+  const unseen = () => prisma.conversationMessage.count({ where: { conversation: { projectId: project.id }, author: "TEAM", seenAt: null } });
+  // A GET (a top-level link, an image on another page of the site): nothing seen, so the reply is still emailed.
+  expect(await widgetConversation(project.slug, auth, 1, false)).toMatchObject({ messages: [{ body: "Where's my invoice?" }, { body: "In Billing → Invoices." }] });
+  expect(await unseen()).toBe(1);
+  // Shown in the panel: its save marks it seen.
+  await widgetConversation(project.slug, auth, 1);
+  expect(await unseen()).toBe(0);
+});
+
+test("Messages don't depend on the portal's privacy: on a private portal, a visitor starts a conversation, sends to it and lists it", async () => {
+  const { project } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+  const started = await widgetStartConversation(project.slug, {}, "Can I get a demo?", "e2e-visitor@example.com");
+  expect(started).toEqual({ number: 1, visitor: expect.any(String) });
+  const visitor = { visitor: (started as { visitor: string }).visitor };
+  expect(await widgetSendMessage(project.slug, visitor, 1, "Next week works")).toEqual({});
+  expect(await widgetConversations(project.slug, visitor)).toMatchObject({ conversations: [{ number: 1 }] });
 });

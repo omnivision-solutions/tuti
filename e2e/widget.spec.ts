@@ -1457,18 +1457,10 @@ test("a new message in the widget's Messages starts a conversation the AI answer
 
   // Ask a person failing (here, the request is cut off) says so, and it can be tried again.
   let cut = false;
-  // Only Ask a person's request: a server action whose arguments are the project, who they are and the conversation's
-  // number (the thread's own reads send more, or fewer).
-  const asksPerson = (body: string | null) => {
-    try {
-      const args: unknown = JSON.parse(body ?? "");
-      return Array.isArray(args) && args.length === 3 && args[0] === slug && typeof args[1] === "object" && typeof args[2] === "number";
-    } catch {
-      return false;
-    }
-  };
-  await visitor.route("**/widget**", async (route) => {
-    if (!cut && route.request().method() === "POST" && asksPerson(route.request().postData())) {
+  // Only Ask a person's request (widgetMessages.askPerson through /api/trpc).
+  const asksPerson = "**/api/trpc/widgetMessages.askPerson**";
+  await visitor.route(asksPerson, async (route) => {
+    if (!cut) {
       cut = true;
       await route.abort();
     } else {
@@ -1477,7 +1469,7 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   });
   await askPerson.click();
   await expect(widget.getByRole("alert").filter({ hasText: "Couldn't send it. Check your connection and try again." })).toBeVisible();
-  await visitor.unroute("**/widget**");
+  await visitor.unroute(asksPerson);
 
   // Ask a person: the team has it, with the AI's summary; the panel says where their reply comes, and the focus goes there.
   await nextModelReply("They want to make a colleague an admin.", followUp);
@@ -2699,30 +2691,25 @@ test("with the support inbox on, someone the page signs in messages the team fro
   let released = new Promise<"fail" | "pass">((resolve) => (release = resolve));
   // Whether the list's read has started (so the list, not the wait for the page's answer, is what's loading).
   let listRead = false;
-  // The widget tokens the list's reads carried.
+  // The widget tokens the reads carried (`Authorization: Widget <token>`), and when the first came (its token signed by
+  // then: tokens are signed to the second).
   const listTokens = new Set<string>();
-  // Reading the list (and saying they're here) sends [project, { token }]; trading a sign-in, a string.
-  const listToken = (body: string | null) => {
-    try {
-      const auth = (JSON.parse(body ?? "") as unknown[])[1];
-      return typeof auth === "object" && auth ? String((auth as { token?: unknown }).token) : null;
-    } catch {
-      return null;
-    }
-  };
+  let firstTokenAt = 0;
+  // Reading the list (and saying they're here), through /api/trpc: only those (a held sign-in would hold up the tab's
+  // navigation behind it too).
   await visitor.route(
-    (url) => url.pathname === "/widget",
+    (url) => /^\/api\/trpc\/widgetMessages\.(list|here)$/.test(url.pathname),
     async (route) => {
-      // Only the list's reads: a held sign-in would hold up the tab's navigation behind it too.
-      const token = route.request().headers()["next-action"] ? listToken(route.request().postData()) : null;
-      if (token !== null) {
-        listRead = true;
+      listRead = true;
+      const token = /^Widget (\S+)$/.exec(route.request().headers()["authorization"] ?? "")?.[1];
+      if (token) {
+        firstTokenAt ||= Date.now();
         listTokens.add(token);
-        const then = reads === "hold" ? await released : reads;
-        if (then === "fail") {
-          await route.abort();
-          return;
-        }
+      }
+      const then = reads === "hold" ? await released : reads;
+      if (then === "fail") {
+        await route.abort();
+        return;
       }
       await route.fallback();
     },
@@ -2749,16 +2736,21 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await expect.poll(() => listRead).toBe(true);
   await team.evaluate((element) => element.setAttribute("data-kept", ""));
   // The page signs the same person in again, as it does whenever a view asks it for their token (Messages did as it
-  // opened): traded after the held reads (server actions go one at a time) and a second on, a new widget token, their
-  // list read with it. Still them: the card stays (below).
+  // opened): a new widget token, their list read with it. Still them: the card stays. A token is signed to the second,
+  // so the clock past the first one's second first: then the new token is certainly another.
   const tokensBefore = listTokens.size;
-  const signedInBy = Math.floor(Date.now() / 1000);
+  await expect.poll(() => Math.floor(Date.now() / 1000)).toBeGreaterThan(Math.floor(firstTokenAt / 1000));
+  // The trade itself: the panel's sign-in server action, with the project and the page's token.
+  const traded = visitor.waitForResponse(
+    (response) => !!response.request().headers()["next-action"] && /^\["[^"]+","[^"]+"\]$/.test(response.request().postData() ?? ""),
+  );
   await panel.evaluate(() => window.parent.postMessage({ type: "tuti:ready" }, "*"));
-  await expect.poll(() => Math.floor(Date.now() / 1000)).toBeGreaterThan(signedInBy);
+  await traded;
+  await expect.poll(() => listTokens.size).toBeGreaterThan(tokensBefore);
+  await expect(team).toHaveAttribute("data-kept", "");
   // The list can't be read: not a skeleton for ever, but the error and Try again (New message still there).
   reads = "fail";
   release("fail");
-  await expect.poll(() => listTokens.size).toBeGreaterThan(tokensBefore);
   await expect(widget.getByText("Couldn't load your conversations.").and(widget.locator(":not([role=status])"))).toBeVisible();
   // Screen readers are told too.
   await expect(widget.getByRole("status").filter({ hasText: "Couldn't load your conversations." })).toBeAttached();
@@ -3013,11 +3005,9 @@ test("signed out, a visitor leaves their email to message the team, and their br
     }).observe(document, { childList: true, characterData: true, subtree: true });
   });
   // The list takes a moment too (longer than the status waits before it speaks).
-  const slowReads = (url: URL) => url.pathname === "/widget";
+  const slowReads = (url: URL) => url.pathname === "/api/trpc/widgetMessages.list";
   await visitor.route(slowReads, async (route) => {
-    if (route.request().headers()["next-action"]) {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
     await route.fallback();
   });
   await visitor.reload();

@@ -14,7 +14,6 @@ import { hashInvitationToken } from "@tuti/jobs";
 import { generateSsoSecret } from "@/server/auth/sso";
 import { widgetToken } from "@/server/auth/widget-session";
 import { claimToken } from "@/server/appsumo";
-import { upsertProjectUser } from "@/server/project-users";
 import { actAs, callerAs, createProject, inGroupNamed, onPortal, signUp, type TestUser } from "@/test/helpers";
 import { testLicensePrivateKey } from "@/test/license";
 import { mailbox } from "@/test/mailbox";
@@ -56,7 +55,6 @@ import * as signInLink from "./sign-in-link";
 import * as team from "./team";
 import * as webhooks from "./webhooks";
 import * as widget from "./widget";
-import * as widgetInbox from "./widget-inbox";
 import { createApiReference } from "./operations/api-references";
 import { createCollection, createTab } from "./operations/docs";
 import { call } from "./operations/run";
@@ -103,7 +101,6 @@ const modules = {
   team,
   webhooks,
   widget,
-  "widget-inbox": widgetInbox,
 };
 
 const MATRIX_SPEC = JSON.stringify({ openapi: "3.1.0", info: { title: "Matrix", version: "1" }, paths: { "/posts": { get: { summary: "List posts", responses: { 200: { description: "OK" } } } } } });
@@ -130,21 +127,6 @@ const form = (fields: Record<string, string>) => {
   }
   return data;
 };
-
-/** The inbox on, and a widget token for one of the project's users (what Tuti.identify gets the panel). */
-async function inboxToken(slug: string) {
-  const project = await prisma.project.update({ where: { slug }, data: { supportInbox: true }, select: { id: true } });
-  return { token: widgetToken(project.id, await upsertProjectUser(project.id, "matrix-user", { name: "Matrix user" })) };
-}
-
-/** A conversation started with that token, for actions on one; a start that fails is the setup's failure. */
-async function startedNumber(slug: string, token: Awaited<ReturnType<typeof inboxToken>>) {
-  const started = await widgetInbox.widgetStartConversation(slug, token, "Help");
-  if (!("number" in started)) {
-    throw new Error(`Couldn't start a conversation: ${started.error}`);
-  }
-  return started.number;
-}
 
 const matrix: Matrix = {
   // A token for the account itself (none while ownPortal.widgetProject has SSO off; see app-widget.db.test.ts).
@@ -504,40 +486,7 @@ const matrix: Matrix = {
     removeMember: { allowed: "ADMIN", takesIds: true, call: (slug, f) => team.removeMember(slug, f.targetMemberId) },
     leaveProject: { allowed: "MEMBER", call: (slug) => team.leaveProject(slug) },
   },
-  // Signed in with tokens, not sessions: anyone holding a valid one may act (see widget.db.test.ts).
-  // A widget token is who's writing (widget-inbox.db.test.ts covers refusing others').
-  "widget-inbox": {
-    widgetHere: { allowed: "public", call: async (slug) => widgetInbox.widgetHere(slug, await inboxToken(slug)) },
-    widgetConversations: { allowed: "public", call: async (slug) => widgetInbox.widgetConversations(slug, await inboxToken(slug)) },
-    widgetConversation: {
-      allowed: "public",
-      call: async (slug) => {
-        const token = await inboxToken(slug);
-        return widgetInbox.widgetConversation(slug, token, await startedNumber(slug, token));
-      },
-    },
-    widgetStartConversation: { allowed: "public", call: async (slug) => widgetInbox.widgetStartConversation(slug, await inboxToken(slug), "Help") },
-    widgetUploadAttachment: {
-      allowed: "public",
-      call: async (slug) => widgetInbox.widgetUploadAttachment(slug, await inboxToken(slug), { filename: "error.png", contentType: "image/png", size: 1000 }),
-    },
-    widgetSendMessage: {
-      allowed: "public",
-      call: async (slug) => {
-        const token = await inboxToken(slug);
-        return widgetInbox.widgetSendMessage(slug, token, await startedNumber(slug, token), "More");
-      },
-    },
-    widgetAskPerson: {
-      allowed: "public",
-      // The conversation is the AI's (the matrix's project has articles): handing it over asks for a summary.
-      before: () => model.reply("They need help."),
-      call: async (slug) => {
-        const token = await inboxToken(slug);
-        return widgetInbox.widgetAskPerson(slug, token, await startedNumber(slug, token));
-      },
-    },
-  },
+
   widget: {
     widgetSignIn: {
       allowed: "public",
@@ -1092,8 +1041,8 @@ test.each(cases)("$name", async ({ name, rule }) => {
  */
 type Caller = Awaited<ReturnType<typeof callerAs>>;
 /**
- * `peopleOnly`: a key, even a read and write one, is refused (`people_only`). `uploadersOwn`: the uploader's own (the
- * fixture's upload is the allowed actor's), so anyone else, a portal's reader too, is refused. `seed`: what the call acts
+ * `peopleOnly`: a key, even a read and write one, is refused (`people_only`). `uploadersOwn`: the allowed actor's own (the
+ * fixture's upload, or their conversation in the widget's Messages), so anyone else, a portal's reader too, is refused. `seed`: what the call acts
  * on, put there before the refused calls (so the snapshot shows they left it) and again before the read and write key's
  * call (after the allowed one took it away).
  */
@@ -1115,6 +1064,25 @@ const linkFirstPost = async (fixture: Fixture) => {
   ]);
   await prisma.conversationPost.createMany({ data: [{ conversationId: conversation.id, postId: post.id }], skipDuplicates: true });
 };
+
+/** Messages on, and conversation #900 of the account allowed to act ("signed in": the other project's owner), for the widget's Messages. */
+async function messagesOn(f: { projectId: string }) {
+  await prisma.project.update({ where: { id: f.projectId }, data: { supportInbox: true } });
+  // An earlier procedure's, on the same project: theirs now (the allowed account is made afresh with each fixture).
+  const earlier = await prisma.conversation.updateMany({ where: { projectId: f.projectId, number: 900 }, data: { userId: users.outsider.id } });
+  if (earlier.count === 0) {
+    await prisma.conversation.create({
+      data: {
+        projectId: f.projectId,
+        number: 900,
+        subject: "Matrix",
+        origin: "WIDGET",
+        userId: users.outsider.id,
+        messages: { create: { projectId: f.projectId, author: "USER", authorId: users.outsider.id, channel: "WIDGET", body: "Matrix" } },
+      },
+    });
+  }
+}
 
 const procedures: { [N in OperationName]?: ProcedureCase } = {
   "aiFirst.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiFirst.get({ project: slug }) },
@@ -1534,6 +1502,80 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // What's new for the widget's person (/api/widget/seen): anyone who may act in the project.
   "widget.seen": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.widget.seen({ project: slug }) },
   "widget.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.widget.update({ project: slug, label: "Help", color: "#5b21b6", position: "bottom-left" }) },
+  // The widget's Messages: the widget's person, a visitor by their token, or someone signed in who may act here (Messages
+  // on); never a key. Their own conversations, and who's refused opening or adding to someone else's: widget-inbox.db.test.ts.
+  "widgetMessages.askPerson": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    peopleOnly: true,
+    // Their own conversation only: anyone else's is missing to them.
+    uploadersOwn: true,
+    scope: "write",
+    seed: messagesOn,
+    call: (caller, slug) => caller.widgetMessages.askPerson({ project: slug, number: 900 }),
+  },
+  "widgetMessages.get": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    peopleOnly: true,
+    // Their own conversation only: anyone else's is missing to them.
+    uploadersOwn: true,
+    scope: "read",
+    seed: messagesOn,
+    call: (caller, slug) => caller.widgetMessages.get({ project: slug, number: 900 }),
+  },
+  "widgetMessages.here": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    peopleOnly: true,
+    scope: "write",
+    seed: (f) => prisma.project.update({ where: { id: f.projectId }, data: { supportInbox: true } }),
+    call: (caller, slug) => caller.widgetMessages.here({ project: slug }),
+  },
+  "widgetMessages.list": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    peopleOnly: true,
+    scope: "read",
+    seed: (f) => prisma.project.update({ where: { id: f.projectId }, data: { supportInbox: true } }),
+    call: (caller, slug) => caller.widgetMessages.list({ project: slug }),
+  },  "widgetMessages.seen": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    peopleOnly: true,
+    // Their own conversation only: anyone else's is missing to them.
+    uploadersOwn: true,
+    scope: "write",
+    seed: messagesOn,
+    call: (caller, slug) => caller.widgetMessages.seen({ project: slug, number: 900 }),
+  },
+  "widgetMessages.send": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    peopleOnly: true,
+    // Their own conversation only: anyone else's is missing to them.
+    uploadersOwn: true,
+    scope: "write",
+    seed: messagesOn,
+    call: (caller, slug) => caller.widgetMessages.send({ project: slug, number: 900, text: "From the matrix" }),
+  },
+  // Signed out too, with their address (a visitor's first message): never a key.
+  "widgetMessages.start": {
+    allowed: "public",
+    peopleOnly: true,
+    scope: "write",
+    seed: messagesOn,
+    call: (caller, slug) => caller.widgetMessages.start({ project: slug, text: "From the matrix", email: "e2e-matrix-visitor@example.com" }),
+  },
+  "widgetMessages.upload": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    peopleOnly: true,
+    scope: "write",
+    seed: messagesOn,
+    call: (caller, slug) => caller.widgetMessages.upload({ project: slug, filename: "matrix.png", contentType: "image/png", size: 1000 }),
+  },
+
   "workflows.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.workflows.create({ project: slug, name: "Priority", trigger: "conversation_started", actions: [{ kind: "mark_priority" }] }) },
   // Back for the next caller once one deleted it.
   "workflows.delete": {

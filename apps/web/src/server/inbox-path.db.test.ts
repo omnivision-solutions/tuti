@@ -17,7 +17,7 @@ import { createConversation, replyToConversation, startConversation, updateConve
 import { call } from "./operations/run";
 import { createWorkflow, moveWorkflow, updateWorkflow } from "./operations/workflows";
 import { upsertProjectUser } from "./project-users";
-import { widgetSendMessage, widgetStartConversation } from "./widget-inbox";
+import { widgetSendMessage, widgetStartConversation } from "@/test/widget-messages";
 
 /**
  * The path a user's message takes (docs/plan.md, Inbox automation, W8): the team's workflows for "A conversation

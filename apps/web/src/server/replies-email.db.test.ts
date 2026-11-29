@@ -12,7 +12,7 @@ import { type InboxChange, listening, notifyInboxNow, subscribeInbox } from "./l
 import { createConversation, replyToConversation, updateConversation } from "./operations/conversations";
 import { call } from "./operations/run";
 import { deleteUser } from "./operations/users";
-import { widgetConversation, widgetStartConversation } from "./widget-inbox";
+import { widgetConversation, widgetStartConversation } from "@/test/widget-messages";
 
 /** Replies by email (packages/jobs send-conversation-replies): the team's replies the user hasn't seen a minute on. */
 

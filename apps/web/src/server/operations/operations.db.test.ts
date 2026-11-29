@@ -373,6 +373,15 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "widget.seen": () => ({}),
   // Keys act as the team (only owners and admins create them); in the app, widget.update is admins only (see the authorization matrix).
   "widget.update": () => ({ label: "Matrix", color: "#5b21b6", links: [{ label: "Status", url: "https://status.example.com" }] }),
+  // The widget's Messages, as the owner signed in (their own conversation #3; Messages are on).
+  "widgetMessages.askPerson": () => ({ number: 3 }),
+  "widgetMessages.get": () => ({ number: 3 }),
+  "widgetMessages.here": () => ({}),
+  "widgetMessages.list": () => ({}),
+  "widgetMessages.seen": () => ({ number: 3 }),
+  "widgetMessages.send": () => ({ number: 3, text: "From the matrix" }),
+  "widgetMessages.start": () => ({ text: "From the matrix" }),
+  "widgetMessages.upload": () => ({ filename: "matrix.png", contentType: "image/png", size: 1000 }),
   // For a group the fixture has. Owners and admins only in the app (see the authorization matrix).
   "workflows.create": () => ({ name: "Beta first", trigger: "conversation_started", conditions: [{ kind: "in_group", group: "beta" }], actions: [{ kind: "mark_priority" }] }),
   "workflows.delete": (f) => ({ id: f.workflowId }),
@@ -558,10 +567,11 @@ async function createFixture(own: "domain" | "site" = "domain") {
       }),
     ),
   );
-  // Conversations #1 (with one of the project's users) and #2 (an email address).
+  // Conversations #1 (with one of the project's users), #2 (an email address) and #3 (the owner's own, for the widget's
+  // Messages, which they open as themselves).
   await prisma.conversation.deleteMany({ where: { projectId: project.id } });
-  await prisma.project.update({ where: { id: project.id }, data: { conversationCount: 2 } });
-  for (const [number, who] of [[1, { userId: matrixUser }], [2, { email: "e2e-asker@example.com" }]] as const) {
+  await prisma.project.update({ where: { id: project.id }, data: { conversationCount: 3 } });
+  for (const [number, who] of [[1, { userId: matrixUser }], [2, { email: "e2e-asker@example.com" }], [3, { userId: owner.id }]] as const) {
     await prisma.conversation.create({
       data: {
         projectId: project.id,
@@ -805,9 +815,9 @@ test("every operation is in this matrix", () => {
  */
 test.each(allOperations.filter((operation) => operation.internal).map((operation) => ({ name: operation.name, operation })))("$name (internal)", async ({ operation }) => {
   const fixture = await createFixture("domain");
-  // Uploads, for the uploads.* procedures.
+  // Uploads, for the uploads.* procedures and the widget's attachments.
   for (const [key, value] of Object.entries(s3.env)) {
-    vi.stubEnv(key, operation.name.startsWith("uploads.") ? value : "");
+    vi.stubEnv(key, operation.name.startsWith("uploads.") || operation.name === "widgetMessages.upload" ? value : "");
   }
   // GitHub (the fake) for Refresh list, which reads the installation's repositories with the App's own access.
   for (const [key, value] of Object.entries(github.env)) {

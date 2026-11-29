@@ -18,7 +18,7 @@ import { createWorkflow } from "./operations/workflows";
 import { call } from "./operations/run";
 import { notifyInboxNow, subscribeInbox } from "./live";
 import { upsertProjectUser } from "./project-users";
-import { widgetAskPerson, widgetConversation, widgetConversations, widgetSendMessage, widgetStartConversation, widgetUploadAttachment } from "./widget-inbox";
+import { widgetAskPerson, widgetConversation, widgetConversations, widgetSendMessage, widgetStartConversation, widgetUploadAttachment } from "@/test/widget-messages";
 
 /**
  * The widget's Messages with the AI in the conversation (docs/plan.md, Inbox automation, W13): with "Answer with AI first"

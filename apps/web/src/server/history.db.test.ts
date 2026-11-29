@@ -23,7 +23,7 @@ import { aiReport } from "./operations/reports";
 import { call } from "./operations/run";
 import { listUsers } from "./operations/users";
 import { upsertProjectUser } from "./project-users";
-import { widgetConversation, widgetConversations, widgetStartConversation } from "./widget-inbox";
+import { widgetConversation, widgetConversations, widgetStartConversation } from "@/test/widget-messages";
 
 /** The panel as a page renders it, its data built by personPanel (as the Users page does; the Inbox reads it with inbox.conversation). */
 const Panel = async ({ projectId, person, besides, page, ...props }: { projectId: string; slug: string; person: Person; besides?: number; page?: boolean }) =>

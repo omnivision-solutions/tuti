@@ -16,7 +16,7 @@ import { call } from "./operations/run";
 import { deleteUser } from "./operations/users";
 import { upsertProjectUser } from "./project-users";
 import { addSpamRule, arrivalOf, blockableDomain, lockSpamRules, spamChoices, spamVerdict } from "./spam";
-import { widgetSendMessage, widgetStartConversation } from "./widget-inbox";
+import { widgetSendMessage, widgetStartConversation } from "@/test/widget-messages";
 
 /**
  * The spam filter's first four checks and what marking teaches it (docs/plan.md, Inbox automation, W1): emails as the

@@ -9,7 +9,7 @@ import { getConversation } from "./operations/conversations";
 import { call } from "./operations/run";
 import { upsertProjectUser } from "./project-users";
 import { type WidgetAuth } from "./widget-person";
-import { widgetSendMessage, widgetStartConversation, widgetUploadAttachment } from "./widget-inbox";
+import { widgetSendMessage, widgetStartConversation, widgetUploadAttachment } from "@/test/widget-messages";
 
 /** Files the user attaches in the widget (docs/plan.md, Support inbox, item 9). */
 
