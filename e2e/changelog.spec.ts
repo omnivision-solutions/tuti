@@ -9,7 +9,7 @@ import { APP_URL, portalUrl } from "./env";
 import { setAnalysis } from "./autopilot";
 import { query } from "./db";
 import { connectGithub, mergedOnGithub, mergePullRequest, publishRelease } from "./github";
-import { afterIntersections, apiFor, createProject, holdNavigations, isSave, newPerson, postFeedback, replaceText, signUp } from "./helpers";
+import { afterIntersections, apiFor, createProject, holdActions, holdNavigations, isSave, newPerson, postFeedback, replaceText, signUp, trpcRequest } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { publishedOn } from "./changelog-dates";
 import { modelRequests, nextModelReply } from "./model";
@@ -372,41 +372,26 @@ test("the team writes what shipped, publishes it, and people see it on the porta
   await expect(examples.getByRole("listitem")).toHaveText(["Dark mode is here"]);
   // The one published entry is picked: there's no other to pick.
   await expect(team.getByRole("button", { name: "Pick a style example" })).toBeDisabled();
-  // While it saves, the form is locked (an edit then wouldn't be saved).
-  let releaseSave!: () => void;
-  const saveHeld = new Promise<void>((resolve) => (releaseSave = resolve));
-  const saving = `**/app/${slug}/settings/changelog`;
-  await team.route(saving, async (route) => {
-    if (route.request().method() !== "POST") {
-      return route.fallback();
-    }
-    const response = await route.fetch();
-    await saveHeld;
-    await route.fulfill({ response });
-  });
+  // While it saves (held here), the form is locked (an edit then wouldn't be saved).
+  const releaseSave = await holdActions(team);
+  const saving = trpcRequest(team, "changelogStyle.update");
   // The page's one Save, in its header.
   await team.getByRole("button", { name: "Save changes" }).click();
+  await saving;
   await expect(team.getByRole("button", { name: "Saving…" })).toBeDisabled();
   await expect(team.locator("form:has(#style-tone)")).toHaveAttribute("inert");
-  releaseSave();
+  await releaseSave();
   await expect(team.getByText("Changelog saved")).toBeVisible();
-  await team.unroute(saving);
   // Saved, not just left in the form: it's there after a reload.
   await team.reload();
   await expect(team.getByLabel("Instructions")).toHaveValue(tone);
   await expect(examples.getByRole("listitem")).toHaveText(["Dark mode is here"]);
   await expect(team.getByRole("button", { name: "Save changes" })).toBeDisabled();
 
-  // The AI model, on the same page: a level, saved as it's chosen, with the model drafts run on under its label.
-  // (A server without plans has every level; changelog-settings.spec.ts has the plans.)
+  // The AI model, on the same page, for the draft below (changelog-settings.spec.ts has its levels and labels).
   const aiModel = team.getByRole("radiogroup", { name: "AI model" });
-  await expect(aiModel.getByRole("radio")).toHaveText(["Affordable", "Balanced", "Best", "Custom"]);
-  await expect(aiModel.getByRole("radio", { name: "Balanced" })).toBeChecked();
-  await expect(team.getByText("Drafts Claude Haiku 5.5", { exact: true })).toBeVisible();
   await aiModel.getByRole("radio", { name: "Best" }).click();
   await expect(team.getByText("AI model saved")).toBeVisible();
-  await expect(aiModel.getByRole("radio", { name: "Best" })).toBeChecked();
-  await expect(team.getByText("Drafts Claude Opus 5.5", { exact: true })).toBeVisible();
   await checkpoint(team, "team-settings-changelog");
   // Where the page was: its old address still opens it.
   await team.goto(`/app/${slug}/settings/writing-style`);
@@ -563,18 +548,7 @@ test("an entry's posts in the editor: a merged one doesn't block saving, and unp
   // Only the team asked for it: nobody to email.
   await expect(team.getByText("Publishing completes linked posts.", { exact: true })).toBeVisible();
 
-  // "Link post…" searches every planned, in-progress and completed post, not just the 100 changed last.
-  for (let n = 5; n <= 105; n += 10) {
-    await Promise.all(
-      Array.from({ length: Math.min(10, 106 - n) }, async (_, i) => {
-        await api("/posts", { board: "feature-requests", title: `Small fix ${n + i}` });
-      }),
-    );
-  }
-  for (let n = 5; n <= 105; n += 10) {
-    await Promise.all(Array.from({ length: Math.min(10, 106 - n) }, (_, i) => api(`/posts/${n + i}`, { status: "planned" }, "PATCH")));
-  }
-  await team.reload();
+  // "Link post…" searches the planned, in-progress and completed posts (however many: link-post-search.db.test.ts).
   await completes.getByRole("button", { name: "Link post…" }).click();
   const linkPost = team.getByRole("dialog", { name: "Link a post" });
   await linkPost.getByLabel("Search posts").fill("calendar");
@@ -586,17 +560,8 @@ test("an entry's posts in the editor: a merged one doesn't block saving, and unp
   await team.reload();
   await expect(completes.getByRole("link")).toHaveText(["Dark mode", "Calendar sync"]);
   await completes.getByRole("button", { name: "Remove “Calendar sync”" }).click();
-  // While it saves (its answer held here), Publish waits: publishing meanwhile would complete the post being taken off.
-  let releaseSave!: () => void;
-  const saveHeld = new Promise<void>((resolve) => (releaseSave = resolve));
-  await team.route("**/*", async (route) => {
-    if (!isSave(route.request())) {
-      return route.fallback();
-    }
-    const response = await route.fetch();
-    await saveHeld;
-    await route.fulfill({ response });
-  });
+  // While it saves (held here), Publish waits: publishing meanwhile would complete the post being taken off.
+  const releaseSave = await holdActions(team);
   // Saved while the keyboard is on Publish (the click doesn't move focus): it stays there, and Enter does nothing yet.
   const publishButton = team.getByRole("button", { name: "Publish" });
   await publishButton.focus();
@@ -605,9 +570,8 @@ test("an entry's posts in the editor: a merged one doesn't block saving, and unp
   await expect(publishButton).toBeFocused();
   await team.keyboard.press("Enter");
   await expect(team.getByRole("alertdialog")).toHaveCount(0);
-  releaseSave();
+  await releaseSave();
   await expect(team.getByText("Saved", { exact: true })).toBeVisible();
-  await team.unroute("**/*");
   await expect(publishButton).toBeEnabled();
   await expect(publishButton).toBeFocused();
   // Reloaded, so this save's toast is gone before the next save's is waited for.
@@ -627,17 +591,8 @@ test("an entry's posts in the editor: a merged one doesn't block saving, and unp
   await expect(team.getByText("Published", { exact: true })).toBeVisible();
   await expect(goesTo.getByRole("switch", { name: "Widget" })).not.toBeChecked();
   await expect(completes.getByRole("link")).toHaveText(["Dark mode"]);
-  // While it's taken down (its answer held here), Save waits: it would save over what that changes.
-  let releaseUnpublish!: () => void;
-  const unpublishHeld = new Promise<void>((resolve) => (releaseUnpublish = resolve));
-  await team.route("**/*", async (route) => {
-    if (!isSave(route.request())) {
-      return route.fallback();
-    }
-    const response = await route.fetch();
-    await unpublishHeld;
-    await route.fulfill({ response });
-  });
+  // While it's taken down (held here), Save waits: it would save over what that changes.
+  const releaseUnpublish = await holdActions(team);
   // Taken down from the keyboard: while it runs, Unpublish is off but keeps the keyboard's focus.
   const unpublishButton = team.getByRole("button", { name: "Unpublish" });
   await unpublishButton.focus();
@@ -645,9 +600,8 @@ test("an entry's posts in the editor: a merged one doesn't block saving, and unp
   await expect(unpublishButton).toHaveAttribute("aria-disabled", "true");
   await expect(unpublishButton).toBeFocused();
   await expect(team.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-  releaseUnpublish();
+  await releaseUnpublish();
   await expect(team.getByText("Unpublished", { exact: true })).toBeVisible();
-  await team.unroute("**/*");
   await expect(completes.getByRole("button", { name: "Remove “Dark mode”" })).toBeVisible();
   await team.getByRole("button", { name: "Save", exact: true }).click();
   await expect(team.getByText("Saved", { exact: true })).toBeVisible();
@@ -1087,55 +1041,32 @@ test("the next release waits to be written; its entry gets a featured image read
   await expect(team.getByText("Saved", { exact: true })).toBeVisible();
   await team.reload();
   // Uploaded from Add, but moved on to the text while it uploads (its server calls held): focus stays in the text.
-  let releaseMovedOn!: () => void;
-  const movedOnHeld = new Promise<void>((resolve) => (releaseMovedOn = resolve));
-  await team.route("**/*", async (route) => {
-    if (route.request().headers()["next-action"]) {
-      await movedOnHeld;
-    }
-    await route.fallback();
-  });
+  const releaseMovedOn = await holdActions(team);
   await addButton.focus();
   await file.setInputFiles({ name: "cover-2.png", mimeType: "image/png", buffer: second });
   await expect(featured.getByRole("status").filter({ hasText: "Uploading…" })).toBeVisible();
   const text = team.getByRole("textbox", { name: "What changed" });
   await text.focus();
-  releaseMovedOn();
+  await releaseMovedOn();
   await expect(canvasCover).toBeVisible();
   await expect(text).toBeFocused();
   await removeButton.click();
   await expect(addButton).toBeFocused();
   // Or moved on by a click beside Add (focus left on the page itself): it stays there too.
-  let releaseClicked!: () => void;
-  const clickedHeld = new Promise<void>((resolve) => (releaseClicked = resolve));
-  await team.unroute("**/*");
-  await team.route("**/*", async (route) => {
-    if (route.request().headers()["next-action"]) {
-      await clickedHeld;
-    }
-    await route.fallback();
-  });
+  const releaseClicked = await holdActions(team);
   await file.setInputFiles({ name: "cover-2.png", mimeType: "image/png", buffer: second });
   await expect(featured.getByRole("status").filter({ hasText: "Uploading…" })).toBeVisible();
   const around = (await featured.boundingBox())!;
   await team.mouse.click(around.x + 10, around.y + 10);
   await expect(addButton).not.toBeFocused();
-  releaseClicked();
+  await releaseClicked();
   await expect(canvasCover).toBeVisible();
   await expect(replaceButton).not.toBeFocused();
-  await team.unroute("**/*");
   await removeButton.click();
   await expect(addButton).toBeVisible();
   // Uploaded from Add with the keyboard: Add goes with the upload, and focus moves to Replace, even after a press
   // meanwhile that left focus on Add (a touch starting a scroll; its server calls held for it).
-  let releasePressed!: () => void;
-  const pressedHeld = new Promise<void>((resolve) => (releasePressed = resolve));
-  await team.route("**/*", async (route) => {
-    if (route.request().headers()["next-action"]) {
-      await pressedHeld;
-    }
-    await route.fallback();
-  });
+  const releasePressed = await holdActions(team);
   await addButton.focus();
   await file.setInputFiles({ name: "cover-2.png", mimeType: "image/png", buffer: second });
   await expect(featured.getByRole("status").filter({ hasText: "Uploading…" })).toBeVisible();
@@ -1151,13 +1082,12 @@ test("the next release waits to be written; its entry gets a featured image read
       focus.call(this, options);
     };
   });
-  releasePressed();
+  await releasePressed();
   // Shown as soon as it's uploaded, before it's saved.
   await expect(canvasCover).toBeAttached();
   await expect(replaceButton).toBeFocused();
   expect(await team.evaluate(() => (window as unknown as { replaceFocus?: FocusOptions }).replaceFocus)).toEqual({ preventScroll: true });
   await expect(canvasCover).toBeVisible();
-  await team.unroute("**/*");
   await team.getByRole("button", { name: "Save", exact: true }).click();
   await expect(team.getByText("Saved", { exact: true })).toBeVisible();
   await canvasCover.hover();

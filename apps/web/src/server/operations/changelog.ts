@@ -592,23 +592,38 @@ export const reactToChangelogEntry = defineOperation({
       where: { projectId_number: { projectId, number: input.number } },
       select: { id: true, publishedAt: true, emailOnly: true, groups: groupClaims },
     });
-    if (!entry || (!entry.publishedAt && !(await isTeam(context.actor, projectId))) || !(await mayReadEntry(context.actor, projectId, entry))) {
-      throw new OperationError(404, "not_found", `There's no changelog entry #${input.number}`);
+    const notFound = () => new OperationError(404, "not_found", `There's no changelog entry #${input.number}`);
+    // A draft is as good as missing to readers; the team is told why.
+    const refuseDraft = async () => {
+      throw (await isTeam(context.actor, projectId)) ? new OperationError(409, "draft", "Only published entries take reactions") : notFound();
+    };
+    if (!entry || !(await mayReadEntry(context.actor, projectId, entry))) {
+      throw notFound();
     }
     if (!entry.publishedAt) {
-      throw new OperationError(409, "draft", "Only published entries take reactions");
+      await refuseDraft();
     }
     const reaction = {
       entryId: entry.id,
       userId: await authorId(context, input.author),
       kind: input.reaction.toUpperCase() as ChangelogReactionKind,
     };
-    // One of each per person, by the primary key: a repeat (a double click, a retry) changes nothing.
-    if (input.reacted) {
-      await prisma.changelogReaction.createMany({ data: reaction, skipDuplicates: true });
-    } else {
-      await prisma.changelogReaction.deleteMany({ where: reaction });
-    }
+    await prisma.$transaction(async (tx) => {
+      // Still there and published, held so until the write: deleted or unpublished meanwhile, it takes none.
+      const [row] = await tx.$queryRaw<{ publishedAt: Date | null }[]>`SELECT "publishedAt" FROM changelog_entry WHERE id = ${entry.id} FOR SHARE`;
+      if (!row) {
+        throw notFound();
+      }
+      if (!row.publishedAt) {
+        await refuseDraft();
+      }
+      // One of each per person, by the primary key: a repeat (a double click, a retry) changes nothing.
+      if (input.reacted) {
+        await tx.changelogReaction.createMany({ data: reaction, skipDuplicates: true });
+      } else {
+        await tx.changelogReaction.deleteMany({ where: reaction });
+      }
+    });
     return {
       number: input.number,
       reaction: input.reaction,

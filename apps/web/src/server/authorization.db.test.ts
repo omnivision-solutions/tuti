@@ -939,6 +939,24 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "changelog.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.team({ project: slug }) },
   "changelog.unpublish": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.unpublish({ project: slug, number: 1 }) },
   "changelog.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.update({ project: slug, number: 1, title: "Renamed by the matrix" }) },
+  // A published entry's comments, through the router: anyone signed in reads and writes them.
+  "changelogComments.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.changelogComments.create({ project: slug, number: 1, body: "Me too" }) },
+  // Its author's own (the fixture's, by the account allowed to act), or any for the team: a portal's reader may delete only
+  // their own. Back for the next caller once one deleted it. (Editing is its author's alone, a key's too: not this table's.)
+  "changelogComments.delete": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    uploadersOwn: true,
+    scope: "write",
+    seed: (f) =>
+      prisma.changelogComment.upsert({
+        where: { id: f.entryCommentId },
+        create: { id: f.entryCommentId, entry: { connect: { projectId_number: { projectId: f.projectId, number: 1 } } }, author: { connect: { id: users.outsider.id } }, body: "A comment", content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A comment" }] }] } },
+        update: {},
+      }),
+    call: (caller, slug, f) => caller.changelogComments.delete({ project: slug, number: 1, id: f.entryCommentId }),
+  },
+  "changelogComments.list": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.changelogComments.list({ project: slug, number: 1 }) },
   // Whose own comments are which, for the widget's Edit and Delete: anyone who may comment.
   "changelogComments.mine": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.changelogComments.mine({ project: slug, number: 1 }) },
   "changelogStyle.cover": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.changelogStyle.cover({ project: slug, design: "title" }) },
@@ -1603,7 +1621,11 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule: rule! 
   await onPortal(reader, { id: fixture.projectId, slug: fixture.slug });
   // As the portal left things: a refused call changes nothing of it.
   const asPortal = await snapshot();
+  // Their cookie on the request too, as on /api/trpc (where next/headers is that request): what reads the request's
+  // session (a portal's is a reader's) sees theirs.
+  actAs(reader);
   const asReader = await procedureOutcome(rule.call(await callerAs(reader), fixture.slug, fixture));
+  actAs(null);
   if ((rule.allowed === "signed in" || rule.allowed === "public") && !rule.uploadersOwn) {
     expect(asReader).toBe("ok");
   } else {

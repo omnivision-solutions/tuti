@@ -211,9 +211,10 @@ test("the model gets what Autopilot wrote about each pull request and the posts 
       { ...pr(13), postId: fasterId, kind: "PULL_REQUEST", source: "MANUAL" },
     ],
   });
-  model.reply(reply("Faster search and dark mode", "Search is faster, and there's a dark mode."));
+  // A link to the Team only post the model writes anyway isn't kept.
+  model.reply(reply("Faster search and dark mode", `Search is faster, there's a dark mode, and [tokens](${url(secret)}) are no longer logged.`));
 
-  await draft(number);
+  const drafted = await draft(number);
 
   const [request] = model.requests;
   expect(request!.system).toContain("the most voted first");
@@ -229,6 +230,8 @@ test("the model gets what Autopilot wrote about each pull request and the posts 
   ]);
   expect(request!.user).not.toContain("Tokens logged in plain text");
   expect(request!.user).not.toContain(url(secret));
+  expect(JSON.stringify(drafted.content)).toContain("are no longer logged");
+  expect(JSON.stringify(drafted.content)).not.toContain(url(secret));
 });
 
 test("a draft leaves a line where it needs a fact, and where a screenshot belongs once the team asks; the entry isn't published with one left", async () => {
@@ -344,17 +347,6 @@ test("publishing reads the text as it is under its lock: a marker saved while it
   expect((await get(number)).status).toBe("draft");
 });
 
-test("each writing style setting is saved on its own: the screenshots' switch keeps the tone and the examples, and they keep it", async () => {
-  const example = await call(createChangelogEntry, team(), { title: "Faster search", body: "Search is quicker now." });
-  await call(publishChangelogEntry, team(), { number: example.number });
-  const set = { tone: "Short sentences.", examples: [{ number: example.number, title: "Faster search" }], coverDesign: "", coverBackground: null };
-  await setStyle({ tone: set.tone, examples: [example.number], screenshotMarkers: true });
-  expect(await setStyle({ tone: "Plain words." })).toEqual({ ...set, tone: "Plain words.", screenshotMarkers: true });
-  expect(await setStyle({ examples: [] })).toEqual({ ...set, tone: "Plain words.", examples: [], screenshotMarkers: true });
-  await setStyle({ tone: set.tone, examples: [example.number] });
-  expect(await setStyle({ screenshotMarkers: false })).toEqual({ ...set, screenshotMarkers: false });
-});
-
 const setStyle = (input: { tone?: string; examples?: number[]; screenshotMarkers?: boolean }) => call(updateChangelogStyle, team(), input);
 const getStyle = () => call(getChangelogStyle, team(), {});
 
@@ -371,8 +363,12 @@ test("the writing style is saved and checked: tone notes up to 4,000 characters,
     coverDesign: "",
     coverBackground: null,
   });
-  // Each field is optional: changing one keeps the other.
-  expect(await setStyle({ tone: "Short sentences." })).toMatchObject({ examples: [{ number: published.number }] });
+  // Each field is optional: changing one keeps the others.
+  await setStyle({ screenshotMarkers: true });
+  expect(await setStyle({ tone: "Short sentences." })).toMatchObject({ examples: [{ number: published.number }], screenshotMarkers: true });
+  expect(await setStyle({ examples: [] })).toMatchObject({ tone: "Short sentences.", examples: [], screenshotMarkers: true });
+  await setStyle({ examples: [published.number] });
+  expect(await setStyle({ screenshotMarkers: false })).toMatchObject({ tone: "Short sentences.", examples: [{ number: published.number }] });
 
   // Room for a page of instructions, and no more.
   expect(await setStyle({ tone: "x".repeat(4000) })).toMatchObject({ tone: "x".repeat(4000) });
@@ -449,23 +445,6 @@ test("with no examples picked, drafts follow the project's latest published entr
     toneNotes: "",
     examplesOfPublishedEntries: ["Newest", "Newer", "Older"].map((title) => ({ title, text: `${title}, written our way.` })),
   });
-});
-
-test("the model gets only the entry's public posts: a Team only post's title and link stay out of the text that's published", async () => {
-  const { number, postUrl } = await entryWithPullRequests();
-  const secret = await call(createPost, team(), { board: "feature-requests", title: "Tokens logged in plain text", visibility: "team" });
-  await call(updateChangelogEntry, team(), { number, posts: [...(await get(number)).posts.map((post) => post.number), secret.number] });
-  const secretUrl = (await get(number)).posts.find((post) => post.number === secret.number)!.url;
-  model.reply(reply("Next release", `Dark mode is here ([Dark mode](${postUrl})), and [tokens](${secretUrl}) are no longer logged.`));
-
-  const entry = await draft(number);
-
-  const [request] = model.requests;
-  expect(request!.user).toContain(postUrl);
-  expect(request!.user).not.toContain("Tokens logged in plain text");
-  expect(request!.user).not.toContain(secretUrl);
-  // A link to it the model writes anyway isn't kept.
-  expect(JSON.stringify(entry.content)).not.toContain(secretUrl);
 });
 
 test("an entry with nothing but posts that aren't public has nothing to draft from: the model isn't asked", async () => {

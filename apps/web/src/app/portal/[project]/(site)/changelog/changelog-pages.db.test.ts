@@ -165,7 +165,9 @@ test("signed in, the first page marks the latest announcement seen; a tag's page
   const fixes = await changelog(undefined, "fixed");
   expect(fixes).toEqual(expect.objectContaining({ entries: "45–45" }));
   expect(fixes).not.toHaveProperty("seen");
-  expect(await changelog("2")).not.toHaveProperty("seen");
+  const older = await changelog("2");
+  expect(older).toEqual(expect.objectContaining({ entries: "26–7" }));
+  expect(older).not.toHaveProperty("seen");
 });
 
 test("the first page marks the latest announcement seen even when quieter entries since push it to page 2", async () => {
@@ -236,18 +238,10 @@ async function emailBox(entry?: number) {
   return box;
 }
 
-test("an entry's own page ends with getting the changelog by email: the form signed out, where a subscriber stands", async () => {
-  expect(await emailBox(1)).toBe("form");
-  const reader = await signUp("Reader");
-  await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: true } });
-  const email = reader.email.toLowerCase();
-  await prisma.changelogSubscriber.create({ data: { projectId: project.id, email, confirmedAt: new Date() } });
-  actAs(reader);
-  expect(await emailBox(1)).toBe(`The changelog entries ${project.name} emails to subscribers go to ${email}. [Manage](/account)`);
-});
-
 test("the email box agrees with the reader's Account: the form signed out or not getting it; once they do, or turned emails off, where they stand", async () => {
   expect(await emailBox()).toBe("form");
+  // An entry's own page ends with the same box.
+  expect(await emailBox(1)).toBe("form");
   const reader = await signUp("Reader");
   await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: true } });
   actAs(reader);
@@ -258,6 +252,7 @@ test("the email box agrees with the reader's Account: the form signed out or not
   expect(await emailBox()).toBe("form");
   await prisma.changelogSubscriber.update({ where: { projectId_email: { projectId: project.id, email } }, data: { confirmedAt: new Date() } });
   expect(await emailBox()).toBe(`The changelog entries ${project.name} emails to subscribers go to ${email}. [Manage](/account)`);
+  expect(await emailBox(1)).toBe(`The changelog entries ${project.name} emails to subscribers go to ${email}. [Manage](/account)`);
   // The project's email paused (where projects are paused at all): it goes once they're resumed, as Account's switch stays on.
   vi.stubEnv("BILLING_CONFIG", billingFile());
   await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: new Date() } });

@@ -21,11 +21,7 @@ import { entryTold, publishedEntries } from "@/server/changelog-queries";
 import { createPost } from "@/server/operations/create";
 import { type InputOf, OperationError } from "@/server/operations/define";
 import { call } from "@/server/operations/run";
-import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
-
-/** The portal's reaction, through the router as the request's own session: `{}`, or the refusal's message. */
-const reactAction = (project: string, number: number, reaction: "tada", reacted: boolean) =>
-  asTheApp((caller) => caller.changelog.react({ project, number, reaction, reacted })).then((answer) => ("error" in answer ? answer : {}));
+import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 // Saving the changelog.published delivery can be made to fail, to check publishing is all or nothing.
@@ -36,6 +32,21 @@ vi.mock("@tuti/jobs", async (importOriginal) => {
     ...real,
     recordEvent: (...args: Parameters<typeof real.recordEvent>) =>
       failing.event && args[2] === "changelog.published" ? Promise.reject(new Error("database down")) : real.recordEvent(...args),
+  };
+});
+
+// Something to happen between a reaction's read of its entry and its write: run once as it looks up who reacts.
+const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>) }));
+vi.mock("@/server/operations/create", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/server/operations/create")>();
+  return {
+    ...real,
+    authorId: async (...args: Parameters<typeof real.authorId>) => {
+      const run = meanwhile.run;
+      meanwhile.run = null;
+      await run?.();
+      return real.authorId(...args);
+    },
   };
 });
 
@@ -175,6 +186,8 @@ describe("changelog entries", () => {
 
     await call(publishChangelogEntry, as(owner), { number: 1 });
     expect(await status(dark.number)).toBe("COMPLETED");
+    // Reopened, then completed by publishing (not left as first read).
+    expect(await prisma.postEvent.findMany({ where: { changelogEntryId: { not: null }, post: { projectId: project.id } }, select: { from: true, to: true } })).toEqual([{ from: "OPEN", to: "COMPLETED" }]);
   });
 
   test("a published entry keeps the posts it completed: changing them means unpublishing first", async () => {
@@ -728,19 +741,14 @@ describe("reactions", () => {
     await expect(react(visitor, "heart", true, 2)).rejects.toMatchObject({ status: 404 });
   });
 
-  test("on the portal: signed out sees the way to sign in; another project's SSO users can't react", async () => {
+  test("a reaction to an entry deleted or unpublished meanwhile is refused, and nothing's saved", async () => {
     await published();
-    actAs(null);
-    expect(await reactAction(project.slug, 1, "tada", true)).toEqual({ error: expect.any(String) });
-    const ssoUser = await signUp("SSO user");
-    const otherProject = await createProject(owner);
-    await prisma.ssoIdentity.create({ data: { projectId: otherProject.id, externalId: "ext-1", userId: ssoUser.id } });
-    actAs(ssoUser);
-    expect(await reactAction(project.slug, 1, "tada", true)).toEqual({ error: expect.any(String) });
+    meanwhile.run = () => call(unpublishChangelogEntry, as(owner), { number: 1 });
+    await expect(react(visitor, "tada")).rejects.toMatchObject({ status: 404, message: "There's no changelog entry #1" });
     expect(await reactionRows()).toBe(0);
 
-    actAs(visitor);
-    expect(await reactAction(project.slug, 1, "tada", true)).toEqual({});
-    expect(await reactionRows()).toBe(1);
+    await call(publishChangelogEntry, as(owner), { number: 1 });
+    meanwhile.run = () => call(deleteChangelogEntry, as(owner), { number: 1 });
+    await expect(react(visitor, "tada")).rejects.toMatchObject({ status: 404, message: "There's no changelog entry #1" });
   });
 });

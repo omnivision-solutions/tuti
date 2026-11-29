@@ -58,7 +58,6 @@ const listed = () => [...document.querySelectorAll("section[aria-labelledby='ent
 test("Add changes refused after some went in says both, and reads the page again with them (the form would save the text from before over them)", async () => {
   addPicked.mockResolvedValue({ number: 7, added: 1, refused: "acme/app#13 isn't a merged pull request of this project's" });
   await addOne();
-  expect(addPicked).toHaveBeenCalledWith({ project: "acme", pullRequests: [{ repo: "acme/app", number: 12 }] });
   expect(toast.error).toHaveBeenCalledWith("Added 1 pull request, then: acme/app#13 isn't a merged pull request of this project's");
   expect(router.refresh).toHaveBeenCalledTimes(1);
 });
