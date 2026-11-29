@@ -388,7 +388,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // Like groups.create: admins only in the app.
   "users.sync": () => ({ users: [{ id: "matrix-user", properties: { plan: "pro" } }, { id: "matrix-new", email: "e2e-matrix-user@example.com" }] }),
   "votes.set": () => ({ number: 1, voted: true }),
-  "webhooks.create": () => ({ url: "https://hooks.example.com/tuti", events: ["post.created"] }),
+  // The local receiver (private addresses allowed, as in webhooks.db.test.ts): no DNS lookup.
+  "webhooks.create": () => ({ url: receiver.url, events: ["post.created"] }),
   "webhooks.delete": (f) => ({ id: f.webhookId }),
   "webhooks.test": (f) => ({ id: f.webhookId }),
   "widget.get": () => ({}),
