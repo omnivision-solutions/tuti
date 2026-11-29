@@ -344,11 +344,16 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
     // HTML or Markdown by the Accept header: caches keep them apart.
     response.headers.set("vary", "Accept");
   }
-  // The anonymous docs reader's id, set as a page or the widget loads (its document, never a feed or a file), when the
-  // browser has none: no call from the page then has to make one up (lib/reader-cookie.ts).
+  // The anonymous docs reader's id, set as a page or the widget loads (its document), when the browser has none: no call
+  // from the page then has to make one up (lib/reader-cookie.ts). Never on a file (robots.txt, the sitemap, the feed,
+  // llms.txt, a page's Markdown, the link card), even opened as a document, nor on anything a shared cache may keep: one
+  // kept would hand the same reader id to everyone it's served to. Where it's set, no shared cache keeps the response.
   const dest = request.headers.get("sec-fetch-dest");
-  if ((dest === "document" || dest === "iframe") && !READER_ID.test(request.cookies.get(READER_COOKIE)?.value ?? "")) {
+  const file = markdown || path.endsWith("/md") || /\.[a-z0-9]+$/i.test(pathname) || pathname === "/og" || pathname.startsWith("/og/");
+  const shared = /\b(public|s-maxage)\b/i.test(response.headers.get("cache-control") ?? "");
+  if ((dest === "document" || dest === "iframe") && !file && !shared && !READER_ID.test(request.cookies.get(READER_COOKIE)?.value ?? "")) {
     response.cookies.set(READER_COOKIE, crypto.randomUUID(), readerCookieOptions(pathname === "/widget", origin.startsWith("https:")));
+    response.headers.set("cache-control", "private, no-store");
   }
   return pathname === "/widget" ? response : framedByApp(response);
 }

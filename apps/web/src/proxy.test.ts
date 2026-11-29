@@ -419,7 +419,13 @@ test("a portal's page and the widget set the docs reader's cookie when the brows
   expect(widget).toMatch(/Secure/i);
   // Already theirs: left alone.
   expect(set(await page("/docs", { "sec-fetch-dest": "document", cookie: "tuti_reader=00000000-0000-4000-8000-000000000001" }))).toBeUndefined();
+  // Where it's set, no shared cache keeps the page.
+  expect((await page("/docs", { "sec-fetch-dest": "document" })).headers.get("cache-control")).toBe("private, no-store");
   // A feed or a router fetch: none.
   expect(set(await page("/changelog/rss.xml", {}))).toBeUndefined();
   expect(set(await page("/docs", { "sec-fetch-dest": "empty" }))).toBeUndefined();
+  // A file opened as a document (typed in, or a link followed), whose response caches may keep: none either.
+  for (const file of ["/robots.txt", "/sitemap.xml", "/changelog/rss.xml", "/llms.txt", "/llms-full.txt", "/docs/billing.md", "/og/docs/billing"]) {
+    expect(set(await page(file, { "sec-fetch-dest": "document" })), file).toBeUndefined();
+  }
 });
