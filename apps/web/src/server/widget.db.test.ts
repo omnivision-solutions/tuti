@@ -10,11 +10,11 @@ import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
 import { actAs, callerAs, createProject, findSimilarPosts, onPortal, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
+import { widgetCreatePost } from "@/test/posting";
 
 import { WIDGET_READER_COOKIE } from "./auth/portal-readers";
 import { currentReader } from "./portal-access";
 import {
-  widgetCreatePost,
   widgetIdeaNews,
   widgetIdeas,
   widgetReact,
@@ -103,8 +103,8 @@ test("tokens that aren't this project's sign nobody in and post nothing", async 
   const otherSecret = generateSsoSecret();
   await prisma.project.update({ where: { id: other.id }, data: { ssoSecret: otherSecret } });
   const elsewhere = (await widgetSignIn(other.slug, await ssoToken(undefined, otherSecret))) as { token: string };
-  expect(await widgetCreatePost(project.slug, elsewhere.token, {}, form("Sneaky"))).toEqual({ error: "Sign in to post feedback" });
-  expect(await widgetCreatePost(project.slug, "made.up.token", {}, form("Sneaky"))).toEqual({ error: "Sign in to post feedback" });
+  expect(await widgetCreatePost(project.slug, elsewhere.token, {}, form("Sneaky"))).toEqual({ error: "Sign in again" });
+  expect(await widgetCreatePost(project.slug, "made.up.token", {}, form("Sneaky"))).toEqual({ error: "Sign in again" });
   expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
 });
 
@@ -225,7 +225,7 @@ test("a private portal's reader whose access the team takes away can't vote or p
 
   await prisma.portalReader.delete({ where: { id: access.id } });
   expect(await widgetVote(project.slug, token, idea.id, false)).toEqual({ error: "You can't do this in this project" });
-  expect(await widgetCreatePost(project.slug, token, {}, form("Sneaky"))).toEqual({ error: "Sign in to post feedback" });
+  expect(await widgetCreatePost(project.slug, token, {}, form("Sneaky"))).toEqual({ error: "You can't do this in this project" });
   expect(await prisma.post.count({ where: { projectId: project.id, title: "Sneaky" } })).toBe(0);
   expect((await prisma.post.findUniqueOrThrow({ where: { id: idea.id } })).voteCount).toBe(2);
 });

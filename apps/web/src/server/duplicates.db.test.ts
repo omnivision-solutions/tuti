@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import { actAs, createProject, findSimilarPosts, mergePost, signUp, type TestUser } from "@/test/helpers";
 
-import { createPost } from "./posts";
+import { createPost } from "@/test/posting";
 
 /**
  * Duplicate detection end to end: creating a post runs the post-created job

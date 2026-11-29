@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 
 import { actAs, addComment, callerAs, callerNow, createProject, mergePost, signUp, type TestUser } from "@/test/helpers";
 
-import { createPost } from "./posts";
+import { createPost } from "@/test/posting";
 
 let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;

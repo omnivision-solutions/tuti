@@ -17,7 +17,7 @@ import { type KnownVotes, withAnswer } from "@/lib/widget-votes";
 import { WIDGET_LABEL } from "@/lib/portal-look";
 import { postPath } from "@/lib/post-urls";
 import { WIDGET_IDENTIFY_MESSAGE, WIDGET_READY_MESSAGE } from "@/lib/widget-messages";
-import { type WidgetIdea, widgetCreatePost, widgetIdeas, widgetSignIn, widgetSignOut } from "@/server/widget";
+import { type WidgetIdea, widgetIdeas, widgetSignIn, widgetSignOut } from "@/server/widget";
 import { useTranslations } from "next-intl";
 import { useTeamLanguage } from "@/components/portal-look";
 
@@ -283,7 +283,6 @@ export function WidgetFeedback({
           linkTarget="_blank"
           collapsible
           signedOut={!viewer}
-          submit={token ? (prev, formData) => widgetCreatePost(projectSlug, token, prev, formData) : undefined}
           onPosted={() => setPosted((n) => n + 1)}
           similarVote={(post) => voteFor({ ...post, board: { slug: post.boardSlug } })}
           widgetToken={token}

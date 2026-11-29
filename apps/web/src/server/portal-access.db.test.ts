@@ -32,7 +32,7 @@ import { canActIn } from "./membership";
 import { WIDGET_READER_COOKIE } from "./auth/portal-readers";
 import { currentPostViewer, mayRead } from "./portal-access";
 import { canReadPortal, PREVIEW_READER_COOKIE } from "@/server/auth/portal-readers";
-import * as posts from "./posts";
+import * as posts from "@/test/posting";
 import { confirmSignInLink, emailSignInLink } from "./sign-in-link";
 
 /**
