@@ -77,8 +77,13 @@ async function join(invitation: InvitationForJoining, userId: string) {
       if (error instanceof TeamFullError) {
         throw new OperationError(402, "team_full", "This project's team is full on its plan. Ask one of its owners to upgrade it, then try again.");
       }
-      // Became a member concurrently: fine.
-      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
+      // Became a member concurrently (the team row's own unique key): fine. A unique violation anywhere else in the
+      // transaction (handing over placeholders) rolled the membership back too: that's a failure, not a join.
+      const joinedMeanwhile =
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002" &&
+        (await prisma.teamMember.count({ where: { projectId: invitation.projectId, userId } })) > 0;
+      if (!joinedMeanwhile) {
         throw error;
       }
     }
