@@ -9,11 +9,11 @@ import type { Editor } from "@tiptap/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { rewriteText } from "@/server/rewrite";
 
 /**
  * Ask AI on a selection (docs/plan.md, AI rewrite): the team says how to change the selected text (a preset or its own
@@ -156,8 +156,6 @@ function aiVersion(state: EditorState, result: Doc, actions: { current: Actions 
   return box;
 }
 
-const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
-
 const set = (editor: Editor, asked: Asked | null) => editor.view.dispatch(editor.state.tr.setMeta(ASK_AI, asked).setMeta("addToHistory", false));
 
 /**
@@ -165,6 +163,7 @@ const set = (editor: Editor, asked: Asked | null) => editor.view.dispatch(editor
  * Render `dialog` beside the editor.
  */
 export function useAskAi(editor: Editor | null, setup: AskAiSetup | null | undefined) {
+  const trpc = useTRPCClient();
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState("");
   const [recent, setRecent] = useState<string[]>([]);
@@ -201,16 +200,20 @@ export function useAskAi(editor: Editor | null, setup: AskAiSetup | null | undef
     set(editor, { id, from, to, instruction, ends: [sent.firstChild?.type.name ?? "", sent.lastChild?.type.name ?? ""], result: null });
     setStatus("The AI is editing the selected text…");
     const all = from <= 1 && to >= doc.content.size - 1;
-    const result = await rewriteText(setup.projectSlug, {
-      kind: setup.kind,
-      entry: setup.entry,
-      // With the blocks around it, so part of a line goes as a paragraph (part of a list item as a list).
-      // As plain JSON: ProseMirror's attrs (a heading's level, a list's start) are null-prototype objects, which a server
-      // action can't send (they'd arrive as a placeholder, and the text be refused).
-      text: plain({ type: "doc", content: sent.toJSON() as Doc["content"] }),
-      whole: all ? undefined : plain(editor.getJSON()),
-      instruction,
-    }).catch(() => ({ error: "The AI couldn't edit the text. Try again in a moment.", content: undefined }));
+    const result = await trpc.askAi.rewrite
+      .mutate({
+        project: setup.projectSlug,
+        kind: setup.kind,
+        entry: setup.entry,
+        // With the blocks around it, so part of a line goes as a paragraph (part of a list item as a list).
+        text: { type: "doc", content: sent.toJSON() as Doc["content"] },
+        whole: all ? undefined : editor.getJSON(),
+        instruction,
+      })
+      .then(
+        ({ content }) => ({ content: content as Doc, error: undefined }),
+        (error: unknown) => ({ content: undefined, error: errorMessage(error, "The AI couldn't edit the text. Try again in a moment.") }),
+      );
     // Discarded, lost or asked again since: this answer is no one's.
     const now = !editor.isDestroyed && ask(editor.state);
     if (!now || now.id !== id) {
@@ -219,7 +222,7 @@ export function useAskAi(editor: Editor | null, setup: AskAiSetup | null | undef
     if (!result.content) {
       set(editor, null);
       setStatus("");
-      toast.error(result.error ?? "The AI couldn't edit the text. Try again in a moment.");
+      toast.error(result.error);
       // Try again pressed: its button went with the version, so back to the text.
       if (document.activeElement === document.body) {
         editor.commands.focus();

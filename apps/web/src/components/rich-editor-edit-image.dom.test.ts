@@ -14,7 +14,6 @@ const generate = async ({ project, ...input }: { project: string }) => {
   }
   return answer.image;
 };
-vi.mock("@/server/rewrite", () => ({}));
 const refresh = vi.fn();
 const router = { refresh, push: vi.fn(), replace: vi.fn() };
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => router }));

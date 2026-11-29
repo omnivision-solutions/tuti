@@ -1,15 +1,26 @@
 // @vitest-environment happy-dom
 import type { Editor } from "@tiptap/react";
+import { TRPCClientError } from "@trpc/client";
 import { act, createElement as h, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+/** The AI's answer, by project and input: `{ content }`, or `{ error }` as the router refuses with it. */
 const rewriteText = vi.fn();
-vi.mock("@/server/rewrite", () => ({ rewriteText }));
+const mutate = async ({ project, ...input }: { project: string }) => {
+  const answer = await rewriteText(project, input);
+  if (answer.error) {
+    throw new TRPCClientError(answer.error, { result: { error: { message: answer.error, code: -32600, data: { code: "ai_failed", httpStatus: 502 } } } });
+  }
+  return answer;
+};
 const toast = Object.assign(vi.fn(), { error: vi.fn() });
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@/lib/upload-image", () => ({ uploadImage: vi.fn(), uploadFile: vi.fn() }));
-vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
+vi.mock("@/components/trpc", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/trpc")>()),
+  useTRPCClient: () => ({ askAi: { rewrite: { mutate } } }),
+}));
 
 const { RichEditor } = await import("./rich-editor");
 
@@ -160,11 +171,11 @@ test("the team's own instruction is sent and kept for next time, the last 5, new
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, instruction);
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    rewriteText.mockResolvedValueOnce({ error: "The AI couldn't edit the text. Try again in a moment." });
+    rewriteText.mockResolvedValueOnce({ error: "The AI's version couldn't be used. Try again." });
     await act(async () => input.form!.requestSubmit());
     expect(rewriteText).toHaveBeenLastCalledWith("acme", expect.objectContaining({ instruction }));
   }
-  expect(toast.error).toHaveBeenCalledWith("The AI couldn't edit the text. Try again in a moment.");
+  expect(toast.error).toHaveBeenCalledWith("The AI's version couldn't be used. Try again.");
   expect(view.shown("working")).toBeNull();
 
   await view.select(SECOND, SECOND + 26);
@@ -413,21 +424,6 @@ test("from the selection bar it says it edits the selected text, with no Draft w
   expect(document.querySelector('[role="dialog"]')!.textContent).toContain("It edits the selected text.");
   expect(shown.button("Draft with AI…")).toBeUndefined();
   void view;
-});
-
-test("what's sent is plain objects throughout, a heading's attrs too (a server action can't send ProseMirror's null-prototype ones)", async () => {
-  const titled = { type: "doc", content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Faster exports" }] }, paragraph("They run quietly.")] };
-  const view = await editor({ initial: titled });
-  // The line under the heading: the whole text, heading and all, goes along as context.
-  const line = 1 + "Faster exports".length + 1 + 1;
-  await view.select(line, line + "They run quietly.".length);
-  await view.click("Ask AI");
-  rewriteText.mockResolvedValueOnce({ error: "x" });
-  await view.click("Shorter");
-  expect(rewriteText.mock.lastCall![1].whole).toEqual(expect.objectContaining({ content: expect.arrayContaining([expect.objectContaining({ type: "heading" })]) }));
-  const plainThroughout = (value: unknown): boolean =>
-    value === null || typeof value !== "object" || ((Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype) && Object.values(value).every(plainThroughout));
-  expect(plainThroughout(rewriteText.mock.lastCall![1])).toBe(true);
 });
 
 test("on a text with nothing written yet it says so; closed without asking, focus goes back to the button that opened it", async () => {

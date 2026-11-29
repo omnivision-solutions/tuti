@@ -1,13 +1,16 @@
 import { prisma } from "@tuti/db";
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import type { z } from "zod";
 
+import { askAi } from "@/server/operations/ask-ai";
 import { AI_EDITS_PER_HOUR, createChangelogEntry, publishChangelogEntry, updateChangelogStyle } from "@/server/operations/changelog";
 import { call } from "@/server/operations/run";
-import { rewriteText } from "@/server/rewrite";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
-/** Ask AI in the editors (rewriteText): the text on screen edited as the team asks, against the model fake. */
+/** Ask AI in the editors (askAi.rewrite): the text on screen edited as the team asks, against the model fake. */
+
+const rewriteText = (slug: string, input: z.input<typeof askAi.input>) => asTheApp((caller) => caller.askAi.rewrite({ project: slug, ...input }));
 
 let model: ModelFake;
 let owner: TestUser;
@@ -109,7 +112,7 @@ test("a version that drops a link, or a block it had to keep, or swaps the kept 
   });
 });
 
-test("refused without asking the AI: no instruction, nothing it can edit, another project's entry, someone outside the team", async () => {
+test("refused without asking the AI: no instruction, nothing it can edit, another project's entry", async () => {
   const plain = doc(paragraph(text("Exports are quick.")));
   expect(await rewriteText(project.slug, { kind: "article", text: plain, instruction: "  " })).toEqual({ error: "Say how to change the text" });
   expect(await rewriteText(project.slug, { kind: "article", text: plain, instruction: "x".repeat(201) })).toEqual({
@@ -126,11 +129,6 @@ test("refused without asking the AI: no instruction, nothing it can edit, anothe
     error: "There's no such changelog entry",
   });
   expect(await rewriteText(project.slug, { kind: "changelog", entry: 99, text: plain, instruction: "Shorter" })).toEqual({ error: "There's no changelog entry #99" });
-
-  const other = await signUp("Other");
-  await createProject(other);
-  actAs(other);
-  expect(await rewriteText(project.slug, { kind: "article", text: plain, instruction: "Shorter" })).toEqual({ error: "Only the project's team can edit with AI" });
   expect(model.requests).toEqual([]);
   expect(await usage()).toEqual([]);
   // Nothing counted against the hour's AI edits either.

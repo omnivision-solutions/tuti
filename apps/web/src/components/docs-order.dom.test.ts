@@ -28,7 +28,6 @@ vi.mock("next/navigation", async (importOriginal) => ({
   usePathname: () => "/app/acme/docs/inviting-your-team",
 }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
-vi.mock("@/server/rewrite", () => ({}));
 
 const { ArticleActions, ArticleChanges, ArticleEditor, ArticleForm, ArticleSaveButton, RestoreDeletedButton } = await import("./docs");
 const { TRPCClientError } = await import("@trpc/client");
