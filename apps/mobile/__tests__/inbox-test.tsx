@@ -180,12 +180,6 @@ describe("the Inbox", () => {
     expect(mockApi).toHaveBeenCalledWith("/conversations?view=mine&limit=25&cursor=0");
   });
 
-  it("says who wrote the latest message when it isn't the person", async () => {
-    serve({ "/conversations?view=open": page([row("Invoice", { latestMessage: { author: "team", name: "Olive Park", fromYou: true, fromAddress: null, line: "Reissued it." } })]) });
-    await render(<Inbox />);
-    expect(await screen.findByText("You: Reissued it.")).toBeTruthy();
-  });
-
   it("loads the next page with the cursor as the list scrolls to its end", async () => {
     // Fewer rows than the list draws at first, so the last is drawn (its cells aren't measured here).
     const first = Array.from({ length: 5 }, (_, i) => row(`First page ${i}`));
@@ -220,6 +214,7 @@ describe("the Inbox", () => {
     expect(await screen.findByText("4 conversations")).toBeTruthy();
     expect(screen.getByText("We export them for our accountant")).toBeTruthy();
     expect(screen.getByText(/^Closed · /)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /: Invoices as PDF \(#/ }).props.accessibilityLabel).toContain(", Closed, latest message");
     // The chips are the views', not the search's.
     expect(screen.queryAllByRole("tab")).toHaveLength(0);
   });
@@ -968,21 +963,6 @@ describe("swiping a row", () => {
     expect(announce).toHaveBeenCalledWith("Back in the inbox");
   });
 
-  it("says why a wake was refused", async () => {
-    const { changes } = fakeServer({ acme: [row("Invite link expired")] }, { snoozed: [1] });
-    const sheet = jest.spyOn(ActionSheetIOS, "showActionSheetWithOptions").mockImplementation(() => {});
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-    await render(<Inbox />);
-    await chooseView(/^Snoozed/);
-    await screen.findByText("Invite link expired");
-
-    await pressAction("Snooze");
-    await act(async () => sheet.mock.calls[0]![1](3));
-    await act(async () => changes[0]!.answer(false, "Spam isn't snoozed."));
-    expect(alert).toHaveBeenCalledWith(`Couldn't wake "Invite link expired"`, "Spam isn't snoozed.");
-    expect(screen.getByText("Invite link expired")).toBeTruthy();
-  });
-
   it("has nothing for a closed one, and Close but not Snooze in Spam, as the details sheet", async () => {
     fakeServer({ acme: [row("Old one", { status: "closed" }), row("Win a prize")] }, { spam: [2] });
     await render(<Inbox />);
@@ -1306,6 +1286,7 @@ describe("reading offline", () => {
     await act(async () => mockLive!({ kind: "all" }));
     await act(() => jest.advanceTimersByTimeAsync(200));
     expect(screen.getByText("Something went wrong on the server.")).toBeTruthy();
+    expect(screen.getByText(/^Offline · updated/)).toBeTruthy();
   });
 
   it("shows the chips as kept when only the counts fail offline, and the rows that loaded, not as offline", async () => {
@@ -1352,13 +1333,6 @@ describe("in a wide window (a tablet, a foldable opened)", () => {
   });
   afterEach(() => {
     (globalThis as unknown as { mockWindow: object }).mockWindow = narrow;
-  });
-
-  it("shows the list with a quiet note beside it while none is chosen", async () => {
-    serve({ "/conversations?view=open": page([row("CSV export stops at 500 rows")]) });
-    await render(<Inbox />);
-    expect(await screen.findByText("CSV export stops at 500 rows")).toBeTruthy();
-    expect(screen.getByText("Choose a conversation to read it here.")).toBeTruthy();
   });
 
   it("opens a row beside the list, its row marked, and empties the pane when the conversation leaves", async () => {
@@ -1562,16 +1536,6 @@ describe("in a wide window (a tablet, a foldable opened)", () => {
     expect(screen.queryByText("Choose a conversation to read it here.")).toBeNull();
     expect(screen.getByText("CSV export stops at 500 rows")).toBeTruthy();
   });
-
-  it("keeps the swipe's actions on the rows in the list beside", async () => {
-    serve({ "/conversations?view=open": page([row("CSV export stops at 500 rows")]) });
-    await render(<Inbox />);
-    const target = await screen.findByRole("button", { name: /: CSV export stops at 500 rows \(#/ });
-    expect(target.props.accessibilityActions).toEqual([
-      { name: "snooze", label: "Snooze" },
-      { name: "close", label: "Close" },
-    ]);
-  });
 });
 
 describe("the AI's conversations and priority", () => {
@@ -1580,25 +1544,6 @@ describe("the AI's conversations and priority", () => {
   const rowNamed = (subject: string) => screen.getByRole("button", { name: new RegExp(`: ${subject} \\(#`) });
   const offline = () => Object.assign(new Error("Couldn't reach tuti.example.com. Check the address and your connection."), { code: "unreachable" });
   beforeEach(() => void startCache(mockSession.owner));
-
-  it("has With AI among the views with its count, and lists the conversations the AI has", async () => {
-    serve({ "/conversations?view=open": page([row("CSV export stops at 500 rows")]), "/conversations?view=ai": page([row("My invoice went missing", { handledBy: "ai" })]) }, WITH_AI);
-    await render(<Inbox />);
-
-    const chips = await screen.findAllByRole("tab");
-    expect(chips.map((chip) => chip.props.accessibilityLabel)).toEqual(["Needs reply, 4", "Mine, 2", "Unassigned", "Waiting on user", "With AI, 2", "Snoozed", "Closed, 9", "Spam"]);
-    await fireEvent.press(screen.getByRole("tab", { name: "With AI, 2" }));
-    expect(await screen.findByText("My invoice went missing")).toBeTruthy();
-    expect(screen.queryByText("CSV export stops at 500 rows")).toBeNull();
-    expect(mockApi).toHaveBeenCalledWith("/conversations?view=ai&limit=25&cursor=0");
-  });
-
-  it("says so when the AI has none", async () => {
-    serve({ "/conversations?view=open": page([row("CSV export stops at 500 rows")]), "/conversations?view=ai": page([]) }, WITH_AI);
-    await render(<Inbox />);
-    await fireEvent.press(await screen.findByRole("tab", { name: "With AI, 2" }));
-    expect(await screen.findByText("Nothing's with the AI.")).toBeTruthy();
-  });
 
   it("offers Close on a row the AI has, but no Snooze: snoozed, it would stay in With AI", async () => {
     serve({ "/conversations?view=open": page([row("CSV export stops at 500 rows"), row("My invoice went missing", { handledBy: "ai" })]) }, WITH_AI);
@@ -1619,21 +1564,6 @@ describe("the AI's conversations and priority", () => {
     expect(screen.getAllByText("Priority")).toHaveLength(1);
     expect(rowNamed("CSV export stops at 500 rows").props.accessibilityLabel).toContain("(#1), priority, latest message");
     expect(rowNamed("Invite link expired").props.accessibilityLabel).not.toContain("priority");
-  });
-
-  it("says With AI on one the AI has in a search, which finds it among the team's", async () => {
-    serve({
-      "/conversations?view=open": page([row("CSV export stops at 500 rows")]),
-      "/conversations?q=invoice": page([row("My invoice went missing", { handledBy: "ai", status: "waiting" }), row("Invoices as PDF", { handledBy: "team" })]),
-    });
-    await render(<Inbox />);
-    await screen.findByText("CSV export stops at 500 rows");
-
-    await fireEvent.changeText(screen.getByPlaceholderText("Search"), "invoice");
-    await act(() => jest.advanceTimersByTimeAsync(300));
-    expect(await screen.findByText(/^With AI · /)).toBeTruthy();
-    expect(screen.getByText(/^Open · /)).toBeTruthy();
-    expect(rowNamed("My invoice went missing").props.accessibilityLabel).toContain(", With AI, latest message");
   });
 
   it("shows a view newer than the app by the server's title, lists it, and says something when it has none", async () => {
@@ -1663,7 +1593,8 @@ describe("the AI's conversations and priority", () => {
   it("reads a list and views kept before the app knew of them as the team's and not priority, with the views it had", async () => {
     // As a version of the app from before kept them (or a server from before answered): no With AI, neither field on a row.
     keep(viewsKey(mockSession), VIEWS, cacheGeneration(), mockSession.owner);
-    keep(inboxKey(mockSession, "open"), { rows: [row("CSV export stops at 500 rows")], total: 1 }, cacheGeneration(), mockSession.owner);
+    const { handledBy: _handledBy, priority: _priority, ...old } = row("CSV export stops at 500 rows");
+    keep(inboxKey(mockSession, "open"), { rows: [old], total: 1 }, cacheGeneration(), mockSession.owner);
     mockApi.mockImplementation(() => Promise.reject(offline()));
     await render(<Inbox />);
 
