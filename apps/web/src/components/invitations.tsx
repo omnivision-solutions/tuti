@@ -27,7 +27,6 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { type InviteLink, keepLinks, nextRow } from "@/lib/invite-links";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/roles";
-import { acceptInvitation } from "@/server/invitations";
 
 /**
  * Team & roles' "Invite people": the invite form in a dialog. It stays open on the result, which has the link to copy
@@ -360,15 +359,21 @@ function CopyLink({ label, url }: { label: string; url: string }) {
 }
 
 export function AcceptInvitationButton({ token }: { token: string }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
     <Button
       disabled={pending}
       onClick={() =>
         startTransition(async () => {
-          const result = await acceptInvitation(token);
-          if (result?.error) {
-            toast.error(result.error);
+          try {
+            const { project } = await trpc.invitations.accept.mutate({ token });
+            // Into the project, with the /app layout's list of your projects refreshed: the new one too.
+            router.push(`/app/${project}`);
+            router.refresh();
+          } catch (error) {
+            toast.error(errorMessage(error));
           }
         })
       }

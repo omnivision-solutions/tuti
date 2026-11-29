@@ -269,7 +269,11 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // Internal (the app's only, through tRPC): run through the caller as a teammate, below.
   "inbox.list": () => ({ q: "matrix", overview: true }),
   "inbox.newConversationEmails": () => ({ on: false }),
+  "invitations.accept": (f) => ({ token: f.joinToken }),
+  "invitations.acceptMine": (f) => ({ id: f.ownersInvitationId }),
   "invitations.create": () => ({ email: `e2e-${crypto.randomUUID()}@example.com`, role: "MEMBER" }),
+  "invitations.decline": (f) => ({ id: f.ownersInvitationId }),
+  "invitations.mine": () => ({}),
   "invitations.revoke": (f) => ({ id: f.pendingInvitationId }),
   "invitations.send": (f) => ({ id: f.unsentInvitationId }),
   "invitations.sendAll": () => ({}),
@@ -668,6 +672,13 @@ async function createFixture(own: "domain" | "site" = "domain") {
       data: { projectId: project.id, email: `e2e-${crypto.randomUUID()}@example.com`, tokenHash: hashInvitationToken(crypto.randomUUID()), createdById: owner.id, expiresAt: new Date(Date.now() + 60_000), sentAt },
     });
   const [pendingInvitation, unsentInvitation] = [await invite(new Date()), await invite(null)];
+  // A link invite (no address: invitations.accept with its token) and one to the owner's own address
+  // (invitations.acceptMine, invitations.decline): the owner's on the team already, so accepting just opens the project.
+  const joinToken = crypto.randomUUID();
+  await prisma.invitation.create({ data: { projectId: project.id, tokenHash: hashInvitationToken(joinToken), createdById: owner.id, expiresAt: new Date(Date.now() + 60_000), sentAt: new Date() } });
+  const ownersInvitation = await prisma.invitation.create({
+    data: { projectId: project.id, email: owner.email.toLowerCase(), tokenHash: hashInvitationToken(crypto.randomUUID()), createdById: owner.id, expiresAt: new Date(Date.now() + 60_000), sentAt: new Date() },
+  });
   const workflow = await prisma.workflow.create({
     data: { projectId: project.id, name: `${marker} workflow`, trigger: "conversation_started", position: 1, actions: [{ kind: "mark_priority" }] },
   });
@@ -781,6 +792,8 @@ async function createFixture(own: "domain" | "site" = "domain") {
     workflowId: workflow.id,
     teammateMemberId: teammateMember.id,
     pendingInvitationId: pendingInvitation.id,
+    joinToken,
+    ownersInvitationId: ownersInvitation.id,
     unsentInvitationId: unsentInvitation.id,
     codeChangeId: codeChange.id,
     postId: first!.id,

@@ -16,7 +16,7 @@ import { actAs, addMember, createProject, redirectTarget, signUp, type TestUser,
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 
-import { acceptInvitation } from "./invitations";
+import { acceptInvitation } from "@/test/joining";
 import { createInvitation, removeMember } from "@/test/team";
 import { emailPasswordReset, setNewPassword } from "@/test/password-resets";
 

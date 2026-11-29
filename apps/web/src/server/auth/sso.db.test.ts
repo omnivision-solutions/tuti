@@ -6,7 +6,7 @@ import { SignJWT } from "jose";
 import { beforeEach, describe, expect, test } from "vitest";
 
 import { GET } from "@/app/portal/[project]/(site)/sso/route";
-import { acceptInvitation } from "@/server/invitations";
+import { acceptInvitation } from "@/test/joining";
 import { createProject as createProjectAction } from "@/server/projects";
 import { getSession } from "@/server/session";
 import { actAs, createProject, signUp } from "@/test/helpers";
@@ -229,7 +229,7 @@ describe("SSO users only exist in their project's portal", () => {
     });
 
     actAs(await ssoUser());
-    expect(await acceptInvitation(token)).toEqual({ error: "Sign in to accept this invite" });
+    expect(await acceptInvitation(token)).toEqual({ error: "Sign in to do this" });
     expect(await prisma.teamMember.count({ where: { projectId: project.id } })).toBe(1);
   });
 });

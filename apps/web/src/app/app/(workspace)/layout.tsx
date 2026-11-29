@@ -13,9 +13,9 @@ import { appWidgetProject } from "@/lib/app-portal";
 import { DOCS_TREE_FOLDED_SCRIPT } from "@/lib/docs-tree-fold";
 import { PANE_WIDTHS_SCRIPT } from "@/lib/pane-width";
 import { LAST_PROJECT_COOKIE } from "@/lib/last-project";
-import { pendingInvitationsFor } from "@/server/invitation-lookup";
 import { listMyProjects } from "@/server/membership";
 import { getSession } from "@/server/session";
+import { unlessForbidden } from "@/server/trpc/server";
 
 /** Every /app page: signed-in only, same sidebar shell (components/app-shell.tsx). */
 export default async function AppLayout({ children }: LayoutProps<"/app">) {
@@ -24,7 +24,9 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
     redirect("/app/auth/sign-in");
   }
 
-  const [invitations, licenses] = await Promise.all([pendingInvitationsFor(session.user), prisma.planLicense.count({ where: { userId: session.user.id } })]);
+  // Refused (an account with a single sign-on identity lists no invites): no banner, the dashboard all the same.
+  const [mine, licenses] = await Promise.all([unlessForbidden((caller) => caller.invitations.mine({})), prisma.planLicense.count({ where: { userId: session.user.id } })]);
+  const invitations = mine?.invitations ?? [];
   const projects = await Promise.all(
     (await listMyProjects(session.user.id)).map(async (project) => ({ ...project, portalUrl: await portalAddress(project.slug) })),
   );
