@@ -1,13 +1,15 @@
 import { randomBytes } from "node:crypto";
 
 import { type CertificateStatus, Prisma, prisma } from "@tuti/db";
-import { log } from "@tuti/shared";
+import { log, planIncludes } from "@tuti/shared";
 import { z } from "zod";
 
 import { customDomainTarget, normalizeHostname, verificationRecord } from "@/lib/custom-domains";
+import { appUrl } from "@/lib/hosts";
 
 import { certificateStatus, CloudflareError, cloudflareConfigured, createCustomHostname, deleteCustomHostname, getCustomHostname } from "../cloudflare";
 import { forgetCustomDomain, txtRecords } from "../custom-domains";
+import { oneClickDns } from "../domain-connect";
 import { actingUserId, defineOperation, OperationError } from "./define";
 import { lockOwnAddress } from "./own-address";
 import { requirePlan } from "./plan";
@@ -114,6 +116,49 @@ export const getDomain = defineOperation({
   input: z.object({}),
   output: z.object({ domain: domainOutput.nullable().describe("The custom domain; null if none") }).describe("The portal's custom domain"),
   run: async ({ projectId }) => ({ domain: await customDomain(projectId) }),
+});
+
+/** Internal: Settings → Domain's plan: whether it includes a domain of the team's own, and a path of its site. */
+export const getDomainPlan = defineOperation({
+  name: "settings.domain",
+  title: "Get the domain settings' plan",
+  summary: "Settings → Domain: whether the project's plan includes a custom domain, and a path of its own site.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({ customDomain: z.boolean(), sitePath: z.boolean() }),
+  run: async ({ projectId }) => {
+    const { plan } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true } });
+    return { customDomain: planIncludes(plan, "customDomain"), sitePath: planIncludes(plan, "sitePath") };
+  },
+});
+
+/**
+ * Internal: Settings → Domain's one-click DNS: while the custom domain waits for its records, its DNS provider's link
+ * that adds them (Domain Connect), coming back to the page; null where there's none. Read on its own, so the page
+ * doesn't wait for its lookups.
+ */
+export const getDomainConnect = defineOperation({
+  name: "settings.domainConnect",
+  title: "Get the one-click DNS link",
+  summary: "Settings → Domain: the custom domain's DNS provider's link that adds its records in one click, while it waits for them; null where there's none.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({ oneClick: z.object({ provider: z.string(), url: z.string() }).nullable() }),
+  run: async ({ projectId }) => {
+    const [domain, { slug }] = await Promise.all([customDomain(projectId), prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } })]);
+    const target = domain?.records.find((record) => record.type === "CNAME")?.value;
+    const token = domain?.records.find((record) => record.type === "TXT")?.value.replace(/^tuti-verify=/, "");
+    if (domain?.status !== "pending" || !target || !token) {
+      return { oneClick: null };
+    }
+    return { oneClick: await oneClickDns(domain.hostname, "custom-domain", { target, token }, new URL(`/app/${slug}/settings/domain`, appUrl()).href) };
+  },
 });
 
 export const setDomain = defineOperation({

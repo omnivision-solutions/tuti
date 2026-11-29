@@ -3,11 +3,10 @@ import { NextRequest } from "next/server";
 import { beforeEach, expect, test } from "vitest";
 
 import { proxy } from "@/proxy";
-import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
+import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createRedirect, deleteRedirect, listRedirects } from "./operations/redirects";
 import { call } from "./operations/run";
-import { removeRedirect, saveRedirect } from "./portal-settings";
 
 /** Settings → Domain → Redirects: old addresses on a portal sent on to new ones, by proxy.ts. */
 
@@ -85,22 +84,4 @@ test("a rule saved before its address became one of the portal's own never takes
 test("up to 200 per project", async () => {
   await prisma.portalRedirect.createMany({ data: Array.from({ length: 200 }, (_, i) => ({ projectId: project.id, from: `/old/${i}`, to: "/docs" })) });
   await expect(call(createRedirect, as(), { from: "/one-more", to: "/docs" })).rejects.toMatchObject({ message: expect.stringContaining("Up to 200 redirects") });
-});
-
-test("Customize's form: admins add and delete them, members can't", async () => {
-  const form = (fields: Record<string, string>) => {
-    const data = new FormData();
-    for (const [name, value] of Object.entries(fields)) {
-      data.set(name, value);
-    }
-    return data;
-  };
-  actAs(await addMember(project.id, "MEMBER"));
-  expect(await saveRedirect(project.slug, {}, form({ from: "/kb", to: "/docs" }))).toEqual({ error: "Only project owners and admins can change the portal's redirects" });
-  actAs(owner);
-  expect(await saveRedirect(project.slug, {}, form({ from: "/kb", to: "/docs" }))).toEqual({});
-  expect(await saveRedirect(project.slug, {}, form({ from: "kb", to: "/docs" }))).toEqual({ error: expect.stringContaining("path") });
-  const [rule] = (await call(listRedirects, as(), {})).redirects;
-  expect(await removeRedirect(project.slug, rule!.id)).toEqual({});
-  expect((await call(listRedirects, as(), {})).redirects).toEqual([]);
 });

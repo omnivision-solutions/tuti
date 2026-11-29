@@ -43,7 +43,10 @@ test("the team puts the portal under a path of its own site: its site forwards i
   await owner.setViewportSize(desktop);
   // While it's set up the button is off, and keeps focus.
   let release = await holdActions(owner);
+  // Saved through tRPC (site.set), not a server action.
+  const settingUp = trpcRequest(owner, "site.set");
   await owner.getByRole("button", { name: "Set up sub-folder" }).click();
+  await settingUp;
   await expect(owner.getByRole("button", { name: "Setting up…" })).toHaveAttribute("aria-disabled", "true");
   await expect(owner.getByRole("button", { name: "Setting up…" })).toBeFocused();
   await release();

@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRightIcon, InfoIcon, MoreHorizontalIcon } from "lucide-react";
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { usePreview } from "@/components/customize-shell";
@@ -20,9 +20,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { keepingFields } from "@/lib/forms";
 import type { FormState } from "@/server/form-state";
-import { removeRedirect, saveRedirect } from "@/server/portal-settings";
 
 type Redirect = { id: string; from: string; to: string };
 
@@ -31,15 +31,18 @@ const OLD_ADDRESS = "redirect-from";
 /** Settings → Domain → Redirects (see the redirects.* operations): old addresses on the portal, and where they now go. */
 export function RedirectsSettings({ projectSlug, redirects, max }: { projectSlug: string; redirects: Redirect[]; max: number }) {
   const preview = usePreview();
+  const trpc = useTRPCClient();
   const form = useRef<HTMLFormElement>(null);
-  const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const result = await saveRedirect(projectSlug, prev, formData);
-    if (!result.error) {
-      toast.success("Redirect added");
-      form.current?.reset();
-      preview.reload();
+  const [state, action, pending] = useActionState<FormState, FormData>(async (_prev, formData) => {
+    try {
+      await trpc.redirects.create.mutate({ project: projectSlug, from: String(formData.get("from") ?? ""), to: String(formData.get("to") ?? "") });
+    } catch (error) {
+      return { error: errorMessage(error) };
     }
-    return result;
+    toast.success("Redirect added");
+    form.current?.reset();
+    preview.reload();
+    return {};
   }, {});
   // One deleted: its row, and the ⋯ menu that had focus, is gone. Focus goes to the form's first field. Only where it
   // was lost: one a teammate deleted leaves focus where it is.
@@ -128,8 +131,9 @@ export function RedirectsSettings({ projectSlug, redirects, max }: { projectSlug
 /** A redirect's ⋯ menu: Delete, which asks first. */
 function RedirectRow({ projectSlug, redirect }: { projectSlug: string; redirect: Redirect }) {
   const [open, setOpen] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, startDeleting] = useTransition();
   const preview = usePreview();
+  const trpc = useTRPCClient();
   return (
     <li className="flex items-center gap-2 px-4 py-2.5 @min-[34rem]/settings:px-5">
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 font-mono text-xs leading-5">
@@ -164,13 +168,15 @@ function RedirectRow({ projectSlug, redirect }: { projectSlug: string; redirect:
               disabled={pending}
               focusableWhenDisabled
               onClick={() =>
-                startTransition(async () => {
-                  const result = await removeRedirect(projectSlug, redirect.id);
-                  if (result.error) {
-                    toast.error(result.error);
+                startDeleting(async () => {
+                  try {
+                    await trpc.redirects.delete.mutate({ project: projectSlug, id: redirect.id });
+                  } catch (error) {
+                    toast.error(errorMessage(error));
                     return;
                   }
-                  setOpen(false);
+                  // In a transition, so it closes with the refresh that takes the row away (#1307).
+                  startTransition(() => setOpen(false));
                   toast.success("Redirect deleted");
                   preview.reload();
                 })

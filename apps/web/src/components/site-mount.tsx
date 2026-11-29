@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRightIcon, ExternalLinkIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -23,10 +24,11 @@ import { SettingBlock, SettingRow } from "@/components/settings-card";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 import { keepingFields } from "@/lib/forms";
+import { siteFormAddress } from "@/lib/site-form-address";
 import { sitePrompt } from "@/lib/site-prompt";
 import type { FormState } from "@/server/form-state";
-import { removeSiteMount, saveSite, verifySiteSetup } from "@/server/portal-settings";
 
 /** The rules in general, with each platform's: for doing it by hand. */
 const SITE_PATH_DOCS = "https://github.com/omnivision-solutions/tuti/blob/main/docs/site-path.md";
@@ -127,9 +129,25 @@ function ForwardRules({ rules, tutiAddress, guides }: { rules: Site["forward"]; 
   );
 }
 
-/** The site's address and the path, as two fields: saveSite puts them together. */
+/** The site's address and the path, as two fields, put together (siteFormAddress) for site.set. */
 function AddSiteForm({ projectSlug, portalAddress }: { projectSlug: string; portalAddress: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>((prev, formData) => saveSite(projectSlug, prev, formData), {});
+  const trpc = useTRPCClient();
+  // The page's queue: a check and a removal run one after the other, as they did before tRPC.
+  const inOrder = useInOrder();
+  const router = useRouter();
+  const [state, action, pending] = useActionState<FormState, FormData>(async (_prev, formData) => {
+    const address = siteFormAddress(String(formData.get("site") ?? ""), String(formData.get("path") ?? ""));
+    if ("error" in address) {
+      return { error: address.error };
+    }
+    try {
+      await inOrder(() => trpc.site.set.mutate({ project: projectSlug, url: address.url }));
+    } catch (error) {
+      return { error: errorMessage(error) };
+    }
+    router.refresh();
+    return {};
+  }, {});
   return (
     <form {...keepingFields(action)} className="flex flex-col divide-y">
       <SettingRow label="Your site" description="The site your portal goes under." htmlFor="site-origin">
@@ -169,6 +187,10 @@ function AddSiteForm({ projectSlug, portalAddress }: { projectSlug: string; port
 }
 
 function CheckSiteButton({ projectSlug, url }: { projectSlug: string; url: string }) {
+  const trpc = useTRPCClient();
+  // The page's queue: a check and a removal run one after the other, as they did before tRPC.
+  const inOrder = useInOrder();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
     <Button
@@ -176,12 +198,14 @@ function CheckSiteButton({ projectSlug, url }: { projectSlug: string; url: strin
       focusableWhenDisabled
       onClick={() =>
         startTransition(async () => {
-          const result = await verifySiteSetup(projectSlug);
-          if (result.error) {
-            toast.error(result.error);
-          } else {
-            toast.success(`Your portal is at ${url}`);
+          try {
+            await inOrder(() => trpc.site.verify.mutate({ project: projectSlug }));
+          } catch (error) {
+            toast.error(errorMessage(error));
+            return;
           }
+          toast.success(`Your portal is at ${url}`);
+          router.refresh();
         })
       }
     >
@@ -191,6 +215,10 @@ function CheckSiteButton({ projectSlug, url }: { projectSlug: string; url: strin
 }
 
 function RemoveSiteButton({ projectSlug, url, portalAddress }: { projectSlug: string; url: string; portalAddress: string }) {
+  const trpc = useTRPCClient();
+  // The page's queue: a check and a removal run one after the other, as they did before tRPC.
+  const inOrder = useInOrder();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
     <AlertDialog>
@@ -207,12 +235,14 @@ function RemoveSiteButton({ projectSlug, url, portalAddress }: { projectSlug: st
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                const result = await removeSiteMount(projectSlug);
-                if (result.error) {
-                  toast.error(result.error);
-                } else {
-                  toast.success(`${url} removed`);
+                try {
+                  await inOrder(() => trpc.site.remove.mutate({ project: projectSlug }));
+                } catch (error) {
+                  toast.error(errorMessage(error));
+                  return;
                 }
+                toast.success(`${url} removed`);
+                router.refresh();
               })
             }
           >

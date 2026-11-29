@@ -1,20 +1,15 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
-import { planIncludes, planNeeded } from "@tuti/shared";
-import { notFound } from "next/navigation";
+import { planNeeded } from "@tuti/shared";
 
 import { OwnAddressSettings } from "@/components/own-address";
 import { PlanNotice } from "@/components/plan-notice";
 import { RedirectsSettings } from "@/components/redirects-settings";
 import { SettingsPane } from "@/components/settings-card";
 import { customDomainTarget } from "@/lib/custom-domains";
-import { appUrl, portalUrl } from "@/lib/hosts";
+import { portalUrl } from "@/lib/hosts";
 import { MAX_REDIRECTS } from "@/lib/portal-redirects";
-import { oneClickDns } from "@/server/domain-connect";
-import { getAdminProject } from "@/server/membership";
-import { customDomain } from "@/server/operations/domain";
-import { siteMountView } from "@/server/operations/site";
 import { upgradePrompt } from "@/lib/upgrade-prompt";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Domain · Settings" };
 
@@ -24,27 +19,20 @@ export const metadata: Metadata = { title: "Domain · Settings" };
  */
 export default async function DomainSettingsPage(props: PageProps<"/app/[project]/settings/domain">) {
   const { project: slug } = await props.params;
-  const project = await getAdminProject(slug);
-  if (!project) {
-    notFound();
-  }
-  const [domain, site, { plan }, redirects] = await Promise.all([
-    customDomain(project.id),
-    siteMountView(project.id),
-    prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { plan: true } }),
-    prisma.portalRedirect.findMany({ where: { projectId: project.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, from: true, to: true } }),
+  const trpc = await serverCaller();
+  // Owners and admins only (settings.domain): anyone else gets a 404.
+  const [{ domain }, { site }, plan, { redirects }] = await Promise.all([
+    trpc.domain.get({ project: slug }),
+    trpc.site.get({ project: slug }),
+    trpc.settings.domain({ project: slug }),
+    trpc.redirects.list({ project: slug }),
   ]);
   // Set up before the plan dropped: kept, but not served.
-  const unpaid = domain && !planIncludes(plan, "customDomain") ? "customDomain" : site && !planIncludes(plan, "sitePath") ? "sitePath" : null;
+  const unpaid = domain && !plan.customDomain ? "customDomain" : site && !plan.sitePath ? "sitePath" : null;
   const portal = new URL(portalUrl(slug));
   // Its records added by its DNS provider in one click while it waits for them. Not awaited: the
   // button shows once its lookup is in.
-  const target = domain?.records.find((record) => record.type === "CNAME")?.value;
-  const token = domain?.records.find((record) => record.type === "TXT")?.value.replace(/^tuti-verify=/, "");
-  const oneClick =
-    domain?.status === "pending" && target && token
-      ? oneClickDns(domain.hostname, "custom-domain", { target, token }, new URL(`/app/${slug}/settings/domain`, appUrl()).href)
-      : null;
+  const oneClick = domain?.status === "pending" ? trpc.settings.domainConnect({ project: slug }).then((found) => found.oneClick) : null;
   return (
     <SettingsPane title="Domain">
       {unpaid && (
@@ -62,12 +50,12 @@ export default async function DomainSettingsPage(props: PageProps<"/app/[project
         site={site}
         domainsOn={Boolean(customDomainTarget())}
         notIncluded={{
-          domain: planIncludes(plan, "customDomain") ? null : planNeeded("customDomain"),
-          site: planIncludes(plan, "sitePath") ? null : planNeeded("sitePath"),
+          domain: plan.customDomain ? null : planNeeded("customDomain"),
+          site: plan.sitePath ? null : planNeeded("sitePath"),
         }}
         upgrade={{
-          domain: planIncludes(plan, "customDomain") ? null : upgradePrompt("customDomain", slug, true),
-          site: planIncludes(plan, "sitePath") ? null : upgradePrompt("sitePath", slug, true),
+          domain: plan.customDomain ? null : upgradePrompt("customDomain", slug, true),
+          site: plan.sitePath ? null : upgradePrompt("sitePath", slug, true),
         }}
         portalAddress={portal.host}
         protocol={portal.protocol}

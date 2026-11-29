@@ -4,7 +4,7 @@ import { expect, type Locator, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { apiFor, createProject, newPerson, png, signUp } from "./helpers";
+import { apiFor, createProject, isSave, newPerson, png, signUp, trpcRequest } from "./helpers";
 import { latestEmailTo, linkIn } from "./mail";
 
 test("the team sets what readers can do with an article and the docs' home, seeing each change before saving it", async ({ browser }, testInfo) => {
@@ -292,7 +292,10 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
   // Pasted from the old site: its path is what's matched.
   await owner.getByLabel("Old address").fill("https://help.acme.example/hc/en-us/articles/123-Billing");
   await owner.getByLabel("New address").fill("/roadmap");
+  // Saved through tRPC (redirects.create), not a server action.
+  const added = trpcRequest(owner, "redirects.create");
   await owner.getByRole("button", { name: "Add redirect" }).click();
+  await added;
   await expect(owner.getByText("Redirect added")).toBeVisible();
   const list = owner.getByRole("list", { name: "Redirects" });
   await expect(list).toContainText("/hc/en-us/articles/123-billing");
@@ -344,7 +347,7 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
   await owner.route("**/*", async (route) => {
-    if (route.request().method() === "POST" && route.request().headers()["next-action"]) await held;
+    if (isSave(route.request())) await held;
     await route.fallback();
   });
   await confirm.getByRole("button", { name: "Delete redirect" }).click();

@@ -5,7 +5,7 @@ import { expect, test } from "./fixtures";
 import { checkpoints } from "./checkpoint";
 import { issueCertificate, publishTxt } from "./dns";
 import { APP_URL, portalUrl } from "./env";
-import { apiFor, backToPortal, createProject, fillSignUp, holdActions, newPerson, signUp } from "./helpers";
+import { apiFor, backToPortal, createProject, fillSignUp, holdActions, newPerson, signUp, trpcRequest } from "./helpers";
 
 test("the team puts the portal on its own domain: adds it, verifies it with a TXT record, and people sign up and post there", async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
@@ -51,7 +51,10 @@ test("the team puts the portal on its own domain: adds it, verifies it with a TX
   await domainOption.click();
   await owner.getByRole("textbox", { name: "Custom domain" }).fill(domain);
   let release = await holdActions(owner);
+  // Saved through tRPC (domain.set), not a server action.
+  const connecting = trpcRequest(owner, "domain.set");
   await owner.getByRole("button", { name: "Connect domain" }).click();
+  await connecting;
   await expect(owner.getByRole("button", { name: "Connecting…" })).toHaveAttribute("aria-disabled", "true");
   await expect(owner.getByRole("button", { name: "Connecting…" })).toBeFocused();
   await release();

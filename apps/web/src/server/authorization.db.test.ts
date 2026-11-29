@@ -52,7 +52,6 @@ import * as media from "./media";
 import * as portalHandoff from "./portal-handoff";
 import * as passwordReset from "./password-reset";
 import * as planLicenses from "./plan-licenses";
-import * as portalSettings from "./portal-settings";
 import * as posts from "./posts";
 import * as projects from "./projects";
 import * as readerLanguage from "./reader-language";
@@ -104,7 +103,6 @@ const modules = {
   "password-reset": passwordReset,
   "plan-licenses": planLicenses,
   "portal-handoff": portalHandoff,
-  "portal-settings": portalSettings,
   posts,
   projects,
   "reader-language": readerLanguage,
@@ -527,16 +525,6 @@ const matrix: Matrix = {
       refusesSsoUsers: true,
       call: (slug) => portalHandoff.continueToPortal(slug, "a".repeat(43), "/"),
     },
-  },
-  "portal-settings": {
-    saveRedirect: { allowed: "ADMIN", call: (slug) => portalSettings.saveRedirect(slug, {}, form({ from: "/hc/en-us/articles/1", to: "/docs" })) },
-    removeRedirect: { allowed: "ADMIN", takesIds: true, call: (slug, f) => portalSettings.removeRedirect(slug, f.redirectId) },
-    saveCustomDomain: { allowed: "ADMIN", call: (slug) => portalSettings.saveCustomDomain(slug, {}, form({ hostname: `help.${slug}.example.org` })) },
-    verifyCustomDomain: { allowed: "ADMIN", call: (slug) => portalSettings.verifyCustomDomain(slug) },
-    removeCustomDomain: { allowed: "ADMIN", call: (slug) => portalSettings.removeCustomDomain(slug) },
-    saveSite: { allowed: "ADMIN", call: (slug) => portalSettings.saveSite(slug, {}, form({ url: `${site.origin}/help` })) },
-    verifySiteSetup: { allowed: "ADMIN", call: (slug) => portalSettings.verifySiteSetup(slug) },
-    removeSiteMount: { allowed: "ADMIN", call: (slug) => portalSettings.removeSiteMount(slug) },
   },
   posts: {
     createPost: {
@@ -1203,14 +1191,15 @@ test("every server action module is in the matrix", () => {
 });
 
 /** The actions for the portal under a path of the team's site, which get a project on one (the rest get one with a custom domain). */
-const SITE_ACTIONS = new Set(["portal-settings.saveSite", "portal-settings.verifySiteSetup", "portal-settings.removeSiteMount"]);
+/** On a project whose portal is on its own site (createFixture's "site"), not a custom domain. */
+const SITE_ACTIONS = new Set(["site.remove", "site.set", "site.verify"]);
 
 const cases = Object.entries(matrix).flatMap(([module, actions]) =>
   Object.entries(actions as Record<string, Case>).map(([name, rule]) => ({ name: `${module}.${name}`, rule })),
 );
 
 test.each(cases)("$name", async ({ name, rule }) => {
-  const fixture = await createFixture(SITE_ACTIONS.has(name) ? "site" : "domain");
+  const fixture = await createFixture();
   const before = await snapshot();
 
   for (const actor of refusedActors(rule)) {
@@ -1366,6 +1355,16 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "customize.preview": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.customize.preview({ project: slug, path: "/" }) },
   // "Dismiss" on a question in Reporting's Unanswered questions and Searches.
   "docs.dismissGap": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.docs.dismissGap({ project: slug, question: "How do I invite?" }) },
+  "domain.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.domain.get({ project: slug }) },
+  // Back for the next caller once one removed it.
+  "domain.remove": {
+    allowed: "ADMIN",
+    scope: "write",
+    seed: (f) => prisma.customDomain.upsert({ where: { projectId: f.projectId }, create: { projectId: f.projectId, hostname: `docs.${f.slug}.example.com`, verificationToken: "matrix" }, update: {} }),
+    call: (caller, slug) => caller.domain.remove({ project: slug }),
+  },
+  "domain.set": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.domain.set({ project: slug, hostname: `help.${slug}.example.org` }) },
+  "domain.verify": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.domain.verify({ project: slug }) },
   // A post's page: "Not a duplicate" (back to pending for the next caller).
   "duplicates.dismiss": {
     allowed: "MEMBER",
@@ -1489,6 +1488,17 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "posts.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.posts.update({ project: slug, number: 1, eta: "2026-12" }) },
   "project.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.project.get({ project: slug }) },
   "project.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.project.update({ project: slug, name: "Renamed by the matrix" }) },
+  // Each caller's own old address: a second for the same one is a conflict.
+  "redirects.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.redirects.create({ project: slug, from: `/hc/${crypto.randomUUID()}`, to: "/docs" }) },
+  // Back for the next caller once one deleted it.
+  "redirects.delete": {
+    allowed: "ADMIN",
+    scope: "write",
+    takesIds: true,
+    seed: (f) => prisma.portalRedirect.upsert({ where: { id: f.redirectId }, create: { id: f.redirectId, projectId: f.projectId, from: "/old/matrix", to: "/docs" }, update: {} }),
+    call: (caller, slug, f) => caller.redirects.delete({ project: slug, id: f.redirectId }),
+  },
+  "redirects.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.redirects.list({ project: slug }) },
   // Feedback → Roadmap, the team's.
   "roadmap.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.roadmap.team({ project: slug }) },
   "screenshotSettings.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.screenshotSettings.get({ project: slug }) },
@@ -1505,10 +1515,22 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "settings.asking": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.asking({ project: slug }) },
   "settings.branding": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.branding({ project: slug }) },
   "settings.contentActions": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.contentActions({ project: slug }) },
+  "settings.domain": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.domain({ project: slug }) },
+  "settings.domainConnect": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.domainConnect({ project: slug }) },
   "settings.groups": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.groups({ project: slug }) },
   "settings.import": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.import({ project: slug }) },
   "settings.portal": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.portal({ project: slug }) },
   "settings.widget": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.widget({ project: slug }) },
+  "site.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.site.get({ project: slug }) },
+  // Back for the next caller once one removed it.
+  "site.remove": {
+    allowed: "ADMIN",
+    scope: "write",
+    seed: (f) => prisma.siteMount.upsert({ where: { projectId: f.projectId }, create: { projectId: f.projectId, origin: site.origin, path: `/${f.slug}`, verificationToken: "matrix" }, update: {} }),
+    call: (caller, slug) => caller.site.remove({ project: slug }),
+  },
+  "site.set": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.site.set({ project: slug, url: `${site.origin}/help` }) },
+  "site.verify": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.site.verify({ project: slug }) },
   "spam.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.spam.get({ project: slug }) },
   "spam.try": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.spam.try({ project: slug, name: "Kim", sender: "e2e-matrix-kim@example.com", subject: "Hi", text: "Hello" }) },
   // Removing a rule by its id: the fixture's, put back before each call that may remove it.
@@ -1551,8 +1573,8 @@ async function procedureOutcome(call: Promise<unknown>): Promise<string> {
 
 const REFUSED = /^(UNAUTHORIZED|FORBIDDEN|NOT_FOUND)$/;
 
-test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule: rule! })))("procedure $name", async ({ rule }) => {
-  const fixture = await createFixture();
+test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule: rule! })))("procedure $name", async ({ name, rule }) => {
+  const fixture = await createFixture(SITE_ACTIONS.has(name) ? "site" : "domain");
   const readKey = { apiKeyId: fixture.apiKeyId };
   const writeKey = {
     apiKeyId: (await prisma.apiKey.create({ data: { projectId: fixture.projectId, name: "Write", scope: "WRITE", keyHash: crypto.randomUUID(), prefix: "tuti_w", createdById: users.OWNER.id } })).id,
