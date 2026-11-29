@@ -414,6 +414,8 @@ describe("OpenAPI", () => {
     // (apps/mobile src/lib/sign-in.ts `replyTakesRequestId`): changing the shape would make every app refuse this server.
     // It also knows a Tuti server by the spec's title, even where a proxy blocks /api/auth/ok.
     expect(spec.info.title).toBe("Tuti API");
+    // And it refuses one below the app's own calls it needs (`MOBILE_CALLS`): 1 serves account.projects.
+    expect(spec.info["x-tuti-mobile"]).toBe(1);
     const reply = spec.paths["/conversations/{number}/messages"].post;
     expect(reply.operationId).toBe("conversations.reply");
     expect(reply.requestBody.content["application/json"].schema.properties).toHaveProperty("requestId");

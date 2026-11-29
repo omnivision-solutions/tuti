@@ -1,11 +1,12 @@
 import { SplashScreen, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Platform } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
+import { confirmSignOut } from "~/app/inbox/projects";
 import { useNotifications } from "~/components/notifications";
 import { SessionProvider, useSession } from "~/lib/session";
-import { useNavigationTheme } from "~/lib/theme";
+import { useColors, useNavigationTheme } from "~/lib/theme";
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -23,11 +24,14 @@ export default function RootLayout() {
 // Signed out, only sign-in (where `tuti://sign-in` links land); signed in, everything else. A screen whose guard turns
 // false is left for the first one that's allowed.
 function Navigator() {
-  const { session } = useSession();
+  const { session, outdated } = useSession();
   const theme = useNavigationTheme();
   useNotifications();
   if (session !== undefined) {
     SplashScreen.hide();
+  }
+  if (outdated) {
+    return <OutdatedServer />;
   }
   return (
     <ThemeProvider value={theme}>
@@ -48,3 +52,31 @@ function Navigator() {
     </ThemeProvider>
   );
 }
+
+/** Said while the session's server hasn't updated to what the app needs: still signed in, and nothing to do here but wait. */
+const OUTDATED_SESSION_SERVER = "This server runs an older Tuti than the app needs. Ask whoever runs it to update Tuti; the app opens again once it has.";
+
+// A server that hasn't updated to what the app needs since signing in: said so, with no screen asking it for anything.
+// Checked again on launch and each time the app comes back to the foreground; signing out (confirmed: it drops what's
+// being written) leaves it.
+function OutdatedServer() {
+  const { signOut } = useSession();
+  const colors = useColors();
+  return (
+    <View style={[styles.outdated, { backgroundColor: colors.page }]}>
+      <Text style={[styles.message, { color: colors.text }]} accessibilityRole="alert">
+        {OUTDATED_SESSION_SERVER}
+      </Text>
+      <Pressable onPress={() => confirmSignOut(signOut)} accessibilityRole="button" hitSlop={8}>
+        <Text style={[styles.signOut, { color: colors.primary }]}>Sign out</Text>
+      </Pressable>
+      <StatusBar style="auto" />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  outdated: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 32 },
+  message: { fontSize: 17, lineHeight: 24, textAlign: "center" },
+  signOut: { fontSize: 17, fontWeight: "500" },
+});

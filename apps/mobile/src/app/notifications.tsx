@@ -3,16 +3,20 @@ import { AccessibilityInfo, AppState, type HostInstance, Linking, Platform, Pres
 
 import { allow } from "~/components/notifications";
 import { permission, registerAgain } from "~/lib/notifications";
-import { useApi } from "~/lib/session";
+import { useSession, useTrpc } from "~/lib/session";
+import { type Outputs, viaTrpc } from "~/lib/trpc";
 import { useColors } from "~/lib/theme";
 
-type Settings = { showMessageText: boolean };
+/** The teammate's notification settings (notifications.get), theirs in all their projects. */
+type Settings = Outputs["notifications"]["get"];
 
 // Notifications, from where signing out is: whether the system shows them (changed in its settings, or asked here if
 // it never was), and whether they show the message's text (the teammate's own, in all their projects).
 export default function NotificationSettings() {
   const colors = useColors();
-  const api = useApi();
+  const trpc = useTrpc();
+  const { session } = useSession();
+  const project = session?.project;
   const [allowed, setAllowed] = useState<{ allowed: boolean; canAsk: boolean } | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +47,7 @@ export default function NotificationSettings() {
     }
   }, [error]);
 
-  const load = useCallback(() => api<Settings>("/notifications").then(setSettings, (e: Error) => setError(e.message)), [api]);
+  const load = useCallback(() => viaTrpc(trpc.notifications.get.query({ project })).then(setSettings, (e: Error) => setError(e.message)), [trpc, project]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -77,7 +81,7 @@ export default function NotificationSettings() {
     setSettings({ showMessageText });
     setError(null);
     setSaving(true);
-    api<Settings>("/notifications", { method: "PATCH", body: { showMessageText } })
+    viaTrpc(trpc.notifications.update.mutate({ project, showMessageText }))
       .then(setSettings, (e: Error) => {
         setSettings({ showMessageText: !showMessageText });
         setError(e.message);

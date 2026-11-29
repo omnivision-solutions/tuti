@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Pressable, Text } from "react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { AppState, type AppStateStatus, Pressable, Text } from "react-native";
 
 import { cached, cacheGeneration, keep, startCache } from "~/lib/offline";
 import { SessionProvider, useSession } from "~/lib/session";
@@ -33,10 +33,11 @@ async function landWrites() {
 }
 
 function Harness() {
-  const { session, setProject, signOut, signIn, api } = useSession();
+  const { session, setProject, signOut, signIn, api, trpc, outdated } = useSession();
   return (
     <>
       <Text testID="project">{session === null ? "signed out" : (session?.project ?? "")}</Text>
+      <Text testID="server">{outdated ? "outdated" : trpc ? "calls" : "no calls"}</Text>
       <Pressable onPress={() => void setProject("kite").catch(() => {})}>
         <Text>Kite</Text>
       </Pressable>
@@ -51,6 +52,9 @@ function Harness() {
       </Pressable>
       <Pressable onPress={() => void api?.("/projects").catch(() => {})}>
         <Text>Call</Text>
+      </Pressable>
+      <Pressable onPress={() => void trpc?.account.projects.query({}).catch(() => {})}>
+        <Text>Call the router</Text>
       </Pressable>
     </>
   );
@@ -136,7 +140,7 @@ describe("signing out", () => {
     // The server never answers the removal.
     jest.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
       asked.push(`${init?.method} ${String(url)}`);
-      return String(url).includes("/devices/") ? new Promise<never>(() => {}) : new Response("{}");
+      return String(url).includes("/api/trpc/devices.remove") ? new Promise<never>(() => {}) : new Response("{}");
     });
     await render(
       <SessionProvider>
@@ -150,7 +154,7 @@ describe("signing out", () => {
 
     expect(screen.getByTestId("project")).toHaveTextContent("signed out");
     expect(mockStored.has("session")).toBe(false);
-    const removal = asked.indexOf("DELETE https://tuti.example.com/api/v1/devices/phone-1");
+    const removal = asked.indexOf("POST https://tuti.example.com/api/trpc/devices.remove");
     expect(removal).toBeGreaterThan(-1);
     expect(removal).toBeLessThan(asked.indexOf("POST https://tuti.example.com/api/auth/sign-out"));
     // The notifications shown go too, and what was kept to read offline.
@@ -179,5 +183,93 @@ describe("signing out", () => {
     // A push sent before the end and delivered after names the old id, which no longer passes as this sign-in's.
     await landWrites();
     expect(mockStored.get("device-id")).toBe("phone-1");
+  });
+});
+
+describe("the session's server", () => {
+  /** Tuti's spec as a server serves it; `mobile`, the app's own calls it serves (none: from before them). */
+  const spec = (mobile?: number) =>
+    Response.json({
+      openapi: "3.1.0",
+      info: { title: "Tuti API", ...(mobile !== undefined && { "x-tuti-mobile": mobile }) },
+      paths: { "/conversations/{number}/messages": { post: { operationId: "conversations.reply", requestBody: { content: { "application/json": { schema: { properties: { requestId: {} } } } } } } } },
+    });
+
+  it("is said to be outdated on launch when it hasn't updated to the app's own calls, nothing is asked of it, and it's used again once it has", async () => {
+    mockStored.set("session", JSON.stringify(session));
+    const asked: string[] = [];
+    let served = spec;
+    let wifiLogin = false;
+    jest.mocked(globalThis.fetch).mockImplementation(async (url) => {
+      asked.push(String(url));
+      if (wifiLogin) {
+        return new Response("<html>Sign in to the Wi-Fi</html>", { headers: { "content-type": "text/html" } });
+      }
+      return String(url).endsWith("/api/v1/openapi.json") ? served() : new Response("{}");
+    });
+    let comeBack: (state: AppStateStatus) => void = () => {};
+    // Kept for the rest of the file: a later test's unmount removes what this one's render subscribed.
+    jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
+      comeBack = listener as typeof comeBack;
+      return { remove: () => {} };
+    });
+    await render(
+      <SessionProvider>
+        <Harness />
+      </SessionProvider>,
+    );
+    expect(await screen.findByText("outdated")).toBeTruthy();
+    // Still signed in, for when it's updated; no router to call meanwhile.
+    expect(screen.getByTestId("project")).toHaveTextContent("acme");
+    await fireEvent.press(screen.getByText("Call the router"));
+    expect(asked.filter((url) => url.includes("/api/trpc/"))).toEqual([]);
+
+    // Back behind a Wi-Fi login page, which answers everything: not Tuti's answer, so still outdated.
+    wifiLogin = true;
+    await act(async () => comeBack("active"));
+    await waitFor(() => expect(asked.filter((url) => url.endsWith("/api/auth/ok")).length).toBeGreaterThan(0));
+    await act(async () => {});
+    expect(screen.getByTestId("server")).toHaveTextContent("outdated");
+
+    // Updated meanwhile: seen as the app comes back to the foreground, however soon after the last check.
+    wifiLogin = false;
+    served = () => spec(1);
+    await act(async () => comeBack("active"));
+    expect(await screen.findByText("calls")).toBeTruthy();
+  });
+
+  it("keeps the session on a 401 from the router while it still holds (a server older than the app's token), and ends it once it doesn't", async () => {
+    mockStored.set("session", JSON.stringify(session));
+    let holds = true;
+    let reads = 0;
+    jest.mocked(globalThis.fetch).mockImplementation(async (url) => {
+      const path = String(url);
+      reads += path.endsWith("/get-session") ? 1 : 0;
+      if (path.endsWith("/api/v1/openapi.json")) {
+        return spec(1);
+      }
+      if (path.includes("/api/trpc/")) {
+        return Response.json({ error: { json: { message: "Sign in again", code: -32001, data: { code: "UNAUTHORIZED", httpStatus: 401 } } } }, { status: 401 });
+      }
+      return path.endsWith("/get-session") ? Response.json(holds ? { session: {} } : null) : new Response("{}");
+    });
+    await render(
+      <SessionProvider>
+        <Harness />
+      </SessionProvider>,
+    );
+    expect(await screen.findByText("calls")).toBeTruthy();
+    await waitFor(() => expect(reads).toBe(1));
+
+    // The 401 has the session read again: it holds, so nothing changes.
+    await fireEvent.press(screen.getByText("Call the router"));
+    await waitFor(() => expect(reads).toBe(2));
+    await landWrites();
+    expect(screen.getByTestId("project")).toHaveTextContent("acme");
+
+    holds = false;
+    await fireEvent.press(screen.getByText("Call the router"));
+    await landWrites();
+    expect(await screen.findByText("signed out")).toBeTruthy();
   });
 });

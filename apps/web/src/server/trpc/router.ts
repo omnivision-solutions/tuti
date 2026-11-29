@@ -1,4 +1,4 @@
-import type { TRPCMutationProcedure, TRPCQueryProcedure } from "@trpc/server";
+import { type TRPCMutationProcedure, type TRPCQueryProcedure, TRPCError } from "@trpc/server";
 
 import { checkedPageLanguage } from "./page-language";
 import { all, allOperations } from "../operations";
@@ -38,6 +38,9 @@ function inputOf(operation: Operation) {
 
 function procedure(operation: Operation) {
   const allowed = procedureFor(operation);
+  if (operation.access === "account") {
+    return accountProcedure(operation, allowed);
+  }
   // Anyone who can read the portal, signed in or not, for `reader` operations (and whoever writes in the widget's
   // Messages, `messages`); someone signed in for the rest.
   const built = (operation.access === "reader" || operation.access === "messages" ? baseProcedure : signedInProcedure)
@@ -50,6 +53,25 @@ function procedure(operation: Operation) {
       if (ctx.unreadable) {
         throw ctx.unreadable;
       }
+      return next({ ctx: { run } });
+    })
+    .input(inputOf(operation));
+  const resolve = ({ ctx, input }: { ctx: { run: (input: unknown) => Promise<unknown> }; input: unknown }) => ctx.run(input);
+  return operation.method === "GET" ? built.query(resolve) : built.mutation(resolve);
+}
+
+/**
+ * The account's own procedures (`access: "account"`), acting in no project: someone signed in to the app, by its cookie or
+ * the mobile app's token, never a portal's session (a reader's), a key, a visitor or the widget's person.
+ */
+function accountProcedure(operation: Operation, allowed: ReturnType<typeof procedureFor>) {
+  const built = signedInProcedure
+    .use(async ({ ctx, next }) => {
+      const { who } = ctx;
+      if (who.kind !== "session" || who.boundTo !== "app") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only someone signed in to the app can do this" });
+      }
+      const run = await allowed({ actor: { kind: "user", userId: who.userId }, projectId: "" }, null);
       return next({ ctx: { run } });
     })
     .input(inputOf(operation));

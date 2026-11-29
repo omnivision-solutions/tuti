@@ -3,23 +3,24 @@ import { router } from "expo-router";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { Alert, AppState, Platform } from "react-native";
 
-import type { Api } from "~/lib/api";
 import { askPermission, behaviourFor, onRegisterAgain, openTarget, registerAgain, registerDevice, registeredFor, shouldOffer, type Target, tapped } from "~/lib/notifications";
 import { forgetChosen } from "~/lib/layout";
 import { type Session, useSession } from "~/lib/session";
+import { type Trpc, viaTrpc } from "~/lib/trpc";
 
 const platform = Platform.OS === "ios" ? "ios" : "android";
 
 /**
  * Keeps this phone registered while signed in: as each session gets its project (the API needs one), at each launch, on
  * coming back to the foreground (a registration that failed, or notifications turned on in the system's settings), when
- * the system gives a new token, and when notifications are allowed. The same session and token are sent once.
+ * the system gives a new token, and when notifications are allowed. The same session and token are sent once. Only with
+ * the router to send it to: a server found current again (no longer outdated) has the phone registered then.
  */
-function usePushRegistration(session: Session | null | undefined, api: Api | null) {
-  const signedIn = session?.project ? session.token : null;
+function usePushRegistration(session: Session | null | undefined, trpc: Trpc | null) {
+  const signedIn = session?.project && trpc ? session.token : null;
   const register = useEffectEvent((devicePushToken?: Notifications.DevicePushToken) => {
-    if (api && session) {
-      void registerDevice(api, session, platform, devicePushToken).catch(() => {});
+    if (trpc && session) {
+      void registerDevice(trpc, session, platform, devicePushToken).catch(() => {});
     }
   });
   const registerUnlessDone = useEffectEvent(() => {
@@ -49,8 +50,8 @@ function usePushRegistration(session: Session | null | undefined, api: Api | nul
  * app running or launched by the tap (once it knows whether anyone's signed in).
  */
 export function useNotifications() {
-  const { session, api, setProject } = useSession();
-  usePushRegistration(session, api);
+  const { session, trpc, setProject, outdated } = useSession();
+  usePushRegistration(session, trpc);
 
   // While the app is in front: a banner, except over the conversation it's about, and nothing signed out.
   const signedOut = session === null;
@@ -58,12 +59,13 @@ export function useNotifications() {
     Notifications.setNotificationHandler({ handleNotification: async (notification) => behaviourFor(notification, signedOut) });
   }, [signedOut]);
 
-  // The tap waiting for the session to be read (a launch by the tap), then opened once.
+  // The tap waiting for the session to be read (a launch by the tap), or for its server to be current (nothing to open it
+  // in while the app says it's outdated), then opened once.
   const waiting = useRef<Target | null>(null);
   const open = useEffectEvent((target: Target | null) => {
     waiting.current = target ?? waiting.current;
     const next = waiting.current;
-    if (!next || session === undefined) {
+    if (!next || session === undefined || outdated) {
       return;
     }
     waiting.current = null;
@@ -76,7 +78,7 @@ export function useNotifications() {
         return router.canDismiss() && router.dismissAll();
       },
       open: (path) => router.push(path),
-      projects: () => (api ? api<{ projects: { slug: string }[] }>("/projects").then((answer) => answer.projects.map((p) => p.slug)) : Promise.resolve([])),
+      projects: () => (trpc ? viaTrpc(trpc.account.projects.query({})).then((answer) => answer.projects.map((p) => p.slug)) : Promise.resolve([])),
     }).catch((e: Error) => Alert.alert("Couldn't switch project", e.message));
   });
   useEffect(() => {
@@ -84,12 +86,12 @@ export function useNotifications() {
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => open(tapped(response)));
     return () => subscription.remove();
   }, []);
-  const known = session !== undefined;
+  const ready = session !== undefined && !outdated;
   useEffect(() => {
-    if (known) {
+    if (ready) {
       open(null);
     }
-  }, [known]);
+  }, [ready]);
 }
 
 /** As the signed-in Inbox first shows, once on this phone: what notifications are for, then the system's prompt. */

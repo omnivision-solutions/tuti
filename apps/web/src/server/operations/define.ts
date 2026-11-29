@@ -78,9 +78,11 @@ type Fields<I extends z.ZodType> = {
    * anyone signed in who may post in the project, or anyone who can read its portal, signed in or not (a visitor
    * too). `messages`: the widget's Messages, for whoever writes in it (a visitor, the widget's person, someone signed in),
    * whatever the portal's privacy, as the support inbox has always been (the operation says who: messagesPerson). Keys
-   * count as the team, with their creator's current role. Checked before the run, never inside it (authorize).
+   * count as the team, with their creator's current role. `account`: the account's own, acting in no project (the projects
+   * someone is on): someone signed in to the app, never a key, a visitor, the widget's person or a portal's session; its
+   * run's `projectId` is empty. Checked before the run, never inside it (authorize).
    */
-  access: "team" | "admin" | "owner" | "anyone" | "reader" | "messages";
+  access: "team" | "admin" | "owner" | "anyone" | "reader" | "messages" | "account";
   /**
    * The statuses besides those every operation may answer with (openapi.ts: `errorStatuses`) that its run, or a helper
    * it calls, can raise: 402 (its plan or credits), 404 (something its input names, where its path names nothing),
@@ -202,6 +204,13 @@ export async function authorize<C extends Context>(
   // Imported here: portal-readers.ts reaches the session, and membership.ts reaches operations, which import this file.
   const canRead = async (userId: string | null) => (await import("../auth/portal-readers")).canReadPortal({ id: projectId }, userId);
   const refusedReader = () => new OperationError(403, "forbidden", "This portal is private: sign in as one of its readers");
+  // The account's own: a person, as themselves (the router lets only an app session through).
+  if (operation.access === "account") {
+    if (actor.kind !== "user" || actor.viaWidget) {
+      throw new OperationError(403, "people_only", "Only someone signed in to the app can do this");
+    }
+    return context;
+  }
   if (actor.kind === "visitor") {
     if (operation.access !== "reader" && operation.access !== "messages") {
       throw new OperationError(401, "unauthorized", "Sign in to do this");

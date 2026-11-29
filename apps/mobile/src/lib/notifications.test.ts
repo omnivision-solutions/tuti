@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Api } from "./api";
+import type { Trpc } from "./trpc";
 
 const stored = new Map<string, string>();
 /** Writes to secure storage that fail (a keystore that won't take them). */
@@ -66,12 +66,15 @@ vi.mock("expo-notifications", () => ({
 
 // Each test gets the module afresh: what it keeps in memory (the id read, the token registered) starts empty.
 const load = () => import("./notifications");
-const session = { token: "token-1" };
-const calls: { path: string; init?: { method?: string; body?: unknown } }[] = [];
-const api = (async (path: string, init?: { method?: string; body?: unknown }) => {
-  calls.push({ path, init });
+const session = { token: "token-1", project: "acme" };
+/** The app's tRPC client as far as devices go: each call (`devices.register`, `devices.remove`) given to `answer`. */
+const answering = (answer: (procedure: string, input: unknown) => Promise<unknown>) =>
+  ({ devices: { register: { mutate: (input: unknown) => answer("devices.register", input) }, remove: { mutate: (input: unknown) => answer("devices.remove", input) } } }) as unknown as Trpc;
+const calls: { procedure: string; input: unknown }[] = [];
+const api = answering(async (procedure, input) => {
+  calls.push({ procedure, input });
   return {};
-}) as Api;
+});
 
 beforeEach(() => {
   vi.resetModules();
@@ -155,21 +158,21 @@ describe("registering the device", () => {
     const { registerDevice, deviceId } = await load();
     await registerDevice(api, session, "ios");
     await registerDevice(api, session, "ios");
-    expect(calls).toEqual([{ path: "/devices", init: { method: "POST", body: { deviceId: await deviceId(), token: "ExponentPushToken[one]", platform: "ios" } } }]);
+    expect(calls).toEqual([{ procedure: "devices.register", input: { project: "acme", deviceId: await deviceId(), token: "ExponentPushToken[one]", platform: "ios" } }]);
 
     await registerDevice(api, session, "ios", { type: "ios", data: "two" });
     expect(calls).toHaveLength(2);
-    expect(calls[1]!.init!.body).toMatchObject({ token: "ExponentPushToken[two]" });
+    expect(calls[1]!.input).toMatchObject({ token: "ExponentPushToken[two]" });
   });
 
   it("registers again for another session, and after a registration that failed", async () => {
     const { registerDevice } = await load();
-    const failing = (async () => {
+    const failing = answering(async () => {
       throw new Error("offline");
-    }) as Api;
+    });
     await expect(registerDevice(failing, session, "android")).rejects.toThrow("offline");
     await registerDevice(api, session, "android");
-    await registerDevice(api, { token: "token-2" }, "android");
+    await registerDevice(api, { token: "token-2", project: "acme" }, "android");
     expect(calls).toHaveLength(2);
     expect(system.channels).toContain("default");
   });
@@ -188,16 +191,19 @@ describe("registering the device", () => {
     const { registerDevice, removeDevice, deviceId } = await load();
     await registerDevice(api, session, "ios");
     const registeredAs = await deviceId();
-    const hanging = vi.fn(() => new Promise<never>(() => {})) as unknown as Api;
-    await removeDevice(hanging);
-    expect(hanging).toHaveBeenCalledWith(`/devices/${encodeURIComponent(registeredAs)}`, { method: "DELETE" });
+    const hanging = vi.fn(() => new Promise<never>(() => {}));
+    await removeDevice(answering(hanging), "acme");
+    expect(hanging).toHaveBeenCalledWith("devices.remove", { project: "acme", deviceId: registeredAs });
     // A removal that fails throws nowhere.
-    await removeDevice((async () => {
-      throw new Error("offline");
-    }) as Api);
+    await removeDevice(
+      answering(async () => {
+        throw new Error("offline");
+      }),
+      "acme",
+    );
     await registerDevice(api, session, "ios");
     expect(calls).toHaveLength(2);
-    expect(calls[1]!.init!.body).toMatchObject({ deviceId: await deviceId() });
+    expect(calls[1]!.input).toMatchObject({ deviceId: await deviceId() });
   });
 
   it("gives up the phone's push token when the removal can't reach the server, which may not have heard the sign-out either", async () => {
@@ -205,17 +211,17 @@ describe("registering the device", () => {
     // The same module the one under test has (each test loads them afresh).
     const { ApiError } = await import("./api");
     const failing = (error: Error) =>
-      (async () => {
+      answering(async () => {
         throw error;
-      }) as Api;
-    await removeDevice(failing(new ApiError(401, "unauthorized", "Signed out")));
+      });
+    await removeDevice(failing(new ApiError(401, "unauthorized", "Signed out")), "acme");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(system.unregistered).toBe(0);
 
-    await removeDevice(failing(new ApiError(0, "unreachable", "Couldn't reach tuti.example.com.")));
+    await removeDevice(failing(new ApiError(0, "unreachable", "Couldn't reach tuti.example.com.")), "acme");
     await vi.waitFor(() => expect(system.unregistered).toBe(1));
     // Something other than the server answered (a Wi-Fi login page).
-    await removeDevice(failing(new ApiError(200, "not_tuti", "wifi.example.com didn't answer like a Tuti server (200).")));
+    await removeDevice(failing(new ApiError(200, "not_tuti", "wifi.example.com didn't answer like a Tuti server (200).")), "acme");
     await vi.waitFor(() => expect(system.unregistered).toBe(2));
   });
 
@@ -223,15 +229,15 @@ describe("registering the device", () => {
     const { registerDevice, removeDevice, deviceId } = await load();
     await registerDevice(api, session, "ios");
     const old = await deviceId();
-    const slow = vi.fn(() => new Promise<never>(() => {})) as unknown as Api;
-    await removeDevice(slow);
+    const slow = vi.fn(() => new Promise<never>(() => {}));
+    await removeDevice(answering(slow), "acme");
 
     // Signed in again to the same account, the removal still on its way.
     await registerDevice(api, session, "ios");
     const fresh = await deviceId();
     expect(fresh).not.toBe(old);
-    expect(slow).toHaveBeenCalledWith(`/devices/${old}`, { method: "DELETE" });
-    expect(calls.at(-1)!.init!.body).toMatchObject({ deviceId: fresh });
+    expect(slow).toHaveBeenCalledWith("devices.remove", { project: "acme", deviceId: old });
+    expect(calls.at(-1)!.input).toMatchObject({ deviceId: fresh });
     // And it's the one kept on the phone for the next launch.
     vi.resetModules();
     expect(await (await load()).deviceId()).toBe(fresh);
@@ -243,19 +249,19 @@ describe("registering the device", () => {
     system.gate = new Promise((resolve) => (release = resolve));
     const registering = registerDevice(api, session, "ios");
     await new Promise((resolve) => setTimeout(resolve, 0));
-    await removeDevice(api);
+    await removeDevice(api, "acme");
     release();
     await registering;
-    expect(calls.filter((call) => call.init?.method === "POST")).toEqual([]);
+    expect(calls.filter((call) => call.procedure === "devices.register")).toEqual([]);
   });
 
   it("keeps the token of a sign-in that registered while the removal before it was still failing", async () => {
     const { registerDevice, removeDevice } = await load();
     const { ApiError } = await import("./api");
     let fail: () => void = () => {};
-    const hanging = (() => new Promise((_, reject) => (fail = () => reject(new ApiError(0, "unreachable", "Offline"))))) as Api;
-    await removeDevice(hanging);
-    await registerDevice(api, { token: "token-2" }, "ios");
+    const hanging = answering(() => new Promise((_, reject) => (fail = () => reject(new ApiError(0, "unreachable", "Offline")))));
+    await removeDevice(hanging, "acme");
+    await registerDevice(api, { token: "token-2", project: "acme" }, "ios");
     fail();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(system.unregistered).toBe(0);
@@ -339,7 +345,7 @@ describe("whether a notification is for this sign-in", () => {
     const id = await deviceId();
     expect(await forThisSignIn({ project: "acme", number: 7, device: id })).toBe(true);
     // A push for a sign-in since left (on any server), or one that names no registration, isn't.
-    await removeDevice(api);
+    await removeDevice(api, "acme");
     expect(await forThisSignIn({ project: "acme", number: 7, device: id })).toBe(false);
     expect(await forThisSignIn({ project: "acme", number: 7, device: await deviceId() })).toBe(true);
     expect(await forThisSignIn({ project: "acme", number: 7 })).toBe(false);
@@ -360,7 +366,7 @@ describe("whether a notification is for this sign-in", () => {
     const old = await deviceId();
     writes.fail = true;
     try {
-      await removeDevice(api);
+      await removeDevice(api, "acme");
     } finally {
       writes.fail = false;
     }
@@ -372,7 +378,7 @@ describe("whether a notification is for this sign-in", () => {
     // A second sign-out whose write fails too: the newest id still wins over every one replaced, the first one included.
     writes.fail = true;
     try {
-      await removeDevice(api);
+      await removeDevice(api, "acme");
     } finally {
       writes.fail = false;
     }

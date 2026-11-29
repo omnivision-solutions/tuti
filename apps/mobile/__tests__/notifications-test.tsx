@@ -7,6 +7,8 @@ import { offerNotifications, useNotifications } from "~/components/notifications
 import type { Session } from "~/lib/session";
 import { onForgetChosen } from "~/lib/layout";
 
+import { fakeTrpc } from "./fake-trpc";
+
 // The system's notifications: what's allowed, the token it gives, and the taps and token changes the test sends.
 type Response = { actionIdentifier: string; notification: { request: { content: { data: unknown } } } };
 const mockSystem = {
@@ -80,13 +82,17 @@ jest.mock("expo-router", () => ({
 
 const signedIn: Session = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme" };
 let mockSession: Session | null | undefined = signedIn;
-const mockApi = jest.fn<(path: string, init?: { method?: string; body?: unknown }) => Promise<unknown>>(async () => ({}));
+// The session's server found too old for the app: no router, and the outdated screen in place of the navigator.
+let mockOutdated = false;
+// The app's tRPC calls, by procedure and input (__tests__/fake-trpc.ts).
+const mockCall = jest.fn<(procedure: string, input?: unknown) => Promise<unknown>>(async () => ({}));
+const mockTrpc = fakeTrpc((procedure, input) => mockCall(procedure, input));
 const mockSetProject = jest.fn<(slug: string) => Promise<void>>(async (slug) => {
   mockSession = { ...mockSession!, project: slug };
 });
 jest.mock("~/lib/session", () => ({
-  useSession: () => ({ session: mockSession, api: mockSession ? mockApi : null, setProject: mockSetProject }),
-  useApi: () => mockApi,
+  useSession: () => ({ session: mockSession, trpc: mockSession && !mockOutdated ? mockTrpc : null, setProject: mockSetProject, outdated: !!mockSession && mockOutdated }),
+  useTrpc: () => mockTrpc,
 }));
 
 const tap = (data: unknown): Response => ({ actionIdentifier: "expo.modules.notifications.actions.DEFAULT", notification: { request: { content: { data } } } });
@@ -101,12 +107,13 @@ beforeEach(() => {
   mockSystem.last = null;
   mockSystem.asked = 0;
   mockSession = signedIn;
+  mockOutdated = false;
   mockStored.clear();
   mockFiles.clear();
   mockOpen = false;
   mockDismissAll.mockReset();
   mockPush.mockReset();
-  mockApi.mockReset().mockImplementation(async (path) => (path === "/projects" ? { projects: [{ slug: "acme" }, { slug: "kite" }] } : {}));
+  mockCall.mockReset().mockImplementation(async (procedure) => (procedure === "account.projects" ? { projects: [{ slug: "acme" }, { slug: "kite" }] } : {}));
   mockSetProject.mockClear();
 });
 afterEach(() => {
@@ -142,6 +149,21 @@ describe("a tapped notification", () => {
     await screen.unmount();
     await render(<Harness />);
     expect(mockPush).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits while the server is outdated (no navigator to open it in), and opens once it's current", async () => {
+    mockOutdated = true;
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    await render(<Harness />);
+    await act(async () => mockSystem.onTap!(tap({ project: "acme", conversation: 12 })));
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(alert).not.toHaveBeenCalled();
+
+    mockOutdated = false;
+    await screen.rerender(<Harness />);
+    await act(async () => {});
+    expect(mockPush).toHaveBeenCalledWith("/conversation/12");
+    expect(alert).not.toHaveBeenCalled();
   });
 
   it("goes back to the Inbox and switches to its project first when another is chosen", async () => {
@@ -220,11 +242,23 @@ describe("registering the phone", () => {
   it("registers at launch while signed in, never asking, and again when the token changes", async () => {
     newSession();
     await render(<Harness />);
-    await waitFor(() => expect(mockApi).toHaveBeenCalledWith("/devices", { method: "POST", body: { deviceId: "phone-1", token: "ExponentPushToken[one]", platform: "ios" } }));
+    await waitFor(() => expect(mockCall).toHaveBeenCalledWith("devices.register", { project: "acme", deviceId: "phone-1", token: "ExponentPushToken[one]", platform: "ios" }));
     expect(mockSystem.asked).toBe(0);
 
     await act(async () => mockSystem.onToken!({ type: "ios", data: "two" }));
-    await waitFor(() => expect(mockApi).toHaveBeenLastCalledWith("/devices", { method: "POST", body: { deviceId: "phone-1", token: "ExponentPushToken[two]", platform: "ios" } }));
+    await waitFor(() => expect(mockCall).toHaveBeenLastCalledWith("devices.register", { project: "acme", deviceId: "phone-1", token: "ExponentPushToken[two]", platform: "ios" }));
+  });
+
+  it("registers once the server is current again, with no coming back to the foreground", async () => {
+    newSession();
+    mockOutdated = true;
+    await render(<Harness />);
+    await act(async () => {});
+    expect(mockCall).not.toHaveBeenCalledWith("devices.register", expect.anything());
+
+    mockOutdated = false;
+    await screen.rerender(<Harness />);
+    await waitFor(() => expect(mockCall).toHaveBeenCalledWith("devices.register", { project: "acme", deviceId: "phone-1", token: "ExponentPushToken[one]", platform: "ios" }));
   });
 
   it("tries a registration that failed again on coming back to the foreground", async () => {
@@ -234,23 +268,23 @@ describe("registering the phone", () => {
       front.push(listener as (state: string) => void);
       return { remove: () => {} } as never;
     });
-    mockApi.mockImplementation(async (path, init) => {
-      if (init?.method === "POST") {
+    mockCall.mockImplementation(async (procedure) => {
+      if (procedure === "devices.register") {
         throw new Error("Couldn't reach tuti.example.com.");
       }
       return {};
     });
     await render(<Harness />);
-    await waitFor(() => expect(mockApi).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockCall).toHaveBeenCalledTimes(1));
 
-    mockApi.mockImplementation(async () => ({}));
+    mockCall.mockImplementation(async () => ({}));
     await act(async () => front.forEach((listener) => listener("active")));
-    await waitFor(() => expect(mockApi).toHaveBeenCalledTimes(2));
-    expect(mockApi).toHaveBeenLastCalledWith("/devices", expect.objectContaining({ method: "POST" }));
+    await waitFor(() => expect(mockCall).toHaveBeenCalledTimes(2));
+    expect(mockCall).toHaveBeenLastCalledWith("devices.register", expect.objectContaining({ deviceId: "phone-1" }));
     // Registered: coming back again sends nothing more.
     await act(async () => front.forEach((listener) => listener("active")));
     await act(async () => {});
-    expect(mockApi).toHaveBeenCalledTimes(2);
+    expect(mockCall).toHaveBeenCalledTimes(2);
   });
 
   it("reads no token again on coming to the foreground once registered for the session", async () => {
@@ -261,13 +295,13 @@ describe("registering the phone", () => {
       return { remove: () => {} } as never;
     });
     await render(<Harness />);
-    await waitFor(() => expect(mockApi).toHaveBeenCalledWith("/devices", expect.objectContaining({ method: "POST" })));
+    await waitFor(() => expect(mockCall).toHaveBeenCalledWith("devices.register", expect.objectContaining({ deviceId: "phone-1" })));
     const reads = mockSystem.tokenReads;
 
     await act(async () => front.forEach((listener) => listener("active")));
     await act(async () => {});
     expect(mockSystem.tokenReads).toBe(reads);
-    expect(mockApi).toHaveBeenCalledTimes(1);
+    expect(mockCall).toHaveBeenCalledTimes(1);
   });
 
   it("registers nothing signed out, or before a project is chosen", async () => {
@@ -276,7 +310,7 @@ describe("registering the phone", () => {
     mockSession = { ...newSession(), project: undefined };
     await screen.rerender(<Harness />);
     await act(async () => {});
-    expect(mockApi).not.toHaveBeenCalled();
+    expect(mockCall).not.toHaveBeenCalled();
   });
 });
 
@@ -287,7 +321,7 @@ describe("offering notifications", () => {
     newSession();
     await render(<Harness />);
     await act(async () => {});
-    expect(mockApi).not.toHaveBeenCalled();
+    expect(mockCall).not.toHaveBeenCalled();
 
     await act(() => offerNotifications());
     expect(alert).toHaveBeenCalledTimes(1);
@@ -295,7 +329,7 @@ describe("offering notifications", () => {
     await act(async () => alert.mock.calls[0]![2]!.find((button) => button.text === "Turn on")!.onPress!());
     expect(mockSystem.asked).toBe(1);
     // Allowed: registered then.
-    await waitFor(() => expect(mockApi).toHaveBeenCalledWith("/devices", expect.objectContaining({ method: "POST" })));
+    await waitFor(() => expect(mockCall).toHaveBeenCalledWith("devices.register", expect.objectContaining({ deviceId: "phone-1" })));
 
     await act(() => offerNotifications());
     expect(alert).toHaveBeenCalledTimes(1);
@@ -314,20 +348,20 @@ describe("offering notifications", () => {
 
 describe("the notifications' settings", () => {
   it("shows whether they're on and turns the message's text off", async () => {
-    mockApi.mockImplementation(async (path, init) => (init?.method === "PATCH" ? init.body : { showMessageText: true }));
+    mockCall.mockImplementation(async (procedure, input) => (procedure === "notifications.update" ? { showMessageText: (input as { showMessageText: boolean }).showMessageText } : { showMessageText: true }));
     await render(<NotificationSettings />);
 
     expect(await screen.findByRole("button", { name: "Notifications, on" })).toBeTruthy();
     const toggle = await screen.findByRole("switch", { name: "Show message text" });
     expect(toggle).toHaveProp("value", true);
     await fireEvent(toggle, "valueChange", false);
-    expect(mockApi).toHaveBeenCalledWith("/notifications", { method: "PATCH", body: { showMessageText: false } });
+    expect(mockCall).toHaveBeenCalledWith("notifications.update", { project: "acme", showMessageText: false });
     expect(screen.getByRole("switch", { name: "Show message text" })).toHaveProp("value", false);
   });
 
   it("puts the switch back, with why, when the server doesn't take it", async () => {
-    mockApi.mockImplementation(async (path, init) => {
-      if (init?.method === "PATCH") {
+    mockCall.mockImplementation(async (procedure) => {
+      if (procedure === "notifications.update") {
         throw new Error("Couldn't reach tuti.example.com.");
       }
       return { showMessageText: true };
@@ -340,7 +374,7 @@ describe("the notifications' settings", () => {
 
   it("takes one change at a time: the switch waits for the server's answer", async () => {
     let answer: (settings: unknown) => void = () => {};
-    mockApi.mockImplementation((path, init) => (init?.method === "PATCH" ? new Promise((resolve) => (answer = resolve)) : Promise.resolve({ showMessageText: true })));
+    mockCall.mockImplementation((procedure) => (procedure === "notifications.update" ? new Promise((resolve) => (answer = resolve)) : Promise.resolve({ showMessageText: true })));
     await render(<NotificationSettings />);
     await fireEvent(await screen.findByRole("switch", { name: "Show message text" }), "valueChange", false);
     expect(screen.getByRole("switch", { name: "Show message text" })).toBeDisabled();
@@ -351,7 +385,7 @@ describe("the notifications' settings", () => {
 
   it("moves a screen reader's focus to the switch once Try again has gone with its error", async () => {
     let fail = true;
-    mockApi.mockImplementation(async () => {
+    mockCall.mockImplementation(async () => {
       if (fail) {
         throw new Error("Couldn't reach tuti.example.com.");
       }
@@ -371,7 +405,7 @@ describe("the notifications' settings", () => {
     const os = Platform.OS;
     Platform.OS = "android";
     try {
-      mockApi.mockImplementation(async () => ({ showMessageText: true }));
+      mockCall.mockImplementation(async () => ({ showMessageText: true }));
       await render(<NotificationSettings />);
       // Android's host switch: found by its label, its thumb's colour a prop of its own.
       await waitFor(() => expect(screen.getByLabelText("Show message text")).toHaveProp("on", true));
@@ -386,8 +420,8 @@ describe("the notifications' settings", () => {
     Platform.OS = "ios";
     try {
       const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => {});
-      mockApi.mockImplementation(async (path, init) => {
-        if (init?.method === "PATCH") {
+      mockCall.mockImplementation(async (procedure) => {
+        if (procedure === "notifications.update") {
           throw new Error("Couldn't reach tuti.example.com.");
         }
         return { showMessageText: true };

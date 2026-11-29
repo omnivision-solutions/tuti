@@ -119,6 +119,10 @@ vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
 });
 
 const SERVER = "https://tuti.example";
+/** The teammate's projects, as the tRPC client reads them (account.projects, its answer in superjson's envelope). */
+const PROJECTS = `${SERVER}/api/trpc/account.projects`;
+const isProjects = (call: Call) => call.url.split("?")[0] === PROJECTS;
+const projects = (...slugs: string[]) => Response.json({ result: { data: { json: { projects: slugs.map((slug) => ({ slug })) } } } });
 /** The id this phone registered under (notifications.ts `deviceId`), which pushes to it name as `device`. */
 const DEVICE = "phone-1";
 /** When the notification's message was sent. */
@@ -312,8 +316,8 @@ describe("Reply", () => {
     try {
       // Another project: its check takes 6 seconds, then the reply hangs.
       answer = (call) => {
-        if (call.url.endsWith("/projects")) {
-          return new Promise<Response>((resolve) => setTimeout(() => resolve(Response.json({ projects: [{ slug: "globex" }] })), 6_000)) as unknown as Response;
+        if (isProjects(call)) {
+          return new Promise<Response>((resolve) => setTimeout(() => resolve(projects("globex")), 6_000)) as unknown as Response;
         }
         return new Promise<Response>(() => {}) as unknown as Response;
       };
@@ -347,17 +351,17 @@ describe("Reply", () => {
   });
 
   it("goes to another of the teammate's projects, never to one that isn't theirs", async () => {
-    answer = (call) => (call.url.endsWith("/projects") ? Response.json({ projects: [{ slug: "acme" }, { slug: "globex" }] }) : Response.json({}));
+    answer = (call) => (isProjects(call) ? projects("acme", "globex") : Response.json({}));
     await (await load()).act(response("reply", { userText: "On it!", project: "globex" }));
-    expect(calls.map((call) => [call.method, call.url, call.project])).toEqual([
-      ["GET", `${SERVER}/api/v1/projects`, undefined],
+    expect(calls.map((call) => [call.method, call.url.split("?")[0], call.project])).toEqual([
+      ["GET", PROJECTS, undefined],
       ["POST", `${SERVER}/api/v1/conversations/7/messages`, "globex"],
     ]);
 
     calls.length = 0;
     phone.dismissed = [];
     await (await load()).act(response("reply", { userText: "On it!", project: "initech", id: "push-2" }));
-    expect(calls.map((call) => call.url)).toEqual([`${SERVER}/api/v1/projects`]);
+    expect(calls.map((call) => call.url.split("?")[0])).toEqual([PROJECTS]);
     // Not sent, and said so, rather than left spinning.
     expect(phone.dismissed).toEqual(["push-2"]);
     expect(phone.shown.map((shown) => shown.content)).toEqual([

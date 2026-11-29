@@ -32,6 +32,8 @@ type Fixture = Awaited<ReturnType<typeof createFixture>>;
 const MATRIX_SPEC = JSON.stringify({ openapi: "3.1.0", info: { title: "Matrix API", version: "1" }, paths: { "/matrix": { get: { summary: "List matrix" } } } });
 /** A valid call: path values and the rest of the input. */
 const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
+  // The account's own: the owner's projects (no project of its own; the `project` the matrix sends is ignored).
+  "account.projects": () => ({}),
   "aiFirst.get": () => ({}),
   // Each changed from the fixture's, so a refused write would show.
   "aiFirst.update": () => ({ widget: false, email: true, name: "Ada" }),

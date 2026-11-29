@@ -4,20 +4,27 @@ import { Alert } from "react-native";
 
 import Projects from "~/app/inbox/projects";
 
+import { fakeTrpc } from "./fake-trpc";
+
 const mockBack = jest.fn();
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ router: { back: () => mockBack(), push: (path: string) => mockPush(path) } }));
 
 const mockSetProject = jest.fn<(slug: string) => Promise<void>>(() => Promise.resolve());
 const mockSignOut = jest.fn<() => Promise<void>>(() => Promise.resolve());
-const mockApi = async () => ({
-  projects: [
-    { slug: "acme", name: "Acme", role: "OWNER", openConversations: 14 },
-    { slug: "kite", name: "Kite Labs", role: "MEMBER", openConversations: 1 },
-  ],
-});
+// The teammate's projects (account.projects through the app's tRPC client).
+const mockTrpc = fakeTrpc(async (procedure) =>
+  procedure === "account.projects"
+    ? {
+        projects: [
+          { slug: "acme", name: "Acme", role: "OWNER", openConversations: 14 },
+          { slug: "kite", name: "Kite Labs", role: "MEMBER", openConversations: 1 },
+        ],
+      }
+    : Promise.reject(new Error(`Not answered here: ${procedure}`)),
+);
 jest.mock("~/lib/session", () => ({
-  useApi: () => mockApi,
+  useTrpc: () => mockTrpc,
   useSession: () => ({ session: { project: "acme" }, setProject: mockSetProject, signOut: mockSignOut }),
 }));
 
