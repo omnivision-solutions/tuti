@@ -73,7 +73,7 @@ const verificationOutput = z
   .meta({ id: "ArticleVerification", description: "One Verify run on a docs article: what it found, and its fix" });
 
 /** verifyAllView's result. */
-const verifyAllOutput = z
+export const verifyAllOutput = z
   .object({
     id: z.string().describe("Its id").meta({ examples: ["cm3a1l2l3v4e5r6i7f8y9a0b1"] }),
     state: z

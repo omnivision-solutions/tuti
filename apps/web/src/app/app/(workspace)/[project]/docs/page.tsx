@@ -1,14 +1,11 @@
 import type { Metadata } from "next";
 import { cn } from "cn";
 import { Fragment } from "react";
-import { prisma } from "@tuti/db";
 import { DELETED_ARTICLE_DAYS } from "@tuti/jobs";
 import { ExternalLinkIcon, ShieldCheckIcon } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 
 import { RestoreDeletedButton } from "@/components/docs";
-import { articleRowDetails } from "@/components/docs-article-rows";
 import { INSIGHTS_DAYS } from "@/server/operations/docs-insights";
 import { AddContentMenu } from "@/components/docs-tree";
 import { EmptyState } from "@/components/empty-state";
@@ -25,15 +22,7 @@ import {
 import { VerifyAll } from "@/components/verify-all";
 import { plural } from "@/lib/autopilot-words";
 import { timeAgo } from "@/lib/format";
-import { portalAddress } from "@/server/custom-domains";
-import { getMembership } from "@/server/membership";
-import { restorableSince } from "@/server/operations/docs";
-import {
-  latestVerifyAll,
-  verifyAllEstimate,
-  verifyAllUnavailable,
-} from "@/server/operations/verify";
-import { teamDocs } from "@/server/team-docs";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Docs" };
 
@@ -46,96 +35,17 @@ export default async function TeamDocsPage(
   props: PageProps<"/app/[project]/docs">,
 ) {
   const { project: slug } = await props.params;
-  const membership = await getMembership(slug);
-  if (!membership) {
-    notFound();
-  }
-  const projectId = membership.project.id;
-  const [
-    docs,
-    deleted,
-    portal,
-    rowDetails,
-    verifyAllEstimated,
-    latestVerify,
-    verifyUnavailable,
-  ] = await Promise.all([
-    teamDocs(projectId),
-    prisma.article.findMany({
-      where: { projectId, deletedAt: { gte: restorableSince() } },
-      orderBy: [{ deletedAt: "desc" }, { id: "asc" }],
-      select: {
-        id: true,
-        slug: true,
-        title: true,
-        deletedAt: true,
-        // Its newest version, which tells the restore which article it is (another may have had the slug).
-        revisions: {
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          take: 1,
-          select: { id: true },
-        },
-      },
-    }),
-    portalAddress(slug),
-    articleRowDetails(projectId),
-    verifyAllEstimate(projectId),
-    latestVerifyAll(projectId),
-    verifyAllUnavailable(projectId),
-  ]);
-  // At a glance: how many are out, read and found helpful (Reporting's window), and how many wait to be published.
-  const articles = [...rowDetails.detailsOf.values()];
-  const published = articles.filter((a) => a.publishedAt).length;
-  // One query for the whole queue. Waiting edits must be reviewed before their saved text can go live.
-  const edits = await prisma.articleRevision.findMany({
-    where: { articleId: { in: articles.filter((a) => !a.publishedAt || a.changes).map((a) => a.id) }, codeChangeAction: { status: { in: ["PENDING", "STALE", "SCHEDULED"] } } },
-    select: { articleId: true }, distinct: ["articleId"],
-  });
-  const needsReview = new Set(edits.map((edit) => edit.articleId));
-  const waiting = (
-    articles
-      .filter((a) => !a.publishedAt || a.changes)
-      .toSorted(
-        (a, b) =>
-          (rowDetails.savedAt.get(b.id) ?? b.updatedAt).getTime() -
-          (rowDetails.savedAt.get(a.id) ?? a.updatedAt).getTime(),
-      )
-      .map((a) => ({
-        slug: a.slug,
-        title: a.title,
-        published: Boolean(a.publishedAt),
-        collection:
-          docs.collections.find((c) =>
-            c.articles.some((article) => article.slug === a.slug),
-          )?.name ?? "Not in a collection",
-        saved: timeAgo(rowDetails.savedAt.get(a.id) ?? a.updatedAt),
-        savedAt: (a.changes?.updatedAt ?? a.updatedAt).toISOString(),
-        reviewRequired: needsReview.has(a.id),
-        revision: a.revisions[0]?.id ?? null,
-      }))
-  );
-  const mostRead = articles
-    .filter((a) => a.publishedAt && !a.sample)
-    .toSorted(
-      (a, b) =>
-        (rowDetails.stats.get(b.id)?.views ?? 0) -
-        (rowDetails.stats.get(a.id)?.views ?? 0),
-    )
-    .slice(0, 4);
-  // As Reporting counts them: the articles there now, sample ones left out.
-  const counted = articles
-    .filter((a) => !a.sample)
-    .map((a) => rowDetails.stats.get(a.id) ?? { views: 0, helpful: 0 });
-  const views = counted.reduce((sum, s) => sum + s.views, 0);
-  const helpful = counted.reduce((sum, s) => sum + s.helpful, 0);
+  const docs = await (await serverCaller()).docs.home({ project: slug });
+  const { portal, firstTab, published } = docs;
+  const waiting = docs.waiting.map((a) => ({ ...a, saved: timeAgo(new Date(a.saved)) }));
 
   return (
     <>
       <DocsPageHeader
         title="Overview"
-        description={`${plural(articles.length, "article")} in ${plural(docs.collections.length, "collection")}`}
+        description={`${plural(docs.articles, "article")} in ${plural(docs.collections, "collection")}`}
         helpCenter={`${portal}/docs`}
-        actions={<AddContentMenu parent={null} tab={docs.tabs[0]?.slug} article={null} />}
+        actions={<AddContentMenu parent={null} tab={firstTab?.slug} article={null} />}
       />
       <section aria-label="At a glance" className={cn(
         "docs-overview-stats flex gap-16.5 p-[4px_0_28px] border-b border-border [&_>_div]:flex [&_>_div]:flex-col [&_>_div]:gap-0.5",
@@ -147,12 +57,12 @@ export default async function TeamDocsPage(
         {[
           { value: published, label: "Live articles" },
           {
-            value: views,
+            value: docs.views,
             label: "Views",
             href: `/app/${slug}/reporting/articles`,
           },
           {
-            value: helpful,
+            value: docs.helpful,
             label: "Helpful votes",
             href: `/app/${slug}/reporting/articles`,
           },
@@ -191,35 +101,27 @@ export default async function TeamDocsPage(
             </span>
           </div>
           <ul>
-            {mostRead.map((article) => (
+            {docs.mostRead.map((article) => (
               <li key={article.slug}>
                 <div>
                   <Link href={`/app/${slug}/docs/${article.slug}`}>
                     {article.title}
                   </Link>
-                  <small>
-                    {docs.collections.find((c) =>
-                      c.articles.some((a) => a.slug === article.slug),
-                    )?.name ?? "Not in a collection"}
-                  </small>
+                  <small>{article.collection}</small>
                 </div>
-                <span>
-                  {(
-                    rowDetails.stats.get(article.id)?.views ?? 0
-                  ).toLocaleString("en")}
-                </span>
-                <span>{rowDetails.stats.get(article.id)?.helpful ?? 0}</span>
+                <span>{article.views.toLocaleString("en")}</span>
+                <span>{article.helpful}</span>
               </li>
             ))}
           </ul>
-          {mostRead.length === 0 && (
+          {docs.mostRead.length === 0 && (
             <p className="py-4 text-sm text-muted-foreground">
               Published articles and their views appear here.
             </p>
           )}
         </section>
       </div>
-      {articles.length === 0 && (
+      {docs.articles === 0 && (
         <EmptyState
           title="No articles yet"
           description="Write the first one: how to get started is a good place to begin. Published articles show in your help center."
@@ -233,19 +135,19 @@ export default async function TeamDocsPage(
         </div>
         <VerifyAll
           projectSlug={slug}
-          estimate={verifyAllEstimated}
-          latest={latestVerify}
-          unavailable={verifyUnavailable}
+          estimate={docs.verify.estimate}
+          latest={docs.verify.latest}
+          unavailable={docs.verify.unavailable}
         />
       </section>
       <footer className="docs-live-footer flex items-center gap-1.75 text-[13px] text-muted-foreground [&_a]:flex [&_a]:items-center [&_a]:gap-1.25 [&_a]:ml-auto max-sm:flex-wrap max-sm:[&_a]:ml-0 max-sm:[&_a]:basis-full">
         <span className="size-1.5 rounded-full bg-primary" />
-        {plural(published, "article")} live{docs.tabs[0] && ` · ${docs.tabs[0].name} tab`}
+        {plural(published, "article")} live{firstTab && ` · ${firstTab.name} tab`}
         <a href={`${portal}/docs`} target="_blank" rel="noreferrer">
           {portal.replace(/^https?:\/\//, "")}/docs <ExternalLinkIcon className="size-3" />
         </a>
       </footer>
-      {deleted.length > 0 && (
+      {docs.deleted.length > 0 && (
         <>
           <Card
             id="recently-deleted"
@@ -264,17 +166,17 @@ export default async function TeamDocsPage(
             </CardHeader>
             <CardContent>
               <ItemList>
-                {deleted.map((article) => (
-                  <Fragment key={article.id}>
+                {docs.deleted.map((article) => (
+                  <Fragment key={`${article.slug} ${article.deletedAt}`}>
                     <ItemRow
                       title={article.title}
-                      meta={`Deleted ${timeAgo(article.deletedAt!)}`}
+                      meta={`Deleted ${timeAgo(new Date(article.deletedAt))}`}
                       actions={
-                        article.revisions[0] && (
+                        article.revision && (
                           <RestoreDeletedButton
                             projectSlug={slug}
                             slug={article.slug}
-                            revision={article.revisions[0].id}
+                            revision={article.revision}
                             title={article.title}
                           />
                         )
