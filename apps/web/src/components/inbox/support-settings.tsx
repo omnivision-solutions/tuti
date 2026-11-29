@@ -1,18 +1,20 @@
 "use client";
 
 import { isLanguage, LANGUAGE_CODES, LANGUAGES } from "@tuti/shared/languages";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { useCustomizeForm } from "@/components/customize-shell";
 import { Button } from "@/components/ui/button";
 import { SettingRow } from "@/components/settings-card";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { nativeLanguageName } from "@/lib/language-name";
-import { getSupportAddress, saveDraftInstructions, setSupportInbox, setTranslation } from "@/server/inbox";
+import { getSupportAddress, setSupportInbox, setTranslation } from "@/server/inbox";
 
 /** Turns the support inbox on or off. */
 export function SupportInboxSwitch({ projectSlug, on }: { projectSlug: string; on: boolean }) {
@@ -168,15 +170,21 @@ export function GetSupportAddressButton({ projectSlug }: { projectSlug: string }
 
 /** Settings → AI → Inbox: the team's standing instructions for replies drafted by AI, saved by the page's "Save changes". */
 export function DraftInstructionsForm({ projectSlug, instructions }: { projectSlug: string; instructions: string }) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const { state, pending, form } = useCustomizeForm({
-    save: async (prev, formData) => {
-      const result = await saveDraftInstructions(projectSlug, prev, formData);
-      if (result.error) {
-        toast.error(result.error);
-      } else {
-        toast.success("Instructions saved");
+    save: async (_prev, formData) => {
+      try {
+        // A form sends a textarea's line breaks as CRLF: stored as the box shows and counts them.
+        await trpc.support.update.mutate({ project: projectSlug, draftInstructions: String(formData.get("instructions") ?? "").replace(/\r\n/g, "\n") });
+      } catch (error) {
+        const said = errorMessage(error);
+        toast.error(said);
+        return { error: said };
       }
-      return result;
+      toast.success("Instructions saved");
+      router.refresh();
+      return {};
     },
   });
   return (
