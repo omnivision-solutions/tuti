@@ -2,10 +2,10 @@
 
 import { Columns3Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { errorMessage, useTRPCClient } from "@/components/trpc";
+import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -21,27 +21,43 @@ export function UserColumnsMenu({
   properties: { name: string; label: string }[];
 }) {
   const router = useRouter();
-  // Each save sends the whole list: its items are off while one saves, so two never overlap.
   const client = useTRPCClient();
+  // Each save sends the whole list: one at a time (the page's queue), each with the list as picked when it goes, so two
+  // ticks in a row both end up saved.
+  const inOrder = useInOrder();
   // Shown as picked while it saves; back to what's saved if it fails.
   const [picked, setPicked] = useState(columns);
+  const latest = useRef(columns);
   const [saved, setSaved] = useState(columns);
-  const [pending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
+  // Ticks not saved yet: while there are, a new read (the first one's refresh) isn't what the next goes from.
+  const unsaved = useRef(0);
   if (saved !== columns) {
     setSaved(columns);
     setPicked(columns);
   }
+  // A new read (the refresh after the last save, or someone else's): the next tick goes from it.
+  useEffect(() => {
+    if (unsaved.current === 0) {
+      latest.current = columns;
+    }
+  }, [columns]);
 
   const toggle = (name: string, on: boolean) => {
-    const next = on ? [...picked, name] : picked.filter((column) => column !== name);
+    const next = on ? [...latest.current.filter((column) => column !== name), name] : latest.current.filter((column) => column !== name);
+    latest.current = next;
+    unsaved.current++;
     setPicked(next);
     startTransition(async () => {
-      const result = await client.project.update.mutate({ project: projectSlug, userColumns: next }).then(
-        () => ({ error: undefined }),
-        (error: unknown) => ({ error: errorMessage(error, "Couldn't reach Tuti. Try again.") }),
-      );
+      const result = await inOrder(() => client.project.update.mutate({ project: projectSlug, userColumns: latest.current }))
+        .then(
+          () => ({ error: undefined }),
+          (error: unknown) => ({ error: errorMessage(error, "Couldn't reach Tuti. Try again.") }),
+        )
+        .finally(() => unsaved.current--);
       if (result.error) {
         toast.error(result.error);
+        latest.current = columns;
         setPicked(columns);
         return;
       }
@@ -59,7 +75,7 @@ export function UserColumnsMenu({
         <DropdownMenuGroup>
           <DropdownMenuLabel>Properties shown</DropdownMenuLabel>
           {properties.map(({ name, label }) => (
-            <DropdownMenuCheckboxItem key={name} checked={picked.includes(name)} disabled={pending} onCheckedChange={(on) => toggle(name, on)} closeOnClick={false}>
+            <DropdownMenuCheckboxItem key={name} checked={picked.includes(name)} onCheckedChange={(on) => toggle(name, on)} closeOnClick={false}>
               <span className="min-w-0 break-all">{label}</span>
             </DropdownMenuCheckboxItem>
           ))}
