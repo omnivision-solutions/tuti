@@ -2691,18 +2691,12 @@ test("with the support inbox on, someone the page signs in messages the team fro
   let released = new Promise<"fail" | "pass">((resolve) => (release = resolve));
   // Whether the list's read has started (so the list, not the wait for the page's answer, is what's loading).
   let listRead = false;
-  // The widget tokens the list's reads carried (`Authorization: Widget <token>`).
-  const listTokens = new Set<string>();
   // Reading the list (and saying they're here), through /api/trpc: only those (a held sign-in would hold up the tab's
   // navigation behind it too).
   await visitor.route(
     (url) => /^\/api\/trpc\/widgetMessages\.(list|here)$/.test(url.pathname),
     async (route) => {
       listRead = true;
-      const token = /^Widget (\S+)$/.exec(route.request().headers()["authorization"] ?? "")?.[1];
-      if (token) {
-        listTokens.add(token);
-      }
       const then = reads === "hold" ? await released : reads;
       if (then === "fail") {
         await route.abort();
@@ -2733,11 +2727,11 @@ test("with the support inbox on, someone the page signs in messages the team fro
   await expect.poll(() => listRead).toBe(true);
   await team.evaluate((element) => element.setAttribute("data-kept", ""));
   // The page signs the same person in again, as it does whenever a view asks it for their token (Messages did as it
-  // opened, seconds before: a token is signed to the second): a new widget token, their list read with it. Still them:
-  // the card stays (below).
-  const tokensBefore = listTokens.size;
+  // opened): once its trade has answered, it's still them, so the card stays (below). (Its token may well be the same:
+  // tokens are signed to the second, so there may be nothing new to read with.)
+  const traded = visitor.waitForResponse((response) => response.request().method() === "POST" && !!response.request().headers()["next-action"]);
   await panel.evaluate(() => window.parent.postMessage({ type: "tuti:ready" }, "*"));
-  await expect.poll(() => listTokens.size).toBeGreaterThan(tokensBefore);
+  await traded;
   // The list can't be read: not a skeleton for ever, but the error and Try again (New message still there).
   reads = "fail";
   release("fail");
