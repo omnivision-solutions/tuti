@@ -35,7 +35,7 @@ const OPTIONS = { opensAppToForeground: false, isAuthenticationRequired: true };
  * Android 12, which has no unlock requirement for an action: it'd close a conversation from a locked phone (a reply
  * there asks to unlock before it's typed). It stays in the app.
  */
-export const setCategory = () =>
+const setCategory = () =>
   Notifications.setNotificationCategoryAsync(CATEGORY, [
     { identifier: REPLY, buttonTitle: "Reply", textInput: { submitButtonTitle: "Send", placeholder: "Reply" }, options: OPTIONS },
     ...(Platform.OS === "android" && Number(Platform.Version) < 31 ? [] : [{ identifier: CLOSE, buttonTitle: "Close", options: OPTIONS }]),
@@ -183,7 +183,7 @@ async function actOn(response: Notifications.NotificationResponse) {
  * (Firebase shows a push with a title itself while the app isn't in front, without them). Only for this sign-in: a push
  * a sign-out that didn't reach the server left coming shows nothing.
  */
-export async function present(payload: unknown) {
+async function present(payload: unknown) {
   const { data: raw, messageId } = (payload ?? {}) as { data?: { body?: unknown } | null; messageId?: unknown };
   let data: { title?: unknown; text?: unknown };
   try {

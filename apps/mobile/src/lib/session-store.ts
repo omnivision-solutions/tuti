@@ -30,7 +30,7 @@ export const sessionHolds = (session: Session, fetchFn: typeof fetch = fetch) =>
 /** How often a session that stays open is read again: Better Auth extends a session read a day after it was last. */
 export const RECHECK_MS = 12 * 60 * 60 * 1000;
 /** Whether it's time to read the session again (on coming back to the foreground; a launch always reads it). */
-export const dueForRecheck = (lastChecked: number, now: number) => now - lastChecked >= RECHECK_MS;
+const dueForRecheck = (lastChecked: number, now: number) => now - lastChecked >= RECHECK_MS;
 
 /**
  * Signs out: forgets the session here and ends it on the server. `only`: only if it's still that session (a check or a

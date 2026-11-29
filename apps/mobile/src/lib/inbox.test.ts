@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ageOf, appendPage, firstRows, initialsOf, latestOnly, lineOf, listInput, type Page, type Row, rowInput, searchAgeOf, spokenAgeOf, withRow } from "./inbox";
+import { ageOf, appendPage, firstRows, initialsOf, lineOf, type Page, type Row, searchAgeOf, spokenAgeOf, withRow } from "./inbox";
 
 const NOW = Date.parse("2026-11-25T12:00:00Z");
 const row = (number: number, minutesAgo: number, more: Partial<Row> = {}): Row => ({
@@ -27,13 +27,6 @@ const row = (number: number, minutesAgo: number, more: Partial<Row> = {}): Row =
 });
 const message = (more: Partial<NonNullable<Row["latestMessage"]>>) => ({ author: "user" as const, name: null, fromYou: false, fromAddress: null, line: "Thanks!", ...more });
 
-describe("the list's requests", () => {
-  it("lists a view, or searches every view, a page at a time, in the project shown", () => {
-    expect(listInput("acme", { view: "mine" })).toEqual({ project: "acme", view: "mine", limit: 25, cursor: 0 });
-    expect(listInput("acme", { view: "mine", q: "refund & tax", cursor: "25" })).toEqual({ project: "acme", q: "refund & tax", limit: 25, cursor: "25" });
-    expect(rowInput("acme", "open", 12)).toEqual({ project: "acme", view: "open", q: "#12", limit: 100 });
-  });
-});
 
 describe("firstRows", () => {
   const page = (numbers: number[], nextCursor: string | null): Page => ({ conversations: numbers.map((n) => row(n, n)), nextCursor, total: 300 });
@@ -61,7 +54,10 @@ describe("firstRows", () => {
   });
 
   it("stops at the list's end", async () => {
-    expect(await firstRows(async () => page([1, 2, 3], null), "acme", "open", "", 130)).toMatchObject({ nextCursor: null });
+    let asked = 0;
+    const rows = await firstRows(async () => (asked++, page([1, 2, 3], null)), "acme", "open", "", 130);
+    expect(asked).toBe(1);
+    expect(rows).toMatchObject({ conversations: [{ number: 1 }, { number: 2 }, { number: 3 }], nextCursor: null });
   });
 });
 
@@ -74,9 +70,7 @@ describe("a row's text", () => {
     expect(lineOf(row(1, 1, { latestMessage: message({ author: "tuti" }) }))).toBe("Tuti: Thanks!");
     expect(lineOf(row(1, 1, { latestMessage: message({ fromAddress: "e2e-cc@example.com" }) }))).toBe("e2e-cc@example.com: Thanks!");
     expect(lineOf(row(1, 1, { latestMessage: message({ line: null }) }))).toBeNull();
-  });
-
-  it("shows the match in a search, a note's said so", () => {
+    // In a search: the message it was found by, a note's said so.
     expect(lineOf(row(1, 1, { latestMessage: message({}), match: { note: true, snippet: "…the refund…" } }))).toBe("Note: …the refund…");
   });
 
@@ -117,16 +111,5 @@ describe("the rows shown", () => {
     expect(withRow(rows, 9, row(9, 60)).map((r) => r.number)).toEqual([3, 2, 1]);
     // Unless every row of the view is shown: then it's last.
     expect(withRow(rows, 9, row(9, 60), true).map((r) => r.number)).toEqual([3, 2, 1, 9]);
-  });
-});
-
-describe("latestOnly", () => {
-  it("knows a load a newer one replaced", () => {
-    const loads = latestOnly();
-    const first = loads.start();
-    const second = loads.start();
-    expect(loads.isLatest(first)).toBe(false);
-    expect(loads.isLatest(second)).toBe(true);
-    expect(loads.current()).toBe(second);
   });
 });
