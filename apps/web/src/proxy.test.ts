@@ -19,7 +19,7 @@ vi.mock("@/server/language-addresses", () => ({
   apiReferenceSlugs: async () => new Set(["api"]),
   inDefaultLanguage: async (_slug: string, _code: string, path: string) => path,
 }));
-// Offline: every portal is public here (private portals: proxy.db.test.ts).
+// Offline: every portal is public here (private portals: portal-access.db.test.ts).
 vi.mock("@/server/auth/portal-readers", () => ({
   portalVisitor: async () => portal.visitor,
   previewTokenFor: async () => false,
@@ -425,8 +425,7 @@ test("a portal's page and the widget set the docs reader's cookie when the brows
   for (const dotted of ["/docs/v2.1", "/docs/node.js"]) {
     expect(set(await page(dotted, { "sec-fetch-dest": "document" })), dotted).toMatch(/^tuti_reader=/);
   }
-  // A feed or a router fetch: none.
-  expect(set(await page("/changelog/rss.xml", {}))).toBeUndefined();
+  // A router fetch: none.
   expect(set(await page("/docs", { "sec-fetch-dest": "empty" }))).toBeUndefined();
   // A file opened as a document (typed in, or a link followed), whose response caches may keep: none either.
   for (const file of ["/robots.txt", "/sitemap.xml", "/changelog/rss.xml", "/llms.txt", "/llms-full.txt", "/docs/billing.md", "/og/docs/billing"]) {

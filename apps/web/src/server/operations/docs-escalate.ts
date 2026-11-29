@@ -116,13 +116,12 @@ Say what they need, not how to solve it. Plain text only, in the language of the
 export async function summarize(
   projectId: string,
   data: { question: string; askedBefore: string[]; answer: string | null; notHelpful: boolean; note: string | null },
-  timeoutMs: number,
 ) {
   if (!aiEnabled()) {
     return null;
   }
   try {
-    const reply = await complete({ system: SUMMARY_SYSTEM, user: JSON.stringify(data, null, 2), maxTokens: 200, timeoutMs, ...(await aiFor(projectId, "escalations")) });
+    const reply = await complete({ system: SUMMARY_SYSTEM, user: JSON.stringify(data, null, 2), maxTokens: 200, timeoutMs: SUMMARY_TIMEOUT_MS, ...(await aiFor(projectId, "escalations")) });
     return reply.replace(/\s+/g, " ").trim().slice(0, MAX_SUMMARY) || null;
   } catch (error) {
     log.warn("Escalation summary failed; sending without it", { projectId, error });
@@ -142,7 +141,6 @@ export async function escalateQuestion(
   input: z.infer<typeof escalateFields>,
   requestHeaders: Headers,
   who: { person: WidgetPerson | null } | { userId: string | null },
-  timeoutMs = SUMMARY_TIMEOUT_MS,
 ) {
   const settings = await prisma.project.findUniqueOrThrow({
     where: { id: projectId },
@@ -179,7 +177,7 @@ export async function escalateQuestion(
   if ("error" in limited || !limited.id) {
     throw new OperationError(429, "rate_limited", "error" in limited ? limited.error : "You've sent a lot of emails in the last hour. Try again later.");
   }
-  return toConversation(projectId, settings.slug, askerId, question, input, who, timeoutMs);
+  return toConversation(projectId, settings.slug, askerId, question, input, who);
 }
 
 type Escalated = {
@@ -196,7 +194,7 @@ type Escalated = {
  * What the team needs, as for the email: the earlier questions, the articles and API reference operations the answer
  * cited (with links; an operation while it's still on the help center, its reference published) and the AI's summary.
  */
-async function escalationContext(projectId: string, askerId: string, question: Escalated, note: string | null, timeoutMs: number) {
+async function escalationContext(projectId: string, askerId: string, question: Escalated, note: string | null) {
   const notHelpful = question.helpful === false;
   const earlier = question.followsId
     ? (await earlierTurns(projectId, askerId, question.followsId).catch(() => [])).map((turn) => turn.question)
@@ -214,7 +212,7 @@ async function escalationContext(projectId: string, askerId: string, question: E
       select: { slug: true, title: true, kind: true, path: true, reference: { select: { slug: true } } },
       orderBy: { title: "asc" },
     }),
-    summarize(projectId, { question: question.question, askedBefore: earlier, answer: question.answer, notHelpful, note }, timeoutMs),
+    summarize(projectId, { question: question.question, askedBefore: earlier, answer: question.answer, notHelpful, note }),
   ]);
   const sources = [
     ...articles.map((article) => (article.listing === "AI_ONLY" ? article.title : `${article.title} (${portal}/docs/${article.slug})`)),
@@ -236,7 +234,6 @@ async function toConversation(
   question: Escalated & { escalatedAt: Date | null },
   input: z.infer<typeof escalateFields>,
   from: { person: WidgetPerson | null } | { userId: string | null },
-  timeoutMs: number,
 ) {
   const here = "person" in from ? from.person : { userId: from.userId, visitorHash: null };
   const fresh = here ? null : newWidgetVisitor(projectId);
@@ -248,7 +245,7 @@ async function toConversation(
   const note = input.note || null;
   let started;
   try {
-    const { earlier, notHelpful, sources, summary } = await escalationContext(projectId, askerId, question, note, timeoutMs);
+    const { earlier, notHelpful, sources, summary } = await escalationContext(projectId, askerId, question, note);
     const forTeam = [
       summary && `Summary: ${summary}`,
       earlier.length > 0 && `Asked before: ${earlier.join(" / ")}`,

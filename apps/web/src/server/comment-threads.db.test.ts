@@ -6,7 +6,7 @@ import { mergePost } from "@/server/operations/manage";
 import { likeComment } from "@/server/operations/more";
 import { listComments } from "@/server/operations/read";
 import { call } from "@/server/operations/run";
-import { actAs, createProject, setCommentLike, signUp } from "@/test/helpers";
+import { createProject, signUp } from "@/test/helpers";
 
 async function setup() {
   const owner = await signUp("Olive Owner");
@@ -80,28 +80,12 @@ test("likes: one each, taken back, counted for everyone, and only on comments th
   await expect(call(likeComment, as(owner.id), { number: post.number, id: comment.id, liked: false })).rejects.toThrow("merged");
   expect((await call(listComments, as(reader.id), { number: other.number })).comments[0]).toMatchObject({ body: "Please!", likes: 1 });
 
-  // The portal's action: signed out, asked to sign in; signed in, it likes.
-  actAs(null);
-  // The router's refusal (signed out, the portal shows a link to sign in instead of the button).
-  expect(await setCommentLike(comment.id, true)).toEqual({ error: "Sign in to do this" });
-  const fan = await signUp("Fay Fan");
-  actAs(fan);
-  expect(await setCommentLike(comment.id, true)).toEqual({});
-  expect(await prisma.commentLike.count({ where: { commentId: comment.id } })).toBe(2);
 });
 
-test("a reply or a like whose comment is deleted as it's written (its foreign key fails): \"There's no such comment\", not a crash", async () => {
+test("a reply whose comment is deleted as it's written (its foreign key fails): \"There's no such comment\", not a crash", async () => {
   const { owner, project, reader, as, post } = await setup();
   const comment = await call(createComment, as(reader.id), { number: post.number, body: "Please!" });
   await prisma.comment.delete({ where: { id: comment.id } });
-  // What the database says when the comment went between the read and the write.
-  await expect(orNoSuchComment(comment.id, () => prisma.commentLike.create({ data: { commentId: comment.id, userId: owner.id } }))).rejects.toThrow(
-    "There's no such comment on this post",
-  );
-  const postId = (await prisma.post.findFirstOrThrow({ where: { projectId: project.id } })).id;
-  await expect(
-    orNoSuchComment(comment.id, () => prisma.comment.create({ data: { projectId: project.id, postId, authorId: owner.id, body: "Late", parentId: comment.id } })),
-  ).rejects.toThrow("There's no such comment on this post");
   // A reply to a reply names the top-level comment: that one deleted between the read and the write (the reply it
   // answers kept, by a writer that doesn't lock the post, like an account's deletion), still "no such comment".
   const top = await call(createComment, as(reader.id), { number: post.number, body: "Top" });

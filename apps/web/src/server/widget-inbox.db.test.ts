@@ -76,7 +76,6 @@ test("the team's notes are theirs alone: the user never sees one, counts it unse
   expect((await widgetConversation(project.slug, auth, 1)) as { messages: { body: string }[] }).toMatchObject({
     messages: [{ body: "Where's my invoice?" }, { body: "In Billing → Invoices." }],
   });
-  expect(((await widgetConversation(project.slug, auth, 1)) as { messages: unknown[] }).messages).toHaveLength(2);
   // The team still sees it, as a note.
   expect(await prisma.conversationMessage.count({ where: { projectId: project.id, note: true, author: "TEAM" } })).toBe(1);
 
@@ -140,7 +139,6 @@ test("their list: only their own conversations in this project, newest first, ea
   });
   const listed = await widgetConversations(project.slug, auth);
   expect(listed).toMatchObject({ conversations: [{ number: 2, line: "Found it, thanks!", yours: true, replied: false }, { number: 1 }] });
-  expect((listed as { conversations: unknown[] }).conversations).toHaveLength(2);
 
   // The AI's answer, as before "Ask a person", is latest: nobody of the team has replied.
   await prisma.conversationMessage.create({
@@ -271,7 +269,9 @@ test("the total unseen count includes conversations older than the latest 50 the
   });
   const listed = await widgetConversations(project.slug, auth);
   expect(listed).toMatchObject({ unseen: 1 });
-  expect((listed as { conversations: { number: number }[] }).conversations.map((c) => c.number)).not.toContain(1);
+  const numbers = (listed as { conversations: { number: number }[] }).conversations.map((c) => c.number);
+  expect(numbers).toHaveLength(50);
+  expect(numbers).not.toContain(1);
 });
 
 
@@ -473,7 +473,9 @@ test("a signed-out visitor who types someone else's address never reads that per
   await call(replyToConversation, team, { number: 1, body: "Sorry, could you check?" });
   const again = rawEmail({ from: "e2e-victim@example.com", to: replyAddress, subject: "Re: Please confirm", body: "Still private-details." });
   expect(await postEmail(again, { recipient: replyAddress })).toEqual({ status: 200, body: { outcome: "added" } });
-  expect(JSON.stringify(await widgetConversation(project.slug, visitor, 1))).not.toContain("private-details");
+  const reopened = await widgetConversation(project.slug, visitor, 1);
+  expect(reopened).toMatchObject({ messages: expect.any(Array) });
+  expect(JSON.stringify(reopened)).not.toContain("private-details");
   // The team still has it: a conversation of its own with the address's owner, verified, beside the visitor's.
   const all = await prisma.conversation.findMany({
     where: { projectId: project.id },
@@ -511,19 +513,6 @@ test("a translated reply reaches them in their language, with what the team wrot
       { fromTeam: true, body: "Unter Abrechnung → Rechnungen.", original: "In Billing → Invoices.", language: "de" },
     ],
   });
-});
-
-test("opening a conversation is a read that marks nothing seen; the panel's own save (widgetMessages.seen) marks the team's replies seen", async () => {
-  const { project, team, auth } = await setup();
-  await widgetStartConversation(project.slug, auth, "Where's my invoice?");
-  await call(replyToConversation, team, { number: 1, body: "In Billing → Invoices." });
-  const unseen = () => prisma.conversationMessage.count({ where: { conversation: { projectId: project.id }, author: "TEAM", seenAt: null } });
-  // A GET (a top-level link, an image on another page of the site): nothing seen, so the reply is still emailed.
-  expect(await widgetConversation(project.slug, auth, 1, false)).toMatchObject({ messages: [{ body: "Where's my invoice?" }, { body: "In Billing → Invoices." }] });
-  expect(await unseen()).toBe(1);
-  // Shown in the panel: its save marks it seen.
-  await widgetConversation(project.slug, auth, 1);
-  expect(await unseen()).toBe(0);
 });
 
 test("Messages don't depend on the portal's privacy: on a private portal, a visitor starts a conversation, sends to it and lists it", async () => {

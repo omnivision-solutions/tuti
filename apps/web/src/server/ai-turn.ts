@@ -341,7 +341,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
   const { question, earlier } = turnsOf(messages);
   const handTo = async (reason: HandoverReason, summary = true): Promise<TurnOutcome> => {
     const note = summary
-      ? await summarize(projectId, { question, askedBefore: earlier.map((t) => t.question), answer: null, notHelpful: false, note: null }, SUMMARY_TIMEOUT_MS)
+      ? await summarize(projectId, { question, askedBefore: earlier.map((t) => t.question), answer: null, notHelpful: false, note: null })
       : null;
     const handed = await handOverAndTell(projectId, { id: conversationId, number: conversation.number }, latest.id, reason, { onlyFromAi: true, onlyIfLatest: true, note });
     return handed === null ? "dropped" : handed.handedOver ? "handed_over" : "kept";
@@ -448,7 +448,7 @@ export async function askPerson(projectId: string, conversation: { id: string; n
   const { question, earlier } = turnsOf(messages);
   const last = question ? { question, answer: null } : earlier.at(-1)!;
   const before = question ? earlier : earlier.slice(0, -1);
-  const note = await summarize(projectId, { question: last.question, askedBefore: before.map((t) => t.question), answer: last.answer, notHelpful: false, note: null }, SUMMARY_TIMEOUT_MS);
+  const note = await summarize(projectId, { question: last.question, askedBefore: before.map((t) => t.question), answer: last.answer, notHelpful: false, note: null });
   const handed = await handOverAndTell(projectId, conversation, latest.id, "user_asked", { onlyFromAi: true, note });
   return !!handed?.handedOver;
 }

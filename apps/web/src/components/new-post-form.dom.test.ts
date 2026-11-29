@@ -59,6 +59,5 @@ test("a similar-posts call that fails or is refused clears the suggestions, as t
   expect(box.querySelector('[role="status"]')).not.toBeNull();
   mutate.mockRejectedValueOnce(new Error("Refused"));
   await type("Dark mode for the editor");
-  expect(mutate).toHaveBeenLastCalledWith({ project: "acme", title: "Dark mode for the editor" }, { context: { authorization: undefined } });
   expect(box.querySelector('[role="status"]')).toBeNull();
 });

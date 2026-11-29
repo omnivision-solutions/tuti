@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { answerBlocks } from "./answer-text";
+import { answerBlocks, webPage } from "./answer-text";
 
 test("paragraphs, bullet and numbered lists; markup stays text", () => {
   const answer = [
@@ -27,4 +27,12 @@ test("paragraphs, bullet and numbered lists; markup stays text", () => {
 
 test("nothing but blank lines is nothing", () => {
   expect(answerBlocks("\n \n")).toEqual([]);
+});
+
+test("webPage: http and https addresses only", () => {
+  expect(webPage("https://acme.example/a")).toBe("https://acme.example/a");
+  expect(webPage("http://acme.example")).toBe("http://acme.example/");
+  for (const url of ["javascript:alert(1)", " JavaScript:alert(1)", "data:text/html,x", "/docs/a", "not a url", "vbscript:x"]) {
+    expect(webPage(url), url).toBeNull();
+  }
 });

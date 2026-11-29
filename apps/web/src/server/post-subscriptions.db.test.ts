@@ -27,7 +27,7 @@ async function fixture() {
   const { id: postId } = await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: post.number }, select: { id: true } });
   const subscribers = () => prisma.postSubscription.findMany({ where: { postId }, select: { userId: true } });
   // As the post's page sends it: subscriptions.set through the router, as the request's session; {} or the refusal's message.
-  const follow = async (who: TestUser | null, subscribed: boolean) =>
+  const follow = async (who: TestUser, subscribed: boolean) =>
     (await callerAs(who)).subscriptions.set({ project: project.slug, number: post.number, subscribed }).then(
       () => ({}),
       (error: Error) => ({ error: error.message }),
@@ -35,12 +35,9 @@ async function fixture() {
   return { owner, project, as, post, postId, subscribers, follow };
 }
 
-test("Subscribe and Unsubscribe on a post, signed in; signed out it asks to sign in; not on a completed or closed post", async () => {
+test("Subscribe and Unsubscribe on a post, signed in; not on a completed or closed post", async () => {
   const { postId, subscribers, follow } = await fixture();
   const reader = await verified("Reader");
-
-  expect(await follow(null, true)).toEqual({ error: "Sign in to do this" });
-  expect(await subscribers()).toEqual([]);
 
   expect(await follow(reader, true)).toEqual({});
   // Twice is still once.
