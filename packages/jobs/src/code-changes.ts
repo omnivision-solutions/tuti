@@ -825,17 +825,18 @@ async function writeProposals(
   posts: PostCandidate[],
   use: Ai,
 ): Promise<{ why: string; line: string }> {
-  // A post moved forward: its update still waiting from other pull requests, which this one's comment replaces
-  // (composeComment posts the newest).
-  const waiting = async (proposal: Proposal) =>
-    proposal.kind === "MOVES_FORWARD" && proposal.postId
-      ? composeComment(
-          await prisma.codeChangeAction.findMany({
-            where: { postId: proposal.postId, kind: { in: POST_UPDATE }, status: { in: ["PENDING", "SCHEDULED"] }, codeChangeId: { not: codeChangeId } },
-            select: { id: true, kind: true, payload: true, createdAt: true },
-          }),
-        )
-      : "";
+  // A post moved forward: its update still waiting from other pull requests, which this one's comment replaces (the
+  // parts it saw, `replaces`; composeComment). One saved meanwhile (another analysis at once) isn't among them: joined.
+  const waiting = async (proposal: Proposal) => {
+    if (proposal.kind !== "MOVES_FORWARD" || !proposal.postId) {
+      return { text: "", replaces: [] };
+    }
+    const parts = await prisma.codeChangeAction.findMany({
+      where: { postId: proposal.postId, kind: { in: POST_UPDATE }, status: { in: ["PENDING", "SCHEDULED"] }, codeChangeId: { not: codeChangeId } },
+      select: { id: true, kind: true, payload: true, createdAt: true },
+    });
+    return { text: composeComment(parts), replaces: parts.map((part) => part.id) };
+  };
   const keyed = await Promise.all(
     proposals
       .map((proposal, i) => ({ key: `p${i + 1}`, proposal, post: posts.find((post) => post.id === proposal.postId)! }))
@@ -857,7 +858,7 @@ async function writeProposals(
 }
 
 /** One request for `keyed`'s reasons and comments (set on the proposals), with why and the changelog line. */
-async function writeFor(pr: PullRequestRead, summary: string, keyed: { key: string; proposal: Proposal; post: PostCandidate; waiting: string }[], use: Ai) {
+async function writeFor(pr: PullRequestRead, summary: string, keyed: { key: string; proposal: Proposal; post: PostCandidate; waiting: { text: string; replaces: string[] } }[], use: Ai) {
   const user = JSON.stringify(
     {
       pull_request: pullRequestState(pr),
@@ -865,7 +866,7 @@ async function writeFor(pr: PullRequestRead, summary: string, keyed: { key: stri
       proposals: Object.fromEntries(
         keyed.map(({ key, proposal, post, waiting }) => [
           key,
-          { kind: proposal.kind.toLowerCase(), post: { title: post.title, text: post.body.slice(0, 2_000), ...(waiting && { waiting_update: waiting.slice(0, 2_000) }) } },
+          { kind: proposal.kind.toLowerCase(), post: { title: post.title, text: post.body.slice(0, 2_000), ...(waiting.text && { waiting_update: waiting.text.slice(0, 2_000) }) } },
         ]),
       ),
     },
@@ -874,11 +875,11 @@ async function writeFor(pr: PullRequestRead, summary: string, keyed: { key: stri
   );
   const reply = await complete({ system: PROPOSALS_SYSTEM, user, maxTokens: 2_000, ...use });
   const parsed = replySchema.parse(JSON.parse(reply.slice(reply.indexOf("{"), reply.lastIndexOf("}") + 1)));
-  for (const { key, proposal } of keyed) {
+  for (const { key, proposal, waiting } of keyed) {
     const written = parsed.proposals[key];
     proposal.reason = (written?.reason ?? "").trim().slice(0, 500);
     if (proposal.kind === "MOVES_FORWARD") {
-      proposal.payload = { comment: (written?.comment ?? "").trim().slice(0, 2_000) };
+      proposal.payload = { comment: (written?.comment ?? "").trim().slice(0, 2_000), ...(waiting.replaces.length > 0 && { replaces: waiting.replaces }) };
     }
   }
   return { why: parsed.why.trim(), changelog: parsed.changelog };

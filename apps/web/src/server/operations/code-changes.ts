@@ -867,7 +867,7 @@ export async function targetReview(projectId: string, type: "feedback" | "articl
       }),
     /**
      * A post's update waiting (docs/plan.md, V4): its parts (each pull request's update, the first merged first), one status
-     * change (`kind`: resolves or moves_forward) with one comment (its newest progress update's), and its version (`revision` in
+     * change (`kind`: resolves or moves_forward) with one comment (the newest progress update's, with any it didn't replace), and its version (`revision` in
      * codeChangeActions.apply: approving any part approves all of it, only as reviewed). Waiting for the team while a
      * part does; ticked as the page opens when each part would be.
      */
@@ -1358,7 +1358,7 @@ const targetReviewOut = z
           .describe("Its version, codeChangeActions.apply's `revision`: approving any part approves all of it, only as reviewed")
           .meta({ examples: ["Xq3t9b2LmP0aZk1e"] }),
         kind: z.enum(["resolves", "moves_forward"]).describe("Its one status change").meta({ examples: ["resolves"] }),
-        comment: z.string().describe("Its one comment: its newest progress update's, written to replace those before it").meta({ examples: ["Weekly repeats are out today."] }),
+        comment: z.string().describe("Its one comment: the newest progress update's, written to replace those waiting before it, with any it didn't replace").meta({ examples: ["Weekly repeats are out today."] }),
         status: z.enum(["pending", "scheduled"]).describe("Waiting for the team while a part does, else going out by itself").meta({ examples: ["pending"] }),
         applyLikely: z.boolean().describe("Ticked as the page opens").meta({ examples: [true] }),
         emails: z.number().int().describe("How many people approving it emails").meta({ examples: [14] }),

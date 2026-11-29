@@ -125,7 +125,7 @@ export function statusChange(kind: string, status: string): string {
 /**
  * A post's review with its update as one (docs/plan.md, V4; `update`: codeChanges.target's): its parts waiting become
  * one card, a waiting part's id, with its version (`version`: what Approve applies) and, from more than one pull
- * request, one status change with one comment (the newest progress update's), its parts (`parts`) under it.
+ * request, one status change with one comment (the newest progress update's, with any it didn't replace), its parts (`parts`) under it.
  */
 export function withPostUpdate<U extends Update>(
   updates: U[],

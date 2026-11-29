@@ -320,7 +320,7 @@ export const POST_UPDATE: CodeChangeActionKind[] = ["RESOLVES", "MOVES_FORWARD"]
 /**
  * A post's update waiting (docs/plan.md, V4): one status change with one comment, made of each pull request's part
  * (its update, waiting or going out by itself), the first merged first. It completes the post when a part does (the progress
- * updates' comment folded into it), else it's a progress update. The comment is its newest progress update's (composeComment);
+ * updates' comment folded into it), else it's a progress update. The comment is composeComment's (the newest, and any it didn't replace);
  * the version, which parts it's made of and which a teammate stopped (what an approval was shown: a part landing,
  * dismissed, analysed again or stopped since changes it).
  */
@@ -356,14 +356,27 @@ export async function postUpdate(postId: string, db: Prisma.TransactionClient = 
 }
 
 /**
- * A post update's comment: its newest progress update's (the last written), written to replace those waiting before
- * it, so the post gets one short comment on where it stands, not each pull request's joined.
+ * A post update's comment: its progress updates' comments, the newest first taken, each leaving out those it was
+ * written to replace (`replaces`: the parts waiting as it was written), a paragraph each in the order given. Written one
+ * after another, the post gets the newest one, on where it stands; one written before `replaces` (the previous
+ * release), or while another was being written, is joined as before.
  */
-export const composeComment = (parts: { id: string; kind: CodeChangeActionKind; payload: Prisma.JsonValue; createdAt: Date }[]) =>
-  parts
-    .map((part) => ({ ...part, comment: part.kind === "MOVES_FORWARD" ? (((part.payload ?? {}) as { comment?: string }).comment ?? "").trim() : "" }))
-    .filter((part) => part.comment)
-    .toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))[0]?.comment ?? "";
+export const composeComment = (parts: { id: string; kind: CodeChangeActionKind; payload: Prisma.JsonValue; createdAt: Date }[]) => {
+  const replaced = new Set<string>();
+  const kept = new Set<string>();
+  for (const part of parts.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))) {
+    const { comment, replaces = [] } = (part.payload ?? {}) as { comment?: string; replaces?: string[] };
+    if (part.kind !== "MOVES_FORWARD" || !comment?.trim() || replaced.has(part.id)) {
+      continue;
+    }
+    kept.add(part.id);
+    replaces.forEach((id) => replaced.add(id));
+  }
+  return parts
+    .filter((part) => kept.has(part.id))
+    .map((part) => ((part.payload as { comment: string }).comment).trim())
+    .join("\n\n");
+};
 
 /** A post update's version: which parts it's made of (whatever their order). */
 export const postVersion = (ids: string[]) => createHash("sha256").update(ids.toSorted().join(",")).digest("base64url").slice(0, 16);

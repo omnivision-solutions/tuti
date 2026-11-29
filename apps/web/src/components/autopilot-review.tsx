@@ -34,7 +34,7 @@ type Update = TargetReview["actions"][number] & { parts?: TargetReview["actions"
 
 /**
  * A post's review in Autopilot: what happens to the post and nothing else. Its status change (and how many people
- * completing it emails), the one comment that goes with it (its newest progress update's, editable), and one Approve and
+ * completing it emails), the one comment that goes with it (the newest progress update's, with any it didn't replace, editable), and one Approve and
  * one Dismiss for all of it (going out by itself: when, with Publish now and Stop). Each pull request's part, and what
  * became of it (Dismiss, Undo), is in its chip's popover. Nothing waiting, nothing: the page's Outcome says what became of it.
  */

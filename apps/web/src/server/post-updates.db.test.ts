@@ -76,14 +76,14 @@ const postNow = async () => {
 const statuses = (...ids: string[]) =>
   prisma.codeChangeAction.findMany({ where: { id: { in: ids } }, select: { id: true, status: true } }).then((rows) => ids.map((id) => rows.find((row) => row.id === id)!.status));
 
-test("a second pull request's progress update joins the waiting one: one update with the newest one's comment (written to replace the one before), approved once, linked to both", async () => {
+test("a second pull request's progress update joins the waiting one: one update with one comment, approved once, linked to both", async () => {
   const first = await part("MOVES_FORWARD", "Weekly repeats are out.");
   const second = await part("MOVES_FORWARD", "Monthly ones are out too.");
   expect((await review()).update).toEqual({
     parts: [first.id, second.id],
     revision: postVersion([first.id, second.id]),
     kind: "moves_forward",
-    comment: "Monthly ones are out too.",
+    comment: "Weekly repeats are out.\n\nMonthly ones are out too.",
     status: "pending",
     applyLikely: true,
     // Approving moves the Planned post on to In progress, which emails its author, Vera (not on the team): one person.
@@ -99,7 +99,8 @@ test("a second pull request's progress update joins the waiting one: one update 
   expect(await postNow()).toEqual({
     status: "IN_PROGRESS",
     commentCount: 1,
-    comments: [{ body: "Monthly ones are out too." }],
+    // (A paragraph each.)
+    comments: [{ body: "Weekly repeats are out.\nMonthly ones are out too." }],
     links: [first.url, second.url].sort(),
   });
   expect(await statuses(first.id, second.id)).toEqual(["APPLIED", "APPLIED"]);
@@ -320,15 +321,25 @@ test("a completion's comment comments.create refuses (its limits drifting from t
   expect(await statuses(completes.id)).toEqual(["PENDING"]);
 });
 
-test("dismissing one pull request's part takes only its part out while it waits: the newest dismissed, the comment before it comes back", async () => {
+test("a part written to replace those waiting is the comment alone; dismissed, the ones before come back; one written meanwhile is joined", async () => {
   const first = await part("MOVES_FORWARD", "Weekly repeats are out.");
-  const second = await part("MOVES_FORWARD", "Weekly and monthly repeats are out.");
-  const third = await part("MOVES_FORWARD", "Weekly, monthly and yearly repeats are out.");
-  await call(dismissCodeChangeAction, team(), { id: first.id, reason: "Not yet" });
-  expect((await review()).update).toMatchObject({ parts: [second.id, third.id], comment: "Weekly, monthly and yearly repeats are out." });
-  await call(dismissCodeChangeAction, team(), { id: third.id, reason: "Not yet" });
-  expect((await review()).update).toMatchObject({ parts: [second.id], comment: "Weekly and monthly repeats are out." });
-  expect(await statuses(first.id, second.id, third.id)).toEqual(["DISMISSED", "PENDING", "DISMISSED"]);
+  const second = await part("MOVES_FORWARD", "Weekly and monthly repeats are out.", { payload: { comment: "Weekly and monthly repeats are out.", replaces: [first.id] } });
+  expect((await review()).update).toMatchObject({ parts: [first.id, second.id], comment: "Weekly and monthly repeats are out." });
+  // Written while the second was being written (it saw only the first): it replaces the first, not the second.
+  const third = await part("MOVES_FORWARD", "Yearly ones next.", { payload: { comment: "Yearly ones next.", replaces: [first.id] } });
+  expect((await review()).update).toMatchObject({ comment: "Weekly and monthly repeats are out.\n\nYearly ones next." });
+  await call(dismissCodeChangeAction, team(), { id: third.id });
+  await call(dismissCodeChangeAction, team(), { id: second.id });
+  expect((await review()).update).toMatchObject({ parts: [first.id], comment: "Weekly repeats are out." });
+});
+
+test("dismissing one pull request's part takes only its part out of the comment while it waits", async () => {
+  const first = await part("MOVES_FORWARD", "Weekly repeats are out.");
+  const second = await part("MOVES_FORWARD", "Monthly ones are out too.");
+  const third = await part("MOVES_FORWARD", "Yearly ones next.");
+  await call(dismissCodeChangeAction, team(), { id: second.id, reason: "Not yet" });
+  expect((await review()).update).toMatchObject({ parts: [first.id, third.id], comment: "Weekly repeats are out.\n\nYearly ones next." });
+  expect(await statuses(first.id, second.id, third.id)).toEqual(["PENDING", "DISMISSED", "PENDING"]);
 });
 
 test("an approval is for the update it was shown: a part landing or going since refuses it, and nothing is posted", async () => {
@@ -365,9 +376,8 @@ test("the email shows the post's whole update, and its one click approves only t
   await queueAutopilotNotices(second.codeChangeId!);
   await sendAutopilotEmails(new Date(Date.now() + 11 * 60_000));
   const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti Autopilot"'))!;
-  // The newest one's words: what Approve posts.
-  expect(email.text).toMatch(/\+ Monthly ones are out too\./);
-  expect(email.text).not.toContain("Weekly repeats are out.");
+  // Both pull requests' words: what Approve posts.
+  expect(email.text).toMatch(/\+ Weekly repeats are out\.\s+Monthly ones are out too\./);
   // Its Approve is for that version.
   const token = new URL(email.text.match(/Approve (\S+)/)![1]!).searchParams.get("token")!;
   expect(readAutopilotButton(token)?.button).toBe(`approve:${second.id}@${postVersion([first.id, second.id])}`);
@@ -453,8 +463,8 @@ test("a part a teammate stopped: the email has no one-click Approve for its upda
   await queueAutopilotNotices(first.codeChangeId!);
   await sendAutopilotEmails(new Date(Date.now() + 11 * 60_000));
   const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti Autopilot"'))!;
-  // Its update shows (the newest one's words), with Edit: Review on the page, which shows the Stop and asks.
-  expect(email.text).toMatch(/\+ Monthly ones are out too\./);
+  // Its update shows (both pull requests' words), with Edit: Review on the page, which shows the Stop and asks.
+  expect(email.text).toMatch(/\+ Weekly repeats are out\.\s+Monthly ones are out too\./);
   expect(email.text).not.toMatch(/Approve http/);
   expect(email.text).toMatch(/Review first → http\S+\/autopilot\/feedback\//);
   expect(await click(first.codeChangeId!, before)).toBe(`/app/${project.slug}/autopilot/feedback/${post.id}?done=changed&button=approve&update=${first.id}`);
@@ -491,8 +501,8 @@ test("an email's version-less Approve for a part alone is pinned to that part: a
   expect((await postNow()).comments).toEqual([]);
 });
 
-test("a post's update whose comment is longer than a comment can be: it waits for the team, saying so, and is approved once shortened", async () => {
-  const long = (word: string) => `${word} `.repeat(700).trim();
+test("a post's update whose comments joined are longer than a comment can be: it waits for the team, saying so, and is approved once shortened", async () => {
+  const long = (word: string) => `${word} `.repeat(520).trim();
   const first = await part("MOVES_FORWARD", long("weekly"), { probability: 0.97 });
   const second = await part("MOVES_FORWARD", long("monthly"), { probability: 0.97 });
   const { comment } = (await review()).update!;
@@ -517,7 +527,7 @@ test("a post's update whose comment is longer than a comment can be: it waits fo
 });
 
 test("approved from its page with its comment as shown, too long to post: refused saying so (how long), and shortened in Edit it goes", async () => {
-  const long = (word: string) => `${word} `.repeat(700).trim();
+  const long = (word: string) => `${word} `.repeat(520).trim();
   const first = await part("MOVES_FORWARD", long("weekly"));
   await part("MOVES_FORWARD", long("monthly"));
   const { comment, revision } = (await review()).update!;
