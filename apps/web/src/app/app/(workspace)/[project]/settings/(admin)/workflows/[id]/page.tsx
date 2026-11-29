@@ -16,7 +16,7 @@ export default async function WorkflowPage(props: PageProps<"/app/[project]/sett
   const trpc = await serverCaller();
   // Owners and admins only (workflows.list): anyone else gets a 404. Found in the list, not by workflows.get, so one
   // that's gone or unreadable (or an id that isn't one) goes to the list rather than a 404.
-  const [{ workflows }, { groups }] = await Promise.all([trpc.workflows.list({ project: slug }), trpc.groups.list({ project: slug })]);
+  const [{ workflows }, { groups }] = await Promise.all([trpc.workflows.list({ project: slug }), trpc.settings.workflowGroups({ project: slug })]);
   const stored = workflows.find((workflow) => workflow.id === id);
   if (!stored) {
     redirect(`/app/${slug}/settings/workflows`);

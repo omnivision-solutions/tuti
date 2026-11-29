@@ -146,6 +146,25 @@ export async function workflowsOf(projectId: string) {
   return TRIGGER_KEYS.flatMap((trigger) => rows.filter((row) => row.trigger === trigger)).flatMap((row) => view(row) ?? []);
 }
 
+/**
+ * Internal: the reader groups' keys and names, by name, for Settings → Workflows' pages (a workflow's "If" names them).
+ * Not groups.list: that counts each group's readers, which these pages never show, and they read again after every save.
+ */
+export const getWorkflowGroups = defineOperation({
+  name: "settings.workflowGroups",
+  title: "Get the groups for workflows",
+  summary: "Settings → Workflows: each reader group's key and name, by name.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({ groups: z.array(z.object({ key: z.string(), name: z.string() })) }),
+  run: async ({ projectId }) => ({
+    groups: await prisma.readerGroup.findMany({ where: { projectId }, orderBy: [{ name: "asc" }, { key: "asc" }], select: { key: true, name: true } }),
+  }),
+});
+
 export const listWorkflows = defineOperation({
   name: "workflows.list",
   title: "List workflows",

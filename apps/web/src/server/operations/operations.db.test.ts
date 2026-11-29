@@ -316,6 +316,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "settings.portal": () => ({}),
   "settings.properties": () => ({}),
   "settings.widget": () => ({}),
+  "settings.workflowGroups": () => ({}),
   "site.get": () => ({}),
   "site.remove": () => ({}),
   // Like domain.set: admins only in the app.

@@ -1476,6 +1476,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "settings.portal": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.portal({ project: slug }) },
   "settings.properties": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.properties({ project: slug }) },
   "settings.widget": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.widget({ project: slug }) },
+  "settings.workflowGroups": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.workflowGroups({ project: slug }) },
   "site.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.site.get({ project: slug }) },
   // Back for the next caller once one removed it.
   "site.remove": {

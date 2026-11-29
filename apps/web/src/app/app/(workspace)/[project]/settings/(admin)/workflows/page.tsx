@@ -13,7 +13,7 @@ export default async function WorkflowsPage(props: PageProps<"/app/[project]/set
   // Owners and admins only (workflows.list): anyone else gets a 404.
   const [{ workflows }, { groups }, aiFirst] = await Promise.all([
     trpc.workflows.list({ project: slug }),
-    trpc.groups.list({ project: slug }),
+    trpc.settings.workflowGroups({ project: slug }),
     trpc.aiFirst.get({ project: slug }),
   ]);
   return (

@@ -12,7 +12,7 @@ export default async function NewWorkflowPage(props: PageProps<"/app/[project]/s
   const [{ project: slug }, { trigger }] = await Promise.all([props.params, props.searchParams]);
   const trpc = await serverCaller();
   // Owners and admins only (settings.access): anyone else gets a 404.
-  const [, { groups }] = await Promise.all([trpc.settings.access({ project: slug }), trpc.groups.list({ project: slug })]);
+  const [, { groups }] = await Promise.all([trpc.settings.access({ project: slug }), trpc.settings.workflowGroups({ project: slug })]);
   return (
     <SettingsPane title="New workflow" back={{ href: `/app/${slug}/settings/workflows`, label: "Workflows" }}>
       <WorkflowEditor
