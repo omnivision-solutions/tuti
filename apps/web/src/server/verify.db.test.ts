@@ -433,6 +433,15 @@ test("a job only slow, answering after its run went past the 30 minutes (read as
   expect((await call(listVerifications, team(), { slug: article.slug })).verifications).toEqual([expect.objectContaining({ id: run.id, state: "failed", finishedAt: run.finishedAt })]);
 });
 
+test("a job only slow whose run ends without checking (an unusable answer, past the 30 minutes by then) saves nothing of its own: the run is settled as failed, as it read", async () => {
+  const article = await published();
+  model.reply(PICK);
+  // While the AI answers (with nothing usable), its run reaches the cutoff (started 31 minutes ago), and nothing settled it.
+  model.reply("not an answer", () => prisma.articleVerification.updateMany({ where: { articleId: article.id, state: "RUNNING" }, data: { startedAt: new Date(Date.now() - 31 * 60_000) } }));
+  const run = await call(verifyArticle, team(), { slug: article.slug });
+  expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true, reason: true } })).toEqual({ state: "FAILED", reason: "It didn't finish. Verify again." });
+});
+
 test("time in the queue doesn't count toward the 30 minutes: a run that started work lately is still running; one never picked up in a day is settled", async () => {
   const article = await published();
   const live = await prisma.articleVerification.create({
