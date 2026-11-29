@@ -3,15 +3,14 @@ import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 
 import { portalUrl } from "@/lib/hosts";
+import { READER_COOKIE, READER_ID, readerCookieOptions } from "@/lib/reader-cookie";
 
 import { sessionIn } from "./session";
 
-const READER_COOKIE = "tuti_reader";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * Who answers: the signed-in user, or else an anonymous reader known by a random id in a
- * first-party cookie (set on their first answer). That's the limit: one answer per reader
+ * first-party cookie (set by proxy.ts as the page loads; else on their first answer). That's the limit: one answer per reader
  * and article. Clearing cookies gets another; Tuti keeps no IP address to stop that.
  *
  * In the widget (an iframe on the customer's site) a Lax cookie is neither sent nor stored, so
@@ -28,16 +27,11 @@ export async function readerId(projectId: string, projectSlug: string, widget = 
 export async function readerCookieId(projectSlug: string, widget = false) {
   const jar = await cookies();
   const known = jar.get(READER_COOKIE)?.value;
-  if (known && UUID.test(known)) {
+  if (known && READER_ID.test(known)) {
     return known;
   }
   const id = randomUUID();
-  jar.set(READER_COOKIE, id, {
-    httpOnly: true,
-    // SameSite=None and Partitioned need Secure (browsers accept it from http://localhost too).
-    ...(widget ? { sameSite: "none", secure: true, partitioned: true } : { sameSite: "lax", secure: portalUrl(projectSlug).startsWith("https:") }),
-    maxAge: 60 * 60 * 24 * 365,
-    path: "/",
-  });
+  // Set by proxy.ts as the page loads; made here only where it wasn't (a page from before, a call from elsewhere).
+  jar.set(READER_COOKIE, id, readerCookieOptions(widget, portalUrl(projectSlug).startsWith("https:")));
   return id;
 }

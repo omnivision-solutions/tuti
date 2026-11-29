@@ -404,3 +404,22 @@ test("the portal language's headers are only ever the proxy's: a request's own a
     }
   }
 });
+
+test("a portal's page and the widget set the docs reader's cookie when the browser has none; one it has stays, and feeds and files set none", async () => {
+  const page = (path: string, headers: Record<string, string>) => proxy(new NextRequest(`http://acme.tuti.example${path}`, { headers: { host: "acme.tuti.example", ...headers } }));
+  const set = (response: Response) => response.headers.getSetCookie().find((cookie) => cookie.startsWith("tuti_reader="));
+  const portal = set(await page("/docs", { "sec-fetch-dest": "document" }));
+  expect(portal).toMatch(/^tuti_reader=[0-9a-f-]{36}; /);
+  expect(portal).toMatch(/SameSite=lax/i);
+  expect(portal).not.toMatch(/Partitioned/i);
+  // The widget, framed on a customer's site: SameSite=None, partitioned.
+  const widget = set(await page("/widget", { "sec-fetch-dest": "iframe" }));
+  expect(widget).toMatch(/SameSite=none/i);
+  expect(widget).toMatch(/Partitioned/i);
+  expect(widget).toMatch(/Secure/i);
+  // Already theirs: left alone.
+  expect(set(await page("/docs", { "sec-fetch-dest": "document", cookie: "tuti_reader=00000000-0000-4000-8000-000000000001" }))).toBeUndefined();
+  // A feed or a router fetch: none.
+  expect(set(await page("/changelog/rss.xml", {}))).toBeUndefined();
+  expect(set(await page("/docs", { "sec-fetch-dest": "empty" }))).toBeUndefined();
+});

@@ -4,6 +4,7 @@ import { appPortalMount } from "@/lib/app-portal";
 import { appUrl, portalUrl } from "@/lib/hosts";
 import { ASSET_PATH, BASE_HEADER, BASE_PATTERN, CUSTOMIZE, PREVIEW } from "@/lib/portal-base";
 import { LAST_PROJECT_COOKIE } from "@/lib/last-project";
+import { READER_COOKIE, READER_ID, readerCookieOptions } from "@/lib/reader-cookie";
 import { isUsableSlug, SLUG_PATTERN } from "@/lib/project-slugs";
 import { CHECK_PATH, portalAddress, requestTarget, siteCheckToken, siteMount } from "@/server/custom-domains";
 import { isArticleSlug } from "@/server/docs-queries";
@@ -342,6 +343,12 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
   if (docsPage || entryPage || postPage || operationPage) {
     // HTML or Markdown by the Accept header: caches keep them apart.
     response.headers.set("vary", "Accept");
+  }
+  // The anonymous docs reader's id, set as a page or the widget loads (its document, never a feed or a file), when the
+  // browser has none: no call from the page then has to make one up (lib/reader-cookie.ts).
+  const dest = request.headers.get("sec-fetch-dest");
+  if ((dest === "document" || dest === "iframe") && !READER_ID.test(request.cookies.get(READER_COOKIE)?.value ?? "")) {
+    response.cookies.set(READER_COOKIE, crypto.randomUUID(), readerCookieOptions(pathname === "/widget", origin.startsWith("https:")));
   }
   return pathname === "/widget" ? response : framedByApp(response);
 }
