@@ -66,7 +66,9 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
   if (!read) {
     notFound();
   }
-  const { project, entry, comments, teamUserIds, commenter, listing: listed } = read;
+  const { project, entry, comments, commenter, listing: listed } = read;
+  // The reader's own comments: they edit and delete them.
+  const mine = new Set(comments.filter((comment) => comment.mine).map((comment) => comment.id));
   const { number } = entry;
   const commentMedia = await mediaUrls(...comments.map(displayDoc));
   // Images only once signed in: uploads are someone's. Those already in a comment show in its editor.
@@ -144,7 +146,6 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
             language={language}
             portal
             comments={comments}
-            teamUserIds={new Set(teamUserIds)}
             mediaUrls={commentMedia}
             // Its author edits or deletes their own (the team deletes any from the app, where it's the team).
             editable={(comment, text) => (
@@ -154,8 +155,8 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
                 commentId={comment.id}
                 author={comment.author.name}
                 doc={displayDoc(comment)}
-                canEdit={!!commenter && comment.author.id === session?.user.id}
-                canDelete={!!commenter && comment.author.id === session?.user.id}
+                canEdit={!!commenter && mine.has(comment.id)}
+                canDelete={!!commenter && mine.has(comment.id)}
                 uploads={uploads}
               >
                 {text}

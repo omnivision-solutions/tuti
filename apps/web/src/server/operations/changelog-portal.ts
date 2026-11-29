@@ -69,7 +69,7 @@ export const getPortalChangelogMenu = defineOperation({
 });
 
 /**
- * A published entry's page: the entry, its comments, the team (whose comments are marked), whether the reader may comment
+ * A published entry's page: the entry, its comments (whether each is the team's, marked, and the reader's own), whether the reader may comment
  * (someone signed in through another project's single sign-on can't), and its search listing: its title and text in the
  * page's language where translated there, and where it reads in each language it's in (`addresses`).
  */
@@ -83,7 +83,7 @@ export const getPortalChangelogEntry = defineOperation({
   access: "reader",
   errors: [404],
   input: z.object({ number: entryNumber }),
-  output: parts(["project", "entry", "comments", "teamUserIds", "commenter", "listing"]),
+  output: parts(["project", "entry", "comments", "commenter", "listing"]),
   run: async (context, { number }) => {
     const [{ project, asked }, reader] = await Promise.all([portalOf(context), currentReader(context.projectId)]);
     const userId = userOf(context);
@@ -110,6 +110,9 @@ export const getPortalChangelogEntry = defineOperation({
       entryAddresses(project.slug, { ...listed, number, projectLanguage: project.language }),
     ]);
     const listing = { ...listed, ...(version && { title: version.title, body: version.body }), translated: !!version, addresses };
-    return { project, entry, comments, teamUserIds: team.map((member) => member.userId), commenter, listing };
+    // No one's id leaves: whether each is the team's (marked) and the reader's own (they edit and delete it).
+    const teamIds = new Set(team.map((member) => member.userId));
+    const shown = comments.map(({ author: { id, ...author }, ...comment }) => ({ ...comment, author, team: teamIds.has(id), mine: id === userId }));
+    return { project, entry, comments: shown, commenter, listing };
   },
 });

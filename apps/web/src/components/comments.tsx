@@ -20,7 +20,10 @@ export type CommentView = {
   body: string;
   content: unknown;
   createdAt: Date;
-  author: { id: string; name: string; image: string | null };
+  /** Its author's id: none where the page isn't told it (a portal's changelog entry: `team` says what it's for). */
+  author: { id?: string; name: string; image: string | null };
+  /** By the project's team, as the server worked it out (in place of `teamUserIds`). */
+  team?: boolean;
   /** An internal note: only the team sees it (the team's view only ever has these). */
   internal?: boolean;
   /** Written with a portal's session (server/session.ts, signedInAsReader): not the team's, even if its author is on it. */
@@ -58,7 +61,8 @@ export function CommentList({
   /** The comments' language, where the page around them is in another (teamLanguage). */
   lang?: string;
   editable?: (comment: CommentView, text: React.ReactNode) => React.ReactNode;
-  teamUserIds: Set<string>;
+  /** The team's ids, whose comments stand out (unless each comment says `team`). */
+  teamUserIds?: Set<string>;
   events?: StatusChangeView[];
   mediaUrls?: MediaUrls | null;
   /** The portal's look: bigger text, neutral faces (the team's green), a status change as its pill with its icon. */
@@ -70,7 +74,7 @@ export function CommentList({
 }) {
   const t = createTranslator({ locale: language, messages: MESSAGES[language], namespace: "feedback" });
   const pill = (status: PostStatus) => (portal ? <StatusPill status={status} /> : <PostStatusBadge status={status} />);
-  const byTeam = (comment: CommentView) => teamUserIds.has(comment.author.id) && !comment.asReader;
+  const byTeam = (comment: CommentView) => (comment.team ?? (!!comment.author.id && !!teamUserIds?.has(comment.author.id))) && !comment.asReader;
   if (comments.length === 0 && events.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">

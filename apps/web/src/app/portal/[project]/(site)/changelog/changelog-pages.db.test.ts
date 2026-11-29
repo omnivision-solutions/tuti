@@ -5,7 +5,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 import { ChangelogSeen } from "@/components/changelog-seen";
 import { ChangelogSubscribe } from "@/components/changelog-subscribe";
-import { actAs, createProject, signUp } from "@/test/helpers";
+import { actAs, asTheApp, createProject, signUp } from "@/test/helpers";
 
 import ChangelogPage from "./page";
 import OlderChangelogPage from "./page/[page]/page";
@@ -279,4 +279,27 @@ test("the email box agrees with the reader's Account: the form signed out or not
   await prisma.ssoIdentity.create({ data: { projectId: project.id, externalId: "user-1", userId: other.id, email } });
   await prisma.emailOptOut.create({ data: { projectId: project.id, userId: other.id } });
   expect(await emailBox()).toBe("form");
+});
+
+test("an entry's page read (changelog.portalEntry, open to any reader at /api/trpc) gives no one's id: each comment says whether it's the team's and the reader's own", async () => {
+  const { userId: ownerId } = await prisma.teamMember.findFirstOrThrow({ where: { projectId: project.id }, select: { userId: true } });
+  const reader = await signUp("Reader");
+  const { id: entryId } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: 1 }, select: { id: true } });
+  for (const authorId of [ownerId, reader.id]) {
+    await prisma.changelogComment.create({ data: { entryId, authorId, body: "Nice", content: {} } });
+  }
+  const comments = async () => {
+    const read = await asTheApp((caller) => caller.changelog.portalEntry({ project: project.slug, number: 1 }));
+    if ("error" in read) throw new Error(read.error);
+    return JSON.stringify(read).includes(ownerId) ? "the owner's id" : read.comments.map(({ team, mine }) => ({ team, mine }));
+  };
+  expect(await comments()).toEqual([
+    { team: true, mine: false },
+    { team: false, mine: false },
+  ]);
+  actAs(reader);
+  expect(await comments()).toEqual([
+    { team: true, mine: false },
+    { team: false, mine: true },
+  ]);
 });
