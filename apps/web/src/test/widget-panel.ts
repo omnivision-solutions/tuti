@@ -45,26 +45,17 @@ export const widgetSignIn = (projectSlug: string, ssoToken: string) =>
 /** widgetSession.signOut, on the portal at `projectSlug`. */
 export const widgetSignOut = (projectSlug: string) => call(projectSlug, null, (c) => c.widgetSession.signOut({}));
 
-/** widgetIdeas.list: none where it's refused (a private portal they may not read), as the panel shows. */
+/** widgetIdeas.list's ideas; refused (a private portal they may not read), it rejects with the router's error. */
 export const widgetIdeas = (projectSlug: string, token: string | null, mine = false) =>
-  call(projectSlug, token, (c) => c.widgetIdeas.list({ project: projectSlug, mine })).then(
-    ({ ideas }) => ideas,
-    () => [],
-  );
+  call(projectSlug, token, (c) => c.widgetIdeas.list({ project: projectSlug, mine })).then(({ ideas }) => ideas);
 
-/** widgetIdeas.news: none where it's refused (a token that doesn't check out), as Home shows. */
+/** widgetIdeas.news's news; refused (a token that doesn't check out), it rejects with the router's error. */
 export const widgetIdeaNews = (projectSlug: string, token: string) =>
-  call(projectSlug, token, (c) => c.widgetIdeas.news({ project: projectSlug })).then(
-    ({ news }) => news,
-    () => [],
-  );
+  call(projectSlug, token, (c) => c.widgetIdeas.news({ project: projectSlug })).then(({ news }) => news);
 
-/** changelog.myReactions: none where it's refused (nobody, or a portal they may not read), as the panel shows. */
+/** changelog.myReactions's reactions; refused (nobody, or a portal they may not read), it rejects with the router's error. */
 export const widgetReacted = (projectSlug: string, token: string | null, number: number) =>
-  call(projectSlug, token, (c) => c.changelog.myReactions({ project: projectSlug, number })).then(
-    ({ reactions }) => reactions,
-    (): Reaction[] => [],
-  );
+  call(projectSlug, token, (c) => c.changelog.myReactions({ project: projectSlug, number })).then(({ reactions }) => reactions);
 
 /** changelog.react as the widget's person: the entry's counts, or `{ error }`. */
 export const widgetReact = (projectSlug: string, token: string | null, number: number, reaction: Reaction, reacted: boolean) =>

@@ -170,11 +170,11 @@ test("a private portal's widget lists ideas only to those who may read it", asyn
   await post("Secret plan", { voteCount: 1 });
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
   const outsider = await signUp("Outsider");
-  expect(await widgetIdeas(project.slug, null)).toEqual([]);
+  await expect(widgetIdeas(project.slug, null)).rejects.toMatchObject({ code: "FORBIDDEN" });
   // A token isn't a way in: the panel reads a private portal by its reader cookie (see portal-access.ts).
-  expect(await widgetIdeas(project.slug, widgetToken(project.id, outsider.id), true)).toEqual([]);
+  await expect(widgetIdeas(project.slug, widgetToken(project.id, outsider.id), true)).rejects.toMatchObject({ code: "FORBIDDEN" });
   actAs(outsider);
-  expect(await widgetIdeas(project.slug, null)).toEqual([]);
+  await expect(widgetIdeas(project.slug, null)).rejects.toMatchObject({ code: "FORBIDDEN" });
   actAs(owner);
   expect((await widgetIdeas(project.slug, null)).map((idea) => idea.title)).toEqual(["Secret plan"]);
 });
@@ -250,7 +250,7 @@ test("the widget reacts to a published entry as its person, and says which react
   expect(await widgetReact(project.slug, token, 1, "tada", false)).toEqual({ reactions: { thumbs_up: 0, heart: 1, tada: 0 } });
   expect(await widgetReacted(project.slug, token, 1)).toEqual(["heart"]);
 
-  expect(await widgetReacted(project.slug, null, 1)).toEqual([]);
+  await expect(widgetReacted(project.slug, null, 1)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   expect(await widgetReact(project.slug, null, 1, "tada", true)).toHaveProperty("error");
   expect(await widgetReact(project.slug, "made.up.token", 1, "tada", true)).toHaveProperty("error");
   expect(await widgetReact(project.slug, token, 2, "tada", true)).toEqual({ error: "There's no changelog entry #2" });

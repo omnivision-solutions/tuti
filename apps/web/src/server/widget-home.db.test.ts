@@ -149,12 +149,12 @@ test("the news of someone's ideas: posts they posted or voted on that moved to a
 
   // A token for another project, or none that checks out: nothing.
   const other = await createProject(owner);
-  expect(await widgetIdeaNews(project.slug, widgetToken(other.id, sam.id))).toEqual([]);
-  expect(await widgetIdeaNews(project.slug, "not-a-token")).toEqual([]);
+  await expect(widgetIdeaNews(project.slug, widgetToken(other.id, sam.id))).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  await expect(widgetIdeaNews(project.slug, "not-a-token")).rejects.toMatchObject({ code: "UNAUTHORIZED" });
 
-  // Once the portal is private, only for those who may read it.
+  // Once the portal is private, only for those who may read it: refused to someone who may not.
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
-  expect(await news()).toEqual([]);
+  await expect(news()).rejects.toMatchObject({ code: "FORBIDDEN" });
 });
 
 test("three at most, newest first", async () => {
