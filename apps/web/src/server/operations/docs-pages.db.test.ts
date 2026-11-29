@@ -59,6 +59,11 @@ test("the Verify panel's read shows a stopped run as failed and leaves it as it 
   expect(read.article?.verifyStale).toBe(true);
   expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true } })).toEqual({ state: "RUNNING" });
   expect(await caller.articles.settleVerifications({ project: project.slug, slug })).toEqual({ running: false });
+  // A run under way (started a minute ago) is left going, and said so.
+  const live = await prisma.articleVerification.create({ data: { projectId: project.id, articleId: id, startedAt: new Date(Date.now() - 60_000) } });
+  expect(await caller.articles.settleVerifications({ project: project.slug, slug })).toEqual({ running: true });
+  expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: live.id }, select: { state: true } })).toEqual({ state: "RUNNING" });
+  await prisma.articleVerification.delete({ where: { id: live.id } });
   expect(await prisma.articleVerification.findUniqueOrThrow({ where: { id: run.id }, select: { state: true } })).toEqual({ state: "FAILED" });
   const settled = (await caller.docs.article({ project: project.slug, slug, verify: true })).article;
   expect(settled?.verifyStale).toBe(false);

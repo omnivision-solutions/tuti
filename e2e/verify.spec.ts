@@ -159,9 +159,12 @@ test("a Verify run under way shows as checking in another tab's panel, and its r
   await panel.locator(".docs-tools-scroll").getByRole("button", { name: "Verify", exact: true }).click();
   // The run exists and is under way once its pick (held) reaches the model: only then is the other tab opened.
   await expect.poll(async () => (await modelRequests()).some((request) => JSON.stringify(request).includes(article))).toBe(true);
-  // Another tab, its panel open while the run goes; its clock the test's, so its ask comes when the test moves it on.
-  const other = await owner.context().newPage();
+  // Another window, signed in as the same person, its panel open while the run goes: its clock the test's and paused (a
+  // context's clock is all of its pages', so a window of its own: the first tab's keeps running), so its ask comes only
+  // when the test moves it on.
+  const other = await (await browser.newContext({ baseURL: APP_URL, storageState: await owner.context().storageState() })).newPage();
   await other.clock.install();
+  await other.clock.pauseAt(new Date());
   await other.goto(`/app/${slug}/docs/${articleSlug}?verify`);
   const otherPanel = other.getByRole("complementary", { name: "Article tools" });
   await expect(otherPanel.getByRole("region", { name: /^Checking… / })).toBeVisible();
