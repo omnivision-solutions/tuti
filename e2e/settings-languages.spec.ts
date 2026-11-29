@@ -1,12 +1,39 @@
 import { randomUUID } from "node:crypto";
 
+import type { Page } from "@playwright/test";
 import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
 import { expect, test } from "./fixtures";
-import { apiFor, createProject, signUp } from "./helpers";
+import { apiFor, createProject, signUp, trpcRequest } from "./helpers";
 import { nextModelReply } from "./model";
+
+/**
+ * Holds the Languages page's refresh after a save: `asked` once it's requested, `release()` lets it through. A dialog
+ * that closes with the refresh (#1307) is still open meanwhile; one closed before it could be opened on what's stale.
+ */
+async function holdRefresh(page: Page, slug: string) {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let seen!: () => void;
+  const asked = new Promise<void>((resolve) => (seen = resolve));
+  const languagesPage = (url: URL) => url.pathname === `/app/${slug}/settings/languages`;
+  await page.route(languagesPage, async (route) => {
+    if (route.request().headers()["rsc"]) {
+      seen();
+      await released;
+    }
+    await route.fallback();
+  });
+  return {
+    asked,
+    release: async () => {
+      release();
+      await page.unroute(languagesPage);
+    },
+  };
+}
 
 test("an owner adds German in Settings → Languages, writes its instructions, makes it live, takes it offline and removes it", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -22,6 +49,13 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   const defaultLanguage = pane.getByRole("combobox", { name: "Default language" });
   await expect(defaultLanguage).toContainText("English");
   await expect(defaultLanguage).toBeEnabled();
+  // While it's the only one, the default changes (the page's refresh shows it chosen), and back.
+  for (const [option, shown] of [["Deutsch (German)", "Deutsch"], ["English", "English"]] as const) {
+    await defaultLanguage.click();
+    await owner.getByRole("option", { name: option }).click();
+    await expect(owner.getByText(`Default language: ${option}`)).toBeVisible();
+    await expect(defaultLanguage).toContainText(shown);
+  }
   await expect(pane.getByText("Only English so far.", { exact: false })).toBeVisible();
   // No glossary to set up with one language.
   await expect(pane.getByRole("link", { name: /^Glossary/ })).toHaveCount(0);
@@ -35,8 +69,15 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   await add.getByRole("combobox", { name: "Language" }).click();
   await owner.getByRole("option", { name: "Deutsch (German)" }).click();
   await checkpoint(owner, "settings-languages-add", { fullPage: false });
+  // It closes with the page's refresh, not before: closed first, it could be opened again still offering Deutsch.
+  const addRefresh = await holdRefresh(owner, slug);
+  const adding = trpcRequest(owner, "languages.add");
   await add.getByRole("button", { name: "Add Deutsch" }).click();
+  await adding;
   await expect(owner.getByText("Added Deutsch")).toBeVisible();
+  await addRefresh.asked;
+  await expect(add).toHaveAttribute("data-open");
+  await addRefresh.release();
   await expect(add).toBeHidden();
 
   const languages = pane.getByRole("list", { name: "Other languages" });
@@ -56,8 +97,20 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   const product = instructions.getByRole("switch", { name: "Our product is available in Deutsch" });
   await expect(product).toHaveAccessibleDescription("Off: button and screen names stay as written. On: they're translated. Glossary words apply either way.");
   await product.check();
+  // It closes with the page's refresh, not before: closed first, it could be opened again on the instructions from
+  // before the save (#1307).
+  const savedRefresh = await holdRefresh(owner, slug);
   await instructions.getByRole("button", { name: "Save" }).click();
   await expect(owner.getByText("Saved Deutsch's instructions")).toBeVisible();
+  await savedRefresh.asked;
+  await expect(instructions).toHaveAttribute("data-open");
+  await savedRefresh.release();
+  await expect(instructions).toBeHidden();
+  // Opened again, it shows what was saved.
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Instructions…" }).click();
+  await expect(instructions.getByRole("textbox", { name: "Instructions" })).toHaveValue("Use du, not Sie.");
+  await instructions.getByRole("button", { name: "Cancel" }).click();
   await expect(instructions).toBeHidden();
 
   // New pages: Manual.
@@ -231,7 +284,7 @@ test("an owner edits the glossary: a term's word per language, one never transla
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
   let posts = 0;
-  await owner.route(`**/app/${slug}/settings/languages/glossary`, async (route) => {
+  await owner.route("**/api/trpc/glossary.update**", async (route) => {
     if (route.request().method() === "POST" && posts++ === 0) await held;
     await route.continue();
   });
@@ -244,7 +297,7 @@ test("an owner edits the glossary: a term's word per language, one never transla
   await confirm.getByRole("button", { name: "Save" }).click();
   await expect(owner.getByText("Saved the glossary")).toBeVisible();
   await expect(confirm).toBeHidden();
-  await owner.unroute(`**/app/${slug}/settings/languages/glossary`);
+  await owner.unroute("**/api/trpc/glossary.update**");
   // Saved as Save found it: French's "Planche" (typed after) isn't, and is still there to save.
   const saved = (await api("/glossary", undefined, "GET")) as unknown as { terms: { term: string; translations: Record<string, string> }[] };
   expect(saved.terms.find(({ term }) => term === "Board")?.translations).toEqual({ de: "Brett" });
@@ -308,6 +361,12 @@ test("an owner edits the glossary: a term's word per language, one never transla
   const both = (await api("/glossary", undefined, "GET")) as unknown as typeof theirs;
   expect(board(both.terms).translations).toEqual({ de: "Planke", fr: "Planche" });
   expect(both.terms.map(({ term }) => term)).toEqual(["Acme", "Board", "Zeta"]);
+  // Back on Settings → Languages, its Glossary row counts the saved terms; forward again, the glossary is as saved, not
+  // the page kept from before the saves (their refresh drops that).
+  await owner.goBack();
+  await expect(owner.getByRole("region", { name: "Languages" }).getByRole("link", { name: /^Glossary/ })).toContainText("3 terms");
+  await owner.goForward();
+  await expect(terms.getByRole("textbox", { name: "Board in Deutsch" })).toHaveValue("Planke");
 
   // Saved: there after a reload, and as a card per term on a phone.
   await owner.setViewportSize({ width: 390, height: 844 });

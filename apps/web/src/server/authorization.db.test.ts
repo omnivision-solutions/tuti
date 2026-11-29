@@ -36,8 +36,6 @@ import * as emailPreferences from "./email-preferences";
 import * as groups from "./groups";
 import * as images from "./images";
 import * as invitations from "./invitations";
-import * as glossary from "./glossary";
-import * as languages from "./languages";
 import * as licenseCheckout from "./license-checkout";
 import * as media from "./media";
 import * as portalHandoff from "./portal-handoff";
@@ -75,8 +73,6 @@ const modules = {
   groups,
   images,
   invitations,
-  glossary,
-  languages,
   "license-checkout": licenseCheckout,
   media,
   "password-reset": passwordReset,
@@ -282,34 +278,6 @@ const matrix: Matrix = {
   media: {
     // Their own avatar, from their own upload.
     setAvatar: { allowed: "signed in", call: () => media.setAvatar(null) },
-  },
-  glossary: {
-    saveGlossary: { allowed: "ADMIN", call: (slug) => glossary.saveGlossary(slug, [{ term: "Acme", keep: true, translations: {} }]) },
-  },
-  languages: {
-    // The fixture has German besides English, so the default stays as it is.
-    setDefaultLanguage: { allowed: "ADMIN", call: (slug) => languages.setDefaultLanguage(slug, "en") },
-    addLanguage: {
-      allowed: "ADMIN",
-      // French is Automatic for new pages: the published article and changelog entry are translated, in the background
-      // (done before the next case).
-      before: () => {
-        model.otherwise(JSON.stringify({ segments: { "1": "Article de la matrice" } }), "Matrix article");
-        model.otherwise(JSON.stringify({ segments: { "1": "Entrée de la matrice" } }), "Matrix entry");
-        // Its collection and tab names too (docs/plan.md L13), and its boards' (L14).
-        model.otherwise(
-          JSON.stringify({ segments: { "0.n": "Bases", "1.n": "Guides pratiques", "2.n": "Documentation", "3.n": "Demandes de fonctionnalités", "4.n": "Vide" } }),
-          '"0.n":"Basics"',
-        );
-      },
-      call: async (slug) => {
-        const result = await languages.addLanguage(slug, "fr");
-        await languageTranslationsDone();
-        return result;
-      },
-    },
-    updateLanguage: { allowed: "ADMIN", call: (slug) => languages.updateLanguage(slug, "de", { live: true, instructions: "Use du." }) },
-    removeLanguage: { allowed: "ADMIN", call: (slug) => languages.removeLanguage(slug, "de") },
   },
   groups: {
     setUserColumns: { allowed: "ADMIN", call: (slug) => groups.setUserColumns(slug, ["company", "mrr"]) },
@@ -1242,6 +1210,29 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // An invite an import made, not sent yet.
   "invitations.send": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.invitations.send({ project: slug, id: f.unsentInvitationId }) },
   "invitations.sendAll": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.invitations.sendAll({ project: slug }) },
+  "languages.add": {
+    allowed: "ADMIN",
+    scope: "write",
+    // French is Automatic for new pages: the published article and changelog entry are translated, in the background
+    // (done before the next case). Taken off again before each adding (seed), so a key's adds it as anew.
+    seed: (f) => prisma.projectLanguage.deleteMany({ where: { projectId: f.projectId, code: "fr" } }),
+    before: () => {
+      model.otherwise(JSON.stringify({ segments: { "1": "Article de la matrice" } }), "Matrix article");
+      model.otherwise(JSON.stringify({ segments: { "1": "Entrée de la matrice" } }), "Matrix entry");
+      // Its collection and tab names too (docs/plan.md L13), and its boards' (L14).
+      model.otherwise(
+        JSON.stringify({ segments: { "0.n": "Bases", "1.n": "Guides pratiques", "2.n": "Documentation", "3.n": "Demandes de fonctionnalités", "4.n": "Vide" } }),
+        '"0.n":"Basics"',
+      );
+    },
+    call: async (caller, slug) => {
+      const result = await caller.languages.add({ project: slug, code: "fr" });
+      await languageTranslationsDone();
+      return result;
+    },
+  },
+  "languages.change": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.languages.change({ project: slug, code: "de", live: true, instructions: "Use du." }) },
+  "languages.remove": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.languages.remove({ project: slug, code: "de" }) },
   // Asks the local site, which has no licence server (LICENSE_SERVER_URL): "unreachable".
   "license.check": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.license.check({ project: slug }) },
   // A post's page: unlinking a GitHub link (back for the next caller).
@@ -1396,6 +1387,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "settings.groups": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.groups({ project: slug }) },
   "settings.import": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.import({ project: slug }) },
   "settings.integrations": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.integrations({ project: slug }) },
+  "settings.languages": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.languages({ project: slug }) },
   "settings.portal": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.portal({ project: slug }) },
   "settings.properties": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.settings.properties({ project: slug }) },
   "settings.role": { allowed: "MEMBER", scope: "read", peopleOnly: true, call: (caller, slug) => caller.settings.role({ project: slug }) },

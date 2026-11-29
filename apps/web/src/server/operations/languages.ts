@@ -262,6 +262,100 @@ export async function changeLanguages(projectId: string, change: (current: Langu
   return projectLanguages(projectId);
 }
 
+/** Internal: Settings → Languages: the languages, how many pages are published (to translate), the glossary's terms, and the plan. */
+export const getLanguageSettings = defineOperation({
+  name: "settings.languages",
+  title: "Get the language settings",
+  summary: "Settings → Languages: the languages, the published pages a new one translates, the glossary's term count, and the plan (its limit).",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({
+    languages: languagesOutput,
+    pages: z.number().int(),
+    glossaryTerms: z.number().int(),
+    plan: z.string().nullable(),
+    /** The plan's limit (the default language included), and what's said when it's reached: adding, and making more live. */
+    limit: z.object({ languages: z.number().int(), full: z.string(), makeLive: z.string() }).nullable(),
+  }),
+  run: async ({ projectId }) => {
+    const [languages, pages, glossaryTerms, { plan }] = await Promise.all([
+      projectLanguages(projectId),
+      publishedPages(projectId),
+      prisma.glossaryTerm.count({ where: { projectId } }),
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true } }),
+    ]);
+    const limit = languageLimit(plan);
+    return {
+      languages,
+      pages,
+      glossaryTerms,
+      plan,
+      limit: limit === null ? null : { languages: limit, full: languagesFull(plan, limit), makeLive: languagesFull(plan, limit, "make more live") },
+    };
+  },
+});
+
+/** The other languages as `change` makes them from the saved ones, read and saved under the project's lock (changeLanguages). */
+const changeOthers = (projectId: string, change: (codes: Language[]) => { code: Language }[]) => changeLanguages(projectId, (codes) => ({ languages: change(codes) }));
+
+/** Internal: Settings → Languages' Add language: offline, Automatic for new pages. */
+export const addLanguage = defineOperation({
+  name: "languages.add",
+  title: "Add a language",
+  summary: "Add one language to the portal's: offline, translated automatically for new pages.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "admin",
+  input: z.object({ code }),
+  output: languagesOutput,
+  run: async ({ projectId }, { code: added }) => changeOthers(projectId, (codes) => [...codes.map((saved) => ({ code: saved })), { code: added }]),
+});
+
+/** Internal: one language's Go live or Take offline, New pages, its instructions and "Our product is available in …". */
+export const changeLanguage = defineOperation({
+  name: "languages.change",
+  title: "Change a language",
+  summary: "Change one of the portal's languages; fields left out keep their value.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "admin",
+  errors: [404],
+  input: z.object({
+    code,
+    newPages: z.enum(["automatic", "manual"]).optional(),
+    instructions: z.string().optional(),
+    productAvailable: z.boolean().optional(),
+    live: z.boolean().optional(),
+  }),
+  output: languagesOutput,
+  run: async ({ projectId }, { code: changed, ...changes }) =>
+    changeOthers(projectId, (codes) => {
+      if (!codes.includes(changed)) {
+        throw new OperationError(404, "not_found", "That language was removed");
+      }
+      return codes.map((saved) => (saved === changed ? { code: saved, ...changes } : { code: saved }));
+    }),
+});
+
+/** Internal: Settings → Languages' Remove: its pages are no longer served in it. */
+export const removeLanguage = defineOperation({
+  name: "languages.remove",
+  title: "Remove a language",
+  summary: "Remove one of the portal's languages.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "admin",
+  input: z.object({ code }),
+  output: languagesOutput,
+  run: async ({ projectId }, { code: removed }) => changeOthers(projectId, (codes) => codes.filter((saved) => saved !== removed).map((saved) => ({ code: saved }))),
+});
+
 export const retranslateLanguage = defineOperation({
   name: "languages.retranslate",
   title: "Retranslate a language",

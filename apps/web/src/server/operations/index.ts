@@ -267,7 +267,11 @@ import {
   updateTabTranslation,
 } from "./label-translations";
 import {
+  addLanguage,
+  changeLanguage,
+  getLanguageSettings,
   getLanguages,
+  removeLanguage,
   retranslateLanguage,
   updateLanguages,
 } from "./languages";
@@ -741,6 +745,10 @@ export const all = [
   deleteRedirect,
   getLanguages,
   updateLanguages,
+  getLanguageSettings,
+  addLanguage,
+  changeLanguage,
+  removeLanguage,
   retranslateLanguage,
   getGlossary,
   updateGlossary,

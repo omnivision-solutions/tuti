@@ -1,11 +1,14 @@
 "use client";
 
+import type { Language as LanguageCode } from "@tuti/shared";
 import { ChevronRightIcon, MoreHorizontalIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { SettingBlock, SettingRow, SettingsCard } from "@/components/settings-card";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,7 +31,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { UpgradeDialog } from "@/components/upgrade-dialog";
 import { languageLine, type Translations } from "@/lib/language-line";
 import type { UpgradePrompt } from "@/lib/upgrade-prompt";
-import { addLanguage, type LanguageChanges, removeLanguage, setDefaultLanguage, updateLanguage } from "@/server/languages";
 
 type Offered = { code: string; name: string; native: string };
 type Language = {
@@ -137,7 +139,35 @@ export function LanguageSettings({
   );
 }
 
+/** What one language's save changes (languages.change); left out, it stays. */
+type LanguageChanges = { newPages?: "automatic" | "manual"; instructions?: string; productAvailable?: boolean; live?: boolean };
+
+/**
+ * A save of the languages over tRPC: `{}`, or why not. Each saves under the project's lock from the languages as they are
+ * then (languages.add, .change, .remove), so saves made at once never undo each other.
+ */
+function useLanguageSaves(projectSlug: string) {
+  const trpc = useTRPCClient();
+  const router = useRouter();
+  const run = async (save: Promise<unknown>): Promise<{ error?: string }> => {
+    try {
+      await save;
+    } catch (error) {
+      return { error: errorMessage(error) };
+    }
+    return {};
+  };
+  return {
+    refresh: () => router.refresh(),
+    setDefault: (code: string) => run(trpc.languages.update.mutate({ project: projectSlug, default: code as LanguageCode })),
+    add: (code: string) => run(trpc.languages.add.mutate({ project: projectSlug, code: code as LanguageCode })),
+    change: (code: string, changes: LanguageChanges) => run(trpc.languages.change.mutate({ project: projectSlug, code: code as LanguageCode, ...changes })),
+    remove: (code: string) => run(trpc.languages.remove.mutate({ project: projectSlug, code: code as LanguageCode })),
+  };
+}
+
 function DefaultLanguage({ projectSlug, value, offered, locked }: { projectSlug: string; value: string; offered: Offered[]; locked: boolean }) {
+  const saves = useLanguageSaves(projectSlug);
   const [pending, startTransition] = useTransition();
   const items = Object.fromEntries(offered.map((language) => [language.code, label(language)]));
   return (
@@ -154,11 +184,12 @@ function DefaultLanguage({ projectSlug, value, offered, locked }: { projectSlug:
         readOnly={pending}
         onValueChange={(code) =>
           startTransition(async () => {
-            const result = await setDefaultLanguage(projectSlug, String(code));
+            const result = await saves.setDefault(String(code));
             if (result.error) {
               toast.error(result.error);
             } else {
               toast.success(`Default language: ${items[String(code)]}`);
+              saves.refresh();
             }
           })
         }
@@ -180,6 +211,7 @@ function DefaultLanguage({ projectSlug, value, offered, locked }: { projectSlug:
 
 /** "+ Add language": a dialog to pick one, saying what adding it means first; past the plan's limit, the upgrade prompt. */
 function AddLanguage({ projectSlug, defaultName, addable, pages, upgrade }: { projectSlug: string; defaultName: string; addable: Offered[]; pages: number; upgrade: UpgradePrompt | null }) {
+  const saves = useLanguageSaves(projectSlug);
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -249,13 +281,15 @@ function AddLanguage({ projectSlug, defaultName, addable, pages, upgrade }: { pr
                 onClick={() =>
                   picked &&
                   startTransition(async () => {
-                    const result = await addLanguage(projectSlug, picked.code);
+                    const result = await saves.add(picked.code);
                     if (result.error) {
                       toast.error(result.error);
                       return;
                     }
-                    setOpen(false);
                     toast.success(`Added ${picked.native}`);
+                    // Closed with the refresh that lists it: closed first, Add language could offer it again.
+                    startTransition(() => setOpen(false));
+                    saves.refresh();
                   })
                 }
               >
@@ -271,6 +305,7 @@ function AddLanguage({ projectSlug, defaultName, addable, pages, upgrade }: { pr
 
 /** A language: its code, names and mode, Live or Offline, and its ⋯ menu. */
 function LanguageRow({ projectSlug, language, native, upgrade, pages }: { projectSlug: string; language: Language; native: string; upgrade: UpgradePrompt | null; pages: number }) {
+  const saves = useLanguageSaves(projectSlug);
   const [pending, startTransition] = useTransition();
   const [upgrading, setUpgrading] = useState(false);
   const planId = useId();
@@ -280,11 +315,12 @@ function LanguageRow({ projectSlug, language, native, upgrade, pages }: { projec
   const [removing, setRemoving] = useState(false);
   const save = (changes: LanguageChanges, done: string) =>
     startTransition(async () => {
-      const result = await updateLanguage(projectSlug, language.code, changes);
+      const result = await saves.change(language.code, changes);
       if (result.error) {
         toast.error(result.error);
       } else {
         toast.success(done);
+        saves.refresh();
       }
     });
   return (
@@ -356,14 +392,16 @@ function LanguageRow({ projectSlug, language, native, upgrade, pages }: { projec
               focusableWhenDisabled
               onClick={() =>
                 startTransition(async () => {
-                  const result = await removeLanguage(projectSlug, language.code);
+                  const result = await saves.remove(language.code);
                   if (result.error) {
                     toast.error(result.error);
                     return;
                   }
                   removed.current = true;
+                  // Closed now: the row's ⋯ is off until the refresh takes the row away.
                   setRemoving(false);
                   toast.success(`Removed ${native}`);
+                  saves.refresh();
                 })
               }
             >
@@ -390,6 +428,7 @@ function InstructionsDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const saves = useLanguageSaves(projectSlug);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const id = `language-${language.code}`;
@@ -410,7 +449,7 @@ function InstructionsDialog({
             event.preventDefault();
             const form = new FormData(event.currentTarget);
             startTransition(async () => {
-              const result = await updateLanguage(projectSlug, language.code, {
+              const result = await saves.change(language.code, {
                 instructions: String(form.get("instructions") ?? ""),
                 productAvailable: form.get("productAvailable") === "on",
               });
@@ -418,8 +457,10 @@ function InstructionsDialog({
                 setError(result.error);
                 return;
               }
-              onOpenChange(false);
               toast.success(`Saved ${native}'s instructions`);
+              // Closed with the refresh: opened again before it lands, it would show the instructions from before (#1307).
+              startTransition(() => onOpenChange(false));
+              saves.refresh();
             });
           }}
         >

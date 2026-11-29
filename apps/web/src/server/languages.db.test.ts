@@ -2,12 +2,24 @@ import { prisma } from "@tuti/db";
 import { billingFile } from "@tuti/testkit";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { actAs, createProject, signUp } from "@/test/helpers";
+import { actAs, callerNow, createProject, signUp } from "@/test/helpers";
+import { said } from "@/test/team";
 
-import { addLanguage, removeLanguage, setDefaultLanguage, updateLanguage } from "./languages";
 import { languageLine } from "@/lib/language-line";
 
 import { projectLanguages, publishedPages } from "./operations/languages";
+
+/** Settings → Languages' saves through tRPC, as the person acting (actAs): `{}`, or `{ error }` with why not. */
+const done = async (answer: Promise<unknown>) => {
+  const { error } = await said(answer);
+  return error === undefined ? {} : { error };
+};
+type Code = Parameters<Awaited<ReturnType<typeof callerNow>>["languages"]["add"]>[0]["code"];
+const addLanguage = async (project: string, code: string) => done((await callerNow()).languages.add({ project, code: code as Code }));
+const removeLanguage = async (project: string, code: string) => done((await callerNow()).languages.remove({ project, code: code as Code }));
+const setDefaultLanguage = async (project: string, code: string) => done((await callerNow()).languages.update({ project, default: code as Code }));
+const updateLanguage = async (project: string, code: string, changes: { newPages?: "automatic" | "manual"; instructions?: string; productAvailable?: boolean; live?: boolean }) =>
+  done((await callerNow()).languages.change({ project, code: code as Code, ...changes }));
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -58,7 +70,7 @@ test("the default language changes only while it's the only one; past the plan's
 test("only owners and admins", async () => {
   const { slug, languages } = await setUp();
   actAs(await signUp());
-  expect(await addLanguage(slug, "de")).toEqual({ error: "Only project owners and admins can change the languages" });
+  expect(await addLanguage(slug, "de")).toEqual({ error: "No such project, or it isn't yours" });
   expect(await languages()).toEqual([]);
 });
 
