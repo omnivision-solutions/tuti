@@ -835,7 +835,9 @@ async function writeProposals(
       where: { postId: proposal.postId, kind: { in: POST_UPDATE }, status: { in: ["PENDING", "SCHEDULED"] }, codeChangeId: { not: codeChangeId } },
       select: { id: true, kind: true, payload: true, createdAt: true },
     });
-    return { text: composeComment(parts), replaces: parts.map((part) => part.id) };
+    // Only progress updates with a comment: a completion has none to replace, so its going later changes nothing written.
+    const commented = parts.filter((part) => part.kind === "MOVES_FORWARD" && ((part.payload ?? {}) as { comment?: string }).comment?.trim());
+    return { text: composeComment(parts), replaces: commented.map((part) => part.id) };
   };
   const keyed = await Promise.all(
     proposals

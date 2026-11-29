@@ -1196,6 +1196,9 @@ describe("deciding", () => {
     expect(after.parts).toHaveLength(2);
     expect(after.parts).toContain(second);
     expect(after.parts).not.toContain(first);
+    // It replaces the other pull request's part only (not its own earlier one, gone now): nothing holds it as outdated.
+    const rewritten = await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: after.parts.find((part) => part !== second)! }, select: { payload: true } });
+    expect(rewritten.payload).toMatchObject({ replaces: [second] });
   });
 
   test("a post's part that held the rest of its update back, gone when its pull request is analysed again: the rest goes out by itself", async () => {
