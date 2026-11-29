@@ -39,6 +39,21 @@ vi.mock("@tuti/jobs", async (importOriginal) => {
   };
 });
 
+// Something to happen between a reaction's read of its entry and its write: run once as it looks up who reacts.
+const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>) }));
+vi.mock("@/server/operations/create", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/server/operations/create")>();
+  return {
+    ...real,
+    authorId: async (...args: Parameters<typeof real.authorId>) => {
+      const run = meanwhile.run;
+      meanwhile.run = null;
+      await run?.();
+      return real.authorId(...args);
+    },
+  };
+});
+
 let owner: TestUser;
 let visitor: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;
@@ -726,6 +741,17 @@ describe("reactions", () => {
       ]),
     );
     await expect(react(visitor, "heart", true, 2)).rejects.toMatchObject({ status: 404 });
+  });
+
+  test("a reaction to an entry deleted or unpublished meanwhile is refused, and nothing's saved", async () => {
+    await published();
+    meanwhile.run = () => call(unpublishChangelogEntry, as(owner), { number: 1 });
+    await expect(react(visitor, "tada")).rejects.toMatchObject({ status: 404, message: "There's no changelog entry #1" });
+    expect(await reactionRows()).toBe(0);
+
+    await call(publishChangelogEntry, as(owner), { number: 1 });
+    meanwhile.run = () => call(deleteChangelogEntry, as(owner), { number: 1 });
+    await expect(react(visitor, "tada")).rejects.toMatchObject({ status: 404, message: "There's no changelog entry #1" });
   });
 
   test("on the portal: signed out sees the way to sign in; another project's SSO users can't react", async () => {
