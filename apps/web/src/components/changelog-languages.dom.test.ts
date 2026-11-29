@@ -209,7 +209,8 @@ test("a save and a Keep up to date that land read the page again, as their serve
 test("a Keep up to date asked for while a save is on its way waits for it: one at a time, in the order asked", async () => {
   let answer = (_: unknown) => {};
   saveChangelogVersion.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-  keepChangelogVersionUpToDate.mockResolvedValue({ version: "v3" });
+  // The save before it changed the text: from the token it was asked from, it's refused as changed meanwhile.
+  keepChangelogVersionUpToDate.mockResolvedValue({ error: "It or the entry changed since you opened it", changed: true });
   await form();
   type(title(), "Dunkler Modus für alle");
   await submit();
@@ -218,8 +219,12 @@ test("a Keep up to date asked for while a save is on its way waits for it: one a
   expect(saveTranslation).toHaveBeenCalledTimes(1);
   expect(keepChangelogVersionUpToDate).not.toHaveBeenCalled();
   await act(async () => answer({ version: "v2" }));
-  expect(keepChangelogVersionUpToDate).toHaveBeenCalledTimes(1);
   expect(saveTranslation).toHaveBeenCalledTimes(2);
+  // From the token it was asked from, never one the save answered: what Keep up to date's confirmation accounted for. The
+  // text changed since, so it's refused and says so, the switch put back (never a translation over the text just written).
+  expect(keepChangelogVersionUpToDate).toHaveBeenCalledWith("acme", 1, "de", false, "v1");
+  expect(keep().checked).toBe(true);
+  expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("It changed meanwhile"));
 });
 
 test("Keep up to date follows what's saved, and unsaved edits stay as it changes", async () => {
