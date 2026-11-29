@@ -577,10 +577,15 @@ async function actionViews(projectId: string, actions: ActionRow[]) {
       unsure: Boolean((payload as { unsure?: boolean }).unsure),
       /** An article edit approved into the article's unpublished changes, not published (the previous release could). */
       unpublished: undoOf(action.payload, action.kind)?.published === false,
+      /** A new article published as it was approved (`publishDraft`). */
+      publishedNew: publishedNew(action.payload),
       /** Approved, with what it changed recorded: Undo can put it back. */
       // An edit kept unpublished is finished (or discarded) in the editor: no Undo for it.
       // A tagged edit is taken out by section.
-      canUndo: action.status === "APPLIED" && (tagged !== null || (undoOf(action.payload, action.kind) !== null && undoOf(action.payload, action.kind)?.published !== false)),
+      canUndo:
+        action.status === "APPLIED" &&
+        !publishedNew(action.payload) &&
+        (tagged !== null || (undoOf(action.payload, action.kind) !== null && undoOf(action.payload, action.kind)?.published !== false)),
       /** A new article's draft: the collection approving made, by name, which Undo removes too (as it was made, nothing else in it). */
       ...(made[i] && { undoRemovesCollection: made[i] }),
       /** Undo puts the post's status back (applying moved it): a completed post's shipped emails still due won't go. */
@@ -756,6 +761,7 @@ export async function autopilotTargets(projectId: string, { decided = false } = 
                 status: ACTION_STATUSES[row.status],
                 auto: Boolean((row.payload as { auto?: boolean } | null)?.auto),
                 unpublished: undoOf(row.payload, row.kind)?.published === false,
+                publishedNew: publishedNew(row.payload),
                 unsure: Boolean((row.payload as { unsure?: boolean } | null)?.unsure),
                 decidedBy: row.decidedBy?.name ?? null,
                 decidedAt: row.decidedAt?.toISOString() ?? null,
@@ -1216,6 +1222,7 @@ const actionFields = {
   auto: z.boolean().describe("Applied by Autopilot itself, nobody approving it").meta({ examples: [false] }),
   unsure: z.boolean().describe("Autopilot went to apply it by itself and couldn't tell whether it went out: someone should check").meta({ examples: [false] }),
   unpublished: z.boolean().describe("An article edit approved into the article's unpublished changes, not published").meta({ examples: [false] }),
+  publishedNew: z.boolean().describe("A new article published as it was approved (`publishDraft`): no Undo, unpublish or delete it in Docs").meta({ examples: [false] }),
   canUndo: z.boolean().describe("Applied, with what it changed recorded: codeChangeActions.undo can put it back").meta({ examples: [false] }),
   undoRemovesCollection: z.string().optional().describe("A new article's draft: the collection approving made, by name, which Undo removes too").meta({ examples: ["Scheduling"] }),
   putsBackStatus: z.boolean().describe("Undo puts the post's status back (applying moved it)").meta({ examples: [false] }),
@@ -1786,6 +1793,9 @@ export const applyCodeChangeAction = defineOperation({
         }
         throw error;
       }
+      // Said as published, not drafted; and no Undo (it deletes a draft, never a published article).
+      const { payload } = await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: action.id }, select: { payload: true } });
+      await prisma.codeChangeAction.update({ where: { id: action.id }, data: { payload: { ...(payload as object), published: true } } });
       return { ...applied, published: true };
     }
     // Only an article edit can be a Verify fix (no pull request): what's below is a pull request's.
@@ -2214,6 +2224,9 @@ const unknown = (error: unknown, cause: unknown): never => {
  * Keeps what applying changed (`undo`) with the action's payload, for codeChangeActions.undo. It's
  * applied either way: if this fails, Undo says to change it by hand.
  */
+/** A new article's draft published as it was approved (codeChangeActions.apply's `publishDraft`). */
+const publishedNew = (payload: Prisma.JsonValue) => Boolean((payload as { published?: boolean } | null)?.published);
+
 const recordUndo = (id: string, payload: object, undo: object) =>
   prisma.codeChangeAction
     .update({ where: { id }, data: { payload: { ...payload, undo } as Prisma.InputJsonValue } })

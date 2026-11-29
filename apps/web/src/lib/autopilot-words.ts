@@ -530,7 +530,7 @@ export type Outcome = "completed" | "in_progress" | "published" | "approved" | "
  * outcome in the past tense (what the applied ones did, the most first; else dismissed or undone), the update that
  * decided it (`by`), and who did it, said as a row says it ("Approved by Olive", "Published by Autopilot").
  */
-export function outcomeOf<U extends { kind: string; status: string; auto: boolean; decidedBy: string | null; decidedAt: string | null; unpublished?: boolean; unsure?: boolean }>(
+export function outcomeOf<U extends { kind: string; status: string; auto: boolean; decidedBy: string | null; decidedAt: string | null; unpublished?: boolean; publishedNew?: boolean; unsure?: boolean }>(
   decided: U[],
 ): { outcome: Outcome; by: U; line: string; unsure: boolean } | null {
   // A link changes nothing customers see (a sure one Autopilot applies by itself): it says what happened only when
@@ -560,7 +560,8 @@ export function outcomeOf<U extends { kind: string; status: string; auto: boolea
     return null;
   }
   // An edit approved into the article's unpublished changes (the previous release could): approved, not published.
-  const outcome = found === "published" && by.unpublished ? "approved" : found;
+  // A new article published as it was approved: published, not drafted.
+  const outcome = found === "published" && by.unpublished ? "approved" : found === "drafted" && by.publishedNew ? "published" : found;
   // Autopilot's only while what it applied stands: undone, it's whoever undid it.
   const auto = by.auto && by.status === "applied";
   const who = auto ? "Autopilot" : (by.decidedBy?.split(" ")[0] ?? null);

@@ -3,7 +3,7 @@ import { billingFile } from "@tuti/testkit";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { docsContents } from "@/server/docs-queries";
-import { applyCodeChangeAction, getCodeChangeTarget, undoCodeChangeAction } from "@/server/operations/code-changes";
+import { applyCodeChangeAction, getCodeChangeTarget, listCodeChangeTargets, undoCodeChangeAction } from "@/server/operations/code-changes";
 import { createArticle, createCollection, createTab, deleteArticle, deleteCollection, publishArticle, updateArticle, updateCollection, updateTab } from "@/server/operations/docs";
 import { updateCollectionTranslation } from "@/server/operations/label-translations";
 import { updateLanguages } from "@/server/operations/languages";
@@ -75,8 +75,12 @@ test("into an existing collection, after the article it follows; the review says
 
 test("approved and published at once (publishDraft); refused by the plan's article limit, it's applied as a draft, saying why", async () => {
   const { id } = await billing();
-  const published = await call(applyCodeChangeAction, team(), { id: (await draft({ collection: id, after: null })).id, publishDraft: true });
+  const first = await draft({ collection: id, after: null });
+  const published = await call(applyCodeChangeAction, team(), { id: first.id, publishDraft: true });
   expect(published).toMatchObject({ status: "applied", published: true });
+  // Said as published in Reviewed, with no Undo (it deletes a draft, never a published article).
+  expect((await call(listCodeChangeTargets, team(), { view: "decided" })).helpCenter).toEqual([expect.objectContaining({ outcome: expect.objectContaining({ outcome: "published" }) })]);
+  expect((await call(getCodeChangeTarget, team(), { type: "articles", id: first.id })).actions[0]).toMatchObject({ publishedNew: true, canUndo: false });
   expect(await prisma.article.findFirstOrThrow({ where: { projectId: project.id, title: "Export your data" }, select: { publishedAt: true } })).toMatchObject({ publishedAt: expect.any(Date) });
 
   vi.stubEnv("BILLING_CONFIG", billingFile((_, { free }) => { free.limits.articles = 1; }));

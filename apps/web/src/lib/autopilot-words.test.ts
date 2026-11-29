@@ -331,7 +331,7 @@ test("why an update waits, in plain words: never how sure Autopilot is, nor a se
 });
 
 describe("outcomeOf", () => {
-  const decided = (kind: string, status: string, extra: Partial<{ auto: boolean; decidedBy: string | null; decidedAt: string; unpublished: boolean; unsure: boolean }> = {}) => ({
+  const decided = (kind: string, status: string, extra: Partial<{ auto: boolean; decidedBy: string | null; decidedAt: string; unpublished: boolean; publishedNew: boolean; unsure: boolean }> = {}) => ({
     kind,
     status,
     auto: false,
@@ -367,6 +367,11 @@ describe("outcomeOf", () => {
 
   it("says approved, not published, for an edit kept in the article's unpublished changes", () => {
     expect(outcomeOf([decided("article_edit", "applied", { unpublished: true })])).toMatchObject({ outcome: "approved", line: "Approved by Olive" });
+  });
+
+  it("says published, not drafted, for a new article published as it was approved", () => {
+    expect(outcomeOf([decided("new_article", "applied", { publishedNew: true })])).toMatchObject({ outcome: "published" });
+    expect(outcomeOf([decided("new_article", "applied")])).toMatchObject({ outcome: "drafted" });
   });
 
   it("says to check one Autopilot couldn't tell went out, whichever of its parts says so", () => {
