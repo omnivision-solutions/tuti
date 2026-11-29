@@ -194,6 +194,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "collections.reorder": () => ({ slug: "guides", parent: "basics", position: 0 }),
   "collections.update": () => ({ slug: "basics", name: "The basics", parent: "guides" }),
   "collections.updateTranslation": () => ({ slug: "guides", language: "de", keepUpToDate: false, name: "Anleitungen" }),
+  // The app's command menu (⌘K), searching for what the fixture names.
+  "commandMenu.search": () => ({ q: "matrix" }),
   "comments.create": () => ({ number: 1, body: "From the matrix" }),
   "comments.like": (f) => ({ number: 1, id: f.commentId, liked: true }),
   "comments.list": () => ({ number: 1 }),

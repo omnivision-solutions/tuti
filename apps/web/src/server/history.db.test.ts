@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { reportRange } from "@/lib/report-range";
 import { widgetToken } from "@/server/auth/widget-session";
-import { actAs, addMember, createProject, signUp } from "@/test/helpers";
+import { actAs, addMember, asTheApp, createProject, signUp } from "@/test/helpers";
 
 import { OperationError } from "./operations/define";
 import ConversationPage, { generateMetadata as conversationMetadata } from "@/app/app/(workspace)/[project]/inbox/[number]/page";
@@ -16,7 +16,7 @@ import TeamPostPage from "@/app/app/(workspace)/[project]/p/[number]/page";
 import { PersonPanel } from "@/components/inbox/person-panel";
 import { type Person, personPanel } from "@/server/operations/conversation-person";
 
-import { searchApp } from "./app-search";
+import type { AppSearchResult } from "./operations/command-menu";
 import { removeMember } from "@/test/team";
 import { addMessage, getConversation, listConversations, replyToConversation, updateConversation } from "./operations/conversations";
 import { aiReport } from "./operations/reports";
@@ -47,6 +47,9 @@ afterAll(() => s3.close());
 afterEach(() => vi.unstubAllEnvs());
 
 const quiet = { info: () => {}, warn: () => {} };
+/** ⌘K's search as the app asks it (commandMenu.search): its results, or a refusal's `error`. */
+const searchApp = (project: string, q: string) =>
+  asTheApp((caller) => caller.commandMenu.search({ project, q })) as Promise<{ results?: AppSearchResult[]; error?: string }>;
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
 
 async function setup() {
