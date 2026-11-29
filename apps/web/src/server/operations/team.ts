@@ -197,11 +197,20 @@ export const changeTeamRole = defineOperation({
  * (they'd stop working anyway, without a role; revoked, they come off Settings → Developers and stay dead if the person
  * is invited back), as are the invites they sent. `refused` says why it may not.
  */
-async function removeFromTeam(projectId: string, userId: string, actorId: string, refused: { gone: OperationError; permission: OperationError; lastOwner: string }) {
+async function removeFromTeam(
+  projectId: string,
+  userId: string,
+  actorId: string,
+  refused: { gone: OperationError; permission: OperationError; lastOwner: string },
+  memberId?: string,
+) {
   await underLock(projectId, async (tx) => {
     const me = await teamRoleIn(tx, projectId, actorId);
     const them = await teamRoleIn(tx, projectId, userId);
-    if (!me || !them) {
+    // The membership asked about, still there under the lock (`memberId`): not one made since, by them leaving and
+    // joining again while this waited.
+    const still = memberId === undefined || (await tx.teamMember.count({ where: { id: memberId, projectId, userId } })) === 1;
+    if (!me || !them || !still) {
       throw refused.gone;
     }
     if (actorId !== userId && !canManageTeamMember(me, them)) {
@@ -240,11 +249,17 @@ export const removeTeamMember = defineOperation({
     if (target.userId === actorId) {
       throw new OperationError(409, "self", "Use “Leave project” to remove yourself");
     }
-    await removeFromTeam(projectId, target.userId, actorId, {
-      gone: memberNotFound(),
-      permission: new OperationError(403, "forbidden", "You don't have permission to remove this team member"),
-      lastOwner: "A project needs at least one owner",
-    });
+    await removeFromTeam(
+      projectId,
+      target.userId,
+      actorId,
+      {
+        gone: memberNotFound(),
+        permission: new OperationError(403, "forbidden", "You don't have permission to remove this team member"),
+        lastOwner: "A project needs at least one owner",
+      },
+      target.id,
+    );
     return {};
   },
 });

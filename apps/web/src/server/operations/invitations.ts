@@ -81,24 +81,28 @@ export const createInvitation = defineOperation({
     if (onTeam) {
       throw new OperationError(409, "on_team", `${email} is already on the team`);
     }
+    // Who invites and to what, read before the invite is made: a failure here leaves the pending one as it was.
+    const [inviter, project] = await inviterAndProject(userId, projectId);
+    // No email on this server: link-only, which neither is emailed nor counts toward the day's cap.
+    const mailing = emailConfigured();
     const token = generateInvitationToken();
     const full = await prisma.$transaction(async (tx) => {
       // Room on the plan for members and invites still pending (a new invite to the same address replaces its own),
       // counted under the project's lock, so two invites at once can't both take the last place.
       const [projectRow] = await tx.$queryRaw<{ plan: PlanKey; trialEndsAt: Date | null }[]>`SELECT "planKey" AS plan, "trialEndsAt" FROM project WHERE id = ${projectId} FOR UPDATE`;
-      const project = projectRow && { plan: effectivePlan(projectRow.plan, projectRow.trialEndsAt) };
+      const room = projectRow && { plan: effectivePlan(projectRow.plan, projectRow.trialEndsAt) };
       // Their role again, under that lock: taking someone off the team or changing their role takes it too, then revokes their invites.
       const me = await teamRoleIn(tx, projectId, userId);
       if (!me || !canAssignRole(me, role)) {
         return "role" as const;
       }
       // The day's cap too, under that lock: an import's invites being sent at the same moment can't both take its last place.
-      if (await dayIsFull(tx, projectId, userId)) {
+      if (mailing && (await dayIsFull(tx, projectId, userId))) {
         return "daily" as const;
       }
-      const limit = project ? teamLimit(project.plan) : null;
+      const limit = room ? teamLimit(room.plan) : null;
       if (limit !== null && (await teamPlacesTaken(tx, projectId, email)) >= limit) {
-        return { plan: project!.plan, limit };
+        return { plan: room!.plan, limit };
       }
       // Replacing a pending invite revokes it, so it takes what revoking it would: an owner's owner invite is for owners to change.
       const pending = await tx.invitation.findMany({ where: { projectId, email, ...pendingInvitation() }, select: { role: true } });
@@ -106,7 +110,7 @@ export const createInvitation = defineOperation({
         return "owners" as const;
       }
       await tx.invitation.updateMany({ where: { projectId, email, acceptedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
-      await tx.invitation.create({ data: { projectId, email, role, tokenHash: hashInvitationToken(token), createdById: userId, expiresAt: invitationExpiry() } });
+      await tx.invitation.create({ data: { projectId, email, role, tokenHash: hashInvitationToken(token), createdById: userId, expiresAt: invitationExpiry(), emailed: mailing } });
       return null;
     });
     if (full === "daily") {
@@ -122,8 +126,7 @@ export const createInvitation = defineOperation({
       throw new OperationError(402, "team_full", teamFull(full.plan, full.limit));
     }
     const url = `${appUrl().origin}/app/auth/invite/${token}`;
-    const [inviter, project] = await inviterAndProject(userId, projectId);
-    return { url, emailSent: await emailInvite({ to: email, role, url, inviter, projectName: project.name }) };
+    return { url, emailSent: mailing && (await emailInvite({ to: email, role, url, inviter, projectName: project.name })) };
   },
 });
 
@@ -160,7 +163,8 @@ async function sendUnsent(userId: string, projectId: string, ids: string[] | nul
       if (!me || !isAdminRole(me)) {
         return "gone" as const;
       }
-      if (await dayIsFull(tx, projectId, userId)) {
+      // Links only (no email on this server) neither are emailed nor count toward the day's cap.
+      if (mailing && (await dayIsFull(tx, projectId, userId))) {
         return "capped" as const;
       }
       const invitation = await tx.invitation.findFirst({ where: { ...unsent, role: { in: roles.filter((r) => canAssignRole(me, r)) } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, email: true, role: true } });
@@ -169,7 +173,7 @@ async function sendUnsent(userId: string, projectId: string, ids: string[] | nul
       }
       const token = generateInvitationToken();
       const now = new Date();
-      await tx.invitation.update({ where: { id: invitation.id }, data: { tokenHash: hashInvitationToken(token), sentAt: now, createdById: userId, expiresAt: invitationExpiry(now.getTime()) } });
+      await tx.invitation.update({ where: { id: invitation.id }, data: { tokenHash: hashInvitationToken(token), sentAt: now, createdById: userId, expiresAt: invitationExpiry(now.getTime()), emailed: mailing } });
       return { ...invitation, email: invitation.email!, url: `${appUrl().origin}/app/auth/invite/${token}` };
     });
     if (claim === "gone") {
@@ -251,15 +255,21 @@ export const revokeInvitation = defineOperation({
   output: z.object({}),
   run: async ({ actor, projectId }, { id }) => {
     const userId = person(actor, "revokes invites");
-    const role = await teamRoleIn(prisma, projectId, userId);
-    const invitation = await prisma.invitation.findFirst({ where: { id, projectId, acceptedAt: null, revokedAt: null }, select: { role: true } });
-    if (!invitation) {
-      throw new OperationError(404, "not_found", "Invite not found");
-    }
-    if (!role || !canAssignRole(role, invitation.role)) {
-      throw new OperationError(403, "forbidden", "Only owners can revoke owner invites");
-    }
-    await prisma.invitation.update({ where: { id }, data: { revokedAt: new Date() } });
+    // Under the project's lock, the caller's role and the invite read there: a demotion, or the invite accepted, just
+    // before can't slip in between the check and the revoke.
+    await prisma.$transaction(async (tx) => {
+      await lockProject(tx, projectId);
+      const role = await teamRoleIn(tx, projectId, userId);
+      const pending = { id, projectId, acceptedAt: null, revokedAt: null };
+      const invitation = await tx.invitation.findFirst({ where: pending, select: { role: true } });
+      if (!invitation) {
+        throw new OperationError(404, "not_found", "Invite not found");
+      }
+      if (!role || !canAssignRole(role, invitation.role)) {
+        throw new OperationError(403, "forbidden", "Only owners can revoke owner invites");
+      }
+      await tx.invitation.updateMany({ where: pending, data: { revokedAt: new Date() } });
+    });
     return {};
   },
 });

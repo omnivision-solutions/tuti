@@ -215,11 +215,15 @@ test("on a server without email, Send emails nothing and says so with the links 
   expect(all).toMatchObject({ sent: 0, waiting: 0 });
   expect(all.links!.map((link) => link.email).sort()).toEqual([bo, cy].sort());
   expect(emailsTo(ada, bo, cy)).toEqual([]);
-  // At the day's cap, the links it could make, and what it held back said.
+  // The day's cap is for emails: at it, a server without email still gives every link, and they don't count toward it.
   admins(ada, bo, cy, newAddress(), newAddress());
   await importTeam();
-  await sentEarlier(DAILY_INVITE_LIMIT - 4);
-  expect(await sendAllInvitations(project.slug)).toMatchObject({ error: `You can send up to ${DAILY_INVITE_LIMIT} invites a day. Try again tomorrow.`, sent: 0, waiting: 1, links: [expect.anything()] });
+  await sentEarlier(DAILY_INVITE_LIMIT);
+  const capped = await sendAllInvitations(project.slug);
+  expect(capped).toMatchObject({ sent: 0, waiting: 0 });
+  expect(capped.error).toBeUndefined();
+  expect(capped.links).toHaveLength(2);
+  expect(await prisma.invitation.count({ where: { projectId: project.id, sentAt: { not: null }, emailed: false } })).toBe(5);
   vi.unstubAllEnvs();
   vi.stubEnv("FEATUREBASE_API_URL", fake.url);
 
