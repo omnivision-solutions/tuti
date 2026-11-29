@@ -38,7 +38,8 @@ async function handle(request: Request, { params }: RouteContext<"/api/v1/[...pa
     }
   }
   const query = Object.fromEntries(new URL(request.url).searchParams);
-  const called = await callOperation(context, operation, { ...query, ...(body as object), ...route.params });
+  // The key's project is its own (projectOf): a `project` the request sends, in its query or body, is never read, as MCP does.
+  const called = await callOperation(context, operation, { ...query, ...(body as object), ...route.params, project: undefined });
   return called.ok ? Response.json(called.result) : error(called.status, called.code, called.message);
 }
 

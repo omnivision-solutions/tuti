@@ -102,6 +102,16 @@ describe("keys", () => {
     expect(await api("/posts/1", otherKey)).toMatchObject({ status: 404, body: { error: { code: "not_found" } } });
   });
 
+  test("a key's project is its own: a `project` the request sends, in its query or its body, is ignored", async () => {
+    const other = await createProject(owner);
+    for (const query of [`?project=${other.slug}`, "?project=", "?project=no-such-project"]) {
+      expect(await api(`/project${query}`)).toMatchObject({ status: 200, body: { slug: project.slug } });
+    }
+    const writeKey = (await createApiKey(project.slug, "Write", "WRITE")).key!;
+    expect(await send("PATCH", `/project?project=${other.slug}`, { name: "Renamed by a key", project: other.slug }, writeKey)).toMatchObject({ status: 200, body: { slug: project.slug, name: "Renamed by a key" } });
+    expect((await prisma.project.findUniqueOrThrow({ where: { id: other.id }, select: { name: true } })).name).not.toBe("Renamed by a key");
+  });
+
   test("600 requests a minute per key, then 429 with Retry-After", async () => {
     await prisma.apiKey.updateMany({
       where: { projectId: project.id },
