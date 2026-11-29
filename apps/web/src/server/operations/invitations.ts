@@ -265,7 +265,10 @@ export const revokeInvitation = defineOperation({
       if (!invitation) {
         throw new OperationError(404, "not_found", "Invite not found");
       }
-      if (!role || !canAssignRole(role, invitation.role)) {
+      if (!role || !isAdminRole(role)) {
+        throw new OperationError(403, "forbidden", "You don't have permission to make that change");
+      }
+      if (!canAssignRole(role, invitation.role)) {
         throw new OperationError(403, "forbidden", "Only owners can revoke owner invites");
       }
       await tx.invitation.updateMany({ where: pending, data: { revokedAt: new Date() } });

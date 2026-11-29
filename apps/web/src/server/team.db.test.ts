@@ -203,7 +203,8 @@ describe("decided under the project's lock, on what's there once it's had", () =
     const revoking = revokeInvitation(project.slug, invite.id);
     await waitingForLock();
     await release();
-    expect(await revoking).toEqual({ error: expect.any(String) });
+    // A member invite: "only owners can revoke owner invites" would be wrong, as a member they can revoke none.
+    expect(await revoking).toEqual({ error: "You don't have permission to make that change" });
     expect(await revokedAt(invite.id)).toBeNull();
   }, 20_000);
 
