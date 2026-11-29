@@ -9,14 +9,21 @@ const reorder = vi.fn(() => new Promise<object>((resolve) => (answerMove = () =>
 const client = { articles: { reorder: { mutate: reorder } } };
 // The article's own actions, still server actions until articles move to tRPC.
 const publishArticleChanges = vi.fn(async () => ({}));
+const saveArticle = vi.fn(async () => ({}));
+const publishArticle = vi.fn(async () => ({}));
 vi.mock("@/components/trpc", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/components/trpc")>()), useTRPCClient: () => client }));
-vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/app/acme/docs/inviting-your-team",
+}));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
-vi.mock("@/server/docs", () => ({ publishArticleChanges }));
+vi.mock("@/server/docs", () => ({ publishArticle, publishArticleChanges, saveArticle, unpublishArticle: vi.fn(), deleteArticle: vi.fn(), discardArticleChanges: vi.fn() }));
 vi.mock("@/server/images", () => ({}));
 vi.mock("@/server/rewrite", () => ({}));
 
-const { ArticleChanges } = await import("./docs");
+const { ArticleActions, ArticleChanges, ArticleEditor, ArticleForm, ArticleSaveButton } = await import("./docs");
 const { useDocsSaves } = await import("./docs-saves");
 const { InOrderProvider } = await import("./trpc");
 
@@ -51,5 +58,42 @@ test("an article's own action (still a server action) waits behind a tree move t
   await moved;
   await act(async () => {});
   expect(publishArticleChanges).toHaveBeenCalledWith("acme", "inviting-your-team", "2026-11-28T09:00:00.000Z");
+  await act(async () => root.unmount());
+});
+
+test("the editor's Save (still a server action) waits behind a tree move that hasn't answered: it can't put the article back", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const article = { slug: "inviting-your-team", title: "Inviting your team", content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Send an invite." }] }] }, published: true, revision: "r1" };
+  await act(async () => root.render(h(InOrderProvider, null, h(Tree), h(ArticleEditor, { collections: [] } as never, h(ArticleSaveButton, { label: "Save", filled: true }), h(ArticleForm, { projectSlug: "acme", article, mediaUrls: null } as never)))));
+  // The article moved out of its collection in the tree, its save still on its way.
+  let moved!: Promise<unknown>;
+  await act(async () => {
+    moved = move();
+  });
+  // Then saved in its editor: not sent while the move is unanswered.
+  await act(async () => document.querySelector<HTMLButtonElement>("button.docs-article-save")!.click());
+  expect(saveArticle).not.toHaveBeenCalled();
+  await act(async () => answerMove());
+  await moved;
+  await act(async () => {});
+  expect(saveArticle).toHaveBeenCalledTimes(1);
+  await act(async () => root.unmount());
+});
+
+test("Publish (still a server action) waits behind a tree move that hasn't answered too", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => root.render(h(InOrderProvider, null, h(Tree), h(ArticleActions, { projectSlug: "acme", slug: "inviting-your-team", title: "Inviting your team", published: false, part: "publish" }))));
+  let moved!: Promise<unknown>;
+  await act(async () => {
+    moved = move();
+  });
+  // Publish, asked first: confirmed while the move is on its way.
+  await act(async () => [...document.querySelectorAll("button")].find((button) => button.textContent === "Publish")!.click());
+  await act(async () => [...document.querySelectorAll('[role="alertdialog"] button')].find((button) => button.textContent === "Publish")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  expect(publishArticle).not.toHaveBeenCalled();
+  await act(async () => answerMove());
+  await moved;
+  await act(async () => {});
+  expect(publishArticle).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
 });
