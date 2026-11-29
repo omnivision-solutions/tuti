@@ -51,17 +51,10 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   await expect(ours.getByRole("listitem")).toHaveText(["acme-e2e/app", "acme-e2e/ios"]);
   await expect(owner.getByRole("heading", { name: "Repositories 2" })).toBeVisible();
   await owner.getByRole("button", { name: "Actions for acme-e2e/ios" }).click();
-  // The removal's own answer brings the page what's saved: focus is checked once it's in.
-  let removalAnswered = false;
-  const onAnswer = (response: { request: () => { headers: () => Record<string, string> } }) => {
-    if (response.request().headers()["next-action"]) {
-      removalAnswered = true;
-    }
-  };
-  owner.on("response", onAnswer);
+  // The removal's own answer (github.setRepository, through tRPC) brings the page what's saved: focus is checked once it's in.
+  const removalAnswered = owner.waitForResponse((response) => new URL(response.url()).pathname.split("/api/trpc/")[1]?.split(",").includes("github.setRepository") ?? false);
   await owner.getByRole("menuitem", { name: "Remove" }).click();
-  await expect.poll(() => removalAnswered).toBe(true);
-  owner.off("response", onAnswer);
+  await removalAnswered;
   await expect(owner.getByText("acme-e2e/ios removed")).toBeVisible();
   await expect(ours.getByRole("listitem")).toHaveText(["acme-e2e/app"]);
   await expect(owner.getByRole("heading", { name: "Repositories 1" })).toBeVisible();

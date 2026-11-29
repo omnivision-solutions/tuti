@@ -15,12 +15,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { SettingRow, SettingsCard } from "@/components/settings-card";
+import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { disconnectGithub, refreshGithubRepositories, setAutoApplyLinks, setCodeChangeAnalysis, setGithubRepository } from "@/server/github";
+import { setAutoApplyLinks, setCodeChangeAnalysis } from "@/server/github";
 
 /**
  * Settings → Integrations → GitHub's ⋯ menu, in the pane's header: the account and when it was connected (`connected`, a date), Refresh
@@ -30,6 +31,7 @@ export function GithubConnectionMenu({ projectSlug, account, connected, switchUr
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
   const router = useRouter();
+  const trpc = useTRPCClient();
   const id = useId();
   return (
     <>
@@ -50,12 +52,15 @@ export function GithubConnectionMenu({ projectSlug, account, connected, switchUr
               <DropdownMenuItem
                 onClick={() =>
                   startTransition(async () => {
-                    const result = await refreshGithubRepositories(projectSlug);
-                    if (result.error) {
-                      toast.error(result.error);
-                    } else {
-                      toast.success(`List refreshed: ${result.count} ${result.count === 1 ? "repository" : "repositories"}`);
+                    let count: number;
+                    try {
+                      ({ count } = await trpc.github.refreshRepositories.mutate({ project: projectSlug }));
+                    } catch (error) {
+                      toast.error(errorMessage(error));
+                      return;
                     }
+                    toast.success(`List refreshed: ${count} ${count === 1 ? "repository" : "repositories"}`);
+                    router.refresh();
                   })
                 }
               >
@@ -86,12 +91,14 @@ export function GithubConnectionMenu({ projectSlug, account, connected, switchUr
               disabled={pending}
               onClick={() =>
                 startTransition(async () => {
-                  const result = await disconnectGithub(projectSlug);
-                  if (result.error) {
-                    toast.error(result.error);
-                  } else {
-                    router.replace(`/app/${projectSlug}/settings/integrations?github=disconnected`);
+                  try {
+                    await trpc.github.disconnect.mutate({ project: projectSlug });
+                  } catch (error) {
+                    toast.error(errorMessage(error));
+                    return;
                   }
+                  // No refresh: this page would redirect, adding to the history; Integrations says it's disconnected.
+                  router.replace(`/app/${projectSlug}/settings/integrations?github=disconnected`);
                 })
               }
             >
@@ -132,6 +139,10 @@ export function GithubRepositories({
   reconnectUrl: string;
 }) {
   const [pending, startTransition] = useTransition();
+  const router = useRouter();
+  const trpc = useTRPCClient();
+  // The page's queue: an add and a removal made quickly land in the order made, as they did before tRPC.
+  const inOrder = useInOrder();
   const saved = () => new Set(repositories.filter((repo) => repo.included).map((repo) => repo.id));
   const [included, setIncluded] = useState(saved);
   // What's saved, when the page brings it again (a refresh, another tab's change): the card isn't remounted for it, so
@@ -159,13 +170,15 @@ export function GithubRepositories({
       });
     set(on);
     startTransition(async () => {
-      const result = await setGithubRepository(projectSlug, repo.id, on);
-      if (result.error) {
+      try {
+        await inOrder(() => trpc.github.setRepository.mutate({ project: projectSlug, repoId: repo.id, included: on }));
+      } catch (error) {
         set(!on);
-        toast.error(result.error);
-      } else {
-        toast.success(on ? `${name(repo)} added` : `${name(repo)} removed`);
+        toast.error(errorMessage(error));
+        return;
       }
+      toast.success(on ? `${name(repo)} added` : `${name(repo)} removed`);
+      router.refresh();
     });
   };
   // The repository whose Remove was just pressed: its menu then hands focus to "Add repository".

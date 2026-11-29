@@ -6,8 +6,7 @@ import { appUrl } from "@/lib/hosts";
 /** Cookie that remembers which project is being connected while the person is on GitHub. */
 export const INSTALL_COOKIE = "tuti_github_install";
 
-/** Cookie with the GitHub accounts "Connect GitHub" found the person has Tuti on, for them to pick one. */
-export const ACCOUNTS_COOKIE = "tuti_github_accounts";
+export { ACCOUNTS_COOKIE } from "@/lib/github";
 
 /** The accounts in ACCOUNTS_COOKIE, if it's ours, fresh and for this project. */
 export function accountsFromCookie(value: string, projectId: string): { id: number; account: GithubAccount }[] {

@@ -213,6 +213,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "feedback.list": () => ({ status: "OPEN", board: "feature-requests", group: "beta", q: "matrix", sort: "trending", page: 2 }),
   // Internal (tRPC only): through the caller, below.
   "feedback.menu": () => ({}),
+  "github.disconnect": () => ({}),
+  "github.refreshRepositories": () => ({}),
+  // Removing the fixture's repository (adding needs it listed by GitHub: app/api/github/github.db.test.ts).
+  "github.setRepository": () => ({ repoId: 77_001, included: false }),
   // Connecting GitHub (the /api/github routes): a state that isn't ours finishes nothing ("expired").
   "githubConnect.finish": () => ({ state: "not-a-state" }),
   "githubConnect.get": () => ({}),
@@ -311,8 +315,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "settings.contentActions": () => ({}),
   "settings.domain": () => ({}),
   "settings.domainConnect": () => ({}),
+  "settings.github": () => ({}),
   "settings.groups": () => ({}),
   "settings.import": () => ({}),
+  "settings.integrations": () => ({}),
   "settings.portal": () => ({}),
   "settings.properties": () => ({}),
   "settings.widget": () => ({}),
@@ -798,6 +804,10 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   // Uploads, for the uploads.* procedures.
   for (const [key, value] of Object.entries(s3.env)) {
     vi.stubEnv(key, operation.name.startsWith("uploads.") ? value : "");
+  }
+  // GitHub (the fake) for Refresh list, which reads the installation's repositories with the App's own access.
+  for (const [key, value] of Object.entries(github.env)) {
+    vi.stubEnv(key, operation.name === "github.refreshRepositories" ? value : "");
   }
   const [group, name] = operation.name.split(".") as [string, string];
   const caller = (await callerAs(owner)) as unknown as Record<string, Record<string, (input: unknown) => Promise<unknown>>>;
