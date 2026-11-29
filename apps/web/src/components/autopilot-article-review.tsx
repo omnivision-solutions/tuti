@@ -147,6 +147,11 @@ export function ArticleReview({
   const markDecided = useDecided();
   const [pending, startTransition] = useTransition();
   const [asking, setAsking] = useState<"approve" | "dismiss" | null>(null);
+  // What the dialog asks, kept while it closes (so its words don't change as it fades out).
+  const [asked, setAsked] = useState<"approve" | "dismiss">("dismiss");
+  if (asking !== null && asking !== asked) {
+    setAsked(asking);
+  }
   // Once Approve or Dismiss went, the bar with their buttons goes too: focus goes to the pull requests' chip row once the
   // refresh is in, their popovers saying what became of them (unless the list opens the next article and focuses that).
   const went = useRef(false);
@@ -421,10 +426,10 @@ export function ArticleReview({
         <AlertDialogContent closeDisabled={pending} finalFocus={() => !went.current}>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {asking === "approve" ? `Publish “${title}”?` : isNew ? "Dismiss this draft?" : `Dismiss ${edits === 1 ? "this edit" : `these ${edits} edits`}?`}
+              {asked === "approve" ? `Publish “${title}”?` : isNew ? "Dismiss this draft?" : `Dismiss ${edits === 1 ? "this edit" : `these ${edits} edits`}?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {asking === "approve"
+              {asked === "approve"
                 ? "Its changes include your team's unpublished edit, which goes live too."
                 : isNew
                 ? "It isn't written, and isn't suggested again for this pull request."
@@ -435,8 +440,8 @@ export function ArticleReview({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-            <AlertDialogAction disabled={pending} onClick={asking === "approve" ? () => approve() : dismissAll}>
-              {asking === "approve" ? (pending ? "Publishing…" : "Publish") : pending ? "Dismissing…" : "Dismiss"}
+            <AlertDialogAction disabled={pending} onClick={asked === "approve" ? () => approve() : dismissAll}>
+              {asked === "approve" ? (pending ? "Publishing…" : "Publish") : pending ? "Dismissing…" : "Dismiss"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
