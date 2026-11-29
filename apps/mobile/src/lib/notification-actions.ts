@@ -3,7 +3,7 @@ import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { AppState, Platform } from "react-native";
 
-import { ApiError, createApi, fetchUntil } from "./api";
+import { ApiError, fetchUntil } from "./api";
 import { createTrpc, viaTrpc } from "./trpc";
 import { draftsGeneration, sendReply, trackSend, type Unsent, updateDraft } from "./conversation";
 import { screenKey, updateConversation } from "./details";
@@ -123,8 +123,9 @@ export async function act(response: Notifications.NotificationResponse) {
     return true;
   };
   const drop = (id: string) => change((all) => (all.some((one) => one.id === id) ? all.filter((one) => one.id !== id) : all));
-  const projects = () =>
-    viaTrpc(createTrpc({ server: session.server, token: session.token }, () => {}, timedFetch).account.projects.query({})).then((answer) => answer.projects.map((p) => p.slug));
+  // The router as the teammate, within the action's deadline.
+  const trpc = createTrpc({ server: session.server, token: session.token }, () => {}, timedFetch);
+  const projects = () => viaTrpc(trpc.account.projects.query({})).then((answer) => answer.projects.map((p) => p.slug));
   // Its id is made from the notification and the text: the same reply sent again is the one already saved, never a second.
   let unsent: Unsent | undefined;
   // Ends the reply's "Sending…" with how it went (`trackSend`): a Retry tapped meanwhile hears that it didn't go.
@@ -147,8 +148,8 @@ export async function act(response: Notifications.NotificationResponse) {
         await tell(response, target, NOT_YOURS, false);
         return;
       }
-      const api = createApi({ ...session, project: target.project }, () => {}, timedFetch);
-      await (unsent ? sendReply(api, target.number, unsent) : updateConversation(api, target.number, { status: "closed" }));
+      const client = { trpc, project: target.project };
+      await (unsent ? sendReply(client, target.number, unsent) : updateConversation(client, target.number, { status: "closed" }));
       // No longer sending, before the draft says what happened.
       settle?.(true);
     } catch (error) {

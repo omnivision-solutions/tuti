@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from "expo-file-system";
 
-import { type Api, ApiError } from "./api";
-import type { Owned } from "./inbox";
+import { ApiError } from "./api";
+import { type Client, type Outputs, viaTrpc } from "./trpc";
 
 /**
  * One conversation: what `conversations.get` answers, replying, uploading, Draft with AI, the drafts kept on the phone,
@@ -9,41 +9,9 @@ import type { Owned } from "./inbox";
  * operations; apps/web/src/server/auth/app-sign-in.ts the stream's contract).
  */
 
-export type Attachment = { id: string; filename: string; contentType: string; size: number; url?: string | null };
-
-export type Message = {
-  id: string;
-  author: "user" | "team" | "ai" | "tuti";
-  name: string | null;
-  body: string;
-  note: boolean;
-  attachments: Attachment[];
-  attachmentsDropped: number;
-  createdAt: string;
-  fromYou: boolean;
-  fromAddress: string | null;
-  seenAt: string | null;
-  emailStatus: "sent" | "delivered" | "bounced" | "complained" | "failed" | null;
-  emailError: string | null;
-  /** The id your reply was sent with (`requestId`), on your own messages only; null on others' (and from a server before #1074: absent). */
-  requestId?: string | null;
-};
-
-export type Conversation = {
-  number: number;
-  subject: string;
-  status: "open" | "waiting" | "closed";
-  assignee: { name: string; email: string } | null;
-  spam: boolean;
-  snoozedUntil: string | null;
-  user: { id: string | null; name: string | null; email: string | null; verified: boolean };
-  company: string | null;
-  unread: boolean;
-  onlineUntil: string | null;
-  /** Whether Hand back to the AI is offered (conversations.get's): missing from a server from before it, so not offered. */
-  handBack?: boolean;
-  messages: Message[];
-} & Owned;
+export type Conversation = Outputs["conversations"]["get"];
+export type Message = Conversation["messages"][number];
+export type Attachment = Message["attachments"][number];
 
 /** What's shown as an image rather than a file: the types the web shows inline. */
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -52,7 +20,7 @@ export const isImage = (attachment: Attachment) => IMAGE_TYPES.includes(attachme
 /** Files a message came with that couldn't be kept, as the web says it. */
 export const droppedLine = (dropped: number) => `${dropped === 1 ? "1 attachment wasn't kept" : `${dropped} attachments weren't kept`}: this server has no file storage.`;
 
-export const getConversation = (api: Api, number: number) => api<Conversation>(`/conversations/${number}`);
+export const getConversation = ({ trpc, project }: Client, number: number) => viaTrpc(trpc.conversations.get.query({ project, number }));
 
 /** Read up to the latest message shown, never one that came after it. */
 /**
@@ -66,8 +34,8 @@ export function onRead(listener: (number: number) => void) {
   return () => void readListeners.delete(listener);
 }
 
-export const markRead = (api: Api, conversation: Conversation) =>
-  api(`/conversations/${conversation.number}/read`, { method: "POST", body: { seen: conversation.messages.at(-1)?.createdAt ?? null } }).then((answer) => {
+export const markRead = ({ trpc, project }: Client, conversation: Conversation) =>
+  viaTrpc(trpc.conversations.markRead.mutate({ project, number: conversation.number, seen: conversation.messages.at(-1)?.createdAt ?? null })).then((answer) => {
     readListeners.forEach((listener) => listener(conversation.number));
     return answer;
   });
@@ -76,9 +44,9 @@ export const markRead = (api: Api, conversation: Conversation) =>
  * Marks it read when it has something unread and the teammate is `looking` (the screen focused, the app in front), as
  * the web reads only while its page is visible and focused: never from a fetch that runs after they've left (a send's).
  */
-export function markReadIfLooking(api: Api, conversation: Conversation, looking: boolean) {
+export function markReadIfLooking(client: Client, conversation: Conversation, looking: boolean) {
   if (conversation.unread && looking) {
-    markRead(api, conversation).catch(() => {});
+    markRead(client, conversation).catch(() => {});
   }
 }
 
@@ -316,31 +284,29 @@ const sameMessage = (message: Message, unsent: Unsent) =>
  */
 export type Sent = { id?: string; closed?: boolean; keptOpen?: boolean; notClosed?: string };
 
-export const sendReply = (api: Api, number: number, unsent: Unsent) =>
-  api<Sent & { id: string }>(`/conversations/${number}/messages`, {
-    method: "POST",
-    body: {
+export const sendReply = ({ trpc, project }: Client, number: number, unsent: Unsent) =>
+  viaTrpc(
+    trpc.conversations.reply.mutate({
+      project,
+      number,
       body: unsent.body,
       ...(unsent.note && { note: true }),
       ...(unsent.close && { close: true }),
       ...(unsent.seen && { seen: unsent.seen }),
       ...(unsent.files.length > 0 && { attachments: unsent.files.map((file) => file.id) }),
       requestId: unsent.id,
-    },
-  });
+    }),
+  );
 
 /** A file picked on the phone; `size` 0 when the picker didn't say. */
 export type Picked = { uri: string; name: string; contentType: string; size: number };
 
 /** Uploads a file for a reply (`conversations.upload`): started on the server, then PUT straight to the media storage. */
-export async function upload(api: Api, picked: Picked, now = Date.now()): Promise<Attached> {
+export async function upload({ trpc, project }: Client, picked: Picked, now = Date.now()): Promise<Attached> {
   const file = new File(picked.uri);
   // Some pickers don't say how big a file is: the file does.
   const size = picked.size || file.size;
-  const started = await api<{ id: string; contentType: string; uploadUrl: string }>("/inbox/uploads", {
-    method: "POST",
-    body: { filename: picked.name, contentType: picked.contentType, size },
-  });
+  const started = await viaTrpc(trpc.conversations.upload.mutate({ project, filename: picked.name, contentType: picked.contentType, size }));
   let status: number;
   try {
     ({ status } = await file.upload(started.uploadUrl, { httpMethod: "PUT", headers: { "content-type": started.contentType } }));
@@ -354,9 +320,9 @@ export async function upload(api: Api, picked: Picked, now = Date.now()): Promis
 }
 
 /** Draft with AI (`conversations.suggestReply`): the draft, or why there's none, in the web's words. */
-export async function draftWithAi(api: Api, number: number): Promise<{ draft: string } | { notice: string }> {
+export async function draftWithAi({ trpc, project }: Client, number: number): Promise<{ draft: string } | { notice: string }> {
   try {
-    const answer = await api<{ status: "suggested" | "no_answer" | "unavailable" | "failed"; draft: string | null }>(`/conversations/${number}/suggested-reply`, { method: "POST", body: {} });
+    const answer = await viaTrpc(trpc.conversations.suggestReply.mutate({ project, number }));
     if (answer.status === "suggested" && answer.draft) {
       return { draft: answer.draft };
     }
@@ -500,12 +466,12 @@ export function clearUploadFailure(key: string) {
 }
 
 /** Uploads a picked file into the draft at `key`; why it didn't is `getUploadFailure(key)`, till the next pick or a send. */
-export function attach(api: Api, key: string, picked: Picked): Promise<void> {
+export function attach(client: Client, key: string, picked: Picked): Promise<void> {
   const since = generation;
   const pick = { id: ++picks, name: picked.name };
   uploadFailures.delete(key);
   setUploading(key, (now) => [...now, pick]);
-  return upload(api, picked)
+  return upload(client, picked)
     .then(
       (attached) => updateDraft(key, (draft) => ({ ...draft, files: [...draft.files, attached] }), since),
       (error: unknown) => {
@@ -547,7 +513,7 @@ export const ID_CLASH = "Another reply was sent with this one's id. Edit it to s
 /** What a send's fetch of the conversation answers: its messages, and its status (a Send and close repeated needs it). */
 export type Fetched = Pick<Conversation, "messages" | "status">;
 
-export function sendUnsent(api: Api, key: string, number: number, unsent: Unsent, saved: () => Promise<Fetched>) {
+export function sendUnsent(client: Client, key: string, number: number, unsent: Unsent, saved: () => Promise<Fetched>) {
   const going = sends.get(unsent.id);
   if (going) {
     return going;
@@ -573,7 +539,7 @@ export function sendUnsent(api: Api, key: string, number: number, unsent: Unsent
   const send = (async (): Promise<Sent | null> => {
     let sent: Sent & { id: string };
     try {
-      sent = await sendReply(api, number, unsent);
+      sent = await sendReply(client, number, unsent);
     } catch (error) {
       if (error instanceof ApiError && error.code === "request_id_used") {
         // The server knows this id from other words. Its first version is in the conversation (an edit after a lost
@@ -604,7 +570,7 @@ export function sendUnsent(api: Api, key: string, number: number, unsent: Unsent
       (conversation) => conversation,
       (error: unknown) => ({ why: error instanceof Error ? error.message : String(error) }),
     );
-    const answer = unsent.close && sent.closed === undefined && sent.keptOpen === undefined ? await closeRepeat(api, number, fetched) : sent;
+    const answer = unsent.close && sent.closed === undefined && sent.keptOpen === undefined ? await closeRepeat(client, number, fetched) : sent;
     sends.delete(unsent.id);
     if (answer.notClosed !== undefined) {
       // Sent, but the close couldn't be done or told: kept for Retry, whose repeat only closes.
@@ -625,7 +591,7 @@ export function sendUnsent(api: Api, key: string, number: number, unsent: Unsent
  * the server leaves it open exactly while a user's message is unanswered (and the user writing opens it again). Waiting
  * on the user: closed here. Said when that can't be told or done.
  */
-async function closeRepeat(api: Api, number: number, fetched: Fetched | { why: string }): Promise<Sent> {
+async function closeRepeat({ trpc, project }: Client, number: number, fetched: Fetched | { why: string }): Promise<Sent> {
   if ("why" in fetched) {
     return { notClosed: fetched.why };
   }
@@ -636,7 +602,7 @@ async function closeRepeat(api: Api, number: number, fetched: Fetched | { why: s
     return { keptOpen: true };
   }
   try {
-    await api(`/conversations/${number}`, { method: "PATCH", body: { status: "closed" } });
+    await viaTrpc(trpc.conversations.update.mutate({ project, number, status: "closed" }));
     return { closed: true };
   } catch (error) {
     return { notClosed: error instanceof Error ? error.message : String(error) };

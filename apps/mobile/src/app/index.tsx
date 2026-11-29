@@ -14,7 +14,7 @@ import { appendPage, firstRows, type InboxView, latestOnly, listInput, type Row,
 import { listWidth, onForgetChosen, useWide } from "~/lib/layout";
 import { type LiveUpdate, openLive } from "~/lib/live";
 import { cached, cacheGeneration, inboxKey, isOffline, keep as remember, offlineNote, projectsKey, useMinutes, viewsKey } from "~/lib/offline";
-import { useApi, useSession, useTrpc } from "~/lib/session";
+import { useClient, useSession, useTrpc } from "~/lib/session";
 import { viaTrpc } from "~/lib/trpc";
 import { type Colors, useColors } from "~/lib/theme";
 
@@ -55,7 +55,7 @@ const emptyOf = (view: string) => (EMPTY as Record<string, string | undefined>)[
 // Signed in: the Inbox of the project chosen, its views as chips, a search, and the list, kept current while it's open.
 export default function Inbox() {
   const colors = useColors();
-  const api = useApi();
+  const client = useClient();
   const trpc = useTrpc();
   const { session, setProject, signOut } = useSession();
   const project = session?.project;
@@ -352,7 +352,7 @@ export default function Inbox() {
       const at = swipeKey(project, row.number);
       changeSwipes((now) => now.set(at, null));
       try {
-        await updateConversation(api, row.number, change);
+        await updateConversation(client, row.number, change);
         changeSwipes((now) => now.set(at, 0));
         AccessibilityInfo.announceForAccessibility(done);
       } catch (e) {
@@ -362,7 +362,7 @@ export default function Inbox() {
       }
       setSwipesAnswered((n) => n + 1);
     },
-    [api, project, changeSwipes],
+    [client, project, changeSwipes],
   );
   const close = useCallback((row: Row) => void triage(row, { status: "closed" }, "Closed", "close"), [triage]);
   const snooze = useCallback(

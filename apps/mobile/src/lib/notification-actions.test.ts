@@ -103,14 +103,20 @@ vi.mock("expo-notifications", () => ({
   },
 }));
 
-type Call = { url: string; method: string; project?: string; body?: unknown };
+/** A call to the router as the stub got it: its address, procedure, the project it names, and the rest of its input. */
+type Call = { url: string; procedure: string; project?: string; body?: unknown };
 const calls: Call[] = [];
-let answer: (call: Call) => Response = () => Response.json({});
+/** The router's answer, in superjson's envelope; a refusal as the router sends one. */
+const ok = (data: unknown = {}) => Response.json({ result: { data: { json: data } } });
+const refused = (status: number, code: string, message: string) => Response.json({ error: { json: { message, code: -32000, data: { code, httpStatus: status } } } }, { status });
+let answer: (call: Call) => Response = () => ok();
 /** A request the network leaves hanging: answered only by its abort. */
 let hang = false;
 vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-  const headers = init.headers as Record<string, string>;
-  const call = { url, method: init.method ?? "GET", project: headers["tuti-project"], ...(init.body ? { body: JSON.parse(init.body as string) } : {}) };
+  const [address = "", query] = url.split("?");
+  const sent = init.body ? (JSON.parse(init.body as string) as { json?: unknown }) : query ? (JSON.parse(new URLSearchParams(query).get("input") ?? "{}") as { json?: unknown }) : {};
+  const { project, ...body } = (sent.json ?? {}) as Record<string, unknown>;
+  const call: Call = { url: address, procedure: address.split("/api/trpc/")[1] ?? "", project: project as string | undefined, ...(Object.keys(body).length > 0 && { body }) };
   calls.push(call);
   if (hang) {
     return new Promise<Response>((_, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))));
@@ -121,8 +127,8 @@ vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
 const SERVER = "https://tuti.example";
 /** The teammate's projects, as the tRPC client reads them (account.projects, its answer in superjson's envelope). */
 const PROJECTS = `${SERVER}/api/trpc/account.projects`;
-const isProjects = (call: Call) => call.url.split("?")[0] === PROJECTS;
-const projects = (...slugs: string[]) => Response.json({ result: { data: { json: { projects: slugs.map((slug) => ({ slug })) } } } });
+const isProjects = (call: Call) => call.url === PROJECTS;
+const projects = (...slugs: string[]) => ok({ projects: slugs.map((slug) => ({ slug })) });
 /** The id this phone registered under (notifications.ts `deviceId`), which pushes to it name as `device`. */
 const DEVICE = "phone-1";
 /** When the notification's message was sent. */
@@ -155,7 +161,7 @@ beforeEach(() => {
   phone.stored.clear();
   phone.files.clear();
   calls.length = 0;
-  answer = () => Response.json({});
+  answer = () => ok();
   hang = false;
   signIn();
   phone.stored.set("device-id", DEVICE);
@@ -188,11 +194,11 @@ describe("Reply", () => {
     await (await load()).act(response("reply", { userText: "  On it!  " }));
     expect(calls).toEqual([
       {
-        url: `${SERVER}/api/v1/conversations/7/messages`,
-        method: "POST",
+        url: `${SERVER}/api/trpc/conversations.reply`,
+        procedure: "conversations.reply",
         project: "acme",
         // Seen: up to the notification's message, so one that came after it keeps the conversation waiting on the team.
-        body: { body: "On it!", seen: AT, requestId: `notification-${Buffer.from("push-1\nOn it!").toString("hex").padEnd(64, "0").slice(0, 40)}` },
+        body: { number: 7, body: "On it!", seen: AT, requestId: `notification-${Buffer.from("push-1\nOn it!").toString("hex").padEnd(64, "0").slice(0, 40)}` },
       },
     ]);
     expect(phone.dismissed).toEqual(["push-1"]);
@@ -205,17 +211,17 @@ describe("Reply", () => {
     phone.last = response("reply", { userText: "On it!" });
     await (await load()).startNotificationActions();
     await phone.listener!(response("reply", { userText: "On it!" }));
-    expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+    expect(calls.filter((call) => call.procedure === "conversations.reply")).toHaveLength(1);
   });
 
   it("taken from the last response isn't acted on again by a later start (a reload, a launch)", async () => {
     phone.last = response("close");
     await (await load()).startNotificationActions();
-    expect(calls.map((call) => call.method)).toEqual(["PATCH"]);
+    expect(calls.map((call) => call.procedure)).toEqual(["conversations.update"]);
     expect(phone.last).toBeNull();
     vi.resetModules();
     await (await load()).startNotificationActions();
-    expect(calls.map((call) => call.method)).toEqual(["PATCH"]);
+    expect(calls.map((call) => call.procedure)).toEqual(["conversations.update"]);
   });
 
   it("clears a Reply's stored response only once its text is in the draft, a Close's before it's sent", async () => {
@@ -227,10 +233,10 @@ describe("Reply", () => {
     expect(phone.last).toBeNull();
     // The app ended right then would still have the reply, in the draft (it leaves the draft once saved, after).
     expect(draftsWhenCleared).toBe(1);
-    expect(calls.map((call) => call.method)).toEqual(["POST"]);
+    expect(calls.map((call) => call.procedure)).toEqual(["conversations.reply"]);
 
     let callsWhenCleared = -1;
-    phone.onClear = () => (callsWhenCleared = calls.filter((call) => call.method === "PATCH").length);
+    phone.onClear = () => (callsWhenCleared = calls.filter((call) => call.procedure === "conversations.update").length);
     phone.last = response("close", { id: "push-2" });
     vi.resetModules();
     await (await load()).startNotificationActions();
@@ -266,7 +272,7 @@ describe("Reply", () => {
       hang = true;
       const acting = (await load()).act(response("reply", { userText: "On it!" }));
       await vi.advanceTimersByTimeAsync(1000);
-      expect(calls.map((call) => call.method)).toEqual(["POST"]);
+      expect(calls.map((call) => call.procedure)).toEqual(["conversations.reply"]);
       expect(await kept()).toEqual([{ body: "On it!", error: undefined }]);
       // Shown as sending, not as "Not sent" with Delete, on a screen open meanwhile.
       const { getDraft, isSending } = await import("./conversation");
@@ -308,7 +314,7 @@ describe("Reply", () => {
   it("is sent whichever of the server's addresses the teammate signed in with (a custom domain, an alias)", async () => {
     phone.stored.set("session", JSON.stringify({ server: "https://help.acme.example", token: "token-1", cookie: "c", project: "acme" }));
     await (await load()).act(response("reply", { userText: "On it!" }));
-    expect(calls.map((call) => [call.method, call.url])).toEqual([["POST", "https://help.acme.example/api/v1/conversations/7/messages"]]);
+    expect(calls.map((call) => call.url)).toEqual(["https://help.acme.example/api/trpc/conversations.reply"]);
   });
 
   it("gives up on all its requests at one deadline: a slow project check leaves the reply less time, not a fresh limit", async () => {
@@ -323,7 +329,7 @@ describe("Reply", () => {
       };
       const acting = (await load()).act(response("reply", { userText: "On it!", project: "globex" }));
       await vi.advanceTimersByTimeAsync(11_000);
-      expect(calls.map((call) => call.method)).toEqual(["GET", "POST"]);
+      expect(calls.map((call) => call.procedure)).toEqual(["account.projects", "conversations.reply"]);
       expect(phone.shown).toEqual([]);
       // 12 seconds from the start, not from the reply's request: well within the 25 seconds iOS keeps the app running
       // from the tap, which a cold start of the JavaScript delays.
@@ -351,17 +357,17 @@ describe("Reply", () => {
   });
 
   it("goes to another of the teammate's projects, never to one that isn't theirs", async () => {
-    answer = (call) => (isProjects(call) ? projects("acme", "globex") : Response.json({}));
+    answer = (call) => (isProjects(call) ? projects("acme", "globex") : ok());
     await (await load()).act(response("reply", { userText: "On it!", project: "globex" }));
-    expect(calls.map((call) => [call.method, call.url.split("?")[0], call.project])).toEqual([
-      ["GET", PROJECTS, undefined],
-      ["POST", `${SERVER}/api/v1/conversations/7/messages`, "globex"],
+    expect(calls.map((call) => [call.procedure, call.project])).toEqual([
+      ["account.projects", undefined],
+      ["conversations.reply", "globex"],
     ]);
 
     calls.length = 0;
     phone.dismissed = [];
     await (await load()).act(response("reply", { userText: "On it!", project: "initech", id: "push-2" }));
-    expect(calls.map((call) => call.url.split("?")[0])).toEqual([PROJECTS]);
+    expect(calls.map((call) => call.url)).toEqual([PROJECTS]);
     // Not sent, and said so, rather than left spinning.
     expect(phone.dismissed).toEqual(["push-2"]);
     expect(phone.shown.map((shown) => shown.content)).toEqual([
@@ -386,7 +392,7 @@ describe("Reply", () => {
   });
 
   it("whose session the server ended (401) is signed out: nothing kept, as the next launch forgets drafts", async () => {
-    answer = () => Response.json({ error: { code: "unauthorized", message: "Sign in again." } }, { status: 401 });
+    answer = () => refused(401, "UNAUTHORIZED", "Sign in again.");
     await (await load()).act(response("reply", { userText: "On it!" }));
     expect(phone.shown.map((shown) => shown.content.body)).toEqual(["Ada · Acme: You're signed out of Tuti."]);
     const { getDraft } = await import("./conversation");
@@ -417,7 +423,7 @@ describe("Reply", () => {
     phone.files.set(`documents/drafts/${encodeURIComponent(screenKey({ server: SERVER, project: "acme" }, 7))}.json`, JSON.stringify({ reply: "half-written" }));
     answer = () => {
       signOutElsewhere();
-      return Response.json({});
+      return ok();
     };
     await (await load()).act(response("reply", { userText: "On it!" }));
     expect(drafts()).toEqual([]);
@@ -494,13 +500,13 @@ describe("Reply", () => {
 describe("Close", () => {
   it("closes the conversation and dismisses the notification", async () => {
     await (await load()).act(response("close"));
-    expect(calls).toEqual([{ url: `${SERVER}/api/v1/conversations/7`, method: "PATCH", project: "acme", body: { status: "closed" } }]);
+    expect(calls).toEqual([{ url: `${SERVER}/api/trpc/conversations.update`, procedure: "conversations.update", project: "acme", body: { number: 7, status: "closed" } }]);
     expect(phone.dismissed).toEqual(["push-1"]);
   });
 
   it("that failed leaves a notification in the server's words, on Android's channel", async () => {
     phone.os = "android";
-    answer = () => Response.json({ error: { code: "forbidden", message: "You can't change this conversation." } }, { status: 403 });
+    answer = () => refused(403, "FORBIDDEN", "You can't change this conversation.");
     await (await load()).act(response("close"));
     expect(phone.shown).toEqual([
       {
@@ -601,13 +607,13 @@ describe("on Android", () => {
     raw.notification.request.content.dataString = JSON.stringify(raw.notification.request.content.data);
     delete raw.notification.request.content.data;
     await phone.task!({ data: raw });
-    expect(calls.map((call) => [call.method, call.url])).toEqual([["PATCH", `${SERVER}/api/v1/conversations/7`]]);
+    expect(calls.map((call) => call.url)).toEqual([`${SERVER}/api/trpc/conversations.update`]);
   });
 
   it("acts from the listener while the app is in front", async () => {
     phone.os = "android";
     (await load()).startNotificationActions();
     await phone.listener!(response("close"));
-    expect(calls.map((call) => call.method)).toEqual(["PATCH"]);
+    expect(calls.map((call) => call.procedure)).toEqual(["conversations.update"]);
   });
 });

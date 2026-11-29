@@ -13,6 +13,9 @@ import { hostOf } from "./server";
  */
 export type Trpc = TRPCClient<AppRouter>;
 
+/** The router as the teammate, in the project they chose: what a screen's calls go through, each naming `project`. */
+export type Client = { trpc: Trpc; project: string | undefined };
+
 /**
  * An answer as the app reads it: as the web app does (superjson), but with each date as its ISO string, as the REST API
  * gave it and as it's kept on the phone. Dates in arrays and plain objects; a Map or Set is left as superjson gives it.

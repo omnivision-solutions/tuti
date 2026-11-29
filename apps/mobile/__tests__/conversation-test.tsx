@@ -8,6 +8,7 @@ import { ApiError } from "~/lib/api";
 import { cached, cacheGeneration, conversationKey, forgetCached, keep, startCache } from "~/lib/offline";
 import { CLOSE_LEFT, type Conversation, FIRST_SENT, forgetDrafts, getDraft, type Message, type Unsent, updateDraft } from "~/lib/conversation";
 import { getTriage, showTriage } from "~/lib/details";
+import { restTrpc } from "./fake-trpc";
 
 jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
 jest.mock("expo-router", () => {
@@ -53,7 +54,9 @@ jest.mock("expo-file-system", () => {
 
 const mockSession = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme", owner: "owner-1" };
 const mockApi = jest.fn<(path: string, init?: { method?: string; body?: unknown }) => Promise<unknown>>();
-jest.mock("~/lib/session", () => ({ useApi: () => mockApi, useSession: () => ({ session: mockSession }) }));
+// The router as the teammate in acme, answered by REST route (__tests__/fake-trpc.ts): a test serves and checks mockApi.
+const mockClient = { trpc: restTrpc(mockApi, () => mockSession.project), project: mockSession.project };
+jest.mock("~/lib/session", () => ({ useClient: () => mockClient, useSession: () => ({ session: mockSession }) }));
 // The live stream is tested on its own (src/lib/conversation.test.ts).
 jest.mock("~/lib/conversation", () => ({ ...jest.requireActual<object>("~/lib/conversation"), watchLive: () => () => {} }));
 
@@ -65,10 +68,14 @@ const message = (fields: Partial<Message>): Message => ({
   id: "m0",
   author: "user",
   name: "Maya Chen",
+  channel: "widget",
   body: "Hi! The export stops at 500 rows.",
   note: false,
   attachments: [],
   attachmentsDropped: 0,
+  teamText: null,
+  language: null,
+  translationError: null,
   createdAt: "2026-11-25T09:00:00.000Z",
   fromYou: false,
   fromAddress: null,
@@ -89,6 +96,16 @@ const conversation = (messages: Message[], status: Conversation["status"] = "ope
   assignee: null,
   spam: false,
   snoozedUntil: null,
+  origin: "widget",
+  spamReason: null,
+  handledBy: "team",
+  priority: false,
+  waitingSince: null,
+  createdAt: "2026-11-25T09:00:00.000Z",
+  url: "https://tuti.example.com/app/acme/inbox/12",
+  lastMessageAt: "2026-11-25T09:00:00.000Z",
+  handBack: false,
+  posts: [],
   messages,
 });
 // The first version, saved though its answer was lost, and the edit of it that kept its id.
@@ -425,7 +442,7 @@ describe("a conversation the AI has", () => {
 
   it("drops Hand back as Take over answers: whether it's offered is the server's to say again once the team has it", async () => {
     // A stale offer on screen as it's taken over; the update answers without `handBack`, as conversations.update does.
-    let now: Conversation = { ...withAi, handBack: true };
+    let now: Omit<Conversation, "handBack"> & { handBack?: boolean } = { ...withAi, handBack: true };
     mockApi.mockImplementation(async (path, init) => {
       if (path === "/conversations/12" && init?.method === "PATCH") {
         const { handBack: _handBack, ...rest } = { ...now, ...(init.body as Partial<Conversation>) };

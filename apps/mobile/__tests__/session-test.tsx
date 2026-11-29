@@ -33,7 +33,7 @@ async function landWrites() {
 }
 
 function Harness() {
-  const { session, setProject, signOut, signIn, api, trpc, outdated } = useSession();
+  const { session, setProject, signOut, signIn, trpc, outdated } = useSession();
   return (
     <>
       <Text testID="project">{session === null ? "signed out" : (session?.project ?? "")}</Text>
@@ -49,9 +49,6 @@ function Harness() {
       </Pressable>
       <Pressable onPress={() => void signIn({ server: "https://tuti.example.com", token: "token-2", cookie: "c2" })}>
         <Text>Sign in</Text>
-      </Pressable>
-      <Pressable onPress={() => void api?.("/projects").catch(() => {})}>
-        <Text>Call</Text>
       </Pressable>
       <Pressable onPress={() => void trpc?.account.projects.query({}).catch(() => {})}>
         <Text>Call the router</Text>
@@ -166,7 +163,16 @@ describe("signing out", () => {
     mockStored.set("session", JSON.stringify(session));
     mockStored.set("device-id", "id-of-the-ended-session");
     mockDismissed.mockClear();
-    jest.mocked(globalThis.fetch).mockImplementation(async (url) => (String(url).endsWith("/projects") ? new Response("{}", { status: 401 }) : new Response("{}")));
+    // The router says 401, and reading the session then says it's over (null).
+    let over = false;
+    jest.mocked(globalThis.fetch).mockImplementation(async (url) => {
+      const path = String(url);
+      if (path.includes("/api/trpc/")) {
+        over = true;
+        return Response.json({ error: { json: { message: "Sign in again", code: -32001, data: { code: "UNAUTHORIZED", httpStatus: 401 } } } }, { status: 401 });
+      }
+      return path.endsWith("/get-session") ? Response.json(over ? null : { session: {} }) : new Response("{}");
+    });
     await render(
       <SessionProvider>
         <Harness />
@@ -174,7 +180,7 @@ describe("signing out", () => {
     );
     await screen.findByText("acme");
 
-    await fireEvent.press(screen.getByText("Call"));
+    await fireEvent.press(screen.getByText("Call the router"));
     await landWrites();
 
     expect(await screen.findByText("signed out")).toBeTruthy();

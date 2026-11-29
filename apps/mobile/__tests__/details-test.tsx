@@ -8,6 +8,7 @@ import { startCache } from "~/lib/offline";
 import { useColors } from "~/lib/theme";
 import { ApiError } from "~/lib/api";
 import { type Activity, type Assignee, getTriage, holdTriage, type Person, screenKey, showTriage, type Triage, triageChanges } from "~/lib/details";
+import { restTrpc } from "./fake-trpc";
 
 const mockBack = jest.fn();
 const mockPush = jest.fn();
@@ -30,8 +31,10 @@ let mockSetFocused: (focused: boolean) => void = () => {};
 let mockNumber = "12";
 const mockSession = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme", owner: "owner-1" };
 const mockApi = jest.fn<(path: string, init?: { method?: string; body?: unknown }) => Promise<unknown>>();
+// The router as the teammate in acme, answered by REST route (__tests__/fake-trpc.ts): a test serves and checks mockApi.
+const mockClient = { trpc: restTrpc(mockApi, () => mockSession.project), project: mockSession.project };
 jest.mock("~/lib/session", () => ({
-  useApi: () => mockApi,
+  useClient: () => mockClient,
   useSession: () => ({ session: mockSession }),
 }));
 
@@ -46,8 +49,8 @@ const SAM: Person = {
   blocked: false,
   maybe: null,
   properties: [
-    { key: "plan", label: "Plan", text: "Business" },
-    { key: "mrr", label: "MRR", text: "$1,200" },
+    { key: "plan", label: "Plan", value: "Business", text: "Business" },
+    { key: "mrr", label: "MRR", value: 1200, text: "$1,200" },
   ],
   groups: [{ key: "enterprise", name: "Enterprise" }],
   posts: [{ number: 7, title: "Export to CSV", status: "planned" }],
@@ -80,7 +83,7 @@ const TEAM: Assignee[] = [
   { name: "Ravi Kumar", email: "e2e-ravi@example.com", image: null, you: true },
 ];
 
-const OPEN: Triage = { status: "open", assignee: null, spam: false, snoozedUntil: null };
+const OPEN: Triage = { status: "open", assignee: null, spam: false, snoozedUntil: null, handledBy: "team", priority: false };
 
 /** The server: the person and the team, and each update answered with the conversation as it is then. */
 function serve(person: Person, triage: Triage = OPEN) {
@@ -282,14 +285,6 @@ describe("the details sheet", () => {
     expect(patches().at(-1)).toEqual({ priority: false });
     expect(announce).toHaveBeenLastCalledWith("No longer priority");
     expect(await screen.findByRole("button", { name: "Mark priority" })).toBeTruthy();
-  });
-
-  it("offers no priority on a server from before it, which would refuse the change", async () => {
-    // Its answer has no `priority`.
-    serve(SAM);
-    await render(<Details />);
-    expect(await screen.findByRole("button", { name: "Mark as spam" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /priority/i })).toBeNull();
   });
 
   it("says With AI as the status of one the AI has, never Needs reply, and offers no hand back on it", async () => {

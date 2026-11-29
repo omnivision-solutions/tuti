@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { fakeTrpc } from "../../__tests__/fake-trpc";
+
 import { activityTime, getActivity, getTriage, holdTriage, showTriage, snoozeChoices, standing, statusWords, type Triage } from "./details";
 
 const at = (local: string) => new Date(local);
@@ -59,12 +61,16 @@ describe("a conversation the AI has", () => {
 
 describe("the Activity", () => {
   it("asks for a filter's newest page, or the one before a row, or as far back as shown", async () => {
-    const asked: string[] = [];
-    const api = (async (path: string) => void asked.push(path)) as never;
-    await getActivity(api, 12, "all");
-    await getActivity(api, 12, "workflows", { before: "e2" });
-    await getActivity(api, 12, "people", { limit: 40 });
-    expect(asked).toEqual(["/conversations/12/activity?filter=all", "/conversations/12/activity?filter=workflows&before=e2", "/conversations/12/activity?filter=people&limit=40"]);
+    const asked: unknown[] = [];
+    const client = { trpc: fakeTrpc(async (procedure, input) => void asked.push([procedure, input])), project: "acme" };
+    await getActivity(client, 12, "all");
+    await getActivity(client, 12, "workflows", { before: "e2" });
+    await getActivity(client, 12, "people", { limit: 40 });
+    expect(asked).toEqual([
+      ["conversations.activity", { project: "acme", number: 12, filter: "all" }],
+      ["conversations.activity", { project: "acme", number: 12, filter: "workflows", before: "e2" }],
+      ["conversations.activity", { project: "acme", number: 12, filter: "people", limit: 40 }],
+    ]);
   });
 
   it("says a row's time as the web does: the time today, else the day too", () => {

@@ -5,6 +5,7 @@ import ConversationRoute from "~/app/conversation/[number]";
 import Details from "~/app/conversation/[number]/details";
 import type { Conversation } from "~/lib/conversation";
 import { getTriage, holdTriage, screenKey, showTriage } from "~/lib/details";
+import { restTrpc } from "./fake-trpc";
 
 // The native header as plain views: its title and right side drawn where the screen sets them.
 jest.mock("expo-router", () => {
@@ -25,8 +26,10 @@ const mockPush = jest.fn();
 
 const mockSession = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme" };
 const mockApi = jest.fn<(path: string, init?: { method?: string }) => Promise<unknown>>();
+// The router as the teammate in acme, answered by REST route (__tests__/fake-trpc.ts): a test serves and checks mockApi.
+const mockClient = { trpc: restTrpc(mockApi, () => mockSession.project), project: mockSession.project };
 jest.mock("~/lib/session", () => ({
-  useApi: () => mockApi,
+  useClient: () => mockClient,
   useSession: () => ({ session: mockSession }),
 }));
 // The screen's stream (watchLive) is tested on its own: here it never opens.
@@ -43,6 +46,16 @@ const CONVERSATION: Conversation = {
   company: "Northwind",
   unread: false,
   onlineUntil: null,
+  origin: "widget",
+  spamReason: null,
+  handledBy: "team",
+  priority: false,
+  waitingSince: null,
+  createdAt: "2026-11-25T09:00:00.000Z",
+  url: "https://tuti.example.com/app/acme/inbox/12",
+  lastMessageAt: "2026-11-25T09:00:00.000Z",
+  handBack: false,
+  posts: [],
   messages: [],
 };
 
@@ -59,7 +72,7 @@ describe("the conversation's header", () => {
     await render(<ConversationRoute />);
 
     const standing = await screen.findByRole("button", { name: "Open, unassigned, details" });
-    await act(async () => showTriage(screenKey(mockSession, 12), { status: "closed", assignee: { name: "Olive Owner", email: "e2e-olive@example.com" }, spam: false, snoozedUntil: null }));
+    await act(async () => showTriage(screenKey(mockSession, 12), { status: "closed", assignee: { name: "Olive Owner", email: "e2e-olive@example.com" }, spam: false, snoozedUntil: null, handledBy: "team", priority: false }));
     expect(screen.getByRole("button", { name: "Closed, assigned to Olive Owner, details" })).toBeTruthy();
 
     await fireEvent.press(standing);
@@ -76,14 +89,14 @@ describe("the conversation's header", () => {
 
     expect(await screen.findByRole("button", { name: "With AI, unassigned, details" })).toBeTruthy();
     // Taken over (here, or by a teammate elsewhere): its status again.
-    await act(async () => showTriage(screenKey(mockSession, 12), { status: "open", assignee: null, spam: false, snoozedUntil: null, handledBy: "team" }));
+    await act(async () => showTriage(screenKey(mockSession, 12), { status: "open", assignee: null, spam: false, snoozedUntil: null, handledBy: "team", priority: false }));
     expect(screen.getByRole("button", { name: "Open, unassigned, details" })).toBeTruthy();
   });
 
   it("shows its status only once this visit's fetch has answered, never one kept from an earlier visit", async () => {
     // Kept by an earlier visit's screen, still open under this one: closed, and Olive's.
     const earlier = holdTriage(screenKey(mockSession, 12));
-    showTriage(screenKey(mockSession, 12), { status: "closed", assignee: { name: "Olive Owner", email: "e2e-olive@example.com" }, spam: false, snoozedUntil: null });
+    showTriage(screenKey(mockSession, 12), { status: "closed", assignee: { name: "Olive Owner", email: "e2e-olive@example.com" }, spam: false, snoozedUntil: null, handledBy: "team", priority: false });
     expect(getTriage(screenKey(mockSession, 12))?.status).toBe("closed");
     let answer: (value: unknown) => void = () => {};
     mockApi.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
@@ -167,7 +180,7 @@ describe("the conversation's header", () => {
     await render(<ConversationRoute />);
 
     // The sheet closes it while the screen's fetch, from before, is still out.
-    await act(async () => showTriage(screenKey(mockSession, 12), { status: "closed", assignee: null, spam: false, snoozedUntil: null }));
+    await act(async () => showTriage(screenKey(mockSession, 12), { status: "closed", assignee: null, spam: false, snoozedUntil: null, handledBy: "team", priority: false }));
     await act(async () => answer(CONVERSATION));
     expect(await screen.findByRole("button", { name: "Closed, unassigned, details" })).toBeTruthy();
   });

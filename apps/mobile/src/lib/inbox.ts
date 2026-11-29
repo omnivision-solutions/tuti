@@ -12,12 +12,6 @@ export type Page = Outputs["conversations"]["list"];
 export type Row = Page["conversations"][number];
 type ListInput = Inputs["conversations"]["list"];
 
-/**
- * Who has a conversation, the AI or the team, and whether it's marked priority. Neither is in an answer from a server
- * older than them, nor in a list or conversation kept on the phone from before: then it's the team's, and not priority.
- */
-export type Owned = { handledBy?: "ai" | "team"; priority?: boolean };
-
 /** In the Inbox's With AI view: the AI has it, till it's closed or spam (as the server's view). */
 export const withAi = (conversation: { handledBy?: string; status: string; spam?: boolean }) => conversation.handledBy === "ai" && conversation.status !== "closed" && !conversation.spam;
 

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { type Api, ApiError } from "./api";
+import { restTrpc, type RestCall } from "../../__tests__/fake-trpc";
+import { ApiError } from "./api";
+import type { Client } from "./trpc";
 import {
   CLOSE_LEFT,
   type Fetched,
@@ -123,14 +125,17 @@ const message = (fields: Partial<Message>): Message => ({
 /** A send's fetch that shows nothing new. */
 const nothing = async (): Promise<Fetched> => ({ messages: [], status: "open" });
 
-/** An API that answers each path with what `answers` gives, and records what it was asked. */
+/** The router as the teammate in acme, answering each call by its REST route (__tests__/fake-trpc.ts). */
+const clientOf = (call: RestCall): Client => ({ trpc: restTrpc(call, () => "acme"), project: "acme" });
+
+/** A client that answers each route's path with what `answers` gives, and records what it was asked. */
 function fakeApi(answers: Record<string, () => unknown>) {
   const calls: { path: string; method?: string; body?: unknown }[] = [];
-  const api = (async (path: string, init: { method?: string; body?: unknown } = {}) => {
+  const call: RestCall = async (path, init) => {
     calls.push({ path, ...init });
     return answers[path]!();
-  }) as Api;
-  return { api, calls };
+  };
+  return { api: clientOf(call), call, calls };
 }
 
 describe("a message", () => {
@@ -478,7 +483,7 @@ describe("a reply's requestId", () => {
     const saved = new Map<string, { id: string; body: string }>();
     const posts: { requestId: string }[] = [];
     let loseNext = false;
-    const { api } = fakeApi({
+    const { call } = fakeApi({
       "/conversations/12": () => {
         if (closeFails) {
           throw new ApiError(500, "http_500", "tuti.example.com answered 500. Try again.");
@@ -507,10 +512,10 @@ describe("a reply's requestId", () => {
         return { ...message, keptOpen: false };
       },
     });
-    const recording = (async (path: string, init: { body?: unknown } = {}) => {
-      posts.push(init.body as { requestId: string });
-      return api(path, init as never);
-    }) as Api;
+    const recording = clientOf(async (path, init) => {
+      posts.push(init?.body as { requestId: string });
+      return call(path, init);
+    });
     // `conversations.get`'s messages as #1074 gives them: yours, each with the id it was sent with; and the user's after.
     let fetchFails = false;
     const later: Message[] = [];

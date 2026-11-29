@@ -8,7 +8,7 @@ import type { InboxView, Page, Row } from "~/lib/inbox";
 import { forgetChosen } from "~/lib/layout";
 import { cached, cacheGeneration, forgetCached, inboxKey, keep, projectsKey, startCache, viewsKey } from "~/lib/offline";
 
-import { fakeTrpc } from "./fake-trpc";
+import { restTrpc } from "./fake-trpc";
 
 // The native header as plain views: the switcher's items as buttons, the search bar as a field.
 jest.mock("expo-router", () => {
@@ -67,31 +67,22 @@ const mockSessions = new Map<string, typeof mockSession>();
 const mockApi = jest.fn<(path: string, init?: unknown) => Promise<unknown>>();
 const mockSetProject = jest.fn<(slug: string) => Promise<void>>(() => Promise.resolve());
 const mockSignOut = jest.fn<() => Promise<void>>(() => Promise.resolve());
-// The project list, the views and the list's pages come through the router, each answered here by the REST path its
-// input stands for ("/projects", "/inbox/views", "/conversations?view=open&limit=25&cursor=0"), once the call names the
-// project shown: a test serves and checks them by path. What changes a conversation is still REST (mockApi itself).
-const mockTrpc = fakeTrpc((procedure, input) => {
-  if (procedure === "account.projects") {
-    return mockApi("/projects");
-  }
-  const { project, ...asked } = input as Record<string, unknown>;
-  if (project !== mockSession.project) {
-    return Promise.reject(new Error(`${procedure} asked of ${String(project)}, not the project shown`));
-  }
-  if (procedure === "conversations.views") {
-    return mockApi("/inbox/views");
-  }
-  if (procedure === "conversations.list") {
-    const query = ["view", "q", "limit", "cursor"].filter((name) => asked[name] !== undefined).map((name) => `${name}=${encodeURIComponent(String(asked[name]))}`);
-    return mockApi(`/conversations?${query.join("&")}`);
-  }
-  return Promise.reject(new Error(`unexpected ${procedure}`));
-});
+// The router, answered by REST route (__tests__/fake-trpc.ts): "/projects", "/inbox/views",
+// "/conversations?view=open&limit=25&cursor=0", a swipe's PATCH; each call must name the project shown.
+const mockTrpc = restTrpc(mockApi, () => mockSession.project);
+// One client per project, as the app's session gives it (useClient): a screen's loads keep it while the project does.
+const mockClients = new Map<string, { trpc: typeof mockTrpc; project: string }>();
 /** The list's call for one conversation as the view lists it (lib/inbox.ts `rowInput`), as its path. */
 const rowPath = (view: string, number: number) => `/conversations?view=${view}&q=%23${number}&limit=100`;
 jest.mock("~/lib/session", () => ({
-  useApi: () => mockApi,
   useTrpc: () => mockTrpc,
+  useClient: () => {
+    const key = String(mockSession.project);
+    if (!mockClients.has(key)) {
+      mockClients.set(key, { trpc: mockTrpc, project: mockSession.project });
+    }
+    return mockClients.get(key)!;
+  },
   // A session object per project, as the app has one when the project changes: what a load started for one keeps.
   useSession: () => {
     const key = String(mockSession.project);
@@ -304,13 +295,19 @@ describe("the Inbox", () => {
     const served = mockApi.getMockImplementation()!;
     mockApi.mockImplementation((path) => (path === rowPath("open", opened.number) ? Promise.resolve(page([{ ...opened, unread: !read }])) : served(path)));
     const reading = markRead(
-      () =>
-        new Promise((resolve) => {
-          saveRead = () => {
-            read = true;
-            resolve({});
-          };
-        }) as never,
+      {
+        trpc: restTrpc(
+          () =>
+            new Promise((resolve) => {
+              saveRead = () => {
+                read = true;
+                resolve({});
+              };
+            }),
+          () => "acme",
+        ),
+        project: "acme",
+      },
       { number: opened.number, messages: [] } as unknown as Conversation,
     );
     // Back in the Inbox before the read is saved: that fetch still says unread.

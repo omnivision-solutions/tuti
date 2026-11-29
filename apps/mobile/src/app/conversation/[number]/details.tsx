@@ -33,7 +33,7 @@ import {
 } from "~/lib/details";
 import { lookAt } from "~/lib/notifications";
 import { activityKey, cached, cacheGeneration, isOffline, keep, offlineNote, useMinutes } from "~/lib/offline";
-import { useApi, useSession } from "~/lib/session";
+import { useClient, useSession } from "~/lib/session";
 import { type Colors, useColors } from "~/lib/theme";
 
 const IOS = Platform.OS === "ios";
@@ -46,7 +46,7 @@ export default function Details() {
   const { number: param } = useLocalSearchParams<{ number: string }>();
   const number = Number(param);
   const colors = useColors();
-  const api = useApi();
+  const client = useClient();
   const { session } = useSession();
   const key = screenKey(session!, number);
   // The conversation's still what's on screen: its notifications don't show over its details either.
@@ -67,14 +67,14 @@ export default function Details() {
 
   useEffect(() => holdTriage(key), [key]);
   const load = useCallback(() => {
-    getPerson(api, number).then(
+    getPerson(client, number).then(
       (loaded) => {
         setPerson(loaded);
         failure("person", null);
       },
       (e: Error) => failure("person", e.message),
     );
-    getAssignees(api).then(
+    getAssignees(client).then(
       (loaded) => {
         setAssignees(loaded);
         failure("team", null);
@@ -85,7 +85,7 @@ export default function Details() {
     // screen's fetch has answered, the sheet fetches it.
     if (!getTriage(key)) {
       const since = triageChanges(key);
-      getConversation(api, number).then(
+      getConversation(client, number).then(
         (loaded) => {
           showTriage(key, loaded, since);
           failure("conversation", null);
@@ -93,7 +93,7 @@ export default function Details() {
         (e: Error) => failure("conversation", e.message),
       );
     }
-  }, [api, number, key]);
+  }, [client, number, key]);
   useEffect(load, [load]);
 
   // Back on the details from a list (a choice, Back, Android's back): a screen reader's focus goes to the row that opened
@@ -148,7 +148,7 @@ export default function Details() {
     // Marked before it's sent, as Take over does: a fetch may show the AI has it before the update answers.
     handedBack.current = "handledBy" in body && body.handledBy === "ai";
     try {
-      const answered = await updateConversation(api, number, body);
+      const answered = await updateConversation(client, number, body);
       // An update's answer doesn't say whether Hand back is offered: kept as it was shown, but where who has it, or spam,
       // changed (never offered in Spam; the server's to say again after either).
       showTriage(key, "handledBy" in body || "spam" in body ? answered : { ...answered, handBack: getTriage(key)?.handBack });
@@ -291,8 +291,7 @@ export default function Details() {
               onPress={() => void (triage.status === "closed" ? change({ status: "open" }, "Reopened") : change({ status: "closed" }, "Closed"))}
             />
           )}
-          {/* Only where the server knows of priority (it says whether it's marked): one from before would refuse the change. */}
-          {triage && triage.priority !== undefined && (
+          {triage && (
             <Row
               label={triage.priority ? "Not priority" : "Mark priority"}
               busy={busy}
@@ -401,7 +400,7 @@ const dotOf = (actor: ActivityEvent["actor"], colors: Colors) =>
  * here, or the screen under it fetching it anew). A server from before W16 has none: the section isn't shown.
  */
 export function ActivitySection({ number, triage, colors }: { number: number; triage: ReturnType<typeof getTriage>; colors: Colors }) {
-  const api = useApi();
+  const client = useClient();
   const { session } = useSession();
   const [filter, setFilter] = useState<ActivityFilter>("all");
   const [pages, setPages] = useState<Activity[] | null>(null);
@@ -438,7 +437,7 @@ export function ActivitySection({ number, triage, colors }: { number: number; tr
       const since = cacheGeneration();
       const key = activityKey(session!, number);
       setLoading(true);
-      getActivity(api, number, to, { before, limit }).then(
+      getActivity(client, number, to, { before, limit }).then(
         (page) => {
           if (ask !== asked.current) {
             return;
@@ -485,7 +484,7 @@ export function ActivitySection({ number, triage, colors }: { number: number; tr
         },
       );
     },
-    [api, number, session, filter],
+    [client, number, session, filter],
   );
 
   // The tab last chosen, read again as far back as it's shown: a page more than shown, cut at the oldest row shown, so
