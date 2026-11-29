@@ -3,9 +3,9 @@ import { StatusBar } from "expo-status-bar";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
+import { confirmSignOut } from "~/app/inbox/projects";
 import { useNotifications } from "~/components/notifications";
 import { SessionProvider, useSession } from "~/lib/session";
-import { OUTDATED_SERVER } from "~/lib/sign-in";
 import { useColors, useNavigationTheme } from "~/lib/theme";
 
 void SplashScreen.preventAutoHideAsync();
@@ -53,17 +53,21 @@ function Navigator() {
   );
 }
 
+/** Said while the session's server hasn't updated to what the app needs: still signed in, and nothing to do here but wait. */
+const OUTDATED_SESSION_SERVER = "This server runs an older Tuti than the app needs. Ask whoever runs it to update Tuti; the app opens again once it has.";
+
 // A server that hasn't updated to what the app needs since signing in: said so, with no screen asking it for anything.
-// Checked again on launch and each time the app comes back to the foreground; signing out leaves it.
+// Checked again on launch and each time the app comes back to the foreground; signing out (confirmed: it drops what's
+// being written) leaves it.
 function OutdatedServer() {
   const { signOut } = useSession();
   const colors = useColors();
   return (
     <View style={[styles.outdated, { backgroundColor: colors.page }]}>
       <Text style={[styles.message, { color: colors.text }]} accessibilityRole="alert">
-        {OUTDATED_SERVER}
+        {OUTDATED_SESSION_SERVER}
       </Text>
-      <Pressable onPress={() => void signOut()} accessibilityRole="button" hitSlop={8}>
+      <Pressable onPress={() => confirmSignOut(signOut)} accessibilityRole="button" hitSlop={8}>
         <Text style={[styles.signOut, { color: colors.primary }]}>Sign out</Text>
       </Pressable>
       <StatusBar style="auto" />

@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Alert, type AlertButton } from "react-native";
 
 import RootLayout from "~/app/_layout";
 
@@ -36,13 +37,18 @@ globalThis.fetch = jest.fn(async (url: string) => {
 }) as unknown as typeof fetch;
 
 describe("the app, signed in to a server that hasn't updated", () => {
-  it("says so in place of every screen, and signs out from there", async () => {
+  it("says so in place of every screen, and signs out from there once confirmed", async () => {
     await render(<RootLayout />);
-    expect(await screen.findByText("This server runs an older Tuti than the app needs. Ask whoever runs it to update Tuti, then sign in here.")).toBeTruthy();
+    expect(await screen.findByText("This server runs an older Tuti than the app needs. Ask whoever runs it to update Tuti; the app opens again once it has.")).toBeTruthy();
     expect(screen.queryByText(/^screen /)).toBeNull();
     expect(asked.filter((url) => url.includes("/api/trpc/"))).toEqual([]);
 
+    // Asked first, as everywhere (it drops what's being written): only the confirmed Sign out signs out.
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     await fireEvent.press(screen.getByText("Sign out"));
+    expect(mockStored.has("session")).toBe(true);
+    const buttons = alert.mock.calls[0]![2] as AlertButton[];
+    await act(async () => buttons.find((button) => button.style === "destructive")!.onPress!());
     expect(await screen.findByText("screen sign-in")).toBeTruthy();
     expect(screen.queryByText("screen index")).toBeNull();
     expect(mockStored.has("session")).toBe(false);
