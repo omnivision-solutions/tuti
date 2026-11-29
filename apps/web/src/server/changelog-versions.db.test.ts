@@ -252,6 +252,15 @@ test("Keep up to date turned on where there's no version yet, then Save before i
   expect(await call(getChangelogTranslation, as(), { number, language: "de" })).toMatchObject({ title: "Dunkler Modus", keepUpToDate: false });
 });
 
+test("a version saved from the editor with its title left blank is refused in words, as the app shows them", async () => {
+  const number = await published("manual");
+  const empty = await call(getChangelogTranslation, as(), { number, language: "de" });
+  actAs(owner);
+  for (const title of ["", "   "]) {
+    expect(await saveChangelogVersion(project.slug, number, "de", { title, content: JSON.stringify(paragraph("Wechsle das Design.")), version: empty.version })).toEqual({ error: "Give it a title first" });
+  }
+});
+
 test("a save's token is against the entry's text it was checked under, never a read after it (an edit landing in between)", async () => {
   const number = await published("manual");
   const empty = await call(getChangelogTranslation, as(), { number, language: "de" });

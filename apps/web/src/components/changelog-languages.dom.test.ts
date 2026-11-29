@@ -188,6 +188,20 @@ test("a failed save keeps what was typed and says why; the top bar's Save shows 
   expect(setPending).toHaveBeenLastCalledWith(false);
   expect(title().value).toBe("Dunkler Modus für alle");
   expect(document.body.textContent).toContain("It or the entry changed since you opened it");
+  // Refused, nothing changed: the page isn't read again.
+  expect(router.refresh).not.toHaveBeenCalled();
+});
+
+test("a save and a Keep up to date that land read the page again, as their server actions did", async () => {
+  saveChangelogVersion.mockResolvedValue({ version: "v2" });
+  keepChangelogVersionUpToDate.mockResolvedValue({ version: "v3" });
+  await form();
+  type(title(), "Dunkler Modus für alle");
+  await submit();
+  expect(router.refresh).toHaveBeenCalledTimes(1);
+  await act(async () => keep().click());
+  expect(keepChangelogVersionUpToDate).toHaveBeenCalled();
+  expect(router.refresh).toHaveBeenCalledTimes(2);
 });
 
 test("Keep up to date follows what's saved, and unsaved edits stay as it changes", async () => {
