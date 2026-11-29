@@ -1437,7 +1437,20 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "sso.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.sso.update({ project: slug, signInUrl: "https://app.example.com/login" }) },
   // A post's Subscribe on the portal: signed in, never another project's SSO user.
   "subscriptions.set": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.subscriptions.set({ project: slug, number: 1, subscribed: true }) },
+  "support.checkEmailDomain": { allowed: "ADMIN", scope: "write", call: (caller, slug) => withSes(() => caller.support.checkEmailDomain({ project: slug })) },
   "support.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.support.get({ project: slug }) },
+  "support.removeEmailDomain": {
+    allowed: "ADMIN",
+    scope: "write",
+    // The fixture's address back (and its SES identity), for the next caller.
+    seed: async (f) => {
+      const domain = `${f.slug}.example.com`;
+      await prisma.emailDomain.upsert({ where: { projectId: f.projectId }, create: { projectId: f.projectId, domain, address: `support@${domain}`, dkimTokens: [], verifiedAt: new Date() }, update: {} });
+      ses.identities.set(domain, { tags: { "tuti-project": f.projectId }, tokens: [], configurationSet: "tuti-test", verified: true });
+    },
+    call: (caller, slug) => withSes(() => caller.support.removeEmailDomain({ project: slug })),
+  },
+  "support.setEmailDomain": { allowed: "ADMIN", scope: "write", call: (caller, slug) => withSes(() => caller.support.setEmailDomain({ project: slug, address: `help@${slug}.example.com` })) },
   // To the local SMTP fake, from the fixture's verified address.
   "support.testEmailDomain": {
     allowed: "ADMIN",
