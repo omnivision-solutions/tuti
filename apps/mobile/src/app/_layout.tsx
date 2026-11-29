@@ -1,11 +1,12 @@
 import { SplashScreen, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Platform } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { useNotifications } from "~/components/notifications";
 import { SessionProvider, useSession } from "~/lib/session";
-import { useNavigationTheme } from "~/lib/theme";
+import { OUTDATED_SERVER } from "~/lib/sign-in";
+import { useColors, useNavigationTheme } from "~/lib/theme";
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -23,11 +24,14 @@ export default function RootLayout() {
 // Signed out, only sign-in (where `tuti://sign-in` links land); signed in, everything else. A screen whose guard turns
 // false is left for the first one that's allowed.
 function Navigator() {
-  const { session } = useSession();
+  const { session, outdated } = useSession();
   const theme = useNavigationTheme();
   useNotifications();
   if (session !== undefined) {
     SplashScreen.hide();
+  }
+  if (outdated) {
+    return <OutdatedServer />;
   }
   return (
     <ThemeProvider value={theme}>
@@ -48,3 +52,27 @@ function Navigator() {
     </ThemeProvider>
   );
 }
+
+// A server that hasn't updated to what the app needs since signing in: said so, with no screen asking it for anything.
+// Checked again on launch and coming back to the foreground; signing out leaves it.
+function OutdatedServer() {
+  const { signOut } = useSession();
+  const colors = useColors();
+  return (
+    <View style={[styles.outdated, { backgroundColor: colors.page }]}>
+      <Text style={[styles.message, { color: colors.text }]} accessibilityRole="alert">
+        {OUTDATED_SERVER}
+      </Text>
+      <Pressable onPress={() => void signOut()} accessibilityRole="button" hitSlop={8}>
+        <Text style={[styles.signOut, { color: colors.primary }]}>Sign out</Text>
+      </Pressable>
+      <StatusBar style="auto" />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  outdated: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 32 },
+  message: { fontSize: 17, lineHeight: 24, textAlign: "center" },
+  signOut: { fontSize: 17, fontWeight: "500" },
+});

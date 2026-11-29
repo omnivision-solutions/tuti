@@ -8,7 +8,7 @@ import { latestOnly } from "./inbox";
 import { dismissDelivered, forgetDeviceId, removeDevice } from "./notifications";
 import { forgetCached, startCache } from "./offline";
 import { afterChanged, afterEnded, forgetSession, inOrder, keepSession, readSession, recheckOnForeground, type Session, sessionHolds, writeSession } from "./session-store";
-import type { SignedIn } from "./sign-in";
+import { checkServer, OUTDATED_SERVER, type SignedIn } from "./sign-in";
 
 export type { Session };
 
@@ -20,14 +20,18 @@ type SessionContext = {
   setProject: (slug: string) => Promise<void>;
   /** The API as the teammate, in their project: null when signed out. */
   api: Api | null;
-  /** The web app's router (/api/trpc) as the teammate: null when signed out. Each call names its project. */
+  /** The web app's router (/api/trpc) as the teammate: null when signed out, or when the server is `outdated`. Each call names its project. */
   trpc: Trpc | null;
+  /** The session's server runs an older Tuti than the app needs (it doesn't serve the app's own calls): nothing is asked of it. */
+  outdated: boolean;
 };
 
 const Context = createContext<SessionContext | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
+  // The token of the session whose server was found too old for the app, updated since or not: checked with the session.
+  const [outdatedFor, setOutdatedFor] = useState<string | null>(null);
 
   // Storage is written one change at a time, in order: a project chosen just before signing out can't write the session
   // back after it's deleted.
@@ -86,14 +90,36 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
   }, [inTurn]);
 
+  // Signed out only once the server says the session ended (a 401 that isn't proof of it).
+  const endedUnlessHolds = useCallback(
+    async (which: Session) => {
+      if (!(await sessionHolds(which))) {
+        await ended(which);
+      }
+    },
+    [ended],
+  );
+
   // Reading the session keeps it going (API calls don't): at launch, and on coming back to the foreground twice a day, as
-  // an app left open for days never launches again. One that ended elsewhere signs out here.
+  // an app left open for days never launches again. One that ended elsewhere signs out here. Its server is checked too,
+  // as at sign-in: one that hasn't updated since (or was never checked, signed in by an older app) is said to be outdated
+  // rather than asked for calls it doesn't serve; one updated since is used again.
   const lastChecked = useRef(0);
   const check = useCallback(
     async (stored: Session) => {
       lastChecked.current = Date.now();
-      if (!(await sessionHolds(stored))) {
+      const [holds, outdated] = await Promise.all([
+        sessionHolds(stored),
+        // Only the server saying it's older counts: unreachable, or unchecked just now, leaves things as they are.
+        checkServer(stored.server).then(
+          () => false,
+          (error: unknown) => (error instanceof Error && error.message === OUTDATED_SERVER ? true : null),
+        ),
+      ]);
+      if (!holds) {
         await ended(stored);
+      } else if (outdated !== null) {
+        setOutdatedFor((now) => (outdated ? stored.token : now === stored.token ? null : now));
       }
     },
     [ended],
@@ -125,9 +151,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // Shown once saved, and only if it's still the session in use (signed out meanwhile stays signed out).
       setProject: (project) => (session ? choose(session, project) : Promise.resolve()),
       api: session ? createApi(session, () => void ended(session)) : null,
-      trpc: session ? createTrpc(session, () => void ended(session)) : null,
+      // A 401 from the router is checked before signing out: a server older than the app's token (outdated) answers one
+      // to a session that still holds.
+      trpc: session && outdatedFor !== session.token ? createTrpc(session, () => void endedUnlessHolds(session)) : null,
+      outdated: !!session && outdatedFor === session.token,
     }),
-    [session, save, signOut, ended, choose],
+    [session, save, signOut, ended, endedUnlessHolds, choose, outdatedFor],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
