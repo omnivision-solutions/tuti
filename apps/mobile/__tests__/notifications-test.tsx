@@ -80,6 +80,10 @@ jest.mock("expo-router", () => ({
   router: { push: (path: string) => mockPush(path), canDismiss: () => mockOpen, dismissAll: () => mockDismissAll() },
 }));
 
+// A conversation a tap opened holds the update gate's restart (src/components/update-gate.tsx).
+const mockHoldUpdates = jest.fn();
+jest.mock("~/components/update-gate", () => ({ holdUpdates: () => mockHoldUpdates() }));
+
 const signedIn: Session = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme" };
 let mockSession: Session | null | undefined = signedIn;
 // The session's server found too old for the app: no router, and the outdated screen in place of the navigator.
@@ -113,6 +117,7 @@ beforeEach(() => {
   mockOpen = false;
   mockDismissAll.mockReset();
   mockPush.mockReset();
+  mockHoldUpdates.mockClear();
   mockCall.mockReset().mockImplementation(async (procedure) => (procedure === "account.projects" ? { projects: [{ slug: "acme" }, { slug: "kite" }] } : {}));
   mockSetProject.mockClear();
 });
@@ -130,6 +135,8 @@ describe("a tapped notification", () => {
     await act(async () => mockSystem.onTap!(tap({ project: "acme", conversation: 12 })));
     expect(mockPush).toHaveBeenCalledWith("/conversation/12");
     expect(mockSetProject).not.toHaveBeenCalled();
+    // An update downloading meanwhile waits for the next open, not restarting the app onto the Inbox.
+    expect(mockHoldUpdates).toHaveBeenCalledTimes(1);
   });
 
   it("opens its conversation once, when it launched the app, once the session is read", async () => {
@@ -137,12 +144,14 @@ describe("a tapped notification", () => {
     mockSession = undefined;
     await render(<Harness />);
     expect(mockPush).not.toHaveBeenCalled();
+    expect(mockHoldUpdates).not.toHaveBeenCalled();
 
     mockSession = signedIn;
     await screen.rerender(<Harness />);
     await act(async () => {});
     expect(mockPush).toHaveBeenCalledTimes(1);
     expect(mockPush).toHaveBeenCalledWith("/conversation/12");
+    expect(mockHoldUpdates).toHaveBeenCalledTimes(1);
     expect(mockSystem.last).toBeNull();
 
     // The app's next launch doesn't open it again.

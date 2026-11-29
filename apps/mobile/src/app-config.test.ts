@@ -35,8 +35,8 @@ describe("the app's Expo config", () => {
     expect(eas.build.production!.distribution).toBeUndefined();
   });
 
-  it("is version 1.0.0, App Store Connect's 1.0", () => {
-    expect(appConfig({}).version).toBe("1.0.0");
+  it("is version 1.0.1", () => {
+    expect(appConfig({}).version).toBe("1.0.1");
   });
 
   it("declares the app exempt from export compliance: its only encryption is the system's HTTPS", () => {
@@ -55,7 +55,7 @@ describe("the app's Expo config", () => {
     const config = appConfig({ EXPO_OWNER: "acme", EAS_PROJECT_ID: "project-1", APP_ID: "com.acme.inbox" });
     expect(config.owner).toBe("acme");
     expect(config.extra).toEqual({ eas: { projectId: "project-1" } });
-    // Its updates come from that project too.
+    // Its updates come from that project too. Launch never waits for one (no fallbackToCacheTimeout): the update gate applies it.
     expect(config.updates).toEqual({ url: "https://u.expo.dev/project-1" });
     expect(config.ios?.bundleIdentifier).toBe("com.acme.inbox");
     expect(config.android?.package).toBe("com.acme.inbox");

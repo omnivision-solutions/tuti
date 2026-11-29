@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { Alert, AppState, Platform } from "react-native";
 
+import { holdUpdates } from "~/components/update-gate";
 import { askPermission, behaviourFor, onRegisterAgain, openTarget, registerAgain, registerDevice, registeredFor, shouldOffer, type Target, tapped } from "~/lib/notifications";
 import { forgetChosen } from "~/lib/layout";
 import { type Session, useSession } from "~/lib/session";
@@ -71,6 +72,8 @@ export function useNotifications() {
     waiting.current = null;
     // A launch that reads the last tap again doesn't open it again.
     Notifications.clearLastNotificationResponse();
+    // A restart would land on the Inbox instead: the update waits for the next open.
+    holdUpdates();
     openTarget(next, session, setProject, {
       // A conversation chosen beside the list is forgotten first, so going back to the Inbox never pushes it.
       leave: () => {

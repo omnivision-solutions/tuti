@@ -1,0 +1,243 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { act, render, screen } from "@testing-library/react-native";
+import { AppState, Text } from "react-native";
+
+import { GATE_LIMIT_MS, holdUpdates, UpdateGate } from "~/components/update-gate";
+import { attach, draftWithAi, trackSend } from "~/lib/conversation";
+
+const mockUpdates = {
+  isEnabled: true,
+  checkForUpdateAsync: jest.fn(async (): Promise<{ isAvailable: boolean; isRollBackToEmbedded?: boolean }> => ({ isAvailable: true })),
+  fetchUpdateAsync: jest.fn(async (): Promise<{ isNew: boolean; isRollBackToEmbedded?: boolean }> => ({ isNew: true })),
+  reloadAsync: jest.fn(async () => {}),
+};
+jest.mock("expo-updates", () => ({
+  get isEnabled() {
+    return mockUpdates.isEnabled;
+  },
+  checkForUpdateAsync: () => mockUpdates.checkForUpdateAsync(),
+  fetchUpdateAsync: () => mockUpdates.fetchUpdateAsync(),
+  reloadAsync: () => mockUpdates.reloadAsync(),
+}));
+
+jest.mock("expo-router", () => ({}));
+jest.mock("expo-file-system", () => ({ File: class {} }));
+
+const dev = __DEV__;
+const setDev = (on: boolean) => Object.assign(globalThis, { __DEV__: on });
+let foreground: ((state: string) => void) | undefined;
+// Work left on its way by a test, finished after it so the next starts idle.
+let leftOver: (() => void)[] = [];
+beforeEach(() => {
+  setDev(false);
+  mockUpdates.isEnabled = true;
+  mockUpdates.checkForUpdateAsync.mockReset().mockResolvedValue({ isAvailable: true });
+  mockUpdates.fetchUpdateAsync.mockReset().mockResolvedValue({ isNew: true });
+  mockUpdates.reloadAsync.mockReset().mockResolvedValue(undefined);
+  jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
+    foreground = listener as (state: string) => void;
+    return { remove: () => {} };
+  });
+});
+afterEach(async () => {
+  await act(async () => leftOver.forEach((finish) => finish()));
+  leftOver = [];
+  // A held round lasts till the app has been in the background.
+  await act(async () => foreground?.("background"));
+  foreground = undefined;
+  setDev(dev);
+  jest.useRealTimers();
+});
+
+// Back from the background: an open.
+const comeBack = () =>
+  act(async () => {
+    foreground!("background");
+    foreground!("active");
+  });
+const app = () => render(<UpdateGate><Text>Inbox</Text></UpdateGate>);
+const settle = () => act(async () => {});
+
+describe("the update gate", () => {
+  it("downloads a new update behind the gate, then restarts on it", async () => {
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    await settle();
+    expect(screen.getByText("Updating Tuti…")).toBeTruthy();
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("restarts on the built-in code when an update is rolled back", async () => {
+    mockUpdates.checkForUpdateAsync.mockResolvedValue({ isAvailable: false, isRollBackToEmbedded: true });
+    mockUpdates.fetchUpdateAsync.mockResolvedValue({ isNew: false, isRollBackToEmbedded: true });
+    await app();
+    await settle();
+    expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("raises no gate when there's nothing new", async () => {
+    mockUpdates.checkForUpdateAsync.mockResolvedValue({ isAvailable: false });
+    await app();
+    await settle();
+    expect(mockUpdates.checkForUpdateAsync).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
+    expect(mockUpdates.fetchUpdateAsync).not.toHaveBeenCalled();
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+  });
+
+  it("lets the app go on when the download takes too long", async () => {
+    jest.useFakeTimers();
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise(() => {}));
+    await app();
+    await act(() => jest.advanceTimersByTimeAsync(0));
+    expect(screen.getByText("Updating Tuti…")).toBeTruthy();
+    await act(() => jest.advanceTimersByTimeAsync(GATE_LIMIT_MS));
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
+    expect(screen.getByText("Inbox")).toBeTruthy();
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+  });
+
+  it("raises no gate for a check that answers after the limit", async () => {
+    jest.useFakeTimers();
+    let answer!: (result: { isAvailable: boolean }) => void;
+    mockUpdates.checkForUpdateAsync.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await app();
+    await act(() => jest.advanceTimersByTimeAsync(GATE_LIMIT_MS));
+    await act(async () => answer({ isAvailable: true }));
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
+    expect(mockUpdates.fetchUpdateAsync).not.toHaveBeenCalled();
+  });
+
+  it("lets the app go on when the check fails (offline)", async () => {
+    mockUpdates.checkForUpdateAsync.mockRejectedValue(new Error("Network request failed"));
+    await app();
+    await settle();
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+  });
+
+  it("lets the app go on when the download fails", async () => {
+    mockUpdates.fetchUpdateAsync.mockRejectedValue(new Error("Network request failed"));
+    await app();
+    await settle();
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+  });
+
+  it("checks nothing in development", async () => {
+    setDev(true);
+    await app();
+    await settle();
+    expect(mockUpdates.checkForUpdateAsync).not.toHaveBeenCalled();
+  });
+
+  it("checks nothing in a build without updates", async () => {
+    mockUpdates.isEnabled = false;
+    await app();
+    await settle();
+    expect(mockUpdates.checkForUpdateAsync).not.toHaveBeenCalled();
+  });
+
+  it("checks again on coming back to the foreground", async () => {
+    mockUpdates.checkForUpdateAsync.mockResolvedValue({ isAvailable: false });
+    await app();
+    await settle();
+    mockUpdates.checkForUpdateAsync.mockResolvedValue({ isAvailable: true });
+    await comeBack();
+    expect(mockUpdates.checkForUpdateAsync).toHaveBeenCalledTimes(2);
+    expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("never restarts while a reply is on its way", async () => {
+    let sent!: () => void;
+    trackSend("unsent-1", new Promise<void>((resolve) => (sent = resolve)));
+    mockUpdates.checkForUpdateAsync.mockResolvedValue({ isAvailable: false });
+    await app();
+    await settle();
+    // Sending at launch: this round is skipped.
+    expect(mockUpdates.checkForUpdateAsync).not.toHaveBeenCalled();
+    // A reply sent meanwhile (a notification's Reply) while the update downloads: downloaded, kept for the next launch.
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.checkForUpdateAsync.mockResolvedValue({ isAvailable: true });
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await act(async () => sent());
+    await comeBack();
+    trackSend("unsent-2", new Promise<void>((resolve) => leftOver.push(resolve)));
+    await act(async () => finish({ isNew: true }));
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+  });
+
+  it("never restarts while Draft with AI works", async () => {
+    const client = { project: "acme", trpc: { conversations: { suggestReply: { mutate: () => new Promise((resolve) => leftOver.push(() => resolve({ status: "no_answer" }))) } } } };
+    void draftWithAi(client as unknown as Parameters<typeof draftWithAi>[0], 7);
+    await app();
+    await settle();
+    expect(mockUpdates.checkForUpdateAsync).not.toHaveBeenCalled();
+  });
+
+  it("never restarts over a notification's conversation, till the app has been in the background", async () => {
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    await settle();
+    // The tap's conversation opens while the update downloads.
+    holdUpdates();
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+    // Back from the background, the next round restarts on it.
+    mockUpdates.fetchUpdateAsync.mockResolvedValue({ isNew: true });
+    await comeBack();
+    expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks nothing coming back from Notification Center or the app switcher (inactive, never in the background)", async () => {
+    mockUpdates.checkForUpdateAsync.mockResolvedValue({ isAvailable: false });
+    await app();
+    await settle();
+    await act(async () => {
+      foreground!("inactive");
+      foreground!("active");
+    });
+    expect(mockUpdates.checkForUpdateAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("never restarts while a file uploads", async () => {
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    await settle();
+    // A photo picked while the update downloads.
+    const client = { project: "acme", trpc: { conversations: { upload: { mutate: () => new Promise((_, reject) => leftOver.push(() => reject(new Error("stopped")))) } } } };
+    void attach(client as unknown as Parameters<typeof attach>[0], "draft-1", { uri: "file:///photo.jpg", name: "photo.jpg", contentType: "image/jpeg", size: 1 });
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+  });
+
+  it("starts no second download while one is going", async () => {
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    await settle();
+    await comeBack();
+    expect(mockUpdates.checkForUpdateAsync).toHaveBeenCalledTimes(1);
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the app behind it from screen readers", async () => {
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => leftOver.push(() => resolve({ isNew: false }))));
+    await app();
+    await settle();
+    expect(screen.getByText("Updating Tuti…")).toBeTruthy();
+    // Hidden on both platforms, not only by the gate's iOS-only accessibilityViewIsModal.
+    let behind = screen.getByText("Inbox", { includeHiddenElements: true }).parent;
+    while (behind && behind.props.importantForAccessibility === undefined) {
+      behind = behind.parent;
+    }
+    expect(behind?.props).toMatchObject({ importantForAccessibility: "no-hide-descendants", accessibilityElementsHidden: true });
+  });
+});
