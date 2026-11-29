@@ -13,7 +13,8 @@ import { behindChanges, readArticleVersion, saveArticleVersionText } from "./tra
 
 /** An article's versions in other languages, from its editor's language pill (docs/plan.md L11): the editor's read and its Save. */
 
-const language = z.string().min(1).max(20);
+// As the address has it (`?language=`), any value: one the article has no version in (empty, unknown) reads none.
+const language = z.string();
 
 /**
  * An article's version in `language`, as its editor opens it from the pill (`?language=`): its text (its draft, else
