@@ -1,7 +1,7 @@
 import { prisma } from "@tuti/db";
 import { expect, test } from "vitest";
 
-import { removeMember } from "@/server/team";
+import { removeMember } from "@/test/team";
 import { createPost } from "@/server/operations/create";
 import { updatePost } from "@/server/operations/manage";
 import { getPost } from "@/server/operations/read";

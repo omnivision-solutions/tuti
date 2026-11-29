@@ -2,6 +2,7 @@
 
 import type { TeamRole } from "@tuti/db";
 import { MoreHorizontalIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -23,12 +24,16 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 import { ROLE_LABELS } from "@/lib/roles";
-import { changeTeamRole, leaveProject, removeMember } from "@/server/team";
 
 /** A member's role on their row, for whoever may change it: the roles they may give, saved as one is picked. */
 export function MemberRoleSelect({ projectSlug, memberId, name, role, assignable }: { projectSlug: string; memberId: string; name: string; role: TeamRole; assignable: TeamRole[] }) {
   const [pending, startTransition] = useTransition();
+  const trpc = useTRPCClient();
+  const router = useRouter();
+  // The page's queue: role changes on different rows land in the order made, as server actions did.
+  const inOrder = useInOrder();
   // The role picked shows while it saves, and goes back to the saved one if that fails.
   const [shown, setShown] = useOptimistic(role);
   return (
@@ -42,11 +47,17 @@ export function MemberRoleSelect({ projectSlug, memberId, name, role, assignable
         }
         startTransition(async () => {
           setShown(value as TeamRole);
-          const result = await changeTeamRole(projectSlug, memberId, String(value));
-          if (result.error) {
-            toast.error(result.error);
-          } else {
-            const n = result.cancelledInvites ?? 0;
+          let cancelledInvites: number | undefined;
+          try {
+            ({ cancelledInvites } = await inOrder(() => trpc.team.changeRole.mutate({ project: projectSlug, memberId, role: value as TeamRole })));
+          } catch (error) {
+            toast.error(errorMessage(error));
+            // What's saved now (a teammate's change, say) comes in.
+            router.refresh();
+            return;
+          }
+          {
+            const n = cancelledInvites ?? 0;
             const cancelled =
               n === 1
                 ? ". The invite they sent for a role they can't give any more was cancelled."
@@ -54,6 +65,7 @@ export function MemberRoleSelect({ projectSlug, memberId, name, role, assignable
                   ? `. The ${n} invites they sent for roles they can't give any more were cancelled.`
                   : "";
             toast.success(`Role changed to ${ROLE_LABELS[value as TeamRole]}${cancelled}`);
+            router.refresh();
           }
         });
       }}
@@ -89,6 +101,9 @@ export function MemberActions({
 }) {
   const [pending, startTransition] = useTransition();
   const [asking, setAsking] = useState(false);
+  const trpc = useTRPCClient();
+  const router = useRouter();
+  const inOrder = useInOrder();
 
   return (
     <>
@@ -129,12 +144,21 @@ export function MemberActions({
                 variant="destructive"
                 onClick={() =>
                   startTransition(async () => {
-                    const result = leave ? await leaveProject(projectSlug) : await removeMember(projectSlug, memberId);
-                    if (result?.error) {
-                      toast.error(result.error);
-                    } else if (!leave) {
-                      toast.success(`${name} removed`);
+                    try {
+                      await inOrder(() => (leave ? trpc.team.leave.mutate({ project: projectSlug }) : trpc.team.remove.mutate({ project: projectSlug, memberId })));
+                    } catch (error) {
+                      toast.error(errorMessage(error));
+                      router.refresh();
+                      return;
                     }
+                    if (leave) {
+                      // Off the team: to your projects, whose list (the /app layout's) is read again.
+                      router.replace("/app");
+                      router.refresh();
+                      return;
+                    }
+                    toast.success(`${name} removed`);
+                    router.refresh();
                   })
                 }
               >

@@ -2,6 +2,7 @@
 
 import type { TeamRole } from "@tuti/db";
 import { CheckIcon, CopyIcon, PlusIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -18,6 +19,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { ItemList, ItemRow } from "@/components/item-list";
+import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -25,7 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { type InviteLink, keepLinks, nextRow } from "@/lib/invite-links";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/roles";
-import { acceptInvitation, createInvitation, revokeInvitation, sendAllInvitations, sendInvitation } from "@/server/invitations";
+import { acceptInvitation } from "@/server/invitations";
 
 /**
  * Team & roles' "Invite people": the invite form in a dialog. It stays open on the result, which has the link to copy
@@ -56,6 +58,9 @@ export function InviteForm({ projectSlug, roles, stacked = false }: { projectSlu
   const [sent, setSent] = useState<{ email: string; url: string; emailSent: boolean }>();
   const [copied, setCopied] = useState(false);
   const [pending, startTransition] = useTransition();
+  const trpc = useTRPCClient();
+  const router = useRouter();
+  const inOrder = useInOrder();
 
   return (
     <div className="flex flex-col gap-3">
@@ -66,14 +71,17 @@ export function InviteForm({ projectSlug, roles, stacked = false }: { projectSlu
           const form = event.currentTarget;
           const email = String(new FormData(form).get("email"));
           startTransition(async () => {
-            const result = await createInvitation(projectSlug, email, role);
-            if (result.error || !result.url) {
-              toast.error(result.error ?? "Couldn't create the invite");
+            let result: { url: string; emailSent: boolean };
+            try {
+              result = await inOrder(() => trpc.invitations.create.mutate({ project: projectSlug, email, role }));
+            } catch (error) {
+              toast.error(errorMessage(error, "Couldn't create the invite"));
               return;
             }
-            setSent({ email: email.trim().toLowerCase(), url: result.url, emailSent: result.emailSent ?? false });
+            setSent({ email: email.trim().toLowerCase(), url: result.url, emailSent: result.emailSent });
             setCopied(false);
             form.reset();
+            router.refresh();
           });
         }}
       >
@@ -153,15 +161,20 @@ export function RevokeInvitationButton({
   onRevoked?: () => void;
 }) {
   const [pending, startTransition] = useTransition();
+  const trpc = useTRPCClient();
+  const router = useRouter();
+  const inOrder = useInOrder();
   const revoke = () =>
     startTransition(async () => {
-      const result = await revokeInvitation(projectSlug, invitationId);
-      if (result.error) {
-        toast.error(result.error);
-      } else {
-        toast.success(unsent ? "Invite removed" : "Invite revoked");
-        onRevoked?.();
+      try {
+        await inOrder(() => trpc.invitations.revoke.mutate({ project: projectSlug, id: invitationId }));
+      } catch (error) {
+        toast.error(errorMessage(error));
+        return;
       }
+      toast.success(unsent ? "Invite removed" : "Invite revoked");
+      onRevoked?.();
+      router.refresh();
     });
   if (!unsent) {
     return (
@@ -201,6 +214,9 @@ export type UnsentInvitation = { id: string; email: string; title: string; meta:
  */
 export function UnsentInvitations({ projectSlug, invitations, tool, counted }: { projectSlug: string; invitations: UnsentInvitation[]; tool: string | null; counted: boolean }) {
   const [pending, startTransition] = useTransition();
+  const trpc = useTRPCClient();
+  const router = useRouter();
+  const inOrder = useInOrder();
   const [links, setLinks] = useState<InviteLink[]>([]);
   const sendButtons = useRef(new Map<string, HTMLButtonElement>());
   const heading = useRef<HTMLHeadingElement>(null);
@@ -225,7 +241,11 @@ export function UnsentInvitations({ projectSlug, invitations, tool, counted }: {
 
   const send = (id: string | null) =>
     startTransition(async () => {
-      const result = id ? await sendInvitation(projectSlug, id) : await sendAllInvitations(projectSlug);
+      // Some sent and then stopped (the day's cap, an email that failed): what was sent, with `error` saying why. Refused
+      // outright: just why.
+      const result: { error?: string; sent?: number; links?: InviteLink[] } = await inOrder(() =>
+        id ? trpc.invitations.send.mutate({ project: projectSlug, id }) : trpc.invitations.sendAll.mutate({ project: projectSlug }),
+      ).catch((error: unknown) => ({ error: errorMessage(error) }));
       if (result.sent) {
         toast.success(result.sent === 1 ? "Invite sent" : `${result.sent} invites sent`);
       }
@@ -236,6 +256,7 @@ export function UnsentInvitations({ projectSlug, invitations, tool, counted }: {
       if (result.sent || result.links?.length) {
         moveFocus(id);
       }
+      router.refresh();
     });
 
   if (invitations.length === 0 && links.length === 0) {

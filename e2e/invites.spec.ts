@@ -1,11 +1,24 @@
 import { randomUUID } from "node:crypto";
 
+import pg from "pg";
+
 import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
-import { fillSignUp, newPerson, png, signUp, skipSetup } from "./helpers";
+import { createProject, fillSignUp, holdActions, newPerson, png, signUp, skipSetup, trpcRequest } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
+
+/** A query on the journeys' database. */
+async function query(sql: string, values: unknown[]) {
+  const client = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+  await client.connect();
+  try {
+    return (await client.query(sql, values)).rows;
+  } finally {
+    await client.end();
+  }
+}
 
 test("an owner invites someone by email, who signs up from the email and joins", async ({ browser }, testInfo) => {
   test.setTimeout(90_000); // two people, a dozen pages and the team's screen at three widths
@@ -25,7 +38,10 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await owner.getByRole("button", { name: "Invite people" }).click();
   const inviting = owner.getByRole("dialog", { name: "Invite people" });
   await owner.getByRole("textbox", { name: "Email of the person to invite" }).fill(inviteeEmail);
+  // Through tRPC (invitations.create), not a server action.
+  const created = trpcRequest(owner, "invitations.create");
   await owner.getByRole("button", { name: "Send invite" }).click();
+  await created;
   await expect(owner.getByText(`Invite sent to ${inviteeEmail}`)).toBeVisible();
   await expect(owner.getByRole("button", { name: "Copy link" })).toBeInViewport({ ratio: 1 });
   await checkpoint(owner, "team-invite-sent", { fullPage: false });
@@ -70,20 +86,14 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await role.click();
   await checkpoint(owner, "team-member-role", { fullPage: false });
   // The role picked shows while it saves: the save is held until that's seen.
-  let releaseRole = () => {};
-  const roleHeld = new Promise<void>((resolve) => (releaseRole = resolve));
-  await owner.route(`**/app/${slug}/settings/team`, async (route) => {
-    if (route.request().method() === "POST") {
-      await roleHeld;
-    }
-    await route.continue();
-  });
+  const releaseRole = await holdActions(owner);
+  const changing = trpcRequest(owner, "team.changeRole");
   await owner.getByRole("option", { name: "Admin" }).click();
   await expect(role).toContainText("Admin");
   await expect(role).toHaveAttribute("aria-busy", "true");
-  releaseRole();
+  await changing;
+  await releaseRole();
   await expect(owner.getByText("Role changed to Admin")).toBeVisible();
-  await owner.unroute(`**/app/${slug}/settings/team`);
   await expect(role).toContainText("Admin");
   await owner.setViewportSize({ width: 1440, height: 900 });
   await checkpoint(owner, "team-with-invitee");
@@ -139,6 +149,24 @@ test("an owner invites someone by email, who signs up from the email and joins",
   await invitee.getByRole("menuitem", { name: "Leave project" }).click();
   await expect(invitee.getByRole("alertdialog", { name: "Leave Acme?" })).toContainText("you'll need a new invite to come back");
   await invitee.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
+  // Another member, with a project of their own, leaves: they're taken to theirs, and Acme is gone from the project
+  // switcher and its pages (team.leave, then the app's list read again).
+  const leaver = await signUp(browser, APP_URL, "Lee Leaver");
+  const theirs = `e2e-${randomUUID().slice(0, 8)}`;
+  await createProject(leaver, "Lee's corner", theirs);
+  await query(`INSERT INTO team_member (id, "projectId", "userId", role) SELECT gen_random_uuid()::text, p.id, u.id, 'MEMBER' FROM project p, "user" u WHERE p.slug = $1 AND u.email = $2`, [slug, leaver.email]);
+  await leaver.goto(`/app/${slug}/settings/team`);
+  await leaver.getByRole("button", { name: "Actions for Lee Leaver" }).click();
+  await leaver.getByRole("menuitem", { name: "Leave project" }).click();
+  const leaving = trpcRequest(leaver, "team.leave");
+  await leaver.getByRole("alertdialog", { name: "Leave Acme?" }).getByRole("button", { name: "Leave" }).click();
+  await leaving;
+  await leaver.waitForURL(`**/app/${theirs}`);
+  await leaver.getByRole("button", { name: /Lee's corner/ }).first().click();
+  await expect(leaver.getByRole("menuitem", { name: /Lee's corner/ })).toBeVisible();
+  await expect(leaver.getByRole("menuitem", { name: /Acme/ })).toHaveCount(0);
+  await leaver.keyboard.press("Escape");
+  expect((await leaver.goto(`/app/${slug}/settings/team`))?.status()).toBe(404);
   // The Inbox says Messages in the widget is off, with no link to Settings they can't open.
   await invitee.goto(`/app/${slug}/inbox`);
   const off = invitee.getByRole("note").filter({ hasText: "Messages in the widget is off" });

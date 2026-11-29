@@ -5,7 +5,7 @@ import { prisma } from "@tuti/db";
 import { billingFile, type BrowserUseFake, configFile, type DnsFake, startBrowserUseFake, type GithubFake, type ModelFake, type S3Fake, type SiteFake, startDnsFake, startGithubFake, startModelFake, startS3Fake, startSiteFake, startStripeFake, type StripeFake } from "@tuti/testkit";
 import { type ApiDoc, readSpec, settle } from "@tuti/shared/api-reference";
 import { type SesFake, startSesFake } from "@tuti/testkit/ses";
-import { languageTranslationsDone, translationSource } from "@tuti/jobs";
+import { hashInvitationToken, languageTranslationsDone, translationSource } from "@tuti/jobs";
 import { contentHash } from "@tuti/shared";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
@@ -246,6 +246,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // Internal (the app's only, through tRPC): run through the caller as a teammate, below.
   "inbox.list": () => ({ q: "matrix", overview: true }),
   "inbox.newConversationEmails": () => ({ on: false }),
+  "invitations.create": () => ({ email: `e2e-${crypto.randomUUID()}@example.com`, role: "MEMBER" }),
+  "invitations.revoke": (f) => ({ id: f.pendingInvitationId }),
+  "invitations.send": (f) => ({ id: f.unsentInvitationId }),
+  "invitations.sendAll": () => ({}),
   "languages.get": () => ({}),
   // German, which the fixture adds (Manual for new pages, so nothing is asked of the model).
   "languages.retranslate": () => ({ code: "de", waiting: true }),
@@ -331,6 +335,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "settings.integrations": () => ({}),
   "settings.portal": () => ({}),
   "settings.properties": () => ({}),
+  "settings.role": () => ({}),
+  "settings.team": () => ({}),
   "settings.widget": () => ({}),
   "settings.workflowGroups": () => ({}),
   "site.get": () => ({}),
@@ -362,7 +368,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "tabs.reorder": () => ({ slug: "docs", position: 0 }),
   "tabs.update": () => ({ slug: "docs", name: "Documentation" }),
   "tabs.updateTranslation": () => ({ slug: "docs", language: "de", keepUpToDate: false, name: "Dokumentation" }),
+  "team.changeRole": (f) => ({ memberId: f.teammateMemberId, role: "ADMIN" }),
+  "team.leave": () => ({}),
   "team.list": () => ({}),
+  "team.remove": (f) => ({ memberId: f.teammateMemberId }),
   "uploads.create": () => ({ type: "image/png", size: 1000 }),
   "uploads.finish": (f) => ({ mediaId: f.uploadId }),
   "uploads.status": (f) => ({ mediaId: f.uploadId }),
@@ -398,6 +407,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
 };
 
 let owner: TestUser;
+/** A member of the team, for Team & roles' changes (team.leave leaves as them: the owner is the only one). */
+let teammate: TestUser;
 let model: ModelFake;
 let dns: DnsFake;
 let site: SiteFake;
@@ -436,6 +447,7 @@ beforeAll(async () => {
   // The one entry #2 has, which taking it out reads (what it is, to keep the team's word on).
   github.pullRequest("acme/matrix", { number: 4, title: "Speed up search" });
   owner = await signUp("Olive Owner");
+  teammate = await signUp("Tess Teammate");
   actAs(owner);
   project = await createProject(owner);
   // A Stripe customer (it had a plan once), for plan.manage.
@@ -593,6 +605,19 @@ async function createFixture(own: "domain" | "site" = "domain") {
   // A workflow for everyone (no group's, so groups.delete has nothing in its way), second in its list, to move first.
   await prisma.workflow.deleteMany({ where: { projectId: project.id } });
   await prisma.workflow.create({ data: { projectId: project.id, name: "Another", trigger: "conversation_started", position: 0, actions: [{ kind: "mark_priority" }] } });
+  // A teammate on the team (team.changeRole and team.remove change them, team.leave is them leaving), an invite
+  // pending (invitations.revoke) and one an import made, not sent (invitations.send, invitations.sendAll).
+  const teammateMember = await prisma.teamMember.upsert({
+    where: { projectId_userId: { projectId: project.id, userId: teammate.id } },
+    create: { projectId: project.id, userId: teammate.id, role: "MEMBER" },
+    update: { role: "MEMBER" },
+  });
+  await prisma.invitation.deleteMany({ where: { projectId: project.id } });
+  const invite = (sentAt: Date | null) =>
+    prisma.invitation.create({
+      data: { projectId: project.id, email: `e2e-${crypto.randomUUID()}@example.com`, tokenHash: hashInvitationToken(crypto.randomUUID()), createdById: owner.id, expiresAt: new Date(Date.now() + 60_000), sentAt },
+    });
+  const [pendingInvitation, unsentInvitation] = [await invite(new Date()), await invite(null)];
   const workflow = await prisma.workflow.create({
     data: { projectId: project.id, name: `${marker} workflow`, trigger: "conversation_started", position: 1, actions: [{ kind: "mark_priority" }] },
   });
@@ -695,6 +720,9 @@ async function createFixture(own: "domain" | "site" = "domain") {
     ownersQuestionId: ownersQuestion.id,
     redirectId: redirect.id,
     workflowId: workflow.id,
+    teammateMemberId: teammateMember.id,
+    pendingInvitationId: pendingInvitation.id,
+    unsentInvitationId: unsentInvitation.id,
     codeChangeId: codeChange.id,
     postId: first!.id,
     linkActionId: codeChange.actions.find((action) => action.kind === "LINKS")!.id,
@@ -839,7 +867,7 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
     model.reply("They want to invite their team.");
   }
   const [group, name] = operation.name.split(".") as [string, string];
-  const caller = (await callerAs(owner)) as unknown as Record<string, Record<string, (input: unknown) => Promise<unknown>>>;
+  const caller = (await callerAs(operation.name === "team.leave" ? teammate : owner)) as unknown as Record<string, Record<string, (input: unknown) => Promise<unknown>>>;
   const untouched = operation.method === "GET" ? await everyTable() : null;
   await caller[group]![name]!({ project: project.slug, ...cases[operation.name as OperationName](fixture) });
   if (untouched) {
