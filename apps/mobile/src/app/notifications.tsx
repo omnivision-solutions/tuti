@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, type HostInstance, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 
+import { AboutFooter } from "~/components/about";
 import { allow } from "~/components/notifications";
 import { permission, registerAgain } from "~/lib/notifications";
 import { useSession, useTrpc } from "~/lib/session";
@@ -141,6 +142,7 @@ export default function NotificationSettings() {
           )}
         </View>
       )}
+      <AboutFooter />
     </ScrollView>
   );
 }
