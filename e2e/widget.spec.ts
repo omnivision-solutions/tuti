@@ -369,13 +369,11 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   let releaseSeen = () => {};
   let seenHeld = () => {};
   const held = new Promise<void>((resolve) => (seenHeld = resolve));
-  await ada.route("**/changelog", async (route) => {
-    if (route.request().method() === "POST") {
-      await new Promise<void>((resolve) => {
-        releaseSeen = resolve;
-        seenHeld();
-      });
-    }
+  await ada.route("**/api/trpc/changelog.seen**", async (route) => {
+    await new Promise<void>((resolve) => {
+      releaseSeen = resolve;
+      seenHeld();
+    });
     await route.continue();
   });
   await changelogTab.click();
@@ -383,10 +381,10 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(changelogTab).toHaveText("Changelog");
   // Released only once it's actually held (the page may render before it sends the request).
   await held;
-  const recorded = ada.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/changelog"));
+  const recorded = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.seen"));
   releaseSeen();
   await recorded;
-  await ada.unroute("**/changelog");
+  await ada.unroute("**/api/trpc/changelog.seen**");
   const otherDevice = await (await browser.newContext({ storageState: await ada.context().storageState() })).newPage();
   await otherDevice.goto(`${portalUrl(slug)}/roadmap`);
   await expect(otherDevice.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: /^Changelog/ })).toHaveText("Changelog");
@@ -1514,9 +1512,9 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   await ada.goto(sitePage(`${slug}.localhost`, slug));
   await ada.getByRole("button", { name: "Feedback, new updates" }).click();
   const widget = ada.frameLocator('iframe[title="Feedback"]');
-  // Her visit is recorded on the server once What's new shows (`markChangelogSeen(slug, at)`). Still unread for the rest
-  // of this visit: that time is stored, not shown.
-  const recorded = ada.waitForResponse((response) => !!response.request().headers()["next-action"] && /^\["[^"]+","\d{4}-/.test(response.request().postData() ?? ""));
+  // Her visit is recorded on the server once What's new shows (changelog.seen). Still unread for the rest of this visit:
+  // that time is stored, not shown.
+  const recorded = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.seen"));
   await widget.getByRole("link", { name: /^What's new/ }).click();
   const unread = widget.getByRole("article", { name: "Calendar sync is here" }).getByText("Unread");
   await expect(unread).toBeAttached();

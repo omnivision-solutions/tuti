@@ -5,9 +5,8 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 import { unreadNumbers } from "@/lib/whats-new";
 import { widgetToken } from "@/server/auth/widget-session";
-import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addMember, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
-import { markChangelogSeen } from "./changelog-seen";
 import { syncUsers } from "./project-users";
 import { widgetIdeaNews } from "./widget";
 import { portalReaderHome, suggestedArticles, teamFaces, usualReplyMs, whatsNewSeen } from "./widget-home";
@@ -266,9 +265,10 @@ test("what's new to someone: announcements of the last 30 days published since t
 
   // Seen up to the older one, then all.
   actAs(ada);
-  expect(await markChangelogSeen(project.slug, ago(2 * DAY).toISOString())).toEqual({});
+  const seen = (at: Date) => asTheApp((caller) => caller.changelog.seen({ project: project.slug, at: at.toISOString() }));
+  expect(await seen(ago(2 * DAY))).not.toHaveProperty("error");
   expect(await unread(ada.id)).toEqual([4]);
-  expect(await markChangelogSeen(project.slug, latest.publishedAt!.toISOString())).toEqual({});
+  expect(await seen(latest.publishedAt!)).not.toHaveProperty("error");
   expect(await unread(ada.id)).toEqual([]);
   // Someone else hasn't.
   expect(await unread(owner.id)).toEqual([4, 2]);

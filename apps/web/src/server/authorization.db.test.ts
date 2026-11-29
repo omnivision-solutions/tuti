@@ -25,7 +25,6 @@ import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
 import * as appSearch from "./app-search";
 import * as appWidget from "./app-widget";
-import * as changelogSeen from "./changelog-seen";
 import * as github from "./github";
 import * as emailPreferences from "./email-preferences";
 import * as groups from "./groups";
@@ -48,7 +47,6 @@ import { call } from "./operations/run";
  * lowest level allowed (so the refusals aren't just bad arguments).
  */
 const modules = {
-  "changelog-seen": changelogSeen,
   "app-search": appSearch,
   "app-widget": appWidget,
   github,
@@ -93,9 +91,6 @@ const matrix: Matrix = {
   },
   "app-search": {
     searchApp: { allowed: "MEMBER", call: (slug) => appSearch.searchApp(slug, "matrix") },
-  },
-  "changelog-seen": {
-    markChangelogSeen: { allowed: "signed in", refusesSsoUsers: true, call: (slug) => changelogSeen.markChangelogSeen(slug, new Date().toISOString()) },
   },
   "email-preferences": {
     setEmailPreference: { allowed: "signed in", refusesSsoUsers: true, call: (slug) => emailPreferences.setEmailPreference(slug, "followedPosts", false) },
@@ -911,6 +906,10 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // The editor's Link post….
   "changelog.findPosts": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.findPosts({ project: slug, q: "Post" }) },
   "changelog.newEntry": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.newEntry({ project: slug }) },
+  // The portal's changelog pages: for whoever may read the portal.
+  "changelog.portalEntry": { allowed: "public", scope: "read", call: (caller, slug) => caller.changelog.portalEntry({ project: slug, number: 1 }) },
+  "changelog.portalList": { allowed: "public", scope: "read", call: (caller, slug) => caller.changelog.portalList({ project: slug, page: 1 }) },
+  "changelog.portalMenu": { allowed: "public", scope: "read", call: (caller, slug) => caller.changelog.portalMenu({ project: slug }) },
   // The editor's Publish.
   "changelog.publishWithCover": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.publishWithCover({ project: slug, number: 1 }) },
   // A reader's reaction to the published entry, on the portal.
@@ -948,6 +947,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // entry's for the team, Settings → Changelog's samples for owners and admins.
   "changelog.screenshotsStatus": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.screenshotsStatus({ project: slug, number: 1 }) },
   // Owners and admins, as screenshots.take: what's asked for goes into the agent's task beside the sign-in. Inline, by Browser Use's fake.
+  "changelog.seen": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.changelog.seen({ project: slug, at: new Date().toISOString() }) },
   "changelog.takeScreenshots": {
     allowed: "ADMIN",
     scope: "write",

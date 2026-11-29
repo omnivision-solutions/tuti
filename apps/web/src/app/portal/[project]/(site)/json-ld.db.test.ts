@@ -194,7 +194,9 @@ test("a changelog entry's page has a BlogPosting with its canonical address and 
   });
   expect(await jsonLd("8")).toBeNull();
 
+  // A private portal's, for someone who may read it (proxy.ts lets no one else reach the page): none.
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+  actAs(owner);
   expect(await jsonLd("7")).toBeNull();
 });
 

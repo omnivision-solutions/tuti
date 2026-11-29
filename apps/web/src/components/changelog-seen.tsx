@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-import { markChangelogSeen } from "@/server/changelog-seen";
+import { useTRPCClient } from "@/components/trpc";
 
 /** Sent on the window once the visit is recorded: the header's "New" goes (useNewChangelog). */
 export const CHANGELOG_SEEN = "tuti:changelog-seen";
@@ -14,14 +14,16 @@ export const CHANGELOG_SEEN = "tuti:changelog-seen";
  * prefetches and crawlers don't count.
  */
 export function ChangelogSeen({ projectSlug, at, signedIn }: { projectSlug: string; at: string | null; signedIn: boolean }) {
+  const client = useTRPCClient();
   useEffect(() => {
     if (at && signedIn) {
-      void markChangelogSeen(projectSlug, at).then((result) => {
-        if (!result.error) {
-          window.dispatchEvent(new Event(CHANGELOG_SEEN));
-        }
-      });
+      // changelog.seen; it doesn't read the page again: a refresh landing while a slow device is still hydrating the page
+      // made React render it again, every tag in its head twice. Refused or unreached: the "New" stays.
+      client.changelog.seen.mutate({ project: projectSlug, at }).then(
+        () => window.dispatchEvent(new Event(CHANGELOG_SEEN)),
+        () => {},
+      );
     }
-  }, [projectSlug, at, signedIn]);
+  }, [client, projectSlug, at, signedIn]);
   return null;
 }

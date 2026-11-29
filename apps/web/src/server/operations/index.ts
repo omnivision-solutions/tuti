@@ -87,6 +87,11 @@ import {
   getNewChangelogEntry,
 } from "./changelog-editor-page";
 import {
+  getPortalChangelog,
+  getPortalChangelogEntry,
+  getPortalChangelogMenu,
+} from "./changelog-portal";
+import {
   getWidgetSeen,
   markChangelogSeen,
 } from "./changelog-seen";
@@ -609,6 +614,9 @@ export const all = [
   getTeamRoadmap,
   listChangelog,
   getTeamChangelog,
+  getPortalChangelog,
+  getPortalChangelogMenu,
+  getPortalChangelogEntry,
   getChangelogEntry,
   reactToChangelogEntry,
   listChangelogComments,
