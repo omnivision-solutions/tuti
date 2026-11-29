@@ -6,7 +6,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const create = vi.fn();
 const update = vi.fn();
-const client = { articles: { create: { mutate: create }, update: { mutate: update }, version: { query: vi.fn() } } };
+const version = vi.fn();
+const client = { articles: { create: { mutate: create }, update: { mutate: update }, version: { query: version } } };
 // The order the page is navigated and refreshed in.
 const navigated: string[] = [];
 const refresh = vi.fn(() => navigated.push("refresh"));
@@ -58,4 +59,12 @@ test("saved where it is, the page refreshes; refused, it neither moves nor refre
   update.mockRejectedValueOnce(new TRPCClientError(message, { result: { error: { message, code: -32600, data: { code: "invalid_input", httpStatus: 400 } } } }));
   expect(await saves.save("billing", form({ title: "B" }))).toEqual({ error: message });
   expect(navigated).toEqual([]);
+});
+
+test("merged onto Autopilot's edits, it's saved even if reading that version back fails: the new address still opens", async () => {
+  update.mockResolvedValueOnce({ ...saved("paying"), merged: true });
+  version.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  expect(await saves.save("billing", form({ title: "Paying", revision: "r1" }))).toEqual({ saved: { revision: "r2", merged: true, newVersion: true, title: "Billing" } });
+  expect(version).toHaveBeenCalledWith({ project: "acme", slug: "paying", revision: "r2", since: "r1" });
+  expect(navigated).toEqual(["/app/acme/docs/paying", "refresh"]);
 });

@@ -52,8 +52,12 @@ export async function saveArticleForm(calls: EditorCalls, slug: string | null, f
     // (Its title as the newest has it: an editor whose own is different doesn't take that version up as its own.)
     const saved: NonNullable<ArticleSaveState["saved"]> = { revision: updated.revision, merged: updated.merged, newVersion: updated.newVersion, title: updated.changes?.title ?? updated.title };
     if (updated.merged && updated.newVersion && updated.revision) {
-      // That version as saved: what the editor shows as seen.
-      saved.version = (await calls.version({ slug: updated.slug, revision: updated.revision, since: input.revision })) as NewestVersion;
+      // That version as saved: what the editor shows as seen. Saved whatever happens to this read (a dropped connection, a
+      // rename since): then it's just not shown.
+      const version = await calls.version({ slug: updated.slug, revision: updated.revision, since: input.revision }).catch(() => undefined);
+      if (version) {
+        saved.version = version as NewestVersion;
+      }
     }
     return { state: { saved }, at: updated.slug };
   } catch (error) {
