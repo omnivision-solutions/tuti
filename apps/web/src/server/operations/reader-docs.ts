@@ -196,6 +196,7 @@ export const searchReaderDocs = defineOperation({
     if (!q) {
       return { results: [] };
     }
+    const pageLanguage = pageLanguageOf(context);
     // API references' operations on the portal's box (the widget lists articles only); found only where the reader may read them.
     const results = await searchForReader(context.projectId, await slugOf(context.projectId), q, AS_TYPED_RESULTS, {
       log: false,
@@ -203,6 +204,8 @@ export const searchReaderDocs = defineOperation({
       // No article's English read per keystroke (the results page checks a translation is current).
       fresh: false,
       operations: operations === true,
+      // The page's, as its call says (its own address isn't the page's).
+      page: pageLanguage ? { language: pageLanguage.code, prefix: pageLanguage.prefix } : { language: null, prefix: "" },
     });
     return { results };
   },
