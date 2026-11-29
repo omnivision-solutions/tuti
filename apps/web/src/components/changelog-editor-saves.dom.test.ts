@@ -3,6 +3,8 @@ import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import type { Doc } from "@tuti/content";
+
 // The editor's calls through the router, answered by each test.
 const addChanges = vi.fn();
 const addPicked = vi.fn();
@@ -38,7 +40,7 @@ const button = (name: string) => [...document.querySelectorAll("button")].find((
 async function addOne() {
   const box = document.createElement("div");
   document.body.append(box);
-  const entry = { number: 7, title: "Dark mode", content: null, tags: [], groups: [], posts: [], published: false, cover: null, told: null, announced: false, emailedSubscribers: false, subscribersLeft: 0, subscribersSent: 0 };
+  const entry = { number: 7, title: "Dark mode", content: { type: "doc", content: [] } as Doc, tags: [], groups: [], posts: [], published: false, cover: null, told: null, announced: false, emailedSubscribers: false, subscribersLeft: 0, subscribersSent: 0 };
   await act(async () =>
     createRoot(box).render(
       h(ChangelogSaving, null, h(ChangelogForm, { projectSlug: "acme", entry, posts: [], mediaUrls: null, pullRequests: { list: [], canAdd: true, addsTo: null } })),
