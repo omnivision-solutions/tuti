@@ -242,10 +242,17 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   // It says which account and when GitHub was connected too.
   await expect(owner.getByRole("menu").getByText(/^Connected to @acme-e2e on \d/)).toBeVisible();
   await checkpoint(owner, "settings-github-menu", { fullPage: false });
+  // Renamed on GitHub since (not this project's): the page shows the new name once refreshed, without a reload.
+  await nextInstall(owner, { ...account, repositories: [{ id, fullName: "acme-e2e/web" }, account.repositories[1]!] });
   await owner.getByRole("menuitem", { name: "Refresh list" }).click();
   await expect(owner.getByText("List refreshed: 2 repositories")).toBeVisible();
   expect(owner.url()).toBe(url);
   await expect(owner.getByRole("list", { name: "This project's repositories" }).getByRole("listitem")).toHaveText(["acme-e2e/ios"]);
+  await owner.getByRole("button", { name: "Add repository" }).click();
+  const renamedList = owner.getByRole("list", { name: "Repositories to add" });
+  await expect(renamedList.getByText("acme-e2e/web", { exact: true })).toBeVisible();
+  await expect(renamedList.getByText("acme-e2e/app", { exact: true })).toHaveCount(0);
+  await owner.keyboard.press("Escape");
   // A repository given access since is listed once they reconnect (GitHub says they can access it).
   await nextInstall(owner, { ...account, repositories: [...account.repositories, { id: id + 3, fullName: "acme-e2e/docs" }] });
   await owner.getByRole("link", { name: "reconnect", exact: true }).click();
