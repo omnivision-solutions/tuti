@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { siteFormAddress } from "./site-mounts";
+import { siteFormAddress } from "./site-form-address";
 
 test("the sub-folder form's site and path make one address; without a site, nothing", () => {
   expect(siteFormAddress(" https://example.com/ ", "/help")).toEqual({ url: "https://example.com/help" });

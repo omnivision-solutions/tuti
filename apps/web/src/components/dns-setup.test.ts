@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, replace: () => {} }), useSearchParams: () => new URLSearchParams() }));
-vi.mock("@/server/portal-settings", () => ({}));
 vi.mock("@/server/inbox", () => ({}));
 
 const { CustomDomainSettings } = await import("./custom-domain");

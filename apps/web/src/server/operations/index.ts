@@ -171,6 +171,8 @@ import {
 } from "./docs-insights";
 import {
   getDomain,
+  getDomainConnect,
+  getDomainPlan,
   removeDomain,
   setDomain,
   verifyDomain,
@@ -599,6 +601,8 @@ export const all = [
   removePortalReader,
   getAccessSettings,
   getDomain,
+  getDomainPlan,
+  getDomainConnect,
   setDomain,
   verifyDomain,
   removeDomain,

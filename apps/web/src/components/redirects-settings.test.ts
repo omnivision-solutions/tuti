@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
-vi.mock("@/server/portal-settings", () => ({ removeRedirect: vi.fn(), saveRedirect: vi.fn() }));
+vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}), errorMessage: () => "" }));
 
 const { RedirectsSettings } = await import("./redirects-settings");
 

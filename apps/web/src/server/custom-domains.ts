@@ -56,16 +56,30 @@ function hostnameOf(host: string) {
  */
 const CACHE_MS = 10_000;
 const MAX_CACHED = 5_000;
-const cache = new Map<string, { slug: string | null; until: number }>();
-/** Counts forgetCustomDomain calls: a lookup that started before one doesn't keep what it read. */
-let forgets = 0;
+/**
+ * On globalThis, not the module: Next.js bundles the proxy apart from the routes that change domains and sites (tRPC's),
+ * each with its own copy of this module, so a change forgets the proxy's copy too on the server that made it (others
+ * catch up within CACHE_MS). `forgets` counts forgetCustomDomain calls: a lookup that started before one doesn't keep
+ * what it read.
+ */
+const shared = ((
+  globalThis as {
+    tutiCustomDomains?: {
+      cache: Map<string, { slug: string | null; until: number }>;
+      addresses: Map<string, { address: PortalAddress; until: number }>;
+      mounts: Map<string, { mount: { origin: string; path: string } | null; until: number }>;
+      forgets: number;
+    };
+  }
+).tutiCustomDomains ??= { cache: new Map(), addresses: new Map(), mounts: new Map(), forgets: 0 });
+const cache = shared.cache;
 
 async function customDomainSlug(hostname: string): Promise<string | null> {
   const cached = cache.get(hostname);
   if (cached && cached.until > Date.now()) {
     return cached.slug;
   }
-  const started = forgets;
+  const started = shared.forgets;
   const domain = await prisma.customDomain.findFirst({
     // Live ones only, on a plan with custom domains: the same ones links go to (see liveDomain, portalAddress).
     where: { hostname, ...liveDomain, project: projectWith("customDomain") },
@@ -75,7 +89,7 @@ async function customDomainSlug(hostname: string): Promise<string | null> {
     cache.clear();
   }
   const slug = domain?.project.slug ?? null;
-  if (forgets === started) {
+  if (shared.forgets === started) {
     cache.set(hostname, { slug, until: Date.now() + CACHE_MS });
   }
   return slug;
@@ -85,16 +99,16 @@ async function customDomainSlug(hostname: string): Promise<string | null> {
  * A portal's public address, for every link Tuti makes to it: its custom domain once that's live,
  * else its Tuti address (see portalAddress in @tuti/jobs). Kept as long as host lookups.
  */
-const addresses = new Map<string, { address: PortalAddress; until: number }>();
+const addresses = shared.addresses;
 
 export async function portalAddress(projectSlug: string): Promise<PortalAddress> {
   const cached = addresses.get(projectSlug);
   if (cached && cached.until > Date.now()) {
     return cached.address;
   }
-  const started = forgets;
+  const started = shared.forgets;
   const address = await lookUpPortalAddress(projectSlug);
-  if (forgets === started) {
+  if (shared.forgets === started) {
     if (addresses.size >= MAX_CACHED) {
       addresses.clear();
     }
@@ -111,14 +125,14 @@ export async function siteMount(projectSlug: string): Promise<{ origin: string; 
   if (cached && cached.until > Date.now()) {
     return cached.mount;
   }
-  const started = forgets;
+  const started = shared.forgets;
   // On a plan with it, like portalAddress.
   const row = await prisma.siteMount.findFirst({
     where: { project: { slug: projectSlug, ...projectWith("sitePath") }, verifiedAt: { not: null } },
     select: { origin: true, path: true },
   });
   const mount = row && BASE_PATTERN.test(row.path) ? row : null;
-  if (forgets === started) {
+  if (shared.forgets === started) {
     if (mounts.size >= MAX_CACHED) {
       mounts.clear();
     }
@@ -126,11 +140,11 @@ export async function siteMount(projectSlug: string): Promise<{ origin: string; 
   }
   return mount;
 }
-const mounts = new Map<string, { mount: { origin: string; path: string } | null; until: number }>();
+const mounts = shared.mounts;
 
 /** Forgets what this server knows about `hostname` (after it's verified, removed or its certificate changed here). */
 export function forgetCustomDomain(hostname: string) {
-  forgets++;
+  shared.forgets++;
   cache.delete(hostname);
   // Which portal it was is gone with it: every address is looked up again.
   addresses.clear();

@@ -23,7 +23,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { keepingFields } from "@/lib/forms";
 import type { OneClickDns } from "@/server/domain-connect";
-import { removeCustomDomain, saveCustomDomain, verifyCustomDomain } from "@/server/portal-settings";
+import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 import type { FormState } from "@/server/form-state";
 
 type Domain = {
@@ -136,7 +136,19 @@ export function CustomDomainSettings({
 }
 
 function AddDomainForm({ projectSlug }: { projectSlug: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>((prev, formData) => saveCustomDomain(projectSlug, prev, formData), {});
+  const trpc = useTRPCClient();
+  // The page's queue: a check and a removal run one after the other, as they did before tRPC.
+  const inOrder = useInOrder();
+  const router = useRouter();
+  const [state, action, pending] = useActionState<FormState, FormData>(async (_prev, formData) => {
+    try {
+      await inOrder(() => trpc.domain.set.mutate({ project: projectSlug, hostname: String(formData.get("hostname") ?? "") }));
+    } catch (error) {
+      return { error: errorMessage(error) };
+    }
+    router.refresh();
+    return {};
+  }, {});
   return (
     <form {...keepingFields(action)} className="flex flex-col gap-3 sm:flex-row sm:items-start">
       <Field data-invalid={state.error ? true : undefined} className="flex-1">
@@ -154,19 +166,24 @@ function AddDomainForm({ projectSlug }: { projectSlug: string }) {
 }
 
 function CheckDnsButton({ projectSlug, hostname }: { projectSlug: string; hostname: string }) {
+  const trpc = useTRPCClient();
+  // The page's queue: a check and a removal run one after the other, as they did before tRPC.
+  const inOrder = useInOrder();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const check = () =>
     startTransition(async () => {
-      const result = await verifyCustomDomain(projectSlug);
-      if (result.error) {
-        toast.error(result.error);
-      } else {
-        toast.success(`${hostname} is verified`);
+      try {
+        await inOrder(() => trpc.domain.verify.mutate({ project: projectSlug }));
+      } catch (error) {
+        toast.error(errorMessage(error));
+        return;
       }
+      toast.success(`${hostname} is verified`);
+      router.refresh();
     });
   // Back from the DNS provider's one-click flow (its redirect_uri) with the records added: checked at
   // once, since the CNAME already points at Tuti and visitors get an error until the domain is verified.
-  const router = useRouter();
   const params = useSearchParams();
   const back = params.get("dns") === "added" && !params.has("error");
   const checked = useRef(false);
@@ -197,6 +214,10 @@ function CheckCertificateButton() {
 }
 
 function RemoveDomainButton({ projectSlug, hostname, portalAddress }: { projectSlug: string; hostname: string; portalAddress: string }) {
+  const trpc = useTRPCClient();
+  // The page's queue: a check and a removal run one after the other, as they did before tRPC.
+  const inOrder = useInOrder();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
     <AlertDialog>
@@ -213,12 +234,14 @@ function RemoveDomainButton({ projectSlug, hostname, portalAddress }: { projectS
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                const result = await removeCustomDomain(projectSlug);
-                if (result.error) {
-                  toast.error(result.error);
-                } else {
-                  toast.success(`${hostname} removed`);
+                try {
+                  await inOrder(() => trpc.domain.remove.mutate({ project: projectSlug }));
+                } catch (error) {
+                  toast.error(errorMessage(error));
+                  return;
                 }
+                toast.success(`${hostname} removed`);
+                router.refresh();
               })
             }
           >
