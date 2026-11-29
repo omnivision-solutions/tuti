@@ -1,20 +1,27 @@
 // @vitest-environment happy-dom
-import { act, createElement as h } from "react";
+import { act, createElement as h, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { WidgetIcon } from "@/lib/widget-icons";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
-vi.mock("@/server/widget", () => ({ saveWidgetSettings: vi.fn() }));
-vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
+const refreshes = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshes }) }));
+const saves = vi.hoisted(() => vi.fn());
+vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({ widget: { update: { mutate: saves } } }), errorMessage: () => "Couldn't save that. Try again." }));
 
-const { saveWidgetSettings } = await import("@/server/widget");
 const { WidgetSettings } = await import("./widget-settings");
+const { usePreviewPage } = await import("./customize-shell");
 
-const saves = vi.mocked(saveWidgetSettings);
+/** The page's pane (PortalSettingsPane's provider): its `reload` is the page's refresh. */
+function Pane({ children }: { children: ReactNode }) {
+  return usePreviewPage("Widget").provider(children);
+}
 
-beforeEach(() => saves.mockReset());
+beforeEach(() => {
+  saves.mockReset();
+  refreshes.mockReset();
+});
 afterEach(() => document.body.replaceChildren());
 
 /** The settings as the page has them, with `icon` stored (and `iconImage`, the team's upload); rendered again with each refresh's icon. */
@@ -25,7 +32,10 @@ async function page(icon: WidgetIcon, iconImage: { id: string; url: string } | n
   const refresh = (stored: WidgetIcon) =>
     act(async () =>
       root.render(
-        h(WidgetSettings, {
+        h(
+          Pane,
+          null,
+          h(WidgetSettings, {
           projectSlug: "acme",
           label: "Help",
           color: "#0f766e",
@@ -42,6 +52,7 @@ async function page(icon: WidgetIcon, iconImage: { id: string; url: string } | n
           onPortal: false,
           popup: false,
         }),
+        ),
       ),
     );
   await refresh(icon);
@@ -57,12 +68,42 @@ async function page(icon: WidgetIcon, iconImage: { id: string; url: string } | n
   };
 }
 
+test("the form as widget.update gets it: a colour following the accent as null, switches off as false, Home's parts switched off hidden, blank link rows left out", async () => {
+  saves.mockResolvedValue({});
+  const { save } = await page("help");
+  await act(async () => document.querySelector<HTMLInputElement>("#widget-show-messages")!.click());
+  await act(async () => document.querySelector<HTMLInputElement>("#widget-popup")!.click());
+  // Two rows added, one filled in: the blank one isn't sent (it would be refused for want of a label).
+  const addLink = () => act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Add link"]')!.click());
+  await addLink();
+  await addLink();
+  document.querySelector<HTMLInputElement>('input[name="linkLabel"]')!.value = "Status";
+  document.querySelector<HTMLInputElement>('input[name="linkUrl"]')!.value = "https://status.example.com";
+  await save();
+  expect(saves).toHaveBeenCalledExactlyOnceWith({
+    project: "acme",
+    label: "Help",
+    color: null,
+    position: "bottom-right",
+    links: [{ label: "Status", url: "https://status.example.com" }],
+    onPortal: false,
+    popup: true,
+    icon: "help",
+    iconImage: null,
+    title: "",
+    greeting: "",
+    hidden: ["messages"],
+  });
+});
+
 test("a save's own refresh, landing after a pick made since, keeps that pick", async () => {
   saves.mockResolvedValue({});
   const { refresh, pick, save, picked } = await page("chat");
   await pick("help");
   await save();
   expect(saves).toHaveBeenCalledOnce();
+  // The save refreshes the page (the pane's reload), before it's done: what's stored comes back as the props.
+  expect(refreshes).toHaveBeenCalledOnce();
   await pick("megaphone");
   await refresh("help");
   expect(picked()).toBe("megaphone");
@@ -94,11 +135,13 @@ test("a teammate's icon, refreshed in while a save is waiting for its own, is fo
 });
 
 test("after a save that failed, a refresh with the icon it sent is a teammate's, and is followed", async () => {
-  saves.mockResolvedValue({ error: "Couldn't save that. Try again." });
+  saves.mockRejectedValue(new Error("refused"));
   const { refresh, pick, save, picked } = await page("chat");
   await pick("help");
   await save();
   expect(saves).toHaveBeenCalledOnce();
+  // Refused: nothing changed, so no refresh.
+  expect(refreshes).not.toHaveBeenCalled();
   await pick("megaphone");
   await refresh("help");
   expect(picked()).toBe("help");

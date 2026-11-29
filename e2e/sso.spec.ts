@@ -405,6 +405,8 @@ test("who can read: an article for signed-in readers, and a tab for a group", as
   await checkpoint(owner, "team-docs-article-who-can-read", { fullPage: false });
   await articleSettings.getByRole("button", { name: "Save changes" }).click();
   await expect(owner.getByText("Settings saved")).toBeVisible();
+  // The toast comes before the save closes the panel; closing it moves More actions, so a press as it closes misses.
+  await expect(articleSettings).toBeHidden();
   // Unpublishing (behind "More actions") asks first; publishing again says who can read it.
   await owner.getByRole("button", { name: "More actions" }).click();
   await owner.getByRole("menuitem", { name: "Unpublish" }).click();
