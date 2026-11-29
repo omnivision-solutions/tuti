@@ -1332,8 +1332,12 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     call: (caller, slug) => caller.conversations.upload({ project: slug, filename: "invoice.pdf", contentType: "application/pdf", size: 1000 }),
   },
   "customize.preview": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.customize.preview({ project: slug, path: "/" }) },
+  // Docs' pages: a collection's, the home, a tab's: the team's.
+  "docs.collection": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.collection({ project: slug, slug: "basics" }) },
   // "Dismiss" on a question in Reporting's Unanswered questions and Searches.
   "docs.dismissGap": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.docs.dismissGap({ project: slug, question: "How do I invite?" }) },
+  "docs.home": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.home({ project: slug }) },
+  "docs.tab": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.tab({ project: slug, slug: "docs" }) },
   "domain.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.domain.get({ project: slug }) },
   // Back for the next caller once one removed it.
   "domain.remove": {

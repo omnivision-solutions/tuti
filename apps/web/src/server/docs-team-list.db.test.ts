@@ -2,8 +2,7 @@ import { prisma } from "@tuti/db";
 import { PassThrough } from "node:stream";
 import { renderToPipeableStream } from "react-dom/server";
 import type { ReactNode } from "react";
-import { articleRowDetails, TabContents } from "@/components/docs-article-rows";
-import { teamDocs } from "@/server/team-docs";
+import { TabContents } from "@/components/docs-article-rows";
 
 const render = (node: ReactNode) => new Promise<string>((resolve, reject) => {
   const output = new PassThrough();
@@ -17,7 +16,7 @@ import { expect, test, vi } from "vitest";
 import TeamDocsLayout from "@/app/app/(workspace)/[project]/docs/layout";
 import TeamDocsPage from "@/app/app/(workspace)/[project]/docs/page";
 import { ArticleHistory, authorPhotos } from "@/components/article-history";
-import { actAs, createProject, signUp } from "@/test/helpers";
+import { actAs, callerNow, createProject, signUp } from "@/test/helpers";
 
 vi.mock("@/components/ui/sidebar", () => ({ useSidebar: () => ({ setOpenMobile() {}, setOpen() {}, isMobile: false }) }));
 
@@ -95,8 +94,10 @@ test("Docs' list: in reading order, each article's publishing state, views and h
   const waiting = (html.match(/<section aria-labelledby="waiting-title"[\s\S]*?<\/section>/)?.[0] ?? "").replace(/<[^>]+>/g, "|");
   expect([...waiting.matchAll(/\|(Inviting your team|Billing|Exports)\|/g)].map((m) => m[1])).toEqual(["Exports", "Billing"]);
   expect(waiting).toMatch(/saved \|*2 hours ago/);
-  // The list (articles in no collection here), in reading order, as the tree beside it has them.
-  const list = (await render(TabContents({ projectSlug: project.slug, docs: await teamDocs(project.id), details: await articleRowDetails(project.id), tab: null, uncollected: (await teamDocs(project.id)).uncollected }))).replace(/<[^>]+>/g, "|");
+  // The list on the first tab (articles in no collection here), in reading order, as the tree beside it has them.
+  await prisma.docsTab.create({ data: { projectId: project.id, slug: "docs", name: "Docs", order: 0 } });
+  const { tab } = await (await callerNow()).docs.tab({ project: project.slug, slug: "docs" });
+  const list = (await render(TabContents({ projectSlug: project.slug, contents: tab!.contents }))).replace(/<[^>]+>/g, "|");
   expect([...list.matchAll(/\|(Inviting your team|Billing|Exports)\|/g)].map((m) => m[1])).toEqual(["Inviting your team", "Exports", "Billing"]);
   expect(list).toContain("|Draft|");
   expect(list).toContain("|Unpublished changes|");
@@ -145,14 +146,15 @@ test("a folded collection's band counts what waits in the collections inside it 
   actAs(owner);
   // First a collection that opens with the page; then Billing (folded) with nothing of its own waiting, and a draft in
   // Invoices, inside it.
-  await prisma.collection.create({ data: { projectId: project.id, slug: "start", name: "Start", order: 0 } });
-  const billing = await prisma.collection.create({ data: { projectId: project.id, slug: "billing", name: "Billing", order: 1 } });
+  const { id: tabId } = await prisma.docsTab.create({ data: { projectId: project.id, slug: "docs", name: "Docs", order: 0 } });
+  await prisma.collection.create({ data: { projectId: project.id, slug: "start", name: "Start", order: 0, tabId } });
+  const billing = await prisma.collection.create({ data: { projectId: project.id, slug: "billing", name: "Billing", order: 1, tabId } });
   const invoices = await prisma.collection.create({ data: { projectId: project.id, slug: "invoices", name: "Invoices", order: 0, parentId: billing.id } });
   await prisma.article.create({ data: { projectId: project.id, slug: "plans", title: "Plans", body: "Words.", publishedAt: new Date(), collectionId: billing.id } });
   await prisma.article.create({ data: { projectId: project.id, slug: "refunds", title: "Refunds", body: "Words.", collectionId: invoices.id } });
 
-  const docs = await teamDocs(project.id);
-  const html = await render(TabContents({ projectSlug: project.slug, docs, details: await articleRowDetails(project.id), tab: null, uncollected: docs.uncollected }));
+  const { tab } = await (await callerNow()).docs.tab({ project: project.slug, slug: "docs" });
+  const html = await render(TabContents({ projectSlug: project.slug, contents: tab!.contents }));
   const band = html.slice(html.indexOf('role="region" aria-label="Billing"'), html.indexOf("</summary>", html.indexOf('role="region" aria-label="Billing"'))).replace(/<[^>]+>/g, "|");
   expect(band).toMatch(/1\|* unpublished/);
 });

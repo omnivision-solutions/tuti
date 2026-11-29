@@ -171,6 +171,11 @@ import {
   getDocsInsights,
 } from "./docs-insights";
 import {
+  getDocsCollection,
+  getDocsHome,
+  getDocsTab,
+} from "./docs-pages";
+import {
   getDomain,
   getDomainConnect,
   getDomainPlan,
@@ -480,6 +485,9 @@ export const all = [
   updateAssistantSettings,
   getDocsInsights,
   dismissDocsGap,
+  getDocsHome,
+  getDocsCollection,
+  getDocsTab,
   getReports,
   createArticle,
   updateArticle,

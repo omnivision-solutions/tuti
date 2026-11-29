@@ -2129,7 +2129,7 @@ export const LANDINGS = ["overview", "first", "page"] as const;
 export type DocsLanding = (typeof LANDINGS)[number];
 
 /** tabView's result. */
-const tabOutput = z
+export const tabOutput = z
   .object({
     slug: z.string().describe("Its slug, from its name: the end of its address, /docs/<slug>").meta({ examples: ["guides"] }),
     name: z.string().describe("Its name").meta({ examples: ["Guides"] }),

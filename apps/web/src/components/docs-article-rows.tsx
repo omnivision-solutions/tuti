@@ -1,62 +1,21 @@
-import { prisma } from "@tuti/db";
 import { cn } from "cn";
 import { BracesIcon, ChevronRightIcon, ExternalLinkIcon, FilesIcon, FolderIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
-import { cache, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { DeleteCollectionButton } from "@/components/docs";
 import { AddContentMenu } from "@/components/docs-tree";
 import { LucideIcon } from "@/components/icon-field";
 import { CollectionIcon } from "@/components/collection-icon";
 import { DocsPageHeader } from "@/components/docs-page-header";
-import { portalAddress } from "@/server/custom-domains";
 import { FilterPills } from "@/components/filter-pills";
 import { Badge } from "@/components/ui/badge";
 import { SampleBadge } from "@/components/sample-badge";
-import { type Listing, LISTING_LABELS } from "@/lib/article-listing";
+import { LISTING_LABELS } from "@/lib/article-listing";
 import { timeAgo } from "@/lib/format";
-import { levelSelect } from "@/lib/reader-groups";
-import { accessChoices } from "@/server/docs-queries";
 import { INSIGHTS_DAYS } from "@/server/operations/docs-insights";
-import { accessBadgeFor, articleStats, contentsMeta, type TeamDocs } from "@/server/team-docs";
+import type { ArticleRow, ChildCollection, DocsContents } from "@/server/operations/docs-pages";
 import { Card } from "@/components/ui/card";
-
-/**
- * What article rows say beyond a title, for DocsArticleRows (once per request). The docs' home fetches
- * it with its other queries; a collection's or a tab's page only when it lists articles.
- */
-export const articleRowDetails = cache(async (projectId: string) => {
-  const [details, stats, access, saves] = await Promise.all([
-    prisma.article.findMany({
-      where: { projectId, deletedAt: null },
-      select: {
-        id: true,
-        slug: true,
-        title: true,
-        publishedAt: true,
-        updatedAt: true,
-        listing: true,
-        sample: true,
-        ...levelSelect,
-        changes: { select: { articleId: true, updatedAt: true } },
-        revisions: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1, select: { id: true } },
-      },
-    }),
-    articleStats(projectId),
-    accessChoices(projectId),
-    // When each was last saved (its newest version), in one grouped query: `updatedAt` moves on writes that aren't saves
-    // (a move, a tab's access).
-    prisma.articleRevision.groupBy({ by: ["articleId"], where: { article: { projectId, deletedAt: null } }, _max: { createdAt: true } }),
-  ]);
-  return {
-    detailsOf: new Map(details.map((d) => [d.slug, d])),
-    stats,
-    badge: accessBadgeFor(access),
-    savedAt: new Map(saves.map((s) => [s.articleId, s._max.createdAt])),
-  };
-});
-
-export type ArticleRowDetails = Awaited<ReturnType<typeof articleRowDetails>>;
 
 /** An article's state, where it isn't simply out as written: a draft, or published with changes saved but not published. */
 export type ArticleState = "draft" | "changes" | "published";
@@ -172,36 +131,20 @@ export function NewArticleRow({ href, beside }: { href: string; beside?: ReactNo
  * as written (a dot and "Draft" or "Unpublished changes") and who can read it when that isn't inherited; then its views
  * and how many found it helpful in the last 30 days, as columns (ArticleColumns heads them).
  */
-export function DocsArticleRows({
-  projectSlug,
-  details: { detailsOf, stats, badge, savedAt },
-  articles,
-  reorder = false,
-}: {
-  reorder?: boolean;
-  projectSlug: string;
-  details: ArticleRowDetails;
-  articles: { slug: string; title: string }[];
-}) {
-  return articles.map(({ slug: articleSlug, title }) => {
-    const article = detailsOf.get(articleSlug);
-    const read = article && stats.get(article.id);
-    const state: ArticleState | null = !article ? null : !article.publishedAt ? "draft" : article.changes ? "changes" : null;
-    const facts = [
-      ...(state ? [state] : []),
-      ...(article?.publishedAt && article.listing !== "EVERYWHERE" ? [LISTING_LABELS[article.listing.toLowerCase() as Listing]] : []),
-      ...(!state && article?.publishedAt ? ["published"] : []),
-    ];
-    const access = article && badge(article);
+export function DocsArticleRows({ projectSlug, articles, reorder = false }: { projectSlug: string; articles: ArticleRow[]; reorder?: boolean }) {
+  return articles.map((article) => {
+    const { state } = article;
+    const listing = article.published && article.listing !== "everywhere" ? LISTING_LABELS[article.listing] : null;
+    const facts = [...(state ? [state] : []), ...(listing ? [listing] : []), ...(!state && article.published ? ["published"] : [])];
     return (
-      <li key={articleSlug} draggable={reorder} data-article-slug={reorder ? articleSlug : undefined} className="flex items-center gap-3 py-2.5 data-[drop-target]:bg-docs-selection">
+      <li key={article.slug} draggable={reorder} data-article-slug={reorder ? article.slug : undefined} className="flex items-center gap-3 py-2.5 data-[drop-target]:bg-docs-selection">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <Link href={`/app/${projectSlug}/docs/${articleSlug}`} className="min-w-0 text-sm break-words hover:underline">
-              {title}
+            <Link href={`/app/${projectSlug}/docs/${article.slug}`} className="min-w-0 text-sm break-words hover:underline">
+              {article.title}
             </Link>
-            {article?.sample && <SampleBadge />}
-            {access && <Badge variant="outline">{access}</Badge>}
+            {article.sample && <SampleBadge />}
+            {article.access && <Badge variant="outline">{article.access}</Badge>}
           </div>
           {facts.length > 0 && (
             <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground sm:hidden lg:@max-[40rem]/docs-page:flex">
@@ -216,44 +159,42 @@ export function DocsArticleRows({
           )}
         </div>
         <span className={STATUS}>
-          {(state || article?.publishedAt) && (
+          {(state || article.published) && (
             <span className={cn("inline-flex items-center gap-1.5 text-[13px]", state === "changes" ? "text-highlight-foreground" : "text-muted-foreground")}>
               <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", ARTICLE_STATES[state ?? "published"].dot)} />
               {ARTICLE_STATES[state ?? "published"].label}
             </span>
           )}
-          {!state && article?.publishedAt && article.listing !== "EVERYWHERE" && (
-            <span className="text-xs text-muted-foreground">{LISTING_LABELS[article.listing.toLowerCase() as Listing]}</span>
-          )}
+          {!state && listing && <span className="text-xs text-muted-foreground">{listing}</span>}
         </span>
         {/* The numbers ("–" for none), said in full to the ear (the columns' headings are for the eye). */}
-        <span className={cn(NUMBER, "text-sm", !read?.views && "text-muted-foreground")}>
-          {read?.views ? read.views.toLocaleString("en") : "–"}
+        <span className={cn(NUMBER, "text-sm", !article.views && "text-muted-foreground")}>
+          {article.views ? article.views.toLocaleString("en") : "–"}
           <span className="sr-only">
             {" "}
-            {read?.views === 1 ? "1 view" : `${read?.views ?? 0} views`} in {INSIGHTS_DAYS} days
+            {article.views === 1 ? "1 view" : `${article.views} views`} in {INSIGHTS_DAYS} days
           </span>
         </span>
-        <span className={cn(NUMBER, "text-sm", !read?.helpful && "text-muted-foreground")}>
-          {read?.helpful ? read.helpful.toLocaleString("en") : "–"}
-          <span className="sr-only"> {read?.helpful ?? 0} found it helpful</span>
+        <span className={cn(NUMBER, "text-sm", !article.helpful && "text-muted-foreground")}>
+          {article.helpful ? article.helpful.toLocaleString("en") : "–"}
+          <span className="sr-only"> {article.helpful} found it helpful</span>
         </span>
-        <span className="docs-updated hidden w-20 shrink-0 text-right text-[13px] text-muted-foreground max-sm:hidden">{article ? timeAgo(savedAt.get(article.id) ?? article.updatedAt) : "–"}</span>
+        <span className="docs-updated hidden w-20 shrink-0 text-right text-[13px] text-muted-foreground max-sm:hidden">{timeAgo(new Date(article.saved))}</span>
       </li>
     );
   });
 }
 
-/** A collection inside another, as a row of its parent's group: it opens its page. */
-function ChildCollectionRow({ projectSlug, child, docs, badge }: { projectSlug: string; child: TeamDocs["collections"][number]; docs: TeamDocs; badge: ArticleRowDetails["badge"] }) {
+/** A collection inside another, as a row of its parent's group (or on its parent's page): it opens its page. */
+export function ChildCollectionRow({ projectSlug, child }: { projectSlug: string; child: ChildCollection }) {
   return (
     <li className="flex items-center gap-3 py-2.5">
-      {child.knownIcon && child.icon ? <LucideIcon name={child.icon} className="size-4 text-muted-foreground" /> : <FolderIcon aria-hidden className="size-4 text-muted-foreground" />}
+      {child.icon ? <LucideIcon name={child.icon} className="size-4 text-muted-foreground" /> : <FolderIcon aria-hidden className="size-4 text-muted-foreground" />}
       <Link href={`/app/${projectSlug}/docs/collections/${child.slug}`} className="min-w-0 flex-1 text-sm font-medium break-words hover:underline">
         {child.name}
       </Link>
-      {badge(child) && <Badge variant="outline">{badge(child)}</Badge>}
-      <span className="text-xs text-muted-foreground">{contentsMeta(child, docs)}</span>
+      {child.access && <Badge variant="outline">{child.access}</Badge>}
+      <span className="text-xs text-muted-foreground">{child.contents}</span>
       <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
     </li>
   );
@@ -264,34 +205,10 @@ function ChildCollectionRow({ projectSlug, child, docs, badge }: { projectSlug: 
  * columns headed once, each top-level collection a band (icon, name, count) over its articles and the collections in
  * it; `uncollected`, the articles in no collection (the first tab's), last. Null when it has nothing.
  */
-export function TabContents({
-  projectSlug,
-  docs,
-  details,
-  tab,
-  uncollected,
-}: {
-  projectSlug: string;
-  docs: TeamDocs;
-  details: ArticleRowDetails;
-  tab: string | null;
-  uncollected: TeamDocs["uncollected"];
-}) {
-  const top = docs.collections.filter((c) => c.parent === null && c.tab === tab);
-  const references = docs.references.filter((r) => r.tab === tab);
+export function TabContents({ projectSlug, contents: { groups: top, references, uncollected } }: { projectSlug: string; contents: DocsContents }) {
   if (top.length === 0 && uncollected.length === 0 && references.length === 0) {
     return null;
   }
-  const { badge } = details;
-  /** How many wait to be published in collection `id`, the collections inside it (at any depth) included. */
-  const waitingIn = (id: string): number => {
-    const collection = docs.collections.find((c) => c.id === id);
-    const own = (collection?.articles ?? []).filter((a) => {
-      const d = details.detailsOf.get(a.slug);
-      return d && (!d.publishedAt || d.changes);
-    }).length;
-    return own + docs.collections.filter((c) => c.parentId === id).reduce((sum, c) => sum + waitingIn(c.id), 0);
-  };
   return (
     <Card className="gap-0 py-0">
       {/* The columns are the articles': none over references alone. */}
@@ -301,24 +218,22 @@ export function TabContents({
           key={c.slug}
           // The first open; the rest fold to their band, its count and what waits in it.
           defaultOpen={i === 0}
-          waiting={waitingIn(c.id)}
+          waiting={c.waiting}
           name={c.name}
           href={`/app/${projectSlug}/docs/collections/${c.slug}`}
-          icon={c.knownIcon ? c.icon : null}
-          count={contentsMeta(c, docs)}
+          icon={c.icon}
+          count={c.contents}
           badges={
             <>
-              {badge(c) && <Badge variant="outline">{badge(c)}</Badge>}
+              {c.access && <Badge variant="outline">{c.access}</Badge>}
               {c.sample && <SampleBadge />}
             </>
           }
         >
-          <DocsArticleRows projectSlug={projectSlug} details={details} articles={c.articles} />
-          {docs.collections
-            .filter((other) => other.parentId === c.id)
-            .map((child) => (
-              <ChildCollectionRow key={child.slug} projectSlug={projectSlug} child={child} docs={docs} badge={badge} />
-            ))}
+          <DocsArticleRows projectSlug={projectSlug} articles={c.articles} />
+          {c.children.map((child) => (
+            <ChildCollectionRow key={child.slug} projectSlug={projectSlug} child={child} />
+          ))}
         </ArticleGroup>
       ))}
       {/* The tab's API references, after its collections as in the tree: a band each, like a collection's, that opens its page. */}
@@ -344,7 +259,7 @@ export function TabContents({
       )}
       {uncollected.length > 0 && (
         <ArticleGroup name="Not in a collection" count={`${uncollected.length} ${uncollected.length === 1 ? "article" : "articles"}`}>
-          <DocsArticleRows projectSlug={projectSlug} details={details} articles={uncollected} />
+          <DocsArticleRows projectSlug={projectSlug} articles={uncollected} />
         </ArticleGroup>
       )}
     </Card>
@@ -355,27 +270,29 @@ export function TabContents({
  * A collection's header, on its page and its settings: its icon and name, its description, Add content (and Delete
  * behind "More actions"), then its views as underline tabs: Content and Settings.
  */
-export async function CollectionHeader({
+export function CollectionHeader({
   projectSlug,
+  portal,
   collection,
   hasChildren,
   settings = false,
 }: {
   projectSlug: string;
+  /** The help center's address, for its link (none on its Settings). */
+  portal?: string;
   collection: { slug: string; name: string; description: string; icon: string | null; knownIcon: boolean };
   hasChildren: boolean;
   /** On its Settings tab, whose form has the page's main button (Save): no Add content there. */
   settings?: boolean;
 }) {
   const base = `/app/${projectSlug}/docs/collections/${collection.slug}`;
-  const portal = await portalAddress(projectSlug);
   return (
     <DocsPageHeader
         back={{ href: `/app/${projectSlug}/docs`, label: "Docs" }}
         title={collection.name}
         icon={collection.knownIcon && collection.icon ? <CollectionIcon name={collection.icon} /> : <FolderIcon />}
         description={collection.description || undefined}
-        helpCenter={settings ? undefined : `${portal}/docs/${collection.slug}`}
+        helpCenter={portal && `${portal}/docs/${collection.slug}`}
         actions={settings ? <div id="collection-actions" className="flex items-center gap-[8px]" /> : <AddContentMenu parent={collection.slug} article={collection.slug} />}
         more={settings ? undefined : <DeleteCollectionButton projectSlug={projectSlug} slug={collection.slug} name={collection.name} hasChildren={hasChildren} />}
         filters={
