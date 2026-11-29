@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 
 import { imageKey, imageWidths } from "@tuti/content/media";
-import { type TeamRole, prisma } from "@tuti/db";
+import { Prisma, type TeamRole, prisma } from "@tuti/db";
 import { importsSettled, languageTranslationsDone, resumeToken, translationSource } from "@tuti/jobs";
 import { contentHash } from "@tuti/shared";
 import { SignJWT } from "jose";
@@ -235,14 +235,6 @@ const matrix: Matrix = {
       allowed: "MEMBER",
       call: (slug) => docs.saveArticleSettings(slug, "matrix-draft", {}, form({ listing: "unlisted", keywords: "matrix", description: "By the matrix" })),
     },
-    publishArticle: { allowed: "MEMBER", call: (slug) => docs.publishArticle(slug, "matrix-draft") },
-    // Owners and admins, as screenshots.take. Inline, by Browser Use's fake.
-    takeArticleScreenshots: { allowed: "ADMIN", call: (slug) => withEnv(browserUse.env, () => docs.takeArticleScreenshots(slug, "matrix-screenshots", ["The dashboard"])) },
-    publishArticleChanges: { allowed: "MEMBER", call: (slug) => docs.publishArticleChanges(slug, "matrix-article") },
-    discardArticleChanges: { allowed: "MEMBER", call: (slug) => docs.discardArticleChanges(slug, "matrix-article") },
-    unpublishArticle: { allowed: "MEMBER", call: (slug) => docs.unpublishArticle(slug, "matrix-article") },
-    deleteArticle: { allowed: "MEMBER", call: (slug) => docs.deleteArticle(slug, "matrix-article") },
-    restoreArticle: { allowed: "MEMBER", takesIds: true, call: (slug, f) => docs.restoreArticle(slug, "matrix-draft", f.revisionId) },
   },
   // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
   "reader-language": {
@@ -1161,8 +1153,40 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "apiReferences.tryTarget": { allowed: "public", scope: "read", call: (caller, slug) => caller.apiReferences.tryTarget({ project: slug, reference: "matrix-api", operation: "list-posts" }) },
   "apiReferences.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.apiReferences.update({ project: slug, slug: "matrix-api", hide: ["GET /posts"], published: false }) },
   // The docs' tree: an article dropped into a collection.
+  // An article's own actions, from its editor, the docs' home and the publish queue.
+  "articles.delete": {
+    allowed: "MEMBER",
+    scope: "write",
+    // Back for the next caller once one deleted it.
+    seed: (f) => prisma.article.update({ where: { projectId_slug: { projectId: f.projectId, slug: "matrix-article" } }, data: { deletedAt: null } }),
+    call: (caller, slug) => caller.articles.delete({ project: slug, slug: "matrix-article" }) },
+  "articles.discardChanges": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.discardChanges({ project: slug, slug: "matrix-article" }) },
+  "articles.publish": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.publish({ project: slug, slug: "matrix-draft" }) },
+  "articles.publishChanges": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.publishChanges({ project: slug, slug: "matrix-article" }) },
   "articles.reorder": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.reorder({ project: slug, slug: "matrix-draft", collection: "basics", position: 0 }) },
+  "articles.restore": {
+    allowed: "MEMBER",
+    scope: "write",
+    takesIds: true,
+    // As it was: a restore renames the draft after the version's title (and adds a version).
+    seed: async (f) => {
+      const { articleId } = await prisma.articleRevision.findUniqueOrThrow({ where: { id: f.revisionId }, select: { articleId: true } });
+      await prisma.article.update({ where: { id: articleId }, data: { slug: "matrix-draft", title: "Matrix draft" } });
+      await prisma.articleRevision.deleteMany({ where: { articleId, id: { not: f.revisionId } } });
+    },
+    call: (caller, slug, f) => caller.articles.restore({ project: slug, slug: "matrix-draft", revision: f.revisionId }) },
+  "articles.restoreTakesOut": { allowed: "MEMBER", scope: "read", takesIds: true, call: (caller, slug, f) => caller.articles.restoreTakesOut({ project: slug, slug: "matrix-draft", revision: f.revisionId }) },
   "articles.screenshotsStatus": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.screenshotsStatus({ project: slug, slug: "matrix-article" }) },
+  // Owners and admins, as screenshots.take. Inline, by Browser Use's fake.
+  "articles.takeScreenshots": {
+    allowed: "ADMIN",
+    scope: "write",
+    // Its line back, and no run: one taken fills it (or is still running).
+    seed: async (f) => {
+      await prisma.screenshotRun.deleteMany({ where: { projectId: f.projectId } });
+      await prisma.article.update({ where: { projectId_slug: { projectId: f.projectId, slug: "matrix-screenshots" } }, data: { body: "[Screenshot: The dashboard]", content: Prisma.DbNull } });
+    },
+    call: (caller, slug) => withEnv(browserUse.env, () => caller.articles.takeScreenshots({ project: slug, slug: "matrix-screenshots", shots: [{ show: "The dashboard" }] })) },
   "assistant.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.assistant.get({ project: slug }) },
   "assistant.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.assistant.update({ project: slug, length: "short", instructions: "Say hi", offLimits: ["refund"] }) },
   "autopilot.update": { allowed: "OWNER", scope: "write", call: (caller, slug) => caller.autopilot.update({ project: slug, switches: { complete: true }, tellAdmins: true }) },

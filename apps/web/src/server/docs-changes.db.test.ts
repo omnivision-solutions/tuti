@@ -13,9 +13,9 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
 import { SIGNED_OUT } from "@/lib/read-access";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 
-import { discardArticleChanges, publishArticleChanges, saveArticle } from "./docs";
+import { saveArticle } from "./docs";
 import { docsContents, publishedArticle } from "./docs-queries";
 import { answerSections, searchDocs } from "./docs-search";
 import {
@@ -256,11 +256,12 @@ describe("publishing and discarding", () => {
     actAs(editor);
     const savedAt = async () => (await call(getArticle, as(editor), { slug: SLUG })).changes!.savedAt;
     await edit();
-    expect(await discardArticleChanges(project.slug, SLUG, await savedAt())).toEqual({});
+    const caller = await callerNow();
+    await caller.articles.discardChanges({ project: project.slug, slug: SLUG, savedAt: await savedAt() });
     expect(await prisma.articleChanges.count({ where: { article: { projectId: project.id } } })).toBe(0);
     await edit();
-    expect((await publishArticleChanges(project.slug, SLUG, "2020-01-01T00:00:00.000Z")).error).toMatch(/saved again since/);
-    expect(await publishArticleChanges(project.slug, SLUG, await savedAt())).toEqual({});
+    await expect(caller.articles.publishChanges({ project: project.slug, slug: SLUG, savedAt: "2020-01-01T00:00:00.000Z" })).rejects.toThrow(/saved again since/);
+    await caller.articles.publishChanges({ project: project.slug, slug: SLUG, savedAt: await savedAt() });
     expect(await publishedArticle(project.slug, SLUG)).toMatchObject(NEW);
 
     // Saving the editor's form on a published article keeps the changes too.

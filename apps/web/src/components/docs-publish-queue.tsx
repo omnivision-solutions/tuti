@@ -2,10 +2,10 @@
 
 import { ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { startTransition as inTransition, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { useInOrder } from "@/components/trpc";
+import { useArticleSaves } from "@/components/article-saves";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -20,7 +20,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { plural } from "@/lib/autopilot-words";
 import { publishBatch } from "@/lib/docs-publish-batch";
-import { publishArticle, publishArticleChanges } from "@/server/docs";
 
 type ReviewReason = "edits_required" | "changed";
 
@@ -38,7 +37,8 @@ type WaitingArticle = {
 /** Keep the confirmed versions and review decisions while live updates refresh the rows. */
 export function DocsPublishQueue({ projectSlug, articles }: { projectSlug: string; articles: WaitingArticle[] }) {
   // The page's save queue: an article's actions wait behind the tree's tRPC moves and the rest, as one queue (useInOrder).
-  const inOrder = useInOrder();
+  // Each through tRPC in the page's save queue, the page refreshed before it answers (useArticleSaves).
+  const saves = useArticleSaves(projectSlug);
   const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState(false);
   const [dialogClosed, setDialogClosed] = useState(true);
@@ -72,11 +72,7 @@ export function DocsPublishQueue({ projectSlug, articles }: { projectSlug: strin
     if (!selection) return;
     start(async () => {
       const { published, failed, unattempted, stopped } = await publishBatch(selection.articles, (article) =>
-        inOrder(() =>
-          article.published
-            ? publishArticleChanges(projectSlug, article.slug, article.savedAt, article.revision, true)
-            : publishArticle(projectSlug, article.slug, undefined, article.revision, true),
-        ),
+        article.published ? saves.publishChanges(article.slug, article.savedAt, article.revision) : saves.publish(article.slug, undefined, article.revision),
       );
       setNeedsReview((previous) => {
         const next = new Map(previous);
@@ -91,8 +87,11 @@ export function DocsPublishQueue({ projectSlug, articles }: { projectSlug: strin
       const notices = [...failed, ...(stopped ? [stopped] : []), ...unattempted];
       const reviewSlug = notices[0]?.article.slug;
       if (notices.length) setExpanded(true);
-      setCompletion({ reviewSlug, published, index: selection.index });
-      setOpen(false);
+      // With the refreshes it published with (in this transition).
+      inTransition(() => {
+        setCompletion({ reviewSlug, published, index: selection.index });
+        setOpen(false);
+      });
       const notify = notices.length ? toast.warning : toast.success;
       notify(`Published ${plural(published.length, "article")}`, {
         description: notices.length ? <ul className="space-y-1">{notices.map(({ article, error, code }) => <li key={article.slug}>

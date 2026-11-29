@@ -14,18 +14,9 @@ import type { FormState } from "./form-state";
 import { OperationError } from "./operations";
 import {
   createArticle,
-  deleteArticle as deleteArticleOperation,
-  discardChanges as discardChangesOperation,
-  publishArticle as publishOperation,
-  publishChanges as publishChangesOperation,
-  restoreArticle as restoreOperation,
-  restoreTakesOut,
-  takesOutMessage,
-  unpublishArticle as unpublishOperation,
   updateArticle,
 } from "./operations/docs";
-import { asAdmin, asTeam, call } from "./operations/run";
-import { takeArticleScreenshots as takeScreenshotsOperation } from "./operations/screenshots";
+import { asTeam, call } from "./operations/run";
 import { actingUserId } from "./operations/define";
 
 /** The team's docs actions (see the articles.*, collections.* and tabs.* operations). */
@@ -195,94 +186,3 @@ export async function saveArticleSettings(projectSlug: string, slug: string, _st
   }
   return result;
 }
-
-/** Publish a draft; `edits`: the reviewed Autopilot edits going live with it; `revision`: the newest version the queue reviewed, null if none existed; `withErrorCodes`: return batch error codes. */
-export async function publishArticle(projectSlug: string, slug: string, edits?: string[], revision?: string | null, withErrorCodes = false): Promise<FormState & { code?: string }> {
-  let code: string | undefined;
-  const result = await asTeam(projectSlug, DENIED, async (context) => {
-    try {
-      await call(publishOperation, context, { slug: String(slug), ...(Array.isArray(edits) && { edits: edits.map(String) }), ...(revision !== undefined && { revision: revision === null ? null : String(revision) }) });
-    } catch (error) {
-      if (error instanceof OperationError) code = error.code;
-      throw error;
-    }
-  });
-  // The queue requests batch error codes even when no revision exists; keep legacy callers’ error shapes.
-  return withErrorCodes && result.error ? { ...result, code: code ?? "forbidden" } : code === "edits_required" ? { ...result, code } : result;
-}
-
-/** The article editor's "Take screenshots" (articles.takeScreenshots): the "[Screenshot: …]" lines it listed and the admin confirmed, filled in the background. */
-export async function takeArticleScreenshots(projectSlug: string, slug: string, shows: string[]): Promise<FormState> {
-  const shots = (Array.isArray(shows) ? shows : []).map((show) => ({ show: String(show) }));
-  return asAdmin(projectSlug, "Only project owners and admins can take screenshots", (context) => call(takeScreenshotsOperation, context, { slug: String(slug), shots }));
-}
-
-/** "Publish changes": a published article's unpublished changes go live, if they're still those saved at `savedAt` (the ones reviewed). */
-export async function publishArticleChanges(projectSlug: string, slug: string, savedAt?: string, revision?: string | null, withErrorCodes = false): Promise<FormState & { code?: string }> {
-  let code: string | undefined;
-  const result = await asTeam(projectSlug, DENIED, async (context) => {
-    try {
-      await call(publishChangesOperation, context, { slug: String(slug), savedAt: savedAt === undefined ? undefined : String(savedAt), ...(revision !== undefined && { revision: revision === null ? null : String(revision) }) });
-    } catch (error) {
-      if (error instanceof OperationError) code = error.code;
-      throw error;
-    }
-  });
-  return withErrorCodes && result.error ? { ...result, code: code ?? "forbidden" } : code === "changed" ? { ...result, code } : result;
-}
-
-/** "Discard changes": back to the published version, if the changes are still those saved at `savedAt`. */
-export async function discardArticleChanges(projectSlug: string, slug: string, savedAt?: string): Promise<FormState> {
-  return asTeam(projectSlug, DENIED, (context) =>
-    call(discardChangesOperation, context, { slug: String(slug), savedAt: savedAt === undefined ? undefined : String(savedAt) }),
-  );
-}
-
-export async function unpublishArticle(projectSlug: string, slug: string): Promise<FormState> {
-  return asTeam(projectSlug, DENIED, (context) => call(unpublishOperation, context, { slug: String(slug) }));
-}
-
-export async function deleteArticle(projectSlug: string, slug: string): Promise<FormState> {
-  const result = await asTeam(projectSlug, DENIED, (context) => call(deleteArticleOperation, context, { slug: String(slug) }));
-  if (!result.error) {
-    redirect(`/app/${projectSlug}/docs`);
-  }
-  return result;
-}
-
-/**
- * Restores version `revision` of article `slug`, or the deleted article `slug` (its newest
- * `revision` says which, if several had that slug) as a draft. Returns the article's slug now.
- */
-export async function restoreArticle(
-  projectSlug: string,
-  slug: string,
-  revision: string,
-  dismissEdits: string[] = [],
-): Promise<FormState & { slug?: string; confirm?: { message: string; edits: string[] } }> {
-  let restored: string | undefined;
-  let confirm: { message: string; edits: string[] } | undefined;
-  const result = await asTeam(projectSlug, DENIED, async (context) => {
-    const dismiss = Array.isArray(dismissEdits) ? dismissEdits.map(String) : [];
-    const restore = () => call(restoreOperation, context, { slug: String(slug), revision: String(revision), ...(dismiss.length > 0 && { dismissEdits: dismiss }) });
-    try {
-      restored = (await restore()).slug;
-    } catch (error) {
-      // It takes out Autopilot's waiting edits: said first, naming them, to restore anyway (dismissing those) or not.
-      // The names and ids from one look, so what's confirmed is what's named (one landing after it is named next time).
-      if (error instanceof OperationError && error.code === "edits_waiting") {
-        const taken = await restoreTakesOut(context.projectId, String(slug), String(revision));
-        if (taken.length > 0) {
-          confirm = { message: takesOutMessage(taken), edits: taken.map((edit) => edit.actionId) };
-          return;
-        }
-        // None left to name (decided meanwhile): restored as asked, refused again if one landed since.
-        restored = (await restore()).slug;
-        return;
-      }
-      throw error;
-    }
-  });
-  return confirm ? { confirm } : { ...result, slug: restored };
-}
-
