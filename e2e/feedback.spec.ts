@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import { expect, test } from "./fixtures";
+import type { Page } from "@playwright/test";
+
+import { expect, type Locator, test } from "./fixtures";
 import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
@@ -2441,6 +2443,8 @@ test("Feedback's picked rows: one that can't be done (merged meanwhile) is said,
   // The other went, and the list is fresh, none picked.
   await expect(team.getByRole("link", { name: "Night theme", exact: true })).toHaveCount(0);
   await expect(team.getByRole("toolbar", { name: "Selected posts" })).toHaveCount(0);
+  // The bar gone, toasts go back to the top of the window, here and on every page after.
+  expect(await team.evaluate(() => [document.documentElement.hasAttribute("data-selection-bar"), document.documentElement.style.getPropertyValue("--pane-header-bottom")])).toEqual([false, ""]);
 });
 
 test("Feedback's picked rows go by the list as it is now: Merge keeps the one with the most votes after they changed", async ({ browser }) => {
@@ -2463,8 +2467,103 @@ test("Feedback's picked rows go by the list as it is now: Merge keeps the one wi
   await expect(team.getByText("Status: Planned")).toBeVisible();
   // Its vote count, first in the row (not its number, #2): its author's and the two new ones.
   await expect(team.getByRole("main").getByRole("listitem").filter({ hasText: "Night theme" })).toContainText(/^\s*3 votes\s*Feature requests\s*Night theme/);
+  // Clicked right after the status change, with its toast still up: the toast isn't over Merge (it was, and a pointer
+  // resting on it kept it open).
   await team.getByRole("toolbar", { name: "Selected posts" }).getByRole("button", { name: "Merge…" }).click();
   await expect(team.getByRole("alertdialog").getByRole("radio", { name: /Night theme/ })).toBeChecked();
+});
+
+// A status change's toast (`text`) held by the pointer at its right end, which the bar's menus don't cover (covered, it
+// would lose the pointer, and close after its 4 seconds): it stays up however long the checks take.
+async function holdToast(team: Page, text: string) {
+  const toast = team.locator("[data-sonner-toast]").filter({ hasText: text });
+  const { width, height } = (await toast.boundingBox())!;
+  await toast.hover({ position: { x: width - 12, y: height / 2 } });
+  return toast;
+}
+
+// The toast below Feedback's pane header (its selection bar and the statuses' pills under it), still held (polled: it
+// slides in from above).
+async function clearOfHeader(team: Page, toast: Locator) {
+  const bottom = async (locator: Locator) => ((box) => box.y + box.height)((await locator.boundingBox())!);
+  const headerBottom = Math.max(await bottom(team.getByRole("toolbar", { name: "Selected posts" })), await bottom(team.getByRole("navigation", { name: "Statuses" })));
+  await expect.poll(async () => (await toast.boundingBox())!.y).toBeGreaterThanOrEqual(headerBottom);
+  expect(await toast.evaluate((el) => el.matches(":hover"))).toBe(true);
+}
+
+test("a status change's toast shows below Feedback's header and its selection bar on a laptop, not over them", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(team, "Acme", slug);
+  const api = await apiFor(team, slug);
+  for (const title of ["Dark mode", "Night theme", "Export to PDF"]) {
+    await api("/posts", { board: "feature-requests", title });
+  }
+  // The live stream never opens (its changes are this tab's): opening, it refreshes the page.
+  await team.route("**/api/live?*", () => {});
+  await team.goto(`/app/${slug}/feedback?status=all`);
+  await team.getByRole("checkbox", { name: "Select Dark mode" }).check();
+  await team.getByRole("checkbox", { name: "Select Night theme" }).check();
+  const other = team.getByRole("main").getByRole("listitem").filter({ hasText: "Export to PDF" });
+  await other.getByRole("button", { name: /^Status: / }).click();
+  await team.getByRole("menuitemradio", { name: "Planned" }).click();
+  await clearOfHeader(team, await holdToast(team, "Status: Planned"));
+});
+
+test("a status change's toast shows below Feedback's header and its selection bar on a phone, after a scroll; the bar's menus draw over it", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(team, "Acme", slug);
+  const api = await apiFor(team, slug);
+  // Enough to scroll on a phone; the newest three at the top.
+  for (const title of ["Idea 1", "Idea 2", "Idea 3", "Idea 4", "Night theme", "Dark mode", "Export to PDF"]) {
+    await api("/posts", { board: "feature-requests", title });
+  }
+  const row = (title: string) => team.getByRole("main").getByRole("listitem").filter({ hasText: title });
+  const statuses = team.getByRole("navigation", { name: "Statuses" });
+  const bar = team.getByRole("toolbar", { name: "Selected posts" });
+
+  // On a phone, rows picked with the page scrolled (the header higher up), then back at the top: the toast goes below
+  // the header where it is now.
+  await team.setViewportSize({ width: 390, height: 844 });
+  // The live stream never opens (its changes are this tab's): opening, it refreshes the page, which could close a menu.
+  await team.route("**/api/live?*", () => {});
+  await team.goto(`/app/${slug}/feedback?status=all`);
+  const atTop = (await statuses.boundingBox())!.y;
+  await team.evaluate(() => window.scrollTo(0, 100));
+  await expect.poll(async () => (await statuses.boundingBox())!.y).toBeLessThan(atTop);
+  await team.getByRole("checkbox", { name: "Select Dark mode" }).check();
+  await team.getByRole("checkbox", { name: "Select Night theme" }).check();
+  expect(await team.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await team.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(async () => (await statuses.boundingBox())!.y).toBe(atTop);
+  await row("Export to PDF").getByRole("button", { name: /^Status: / }).click();
+  await team.getByRole("menuitemradio", { name: "Planned" }).click();
+  await clearOfHeader(team, await holdToast(team, "Status: Planned"));
+  // The list refreshed (before a menu opens, which the refresh would close).
+  await expect(row("Export to PDF").getByRole("button", { name: "Status: Planned" })).toBeVisible();
+
+  // The bar's own menus, opening where the toasts now are, draw over them (opened from the keyboard: the pointer stays).
+  await bar.getByRole("button", { name: "Set status" }).press("Enter");
+  const menu = team.getByRole("menu").filter({ has: team.getByRole("menuitem") });
+  await expect.poll(() => menu.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  // The toast still under the pointer, menu items over it, each on top where it's drawn.
+  const menuOverToast = (menu: Element) => {
+    const held = [...document.querySelectorAll("[data-sonner-toast]")].find((t) => t.textContent?.includes("Status: Planned"));
+    if (!held) return "no toast";
+    if (!held.matches(":hover")) return "the toast lost the pointer";
+    const box = held.getBoundingClientRect();
+    const items = [...menu.querySelectorAll("[role=menuitem]")];
+    const over = (item: DOMRect) => item.left < box.right && item.right > box.left && item.top < box.bottom && item.bottom > box.top;
+    if (!items.some((item) => over(item.getBoundingClientRect()))) return "no menu item over the toast";
+    const under = items.filter((item) => {
+      const itemBox = item.getBoundingClientRect();
+      return !item.contains(document.elementFromPoint(itemBox.x + itemBox.width / 2, itemBox.y + itemBox.height / 2));
+    });
+    return under.length ? `under the toast: ${under.map((item) => item.textContent).join(", ")}` : "menu on top";
+  };
+  expect(await menu.evaluate(menuOverToast)).toBe("menu on top");
+  await team.keyboard.press("Escape");
 });
 
 test("Feedback's picked row that leaves the list and comes back (its status set from the pane) isn't picked any more", async ({ browser }) => {

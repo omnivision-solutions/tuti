@@ -1,3 +1,4 @@
+import { prisma } from "@tuti/db";
 import { vi } from "vitest";
 
 // Emails go to a local SMTP fake, readable through `mailbox`.
@@ -13,3 +14,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {}, back: () => {}, forward: () => {}, prefetch: () => {} }),
 }));
+
+// The file's database connection opens here, beside its fresh database, not in its first test's 5 seconds (with
+// the first queries' setup, a few hundred milliseconds on a loaded runner).
+await prisma.$queryRaw`SELECT 1`;

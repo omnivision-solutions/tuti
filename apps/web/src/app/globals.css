@@ -2,3 +2,14 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@tuti/ui/globals.css";
+
+/* While Feedback's selection bar shows (feedback-selection.tsx), top toasts appear below the pane's header (the bar
+   and the statuses' pills under it), not over its actions. While one of its menus is open, opening where the toasts
+   now are, toasts go under menus (z-50) so the menu draws over them; only then, so a dialog's or popover's toasts stay
+   on top. */
+html[data-selection-bar] [data-sonner-toaster][data-y-position="top"] {
+  top: max(calc(var(--pane-header-bottom) + 0.5rem), 1rem) !important;
+}
+html[data-selection-bar]:has([aria-label="Selected posts"] [aria-expanded="true"]) [data-sonner-toaster][data-y-position="top"] {
+  z-index: 40 !important;
+}

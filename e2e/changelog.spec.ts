@@ -1,5 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 
+import type { Browser, Page } from "@playwright/test";
+
 import { expect, type Locator, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
@@ -658,8 +660,11 @@ test("an entry's posts in the editor: a merged one doesn't block saving, and unp
   await expect(team.getByRole("alertdialog")).not.toContainText("completes");
 });
 
-test("the changelog's tags filter it, a page further are older entries, and months jump through them", async ({ browser }, testInfo) => {
-  const checkpoint = checkpoints(testInfo);
+/**
+ * A changelog of 21 published entries, one more than a page holds, and a reader on it. (Two journeys: as one they ran
+ * past the time a journey gets on a loaded runner.)
+ */
+async function twentyOneReleases(browser: Browser) {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
@@ -680,18 +685,33 @@ test("the changelog's tags filter it, a page further are older entries, and mont
   // Over three months: 12 to 21 in October, 2 to 11 in September, Release 1 in August (on page 2).
   await publishedOn(slug, `CASE WHEN number = 1 THEN '2026-08-15' WHEN number <= 11 THEN '2026-09-15' ELSE '2026-10-15' END`);
 
-  const reader = await newPerson(browser, portalUrl(slug));
-  await reader.goto("/changelog");
+  return { slug, reader: await newPerson(browser, portalUrl(slug)) };
+}
+
+const changelogPage = (reader: Page) => {
   const main = reader.getByRole("main");
+  const style = (locator: Locator, property: string) => locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
+  return {
+    main,
+    style,
+    tags: main.getByRole("navigation", { name: "Tags" }),
+    months: main.getByRole("navigation", { name: "Months" }),
+    excerptOf: (title: string) => main.getByRole("article", { name: title }).locator("p", { hasText: "Faster boards" }),
+  };
+};
+
+test("the changelog's entries show excerpts, its tags their counts, and months jump through them", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const { reader } = await twentyOneReleases(browser);
+  const { main, style, tags, months, excerptOf } = changelogPage(reader);
+  await reader.goto("/changelog");
   await expect(main.getByRole("heading", { name: "Release 21" })).toBeVisible();
   await expect(main.getByRole("heading", { name: "Release 1", exact: true })).toHaveCount(0);
   // A pill for each tag the entries have, with its count.
-  const tags = main.getByRole("navigation", { name: "Tags" });
   await expect(tags.getByRole("link")).toHaveText(["All 21", "New 11", "Fixed 10"]);
   await expect(tags.getByRole("link", { name: "All" })).toHaveAttribute("aria-current", "page");
   // The accent is Subscribe's alone (the page's one filled button): the tags are one grey, the timeline's dot and the
   // month index's current month neutral.
-  const style = (locator: Locator, property: string) => locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
   const accent = await style(main.getByRole("button", { name: "Subscribe" }), "background-color");
   const tagOf = (title: string, tag: string) => main.getByRole("article", { name: title }).getByText(tag, { exact: true }).filter({ visible: true });
   const grey = await style(tagOf("Release 21", "New"), "background-color");
@@ -705,7 +725,6 @@ test("the changelog's tags filter it, a page further are older entries, and mont
   // Excerpts, every entry's the same: three lines at most, fading out where cut; the long one's doesn't reach its last
   // paragraph, which its page has.
   const lines = async (excerpt: Locator) => (await excerpt.evaluate((p) => p.getBoundingClientRect().height)) / 28;
-  const excerptOf = (title: string) => main.getByRole("article", { name: title }).locator("p", { hasText: "Faster boards" });
   expect(await lines(excerptOf("Release 21"))).toBe(3);
   expect(await style(excerptOf("Release 21"), "mask-image")).toContain("gradient");
   expect(await lines(excerptOf("Release 20"))).toBeGreaterThan(1);
@@ -736,7 +755,6 @@ test("the changelog's tags filter it, a page further are older entries, and mont
   const dot = latest.locator("p:has(> time) > span[aria-hidden]");
   expect(await style(dot, "background-color")).not.toBe(accent);
   expect(await style(dot, "box-shadow")).not.toContain(accent);
-  const months = main.getByRole("navigation", { name: "Months" });
   await expect(months.getByRole("link")).toHaveCount(3);
   await expect(months.getByRole("link", { name: "October 2026, 10 entries" })).toBeVisible();
   // Plain rows: the current month in the neutral fill, no accent bar beside it.
@@ -773,7 +791,12 @@ test("the changelog's tags filter it, a page further are older entries, and mont
   await expect(reader).toHaveURL(/\/changelog\/page\/2#2026-08$/);
   await expect(main.locator('[id="2026-08"]').getByRole("article")).toHaveAccessibleName("Release 1");
   await expect(main.getByRole("heading", { name: "Release 1", exact: true })).toBeInViewport();
+});
 
+test("the changelog's tags filter it, a page further are older entries, and a phone's menu lists them", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const { slug, reader } = await twentyOneReleases(browser);
+  const { main, style, tags, months, excerptOf } = changelogPage(reader);
   // A chip filters the list; the address keeps it (to share, to reload), and the pages keep it too.
   await reader.goto("/changelog");
   await tags.getByRole("link", { name: "Fixed" }).click();

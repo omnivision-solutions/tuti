@@ -21,12 +21,13 @@ let project: Awaited<ReturnType<typeof createProject>>;
 let number = 0;
 
 // A database not on UTC (one set up on a machine elsewhere): times it writes itself come back as Prisma's, all the same.
-// Before the first query, so every connection has it.
+// Every connection opened after it has it: the ones the setup opened are closed.
 beforeAll(async () => {
   const admin = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await admin.connect();
   await admin.query(`ALTER DATABASE "${new URL(process.env.DATABASE_URL!).pathname.slice(1)}" SET TimeZone TO 'Europe/Berlin'`);
   await admin.end();
+  await prisma.$disconnect();
 });
 
 // AI on (Autopilot needs it), with local fakes.
