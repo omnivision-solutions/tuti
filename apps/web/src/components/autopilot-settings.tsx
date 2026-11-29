@@ -460,6 +460,10 @@ export function AutopilotEmailsChoice({ choice, timeZone }: { choice: "AS_THEY_H
           saving.current = false;
           setPicked(last);
           toast.error(result.error);
+          // An earlier pick in the queue was saved: the page as saved, as below.
+          if (last !== saved) {
+            router.refresh();
+          }
           return;
         }
         last = next;
