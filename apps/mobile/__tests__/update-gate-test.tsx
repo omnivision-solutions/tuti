@@ -53,12 +53,14 @@ afterEach(async () => {
   jest.useRealTimers();
 });
 
-// Back from `ms` in the background: by default long enough that it's an open like a launch.
+// Back from exactly `ms` in the background (the clock held still on each side): by default long enough to be an open.
 const comeBack = (ms = AWAY_MS) =>
   act(async () => {
+    const now = jest.spyOn(Date, "now");
     const left = Date.now();
+    now.mockReturnValue(left);
     foreground!("background");
-    jest.spyOn(Date, "now").mockReturnValue(left + ms);
+    now.mockReturnValue(left + ms);
     foreground!("active");
   });
 const app = () => render(<UpdateGate><Text>Inbox</Text></UpdateGate>);
