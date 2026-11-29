@@ -261,6 +261,46 @@ test("each subscriber gets an entry in their language where its version there is
   }
 });
 
+test("a translation landing just after the email run reads the entry holds the run, so the German subscriber still gets German", async () => {
+  await languages({ languages: [{ code: "de", live: true }] });
+  const created = await call(createChangelogEntry, as(), { title: TITLE, body: BODY });
+  const german = `e2e-de-${project.slug}@example.com`;
+  await subscriber(german, "de");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  model.reply(reply("de"), () => held);
+  // The publish's run reads the entry while German is translating; the translation then lands (its own run, queued as it
+  // ends, waits till the publish's has decided) before the publish's run goes on.
+  const read = prisma.changelogEntry.findUnique.bind(prisma.changelogEntry);
+  let landed = () => {};
+  const translated = new Promise<void>((resolve) => (landed = resolve));
+  let decided = () => {};
+  const publishRunDone = new Promise<void>((resolve) => (decided = resolve));
+  let runs = 0;
+  const spy = vi.spyOn(prisma.changelogEntry, "findUnique").mockImplementation((async (args: Parameters<typeof read>[0]) => {
+    // Only the email run's read of the entry (the only one asking for its due time).
+    if (!args.select?.subscribersEmailDueAt) {
+      return read(args);
+    }
+    runs++;
+    if (runs === 1) {
+      const entry = await read(args);
+      release();
+      await translated;
+      return entry;
+    }
+    landed();
+    await publishRunDone;
+    return read(args);
+  }) as never);
+  onTestFinished(() => spy.mockRestore());
+  await call(publishChangelogEntry, as(), { number: created.number, emailSubscribers: true });
+  decided();
+  await languageTranslationsDone();
+  expect(runs).toBe(2);
+  expect(mailbox.emails.filter((m) => m.to.includes(german)).map((m) => m.subject)).toEqual([expect.stringContaining("[de] Dark mode")]);
+});
+
 test("a German version behind the entry (its translation still to come, past the wait) isn't sent: the default language's is", async () => {
   await languages({ languages: [{ code: "de", live: true }] });
   const created = await call(createChangelogEntry, as(), { title: TITLE, body: BODY });
