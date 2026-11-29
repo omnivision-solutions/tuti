@@ -257,6 +257,22 @@ test("the switch goes from the page's latest read, not the token the text was lo
   expect(document.querySelector<HTMLInputElement>('input[name="version"]')!.value).toBe("v-on");
 });
 
+test("Keep up to date goes on from the new version at once: typed before its refresh lands, the next Save goes through", async () => {
+  const held = holdRefresh();
+  keepChangelogVersionUpToDate.mockImplementation(async () => {
+    router.refresh();
+    return { version: "v2" };
+  });
+  saveChangelogVersion.mockResolvedValue({ version: "v3" });
+  await form();
+  await act(async () => keep().click());
+  // Answered, its refresh still on its way: typed, and saved from the switch's version.
+  type(title(), "Dunkler Modus für alle");
+  await submit();
+  expect((saveChangelogVersion.mock.calls[0]![4] as FormData).get("version")).toBe("v2");
+  await act(async () => held.refreshed());
+});
+
 test("a first toggle (no version yet) gives Save the new version's token, so the next save isn't refused", async () => {
   keepChangelogVersionUpToDate.mockResolvedValue({ version: "v-made" });
   saveChangelogVersion.mockResolvedValue({ version: "v-saved" });

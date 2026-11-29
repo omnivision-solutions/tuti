@@ -405,8 +405,9 @@ function KeepUpToDate({
         setChecked(!next);
         toast.error(result.error);
       } else {
-        // With the page's refresh (the keep's), as Save's token is.
-        inTransition(() => onSaved(version, result.version!));
+        // At once, as a plain Save's: the switch replaces no text on screen, so typing before the refresh lands goes
+        // from the new version.
+        onSaved(version, result.version!);
       }
     });
   };
