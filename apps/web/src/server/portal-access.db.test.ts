@@ -16,7 +16,7 @@ import { proxy } from "@/proxy";
 import { getSession } from "@/server/session";
 import { sessionContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
-import { actAs, addComment, createProject, findSimilarPosts, onPortal, redirectTarget, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addComment, asTheApp, createProject, findSimilarPosts, onPortal, redirectTarget, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 import * as askAi from "@/test/ask-ai";
@@ -25,7 +25,6 @@ import * as askAi from "@/test/ask-ai";
 const PRIVATE = "This portal is private: sign in as one of its readers";
 
 import { createApiKey } from "@/test/developers";
-import * as changelog from "./changelog";
 import * as changelogSeen from "./changelog-seen";
 import * as docsReaders from "./docs-readers";
 import { canActIn } from "./membership";
@@ -223,7 +222,7 @@ const readers: { name: string; account?: true; served: (slug: string) => Promise
         ),
   },
   { name: "commenting (comments.create)", account: true, served: async () => !(await addComment({}, form({ postId: fixture.postId, body: "Me too" }))).error },
-  { name: "reacting to the changelog", account: true, served: async (slug) => !(await changelog.reactToChangelogEntry(slug, 1, "tada", true)).error },
+  { name: "reacting to the changelog", account: true, served: async (slug) => !("error" in (await asTheApp((caller) => caller.changelog.react({ project: slug, number: 1, reaction: "tada", reacted: true })))) },
   { name: "what's new seen", account: true, served: async (slug) => !(await changelogSeen.markChangelogSeen(slug, new Date().toISOString())).error },
 ];
 

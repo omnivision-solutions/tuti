@@ -4,12 +4,19 @@ import { languageTranslationsDone, translationSource } from "@tuti/jobs";
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
-import { keepChangelogVersionUpToDate, saveChangelogVersion } from "./changelog";
+/** The editor's Keep up to date and Save on a version, through the router as the request's own session: `{ version }`, or the refusal's message. */
+const keepChangelogVersionUpToDate = (project: string, number: number, language: "de" | "fr", keepUpToDate: boolean, version: string) =>
+  asTheApp((caller) => caller.changelog.saveTranslation({ project, number, language, keepUpToDate, version })).then((answer): { version?: string; error?: string } =>
+    "error" in answer ? answer : { version: answer.version },
+  );
+const saveChangelogVersion = (project: string, number: number, language: "de" | "fr", input: { title: string; content: string; version: string }) =>
+  asTheApp((caller) => caller.changelog.saveTranslation({ project, number, language, ...input }));
+
 import { entryLanguages } from "./changelog-languages";
 import { createChangelogEntry, publishChangelogEntry, updateChangelogEntry } from "./operations/changelog";
-import { getChangelogTranslation, saveChangelogTranslation } from "./operations/changelog-translations";
+import { getChangelogTranslation, saveChangelogTranslation, VERSION_CHANGED } from "./operations/changelog-translations";
 import { OperationError } from "./operations/define";
 import { updateLanguages } from "./operations/languages";
 import { call } from "./operations/run";
@@ -209,7 +216,7 @@ test("Keep up to date from the editor after the English changed: the page's new 
   // The English edited (by a teammate, say) while the version stays open.
   await call(updateChangelogEntry, as(), { number, body: "Switch themes from the menu." });
   actAs(owner);
-  expect(await keepChangelogVersionUpToDate(project.slug, number, "de", true, opened.version)).toMatchObject({ changed: true });
+  expect(await keepChangelogVersionUpToDate(project.slug, number, "de", true, opened.version)).toEqual({ error: VERSION_CHANGED });
   // The page's next read (the editor reads it again): on, and translated.
   const now = await call(getChangelogTranslation, as(), { number, language: "de" });
   model.reply(reply("de", TITLE, "Switch themes from the menu."));
@@ -236,11 +243,9 @@ test("Keep up to date turned on where there's no version yet, then Save before i
   expect(toggled.version).toBeDefined();
   expect(toggled.version).not.toBe(none.version);
   // Save, its translation still on its way: the toggle's token is current.
-  const form = new FormData();
-  form.set("title", "Dunkler Modus");
-  form.set("content", JSON.stringify(paragraph("Wechsle das Design im Profilmenü.")));
-  form.set("version", toggled.version!);
-  expect(await saveChangelogVersion(project.slug, number, "de", {}, form)).toMatchObject({ version: expect.any(String) });
+  expect(await saveChangelogVersion(project.slug, number, "de", { title: "Dunkler Modus", content: JSON.stringify(paragraph("Wechsle das Design im Profilmenü.")), version: toggled.version! })).toMatchObject({
+    version: expect.any(String),
+  });
   release();
   await languageTranslationsDone();
   // Saving turned Keep up to date off: the translation finishing writes nothing over it.

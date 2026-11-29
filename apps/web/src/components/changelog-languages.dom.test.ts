@@ -3,9 +3,27 @@ import { act, createContext, createElement as h, startTransition, StrictMode } f
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { TRPCClientError } from "@trpc/client";
+
+// The version's Save and Keep up to date, as each is answered here: what a save sent (the form) and a Keep's switch,
+// answered `{ version }` or `{ error, changed? }` as the editor reads them.
 const saveChangelogVersion = vi.fn();
 const keepChangelogVersionUpToDate = vi.fn();
-vi.mock("@/server/changelog", () => ({ saveChangelogVersion, keepChangelogVersionUpToDate }));
+/** changelog.saveTranslation through /api/trpc: a save (its form's fields) or a Keep up to date, answered by the fakes above. */
+const saveTranslation = vi.fn(async (input: { project: string; number: number; language: string; title?: string; content?: unknown; version: string; keepUpToDate?: boolean }) => {
+  const form = new FormData();
+  for (const [name, value] of Object.entries({ title: input.title, content: input.content, version: input.version })) {
+    if (value !== undefined) form.set(name, String(value));
+  }
+  const answer = (await (input.keepUpToDate === undefined
+    ? saveChangelogVersion(input.project, input.number, input.language, {}, form)
+    : keepChangelogVersionUpToDate(input.project, input.number, input.language, input.keepUpToDate, input.version))) as { version?: string; error?: string; changed?: boolean };
+  if (answer.error) {
+    // Refused as the router refuses: its message, and the operation's code ("changed": changed meanwhile).
+    throw Object.assign(new TRPCClientError(answer.error), { shape: { message: answer.error }, data: { code: answer.changed ? "changed" : "refused" } });
+  }
+  return { version: answer.version };
+});
 // The editor's saving context (its Save in the top bar says when it's saving), without the rest of the changelog editor.
 const setPending = vi.fn();
 const ChangelogSavingContext = createContext<{ setPending: (pending: boolean) => void } | null>(null);
@@ -13,14 +31,14 @@ vi.mock("@/components/changelog", () => ({ ChangelogSavingContext, ChangelogSave
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("next/link", () => ({ default: ({ href, ...props }: { href: string }) => h("a", { href, ...props }) }));
-vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
+vi.mock("@/components/trpc", async (original) => ({ ...(await original<object>()), useTRPCClient: () => ({ changelog: { saveTranslation: { mutate: saveTranslation } } }) }));
 // The editor's Ask AI (its server action reads the app's addresses as it loads): unused here, and kept offline.
 const uploadImage = vi.fn();
 vi.mock("@/lib/upload-image", () => ({ uploadImage, uploadFile: vi.fn() }));
 const toast = Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() });
 vi.mock("sonner", () => ({ toast }));
 
-const { ArticleVersionSave, ChangelogVersionEditor } = await import("./changelog-languages");
+const { ArticleVersionSave, ChangelogEntryVersionEditor } = await import("./changelog-languages");
 const { versionFormKey, versionTextKey } = await import("@/lib/changelog-versions");
 type VersionView = import("./changelog-languages").VersionView;
 const { forgetPageTries } = await import("./rich-editor");
@@ -64,13 +82,13 @@ async function form(props: Partial<typeof view> = {}, extra: Record<string, unkn
           ChangelogSavingContext,
           { value: { setPending } },
           // Keyed as the page keys it (versionFormKey, versionTextKey), so a re-render here remounts the form exactly where the page would.
-          h(ChangelogVersionEditor, {
+          h(ChangelogEntryVersionEditor, {
             key: versionFormKey({ ...view, ...changes }),
             formKey: versionTextKey({ ...view, ...changes }),
             projectSlug: "acme",
-            // The page passes them bound to the entry and the language.
-            save: (state: object, formData: FormData) => saveChangelogVersion("acme", 1, "de", state, formData),
-            keep: (on: boolean, version: string) => keepChangelogVersionUpToDate("acme", 1, "de", on, version),
+            // The entry and the language, as the page passes them.
+            number: 1,
+            language: "de",
             defaultName: "English",
             view: { ...view, ...changes },
             mediaUrls: shownMedia,
