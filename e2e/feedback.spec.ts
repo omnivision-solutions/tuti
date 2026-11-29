@@ -149,12 +149,10 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   const phoneVoters = team.getByRole("main").getByRole("group", { name: "Voters" });
   expect((await phoneVoters.boundingBox())!.y).toBeGreaterThanOrEqual(comments.y + comments.height);
   await expect(phoneVoters).toContainText("2 voters");
-  // The toasts gone, for the screenshot.
-  await expect(team.getByText(`ETA: ${next}`)).toBeHidden({ timeout: 10_000 });
   await expect(team.getByRole("main").getByRole("list", { name: "Voters" }).getByRole("listitem")).toHaveText([/Bo$/, /Ada$/]);
   // From the top: scrolled, the full-page shot draws the top bar where the window was.
   await team.evaluate(() => window.scrollTo(0, 0));
-  await checkpoint(team, "team-post-phone");
+  await checkpoint(team, "team-post-phone", { toasts: false });
   await team.setViewportSize({ width: 1280, height: 720 });
   // The merged one says where it went, without the votes and comments that moved there.
   await team.goto(`/app/${slug}/p/2`);

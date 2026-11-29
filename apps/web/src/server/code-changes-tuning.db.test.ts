@@ -60,14 +60,10 @@ test("values outside the server's range, or not one of its options, are refused 
   expect(await stored()).toEqual({});
 });
 
-test("owners only: an admin sees the values and can't change them, a member neither; a key works while whoever created it owns the project", async () => {
+test("owners only: an admin's key can't change the values; a key works while whoever created it owns the project", async () => {
+  // Who may call it (admins and members can't): the authorization matrix. An admin's read and write key can't do what
+  // only owners do; an owner's can.
   const admin = await addMember(project.id, "ADMIN");
-  const member = await addMember(project.id, "MEMBER");
-  await expect(call(updateCodeChangesTuning, as(admin), { "decide.rounds": 6 })).rejects.toMatchObject({ status: 403 });
-  await expect(call(updateCodeChangesTuning, as(member), { "decide.rounds": 6 })).rejects.toMatchObject({ status: 403 });
-  expect(await stored()).toEqual({});
-
-  // An admin's read and write key can't do what only owners do; an owner's can.
   actAs(admin);
   const adminKey = (await createApiKey(project.slug, "Admin's", "WRITE")).key!;
   actAs(owner);

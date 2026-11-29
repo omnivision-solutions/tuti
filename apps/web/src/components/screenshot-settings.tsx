@@ -2,7 +2,7 @@
 
 import { InfoIcon, LoaderCircleIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { useCustomizeForm, useFieldChanged } from "@/components/customize-shell";
@@ -295,22 +295,26 @@ function DomainField({ settings, signIn, found, checking, saves }: { settings: S
     input.current?.focus();
   };
   const skippedField = useRef<HTMLInputElement>(null);
-  useFieldChanged(typedField, typed);
-  useFieldChanged(skippedField, skipped);
-  // Saved with another address, none are removed (the server clears them too): sent so, so what the form takes as
-  // saved matches what the field starts again with (it's keyed on the address).
-  useEffect(() => {
-    const form = skippedField.current?.form;
-    // Set on every submit, so one refused (another address, no password) leaves the next with the list again.
-    const clear = () => {
+  // Saved with another address, none are removed (the server clears them too): the field holds none while the address
+  // differs, so what's sent, and what the form takes as saved, matches what the field starts again with (it's keyed on
+  // the address). Kept up as the address is typed; set here only, not by a value prop, which React writes back on every
+  // render (one while a save runs would put the list back, and the form would take it for a change once saved).
+  useLayoutEffect(() => {
+    const field = skippedField.current;
+    const form = field?.form;
+    const follow = () => {
       const address = form?.elements.namedItem("appUrl");
-      if (skippedField.current) {
-        skippedField.current.value = address instanceof HTMLInputElement && address.value.trim() !== (settings.appUrl ?? "") ? "" : skipped.join("\n");
+      if (field) {
+        field.value = address instanceof HTMLInputElement && address.value.trim() !== (settings.appUrl ?? "") ? "" : skipped.join("\n");
       }
     };
-    form?.addEventListener("submit", clear);
-    return () => form?.removeEventListener("submit", clear);
+    follow();
+    // Before the form reads its fields (its own listener, on the same event).
+    form?.addEventListener("input", follow, true);
+    return () => form?.removeEventListener("input", follow, true);
   }, [settings.appUrl, skipped]);
+  useFieldChanged(typedField, typed);
+  useFieldChanged(skippedField, skipped);
   const auto = found.filter(({ host }) => !typed.includes(host) && !skipped.includes(host));
   const added = signIn === "password" && settings.passwordSet && typed.some((host) => !saved.includes(host) && !found.some((one) => one.host === host));
 
@@ -326,7 +330,7 @@ function DomainField({ settings, signIn, found, checking, saves }: { settings: S
   return (
     <>
       <input ref={typedField} type="hidden" name="otherDomains" value={typed.join("\n")} />
-      <input ref={skippedField} type="hidden" name="skippedDomains" value={skipped.join("\n")} />
+      <input ref={skippedField} type="hidden" name="skippedDomains" />
       <div
         className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-lg border border-input bg-card p-1.5 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-background"
         aria-busy={checking}

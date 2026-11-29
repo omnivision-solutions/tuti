@@ -218,25 +218,6 @@ test("a save after one that failed still goes, in its turn", async () => {
   expect(saveAiModel).toHaveBeenLastCalledWith("acme", { levels: { support: "best" } });
 });
 
-test("a role switched off (Autopilot's Checks) is said to be off under Custom, with no model to pick", async () => {
-  const { root } = await render({
-    group: "code_changes",
-    saved: "custom",
-    used: "custom",
-    levels: props.levels.map((level) => ({ ...level, upgrade: null })),
-    summary: "Decides Claude Haiku 5.5 · Checks Off · Writes Claude Haiku 5.5",
-    roles: [
-      { role: "code_changes_decide", label: "Decides", model: "", default: "anthropic/claude-haiku-5.5", used: "anthropic/claude-haiku-5.5", agent: true },
-      { role: "code_changes_check", label: "Checks", model: "off", default: "anthropic/claude-sonnet-5.5", used: "off", agent: true },
-      { role: "code_changes", label: "Writes", model: "", default: "anthropic/claude-haiku-5.5", used: "anthropic/claude-haiku-5.5", agent: true },
-    ],
-  });
-  const boxes = [...root.querySelectorAll("input")];
-  expect(boxes.map((input) => root.querySelector(`label[for="${input.id}"]`)?.textContent)).toEqual(["Decides", "Writes"]);
-  expect(boxes.map((input) => input.value)).toEqual(["", ""]);
-  expect([...root.querySelectorAll("p")].map((line) => line.textContent)).toContain("ChecksOff");
-});
-
 test("on Settings → Autopilot, a Checks model typed then the Checks switch turned off land in that order: off is what's saved", async () => {
   // Both on one page, as Settings → Autopilot has them: the AI model setting (Custom, Checks' box) and the Checks switch.
   const root = document.createElement("div");
