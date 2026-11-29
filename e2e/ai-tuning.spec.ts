@@ -361,6 +361,8 @@ test("a save of Advanced tuning that fails while another owner's change lands ke
     await saveFails.opened;
     return route.abort();
   };
+  // A value saved through the API that only rounds to the server's (0.495 shows as 50%): its Reset is a change to save.
+  await stored(slug, { "propose.edit.maybe": 0.495 });
   await owner.route(refresh, holdRefresh);
   await owner.goto(`/app/${slug}/settings/autopilot/tuning`);
   await expect(writing).toHaveValue("10");
@@ -368,19 +370,21 @@ test("a save of Advanced tuning that fails while another owner's change lands ke
   streamOpens.open();
   await streamRendered.opened;
   await deciding.fill("11");
+  await owner.getByRole("button", { name: "Reset To fix an article" }).click();
   await owner.route("**/api/trpc/**", failSave);
   await save.click();
   streamLands.open();
   await expect(writing).toHaveValue("3");
   await expect(owner.getByRole("button", { name: "Saving…" })).toBeDisabled();
   saveFails.open();
-  // The error and what was typed stay; a field not typed in shows what's stored.
+  // The error, what was typed and the reset stay; a field not typed in shows what's stored.
   await expect(failure).toBeVisible();
   await expect(save).toBeEnabled();
   await expect(deciding).toHaveValue("11");
   await expect(writing).toHaveValue("3");
+  await expect(owner.getByText("Changed from 50%")).toHaveCount(0);
   await checkpoints(testInfo)(owner, "team-settings-ai-tuning-save-failed");
-  // The next Save saves the typed value and leaves the other owner's alone.
+  // The next Save saves the typed value and the reset, and leaves the other owner's alone.
   await owner.unroute(refresh, holdRefresh);
   await owner.unroute("**/api/trpc/**", failSave);
   await save.click();

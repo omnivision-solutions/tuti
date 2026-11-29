@@ -92,12 +92,8 @@ export function CodeChangesTuningSettings({
 }) {
   const { tuning, labels, owner } = props;
   const editable = owner && tuning.available;
-  // What's stored: the form, and what was reset in it, start again as it changes.
+  // What's stored: the form, and what was reset in it, start again as it changes (see formKey).
   const stored = JSON.stringify([tuning.updatedAt, KEYS.map((key) => tuning.values[key].saved)]);
-  // The values reset since the last save: Save sends "" for those, so they follow the server again.
-  const [reset, setReset] = useState<{ stored: string; keys: Key[] }>({ stored, keys: [] });
-  const resets = reset.stored === stored ? reset.keys : [];
-  const setResets = (keys: Key[]) => setReset({ stored, keys });
   const cards = useRef<HTMLDivElement>(null);
   // While it saves, nothing is reset: the form starts again once saved, and a reset made meanwhile would be lost.
   const [saving, setSaving] = useState(false);
@@ -109,6 +105,10 @@ export function CodeChangesTuningSettings({
   if (formKey !== stored && !saving && !failed) {
     setFormKey(stored);
   }
+  // The values reset since the form started: Save sends "" for those, so they follow the server again.
+  const [reset, setReset] = useState<{ formKey: string; keys: Key[] }>({ formKey, keys: [] });
+  const resets = reset.formKey === formKey ? reset.keys : [];
+  const setResets = (keys: Key[]) => setReset({ formKey, keys });
   /** Puts the server's value back in each field, for Save. */
   const putBack = (keys: Key[], row = false) => {
     const fields = cards.current?.querySelector("form")?.elements;
@@ -140,9 +140,9 @@ export function CodeChangesTuningSettings({
   };
   const [typed, setTyped] = useState(false);
   // Saved (the form starts again from what's saved): nothing typed is left.
-  const [typedFor, setTypedFor] = useState(stored);
-  if (typedFor !== stored) {
-    setTypedFor(stored);
+  const [typedFor, setTypedFor] = useState(formKey);
+  if (typedFor !== formKey) {
+    setTypedFor(formKey);
     setTyped(false);
   }
   /** "Reset to defaults": every field back to its default, saved or only typed; the saved ones are reset when saved. */
