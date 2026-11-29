@@ -2,7 +2,7 @@ import { describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Alert } from "react-native";
 
-import Projects from "@/app/inbox/projects";
+import Projects from "~/app/inbox/projects";
 
 const mockBack = jest.fn();
 const mockPush = jest.fn();
@@ -16,7 +16,7 @@ const mockApi = async () => ({
     { slug: "kite", name: "Kite Labs", role: "MEMBER", openConversations: 1 },
   ],
 });
-jest.mock("@/lib/session", () => ({
+jest.mock("~/lib/session", () => ({
   useApi: () => mockApi,
   useSession: () => ({ session: { project: "acme" }, setProject: mockSetProject, signOut: mockSignOut }),
 }));

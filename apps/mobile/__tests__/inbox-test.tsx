@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo, ActionSheetIOS, Alert, AppState, BackHandler } from "react-native";
 
-import Inbox from "@/app/index";
-import { type Conversation, markRead } from "@/lib/conversation";
-import { type InboxView, type Page, type Row, rowPath } from "@/lib/inbox";
-import { forgetChosen } from "@/lib/layout";
-import { cached, cacheGeneration, forgetCached, inboxKey, keep, projectsKey, startCache, viewsKey } from "@/lib/offline";
+import Inbox from "~/app/index";
+import { type Conversation, markRead } from "~/lib/conversation";
+import { type InboxView, type Page, type Row, rowPath } from "~/lib/inbox";
+import { forgetChosen } from "~/lib/layout";
+import { cached, cacheGeneration, forgetCached, inboxKey, keep, projectsKey, startCache, viewsKey } from "~/lib/offline";
 
 // The native header as plain views: the switcher's items as buttons, the search bar as a field.
 jest.mock("expo-router", () => {
@@ -46,7 +46,7 @@ let mockParams: Record<string, string | undefined> = {};
 // The Inbox's header, its height (iOS draws it over the screen).
 jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 120 }));
 // The conversation beside the list is the conversation screen's own (tested there): here, which one and how it leaves.
-jest.mock("@/app/conversation/[number]", () => {
+jest.mock("~/app/conversation/[number]", () => {
   const React = require("react");
   const { Pressable, Text } = require("react-native");
   return {
@@ -56,7 +56,7 @@ jest.mock("@/app/conversation/[number]", () => {
 });
 // Notifications are tested on their own (__tests__/notifications-test.tsx): here, only when the Inbox offers them.
 const mockOffer = jest.fn(async () => {});
-jest.mock("@/components/notifications", () => ({ offerNotifications: () => mockOffer() }));
+jest.mock("~/components/notifications", () => ({ offerNotifications: () => mockOffer() }));
 let mockFocus: (() => void) | null = null;
 let mockCovered = false;
 
@@ -65,7 +65,7 @@ const mockSessions = new Map<string, typeof mockSession>();
 const mockApi = jest.fn<(path: string, init?: unknown) => Promise<unknown>>();
 const mockSetProject = jest.fn<(slug: string) => Promise<void>>(() => Promise.resolve());
 const mockSignOut = jest.fn<() => Promise<void>>(() => Promise.resolve());
-jest.mock("@/lib/session", () => ({
+jest.mock("~/lib/session", () => ({
   useApi: () => mockApi,
   // A session object per project, as the app has one when the project changes: what a load started for one keeps.
   useSession: () => {
@@ -79,7 +79,7 @@ jest.mock("@/lib/session", () => ({
 // The stream is tested on its own (src/lib/live.test.ts): here the test sends its updates.
 let mockLive: ((update: { kind: "all" } | { kind: "conversation"; number: number }) => void) | null = null;
 let mockOpened = 0;
-jest.mock("@/lib/live", () => ({
+jest.mock("~/lib/live", () => ({
   openLive: (_session: unknown, onUpdate: typeof mockLive) => {
     mockLive = onUpdate;
     mockOpened++;

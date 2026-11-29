@@ -3,9 +3,9 @@ import { StatusBar } from "expo-status-bar";
 import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
-import { useNotifications } from "@/components/notifications";
-import { SessionProvider, useSession } from "@/lib/session";
-import { useNavigationTheme } from "@/lib/theme";
+import { useNotifications } from "~/components/notifications";
+import { SessionProvider, useSession } from "~/lib/session";
+import { useNavigationTheme } from "~/lib/theme";
 
 void SplashScreen.preventAutoHideAsync();
 

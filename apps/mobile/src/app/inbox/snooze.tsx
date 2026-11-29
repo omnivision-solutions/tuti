@@ -2,8 +2,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActionSheetIOS, Platform, Pressable, ScrollView, StyleSheet, Text } from "react-native";
 
-import { snoozeChoices } from "@/lib/details";
-import { useColors } from "@/lib/theme";
+import { snoozeChoices } from "~/lib/details";
+import { useColors } from "~/lib/theme";
 
 /** A snooze chosen for a conversation: till `at`, or null to wake it. */
 type Chosen = (number: number, at: Date | null) => void;

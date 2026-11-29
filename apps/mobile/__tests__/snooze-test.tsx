@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Platform } from "react-native";
 
-import Snooze, { pickSnooze } from "@/app/inbox/snooze";
+import Snooze, { pickSnooze } from "~/app/inbox/snooze";
 
 const mockBack = jest.fn();
 const mockPush = jest.fn();

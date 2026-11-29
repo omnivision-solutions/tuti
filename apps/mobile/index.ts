@@ -2,6 +2,6 @@
 // background task, which runs this file with no screen.
 import "expo-router/entry";
 
-import { startNotificationActions } from "@/lib/notification-actions";
+import { startNotificationActions } from "~/lib/notification-actions";
 
 startNotificationActions();

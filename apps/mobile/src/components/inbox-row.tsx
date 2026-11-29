@@ -3,8 +3,8 @@ import { memo, useRef } from "react";
 import { type HostInstance, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 
-import { ageOf, initialsOf, lineOf, personOf, type Row, searchAgeOf, searchStatusOf, spokenAgeOf } from "@/lib/inbox";
-import { type Colors } from "@/lib/theme";
+import { ageOf, initialsOf, lineOf, personOf, type Row, searchAgeOf, searchStatusOf, spokenAgeOf } from "~/lib/inbox";
+import { type Colors } from "~/lib/theme";
 
 // A person's face colour (the theme's `faces`): the same one each time.
 const faceOf = (name: string, faces: string[]) => faces[[...name].reduce((sum, c) => sum + c.charCodeAt(0), 0) % faces.length]!;

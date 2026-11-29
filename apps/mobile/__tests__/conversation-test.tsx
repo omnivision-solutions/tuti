@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo } from "react-native";
 
-import ConversationRoute, { ConversationPane } from "@/app/conversation/[number]";
-import { onForgetChosen } from "@/lib/layout";
-import { ApiError } from "@/lib/api";
-import { cached, cacheGeneration, conversationKey, forgetCached, keep, startCache } from "@/lib/offline";
-import { CLOSE_LEFT, type Conversation, FIRST_SENT, forgetDrafts, getDraft, type Message, type Unsent, updateDraft } from "@/lib/conversation";
-import { getTriage, showTriage } from "@/lib/details";
+import ConversationRoute, { ConversationPane } from "~/app/conversation/[number]";
+import { onForgetChosen } from "~/lib/layout";
+import { ApiError } from "~/lib/api";
+import { cached, cacheGeneration, conversationKey, forgetCached, keep, startCache } from "~/lib/offline";
+import { CLOSE_LEFT, type Conversation, FIRST_SENT, forgetDrafts, getDraft, type Message, type Unsent, updateDraft } from "~/lib/conversation";
+import { getTriage, showTriage } from "~/lib/details";
 
 jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
 jest.mock("expo-router", () => {
@@ -53,9 +53,9 @@ jest.mock("expo-file-system", () => {
 
 const mockSession = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme", owner: "owner-1" };
 const mockApi = jest.fn<(path: string, init?: { method?: string; body?: unknown }) => Promise<unknown>>();
-jest.mock("@/lib/session", () => ({ useApi: () => mockApi, useSession: () => ({ session: mockSession }) }));
+jest.mock("~/lib/session", () => ({ useApi: () => mockApi, useSession: () => ({ session: mockSession }) }));
 // The live stream is tested on its own (src/lib/conversation.test.ts).
-jest.mock("@/lib/conversation", () => ({ ...jest.requireActual<object>("@/lib/conversation"), watchLive: () => () => {} }));
+jest.mock("~/lib/conversation", () => ({ ...jest.requireActual<object>("~/lib/conversation"), watchLive: () => () => {} }));
 
 const key = "https://tuti.example.com|acme|12";
 const NETWORK = "Couldn't reach tuti.example.com. Check the address and your connection.";
