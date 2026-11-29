@@ -1,21 +1,13 @@
 import type { Metadata } from "next";
 import { createHash } from "node:crypto";
 
-import type { Doc } from "@tuti/content";
-import { imageKey, imageWidths } from "@tuti/content/media";
-import { ImportSource, prisma } from "@tuti/db";
-import { aiPaused, autopilotLines, onlyPullRequestTitles, projectEmailWaits, RUNNING_DRAFT_TITLE, subscriberCount, subscribersLeft } from "@tuti/jobs";
-import { markersIn } from "@/server/release-notes";
-import { aiEnabled, creditsEnabled, imagesEnabled, planIncludes } from "@tuti/shared";
-import { mediaStorage } from "@tuti/shared/storage";
 import { cn } from "cn";
 import { ExternalLinkIcon } from "lucide-react";
 import { notFound } from "next/navigation";
 
-import { ChangelogEntryActions, ChangelogForm, ChangelogSaving, type TagName } from "@/components/changelog";
+import { ChangelogEntryActions, ChangelogForm, ChangelogSaving } from "@/components/changelog";
 import { ChangelogLanguageList, ChangelogLanguagePill, ChangelogEntryVersionEditor, ChangelogVersionSave } from "@/components/changelog-languages";
-import { NO_AI_WAITING, versionFormKey, versionTextKey } from "@/lib/changelog-versions";
-import { entryLanguages } from "@/server/changelog-languages";
+import { versionFormKey, versionTextKey } from "@/lib/changelog-versions";
 import { ChangelogComment } from "@/components/changelog-comment";
 import { CommentList } from "@/components/comments";
 import { PageActions } from "@/components/page-actions";
@@ -25,175 +17,72 @@ import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
 import { SampleBadge } from "@/components/sample-badge";
 import { COMMENTS_HEADING } from "@/lib/comment-threads";
 import { formatDate } from "@/lib/format";
-import { entryPosts, entryTold, generatorSources } from "@/server/changelog-queries";
-import { IMPORT_SOURCES, type ImportSourceKey } from "@/lib/import-parts";
-import { emailedOnCompletion } from "@/server/operations/code-changes";
-import { readChangelogVersion } from "@/server/operations/changelog-translations";
-import { entryScreenshots, placeLeftoverScreenshots } from "@/server/operations/screenshots";
-import { displayDoc } from "@/server/content";
-import { automaticDesign, coverContent, coverDesigns } from "@/server/cover-card";
-import { portalAddress } from "@/server/custom-domains";
-import { upgradePrompt } from "@/lib/upgrade-prompt";
-import { getMembership, isAdminRole } from "@/server/membership";
-import { lastingImage, lastingMediaUrl, mediaUrls } from "@/server/media-urls";
 import { pageTitle } from "@/lib/page-title";
-import { claimsOf, groupClaims } from "@/lib/reader-groups";
+import { serverCaller } from "@/server/trpc/server";
+
+/** The entry's number from the address, or none (a 404). */
+const numberOf = (param: string) => {
+  const number = Number(param);
+  return Number.isInteger(number) && number > 0 ? number : null;
+};
 
 /** The tab: the entry's title. */
 export async function generateMetadata(props: PageProps<"/app/[project]/changelog/[number]">): Promise<Metadata> {
   const { project: slug, number: param } = await props.params;
-  const number = Number(param);
-  const membership = await getMembership(slug);
-  const entry =
-    membership && Number.isInteger(number) && number > 0
-      ? await prisma.changelogEntry.findUnique({ where: { projectId_number: { projectId: membership.project.id, number } }, select: { title: true } })
-      : null;
-  return { title: entry?.title ? `${pageTitle(entry.title)} · Changelog` : "Changelog" };
+  const number = numberOf(param);
+  const entry = number && (await (await serverCaller()).changelog.get({ project: slug, number }));
+  return { title: entry && entry.title ? `${pageTitle(entry.title)} · Changelog` : "Changelog" };
 }
 
 export default async function ChangelogEntryPage(props: PageProps<"/app/[project]/changelog/[number]">) {
   const { project: slug, number: param } = await props.params;
-  const number = Number(param);
-  const membership = await getMembership(slug);
-  if (!membership || !Number.isInteger(number) || number < 1) {
+  const number = numberOf(param);
+  if (!number) {
     notFound();
   }
-  const readEntry = () =>
-    prisma.changelogEntry.findUnique({
-      where: { projectId_number: { projectId: membership.project.id, number } },
-      select: {
-        id: true,
-        number: true,
-        title: true,
-        body: true,
-        content: true,
-        tags: true,
-        groups: groupClaims,
-        emailOnly: true,
-        updatedAt: true,
-        publishedAt: true,
-        announced: true,
-        subscribersEmailedAt: true,
-        collecting: true,
-        sample: true,
-        importedPublishedAt: true,
-        cover: { select: { id: true, status: true, width: true, height: true } },
-        posts: { select: { post: { select: { number: true } } } },
-        pullRequests: { select: { repo: true, number: true, title: true, url: true }, orderBy: [{ createdAt: "asc" }, { url: "asc" }] },
-      },
-    });
-  let entry = await readEntry();
-  if (!entry) {
-    notFound();
-  }
-  // Screenshots a run took that its job didn't put in the text (an older worker's, during a deploy): put in, then read again.
-  if (await placeLeftoverScreenshots({ changelogEntryId: entry.id })) {
-    entry = (await readEntry())!;
-  }
-  const listed = entry.posts.map(({ post }) => post.number);
-  const posts = await entryPosts(membership.project.id, listed);
-  // Who publishing emails, as a Completed dialog counts them: the people behind the posts it completes (not sample ones).
-  const completing = posts.filter((post) => post.status !== "COMPLETED" && post.status !== "CLOSED").map((post) => post.id);
-  const emails = [...(await emailedOnCompletion(membership.project.id, completing)).values()].reduce((sum, n) => sum + n, 0);
-  // Out of credits: the AI buttons stay, disabled (the banner above every project page says why).
-  const paused = aiEnabled() && (await aiPaused(membership.project.id));
-  // Emailed, but not to everyone yet (held, or unpublished before they all went): publishing again sends the rest.
-  const left = await subscribersLeft(entry.id);
-  // Who it actually went to: a send stopped short (its portal made private, say) says so.
-  const sent = await prisma.changelogEmail.count({ where: { entryId: entry.id, sentAt: { not: null } } });
-  // Emailed before it was imported (to the other tool's subscribers), not by Tuti: said so, not as "0 subscribers".
-  // Only when Tuti sent it to nobody; from any source (every one named, so the record's index finds the few there are).
-  const imported =
-    entry.subscribersEmailedAt &&
-    sent === 0 &&
-    (await prisma.importedRecord.findFirst({ where: { projectId: membership.project.id, source: { in: Object.values(ImportSource) }, kind: "changelog-emailed", localId: entry.id }, select: { source: true } }));
-  // Counted as the email job picks them (changelogReach, the entry's groups; a private portal's, its readers).
-  const subscribers = await subscriberCount(membership.project.id, entry.id);
-  // A draft not written yet: Draft with AI is the editor's one AI action, in the top bar (Edit with AI has nothing to
-  // edit). Published as it was, Edit with AI is back (Draft with AI is for drafts). Still the pull requests' titles,
-  // or the one line each Autopilot wrote into the running draft: neither is release notes.
-  const unwritten =
-    entry.publishedAt !== null
-      ? undefined
-      : onlyPullRequestTitles(entry.content, entry.pullRequests)
-        ? entry.body.trim()
-          ? "titles"
-          : "empty"
-        : entry.pullRequests.length > 0 && onlyPullRequestTitles(entry.content, entry.pullRequests, await autopilotLines(membership.project.id, entry.pullRequests.map((pr) => pr.url)))
-          ? "lines"
-          : undefined;
-  // In the text's column it's shown as wide as the column, so not at the sidebar thumbnail's size: the largest stored
-  // up to 1600px.
-  const cover = lastingImage(entry.cover);
-  // Imported as a draft though published there: publishing keeps that date, quietly (changelog.publish).
-  const importedOn = entry.importedPublishedAt && formatDate(entry.importedPublishedAt);
-  const wideCoverUrl = cover && lastingMediaUrl(imageKey(cover.id, imageWidths(cover.width).filter((w) => w <= 1600).at(-1)!));
-  // Readers' comments on it (an unpublished one keeps them, hidden from readers, deletable but not editable): the team moderates them here.
-  const [comments, team] = await Promise.all([
-    prisma.changelogComment.findMany({
-      where: { entryId: entry.id },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      select: { id: true, body: true, content: true, createdAt: true, asReader: true, author: { select: { id: true, name: true, image: true } } },
-    }),
-    prisma.teamMember.findMany({ where: { projectId: membership.project.id }, select: { userId: true } }),
-  ]);
-  // The cover designs with something to show for the entry as it's saved, and the one picked when nobody picks; where
-  // uploads are set up (a composed cover is kept as one). `version`: its previews are drawn again after a save.
-  const coverOf = mediaStorage() ? await coverContent(membership.project.id, entry) : null;
-  const covers = coverOf && { designs: coverDesigns(coverOf), automatic: automaticDesign(coverOf), version: entry.updatedAt.getTime() };
-  const commentMedia = await mediaUrls(...comments.map(displayDoc));
-  // Generate (AI images) on its cover: the text's images and the project's logo to work from.
-  const imageGenerator = imagesEnabled() && mediaStorage() ? await generatorSources(membership.project.id, displayDoc(entry) as Doc) : null;
-  // Its pull requests' section: with GitHub connected, or listing the ones it has. A draft's "Add changes…" adds to the
-  // running draft, this one or the one named (started as Next release if there's none).
-  const [github, runningDraft] = await Promise.all([
-    prisma.githubInstallation.findUnique({ where: { projectId: membership.project.id }, select: { id: true } }),
-    entry.collecting ? null : prisma.changelogEntry.findFirst({ where: { projectId: membership.project.id, collecting: true }, select: { title: true } }),
-  ]);
-  // Each as Autopilot shows it (PullRequestChip): who merged it when, and its activity page, where Autopilot read it.
-  const read = entry.pullRequests.length
-    ? await prisma.codeChange.findMany({
-        where: { projectId: membership.project.id, url: { in: entry.pullRequests.map((pr) => pr.url) } },
-        select: { id: true, url: true, author: true, mergedAt: true },
-      })
-    : [];
-  const pullRequests =
-    github || entry.pullRequests.length > 0
-      ? {
-          list: entry.pullRequests.map((pr) => {
-            const change = read.find((each) => each.url === pr.url);
-            return change ? { ...pr, id: change.id, author: change.author, mergedAt: change.mergedAt.toISOString() } : pr;
-          }),
-          canAdd: github !== null,
-          addsTo: entry.collecting ? null : (runningDraft?.title ?? RUNNING_DRAFT_TITLE),
-        }
-      : null;
-  const readerUrl = entry.publishedAt ? `${await portalAddress(slug)}/changelog/${entry.number}` : null;
-  // Its languages (docs/plan.md L16), once it's published (its versions are made from what's published; a sample entry is
-  // never translated): the pill and the sidebar's Languages, and the version `?language=` opens.
-  const languages = await entryLanguages(membership.project.id, slug, entry);
-  const { language: asked } = await props.searchParams;
-  const opened = languages?.slice(1).find((language) => language.code === asked) ?? null;
-  const version =
-    opened &&
-    (await (async () => {
-      // Its state from the read its text and token come from (not the pill's, read before it): a save landing between
-      // the two never leaves the team's text under "Not written yet", turned off unconfirmed.
-      const { read, state } = await readChangelogVersion(membership.project.id, entry.number, opened.code as "de");
-      return {
-        code: opened.code,
-        name: opened.name,
-        state,
-        keepUpToDate: read.keepUpToDate,
-        version: read.version,
-        waiting: read.waiting ?? (state === "waiting" ? NO_AI_WAITING : null),
-        // Not written yet: the default language's title and text, to write over.
-        title: read.title || entry.title,
-        content: (read.content ?? displayDoc(entry)) as Doc,
-        own: read.content !== null,
-      };
-    })());
-  const commentUploads = mediaStorage() ? { projectSlug: slug, mediaUrls: commentMedia ?? {} } : undefined;
+  const { language } = await props.searchParams;
+  const caller = await serverCaller();
+  // The team's (others get a 404). A read: screenshots a run left out are placed by the editor's screenshot lines as it opens.
+  const {
+    entry,
+    listed,
+    posts,
+    completing,
+    emails,
+    paused,
+    left,
+    sent,
+    emailedFrom,
+    subscribers,
+    unwritten,
+    cover,
+    wideCoverUrl,
+    importedOn,
+    comments,
+    teamUserIds,
+    commentMedia,
+    imageGenerator,
+    pullRequests,
+    readerUrl,
+    languages,
+    version,
+    versionMedia,
+    privatePortal,
+    told,
+    emailPaused,
+    groupsUpgrade,
+    groups,
+    media,
+    screenshots,
+    canTakeScreenshots,
+    markers,
+    canDraftWithAi,
+    canAskAi,
+    covers,
+    me,
+    commentUploads,
+  } = await caller.changelog.editor({ project: slug, number, language: typeof language === "string" ? language : undefined });
+  const commentDocs = new Map(comments.map((comment) => [comment.id, comment.doc]));
 
   return (
     // Save in the pane's header submits the form below, and says when it's saving. On phones the title shows once, the
@@ -228,10 +117,10 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
                     number={entry.number}
                     title={entry.title}
                     published={entry.publishedAt !== null}
-                    postCount={completing.length}
+                    postCount={completing}
                     emails={emails}
                     sample={entry.sample}
-                    canDraftWithAi={aiEnabled() && entry.publishedAt === null}
+                    canDraftWithAi={canDraftWithAi}
                     aiPaused={paused}
                     part="delete"
                   />
@@ -243,20 +132,20 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
                   number={entry.number}
                   title={entry.title}
                   published={entry.publishedAt !== null}
-                  postCount={completing.length}
+                  postCount={completing}
                   subscribers={subscribers ?? 0}
-                  emailedSubscribers={entry.subscribersEmailedAt !== null}
+                  emailedSubscribers={entry.emailedSubscribers}
                   subscribersLeft={left}
                   emails={emails}
                   sample={entry.sample}
                   importedOn={importedOn}
-                  canDraftWithAi={aiEnabled() && entry.publishedAt === null}
+                  canDraftWithAi={canDraftWithAi}
                   aiPaused={paused}
-                  unwritten={unwritten}
+                  unwritten={unwritten ?? undefined}
                   // What an AI draft left to fill in: Publish waits for them (changelog.publish refuses it too).
-                  markers={entry.publishedAt ? [] : markersIn(displayDoc(entry))}
+                  markers={markers}
                   // Offered while it has no cover: Publish can add one.
-                  covers={entry.cover ? null : covers}
+                  covers={entry.hasCover ? null : covers}
                   emailOnly={entry.emailOnly}
                   part="publish"
                 />
@@ -280,7 +169,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
                 language={version.code}
                 defaultName={languages![0]!.name}
                 view={version}
-                mediaUrls={await mediaUrls(version.content)}
+                mediaUrls={versionMedia}
                 languages={languages!}
               />
             ) : (
@@ -288,34 +177,34 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
               key={createHash("sha256").update(JSON.stringify([entry.title, entry.content])).digest("base64url")}
               projectSlug={slug}
               // What its saved text still has to fill in, said under its status (Publish waits for them).
-              fillIns={entry.publishedAt ? 0 : markersIn(displayDoc(entry)).length}
-              completing={completing.length}
+              fillIns={markers.length}
+              completing={completing}
               completionEmails={emails}
               entry={{
                 number: entry.number,
                 title: entry.title,
-                content: displayDoc(entry) as Doc,
-                tags: entry.tags.map((t) => t.toLowerCase() as TagName),
-                groups: claimsOf(entry),
+                content: entry.doc,
+                tags: entry.tags,
+                groups: entry.groups,
                 emailOnly: entry.emailOnly,
-                privatePortal: (await prisma.project.findUniqueOrThrow({ where: { id: membership.project.id }, select: { portalAccess: true } })).portalAccess !== "PUBLIC",
+                privatePortal,
                 posts: listed,
                 published: entry.publishedAt !== null,
                 cover,
                 wideCoverUrl,
-                told: entry.publishedAt ? await entryTold(entry.id) : null,
+                told,
                 announced: entry.announced,
-                emailedSubscribers: entry.subscribersEmailedAt !== null,
+                emailedSubscribers: entry.emailedSubscribers,
                 subscribersLeft: left,
                 subscribersSent: sent,
-                emailedFrom: imported ? IMPORT_SOURCES[imported.source.toLowerCase() as ImportSourceKey].name : null,
+                emailedFrom,
                 sample: entry.sample,
                 importedOn,
-                emailPaused: await projectEmailWaits(membership.project.id),
+                emailPaused,
               }}
               subscribers={subscribers}
-              groupsUpgrade={planIncludes(membership.project.plan, "privatePortal") ? null : upgradePrompt("privatePortal", slug, isAdminRole(membership.role))}
-              groups={await prisma.readerGroup.findMany({ where: { projectId: membership.project.id }, orderBy: [{ name: "asc" }, { key: "asc" }], select: { key: true, name: true } })}
+              groupsUpgrade={groupsUpgrade}
+              groups={groups}
               posts={posts}
               standing={
                 <>
@@ -326,14 +215,14 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
                   </Badge>
                 </>
               }
-              mediaUrls={await mediaUrls(displayDoc(entry))}
+              mediaUrls={media}
               covers={covers}
-              canAskAi={aiEnabled() && !unwritten}
+              canAskAi={canAskAi}
               aiPaused={paused}
-              imageGenerator={imageGenerator && { ...imageGenerator, credits: creditsEnabled(), paused }}
+              imageGenerator={imageGenerator}
               pullRequests={pullRequests}
-              screenshots={await entryScreenshots(membership.project.id, entry)}
-              canTakeScreenshots={isAdminRole(membership.role)}
+              screenshots={screenshots}
+              canTakeScreenshots={canTakeScreenshots}
               languages={languages && <ChangelogLanguageList languages={languages} current={languages[0]!.code} />}
             />
             )}
@@ -351,7 +240,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
               {comments.length > 0 && (
                 <CommentList
                   comments={comments}
-                  teamUserIds={new Set(team.map((m) => m.userId))}
+                  teamUserIds={new Set(teamUserIds)}
                   mediaUrls={commentMedia}
                   // The team deletes any (moderation); its own it edits too.
                   editable={(comment, text) => (
@@ -360,11 +249,11 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
                       number={entry.number}
                       commentId={comment.id}
                       author={comment.author.name}
-                      doc={displayDoc(comment)}
-                      mine={comment.author.id === membership.userId}
-                      canEdit={comment.author.id === membership.userId && entry.publishedAt !== null}
+                      doc={commentDocs.get(comment.id)!}
+                      mine={comment.author.id === me}
+                      canEdit={comment.author.id === me && entry.publishedAt !== null}
                       canDelete
-                      uploads={commentUploads}
+                      uploads={commentUploads ?? undefined}
                     >
                       {text}
                     </ChangelogComment>

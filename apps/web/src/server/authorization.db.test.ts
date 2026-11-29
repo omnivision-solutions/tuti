@@ -943,8 +943,11 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     seed: async () => model.reply(JSON.stringify({ title: "Matrix release", notes: "Shipped." })),
     call: (caller, slug) => caller.changelog.draft({ project: slug, number: 2 }),
   },
+  // The entry editor's page (its read, and what its opening puts in first): any teammate.
+  "changelog.editor": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.editor({ project: slug, number: 1 }) },
   // The editor's Link post….
   "changelog.findPosts": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.findPosts({ project: slug, q: "Post" }) },
+  "changelog.newEntry": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.newEntry({ project: slug }) },
   // The editor's Publish.
   "changelog.publishWithCover": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.publishWithCover({ project: slug, number: 1 }) },
   // A reader's reaction to the published entry, on the portal.
