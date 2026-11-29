@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import { aiEnabled } from "@tuti/shared";
+import { aiEnabled, answersEnabled } from "@tuti/shared";
 import { notFound } from "next/navigation";
 
 import { AiModelSetting } from "@/components/ai-model-setting";
 import { DraftInstructionsForm } from "@/components/inbox/support-settings";
 import { SettingBlock, SettingsCard, SettingsPane } from "@/components/settings-card";
-import { answersEnabled } from "@/server/operations/docs-ask";
 import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Inbox · Settings" };

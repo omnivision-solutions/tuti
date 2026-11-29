@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { aiFor, OutOfCredits, translationSettings } from "@tuti/jobs";
-import { aiEnabled, complete, log } from "@tuti/shared";
+import { aiEnabled, answersEnabled, complete, log } from "@tuti/shared";
 import { z } from "zod";
 
 import { SIGNED_OUT } from "@/lib/read-access";
@@ -11,7 +11,7 @@ import { readerOf } from "../portal-access";
 import { assistantSettings } from "./assistant";
 import { addMessage, conversationNumber, findConversation } from "./conversations";
 import { defineOperation, OperationError } from "./define";
-import { answerPrompt, answersEnabled, readAnswer, stillUsable } from "./docs-ask";
+import { answerPrompt, readAnswer, stillUsable } from "./docs-ask";
 import { projectSlug } from "./read";
 
 /**

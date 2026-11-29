@@ -1,6 +1,6 @@
 import { type ConversationOrigin, type MessageChannel, prisma } from "@tuti/db";
 import { aiFor, aiPaused, automatedRepliesEmailed } from "@tuti/jobs";
-import { decide, decisionsAvailable, log, type Meter } from "@tuti/shared";
+import { answersEnabled, decide, decisionsAvailable, log, type Meter } from "@tuti/shared";
 import { after } from "next/server";
 
 import { AUTOMATED_REPLIES_PER_HOUR, type HandoverReason } from "@/lib/workflows";
@@ -8,7 +8,7 @@ import { AUTOMATED_REPLIES_PER_HOUR, type HandoverReason } from "@/lib/workflows
 import { readerToSend } from "./docs-search";
 import { handOverAndTell } from "./inbox-path";
 import { notifyInbox } from "./live";
-import { answersEnabled, answerTurn, type DocsAnswer, MAX_EARLIER_TURNS, type Turn } from "./operations/docs-ask";
+import { answerTurn, type DocsAnswer, MAX_EARLIER_TURNS, type Turn } from "./operations/docs-ask";
 import { summarize, SUMMARY_TIMEOUT_MS } from "./operations/docs-escalate";
 
 /**

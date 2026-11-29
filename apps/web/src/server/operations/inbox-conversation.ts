@@ -12,7 +12,7 @@ import {
   translationSettings,
   visibleConversations,
 } from "@tuti/jobs";
-import { aiEnabled, historyDays, plansEnabled } from "@tuti/shared";
+import { aiEnabled, answersEnabled, historyDays, plansEnabled } from "@tuti/shared";
 import { z } from "zod";
 
 import { formatDay } from "@/lib/format";
@@ -32,7 +32,6 @@ import { activityOutput, conversationActivity } from "./conversation-activity";
 import { personPanel, personPanelOutput } from "./conversation-person";
 import { assignableTeam, conversationNumber, conversationPerson, MAX_SEARCH_LENGTH, teamMemberId, VIEW_NAMES } from "./conversations";
 import { defineOperation, OperationError } from "./define";
-import { answersEnabled } from "./docs-ask";
 import { projectSlug } from "./read";
 
 /** A conversation shows its latest this many messages, and this many earlier ones with each "Show earlier messages" (`?messages=`). */
