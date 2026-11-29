@@ -145,6 +145,8 @@ export default async function globalSetup() {
     ...nolt.env,
     ...browserUse.env,
     NODE_ENV: "production",
+    // start.sh would otherwise take its settings from Infisical: the journeys' servers use only these.
+    INFISICAL_TOKEN: "",
   };
   const started = await Promise.allSettled([startServer(APP_URL, env), startServer(CLOUD_URL, { ...env, ...cloudEnv }), startServer(TRIAL_URL, { ...env, ...trialEnv })]);
   const servers = started.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
@@ -162,9 +164,9 @@ export default async function globalSetup() {
   };
 }
 
-/** Starts the production build at `url` with `env`, once it's listening. */
+/** Starts the production build at `url` with `env` the way the image does (start.sh: its migrations, then the server and its settings), once it's listening. */
 async function startServer(url: string, env: NodeJS.ProcessEnv) {
-  const server = spawn("node_modules/.bin/next", ["start"], { cwd: "apps/web", env, stdio: ["ignore", "pipe", "inherit"] });
+  const server = spawn("apps/web/start.sh", [], { env, stdio: ["ignore", "pipe", "inherit"] });
   // Next.js logs "Ready in" once *this* server listens; a server that couldn't take the port exits
   // instead, so another run's server answering on it can't pass for ours.
   let output = "";
