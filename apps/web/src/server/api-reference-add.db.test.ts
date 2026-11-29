@@ -33,7 +33,7 @@ test("over /api/trpc, a refused add names the field it's about: the name or the 
   expect(await add({ name: "n".repeat(81), spec: SPEC })).toEqual({ message: "Keep the name to 80 characters", field: "name" });
   // A tab deleted since the dialog opened.
   expect(await add({ name: "API", spec: SPEC, tab: "gone" })).toEqual({ message: "There's no tab “gone”", field: "tab" });
-  expect((await add({ name: "API", spec: "hello there", tab: "guides" })).field).toBeUndefined();
+  expect(await add({ name: "API", spec: "hello there", tab: "guides" })).toEqual({ message: expect.any(String), field: undefined });
   expect(await add({ name: "API", spec: NOTHING_TO_SHOW })).toEqual({ message: "This spec has no operations to show.", field: undefined });
   // A spec with nothing to show is refused before its tab is looked for: the reason is the spec's.
   expect(await add({ name: "API", spec: NOTHING_TO_SHOW, tab: "gone" })).toEqual({ message: "This spec has no operations to show.", field: undefined });
