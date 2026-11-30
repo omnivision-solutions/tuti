@@ -21,6 +21,7 @@ let as: { actor: { kind: "user"; userId: string }; projectId: string };
 beforeEach(async () => {
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   portal = `http://${project.slug}.localhost:3100`;
   as = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
   await call(createCollection, as, { name: "Billing" });
@@ -158,8 +159,11 @@ test("an article kept from search engines, for some readers only, or on a privat
   const hidden = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, title: "Internal notes" } });
   expect(await docsJsonLd(hidden.slug)).toBeNull();
   const shown = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, title: "Paying by card" } });
+  // A private portal: none even for someone who may read it (signed out, its pages are refused).
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+  actAs(owner);
   expect(await docsJsonLd(shown.slug)).toBeNull();
+  actAs(null);
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PUBLIC" } });
   await prisma.article.update({ where: { id: shown.id }, data: { listing: "UNLISTED" } });
   expect(await docsJsonLd(shown.slug)).toBeNull();

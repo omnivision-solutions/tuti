@@ -17,7 +17,6 @@ import {
 } from "@tuti/shared/api-reference";
 import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { Fragment, type ReactNode } from "react";
 
 import { Method } from "@/components/api-method";
@@ -26,9 +25,11 @@ import { CodeCopyButtons } from "@/components/code-copy-buttons";
 import { TryIt } from "@/components/portal-api-try";
 import { DocsLayout, LockedMessage } from "@/components/portal-docs";
 import { cn } from "@/lib/utils";
-import { portalAddress } from "@/server/custom-domains";
-import { type ApiReferencePage, apiReferencePage, firstLine, markdownDoc } from "@/server/api-reference-queries";
-import { docsContents, type DocsTree, docsTree } from "@/server/docs-queries";
+import { firstLine, markdownDoc } from "@/lib/api-reference-markdown";
+import { docsTree, type DocsTree } from "@/lib/docs-tree";
+import type { PortalDocsPage } from "@/lib/portal-docs-reads";
+import type { ApiReferencePage } from "@/server/api-reference-queries";
+import type { DocsContents } from "@/server/docs-queries";
 import { pageTranslator, portalLinks, teamLanguage } from "@/lib/portal-request";
 
 /** The page's own words (the spec's text is the team's). */
@@ -470,8 +471,7 @@ function Path({ path }: { path: string }) {
 }
 
 /** The reference's tab's tree: its collections (in no tab: the first tab's, or all of the docs without tabs); never another tab's. */
-async function tabTree(project: string, page: Reference) {
-  const docs = await docsContents(project);
+function tabTree(docs: DocsContents, page: Reference) {
   const tab = page.tab ?? docs.home;
   return tab === null || docs.tabs.some((t) => t.slug === tab) ? docsTree(docs, tab, null) : { collections: [], uncollected: [], references: [] };
 }
@@ -481,11 +481,11 @@ async function tabTree(project: string, page: Reference) {
  * what the operation is and takes and answers, and beside it (under it below desktop width) its
  * examples. GraphQL's: its arguments and the type it returns, and beside them the query, its variables and an answer.
  */
-export async function ApiOperationPage({ project, page, operation }: { project: string; page: Reference; operation: ApiOperation }) {
+export async function ApiOperationPage({ docs, site, page, operation }: { docs: DocsContents; site: { address: string }; page: Reference; operation: ApiOperation }) {
   const at = await portalLinks();
   const { t } = await pageTranslator("apiReference");
   const team = await teamLanguage();
-  const tree = await tabTree(project, page);
+  const tree = tabTree(docs, page);
   const group = page.groups.find((g) => g.key === operation.group);
   const openapi = page.doc.format === "openapi";
   /** GraphQL: the type the field returns. */
@@ -494,7 +494,7 @@ export async function ApiOperationPage({ project, page, operation }: { project: 
   const actions = (
     <ArticleActions
       markdown={operationMarkdown(page.doc, operation, { base: page.reference.baseUrl ?? undefined })}
-      markdownUrl={`${await portalAddress(project)}/docs/${page.reference.slug}/${operation.slug}.md`}
+      markdownUrl={`${site.address}/docs/${page.reference.slug}/${operation.slug}.md`}
     />
   );
   return (
@@ -640,11 +640,11 @@ function Box({ title, children }: { title: string; children: ReactNode }) {
  * operations. Only what's on the help center: the groups and operations `onHelpCenter` gives, and the ways of signing
  * they use.
  */
-export async function ApiReferenceOverview({ project, page }: { project: string; page: Reference }) {
+export async function ApiReferenceOverview({ docs, page }: { docs: DocsContents; page: Reference }) {
   const at = await portalLinks();
   const { t } = await pageTranslator("apiReference");
   const team = await teamLanguage();
-  const tree = await tabTree(project, page);
+  const tree = tabTree(docs, page);
   const { doc, reference, groups, operations } = page;
   const openapi = doc.format === "openapi";
   const byGroup = Map.groupBy(operations, (operation) => operation.group);
@@ -747,21 +747,13 @@ export async function ApiReferenceOverview({ project, page }: { project: string;
   );
 }
 
-/** Reference `slug`'s page for this reader (apiReferencePage): its overview, its name with a lock, or a 404. */
-export async function ApiReferenceLanding({ project, slug }: { project: string; slug: string }) {
-  const page = await apiReferencePage(project, slug);
-  if (!page) {
-    notFound();
-  }
-  return page.kind === "locked" ? <LockedOperation page={page} /> : <ApiReferenceOverview project={project} page={page} />;
+/** A reference's page for this reader (docs.portalPage's): its overview, or its name with a lock. */
+export async function ApiReferenceLanding({ page, view }: { page: PortalDocsPage; view: { reference: ApiReferencePage } }) {
+  return view.reference.kind === "locked" ? <LockedOperation page={view.reference} /> : <ApiReferenceOverview docs={page.docs} page={view.reference} />;
 }
 
-/** A reference's search listing and link card (portalPageMetadata: the caller adds its path): its name; one for some readers only, or locked for this one, isn't for search engines. */
-export async function referenceListing(project: string, slug: string) {
-  const page = await apiReferencePage(project, slug);
-  if (!page) {
-    return null;
-  }
+/** A reference's search listing and link card (shellPageMetadata: the caller adds its path): its name; one for some readers only, or locked for this one, isn't for search engines. */
+export async function referenceListing(page: ApiReferencePage) {
   return page.kind === "locked"
     ? { title: page.reference.name, noindex: true }
     : { title: page.reference.name, description: await firstLine(page.doc.description), noindex: page.restricted };

@@ -12,7 +12,7 @@ import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route"
 import { WidgetDocs } from "@/components/widget-docs";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { call } from "@/test/call";
-import { actAs, createProject, inGroupNamed, saveSettingsFromEditor, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, inGroupNamed, onPortalHost, saveSettingsFromEditor, signUp, type TestUser } from "@/test/helpers";
 import { searchDocsAsTyped } from "@/test/docs-readers";
 import { request } from "@/test/next-headers";
 
@@ -71,6 +71,7 @@ beforeEach(async () => {
   vi.stubEnv("OPENAI_BASE_URL", openai.url);
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   actAs(null);
   await prisma.readerGroup.create({ data: { projectId: project.id, key: "enterprise", name: "Enterprise", conditions: inGroupNamed("enterprise") } });
   await call(createTab, as(), { name: "Guides" });

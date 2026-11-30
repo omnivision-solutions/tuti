@@ -1,14 +1,12 @@
 import { DocsTabsRow } from "@/components/portal-docs";
-import { apiReferencePage } from "@/server/api-reference-queries";
-import { docsContents } from "@/server/docs-queries";
+import { portalDocsOperation } from "@/lib/portal-docs-reads";
 
-/** The tab an API reference's operation is in (the page reads the same apiReferencePage, once per request). */
+/** The tab an API reference's operation is in (the page reads the same docs.portalOperation, once per request). */
 export default async function DocsOperationTabs(props: PageProps<"/portal/[project]/docs/[slug]/[operation]">) {
-  const { project, slug } = await props.params;
-  const page = await apiReferencePage(project, slug);
-  if (!page) {
+  const { project, slug, operation } = await props.params;
+  const found = await portalDocsOperation(project, slug, operation);
+  if (!found) {
     return null;
   }
-  const docs = await docsContents(project);
-  return <DocsTabsRow docs={docs} active={page.tab ?? docs.home} />;
+  return <DocsTabsRow docs={found.docs} active={found.reference.tab ?? found.docs.home} />;
 }

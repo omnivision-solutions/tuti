@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { proxy } from "@/proxy";
 import { call } from "@/test/call";
-import { createProject, signUp, type TestUser } from "@/test/helpers";
+import { createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/route";
@@ -36,6 +36,7 @@ beforeEach(async () => {
   vi.stubEnv("TUTI_CONFIG", "");
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   // Its first board out of the way: boards are translated too (docs/plan.md L14), so this file's replies stay its own pages'.
   await prisma.board.deleteMany({ where: { projectId: project.id } });
   request.headers = {};

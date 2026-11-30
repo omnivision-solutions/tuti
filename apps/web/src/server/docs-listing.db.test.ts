@@ -12,7 +12,7 @@ import WidgetPage from "@/app/portal/[project]/widget/page";
 import { type Listing, LISTINGS } from "@/lib/article-listing";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { call } from "@/test/call";
-import { actAs, createProject, saveSettingsFromEditor, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, onPortalHost, saveSettingsFromEditor, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { docsContents, publishedArticle } from "./docs-queries";
@@ -78,6 +78,7 @@ beforeEach(async () => {
   owner = await signUp("Owner");
   visitor = await signUp("Visitor");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   other = await createProject(owner);
   for (const listing of LISTINGS) {
     expect(await write(owner, project.id, `${listing.replace("_", " ")} guide`, listing)).toBe(slugOf(listing));

@@ -14,7 +14,7 @@ import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route"
 import { WidgetDocs } from "@/components/widget-docs";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { call } from "@/test/call";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { docsContents, publishedArticle } from "./docs-queries";
 import { answerSections, searchDocs } from "./docs-search";
 import {
@@ -64,6 +64,7 @@ beforeEach(async () => {
   owner = await signUp("Olive Owner");
   editor = await signUp("Eddie Editor");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   await prisma.teamMember.create({ data: { projectId: project.id, userId: editor.id, role: "MEMBER" } });
   await prisma.collection.create({ data: { projectId: project.id, slug: "basics", name: "Basics" } });
   await call(createArticle, as(owner), { ...OLD, collection: "basics" });
