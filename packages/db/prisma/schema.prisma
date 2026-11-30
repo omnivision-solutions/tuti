@@ -2513,6 +2513,9 @@ model ApiReference {
   /// When its source was last read, whether that worked or not: a URL is read again 6 hours after (the
   /// `sync-api-references` job). `syncedAt` is the last read that worked.
   syncTriedAt    DateTime              @default(now())
+  /// Its words in the project's other languages (docs/plan.md, Languages, L18; @tuti/shared/api-reference ApiReferenceTranslations):
+  /// `{ de: { words, source } }`, each block of the spec's words by its text, made by the labels job. Only a published one is translated.
+  translations   Json                  @default("{}")
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt
 
