@@ -1593,10 +1593,10 @@ const PUBLIC_PROCEDURES = {
   "passwordResets.request": (caller: Caller) => caller.passwordResets.request({ email: `e2e-${crypto.randomUUID()}@example.com` }),
   // A dead token, and on a portal's host: back to "Forgot your password?" (passwords are set on the app's host only).
   "passwordResets.complete": (caller: Caller) => caller.passwordResets.complete({ token: "not-a-token", password: "a-new-password", confirm: "a-new-password" }),
-  "signInLinks.send": (caller: Caller) => caller.signInLinks.send({ email: `e2e-${crypto.randomUUID()}@example.com`, next: "/" }),
-  // A dead token: back to the sign-in page (the emailed token is the permission; see sign-in-link.db.test.ts).
   // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
   "readerLanguage.choose": (caller: Caller) => caller.readerLanguage.choose({ code: "en" }),
+  "signInLinks.send": (caller: Caller) => caller.signInLinks.send({ email: `e2e-${crypto.randomUUID()}@example.com`, next: "/" }),
+  // A dead token: back to the sign-in page (the emailed token is the permission; see sign-in-link.db.test.ts).
   "signInLinks.confirm": (caller: Caller) => caller.signInLinks.confirm({ token: "not-a-token", next: "/" }),
   // A dead token signs nobody in (see widget.db.test.ts); signing out only clears the caller's own cookie.
   "widgetSession.signIn": (caller: Caller) => caller.widgetSession.signIn({ token: "not-a-jwt" }),
