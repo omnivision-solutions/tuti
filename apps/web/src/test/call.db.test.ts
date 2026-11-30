@@ -1,6 +1,8 @@
 import { prisma } from "@tuti/db";
 import { expect, test } from "vitest";
 
+import { getAiFirst } from "@/server/operations/ai-first";
+import type { Actor, OperationError } from "@/server/operations/define";
 import { registerDevice } from "@/server/operations/devices";
 
 import { call } from "./call";
@@ -21,4 +23,19 @@ test("a user actor's session id reaches the operation: a device registers on tha
   // A portal's session: its token is refused before the router (api-auth.ts), so naming it is a mistake too.
   await prisma.session.update({ where: { id: session.id }, data: { boundTo: project.id } });
   await expect(call(registerDevice, { actor: { kind: "user", userId: owner.id, sessionId: session.id }, projectId: project.id }, device)).rejects.toThrow("isn't the app's");
+});
+
+// The router's own refusals (before the operation runs) come back as the operations' were: 403 forbidden off the team
+// or for another project's key, 401 unauthorized signed out. Tests moved onto `call` assert those.
+test("the router's refusals keep the operation's status and code: off the team, another project's key, signed out", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  const outsider = await signUp("Outsider");
+  const theirs = await createProject(outsider);
+  const key = await prisma.apiKey.create({ data: { projectId: theirs.id, name: "Theirs", scope: "WRITE", keyHash: crypto.randomUUID(), prefix: "tuti_t", createdById: outsider.id } });
+  const refusal = (actor: Actor) => call(getAiFirst, { actor, projectId: project.id }, {}).then(() => "ran", (error: OperationError) => ({ status: error.status, code: error.code }));
+
+  expect(await refusal({ kind: "user", userId: outsider.id })).toEqual({ status: 403, code: "forbidden" });
+  expect(await refusal({ kind: "apiKey", keyId: key.id, projectId: theirs.id, scope: "write", createdById: outsider.id })).toEqual({ status: 403, code: "forbidden" });
+  expect(await refusal({ kind: "visitor", visitorHash: null })).toEqual({ status: 401, code: "unauthorized" });
 });
