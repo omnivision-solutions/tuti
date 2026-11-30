@@ -90,6 +90,16 @@ test("similar posts through /api/trpc name their boards in the page's language, 
   expect(await similar()).toEqual([{ boardName: "Feature requests", boardLang: "en" }]);
 });
 
+test("the portal's frame names its boards in the page's language from the client's header, as a call to /api/trpc makes it (no page headers there)", async () => {
+  const frame = async (language?: string) => {
+    const headers = new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", ...(language && { [PAGE_LANGUAGE_HEADER]: language }) });
+    const { boards } = await createCaller(await requestContext(headers)).portal.frame({});
+    return boards;
+  };
+  expect(await frame("de")).toEqual([{ slug: "feature-requests", name: "Funktionswünsche", lang: "de" }]);
+  expect(await frame()).toEqual([{ slug: "feature-requests", name: "Feature requests", lang: "en" }]);
+});
+
 test("a board's reads give its name in the page's language only: never another language's text, nor a draft in one that isn't live", async () => {
   // Italian is the team's unpublished draft (not live).
   await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }, { code: "it", newPages: "manual" }] });

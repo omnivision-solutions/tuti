@@ -122,6 +122,8 @@ const EXEMPT = [
       /^src\/app\/portal\/\[project\]\/\(site\)\/(robots\.txt|sitemap\.xml|changelog\/rss\.xml|llms\.txt|llms-full\.txt|docs\/\[slug\]\/md|docs\/\[slug\]\/\[operation\]\/md|changelog\/\[number\]\/md|feedback\/\[board\]\/\[post\]\/md)\/route\.ts$/,
     imports: /^server\/portal-files\/serve\.ts$/,
   },
+  // The portal's frame renews its project's licence key from tuti.so, at most daily: a save, not a read, so not portal.frame's.
+  { files: /^src\/app\/portal\/\[project\]\/\(site\)\/layout\.tsx$/, imports: /^server\/license-renewal\.ts$/ },
   // The link card: its caller from the context function, the card through the router, drawn by server/portal-files/card.ts.
   { files: /^src\/app\/portal\/\[project\]\/\(site\)\/og\/\[\[\.\.\.path\]\]\/route\.tsx$/, imports: /^server\/portal-files\/(serve|card)\.ts$/ },
   // Signing in itself, built from server/auth: Better Auth's handler and the hand-offs on both sides.

@@ -1702,6 +1702,22 @@ test.each(Object.entries(PUBLIC_PROCEDURES).map(([name, call]) => ({ name, call 
  * sign-in page shows (`nonReader`: nothing that tells its contents).
  */
 const PORTAL_PROCEDURES = {
+  // Every page's frame: the portal's name, address and look, its languages and who's signed in; never its boards or whether
+  // an announcement is new, never what only a reader's pages use, and the team's HTML only on the team's own origin (a
+  // Tuti address here, so none).
+  "portal.frame": {
+    call: (caller: Caller) => caller.portal.frame({}),
+    nonReader: (shown: unknown) => {
+      const { brand, ...rest } = shown as { brand: Record<string, unknown> };
+      expect(rest).toMatchObject({ readable: false, boards: [], newChangelog: false, ownOrigin: null, onSite: false });
+      expect({ contentActions: brand.contentActions, customHtml: brand.customHtml, docsHome: brand.docsHome, sidebarLinks: brand.sidebarLinks }).toEqual({
+        contentActions: { menu: false, copyMarkdown: false, chatGpt: false, claude: false, updatedDate: false },
+        customHtml: "",
+        docsHome: { title: "", subtitle: "", popular: false },
+        sidebarLinks: [],
+      });
+    },
+  },
   // The Account page: the signed-in person's own (signed out, no one's), never which boards there are.
   "account.portal": {
     call: (caller: Caller) => caller.account.portal({}),

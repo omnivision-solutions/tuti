@@ -1,5 +1,4 @@
-import { prisma } from "@tuti/db";
-import { answersEnabled, DEFAULT_LANGUAGE, LANGUAGES, log } from "@tuti/shared";
+import { answersEnabled, DEFAULT_LANGUAGE, LANGUAGES } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
 import type { Metadata } from "next";
 import { createTranslator } from "next-intl";
@@ -19,21 +18,15 @@ import { SignInLink } from "@/components/sign-in-link";
 import { buttonVariants } from "@/components/ui/button";
 import { UserMenu } from "@/components/user-menu";
 import { DOCS_READING_SCRIPT } from "@/lib/docs-reading";
-import { appUrl, portalUrl, resolveHost } from "@/lib/hosts";
+import { appUrl, resolveHost } from "@/lib/hosts";
 import { withBase } from "@/lib/portal-base";
 import { hidesLauncher } from "@/lib/widget-launcher";
-import { DAY_MS, renewLicense } from "@/server/license-renewal";
-import { hasUnseenAnnouncement } from "@/server/operations/changelog-seen";
-import { currentReader, mayRead } from "@/server/portal-access";
+import { renewLicenseDaily } from "@/server/license-renewal";
 import { portalBase, portalLanguage } from "@/lib/portal-request";
-import { pageLanguages } from "@/server/language-addresses";
 import { TeamHtml } from "@/components/team-html";
 import { TrpcProvider } from "@/components/trpc";
-import { portalAddress, requestTarget, siteMount } from "@/server/custom-domains";
-import { portalSite, SHARE_IMAGE } from "@/server/portal-metadata";
-import { getSession } from "@/server/session";
-import { PORTAL_BOARDS } from "@/server/post-visibility";
-import { boardNames } from "@/server/portal-labels";
+import { portalFrame } from "@/lib/portal-frame";
+import { SHARE_IMAGE } from "@/lib/portal-page-metadata";
 
 /**
  * What every portal page starts from: the portal's search listing (Customize → SEO), its address (the base of every
@@ -42,11 +35,14 @@ import { boardNames } from "@/server/portal-labels";
  * with their own (portalPageMetadata) replace these with theirs.
  */
 export async function generateMetadata({ params }: LayoutProps<"/portal/[project]">): Promise<Metadata> {
-  const slug = (await params).project;
-  const [site, address] = await Promise.all([portalSite(slug), portalAddress(slug)]);
+  await params;
+  // The portal's name as it shows it (its SEO title where it has one, else the project's), its address and look (portal.frame).
+  const frame = await portalFrame();
+  const { address, brand } = frame;
+  const site = brand && { brand, name: brand.seo.title || frame.name };
   const description = site?.brand.seo.description || undefined;
   // A private portal's made card is for its readers only, and a link's preview is fetched signed out: none, unless the team uploaded one.
-  const image = site?.brand.seoImage ?? (site?.project.portalAccess === "PUBLIC" ? { url: `${address}/og`, ...SHARE_IMAGE } : null);
+  const image = site?.brand.seoImage ?? (frame.public ? { url: `${address}/og`, ...SHARE_IMAGE } : null);
   const seo: Metadata = {
     metadataBase: new URL(address),
     ...(site && { title: { default: site.name, template: `%s · ${site.name}` } }),
@@ -59,7 +55,7 @@ export async function generateMetadata({ params }: LayoutProps<"/portal/[project
     },
     twitter: { card: "summary_large_image" },
     // The team's preview of a language that isn't live: kept from search engines (proxy.ts lets only the team in).
-    ...((await notLiveYet(slug)) && { robots: { index: false, follow: false } }),
+    ...((await notLiveYet(frame.languages)) && { robots: { index: false, follow: false } }),
   };
   if (site?.brand.favicon) {
     return { ...seo, icons: { icon: [{ url: site.brand.favicon.url, type: "image/webp" }] } };
@@ -77,26 +73,21 @@ export async function generateMetadata({ params }: LayoutProps<"/portal/[project
  */
 export default async function PortalLayout({ children, docsTabs, params }: LayoutProps<"/portal/[project]">) {
   const { project: slug } = await params;
-  const [project, brand] = await Promise.all([
-    prisma.project.findUnique({
-      where: { slug },
-      select: { id: true, name: true, widgetOnPortal: true, boards: { where: PORTAL_BOARDS, orderBy: { createdAt: "asc" }, select: { slug: true, name: true, description: true, translations: true } } },
-    }),
-    portalSite(slug).then((site) => site?.brand),
-  ]);
-  if (!project || !brand) {
+  // What the frame shows anyone on the portal's address (portal.frame): a portal that isn't there is a 404.
+  const frame = await portalFrame();
+  const { brand, languages, boards, newChangelog, you: session, ownOrigin } = frame;
+  if (!brand) {
     notFound();
   }
+  const project = { name: frame.name, widgetOnPortal: frame.widgetOnPortal };
   // Renews the project's licence key from tuti.so, at most daily (and only if it has one or asked for one). Not awaited, and not
   // in after(): once a request closes, after() makes the rest of its render (a reader who left as the page loaded) throw on headers().
-  void renewLicense(project.id, { olderThan: DAY_MS }).catch((error) => log.error("Couldn't renew the licence key", { projectId: project.id, error }));
-  // Portal sessions are per host: this is the user signed in on this portal.
-  const session = await getSession();
+  void renewLicenseDaily(slug);
   const requestHeaders = await headers();
   // The page's language (docs/plan.md, Languages): its address's (proxy.ts), the default one's on its own addresses. The
   // switcher, with more than one live, goes to the same page in another; only the portal's own text that's moved to messages
   // follows it (L5).
-  const [languages, { language: addressLanguage }] = await Promise.all([pageLanguages(slug), portalLanguage()]);
+  const { language: addressLanguage } = await portalLanguage();
   const language = addressLanguage ?? languages?.default ?? DEFAULT_LANGUAGE;
   const choices = languages && languages.live.length > 0 ? [languages.default, ...languages.live] : [];
   const messages = MESSAGES[language];
@@ -105,24 +96,10 @@ export default async function PortalLayout({ children, docsTabs, params }: Layou
   // On a private portal, the pages anyone may open (signing in) don't show what's on it.
   // proxy.ts keeps them from the rest; this only hides the parts. Whoever proxy.ts lets in reads them:
   // signed in here, or the reader of Customize's preview or the widget (mayRead), with no session here.
-  const canRead = await mayRead(project.id);
-  // Only what the browser shows of each board: its other languages' names (some not live yet) stay on the server.
-  const boards = project.boards.map(await boardNames()).map(({ slug, name, lang }) => ({ slug, name, lang }));
-  // An announcement they haven't seen anywhere (here, or in the widget on any device).
-  const newChangelog = canRead && !!session && (await hasUnseenAnnouncement(project.id, session.user.id, await currentReader(project.id)));
-
-  const [base, { prefix }, preview] = await Promise.all([portalBase(), portalLanguage(), notLiveYet(slug)]);
-  // The team's own origin, where their HTML may run: their domain, or the site the portal is under (not
-  // Tuti's own portal on the app's domain). Only an expectation: TeamHtml checks the page is there.
-  const target = await requestTarget(requestHeaders.get("host"));
-  const mount = base ? await siteMount(slug) : null;
-  const ownOrigin = onApp
-    ? null
-    : mount
-      ? mount.origin
-      : target.kind === "portal" && target.customDomain
-        ? `${new URL(portalUrl(slug)).protocol}//${requestHeaders.get("host")}`
-        : null;
+  const canRead = frame.readable;
+  const [base, { prefix }, preview] = await Promise.all([portalBase(), portalLanguage(), notLiveYet(languages)]);
+  // Under a path of the team's site: its stored theme is the site's too.
+  const mount = frame.onSite;
   // Ask AI (the header's search, "Still stuck?"): the widget's assistant, for readers, when the server has AI answers.
   const assistant = canRead && answersEnabled();
   // The project's own widget (Customize → Widget), and for Ask AI even where the team turned it off here: on the portal's
@@ -137,7 +114,7 @@ export default async function PortalLayout({ children, docsTabs, params }: Layou
       <PortalIntl language={language} teamLanguage={languages?.default ?? DEFAULT_LANGUAGE} messages={messages}>
       {/* Not on the app's own domain (Tuti's own portal): the theme kept there is the app's, its user's pick. */}
       {/* Under a path of the team's site, the stored theme is the site's too: a pick made there stays, switch or not. */}
-      {!onApp && <ColorSchemeScript scheme={brand.colorScheme} readerPicks={brand.themeSwitch || !!mount} />}
+      {!onApp && <ColorSchemeScript scheme={brand.colorScheme} readerPicks={brand.themeSwitch || mount} />}
       {/* Docs' reading mode, if this reader turned it on: before the page shows, so the docs columns don't flash. */}
       <script dangerouslySetInnerHTML={{ __html: DOCS_READING_SCRIPT }} />
       {/* The readers' theme switch: not on the app's own domain either. */}
@@ -166,7 +143,7 @@ export default async function PortalLayout({ children, docsTabs, params }: Layou
             {choices.length > 1 && <LanguageSwitcher languages={choices} current={language} />}
             {session ? (
               // On the app's own domain (Tuti's own portal) the account, with its password, is the app's.
-              <UserMenu name={session.user.name} image={session.user.image ?? null} accountHref={onApp ? `${appUrl().origin}/app/account` : "/account"} />
+              <UserMenu name={session.name} image={session.image} accountHref={onApp ? `${appUrl().origin}/app/account` : "/account"} />
             ) : (
               <SignInLink className={buttonVariants({ variant: "outline", size: "sm", className: "[:root:has([data-auth-page])_&]:hidden" })}>
                 <span lang={language}>{t("signIn")}</span>
@@ -202,7 +179,7 @@ export default async function PortalLayout({ children, docsTabs, params }: Layou
             base={base}
             launcher={project.widgetOnPortal || (teamAddsWidget && !hidesLauncher(brand.customHtml))}
             shown={canRead}
-            viewer={session?.user.id ?? null}
+            viewer={session?.id ?? null}
           />
         )}
         </PortalMenuProvider>
@@ -218,8 +195,8 @@ export default async function PortalLayout({ children, docsTabs, params }: Layou
 }
 
 /** The language of the team's preview of one that isn't live (proxy.ts lets only the team open its addresses), else null. */
-async function notLiveYet(slug: string) {
-  const [{ language, prefix }, languages] = await Promise.all([portalLanguage(), pageLanguages(slug)]);
+async function notLiveYet(languages: { live: string[] } | null) {
+  const { language, prefix } = await portalLanguage();
   return prefix && language && !languages?.live.includes(language) ? language : null;
 }
 
