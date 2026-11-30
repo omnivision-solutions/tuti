@@ -24,8 +24,8 @@ import { pageTranslator } from "@/server/portal-language";
  * What a page this reader may not read, but sees with a lock, says in the panel: to sign in (as
  * for a private portal; the customer's page can sign them in here), or that they don't have access.
  */
-async function LockedMessage({ projectSlug, signedIn }: { projectSlug: string; signedIn: boolean }) {
-  return signedIn ? <p className="text-sm text-muted-foreground">{(await pageTranslator("helpCenter")).t("noAccess")}</p> : <WidgetLocked projectSlug={projectSlug} />;
+async function LockedMessage({ signedIn }: { signedIn: boolean }) {
+  return signedIn ? <p className="text-sm text-muted-foreground">{(await pageTranslator("helpCenter")).t("noAccess")}</p> : <WidgetLocked />;
 }
 
 /**
@@ -168,7 +168,7 @@ async function Collections({ projectSlug, docsTab, collection: slug }: { project
             </p>
           )}
         </div>
-        {collection.locked && <LockedMessage projectSlug={projectSlug} signedIn={docs.signedIn} />}
+        {collection.locked && <LockedMessage signedIn={docs.signedIn} />}
         {collection.articles.length > 0 && <ArticleLinks articles={collection.articles} lang={team} href={(article) => link(docsHref({ ...at, collection: collection.slug, article }))} />}
         {collection.collections.length > 0 && (
           <CollectionLinks
@@ -184,7 +184,7 @@ async function Collections({ projectSlug, docsTab, collection: slug }: { project
   return (
     <>
       {tabs}
-      {tab?.locked && <LockedMessage projectSlug={projectSlug} signedIn={docs.signedIn} />}
+      {tab?.locked && <LockedMessage signedIn={docs.signedIn} />}
       {collections.length > 0 && <CollectionLinks collections={collections} label={t("collections")} href={(c) => link(docsHref({ ...at, collection: c }))} />}
       {uncollected.length > 0 && (
         <section aria-labelledby={collections.length > 0 ? "more-articles" : undefined} className="flex flex-col gap-2">
@@ -282,7 +282,7 @@ async function WidgetArticle({
           className="rich-text break-words"
         />
       ) : (
-        <LockedMessage projectSlug={projectSlug} signedIn={article.signedIn} />
+        <LockedMessage signedIn={article.signedIn} />
       )}
     </article>
   );

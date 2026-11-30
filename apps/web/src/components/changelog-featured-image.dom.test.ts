@@ -3,7 +3,6 @@ import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
-vi.mock("@/server/widget", () => ({}));
 vi.mock("@/components/trpc", () => ({ useTRPCClient: () => ({}) }));
 // The image generator reads the page again after making one (it spent credits).
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));

@@ -4,15 +4,12 @@ import { imageKey, imageWidths } from "@tuti/content/media";
 import { Prisma, type TeamRole, prisma } from "@tuti/db";
 import { importsSettled, languageTranslationsDone, translationSource } from "@tuti/jobs";
 import { contentHash } from "@tuti/shared";
-import { SignJWT } from "jose";
 import sharp from "sharp";
 import { billingFile, type BrowserUseFake, configFile, startBrowserUseFake, type DnsFake, FAKE_FEATUREBASE_KEY, type FeaturebaseFake, type GithubFake, type ModelFake, type S3Fake, type SiteFake, startDnsFake, startFeaturebaseFake, startGithubFake, startModelFake, startS3Fake, startSiteFake, startStripeFake, startWebhookReceiver, type StripeFake, type WebhookReceiver } from "@tuti/testkit";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { hashInvitationToken } from "@tuti/jobs";
-import { generateSsoSecret } from "@/server/auth/sso";
-import { widgetToken } from "@/server/auth/widget-session";
 import { claimToken } from "@/server/appsumo";
 import { actAs, callerAs, createProject, inGroupNamed, onPortal, signUp, type TestUser } from "@/test/helpers";
 import { testLicensePrivateKey } from "@/test/license";
@@ -23,10 +20,8 @@ import { request } from "@/test/next-headers";
 
 import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
-import * as appWidget from "./app-widget";
 import * as emailPreferences from "./email-preferences";
 import * as readerLanguage from "./reader-language";
-import * as widget from "./widget";
 import { createApiReference } from "./operations/api-references";
 import { createCollection, createTab } from "./operations/docs";
 import { call } from "./operations/run";
@@ -41,10 +36,8 @@ import { call } from "./operations/run";
  * lowest level allowed (so the refusals aren't just bad arguments).
  */
 const modules = {
-  "app-widget": appWidget,
   "email-preferences": emailPreferences,
   "reader-language": readerLanguage,
-  widget,
 };
 
 const MATRIX_SPEC = JSON.stringify({ openapi: "3.1.0", info: { title: "Matrix", version: "1" }, paths: { "/posts": { get: { summary: "List posts", responses: { 200: { description: "OK" } } } } } });
@@ -65,52 +58,12 @@ type Case = {
 type Matrix = { [M in keyof typeof modules]: { [A in keyof (typeof modules)[M]]: Case } };
 
 const matrix: Matrix = {
-  // A token for the account itself (none while ownPortal.widgetProject has SSO off; see app-widget.db.test.ts).
-  "app-widget": {
-    appWidgetToken: { allowed: "signed in", refusesSsoUsers: true, call: () => appWidget.appWidgetToken() },
-  },
   "email-preferences": {
     setEmailPreference: { allowed: "signed in", refusesSsoUsers: true, call: (slug) => emailPreferences.setEmailPreference(slug, "followedPosts", false) },
   },
   // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
   "reader-language": {
     chooseLanguage: { allowed: "public", call: (slug) => readerLanguage.chooseLanguage(slug, "en") },
-  },
-  widget: {
-    widgetSignIn: {
-      allowed: "public",
-      call: async (slug) => {
-        const secret = generateSsoSecret();
-        await prisma.project.update({ where: { slug }, data: { ssoSecret: secret } });
-        const now = Math.floor(Date.now() / 1000);
-        const jwt = await new SignJWT({ sub: "matrix-user", jti: crypto.randomUUID() })
-          .setProtectedHeader({ alg: "HS256" })
-          .setIssuedAt(now)
-          .setExpirationTime(now + 300)
-          .sign(new TextEncoder().encode(secret));
-        return widget.widgetSignIn(slug, jwt);
-      },
-    },
-    // Only clears the caller's own cookie.
-    widgetSignOut: { allowed: "public", call: () => widget.widgetSignOut() },
-    // Only the news of whoever the token is for.
-    widgetIdeaNews: {
-      allowed: "public",
-      call: async (slug) => {
-        const project = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true } });
-        return widget.widgetIdeaNews(slug, widgetToken(project.id, users.MEMBER.id));
-      },
-    },
-    // Reads only what the portal shows whoever's asking.
-    widgetIdeas: { allowed: "public", call: (slug) => widget.widgetIdeas(slug, null) },
-    widgetReacted: { allowed: "public", call: (slug) => widget.widgetReacted(slug, null, 1) },
-    widgetReact: {
-      allowed: "public",
-      call: async (slug) => {
-        const project = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true } });
-        return widget.widgetReact(slug, widgetToken(project.id, users.MEMBER.id), 1, "tada", true);
-      },
-    },
   },
 
   // The inbox's workflows are settings: owners and admins only, like Settings → Inbox.
@@ -693,6 +646,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // Try it on the help center (the route sends it): anyone who can read the portal and the reference's tab.
   "apiReferences.tryTarget": { allowed: "public", scope: "read", call: (caller, slug) => caller.apiReferences.tryTarget({ project: slug, reference: "matrix-api", operation: "list-posts" }) },
   "apiReferences.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.apiReferences.update({ project: slug, slug: "matrix-api", hide: ["GET /posts"], published: false }) },
+  // A token for the account itself (none while ownPortal.widgetProject has SSO off; see app-widget.db.test.ts).
+  "appWidget.token": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.appWidget.token({}) },
   // The docs' tree: an article dropped into a collection.
   // The article editor's Save (a new draft, or changes) and its Settings panel, and an article's own actions.
   "articles.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.create({ project: slug, title: "From the matrix", body: "Read me", collection: "basics" }) },
@@ -863,6 +818,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "changelog.editor": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.editor({ project: slug, number: 1 }) },
   // The editor's Link post….
   "changelog.findPosts": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.findPosts({ project: slug, q: "Post" }) },
+  "changelog.myReactions": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.changelog.myReactions({ project: slug, number: 1 }) },
   "changelog.newEntry": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.newEntry({ project: slug }) },
   // The portal's changelog pages: for whoever may read the portal.
   "changelog.portalEntry": { allowed: "public", scope: "read", call: (caller, slug) => caller.changelog.portalEntry({ project: slug, number: 1 }) },
@@ -1455,6 +1411,9 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // What's new for the widget's person (/api/widget/seen): anyone who may act in the project.
   "widget.seen": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.widget.seen({ project: slug }) },
   "widget.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.widget.update({ project: slug, label: "Help", color: "#5b21b6", position: "bottom-left" }) },
+  // The widget's Feedback and Home: what the portal shows whoever's asking, and the news of their own ideas.
+  "widgetIdeas.list": { allowed: "public", scope: "read", call: (caller, slug) => caller.widgetIdeas.list({ project: slug }) },
+  "widgetIdeas.news": { allowed: "public", scope: "read", call: (caller, slug) => caller.widgetIdeas.news({ project: slug }) },
   // The widget's Messages: the widget's person, a visitor by their token, or someone signed in who may act here (Messages
   // on); never a key. Their own conversations, and who's refused opening or adding to someone else's: widget-inbox.db.test.ts.
   "widgetMessages.askPerson": {
@@ -1646,6 +1605,9 @@ const PUBLIC_PROCEDURES = {
   "signInLinks.send": (caller: Caller) => caller.signInLinks.send({ email: `e2e-${crypto.randomUUID()}@example.com`, next: "/" }),
   // A dead token: back to the sign-in page (the emailed token is the permission; see sign-in-link.db.test.ts).
   "signInLinks.confirm": (caller: Caller) => caller.signInLinks.confirm({ token: "not-a-token", next: "/" }),
+  // A dead token signs nobody in (see widget.db.test.ts); signing out only clears the caller's own cookie.
+  "widgetSession.signIn": (caller: Caller) => caller.widgetSession.signIn({ token: "not-a-jwt" }),
+  "widgetSession.signOut": (caller: Caller) => caller.widgetSession.signOut({}),
 } satisfies Partial<Record<OperationName, (caller: Caller) => Promise<unknown>>>;
 
 test.each(Object.entries(PUBLIC_PROCEDURES).map(([name, call]) => ({ name, call })))("public procedure $name", async ({ name, call }) => {

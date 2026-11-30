@@ -9,7 +9,7 @@ import { expect, test } from "./fixtures";
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { query } from "./db";
-import { apiFor, createProject, newPerson, signUp } from "./helpers";
+import { apiFor, callsTrpc, createProject, newPerson, signUp } from "./helpers";
 import { latestEmailTo, linkIn } from "./mail";
 import { nextModelReply } from "./model";
 import { similar } from "./openai";
@@ -1352,10 +1352,7 @@ test("the widget's panel in German framed by a page: a portal reader's named gre
   // A page that sends a sign-in token whose exchange fails (offline, the server): the panel says so in German.
   const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.route(`${portalUrl(slug)}/our-app`, framing(`{ type: "tuti:identify", token: "e2e-token" }`));
-  await visitor.route(
-    (url) => url.pathname === "/de/widget",
-    (route) => (route.request().method() === "POST" && route.request().headers()["next-action"] ? route.abort() : route.continue()),
-  );
+  await visitor.route("**/api/trpc/**", (route) => (callsTrpc(route.request(), "widgetSession.signIn") ? route.abort() : route.continue()));
   await visitor.goto("/our-app");
   const visitorPanel = visitor.frameLocator('iframe[title="Panel"]');
   await visitorPanel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();

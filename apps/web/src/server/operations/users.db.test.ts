@@ -11,7 +11,7 @@ import { createProject, findSimilarPosts, signUp, type TestUser, untilWaitingOnL
 import { widgetToken, widgetTokenUser } from "@/server/auth/widget-session";
 
 import { canActIn } from "../membership";
-import { widgetIdeaNews } from "../widget";
+import { widgetIdeaNews } from "@/test/widget-panel";
 import { widgetConversations } from "@/test/widget-messages";
 import { createConversation, getConversation } from "./conversations";
 import { createComment, createPost } from "./create";

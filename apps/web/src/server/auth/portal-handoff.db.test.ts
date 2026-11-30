@@ -16,7 +16,7 @@ import { listComments } from "@/server/operations/read";
 import { currentPostViewer, mayRead, readerOf } from "@/server/portal-access";
 import { portalVisitor } from "@/server/auth/portal-readers";
 import { createPost } from "@/test/posting";
-import { widgetIdeas } from "@/server/widget";
+import { widgetIdeas } from "@/test/widget-panel";
 import { answerArticle } from "@/test/docs-readers";
 import { portalReaderHome } from "@/server/widget-home";
 import { widgetPerson } from "@/server/widget-person";
@@ -243,7 +243,7 @@ test("a session a portal on its team's own site starts doesn't work on the app h
   expect(await post(own.slug)).toEqual({});
   actAs({ ...ada, cookie: stolen });
   request.host = portalHost();
-  expect(await widgetIdeas(own.slug, null, true)).toEqual([]);
+  await expect(widgetIdeas(own.slug, null, true)).rejects.toMatchObject({ code: "NOT_FOUND" });
   // The router takes a portal's session in its own project only: another's similar posts are refused, never asked as her.
   await expect(findSimilarPosts(own.slug, "Posted as Ada")).rejects.toMatchObject({ code: "NOT_FOUND" });
 
