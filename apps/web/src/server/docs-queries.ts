@@ -487,9 +487,9 @@ export async function currentVersions(articles: SourceText[], languages: string[
 
 /**
  * The languages `articles` are translated into (current versions in `languages`, in their order), at each one's slug and
- * title there, without reading any version's text: only what says it's current, and each article's English (hashed once) where a version
- * kept up to date has to be compared with it. For lists of many (the sitemap).
- * ponytail: the English's hash worked out from its text each time; storing it on the article is the upgrade if this grows.
+ * title there, without reading any version's text: only what says it's current, compared, where a version is kept up to
+ * date, with the hash of the article's text as it is: the one stored on it (storeSourceHash; a change to its text clears
+ * it), else worked out from its text. For lists of many (the docs' tree, the sitemap).
  */
 export async function translatedInto(articles: { id: string; slug: string }[], languages: string[]): Promise<Map<string, { language: string; slug: string; title: string }[]>> {
   const out = new Map<string, { language: string; slug: string; title: string }[]>();
@@ -502,9 +502,15 @@ export async function translatedInto(articles: { id: string; slug: string }[], l
     select: { articleId: true, language: true, slug: true, title: true, automatic: true, sourceHash: true },
   });
   const compared = [...new Set(versions.filter((version) => version.automatic).map((version) => version.articleId))];
+  const stored = compared.length > 0 ? await prisma.article.findMany({ where: { id: { in: compared } }, select: { id: true, sourceHash: true } }) : [];
+  // Only an article without one stored yet has its text read and hashed.
+  const unstored = stored.filter((article) => !article.sourceHash).map((article) => article.id);
   const sources =
-    compared.length > 0 ? await prisma.article.findMany({ where: { id: { in: compared } }, select: { id: true, title: true, description: true, keywords: true, body: true, content: true } }) : [];
-  const hashes = new Map(sources.map((article) => [article.id, translationSource(article).hash]));
+    unstored.length > 0 ? await prisma.article.findMany({ where: { id: { in: unstored } }, select: { id: true, title: true, description: true, keywords: true, body: true, content: true } }) : [];
+  const hashes = new Map([
+    ...stored.flatMap((article) => (article.sourceHash ? [[article.id, article.sourceHash] as const] : [])),
+    ...sources.map((article) => [article.id, translationSource(article).hash] as const),
+  ]);
   for (const version of versions.sort((a, b) => languages.indexOf(a.language) - languages.indexOf(b.language))) {
     if (!version.automatic || version.sourceHash === hashes.get(version.articleId)) {
       out.set(version.articleId, [...(out.get(version.articleId) ?? []), { language: version.language, slug: version.slug ?? slugs.get(version.articleId)!, title: version.title }]);

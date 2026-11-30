@@ -32,8 +32,8 @@ const seen = z.object({ fresh: z.array(z.object({ number: z.number().int(), at: 
 /** The language a text is in where it's a translation into the panel's; null: the team's. */
 const lang = z.string().nullable();
 /** A docs article as a link: its slug and title, or its title alone with a lock. */
-// `lang`: its title's language where it's translated into the page's (DocsArticleLink).
-const articleLink = z.object({ slug: z.string(), title: z.string(), locked: z.literal(true).optional(), lang: z.string().optional() });
+// `lang` and `own`: its title's language and its slug where it's translated into the page's (DocsArticleLink).
+const articleLink = z.object({ slug: z.string(), title: z.string(), locked: z.literal(true).optional(), lang: z.string().optional(), own: z.string().optional() });
 /** A collection as the panel lists it (DocsCollection, without `sample`): what's in it, or its name with a lock. */
 const collection = z.object({
   slug: z.string(),
@@ -181,7 +181,8 @@ export const getWidgetHome = defineOperation({
   input: z.object({ docs: z.boolean() }),
   output: z.object({
     latest: z.object({ title: z.string(), publishedAt: z.iso.datetime(), lang }).nullable(),
-    suggested: z.array(z.object({ slug: z.string(), title: z.string() })),
+    // `lang`: its title's language where it's translated into the page's.
+    suggested: z.array(z.object({ slug: z.string(), title: z.string(), lang: z.string().optional() })),
     seen,
     portalReader: z
       .object({
@@ -196,7 +197,7 @@ export const getWidgetHome = defineOperation({
     const [latest, suggested, seen, portalReader] = await Promise.all([
       // None yet: null (the read says every part, filled or not).
       publishedEntries(slug, reader, { take: 1, language }).then(([entry]) => (entry ? { title: entry.title, publishedAt: entry.publishedAt, lang: entry.lang ?? null } : null)),
-      docs ? suggestedArticles(slug).then((articles) => articles.map(({ slug, title }) => ({ slug, title }))) : [],
+      docs ? suggestedArticles(slug).then((articles) => articles.map(({ slug, title, lang }) => ({ slug, title, ...(lang && { lang }) }))) : [],
       // The portal's signed-in reader's, on its own site (see widget.whatsNew).
       whatsNewSeen(projectId, session?.user.id ?? null, reader),
       portalReaderHome(projectId),
