@@ -1,4 +1,4 @@
-import { ARTICLE_TITLE_ID, docHeadings, type Heading } from "@tuti/content";
+import { ARTICLE_SUMMARY_ID, ARTICLE_TITLE_ID, docHeadings, type Heading } from "@tuti/content";
 import { RichText } from "@tuti/content/react";
 import type { ApiOperation } from "@tuti/shared/api-reference";
 import { answersEnabled } from "@tuti/shared";
@@ -423,6 +423,7 @@ export async function DocsArticle({
   // The way up's own words, in the page's language.
   const crumbs = { docs: (await pageTranslator("header")).t("docs"), label: (await pageTranslator("helpCenter")).t("breadcrumb") };
   const markdown = readable?.markdown;
+  const summary = readable?.article.summary;
   // How long it takes to read, at about 200 words a minute.
   const minutes = markdown ? Math.max(1, Math.round(markdown.split(/\s+/).filter(Boolean).length / 200)) : null;
   // For search engines, when it's for them and every signed-out reader: its breadcrumb as shown, Documentation first.
@@ -460,26 +461,28 @@ export async function DocsArticle({
       {jsonLd}
       {/* The team's words (its title, text and headings, its collection's name, the articles around it) carry the default
           language's `lang` under another's address (teamLanguage); the portal's own text around them doesn't. */}
-      <article className="flex flex-col gap-6" aria-labelledby={ARTICLE_TITLE_ID}>
+      <article className="flex flex-col gap-6" aria-labelledby={ARTICLE_TITLE_ID} aria-describedby={summary ? ARTICLE_SUMMARY_ID : undefined}>
         <div className="flex flex-col gap-3">
-          {/* The way up (Docs, then its collection, when it has a page for this reader; an unlisted article may be all it
-              has), the actions at the row's end on wide screens, under the title on phones. */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <nav aria-label={crumbs.label} className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-              {up.href !== "/docs" && (
-                <>
-                  <Link href={at("/docs")} className="hover:text-foreground">
-                    {crumbs.docs}
-                  </Link>
-                  <ChevronRightIcon aria-hidden className="size-3.5 shrink-0" />
-                </>
-              )}
-              <Link lang={collection ? (collection.lang ?? lang) : "tab" in up ? (tab?.lang ?? lang) : undefined} href={at(up.href)} className="truncate font-medium text-foreground hover:underline">
-                {up.label}
-              </Link>
-            </nav>
+          {/* The way up, over the title in the accent: its collection, when it has a page for this reader (an unlisted
+              article may be all it has), or its tab's. */}
+          <nav aria-label={crumbs.label} className="-mb-1 flex min-w-0 text-sm font-medium text-primary">
+            <Link lang={collection ? (collection.lang ?? lang) : "tab" in up ? (tab?.lang ?? lang) : undefined} href={at(up.href)} className="truncate hover:underline">
+              {up.label}
+            </Link>
+          </nav>
+          {notTranslated && (
+            <p lang={pageLanguage ?? undefined} className="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 text-sm text-muted-foreground">
+              <LanguagesIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+              {notTranslated}
+            </p>
+          )}
+          {/* The title, the page's actions beside it on wide screens (under it on phones). */}
+          <div className="flex items-start justify-between gap-4">
+            <h1 lang={textLang} id={ARTICLE_TITLE_ID} className="min-w-0 font-heading text-[1.75rem] leading-[1.15] font-[550] tracking-[-0.5px] break-words sm:text-[2.25rem] sm:leading-10">
+              {article.title}
+            </h1>
             {readable && markdown && (
-              <div className="flex items-center gap-2 max-sm:hidden">
+              <div className="flex shrink-0 items-center gap-2 max-sm:hidden">
                 {/* On an article with sections (one long enough to want it), from tablet width, where the tree is beside it. */}
                 {outlined(headings) && (
                   <span className="max-md:hidden">
@@ -490,15 +493,12 @@ export async function DocsArticle({
               </div>
             )}
           </div>
-          {notTranslated && (
-            <p lang={pageLanguage ?? undefined} className="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 text-sm text-muted-foreground">
-              <LanguagesIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
-              {notTranslated}
+          {/* The team's own description (its meta description), when they wrote one. */}
+          {summary && (
+            <p lang={textLang} id={ARTICLE_SUMMARY_ID} className="text-lg leading-7 text-reading">
+              {summary}
             </p>
           )}
-          <h1 lang={textLang} id={ARTICLE_TITLE_ID} className="font-heading text-[1.75rem] leading-[1.15] font-[650] tracking-[-0.025em] break-words sm:text-[2.25rem]">
-            {article.title}
-          </h1>
           {readable?.article.sample && <SampleBadge />}
           {readable && (
             <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
@@ -545,8 +545,8 @@ export async function DocsArticle({
               headingIds
               // Its links to the portal's other docs pages stay here, under this address, in this tab.
               link={articleLinkRenderer(readable.article.doc, readable.links, ({ slug, hash }) => `${at(`/docs/${slug}`)}${hash}`)}
-              // On the portal a step brighter and closer than the shared reading style: it's the page's whole point.
-              className="rich-text article-text gap-4 break-words text-foreground"
+              // On the portal in the soft reading grey; bold, code and headings in the text's colour.
+              className="rich-text article-text gap-4 break-words text-reading"
             />
             <CodeCopyButtons />
             <ArticleViewCount projectSlug={project} slug={slug} />
@@ -748,8 +748,8 @@ export async function DocsLayout({
   // Without a tree (a tab's overview), the team's sidebar links alone, where it has some.
   const nav = shown ? <DocsTree tree={shown} current={current} extra={extra} /> : <DocsSidebarLinks />;
   const column = (node: React.ReactNode) => (shown ? node : <IfSidebarLinks>{node}</IfSidebarLinks>);
-  // Keep the desktop columns (and header) in place when moving between articles. Short articles keep their 43rem
-  // measure, aligned to the longer article's left edge, with empty space where its outline would be.
+  // Keep the desktop columns (and header) in place when moving between articles. Short articles keep the same 40.5rem
+  // measure and left edge, with empty space where its outline would be.
   const sections = outlined(headings);
   // The tree's toggle without JavaScript, in the page's language.
   const browse = (await pageTranslator("helpCenter")).t("browseDocs");
@@ -768,16 +768,16 @@ export async function DocsLayout({
       {/* An article with sections keeps its measure even without a tree (and in reading mode): never wider lines.
           Only the overview takes the container's width; tree-less search results and short articles keep their cap.
           On big screens, beside the tree, the page is centred between the tree and "On this page" (at the container's
-          right edge); a short one keeps the longer one's left edge (46rem, less the 3rem it doesn't use). */}
+          right edge); a short one too, so both keep one left edge. */}
       <div
         className={cn(
           "mx-auto flex w-full min-w-0 flex-col gap-6",
           sections
-            ? cn("max-w-[46rem] xl:[:root:not([data-docs-reading])_&]:ml-0", shown && "2xl:[:root:not([data-docs-reading])_&]:ml-auto")
+            ? cn("max-w-[40.5rem] xl:[:root:not([data-docs-reading])_&]:ml-0", shown && "2xl:[:root:not([data-docs-reading])_&]:ml-auto")
             : wide
               ? "max-w-[43rem] xl:ml-0 xl:max-w-none"
               : shown
-                ? "max-w-[43rem] xl:ml-0 2xl:ml-auto 2xl:max-w-[46rem] 2xl:pr-12"
+                ? "max-w-[40.5rem] xl:ml-0 2xl:ml-auto"
                 : overview
                   ? "max-w-[71rem] xl:max-w-none"
                   : "max-w-[71rem] xl:ml-0",

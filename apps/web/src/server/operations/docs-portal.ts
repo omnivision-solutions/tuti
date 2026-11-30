@@ -50,10 +50,11 @@ export const shownTab = <T extends DocsContents["tabs"][number] | null>(tab: T):
 /** The docs as this reader sees them, their tabs without their picks. */
 export const shownDocs = (docs: DocsContents): DocsContents => ({ ...docs, tabs: docs.tabs.map(shownTab) });
 
-/** An article as its page shows it: never its ids, who may read it, or its raw text; its description worked out. */
+/** An article as its page shows it: never its ids, who may read it, or its raw text; its description worked out (`summary`:
+ * the team's own, empty when they set none, for the line under its title). */
 export function shownArticle(article: Published) {
   const { title, publishedAt, updatedAt, listing, noindex, sample, language, untranslated, collection, tab, restricted, doc } = article;
-  return { title, description: articleDescription(article), publishedAt, updatedAt, listing, noindex, sample, language, untranslated, collection, tab, restricted, doc };
+  return { title, description: articleDescription(article), summary: article.description, publishedAt, updatedAt, listing, noindex, sample, language, untranslated, collection, tab, restricted, doc };
 }
 export type PortalArticle = ReturnType<typeof shownArticle>;
 

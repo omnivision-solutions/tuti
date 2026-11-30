@@ -112,7 +112,7 @@ test("the docs' reads (open to any reader at /api/trpc) give no one's id, no art
   // An article as its page shows it, never its row (its raw text, who may read it); a locked one, its title and where it is.
   const [, article, locked] = reads as { view: { article: object } }[];
   expect(Object.keys(article!.view.article).sort()).toEqual(
-    ["collection", "description", "doc", "language", "listing", "noindex", "publishedAt", "restricted", "sample", "tab", "title", "untranslated", "updatedAt"],
+    ["collection", "description", "doc", "language", "listing", "noindex", "publishedAt", "restricted", "sample", "summary", "tab", "title", "untranslated", "updatedAt"],
   );
   expect(Object.keys(locked!.view.article).sort()).toEqual(["collection", "language", "signedIn", "slug", "tab", "title", "untranslated"]);
 });
