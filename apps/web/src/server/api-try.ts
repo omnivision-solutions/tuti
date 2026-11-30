@@ -143,7 +143,7 @@ async function readUpTo(stream: ReadableStream<Uint8Array> | null, max: number):
 }
 
 /** What may be tried, as the router says it for this reader (apiReferences.tryTarget): null where it refuses. */
-export type TryTarget = { projectId: string; baseUrl: string | null; doc: unknown; operation: unknown };
+export type TryTarget = { baseUrl: string | null; doc: Parameters<typeof tryRequest>[0]; operation: Parameters<typeof tryRequest>[1] };
 
 /**
  * POST /docs/<reference>/<operation>/try: the reader's filled-in request, sent on (see above); the answer as `TryAnswer`,
@@ -173,10 +173,12 @@ export async function sendTry(request: Request, projectSlug: string, target: () 
   if (!parsed?.success) {
     return refuse(400, "That isn't a request this console makes");
   }
-  const made = tryRequest(page.doc as Parameters<typeof tryRequest>[0], page.operation as Parameters<typeof tryRequest>[1], page.baseUrl, parsed.data);
+  const made = tryRequest(page.doc, page.operation, page.baseUrl, parsed.data);
   if ("error" in made) {
     return refuse(made.error === "The body is over 1 MB" ? 413 : 400, made.error);
   }
+  // The project the reader asked of: the router found it by this slug (its id isn't one readers are sent).
+  const { id: projectId } = await prisma.project.findUniqueOrThrow({ where: { slug: projectSlug }, select: { id: true } });
   // Checked on the address as it will be sent: variables filled, then parsed.
   const { url } = made;
   const local = localTesting(url);
@@ -186,14 +188,14 @@ export async function sendTry(request: Request, projectSlug: string, target: () 
     }
     // An IP address is no site's, and a connection to one looks nothing up (publicOnlyLookup never sees it).
     const domain = isIP(url.hostname.replace(/^\[|\]$/g, "")) ? null : registrable(url.hostname);
-    if (!domain || !(await verifiedDomains(page.projectId)).has(domain)) {
+    if (!domain || !(await verifiedDomains(projectId)).has(domain)) {
       return refuse(403, `Tuti sends requests only to this help center's own sites, and ${url.hostname} isn't one`);
     }
   }
   // proxy.ts always sets BASE_HEADER: a path when the request came through a site. Tuti's own portal is under a path of
   // the app, which readers reach directly.
   const viaSite = !!request.headers.get(BASE_HEADER) && projectSlug !== appPortalMount()?.slug;
-  const over = await countTry(page.projectId, request.headers, viaSite);
+  const over = await countTry(projectId, request.headers, viaSite);
   if (over) {
     return refuse(
       429,

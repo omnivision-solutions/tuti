@@ -24,6 +24,9 @@ export type ApiDoc = {
   warnings: ApiWarning[];
 };
 
+/** What showing, sending and signing a request needs of a spec (examples, Try it, an operation's Markdown). */
+export type ApiRequestDoc = Pick<ApiDoc, "format" | "servers" | "auth">;
+
 export type ApiServer = {
   /** As the spec has it: with `{name}` wherever a variable goes ("https://{region}.api.example.com"). */
   url: string;

@@ -1,7 +1,7 @@
 import { Marked, type Tokens } from "marked";
 
 import { graphqlResponse, graphqlSignature, requestExamples } from "./examples";
-import type { ApiDoc, ApiOperation, ApiParam, ApiSchema } from "./types";
+import type { ApiOperation, ApiParam, ApiRequestDoc, ApiSchema } from "./types";
 
 /**
  * An operation's page as Markdown (its `.md`, Copy page, llms-full.txt): its title, method and path, description,
@@ -9,7 +9,7 @@ import type { ApiDoc, ApiOperation, ApiParam, ApiSchema } from "./types";
  * GraphQL's: its signature, arguments, the type it returns with its fields, the query and its variables, and an answer.
  * A spec's descriptions are Markdown already, so they go in as written (a table's cells on one line).
  */
-export function operationMarkdown(doc: ApiDoc, operation: ApiOperation, options: { base?: string } = {}): string {
+export function operationMarkdown(doc: ApiRequestDoc, operation: ApiOperation, options: { base?: string } = {}): string {
   const graphql = doc.format === "graphql";
   const parts = [`# ${inline(operation.title)}`];
   parts.push(graphql ? `\`${operation.kind} ${graphqlSignature(operation)}\`` : `\`${operation.kind} ${operation.path}\``);
