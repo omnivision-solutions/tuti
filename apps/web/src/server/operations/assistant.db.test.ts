@@ -2,11 +2,11 @@ import { prisma } from "@tuti/db";
 import { beforeEach, expect, test } from "vitest";
 import type { z } from "zod";
 
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { assistantSettings, getAssistantSettings, offLimitsTopic, updateAssistantSettings } from "./assistant";
 import { answerPrompt } from "./docs-ask";
-import { call } from "./run";
 
 /** How the docs' AI answers (assistant.*); what reaches the prompt is in docs-ask.db.test.ts. */
 

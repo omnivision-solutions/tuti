@@ -4,10 +4,10 @@ import { expect, test } from "vitest";
 
 import { PersonPanel } from "@/components/inbox/person-panel";
 import { upsertProjectUser } from "@/server/project-users";
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 import { getConversationPerson, type Person, personPanel } from "./conversation-person";
-import { call } from "./run";
 
 /** The panel as a page renders it, its data built by personPanel (as the Users page does; the Inbox reads it with inbox.conversation). */
 const Panel = async ({ projectId, person, besides, page, ...props }: { projectId: string; slug: string; person: Person; besides?: number; page?: boolean }) =>

@@ -5,7 +5,7 @@ import type { z } from "zod";
 
 import { askAi } from "@/server/operations/ask-ai";
 import { AI_EDITS_PER_HOUR, createChangelogEntry, publishChangelogEntry, updateChangelogStyle } from "@/server/operations/changelog";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** Ask AI in the editors (askAi.rewrite): the text on screen edited as the team asks, against the model fake. */

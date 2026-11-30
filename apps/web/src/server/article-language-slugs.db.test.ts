@@ -6,6 +6,7 @@ import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { proxy } from "@/proxy";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
@@ -17,7 +18,6 @@ import { createRedirect } from "./operations/redirects";
 import { chooseLanguage } from "@/test/portal-settings";
 import { createArticle, createCollection, customDocsSlug, deleteArticle, publishArticle, restoreArticle, setArticleLanguageSlug, updateArticle } from "./operations/docs";
 import { retranslateLanguage, updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 
 /** Each language its own article slug (docs/plan.md, Languages, L6 part two). */
 

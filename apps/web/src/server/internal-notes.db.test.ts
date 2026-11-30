@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { createComment, createPost } from "@/server/operations/create";
 import { mergePost } from "@/server/operations/manage";
 import { listComments } from "@/server/operations/read";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 test("internal notes: the team's only to write and to read, and never counted on the post", async () => {
@@ -26,10 +26,9 @@ test("internal notes: the team's only to write and to read, and never counted on
   await expect(call(createComment, key, { number: post.number, body: "From the app", internal: true, author: { id: "user-1" } })).rejects.toThrow("Only your team can write internal notes");
   // Refused before anything is written: no user of the project is made for it.
   expect(await prisma.ssoIdentity.count({ where: { projectId: project.id, externalId: "user-1" } })).toBe(0);
-  // The team's key writes one as itself, even once its creator has left the team (keys are the team's, as reading has them).
-  await prisma.teamMember.deleteMany({ where: { projectId: project.id, userId: owner.id } });
-  expect(await call(createComment, key, { number: post.number, body: "From our tooling.", internal: true })).toMatchObject({ internal: true, author: { team: false } });
-  await prisma.teamMember.create({ data: { projectId: project.id, userId: owner.id, role: "OWNER" } });
+  // The team's key writes one, as its creator (the team's). A key whose creator has left the team doesn't work at all: the
+  // API and the router refuse it (authorization.db.test.ts).
+  expect(await call(createComment, key, { number: post.number, body: "From our tooling.", internal: true })).toMatchObject({ internal: true, author: { team: true } });
 
   // Read: the team (a member, its key) sees it, marked; anyone else doesn't.
   const bodies = async (as: typeof team | typeof key) => (await call(listComments, as, { number: post.number })).comments.map((c) => [c.body, "internal" in c]);

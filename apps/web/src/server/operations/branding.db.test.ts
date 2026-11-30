@@ -5,13 +5,13 @@ import { billingFile, type S3Fake, startS3Fake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { issueLicense } from "@/test/license";
 
 import { installationId } from "../license";
 import { lastingMediaUrl } from "../media-urls";
 import { brandCss, getBranding, updateBranding } from "./branding";
-import { call } from "./run";
 
 vi.mock("@tuti/shared/license-key", async () => (await import("@/test/license")).testLicenseKey);
 

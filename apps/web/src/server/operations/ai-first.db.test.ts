@@ -3,11 +3,11 @@ import { grantCredits } from "@tuti/jobs";
 import { creditsOn, type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 import { getAiFirst, updateAiFirst } from "./ai-first";
 import { createArticle, publishArticle } from "./docs";
-import { call } from "./run";
 
 /** "AI answers first"'s settings (docs/plan.md, Inbox automation, W14): the switches, the name, and what keeps it off. */
 

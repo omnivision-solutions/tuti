@@ -4,6 +4,7 @@ import { ANNOUNCEMENT_WAITS_MS, handlers, languageTranslationsDone, placeScreens
 import { billingFile, type ModelFake, startModelFake, startS3Fake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { actAs, createProject, onPortal, signUp, subscribeToChangelog, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 import { mailbox } from "@/test/mailbox";
@@ -12,7 +13,6 @@ import { createChangelogEntry, editChangelogSection, publishChangelogEntry, upda
 import { getLanguages, retranslateLanguage, updateLanguages } from "./operations/languages";
 import { setEmailPreference } from "@/test/portal-settings";
 import { updateEmailPreferences } from "./operations/email-preferences";
-import { call } from "./operations/run";
 import { chooseLanguage } from "@/test/portal-settings";
 import type { InputOf } from "@/server/operations/define";
 

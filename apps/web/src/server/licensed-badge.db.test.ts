@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { branding } from "@/server/operations/branding";
 import { getPlan, managePlan, setBadgeAddOn } from "@/server/operations/plan";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, addMember, callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { applyAppsumoEvent } from "./appsumo";
