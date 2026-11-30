@@ -893,7 +893,7 @@ async function glossaryPlanState(db: Prisma.TransactionClient | typeof prisma, p
       (SELECT md5(string_agg(b.id || ':' || md5(concat_ws(chr(31), b.name, b.description)), ',' ORDER BY b.id)) FROM board b WHERE b."projectId" = ${projectId}) AS boards,
       (SELECT md5(concat_ws(chr(31), p."docsTitle", p."docsSubtitle")) FROM project p WHERE p.id = ${projectId}) AS "docsHome",
       (SELECT md5(concat_ws(chr(31), p."headerLinks"::text, p."footerLinks"::text, p."sidebarLinks"::text)) FROM project p WHERE p.id = ${projectId}) AS navigation,
-      (SELECT md5(concat_ws(chr(31), p."widgetTitle", p."widgetGreeting", p."widgetLinks"::text)) FROM project p WHERE p.id = ${projectId}) AS widget`;
+      (SELECT md5(concat_ws(chr(31), p."widgetLabel", p."widgetTitle", p."widgetGreeting", p."widgetLinks"::text)) FROM project p WHERE p.id = ${projectId}) AS widget`;
   return JSON.stringify(row);
 }
 

@@ -387,7 +387,7 @@ const textTranslation = (what: string) =>
     })
     .describe("The texts in one of the project's languages");
 const navigationTranslation = textTranslation("Each link's label (header, footer, then docs sidebar; once each)");
-const widgetTranslation = textTranslation("Home's heading and greeting where the team set them, then each quick link's label (once each)");
+const widgetTranslation = textTranslation("The launcher's label, Home's heading and greeting where the team set them, then each quick link's label (once each)");
 
 /** A translation's most: roomier than its source's (a link label's 40), since languages run longer, so one the AI made can be kept as the team's. */
 const MAX_TEXT_TRANSLATION = 100;
@@ -492,7 +492,7 @@ export const updateNavigationTranslation = defineOperation({
 export const getWidgetTranslations = defineOperation({
   name: "widget.getTranslations",
   title: "Get widget translations",
-  summary: "The widget panel's heading, greeting and quick links' labels in each of the project's languages: the translations readers see, and whether they're kept up to date.",
+  summary: "The widget's launcher label, Home's heading and greeting, and its quick links' labels in each of the project's languages: the translations readers see, and whether they're kept up to date.",
   method: "GET",
   path: "/widget/translations",
   scope: "read",
@@ -506,7 +506,7 @@ export const updateWidgetTranslation = defineOperation({
   name: "widget.updateTranslation",
   title: "Update widget translation",
   summary:
-    "Set the widget panel's heading, greeting and quick links' labels in one of the project's languages: the team's own (never replaced; a text changed later shows as written there until the team adds it), or kept up to date (`keepUpToDate`), translated in the background (costs credits where they're on).",
+    "Set the widget's words (launcher label, Home's heading and greeting, quick links) in one of the project's languages: the team's own (never replaced; a changed text shows as written until added), or kept up to date (`keepUpToDate`), translated in the background (costs credits where they're on).",
   method: "PATCH",
   path: "/widget/translations/{language}",
   scope: "write",

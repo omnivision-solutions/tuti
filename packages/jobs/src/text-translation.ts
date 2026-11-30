@@ -21,18 +21,21 @@ export function navigationTexts(project: { headerLinks: unknown; footerLinks: un
   return distinct(labelsOf(project.headerLinks, project.footerLinks, project.sidebarLinks));
 }
 
+/** The launcher's label until the team names it (the column's default): left as it is, as the panel's own words are. */
+export const DEFAULT_LAUNCHER_LABEL = "Feedback";
+
 /**
- * The widget panel's texts: Home's heading and greeting (where the team set them: else the panel's own, already in the
- * reader's language), then its quick links' labels, once each. (The launcher's label waits for the widget's language, L20.)
+ * The widget's texts: the launcher's label, Home's heading and greeting (where the team set them: else the widget's own,
+ * left as they are or already in the reader's language), then its quick links' labels, once each.
  */
-export function widgetTexts(project: { widgetTitle: string; widgetGreeting: string; widgetLinks: unknown }): string[] {
-  return distinct([project.widgetTitle, project.widgetGreeting, ...labelsOf(project.widgetLinks)]);
+export function widgetTexts(project: { widgetLabel: string; widgetTitle: string; widgetGreeting: string; widgetLinks: unknown }): string[] {
+  return distinct([project.widgetLabel === DEFAULT_LAUNCHER_LABEL ? "" : project.widgetLabel, project.widgetTitle, project.widgetGreeting, ...labelsOf(project.widgetLinks)]);
 }
 
 /** Each set of texts: its column, its texts' columns, and its texts (as the project row has them). */
 export const TEXT_SETS = {
   navigation: { column: "navigationTranslations", select: { headerLinks: true, footerLinks: true, sidebarLinks: true }, texts: navigationTexts },
-  widget: { column: "widgetTranslations", select: { widgetTitle: true, widgetGreeting: true, widgetLinks: true }, texts: widgetTexts },
+  widget: { column: "widgetTranslations", select: { widgetLabel: true, widgetTitle: true, widgetGreeting: true, widgetLinks: true }, texts: widgetTexts },
 } as const;
 export type TextSet = keyof typeof TEXT_SETS;
 /** `set`'s texts, from a project row with its columns (TEXT_SETS[set].select). */
@@ -74,6 +77,6 @@ export const STALE_TEXTS = Prisma.sql`(
   ${staleText(Prisma.raw(`"navigationTranslations"`), Prisma.sql`LATERAL (SELECT link ->> 'label' AS text FROM jsonb_array_elements(p."headerLinks" || p."footerLinks" || p."sidebarLinks") link) t`)}
   OR ${staleText(
     Prisma.raw(`"widgetTranslations"`),
-    Prisma.sql`LATERAL (SELECT p."widgetTitle" AS text UNION ALL SELECT p."widgetGreeting" UNION ALL SELECT link ->> 'label' FROM jsonb_array_elements(p."widgetLinks") link) t`,
+    Prisma.sql`LATERAL (SELECT NULLIF(p."widgetLabel", ${DEFAULT_LAUNCHER_LABEL}) AS text UNION ALL SELECT p."widgetTitle" UNION ALL SELECT p."widgetGreeting" UNION ALL SELECT link ->> 'label' FROM jsonb_array_elements(p."widgetLinks") link) t`,
   )}
 )`;

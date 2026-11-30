@@ -1,6 +1,6 @@
 import { excerpt } from "@tuti/content";
 import { prisma } from "@tuti/db";
-import { liveDomain, projectWith } from "@tuti/jobs";
+import { liveDomain, projectWith, textIn } from "@tuti/jobs";
 import { SIGNED_OUT } from "@/lib/read-access";
 
 import { customDomainTarget } from "@/lib/custom-domains";
@@ -55,6 +55,7 @@ export async function GET(request: Request) {
         brandColor: true,
         language: true,
         languages: { select: { code: true, live: true }, orderBy: [{ createdAt: "asc" }, { code: "asc" }] },
+        widgetTranslations: true,
       },
     }),
     // The newest announcement for some groups (`groups` below), read alongside.
@@ -110,17 +111,21 @@ export async function GET(request: Request) {
   // Accept-Language list; de-AT is de) where it's one of the portal's live ones and the entry is translated into it (its
   // version there current), else the default language's, as its page (docs/plan.md L17). `lang`: the language its title
   // and excerpt are in, when one was asked for.
-  const asked = card && languages && new URL(request.url).searchParams.get("language");
+  const asked = languages && new URL(request.url).searchParams.get("language");
   const wanted = asked ? preferredLanguage(asked, languages) : null;
   const language = wanted && wanted !== languages?.[0] ? wanted : null;
   const [shown] = card ? await inLanguage([card], language) : [];
+  // The launcher's label in that language too, where the team's is translated there (docs/plan.md L15), else as written.
+  if (launcher && project) {
+    launcher.label = textIn(project.widgetTranslations, language, launcher.label) ?? launcher.label;
+  }
   const announcement = shown
     ? {
         number: shown.number,
         title: shown.title,
         excerpt: excerpt(displayDoc(shown), 200).text.replace(/\s+/g, " "),
         image: lastingImage(shown.cover)?.url ?? null,
-        ...(asked && languages && { lang: shown.lang ?? languages[0] }),
+        ...(card && asked && languages && { lang: shown.lang ?? languages[0] }),
       }
     : null;
   return Response.json(

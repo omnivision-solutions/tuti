@@ -48,7 +48,7 @@ const link = (label: string) => ({ label, url: `https://example.com/${label.toLo
 const german = () => call(updateLanguages, as(), { languages: [{ code: "de" }] });
 const stored = async () => (await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { widgetTranslations: true } })).widgetTranslations;
 
-test("Home's heading, greeting and quick links are translated into a language kept up to date; the launcher's label and empty ones aren't; a new one is", async () => {
+test("Home's heading, greeting and quick links are translated into a language kept up to date; the launcher's default label and empty ones aren't; a new one is", async () => {
   await german();
   model.reply(labelsReply({ "0.n": "Hallo!", "1.n": "Status" }));
   await call(updateWidgetSettings, as(), { label: "Feedback", greeting: "Hi!", links: [link("Status")] });
@@ -67,6 +67,14 @@ test("Home's heading, greeting and quick links are translated into a language ke
   await call(updateWidgetSettings, as(), { title: "How can we help?" });
   await languageTranslationsDone();
   expect(await stored()).toEqual({ de: { auto: true, texts: { "Hi!": "Hallo!", Status: "Status", "How can we help?": "Wie können wir helfen?" } } });
+});
+
+test("the launcher's label, once the team names it, is translated with the widget's words", async () => {
+  await german();
+  model.reply(labelsReply({ "0.n": "Hilfe & Ideen" }));
+  await call(updateWidgetSettings, as(), { label: "Help & ideas" });
+  await languageTranslationsDone();
+  expect(await stored()).toEqual({ de: { auto: true, texts: { "Help & ideas": "Hilfe & Ideen" } } });
 });
 
 test("a save changing only the greeting, or only the quick links, has them translated too", async () => {

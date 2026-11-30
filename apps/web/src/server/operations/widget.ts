@@ -324,8 +324,8 @@ export const updateWidgetSettings = defineOperation({
         });
       }),
     );
-    // Home's heading, greeting or quick links changed: their translations made (docs/plan.md L15), in the background.
-    if (input.title !== undefined || input.greeting !== undefined || input.links !== undefined) {
+    // The launcher's label, Home's heading, greeting or quick links changed: their translations made (docs/plan.md L15), in the background.
+    if (input.label !== undefined || input.title !== undefined || input.greeting !== undefined || input.links !== undefined) {
       await queueLabels(projectId);
     }
     return (await widgetSettings({ id: projectId }))!;
