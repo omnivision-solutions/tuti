@@ -66,7 +66,17 @@ paths:
       deprecated: true
       parameters:
         - { name: number, in: path, required: true, description: The post's number., schema: { type: integer, minimum: 1 } }
-      responses: { "204": { description: Deleted } }
+      responses:
+        "204": { description: Deleted }
+        "400": { description: Bad request, content: { application/json: { example: { error: Bad request (400) } } } }
+        "401": { description: Unauthorized, content: { application/json: { example: { error: Unauthorized (401) } } } }
+        "403": { description: Forbidden, content: { application/json: { example: { error: Forbidden (403) } } } }
+        "404": { description: Not found, content: { application/json: { example: { error: Not found (404) } } } }
+        "409": { description: Conflict, content: { application/json: { example: { error: Conflict (409) } } } }
+        "410": { description: Gone, content: { application/json: { example: { error: Gone (410) } } } }
+        "422": { description: Unprocessable, content: { application/json: { example: { error: Unprocessable (422) } } } }
+        "429": { description: Too many requests, content: { application/json: { example: { error: Too many requests (429) } } } }
+        "500": { description: Server error, content: { application/json: { example: { error: Server error (500) } } } }
   /internal/purge:
     post:
       tags: [Internal]
@@ -212,6 +222,10 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   await expect(deleting.getByText("Deprecated", { exact: true })).toBeVisible();
   await expect(deleting.getByText("{number}", { exact: true })).toBeVisible();
   await expect(deleting.getByRole("region", { name: "Path parameters" }).getByRole("listitem")).toContainText("integer · at least 1");
+  // Every status with an example gets a tab, the ninth too (the row scrolls sideways): picking it shows its example.
+  await expect(response.getByText("500", { exact: true })).toBeAttached();
+  await response.getByText("500", { exact: true }).click();
+  await expect(response.getByText('"error": "Server error (500)"')).toBeVisible();
 
   // On a phone the examples come after the page, and the tree is in the menu.
   await reader.setViewportSize({ width: 390, height: 844 });

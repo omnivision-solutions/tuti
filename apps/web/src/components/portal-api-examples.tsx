@@ -37,7 +37,7 @@ export function ApiExampleCard({ label, title, examples }: { label: string; titl
                   aria-label={label}
                   value={picked}
                   onChange={(event) => setPicked(Number(event.target.value))}
-                  className="cursor-pointer appearance-none rounded-md bg-transparent py-1 pr-5 pl-1.5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  className="cursor-pointer appearance-none rounded-md bg-transparent py-1 pr-5 pl-1.5 hover:text-foreground [&>option]:bg-popover [&>option]:text-popover-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   {examples.map((example, i) => (
                     <option key={example.name} value={i}>
