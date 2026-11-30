@@ -1,9 +1,7 @@
-import { prisma } from "@tuti/db";
-import { planIncludes } from "@tuti/shared";
 import { AppWindowIcon, BookOpenIcon, CheckCircle2Icon, ChevronRightIcon, GitMergeIcon, InboxIcon, KeyRoundIcon, type LucideIcon, MegaphoneIcon, UserPlusIcon } from "lucide-react";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 
 import { ResumeAllButton, ScheduledButtons } from "@/components/code-changes";
 import { GoesOut } from "@/components/goes-out";
@@ -19,11 +17,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { formatDate, timeAgo } from "@/lib/format";
 import { homeInvitationsToSend, importBrief, importSummary, importTitle, onHome } from "@/lib/import-parts";
-import { homeOverview } from "@/server/home";
-import { hasSampleContent } from "@/server/sample-content";
-import { getMembership, isAdminRole } from "@/server/membership";
-import { codeChangeList } from "@/server/operations/code-changes";
-import { latestImport } from "@/server/operations/imports";
+import { serverCaller } from "@/server/trpc/server";
 
 /** Get set up's steps' icons, by step. */
 const SETUP_ICONS: Record<string, LucideIcon> = {
@@ -47,22 +41,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
     const query = new URLSearchParams(Object.entries(searchParams).flatMap(([name, value]) => (typeof value === "string" ? [[name, value]] : [])));
     redirect(`/app/${slug}/feedback?${query}`);
   }
-  const membership = await getMembership(slug);
-  if (!membership) {
-    notFound();
-  }
-  const admin = isAdminRole(membership.role);
-  const [overview, paused, pausedCount, sample] = await Promise.all([
-    homeOverview(membership.project.id, slug),
-    codeChangeList(membership.project.id, { paused: true }),
-    prisma.codeChange.count({ where: { projectId: membership.project.id, state: "PAUSED" } }),
-    hasSampleContent(membership.project.id),
-  ]);
-  // On a plan without code changes, paused ones wait for the plan (codeChanges.resume refuses until then).
-  const { plan } = await prisma.project.findUniqueOrThrow({ where: { id: membership.project.id }, select: { plan: true } });
-  const included = planIncludes(plan, "codeChanges");
-  // An import (owners and admins): while it runs, and its result for a few days after.
-  const imported = admin ? await latestImport(membership.project.id) : null;
+  const { admin, overview, paused, pausedCount, included, sample, imported } = await (await serverCaller()).home.page({ project: slug });
   const importShown = imported && onHome(imported);
 
   return (

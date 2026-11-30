@@ -278,6 +278,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "groups.preview": () => ({ conditions: [{ property: "plan", op: "is", value: "pro" }] }),
   "groups.update": () => ({ group: "beta", name: "Beta testers", conditions: [{ property: "beta", op: "is", value: "true" }] }),
   "groups.values": () => ({ property: "plan" }),
+  "home.page": () => ({}),
   "images.generate": () => ({ prompt: "A lighthouse", width: 320, height: 200 }),
   "imports.get": () => ({}),
   // People only: every key is refused (below).
