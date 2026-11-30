@@ -94,7 +94,10 @@ export async function translateReferences({ projectId, language }: JobInput<"tra
   // they're sent again once nothing else is left.
   const failedBefore = new Set(references.flatMap((reference) => reference.failed));
   const fresh = untranslated.filter((text) => !failedBefore.has(text));
-  const missing = fresh.length > 0 ? fresh : untranslated;
+  // Only failed ones left: least recently tried first (a block failing again moves to the end of the list), so one that
+  // always fails, and fills a run, never keeps the others from being sent.
+  const tried = [...new Set(references.flatMap((reference) => reference.failed))];
+  const missing = fresh.length > 0 ? fresh : [...tried.filter((text) => untranslated.includes(text)), ...untranslated.filter((text) => !failedBefore.has(text))];
   // This run's share of them; the rest go in the next run.
   let chars = 0;
   const sent = missing.filter((text) => {
@@ -203,7 +206,9 @@ async function writeReference(reference: Reference, projectId: string, language:
     return out === undefined ? [] : [[text, out]];
   }));
   // Its blocks still not made that failed, now or before: the next runs send the rest first.
-  const failed = words.filter((text) => wordOf(translated, text) === undefined && (failedNow.has(text) || reference.failed.includes(text)));
+  // In the order they were last tried: those failing again now go to the end.
+  const unmade = (text: string) => wordOf(translated, text) === undefined && words.includes(text);
+  const failed = [...new Set([...reference.failed.filter((text) => unmade(text) && !failedNow.has(text)), ...words.filter((text) => unmade(text) && failedNow.has(text))])];
   const waiting = Object.fromEntries(words.flatMap((text) => (wordOf(translated, text) === undefined && wordOf(reference.old, text) !== undefined ? [[text, wordOf(reference.old, text)!]] : [])));
   return prisma.$transaction(async (tx) => {
     // The language's row first, shared, as writeLabel takes it: switched to Manual meanwhile, nothing is written (the switch

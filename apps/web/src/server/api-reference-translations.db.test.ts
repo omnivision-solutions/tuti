@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { languageTranslationsDone, queueStaleReferences } from "@tuti/jobs";
+import { handlers, languageTranslationsDone, queueStaleReferences } from "@tuti/jobs";
 import type { ApiReferenceTranslations } from "@tuti/shared/api-reference";
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
@@ -355,6 +355,42 @@ test("a run that makes progress and then hits a provider error backs off from th
   expect((await german()).de!.words[alpha]).toBe("Alpha auf Deutsch");
   const waited = await prisma.projectLanguage.findFirstOrThrow({ where: { projectId: project.id, code: "de" }, select: { referencesTries: true } });
   expect(waited.referencesTries).toBe(1);
+});
+
+test("failed blocks are sent again least recently tried first: one that always fails never keeps another from being sent", async () => {
+  // A 45,000-character paragraph (a run of its own) that always fails, and a short one that fails once.
+  const alpha = "Alpha ".repeat(7_500).trim();
+  model.otherwise(reply({}), "Alpha Alpha");
+  await call(updateLanguages, as(), { languages: [{ code: "de" }] });
+  // Run 1: the long paragraph fails. Run 2, at once: the short paragraph fails (asked twice), the rest are made. Run 3, at
+  // once: only failed blocks left, the long one first (least recently tried); it fails: the backoff.
+  model.reply(reply({ r1: "Beiträge", r2: "Beiträge auflisten", r3: "In Ordnung" }), undefined, "List posts");
+  model.reply(reply({}), undefined, "Bravo here.");
+  await call(createApiReference, as(), { name: "API", spec: spec("List posts", `${alpha}\n\nBravo here.`) });
+  await languageTranslationsDone();
+  expect((await german()).de).toMatchObject({ failed: ["Bravo here.", alpha] });
+
+  // Its wait over: the short one, now least recently tried, goes first and is made.
+  model.reply(reply({ r0: "Bravo hier." }), undefined, "Bravo here.");
+  await prisma.projectLanguage.updateMany({ where: { projectId: project.id }, data: { referencesRetryAt: new Date(0) } });
+  expect(await queueStaleReferences()).toBe(1);
+  await languageTranslationsDone();
+  expect((await german()).de).toMatchObject({ words: { "Bravo here.": "Bravo hier." }, failed: [alpha] });
+});
+
+test("the 15-minute retry job queues API references' words whose wait is over", async () => {
+  await call(updateLanguages, as(), { languages: [{ code: "de" }] });
+  // The provider fails (the request and its retry): the language waits.
+  model.fail(503);
+  model.fail(503);
+  await call(createApiReference, as(), { name: "API", spec: spec("List posts") });
+  await languageTranslationsDone();
+  expect(await german()).toMatchObject({ de: { source: null, words: {} } });
+  await prisma.projectLanguage.updateMany({ where: { projectId: project.id }, data: { referencesRetryAt: new Date(0) } });
+  model.reply(reply(GERMAN));
+  await handlers.retryArticleTranslations({}, { info: () => {}, warn: () => {} });
+  await languageTranslationsDone();
+  expect((await german()).de).toMatchObject({ source: expect.any(String), words: { "Manage posts.": GERMAN.r0, OK: GERMAN.r3 } });
 });
 
 test("\"Our product is available in\" changing makes the references' words again at once", async () => {
