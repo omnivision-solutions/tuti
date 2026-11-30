@@ -31,6 +31,8 @@ describe("postNumberFromParam", () => {
     ["dark-mode", null],
     ["dark-mode-", null],
     ["x-1234567890", null],
+    ["dark-mode-0", null],
+    ["dark-mode-00", null],
   ])("%j → %j", (param, number) => {
     expect(postNumberFromParam(param)).toBe(number);
   });

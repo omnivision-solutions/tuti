@@ -9,7 +9,7 @@ import { updateLanguages } from "@/server/operations/languages";
 import { call } from "@/server/operations/run";
 import { sessionContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
-import { actAs, createProject, onPortal, signUp } from "@/test/helpers";
+import { actAs, createProject, onPortal, onPortalHost, signUp } from "@/test/helpers";
 import { request as nextRequest } from "@/test/next-headers";
 
 import { GET as feed } from "./changelog/rss.xml/route";
@@ -165,7 +165,9 @@ test("a public post is served as Markdown at its .md URL: what its page shows a 
   expect((await get(project.slug, "team-one-3")).status).toBe(404);
   expect((await get((await createProject(await signUp())).slug, "dark-mode-1")).status).toBe(404);
   expect((await get(project.slug, "no-such-post")).status).toBe(404);
-  // Its page links it for AI tools; a private post's page (for its author) doesn't.
+  // Its page links it for AI tools; a private post's page (for its author) doesn't. On the portal's own address, where
+  // its shell is (portal.shell).
+  onPortalHost(project.slug);
   const alternates = async (param: string) => {
     actAs(reader);
     return (await postMetadata({ params: Promise.resolve({ project: project.slug, board: "feature-requests", post: param }) } as never)).alternates;

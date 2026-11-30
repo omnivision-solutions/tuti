@@ -1041,6 +1041,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // The portal's Feedback: for whoever may read the portal.
   "feedback.portalBoard": { allowed: "public", scope: "read", call: (caller, slug) => caller.feedback.portalBoard({ project: slug, board: "feature-requests" }) },
   "feedback.portalOverview": { allowed: "public", scope: "read", call: (caller, slug) => caller.feedback.portalOverview({ project: slug }) },
+  "feedback.portalPost": { allowed: "public", scope: "read", call: (caller, slug) => caller.feedback.portalPost({ project: slug, number: 1 }) },
   // Back for the next caller once one disconnected it.
   "github.disconnect": {
     allowed: "ADMIN",
