@@ -88,8 +88,8 @@ export const serverCaller = cache(async (signIn = "/app/auth/sign-in") => {
 /**
  * A page's read that it can do without: as serverCaller reads, but a refusal (not allowed, not found) is null, not the
  * page's 404 (the /app shell's pending invites, which an account with a single sign-on identity can't list, while it
- * still reaches its dashboard). Not signed in: the sign-in page, as serverCaller; `signIn` null, null too (the sign-in
- * page's own "already signed in?").
+ * still reaches its dashboard). Not signed in: the sign-in page, as serverCaller; `signIn` null, null too, for a page that
+ * says what then itself (sign-in's "already signed in?", the redeem page's way to sign up).
  */
 export async function unlessForbidden<T>(read: (caller: ReturnType<typeof createCaller>) => Promise<T>, signIn: string | null = "/app/auth/sign-in"): Promise<T | null> {
   try {
