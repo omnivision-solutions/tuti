@@ -1,5 +1,5 @@
 import { Prisma, prisma } from "@tuti/db";
-import { type LabelTranslation, type LabelTranslations, labelSource, navigationTexts, queueLabels, type TextTranslations } from "@tuti/jobs";
+import { type LabelTranslation, type LabelTranslations, labelSource, navigationTexts, ownText, queueLabels, type TextTranslations } from "@tuti/jobs";
 import { aiEnabled, collectionName, LANGUAGE_CODES, LANGUAGES } from "@tuti/shared";
 import { z } from "zod";
 
@@ -394,7 +394,7 @@ const navigationOf = (db: Prisma.TransactionClient | typeof prisma, projectId: s
 /** One language's, as navigation.getTranslations answers: kept up to date where it has no entry yet, if one will be made (Automatic, AI on). */
 function navigationIn(texts: string[], translations: TextTranslations, code: string, automatic: boolean) {
   const entry = translations[code];
-  return { language: code, texts: texts.map((text) => ({ text, translation: entry?.texts[text] || null })), keepUpToDate: entry ? entry.auto : automatic && aiEnabled() };
+  return { language: code, texts: texts.map((text) => ({ text, translation: ownText(entry, text) })), keepUpToDate: entry ? entry.auto : automatic && aiEnabled() };
 }
 
 export async function navigationTranslations(projectId: string) {

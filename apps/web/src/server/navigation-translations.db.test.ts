@@ -72,6 +72,29 @@ test("links' labels are translated into a language kept up to date, each once; a
   expect(await stored()).toEqual({ de: { auto: true, texts: { Pricing: "Preise", Blog: "Blog" } } });
 });
 
+test("a link labelled like an object's own property (\"constructor\") is translated and read as any other", async () => {
+  await call(updateLanguages, as(), { languages: [{ code: "de" }, { code: "fr", newPages: "manual" }] });
+  model.reply(labelsReply({ "0.n": "Preise" }));
+  await call(updateBranding, as(), { headerLinks: [link("Pricing")] });
+  await languageTranslationsDone();
+  // German has an entry now: labels it hasn't translated yet are still sent, never taken for ones it has.
+  model.reply(labelsReply({ "0.n": "Konstruktor", "1.n": "Als Text" }));
+  await call(updateBranding, as(), { headerLinks: [link("Pricing"), link("constructor"), link("toString")] });
+  await languageTranslationsDone();
+  expect(await stored()).toMatchObject({ de: { auto: true, texts: { Pricing: "Preise", constructor: "Konstruktor", toString: "Als Text" } } });
+  // French, the team's, with one label: the others read as not translated.
+  await call(updateNavigationTranslation, as(), { language: "fr", keepUpToDate: false, texts: { Pricing: "Tarifs" } });
+  expect((await call(getNavigationTranslations, as(), {})).translations[1]).toEqual({
+    language: "fr",
+    texts: [
+      { text: "Pricing", translation: "Tarifs" },
+      { text: "constructor", translation: null },
+      { text: "toString", translation: null },
+    ],
+    keepUpToDate: false,
+  });
+});
+
 test("no links, or a language the team writes: nothing translated, nor claimed by the retry job", async () => {
   await call(updateLanguages, as(), { languages: [{ code: "de", newPages: "manual" }] });
   await call(updateBranding, as(), { headerLinks: [link("Pricing")] });

@@ -18,10 +18,18 @@ export function navigationTexts(project: { headerLinks: unknown; footerLinks: un
   return [...new Set(links.map(({ label }) => (typeof label === "string" ? label.trim() : "")).filter(Boolean))];
 }
 
+/**
+ * `text`'s translation in a language's entry, or null: its own key only, so a text like "constructor" or "toString" isn't
+ * read as the object's inherited one.
+ */
+export function ownText(entry: TextTranslation | undefined, text: string): string | null {
+  return entry && Object.hasOwn(entry.texts, text) ? entry.texts[text] || null : null;
+}
+
 /** `text` in `language` where it's translated, else null (readers see it as written). */
 export function textIn(translations: unknown, language: string | null | undefined, text: string): string | null {
   const entry = language ? (translations as TextTranslations | null)?.[language] : undefined;
-  return entry?.texts[text.trim()] || null;
+  return ownText(entry, text.trim());
 }
 
 /**
@@ -30,7 +38,7 @@ export function textIn(translations: unknown, language: string | null | undefine
  */
 export function textsToTranslate(texts: string[], translations: unknown, language: string, automatic: boolean): string[] {
   const entry = (translations as TextTranslations | null)?.[language];
-  return (entry ? entry.auto : automatic) ? texts.filter((text) => !entry?.texts[text]) : [];
+  return (entry ? entry.auto : automatic) ? texts.filter((text) => !ownText(entry, text)) : [];
 }
 
 /**
