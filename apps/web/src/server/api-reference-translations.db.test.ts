@@ -305,6 +305,21 @@ test("a run whose one long block fails still sends the next chunk at once: the b
   expect(waited.referencesTries).toBe(1);
 });
 
+test("a provider that doesn't answer backs the language off, blocks left unsent or not: it isn't asked again run after run", async () => {
+  // One long paragraph first, then the short blocks; the provider fails the paragraph's request and its one retry.
+  const alpha = "Alpha ".repeat(7_500).trim();
+  await call(updateLanguages, as(), { languages: [{ code: "de" }] });
+  model.fail(503);
+  model.fail(503);
+  await call(createApiReference, as(), { name: "API", spec: spec("List posts", alpha) });
+  await languageTranslationsDone();
+  // That run's two requests, and no run after it.
+  expect(model.requests).toHaveLength(2);
+  const waited = await prisma.projectLanguage.findFirstOrThrow({ where: { projectId: project.id, code: "de" }, select: { referencesTries: true, referencesRetryAt: true } });
+  expect(waited.referencesTries).toBe(1);
+  expect(waited.referencesRetryAt!.getTime()).toBeGreaterThan(Date.now());
+});
+
 test("\"Our product is available in\" changing makes the references' words again at once", async () => {
   await add();
   model.reply(reply({ r0: "Beiträge (Produkt) verwalten.", r1: "Beiträge", r2: "Beiträge auflisten", r3: "In Ordnung" }));
