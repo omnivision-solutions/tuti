@@ -339,6 +339,7 @@ async function keepOldAddress(tx: Tx, job: ImportJob, address: string, slug: str
  */
 async function keepImportedAddresses(tx: Tx, job: ImportJob, addresses: { address: string; to: string }[]) {
   let kept: number | undefined;
+  let references: Set<string> | undefined;
   for (const { address, to } of addresses) {
     const from = redirectFrom(address);
     if ("error" in from || from.from === redirectKey(to)) {
@@ -354,7 +355,11 @@ async function keepImportedAddresses(tx: Tx, job: ImportJob, addresses: { addres
     // As proxy.ts sees it: without a language's prefix, the portal's home, one of its pages or its own addresses.
     const prefix = /^\/([^/]+)/.exec(from.from)?.[1];
     const bare = prefix && LANGUAGE_CODES.some((code) => code.toLowerCase() === prefix) ? from.from.slice(prefix.length + 1) || "/" : from.from;
-    if (bare === "/" || portalPage(bare) || reservedPath(bare)) {
+    // An API operation's page too (/docs/<reference>/<operation>).
+    const reference = /^\/docs\/([^/]+)\/[^/]+$/.exec(bare)?.[1];
+    references ??= reference ? new Set((await tx.apiReference.findMany({ where: { projectId: job.projectId }, select: { slug: true } })).map((row) => row.slug)) : undefined;
+    const operation = !!reference && !!references?.has(decodeURIComponent(reference));
+    if (bare === "/" || portalPage(bare) || reservedPath(bare) || operation) {
       tally(job.counts, "notRedirected", "taken by the portal's own pages (not redirected)");
     } else if (taken) {
       tally(job.counts, "notRedirected", "already part of another redirect (not redirected)");

@@ -232,7 +232,15 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
     // make ones no save could check (/kb → /fr/legacy, /legacy → /fr/kb while French is offline; /docs/billing →
     // /de/docs/billing, asked at /de/docs/billing). ponytail: follows up to 20 addresses, as many as browsers do before
     // giving up; a chain still going after them counts as going round.
-    let to = await ruleFor(address);
+    // An API import's old address (docs/plan.md L19), by the whole path, prefix and all (an old /de/articles/…), only where
+    // the portal has no page (nor its home or own addresses, under a prefix or not) and no team rule takes it. In the chain
+    // below too, so a team rule and an import's can't send each other round.
+    const importedFor = async (path: string) => {
+      const bare = splitLanguage(path)?.path ?? path;
+      return !ownAddress(bare) && !(await isOperation(bare)) ? importedRedirect(slug, path) : null;
+    };
+    const own = await ruleFor(address);
+    let to = own ?? (await importedFor(address));
     const seen = new Set([redirectKey(address)]);
     for (let next = to && destinationKey(to), hops = 0; to && next; hops++) {
       if (seen.has(next) || hops === 20) {
@@ -240,26 +248,18 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
         break;
       }
       seen.add(next);
-      const rule = await ruleFor(next);
+      const rule = (await ruleFor(next)) ?? (await importedFor(next));
       const split = splitLanguage(next);
       next = rule ? destinationKey(rule) : split && !isLive(split.code) ? redirectKey(await inDefaultLanguage(slug, split.code, split.path)) : null;
     }
     if (to) {
-      const response = NextResponse.redirect(redirectLocation(to, origin, request.nextUrl.search), 308);
-      // Permanent for search engines, but not kept by browsers: the team can change it.
-      response.headers.set("cache-control", "no-store");
-      return framedByApp(response);
-    }
-    // An API import's old address (docs/plan.md L19), by the whole path, prefix and all (an old /de/articles/…), only where
-    // the portal has no page (nor its home or own addresses, under a prefix or not) and no team rule took it. Its target
-    // in a language that isn't live goes on to the default language's page, as the language's own address would.
-    const bare = inLanguage ? inLanguage.path : address;
-    const imported = !ownAddress(bare) && !(await isOperation(bare)) ? await importedRedirect(slug, address) : null;
-    if (imported) {
-      const target = splitLanguage(imported);
-      const offline = target && !isLive(target.code);
-      const location = offline ? await inDefaultLanguage(slug, target.code, target.path) : imported;
+      // An import's target in a language that isn't live goes on to the default language's page, as the language's own
+      // address would: for now (307).
+      const target = own ? null : splitLanguage(to);
+      const offline = !!target && !isLive(target.code);
+      const location = offline ? await inDefaultLanguage(slug, target.code, target.path) : to;
       const response = NextResponse.redirect(redirectLocation(location, origin, request.nextUrl.search), offline ? 307 : 308);
+      // Permanent for search engines, but not kept by browsers: the team can change it.
       response.headers.set("cache-control", "no-store");
       return framedByApp(response);
     }

@@ -78,13 +78,30 @@ test("an imported translated address goes to the language's page while it's live
 test("an address that's one of the portal's own pages, under a language's prefix or not, isn't redirected, and is reported", async () => {
   Object.assign(featurebase.fixtures.articles[0]!, { externalUrl: "https://help.acme.example/docs/billing" });
   Object.assign(featurebase.fixtures.articles[1]!, { externalUrl: "https://help.acme.example/de/docs/billing" });
+  // An API operation's page.
+  Object.assign(featurebase.fixtures.articles[3]!, { externalUrl: "https://help.acme.example/docs/api/create-user" });
+  const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "guides", name: "Guides" } });
+  await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {} } });
   await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
   await importsSettled();
-  expect((await call(getImport, as(), {})).import!.counts.notRedirected).toEqual({ imported: 0, leftOut: { "taken by the portal's own pages (not redirected)": 2 } });
+  expect((await call(getImport, as(), {})).import!.counts.notRedirected).toEqual({ imported: 0, leftOut: { "taken by the portal's own pages (not redirected)": 3 } });
   expect(await prisma.importedRedirect.count({ where: { projectId: project.id } })).toBe(0);
   // Nor is a rule there followed, whatever made it: the page's own handling (here, German isn't a language of the portal's).
   await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/de/docs/billing", to: "/docs/welcome-to-acme" } });
   expect(await where("/de/docs/billing")).toBe(`307 http://${host()}/docs/billing`);
+  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/docs/api/create-user", to: "/docs/welcome-to-acme" } });
+  expect(await where("/docs/api/create-user")).toBe("served");
+});
+
+test("a team rule and an import's never send each other round", async () => {
+  Object.assign(featurebase.fixtures.articles[0]!, { externalUrl: "https://help.acme.example/kb/welcome-to-acme" });
+  await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
+  await importsSettled();
+  expect(await where("/kb/welcome-to-acme")).toBe(`308 http://${host()}/docs/welcome-to-acme`);
+  // The team sends the article back to its old address: the two would go round, so neither is followed.
+  await call(createRedirect, as(), { from: "/docs/welcome-to-acme", to: "/kb/welcome-to-acme" });
+  expect(await where("/docs/welcome-to-acme")).toBe("served");
+  expect(await where("/kb/welcome-to-acme")).toBe("served");
 });
 
 test("an address with the team's rule, or past 10,000 imported ones, isn't redirected, and is reported", async () => {
