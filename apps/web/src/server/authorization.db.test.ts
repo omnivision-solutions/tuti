@@ -1643,6 +1643,8 @@ test("Autopilot's pages: another project's team, with its own slug and this proj
   expect((await caller.autopilot.target({ project, type: "feedback", id: fixture.postId })).review).toBeNull();
   // The same ids find it in its own project, so the nulls above are the project's scoping.
   const team = await callerAs(users.MEMBER);
+  expect((await team.autopilot.activity({ project: fixture.slug, id: fixture.codeChangeId })).change).not.toBeNull();
+  expect((await team.autopilot.reviewPath({ project: fixture.slug, change: fixture.codeChangeId, update: fixture.linkActionId })).path).not.toBeNull();
   expect((await team.autopilot.target({ project: fixture.slug, type: "feedback", id: fixture.postId })).review).not.toBeNull();
 });
 
