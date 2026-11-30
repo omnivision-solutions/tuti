@@ -635,8 +635,9 @@ test("a help center in another language asks first: the new portal takes its lan
   await dialog.getByRole("button", { name: "Change and import" }).click();
   await expect(dialog.getByRole("button", { name: "Checking the key…" })).toBeDisabled();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  // Open, not closing: a closing dialog stays visible through its animation, so visible alone would pass either way.
   await owner.keyboard.press("Escape");
-  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute("data-open");
   release();
   await owner.unroute(startRequest);
   await expect(owner.getByRole("status").filter({ hasText: "Featurebase" })).toContainText("Imported from Featurebase.", { timeout: 30_000 });

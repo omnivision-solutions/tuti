@@ -189,14 +189,18 @@ test("Intercom's and Ferndesk's published translations come across", async () =>
 
   project = await createProject(owner);
   const [first] = ferndesk.fixtures.articles;
+  ferndesk.requests = [];
   ferndesk.fixtures.translations = {
     [first!.id as string]: [
+      // Its default language's: the article's own text, never read.
+      { language: "en", title: "In English", contentHtml: "<p>Hello</p>", url: null, status: "published" },
       { language: "de", title: "Auf Deutsch", contentHtml: "<p>Hallo</p>", url: "https://help.acme.example/de/auf-deutsch-de01", status: "published" },
       { language: "fr", title: "En français", contentHtml: "<p>Bonjour</p>", url: null, status: "draft" },
     ],
   };
   await importDocs("ferndesk");
   expect(await versions()).toEqual([expect.objectContaining({ language: "de", title: "Auf Deutsch", slug: "auf-deutsch", body: "Hallo" })]);
+  expect(ferndesk.requests.filter((request) => request.includes("/translations/"))).toEqual([`GET /v1/articles/${first!.id as string}/translations/de?format=html`, `GET /v1/articles/${first!.id as string}/translations/fr?format=html`]);
 });
 
 test("the help center's default language must be the portal's: a project with no text yet takes it once confirmed", async () => {
@@ -210,6 +214,8 @@ test("the help center's default language must be the portal's: a project with no
   await start("featurebase", { takeLanguage: true });
   await importsSettled();
   expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).language).toBe("de");
+  // Its own text in German too: the board it came with.
+  expect((await prisma.board.findMany({ where: { projectId: project.id }, select: { slug: true, name: true } }))).toEqual([{ slug: "feature-requests", name: "Funktionswünsche" }]);
 
   // A project with text of its own is refused, whatever's confirmed; so is a language Tuti doesn't offer.
   project = await createProject(owner);
@@ -238,6 +244,9 @@ test("any text of the project's own keeps its language: the help center's is ref
   const cases: [string, (projectId: string) => Promise<unknown>][] = [
     ["a renamed board", async (projectId) => prisma.board.update({ where: { id: (await board(projectId)).id }, data: { name: "Ideas" } })],
     ["a board's description", async (projectId) => prisma.board.update({ where: { id: (await board(projectId)).id }, data: { description: "Tell us" } })],
+    ["a board's post button", async (projectId) => prisma.board.update({ where: { id: (await board(projectId)).id }, data: { postButton: "Suggest" } })],
+    ["a board's title placeholder", async (projectId) => prisma.board.update({ where: { id: (await board(projectId)).id }, data: { titlePlaceholder: "Your idea" } })],
+    ["a board's details placeholder", async (projectId) => prisma.board.update({ where: { id: (await board(projectId)).id }, data: { detailsPlaceholder: "Tell us more" } })],
     ["another board", (projectId) => prisma.board.create({ data: { projectId, slug: "bugs", name: "Bugs" } })],
     ["a post", async (projectId) => prisma.post.create({ data: { projectId, boardId: (await board(projectId)).id, authorId: owner.id, title: "Dark mode", number: 1 } })],
     ["a changelog entry", (projectId) => prisma.changelogEntry.create({ data: { projectId, title: "Dark mode", number: 1 } })],

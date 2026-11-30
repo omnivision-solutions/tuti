@@ -1,6 +1,7 @@
 import { type ImportSource, prisma, type Prisma } from "@tuti/db";
 import { continueImport, failStaleImports, type ImportCounts, IMPORT_KEY, IMPORT_SOURCES as SOURCES, type ImportSourceDefinition, importStale, importDue, lockProject, nextStep, offeredLanguage, resumeImport } from "@tuti/jobs";
 import { boardLimit, isLanguage, LANGUAGES, log, planDisplay, type PlanKey, plansAbove } from "@tuti/shared";
+import { MESSAGES } from "@tuti/shared/messages";
 import { sealValue } from "@tuti/shared/signed";
 import { mediaStorage } from "@tuti/shared/storage";
 import { z } from "zod";
@@ -193,6 +194,9 @@ export const getImportSettings = defineOperation({
 /** What imports.start answers when the team must confirm the portal's language first (its message asks it). */
 export const CONFIRM_LANGUAGE = "confirm_language";
 
+/** The board a project comes with, as it came (projects.create): its name in the project's language, nothing else of the team's. */
+const DEFAULT_BOARD = { slug: "feature-requests", name: MESSAGES.en.project.defaultBoard };
+
 /**
  * Whether the project has no text of its own yet: no other languages, no articles, collections, tabs, changelog entries or
  * posts, and only the board it came with, as it came.
@@ -206,9 +210,12 @@ async function textless(tx: Prisma.TransactionClient, projectId: string) {
     tx.docsTab.count({ where }),
     tx.changelogEntry.count({ where }),
     tx.post.count({ where }),
-    tx.board.findMany({ where, select: { slug: true, name: true, description: true } }),
+    tx.board.findMany({ where, select: { slug: true, name: true, description: true, postButton: true, titlePlaceholder: true, detailsPlaceholder: true } }),
   ]);
-  const asCame = boards.every((board) => board.slug === "feature-requests" && board.name === "Feature requests" && !board.description);
+  const asCame = boards.every(
+    (board) =>
+      board.slug === DEFAULT_BOARD.slug && board.name === DEFAULT_BOARD.name && !board.description && !board.postButton && !board.titlePlaceholder && !board.detailsPlaceholder,
+  );
   return languages + articles + collections + tabs + entries + posts === 0 && boards.length <= 1 && asCame;
 }
 
@@ -242,6 +249,8 @@ async function sourceLanguage(tx: Prisma.TransactionClient, projectId: string, s
     throw new OperationError(409, CONFIRM_LANGUAGE, `Your portal's language becomes ${LANGUAGES[code].native}, including its own text.`);
   }
   await tx.project.update({ where: { id: projectId }, data: { language: code } });
+  // Its own text in the language too: the board it came with, named as a new project in it would name it.
+  await tx.board.updateMany({ where: { projectId, ...DEFAULT_BOARD }, data: { name: MESSAGES[code].project.defaultBoard } });
   return true;
 }
 
