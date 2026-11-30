@@ -59,7 +59,14 @@ export default async function ArticlePage(
   // Opened from Autopilot's review (Edit before publishing): kept through its panels' links, for the way back.
   const fromReview = search.from === "autopilot";
   const keep = fromReview ? "&from=autopilot" : "";
-  const { article } = await (await serverCaller()).docs.article({ project: slug, slug: articleSlug, verify: showsVerify, history: showsHistory });
+  // History's picked version (`?revision=`): the read signs the media its diff shows.
+  const { article } = await (await serverCaller()).docs.article({
+    project: slug,
+    slug: articleSlug,
+    verify: showsVerify,
+    history: showsHistory,
+    ...(typeof search.revision === "string" && search.revision.length <= 100 && { revision: search.revision }),
+  });
   if (!article) {
     notFound();
   }
@@ -90,6 +97,7 @@ export default async function ArticlePage(
               current={edited as Parameters<typeof ArticleHistory>[0]["current"]}
               limit={typeof search.versions === "string" ? Math.min(1000, Math.max(10, Number(search.versions) || 10)) : 10}
               keep={keep}
+              mediaUrls={article.mediaUrls}
               selectedId={
                 typeof search.revision === "string"
                   ? search.revision
@@ -209,6 +217,7 @@ export default async function ArticlePage(
                         before={article.changes.published as Parameters<typeof ArticleDiff>[0]["before"]}
                         after={edited as Parameters<typeof ArticleDiff>[0]["after"]}
                         same="Nothing: they're the same as the published version."
+                        mediaUrls={article.mediaUrls}
                       />
                     }
                   />

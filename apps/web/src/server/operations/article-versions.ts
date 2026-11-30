@@ -78,7 +78,9 @@ export const getArticleLanguageVersion = defineOperation({
       own: text !== null,
       draft: read.draft !== null,
     };
-    const [changes, media] = await Promise.all([behind.sections.length > 0 ? behindChanges(projectId, article.slug, code) : [], mediaUrls(version.content)]);
+    const changes = behind.sections.length > 0 ? await behindChanges(projectId, article.slug, code) : [];
+    // Its media: the version's text, and what changed in the default language's since (its diffs).
+    const media = await mediaUrls(version.content, ...changes.flatMap((change) => [change.before, change.after].filter((doc) => doc !== null)));
     return {
       view: {
         version,
