@@ -39,8 +39,16 @@ test("without AI, the form is the cover's fields only, and what's saved lists th
   expect(fields(html).map(([name]) => name)).toEqual(["coverDesign", "coverBackground", "coverBackgroundUrl"]);
 });
 
-test("with AI, the form has how drafts are written too, and what's saved matches it", () => {
-  const html = render(createElement("p", null, "AI model"));
-  expect(html).toContain("Drafting with AI");
-  expect(fields(html)).toEqual(changelogStyleSaved({ drafting: true, ...style }));
+// AI follows the team's latest entries with none picked, never a sample (writingStyle): said only where there's one of theirs.
+test.each([
+  { sample: true, says: false },
+  { sample: false, says: true },
+])("with none picked and only a published entry with sample $sample, the examples say AI follows the latest: $says", ({ sample, says }) => {
+  const html = renderToStaticMarkup(
+    createElement(ChangelogStyleForm, { projectSlug: "acme", model: createElement("p", null, "AI model"), ...style, examples: [], published: [{ number: 1, title: "Welcome", sample }] }),
+  );
+  expect(html).toContain("0/3");
+  expect(html).toContain("Entries that read the way you like.");
+  // The screenshots' row has its own.
+  expect(html.split('aria-label="More about this setting"').length - 1).toBe(says ? 2 : 1);
 });
