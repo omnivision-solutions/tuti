@@ -346,6 +346,7 @@ export async function postUpdate(postId: string, db: Prisma.TransactionClient = 
       decidedAt: true,
       waitReason: true,
       createdAt: true,
+      codeChangeId: true,
       codeChange: { select: { id: true, repo: true, number: true, url: true, title: true } },
     },
   });
@@ -364,33 +365,40 @@ export async function postUpdate(postId: string, db: Prisma.TransactionClient = 
 }
 
 /**
- * A post update's comment: its progress updates' comments, the newest first taken, each leaving out those it was
- * written to replace (`replaces`: the parts waiting as it was written), a paragraph each in the order given. Written one
- * after another, the post gets the newest one, on where it stands; one written before `replaces` (the previous
- * release), or while another was being written, is joined as before.
+ * A post update's comment: its progress updates' comments, each leaving out those it was written to replace
+ * (`replaces`: the pull requests whose parts were waiting as it was written), a paragraph each in the order given.
+ * Written one after another, the post gets the newest one, on where it stands; one written before `replaces` (the
+ * previous release), or while another was being written, is joined as before.
  */
 export const composeComment = (parts: CommentPart[]) =>
   commentParts(parts)
     .map((part) => ((part.payload as { comment: string }).comment).trim())
     .join("\n\n");
 
-type CommentPart = { id: string; kind: CodeChangeActionKind; payload: Prisma.JsonValue; createdAt: Date };
+type CommentPart = { id: string; kind: CodeChangeActionKind; payload: Prisma.JsonValue; createdAt: Date; codeChangeId: string | null };
 
-/** The progress updates whose comments make the post update's (composeComment), in the order given. */
+/** The pull requests (code changes) whose parts a progress update's comment was written to replace. */
+export const replacesOf = (part: { payload: Prisma.JsonValue }) => ((part.payload ?? {}) as { replaces?: string[] }).replaces ?? [];
+
+/**
+ * The progress updates whose comments make the post update's (composeComment), in the order given: one is left out
+ * when a later one (or one saved in the same millisecond) lists its pull request. A pull request analysed again keeps its
+ * id, so its new part is left out by what replaced its earlier one only if that one is newer.
+ */
 export function commentParts<P extends CommentPart>(parts: P[]): P[] {
-  // Whatever order they were saved in (two in the same millisecond too): one another lists is left out.
   const commented = parts.filter((part) => part.kind === "MOVES_FORWARD" && ((part.payload ?? {}) as { comment?: string }).comment?.trim());
-  const replaced = new Set(commented.flatMap((part) => ((part.payload ?? {}) as { replaces?: string[] }).replaces ?? []));
-  return commented.filter((part) => !replaced.has(part.id));
+  return commented.filter(
+    (part) => !commented.some((other) => other !== part && other.createdAt >= part.createdAt && part.codeChangeId !== null && replacesOf(other).includes(part.codeChangeId)),
+  );
 }
 
 /**
- * Whether the post update's comment was written over a part that's gone since (dismissed, or its pull request analysed
+ * Whether the post update's comment was written over a pull request's part that's gone since (dismissed, or analysed
  * again with nothing for the post): its words may still say what that part did, so a person reads it first.
  */
 export const commentOutdated = (parts: CommentPart[]) => {
-  const waiting = new Set(parts.map((part) => part.id));
-  return commentParts(parts).some((part) => (((part.payload ?? {}) as { replaces?: string[] }).replaces ?? []).some((id) => !waiting.has(id)));
+  const waiting = new Set(parts.map((part) => part.codeChangeId));
+  return commentParts(parts).some((part) => replacesOf(part).some((id) => !waiting.has(id)));
 };
 
 /** A post update's version: which parts it's made of (whatever their order). */

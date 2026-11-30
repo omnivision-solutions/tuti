@@ -24,7 +24,7 @@ import { z } from "zod";
 import { DECISION_DIFF_CHARS, GATE, gateResult, namedPosts, POST_QUESTION, type PostCandidate, postProposal, postState, pullRequestState, thresholds } from "./code-change-decisions";
 import { aiFor } from "./ai-usage";
 import { landEdit } from "./article-layers";
-import { autopilotSettingsSelect, commentParts, composeComment, inReview, POST_UPDATE, scheduleByItself, schedulePost } from "./autopilot";
+import { autopilotSettingsSelect, commentParts, composeComment, inReview, replacesOf, POST_UPDATE, scheduleByItself, schedulePost } from "./autopilot";
 import { queueAutopilotNotices } from "./autopilot-email";
 import { aiPaused, OutOfCredits } from "./credits";
 import { isUniqueViolation } from "./project-users";
@@ -825,26 +825,25 @@ async function writeProposals(
   posts: PostCandidate[],
   use: Ai,
 ): Promise<{ why: string; line: string }> {
-  // A post moved forward: its update still waiting from other pull requests, which this one's comment replaces (the
-  // parts it saw, `replaces`; composeComment). One saved meanwhile (another analysis at once) isn't among them: joined.
+  // A post moved forward: its update still waiting from other pull requests, which this one's comment replaces (their
+  // pull requests, `replaces`; composeComment). One saved meanwhile (another analysis at once) isn't among them: joined.
   const waiting = async (proposal: Proposal) => {
     if (proposal.kind !== "MOVES_FORWARD" || !proposal.postId) {
       return { text: "", replaces: [] };
     }
     const parts = await prisma.codeChangeAction.findMany({
       where: { postId: proposal.postId, kind: { in: POST_UPDATE }, status: { in: ["PENDING", "SCHEDULED"] }, codeChangeId: { not: codeChangeId } },
-      select: { id: true, kind: true, payload: true, createdAt: true },
+      select: { id: true, kind: true, payload: true, createdAt: true, codeChangeId: true },
     });
     // Only progress updates with a comment: a completion has none to replace, so its going later changes nothing written.
     const commented = parts.filter((part) => part.kind === "MOVES_FORWARD" && ((part.payload ?? {}) as { comment?: string }).comment?.trim());
     // And what those were written over that's gone since (dismissed): their words may carry it on, so this one is
     // checked by the team too (commentOutdated).
-    // (Not this pull request's own earlier part: it's this one's to replace, not gone.)
-    const own = await prisma.codeChangeAction.findMany({ where: { postId: proposal.postId, codeChangeId }, select: { id: true } });
-    const known = new Set([...parts, ...own].map((part) => part.id));
-    // (From the comments it was shown only: one those replaced lists parts long since replaced themselves.)
-    const gone = commentParts(parts).flatMap((part) => (((part.payload ?? {}) as { replaces?: string[] }).replaces ?? []).filter((id) => !known.has(id)));
-    return { text: composeComment(parts), replaces: [...new Set([...commented.map((part) => part.id), ...gone])] };
+    // (Not this pull request: its own earlier part is this one's to replace, not gone.)
+    const known = new Set([codeChangeId, ...parts.map((part) => part.codeChangeId)]);
+    // (From the comments it was shown only.)
+    const gone = commentParts(parts).flatMap((part) => replacesOf(part).filter((id) => !known.has(id)));
+    return { text: composeComment(parts), replaces: [...new Set([...commented.flatMap((part) => (part.codeChangeId ? [part.codeChangeId] : [])), ...gone])] };
   };
   const keyed = await Promise.all(
     proposals

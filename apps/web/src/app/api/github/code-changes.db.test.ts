@@ -1,6 +1,6 @@
 import { type Doc, toPlainText } from "@tuti/content";
 import { prisma } from "@tuti/db";
-import { addToRunningDraft, claimCodeChange, codeChange, queueClaimed, creditBalance, enqueue, GAVE_UP, grantCredits, handlers, retryCodeChanges, setChangelogLine, writeChangelogLine } from "@tuti/jobs";
+import { addToRunningDraft, claimCodeChange, codeChange, queueClaimed, creditBalance, enqueue, GAVE_UP, grantCredits, handlers, postUpdate, retryCodeChanges, setChangelogLine, writeChangelogLine } from "@tuti/jobs";
 import { log, roleDefaultModel } from "@tuti/shared";
 import { billingFile, creditsOn, type FakeDecision, type FakePullRequest, type GithubFake, type ModelFake, type ModelRequest, type OpenAIFake, startGithubFake, startModelFake, startWebhookReceiver, configFile } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
@@ -1196,30 +1196,39 @@ describe("deciding", () => {
     expect(after.parts).toHaveLength(2);
     expect(after.parts).toContain(second);
     expect(after.parts).not.toContain(first);
-    // It replaces the other pull request's part only (not its own earlier one, gone now): nothing holds it as outdated.
-    const rewritten = await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: after.parts.find((part) => part !== second)! }, select: { payload: true } });
-    expect(rewritten.payload).toMatchObject({ replaces: [second] });
-
-    const rewrittenId = after.parts.find((part) => part !== second)!;
+    // It replaces the other pull request (`replaces`: pull requests), never its own: nothing holds it as outdated.
+    const pr = async (number: number) => (await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id, number } })).id;
     const replacesOf = async (number: number) =>
       ((await prisma.codeChangeAction.findFirstOrThrow({ where: { codeChange: { number }, kind: "MOVES_FORWARD" }, select: { payload: true } })).payload as { replaces: string[] }).replaces.toSorted();
+    const outdated = async () => (await postUpdate(posts.themes!.id)).outdated;
+    expect(await replacesOf(30)).toEqual([await pr(31)]);
+    expect(await outdated()).toBe(false);
 
-    // A third written over them lists the two waiting, not the first's earlier part (replaced, then written again):
-    // nothing is gone, so nothing holds it.
+    // Analysed again a second time: the same (its own earlier parts, gone, are never counted as gone).
+    script("Dark is out, with its own colours and a toggle.");
+    await enqueue("codeChange", { codeChangeId: id, force: true, pastGate: false, resume: false });
+    expect((await review()).update!.comment).toBe("Dark is out, with its own colours and a toggle.");
+    expect(await replacesOf(30)).toEqual([await pr(31)]);
+    expect(await outdated()).toBe(false);
+
+    // A third written over them lists both pull requests: nothing is gone, so nothing holds it.
     github.pullRequest(repo, pullRequest(32));
     script("Dark and high contrast are out; a sepia theme is next.");
     expect(await merge(32)).toBe(200);
-    expect(await replacesOf(32)).toEqual([second!, rewrittenId].toSorted());
+    expect(await replacesOf(32)).toEqual([await pr(30), await pr(31)].toSorted());
+    expect(await outdated()).toBe(false);
 
-    // The part it was written over dismissed, the next one written from its words carries that on: it lists the
-    // dismissed one too, so the update still waits for the team to check it.
-    const third = (await review()).update!.parts.find((part) => ![second, rewrittenId].includes(part))!;
-    await call(dismissCodeChangeAction, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { id: second! });
-    await call(dismissCodeChangeAction, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { id: rewrittenId });
+    // Those it was written over dismissed, the next one written from its words carries them on: it lists them too, so
+    // the update waits for the team to check it.
+    const parts = (await review()).update!.parts;
+    for (const part of parts.slice(0, -1)) {
+      await call(dismissCodeChangeAction, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { id: part });
+    }
     github.pullRequest(repo, pullRequest(33));
     script("Sepia is next.");
     expect(await merge(33)).toBe(200);
-    expect(await replacesOf(33)).toEqual([second!, rewrittenId, third].toSorted());
+    expect(await replacesOf(33)).toEqual([await pr(30), await pr(31), await pr(32)].toSorted());
+    expect(await outdated()).toBe(true);
   });
 
   test("a post's part that held the rest of its update back, gone when its pull request is analysed again: the rest goes out by itself", async () => {
