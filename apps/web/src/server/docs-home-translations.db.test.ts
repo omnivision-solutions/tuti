@@ -129,4 +129,7 @@ test("readers at a language's address get the docs home in it where it's transla
   await prisma.project.update({ where: { id: project.id }, data: { docsHomeTranslations: { de: { name: "Hilfe", description: "Anleitungen.", auto: true, source: labelSource("Help", "Old.") } } } });
   expect(await frame("de")).toEqual({ title: "Help", subtitle: "Guides.", lang: undefined });
   expect(await docsMetadata(params)).toMatchObject({ description: "Guides." });
+  // The team's own there, then the team's title and subtitle cleared: the portal's own words, as at the default address.
+  await prisma.project.update({ where: { id: project.id }, data: { docsTitle: "", docsSubtitle: "", docsHomeTranslations: { de: { name: "Hilfe", description: "", auto: false, source: labelSource("Help", "Guides.") } } } });
+  expect(await frame("de")).toEqual({ title: "", subtitle: "", lang: undefined });
 });

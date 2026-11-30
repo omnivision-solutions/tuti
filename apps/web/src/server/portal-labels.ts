@@ -25,9 +25,14 @@ export async function boardNames(languages?: { language: string | null; defaultL
 
 /**
  * The docs home's title and subtitle in `language` where they're translated and current (docs/plan.md, Languages, L15),
- * with that language as its `lang`; else the team's, as they are (marked with the team's language by the page).
+ * with that language as its `lang`; else the team's, as they are (marked with the team's language by the page). None
+ * where the team has neither.
  */
 export function docsHomeIn(home: DocsHome, translations: unknown, language: string | null | undefined): DocsHome {
+  // Without words of the team's, the portal's own (already in the reader's language), whatever translation is left.
+  if (!home.title && !home.subtitle) {
+    return home;
+  }
   const translated = labelIn({ name: home.title, description: home.subtitle, translations }, language);
   return translated ? { ...home, title: translated.name, subtitle: translated.description, lang: language! } : home;
 }
