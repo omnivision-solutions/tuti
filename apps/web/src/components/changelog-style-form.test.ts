@@ -52,3 +52,14 @@ test.each([
   // The screenshots' row has its own.
   expect(html.split('aria-label="More about this setting"').length - 1).toBe(says ? 2 : 1);
 });
+
+// Taken as the team's choice once hydrated: never a state the browser put back after Back or a reload.
+test("the screenshots switch and the cover's radios don't take a state the browser restores", () => {
+  const html = render(createElement("p", null, "AI model"));
+  const tags = [...html.matchAll(/<input\b[^>]*\sname="(?:screenshotMarkers|coverDesign)"[^>]*>/g)].map(([tag]) => tag);
+  expect(tags.length).toBeGreaterThan(5);
+  for (const tag of tags) {
+    // React writes it as autoComplete; HTML attribute names ignore case.
+    expect(tag).toMatch(/\sautocomplete="off"/i);
+  }
+});
