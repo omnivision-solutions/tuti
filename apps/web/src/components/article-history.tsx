@@ -51,7 +51,7 @@ export async function ArticleHistory({
   revisions: ArticleVersionRow[];
   current: Version;
   selectedId: string | undefined;
-  /** Its versions' media (docs.article's, which covers every one it lists). */
+  /** The media of the version its diff shows (docs.article's: the one picked, else the one before the current), not every version it lists. */
   mediaUrls: MediaUrls | null;
 }) {
   const shown = revisions.slice(0, Math.max(10, limit, revisions.findIndex((r) => r.id === selectedId) + 1));
