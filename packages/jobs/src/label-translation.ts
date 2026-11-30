@@ -52,20 +52,29 @@ type ReferenceTranslation = ApiReferenceTranslations[string];
 
 /**
  * The most characters of an API reference's words one run sends (one block at least): a large spec is translated over
- * several runs, each written as it ends and well inside the job's time, the next queued at once. Tests lower it.
+ * several runs, each written as it ends and well inside the job's time, the next queued at once.
  */
-export const referenceBatch = { chars: 40_000 };
+const REFERENCE_CHARS_PER_RUN = 40_000;
+
+/** A translation of `text` in `words` (its own keys only: a block that reads "toString" isn't the object's method). */
+const wordOf = (words: ApiWords, text: string) => (Object.hasOwn(words, text) ? words[text] : undefined);
 
 const REFERENCE_ABOUT =
   "the descriptions in a software product's API reference, each block of Markdown on its own: keep its Markdown marks, and leave names of endpoints, fields, parameters, types and code as they are";
 
-/** References to translate into a language (SQL): published ones changed since their words there were made. */
+/**
+ * References to translate into a language (SQL): published ones changed since their words there were made. Only into a
+ * language that's Automatic for new pages, as labels: a Manual one starts no translating (the team has no editor for these,
+ * so its readers get the spec as written).
+ */
 const STALE_REFERENCE = (language: Prisma.Sql) => Prisma.sql`"publishedAt" IS NOT NULL AND (translations -> ${language} ->> 'source') IS DISTINCT FROM "updatedAt"::text`;
 
 type Reference = { id: string; source: string; doc: ApiDoc; state: ApiReferenceState; words: ApiWords };
 
-const referencesToTranslate = (projectId: string, language: string) =>
-  prisma.$queryRaw<Reference[]>`
+const referencesToTranslate = async (projectId: string, language: string, automatic: boolean) =>
+  !automatic
+    ? []
+    : prisma.$queryRaw<Reference[]>`
     SELECT id, "updatedAt"::text AS source, doc, state, coalesce(translations -> ${language} -> 'words', '{}'::jsonb) AS words
     FROM api_reference WHERE "projectId" = ${projectId} AND ${STALE_REFERENCE(Prisma.sql`${language}`)} ORDER BY "createdAt", id`;
 
@@ -121,7 +130,7 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
     return { skipped: "not a language of the project" };
   }
   const labels = await labelsToTranslate(projectId, language, setting.automatic);
-  const references = await referencesToTranslate(projectId, language);
+  const references = await referencesToTranslate(projectId, language, setting.automatic);
   const settled = (data: { labelsTries: number; labelsRetryAt: Date | null }) => prisma.projectLanguage.updateMany({ where: { projectId, code: language }, data });
   if (labels.length === 0 && references.length === 0) {
     await settled({ labelsTries: 0, labelsRetryAt: null });
@@ -134,11 +143,11 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
   };
   // Each reference's words on the help center, and those no reference has translated yet (each once, however many share it).
   const wordsOf = new Map(references.map((reference) => [reference.id, apiWords(reference.doc, reference.state).filter(hasTextToTranslate)]));
-  const missing = [...new Set(references.flatMap((reference) => wordsOf.get(reference.id)!.filter((text) => reference.words[text] === undefined)))];
+  const missing = [...new Set(references.flatMap((reference) => wordsOf.get(reference.id)!.filter((text) => wordOf(reference.words, text) === undefined)))];
   // This run's share of them (referenceBatch); the rest go in the next run.
   let chars = 0;
   const sent = missing.filter((text) => {
-    const fits = chars === 0 || chars + text.length <= referenceBatch.chars;
+    const fits = chars === 0 || chars + text.length <= REFERENCE_CHARS_PER_RUN;
     if (fits) chars += text.length;
     return fits;
   });
@@ -232,7 +241,8 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
     const entry: LabelTranslation = { name, ...(label.table !== "tab" && { description }), auto: true, source: labelSource(label.name, label.description) };
     written += await writeLabel(label, projectId, language, setting, entry);
   }
-  const made: ApiWords = {};
+  // No prototype: a block may read "__proto__".
+  const made: ApiWords = Object.create(null);
   for (const part of wordParts) {
     const text = wordResult.translations[part.id];
     const out = text === undefined ? undefined : part.apply(text);
@@ -242,7 +252,7 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
   const asked = new Set(sent);
   for (const reference of references) {
     const words = wordsOf.get(reference.id)!;
-    if (words.some((text) => asked.has(text) && made[text] === undefined)) failed++;
+    if (words.some((text) => asked.has(text) && wordOf(made, text) === undefined)) failed++;
     written += await writeReference(reference, projectId, language, setting, words, made);
   }
   if (failed > 0) {
@@ -307,7 +317,7 @@ async function writeLabel(label: Label, projectId: string, language: string, sta
  */
 async function writeReference(reference: Reference, projectId: string, language: string, started: Versions, words: string[], made: ApiWords): Promise<number> {
   const translated = Object.fromEntries(words.flatMap((text) => {
-    const out = reference.words[text] ?? made[text];
+    const out = wordOf(reference.words, text) ?? wordOf(made, text);
     return out === undefined ? [] : [[text, out]];
   }));
   return prisma.$transaction(async (tx) => {
@@ -414,7 +424,7 @@ export async function queueStaleLabels(): Promise<number> {
           EXISTS (SELECT 1 FROM collection c WHERE c."projectId" = l."projectId" AND NOT c.sample AND ${staleIn(COLLECTION_SOURCE)})
           OR EXISTS (SELECT 1 FROM docs_tab t WHERE t."projectId" = l."projectId" AND ${staleIn(TAB_SOURCE)})
           OR EXISTS (SELECT 1 FROM board b WHERE b."projectId" = l."projectId" AND NOT b.off AND b."postVisibility" <> 'TEAM' AND ${staleIn(BOARD_SOURCE)})
-          OR EXISTS (SELECT 1 FROM api_reference r WHERE r."projectId" = l."projectId" AND ${STALE_REFERENCE(Prisma.sql`l.code`)})
+          OR (l.automatic AND EXISTS (SELECT 1 FROM api_reference r WHERE r."projectId" = l."projectId" AND ${STALE_REFERENCE(Prisma.sql`l.code`)}))
         )
       ORDER BY l."projectId", l.code
       -- NO KEY: as the update it was takes, so a translation being written in that language (its row pointing here) isn't skipped.

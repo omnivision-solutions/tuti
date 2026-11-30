@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { languageTranslationsDone, queueStaleLabels, referenceBatch } from "@tuti/jobs";
+import { languageTranslationsDone, queueStaleLabels } from "@tuti/jobs";
 import type { ApiReferenceTranslations } from "@tuti/shared/api-reference";
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
@@ -135,23 +135,38 @@ test("Retranslate makes every word again; a glossary change, those that use its 
   expect((await german()).de!.words).toEqual({ "Manage posts.": "Posts verwalten.", Posts: "Posts", "List posts": "Posts auflisten", OK: "In Ordnung" });
 });
 
-test("a large spec is translated over several runs, each written as it ends", async () => {
-  const chars = referenceBatch.chars;
-  referenceBatch.chars = 1;
-  try {
-    await call(updateLanguages, as(), { languages: [{ code: "de" }] });
-    for (const text of Object.values(GERMAN)) model.reply(reply({ r0: text }));
-    await call(createApiReference, as(), { name: "API", spec: spec("List posts") });
-    await languageTranslationsDone();
-  } finally {
-    referenceBatch.chars = chars;
-  }
-  // One block a request, each its own run.
-  expect(model.requests).toHaveLength(4);
+test("a large spec is translated over several runs of at most 40,000 characters, each written as it ends", async () => {
+  // Two paragraphs of 25,000 characters: the second goes in a run of its own.
+  const [alpha, bravo] = ["Alpha ", "Bravo "].map((word) => word.repeat(4_167).trim());
+  const large = JSON.stringify({
+    openapi: "3.1.0",
+    info: { title: "Acme API", version: "1", description: `${alpha}\n\n${bravo}` },
+    paths: { "/posts": { get: { tags: ["Posts"], summary: "List posts", responses: { 200: { description: "OK" } } } } },
+  });
+  await call(updateLanguages, as(), { languages: [{ code: "de" }] });
+  // The first run: the first paragraph (a request of its own, it's that long) and the short blocks; the second, the other paragraph.
+  model.reply(reply({ r0: "Alpha auf Deutsch" }), undefined, "Alpha Alpha");
+  model.reply(reply({ r1: "Beiträge", r2: "Beiträge auflisten", r3: "In Ordnung" }), undefined, "List posts");
+  model.reply(reply({ r0: "Bravo auf Deutsch" }), undefined, "Bravo Bravo");
+  await call(createApiReference, as(), { name: "API", spec: large });
+  await languageTranslationsDone();
+  expect(model.requests).toHaveLength(3);
+  expect(model.requests.filter((request) => request.user.includes("Bravo Bravo"))).toHaveLength(1);
+  expect(model.requests.find((request) => request.user.includes("Bravo Bravo"))!.user).not.toContain("Alpha Alpha");
   expect((await german()).de).toEqual({
     source: expect.any(String),
-    words: { "Manage posts.": GERMAN.r0, Posts: GERMAN.r1, "List posts": GERMAN.r2, OK: GERMAN.r3 },
+    words: { [alpha!]: "Alpha auf Deutsch", [bravo!]: "Bravo auf Deutsch", Posts: "Beiträge", "List posts": "Beiträge auflisten", OK: "In Ordnung" },
   });
+});
+
+test("a language that's Manual for new pages starts no translating: its readers get the spec as written", async () => {
+  await call(updateLanguages, as(), { languages: [{ code: "de", newPages: "manual" }] });
+  await call(createApiReference, as(), { name: "API", spec: spec("List posts") });
+  await languageTranslationsDone();
+  expect(await queueStaleLabels()).toBe(0);
+  await languageTranslationsDone();
+  expect(model.requests).toHaveLength(0);
+  expect(await german()).toEqual({});
 });
 
 test("a removed language's words go with it", async () => {
