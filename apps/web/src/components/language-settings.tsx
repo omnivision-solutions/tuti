@@ -182,9 +182,9 @@ function useEstimate(projectSlug: string, code: string | undefined, action: "add
       (found) => current && setEstimate(found),
       () => current && setEstimate("failed"),
     );
+    // The last one stays while the dialog fades out; the next opening replaces it.
     return () => {
       current = false;
-      setEstimate(null);
     };
   }, [trpc, projectSlug, code, action, open]);
   return estimate;
@@ -423,7 +423,7 @@ function LanguageRow({ projectSlug, language, native, upgrade, pages }: { projec
         <AlertDialogContent closeDisabled={pending}>
           <AlertDialogHeader>
             <AlertDialogTitle>Retranslate {native}?</AlertDialogTitle>
-            <AlertDialogDescription>Pages kept up to date are translated anew, and any not translated yet.</AlertDialogDescription>
+            <AlertDialogDescription>{language.newPages === "automatic" ? "Pages kept up to date are translated anew, and any not translated yet." : "Pages kept up to date are translated anew."}</AlertDialogDescription>
           </AlertDialogHeader>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
             <dt className="text-muted-foreground">Pages</dt>
@@ -509,19 +509,21 @@ function InstructionsDialog({
   const trpc = useTRPCClient();
   // The switch changed with pages to translate again: asked first (docs/plan.md, "Nothing large without asking").
   const [confirm, setConfirm] = useState<{ changes: { instructions: string; productAvailable: boolean }; estimate: Estimate } | null>(null);
+  // Apart from `confirm`, so its text stays while it fades out.
+  const [confirming, setConfirming] = useState(false);
   const id = `language-${language.code}`;
   const commit = (changes: { instructions: string; productAvailable: boolean }) =>
     startTransition(async () => {
       const result = await saves.change(language.code, changes);
       if (result.error) {
-        setConfirm(null);
+        setConfirming(false);
         setError(result.error);
         return;
       }
       toast.success(`Saved ${native}'s instructions`);
       // Closed with the refresh: opened again before it lands, it would show the instructions from before (#1307).
       startTransition(() => {
-        setConfirm(null);
+        setConfirming(false);
         onOpenChange(false);
       });
       saves.refresh();
@@ -560,6 +562,7 @@ function InstructionsDialog({
                 commit(changes);
               } else {
                 setConfirm({ changes, estimate });
+                setConfirming(true);
               }
             });
           }}
@@ -601,7 +604,7 @@ function InstructionsDialog({
             </Button>
           </DialogFooter>
         </form>
-        <AlertDialog open={confirm !== null} onOpenChange={(next) => !next && !pending && setConfirm(null)}>
+        <AlertDialog open={confirming} onOpenChange={(next) => !next && !pending && setConfirming(false)}>
           <AlertDialogContent closeDisabled={pending}>
             <AlertDialogHeader>
               <AlertDialogTitle>Retranslate {native}?</AlertDialogTitle>

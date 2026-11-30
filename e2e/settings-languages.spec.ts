@@ -117,6 +117,13 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   await menu.click();
   await owner.getByRole("menuitemradio", { name: "Manual" }).click();
   await expect(german).toContainText("German · Manual");
+  // Manual: Retranslate starts no page's first version, and says only what it does.
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Retranslate…" }).click();
+  const retranslate = owner.getByRole("alertdialog", { name: "Retranslate Deutsch?" });
+  await expect(retranslate.getByText("Pages kept up to date are translated anew.", { exact: true })).toBeVisible();
+  await retranslate.getByRole("button", { name: "Cancel" }).click();
+  await expect(retranslate).toBeHidden();
 
   // Go live, then offline again.
   await menu.click();
