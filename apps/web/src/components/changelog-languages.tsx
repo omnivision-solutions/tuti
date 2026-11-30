@@ -8,7 +8,7 @@ import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
-import { type FormEvent, type RefObject, startTransition as inTransition, type TransitionStartFunction, useActionState, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
+import { type FormEvent, type RefObject, useLayoutEffect, startTransition as inTransition, type TransitionStartFunction, useActionState, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { EDITOR_SCROLL, EDITOR_TITLE, EDITOR_TOOLBAR, editorColumn } from "@/components/article-editor-layout";
@@ -179,6 +179,42 @@ type Carried = { title: string; content: Doc; token: string; mediaUrls: MediaUrl
  */
 export function ChangelogVersionEditor({ formKey, ...props }: Omit<Parameters<typeof ChangelogVersionForm>[0], "drafts"> & { formKey: string }) {
   const [drafts] = useState(draftStore);
+  const scroller = useRef<HTMLDivElement>(null);
+  const column = useRef<HTMLDivElement>(null);
+  // Where the text was scrolled to, and how tall it was, as last seen (not while held, below).
+  const kept = useRef({ top: 0, height: 0 });
+  useEffect(() => {
+    const inner = column.current;
+    if (!inner) return;
+    const sized = new ResizeObserver(() => {
+      if (!inner.style.minHeight) kept.current.height = inner.offsetHeight;
+    });
+    sized.observe(inner);
+    return () => sized.disconnect();
+  }, []);
+  // A read with new text mounts the form afresh, its editor empty for a render (the text comes once it's made): the column
+  // is held at its height meanwhile, so the browser doesn't pull the scroll back to fit, and let go once the text is in
+  // (or after a second: shorter text then scrolls up as far as it must).
+  useLayoutEffect(() => {
+    const inner = column.current;
+    const box = scroller.current;
+    if (!inner || !box || kept.current.height === 0) return;
+    const { top, height } = kept.current;
+    inner.style.minHeight = `${height}px`;
+    box.scrollTop = top;
+    const form = inner.firstElementChild;
+    const grown = new ResizeObserver(() => {
+      if (form && form.getBoundingClientRect().height >= height) release();
+    });
+    const timer = setTimeout(() => release(), 1000);
+    function release() {
+      grown.disconnect();
+      clearTimeout(timer);
+      inner!.style.minHeight = "";
+    }
+    if (form) grown.observe(form);
+    return release;
+  }, [formKey]);
   const form = <ChangelogVersionForm key={formKey} {...props} drafts={drafts} />;
   if (props.kind !== "article") {
     return form;
@@ -191,7 +227,9 @@ export function ChangelogVersionEditor({ formKey, ...props }: Omit<Parameters<ty
       <ArticleLanguageRow languages={props.languages} current={props.view.code} manage={props.manageLanguages ?? false}>
         <div id={VERSION_LINE} className="flex min-w-0 flex-1 items-center gap-2" />
       </ArticleLanguageRow>
-      <div className={EDITOR_SCROLL}>{form}</div>
+      <div ref={scroller} onScroll={(event) => (kept.current.top = event.currentTarget.scrollTop)} className={EDITOR_SCROLL}>
+        <div ref={column}>{form}</div>
+      </div>
     </div>
   );
 }

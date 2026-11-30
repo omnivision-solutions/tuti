@@ -60,7 +60,7 @@ test("a reader reads an article in German at its German address, and in French s
   await checkpoint(reader, "article-not-in-french-phone");
 });
 
-/** Where the editor's frame sits: its toolbar, its language row and its text column (the title's field, in it). */
+/** Where the editor's frame sits: its toolbar, its language row, its text column and the title's field in it. */
 async function frame(page: Page) {
   const box = async (locator: Locator) => {
     const { x, y, width, height } = (await locator.boundingBox())!;
@@ -69,7 +69,8 @@ async function frame(page: Page) {
   return {
     toolbar: await box(page.locator("#article-toolbar")),
     row: await box(page.getByRole("group", { name: "Language" })),
-    column: await box(page.locator(".docs-article-form")),
+    // Its place and width (its height is its text's).
+    column: { ...(await box(page.locator(".docs-article-form"))), height: undefined },
     title: await box(page.getByRole("textbox", { name: "Title" })),
   };
 }
@@ -140,6 +141,30 @@ test("the team writes a published article's German from its editor's language pi
   await team.getByRole("textbox", { name: "Text" }).fill("Auszahlungen gehen jeden Montag raus. Ohne Gebühren.");
   await team.getByRole("button", { name: "Save draft" }).click();
   await expect(badge).toHaveText("Unpublished changes");
+
+  // A long text keeps its place on a save: the saved text mounts the form afresh, and the view stays where it was.
+  const text = team.getByRole("textbox", { name: "Text" });
+  await text.click();
+  await team.keyboard.press("ControlOrMeta+End");
+  for (let line = 1; line <= 40; line++) {
+    await team.keyboard.press("Enter");
+    await team.keyboard.type(`Absatz ${line}.`);
+  }
+  await team.getByRole("button", { name: "Save draft" }).click();
+  await expect(team.getByRole("region", { name: /Notifications/ }).getByText("Saved", { exact: true }).first()).toBeVisible();
+  const scroller = team.locator(".docs-editor-scroll");
+  await text.getByText("Absatz 30.", { exact: true }).scrollIntoViewIfNeeded();
+  await text.getByText("Absatz 30.", { exact: true }).click();
+  await team.keyboard.press("End");
+  await team.keyboard.type("!");
+  const top = await scroller.evaluate((element) => element.scrollTop);
+  expect(top).toBeGreaterThan(200);
+  // The form in place now, marked: the save's new read replaces it.
+  await team.locator("form#changelog-version").evaluate((element) => element.setAttribute("data-before-save", ""));
+  await team.getByRole("button", { name: "Save draft" }).click();
+  await expect(team.locator("form#changelog-version:not([data-before-save])")).toHaveCount(1);
+  await expect(text.getByText("Absatz 30.!", { exact: true })).toBeVisible();
+  expect(await scroller.evaluate((element) => element.scrollTop)).toBe(top);
 
   // On a phone: the same row under the toolbar, one line; Save draft and Publish in the top bar.
   await team.setViewportSize({ width: 390, height: 844 });
