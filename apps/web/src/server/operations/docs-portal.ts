@@ -278,10 +278,7 @@ function wordsIn(words: SpecWords, shown: unknown): SpecWords {
   const walk = (value: unknown) => {
     if (typeof value === "string") {
       texts.add(value);
-      // A line is one block, itself: only a text of several lines has others.
-      if (/[\r\n]/.test(value)) {
-        wordBlocks(value).forEach((block) => texts.add(block.text));
-      }
+      wordBlocks(value).forEach((block) => texts.add(block.text));
     } else if (value && typeof value === "object") {
       Object.values(value).forEach(walk);
     }
