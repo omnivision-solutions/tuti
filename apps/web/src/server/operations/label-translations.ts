@@ -431,7 +431,9 @@ export const updateNavigationTranslation = defineOperation({
     texts: z
       .record(z.string(), z.string().trim().max(MAX_TEXT_TRANSLATION))
       .optional()
-      .describe(`Each link label's translation, by the label as the team wrote it (up to ${MAX_TEXT_TRANSLATION} characters; empty, or a label no link has: left out)`)
+      .describe(
+        `Link labels' translations, by the label as the team wrote it (up to ${MAX_TEXT_TRANSLATION} characters): each one sent is set, an empty one removes it, those left out stay as they are there (a label no link has: ignored)`,
+      )
       .meta({ examples: [{ Pricing: "Preise" }] }),
   }),
   output: navigationTranslation,
@@ -449,10 +451,18 @@ export const updateNavigationTranslation = defineOperation({
       }
       const texts = navigationTexts(navigation);
       const was = navigation.translations[input.language];
-      // Kept up to date: as it is if it already was, else translated anew (the team's words there aren't the model's).
-      const entry = input.keepUpToDate
-        ? { auto: true, texts: was?.auto ? was.texts : {} }
-        : { auto: false, texts: Object.fromEntries(Object.entries(input.texts ?? {}).filter(([text, translation]) => texts.includes(text.trim()) && translation).map(([text, translation]) => [text.trim(), translation])) };
+      // Kept up to date: as it is if it already was, else translated anew (the team's words there aren't the model's). The
+      // team's own: the labels there now (of links that still have them), with those sent on top, an empty one taken out.
+      const own = () => {
+        const kept = new Map(Object.entries(was?.texts ?? {}).filter(([text]) => texts.includes(text)));
+        for (const [text, translation] of Object.entries(input.texts ?? {})) {
+          if (!texts.includes(text.trim())) continue;
+          if (translation) kept.set(text.trim(), translation);
+          else kept.delete(text.trim());
+        }
+        return Object.fromEntries(kept);
+      };
+      const entry = input.keepUpToDate ? { auto: true, texts: was?.auto ? was.texts : {} } : { auto: false, texts: own() };
       const translations = { ...navigation.translations, [input.language]: entry };
       await tx.$executeRaw`UPDATE project SET "navigationTranslations" = ${JSON.stringify(translations)}::jsonb WHERE id = ${projectId}`;
       return { texts, translations, automatic: found.automatic };

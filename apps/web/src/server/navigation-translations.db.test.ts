@@ -160,6 +160,16 @@ test("the team's own labels in a language: never replaced, a new link's shown as
   expect(await stored()).toEqual({ de: { auto: true, texts: { Pricing: "Preisliste", Status: "Status", Blog: "Blog" } } });
 });
 
+test("the team's own labels saved in part: those left out stay, an empty one is taken out, texts left out entirely change none", async () => {
+  await call(updateLanguages, as(), { languages: [{ code: "de", newPages: "manual" }] });
+  await call(updateBranding, as(), { headerLinks: [link("Pricing"), link("Status"), link("Blog")] });
+  await call(updateNavigationTranslation, as(), { language: "de", keepUpToDate: false, texts: { Pricing: "Preise", Status: "Statusseite" } });
+  await call(updateNavigationTranslation, as(), { language: "de", keepUpToDate: false, texts: { Blog: "Blog", Status: "" } });
+  expect(await stored()).toEqual({ de: { auto: false, texts: { Pricing: "Preise", Blog: "Blog" } } });
+  await call(updateNavigationTranslation, as(), { language: "de", keepUpToDate: false });
+  expect(await stored()).toEqual({ de: { auto: false, texts: { Pricing: "Preise", Blog: "Blog" } } });
+});
+
 test("readers at a language's address get the links' labels in it where they're translated, marked with its lang (the frame, from the client's header); else as written", async () => {
   await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }] });
   onPortalHost(project.slug);
