@@ -8,7 +8,7 @@ import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route"
 import { SIGNED_OUT } from "@/lib/read-access";
 import { portalUrl } from "@/lib/hosts";
 import { call } from "@/test/call";
-import { actAs, createProject, saveFromEditor, saveSettingsFromEditor, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, onPortalHost, saveFromEditor, saveSettingsFromEditor, signUp, type TestUser } from "@/test/helpers";
 
 import { docsContents } from "./docs-queries";
 import { searchDocs } from "./docs-search";
@@ -22,6 +22,7 @@ let project: Awaited<ReturnType<typeof createProject>>;
 beforeEach(async () => {
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
 });
 
 const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectId: project.id });

@@ -235,6 +235,11 @@ import {
   getNewArticle,
 } from "./docs-pages";
 import {
+  getPortalDocsOperation,
+  getPortalDocsPage,
+  getPortalDocsSearch,
+} from "./docs-portal";
+import {
   getCollectionSettings,
   getDocsTree,
 } from "./docs-tree";
@@ -748,6 +753,9 @@ export const all = [
   getDocsArticle,
   getDocsHome,
   getDocsCollection,
+  getPortalDocsPage,
+  getPortalDocsOperation,
+  getPortalDocsSearch,
   getDocsTab,
   getNewArticle,
   getReports,

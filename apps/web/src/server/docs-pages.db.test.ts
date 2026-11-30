@@ -5,7 +5,7 @@ import DocsSlugPage, { generateMetadata as slugMetadata } from "@/app/portal/[pr
 import { generateMetadata as docsMetadata } from "@/app/portal/[project]/(site)/docs/page";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { call } from "@/test/call";
-import { actAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, inGroupNamed, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 
 import { docsHome, docsPage } from "./docs-queries";
 import {
@@ -36,6 +36,7 @@ const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectI
 beforeEach(async () => {
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   actAs(null);
   for (const name of ["Guides", "API", "Partners"]) {
     await call(createTab, as(), { name });

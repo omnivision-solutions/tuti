@@ -13,10 +13,11 @@ import { GET as shareImage } from "@/app/portal/[project]/(site)/og/[[...path]]/
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { OnThisPage } from "@/components/on-this-page";
 import { DocsArticle, DocsCollectionPage, DocsLayout } from "@/components/portal-docs";
+import { portalDocsPage } from "@/lib/portal-docs-reads";
 import { PREVIEW_READER_COOKIE } from "@/server/auth/portal-readers";
 import { previewToken } from "@/server/auth/preview-session";
 import { call } from "@/test/call";
-import { createProject, signUp, type TestUser } from "@/test/helpers";
+import { createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { portalAddress } from "./custom-domains";
@@ -45,6 +46,7 @@ const german: Doc = { type: "doc", content: [{ type: "paragraph", content: [{ ty
 beforeEach(async () => {
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   request.headers = {};
   await call(createArticle, as(), { title: "Billing", body: "Pay by card." });
   await call(publishArticle, as(), { slug: "billing" });
@@ -212,13 +214,13 @@ test("the docs home showing a translated article in its place: in German at its 
   expect(xml).toContain(`<loc>${portal}/de/docs</loc>`);
   expect(xml).toContain(`hreflang="de" href="${portal}/de/docs"`);
   // Its structured data: at the German address.
-  const page = await docsPage(project.slug, "abrechnung");
-  expect((await structuredData(page, "/docs"))[0]).toMatchObject({ "@type": "TechArticle", headline: "Abrechnung", url: `${portal}/de/docs` });
+  expect((await structuredData("abrechnung", "/docs"))[0]).toMatchObject({ "@type": "TechArticle", headline: "Abrechnung", url: `${portal}/de/docs` });
 });
 
-/** The JSON-LD blocks Billing's page renders when shown at `path` (`page`: docsPage's answer). */
-async function structuredData(page: unknown, path: string) {
-  const tree = await DocsArticle({ project: project.slug, slug: "billing", article: (page as { article: Parameters<typeof DocsArticle>[0]["article"] }).article, path });
+/** The JSON-LD blocks Billing's page renders when shown at `path` (read at `slug`, as its page reads it). */
+async function structuredData(slug: string, path: string) {
+  const page = (await portalDocsPage(project.slug, slug))!;
+  const tree = await DocsArticle({ project: project.slug, page, view: page.view as Parameters<typeof DocsArticle>[0]["view"], path });
   const found: unknown[] = [];
   const walk = (node: ReactNode) => {
     if (Array.isArray(node)) return node.forEach(walk);
@@ -255,8 +257,7 @@ test("a tab other than the docs home showing a translated article in its place: 
     languages: { en: `${portal}/docs/${help.slug}`, de: `${portal}/de/docs/${help.slug}`, "x-default": `${portal}/docs/${help.slug}` },
   });
   // Its structured data: at the tab's German address.
-  const page = await docsPage(project.slug, "abrechnung");
-  expect((await structuredData(page, `/docs/${help.slug}`)).find((block) => (block as { "@type"?: string })["@type"] === "TechArticle")).toMatchObject({ "@type": "TechArticle", headline: "Abrechnung", url: `${portal}/de/docs/${help.slug}` });
+  expect((await structuredData("abrechnung", `/docs/${help.slug}`)).find((block) => (block as { "@type"?: string })["@type"] === "TechArticle")).toMatchObject({ "@type": "TechArticle", headline: "Abrechnung", url: `${portal}/de/docs/${help.slug}` });
   at(null);
   const xml = await (await sitemap(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
   expect(xml).toContain(`<loc>${portal}/de/docs/${help.slug}</loc>`);
@@ -309,7 +310,7 @@ test("an article's structured breadcrumb names the steps above it in the page's 
   });
   const breadcrumb = async (slug: string) =>
     (
-      (await structuredData(await docsPage(project.slug, slug), "/docs/billing")).find((block) => (block as { "@type"?: string })["@type"] === "BreadcrumbList") as {
+      (await structuredData(slug, "/docs/billing")).find((block) => (block as { "@type"?: string })["@type"] === "BreadcrumbList") as {
         itemListElement: { name: string; item: string }[];
       }
     )

@@ -11,7 +11,7 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { generateSsoSecret, verifySsoToken } from "@/server/auth/sso";
 import { upsertProjectUser } from "@/server/project-users";
-import { actAs, createProject, inGroupNamed, onPortal, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, inGroupNamed, onPortal, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 
 import { docsContents, docsTree, everyCollection, publishedArticle } from "./docs-queries";
 import { answerSections, searchDocs } from "./docs-search";
@@ -42,6 +42,7 @@ beforeEach(async () => {
   vi.stubEnv("OPENAI_BASE_URL", openai.url);
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   secret = generateSsoSecret();
   await prisma.project.update({ where: { id: project.id }, data: { ssoSecret: secret } });
   actAs(null);

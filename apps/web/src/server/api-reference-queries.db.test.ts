@@ -14,7 +14,7 @@ import { GET as shareImage } from "@/app/portal/[project]/(site)/og/[[...path]]/
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
 import { call } from "@/test/call";
-import { actAs, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, onPortal, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 
 import { apiReferencePage, firstLine, markdownDoc } from "./api-reference-queries";
 import { createApiReference, updateApiReference } from "./operations/api-references";
@@ -129,6 +129,7 @@ const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectI
 beforeEach(async () => {
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   await call(createTab, as(), { name: "Guides" });
   await call(createTab, as(), { name: "API" });
   await call(createCollection, as(), { name: "Basics", tab: "guides" });

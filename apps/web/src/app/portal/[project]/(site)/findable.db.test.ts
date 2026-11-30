@@ -73,6 +73,7 @@ test("a published article is served as Markdown at its .md URL; drafts, missing 
 test("an article's page links its Markdown for AI tools; a collection's or tab's page has none", async () => {
   const project = await docsContents();
   await prisma.docsTab.create({ data: { projectId: project.id, slug: "guides", name: "Guides" } });
+  onPortalHost(project.slug);
   const alternates = async (slug: string) =>
     (await generateMetadata({ params: Promise.resolve({ project: project.slug, slug }) } as never)).alternates;
   expect(await alternates("billing")).toEqual({
