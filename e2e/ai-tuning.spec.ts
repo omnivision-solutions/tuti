@@ -562,7 +562,16 @@ test("a page that goes read-only with only the owner's role changed drops a rese
   page.land();
   await expect(owner.getByRole("spinbutton", { name: "To fix an article" })).toBeDisabled();
   await expect(owner.getByText("Changed from 50%")).toBeVisible();
-  // Another owner's change, in a later refresh: every card shows it, Thinking too.
+  // An owner again, still nothing stored changed: the value is theirs to reset again, with nothing to save.
+  const role = (to: string) => query(`UPDATE team_member SET role = $2 WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug, to]);
+  await role("OWNER");
+  page.land();
+  await expect(owner.getByRole("spinbutton", { name: "To fix an article" })).toBeEnabled();
+  await expect(owner.getByText("Changed from 50%")).toBeVisible();
+  await expect(owner.getByRole("button", { name: "Reset To fix an article" })).toBeVisible();
+  await expect(owner.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  // An admin again, then another owner's change, in a later refresh: every card shows it, Thinking too.
+  await role("ADMIN");
   await stored(slug, { "write.rounds": 3, "decide.reasoning": "low" });
   page.land();
   await expect(owner.getByRole("spinbutton", { name: "Lookups before writing" })).toHaveValue("3");

@@ -114,8 +114,9 @@ export function CodeChangesTuningSettings({
   }
   // The values reset since the form started: Save sends "" for those, so they follow the server again.
   const [reset, setReset] = useState<{ formKey: string; keys: Key[] }>({ formKey, keys: [] });
-  // A value no longer saved (another owner's change) has nothing left to reset, even once saved again.
-  const resets = reset.formKey === formKey ? reset.keys.filter((key) => tuning.values[key].saved !== null) : [];
+  // A value no longer saved (another owner's change) has nothing left to reset, even once saved again; nor does a page
+  // no longer editable (the form, made again, shows what's stored).
+  const resets = editable && reset.formKey === formKey ? reset.keys.filter((key) => tuning.values[key].saved !== null) : [];
   if (reset.formKey === formKey && resets.length !== reset.keys.length) {
     setReset({ formKey, keys: resets });
   }
@@ -152,7 +153,7 @@ export function CodeChangesTuningSettings({
   const [typed, setTyped] = useState(false);
   // Saved (the form starts again from what's saved): nothing typed is left.
   const [typedFor, setTypedFor] = useState(formKey);
-  if (typedFor !== formKey) {
+  if (typedFor !== formKey || (!editable && typed)) {
     setTypedFor(formKey);
     setTyped(false);
   }
