@@ -17,7 +17,7 @@ import { docsHref } from "@/lib/widget-docs";
 import { articleCount, findCollection } from "@/lib/docs-tree";
 import { docsName } from "@/lib/portal-docs-reads";
 import { DocsSearchLog } from "@/components/docs-search-log";
-import type { DocsCollection, DocsContents } from "@/server/docs-queries";
+import type { DocsCollection } from "@/server/docs-queries";
 import { serverCaller } from "@/server/trpc/server";
 import { pageTranslator, portalHref, portalLinks, teamLanguage } from "@/lib/portal-request";
 
@@ -25,6 +25,9 @@ import { pageTranslator, portalHref, portalLinks, teamLanguage } from "@/lib/por
  * What a page this reader may not read, but sees with a lock, says in the panel: to sign in (as
  * for a private portal; the customer's page can sign them in here), or that they don't have access.
  */
+/** What widget.docs reads: an article, a search's results, the docs a level at a time, or none. */
+type DocsView = Awaited<ReturnType<Awaited<ReturnType<typeof serverCaller>>["widget"]["docs"]>>["view"];
+
 async function LockedMessage({ signedIn }: { signedIn: boolean }) {
   return signedIn ? <p className="text-sm text-muted-foreground">{(await pageTranslator("helpCenter")).t("noAccess")}</p> : <WidgetLocked />;
 }
@@ -131,7 +134,7 @@ async function CollectionLinks({ collections, label, href }: { collections: Docs
  * default; the tab's collections (each opens its own list) and, on the first, the articles in
  * none. A collection's list (`collection`): the way back, its articles, then the collections in it.
  */
-async function Collections({ docs, docsTab, collection: slug }: { docs: DocsContents | null; docsTab?: string; collection?: string }) {
+async function Collections({ docs, docsTab, collection: slug }: { docs: Extract<DocsView, { kind: "list" }>["docs"] | null; docsTab?: string; collection?: string }) {
   const [link, { t }, { t: w }, team] = await Promise.all([portalLinks(), pageTranslator("helpCenter"), pageTranslator("widget"), teamLanguage()]);
   if (!docs) {
     return null;
@@ -214,7 +217,7 @@ async function WidgetArticle({
   from,
 }: {
   /** widget.docs's: the article (where it is now: an ID, another language's slug or an old one opens it there), or none. */
-  view: Awaited<ReturnType<Awaited<ReturnType<typeof serverCaller>>["widget"]["docs"]>>["view"] | { kind: "missing" };
+  view: DocsView;
   back: string;
   backLabel: string;
   /** The collection it was opened from: the way back is named after it. */

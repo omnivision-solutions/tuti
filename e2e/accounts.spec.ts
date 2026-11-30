@@ -405,30 +405,33 @@ test("a teammate renames the project in another tab: once this tab hears of it, 
     }).toPass();
   };
   const rename = async (page: Page, to: string) => {
-    await expect(async () => {
-      await name(page).fill(to);
-      await expect(save(page)).toBeEnabled({ timeout: 1_000 });
-    }).toPass();
+    await name(page).fill(to);
     await save(page).click();
     await expect(page.getByRole("button", { name: new RegExp(to) }).first()).toBeVisible();
     await expect(save(page)).toBeDisabled();
   };
   const untouched = await olive.context().newPage();
   await untouched.goto(`/app/${slug}/settings/general`);
-  const typed = await olive.context().newPage();
-  await typed.goto(`/app/${slug}/settings/general`);
-  // Edited and typed back: still what's saved, it follows a teammate's rename like a field never touched. (Typed again
-  // till Save reacts: what's typed before the page's scripts start is lost as they do.)
-  await expect(async () => {
-    await name(untouched).fill("Acme Docs");
-    await expect(save(untouched)).toBeEnabled({ timeout: 1_000 });
-  }).toPass();
+  // Edited and typed back: still what's saved, it follows a teammate's rename like a field never touched.
+  await name(untouched).fill("Acme Docs");
+  await expect(save(untouched)).toBeEnabled();
   await name(untouched).fill("Acme");
   await expect(save(untouched)).toBeDisabled();
-  await expect(async () => {
-    await name(typed).fill("Typed here");
-    await expect(save(typed)).toBeEnabled({ timeout: 1_000 });
-  }).toPass();
+  // Typed before the page's scripts ran (a slow phone, a busy machine): it stays, a change to save once they do.
+  const typed = await olive.context().newPage();
+  let load!: () => void;
+  const loaded = new Promise<void>((resolve) => (load = resolve));
+  await typed.route("**/_next/static/chunks/**/*.js", async (route) => {
+    await loaded;
+    await route.fallback();
+  });
+  await typed.goto(`/app/${slug}/settings/general`, { waitUntil: "commit" });
+  await name(typed).fill("Typed here");
+  // Still held: Save shows only once the form's scripts have run.
+  await expect(save(typed)).toHaveCount(0);
+  load();
+  await expect(save(typed)).toBeEnabled();
+  await expect(name(typed)).toHaveValue("Typed here");
 
   await olive.goto(`/app/${slug}/settings/general`);
   await rename(olive, "Acme Help");
