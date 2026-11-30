@@ -1950,8 +1950,9 @@ export function ChangelogStyleForm({
                       <button
                         type="button"
                         aria-label={`Remove ${entry.title}`}
-                        disabled={!hydrated}
-                        className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
+                        // Off until hydrated, but still in the tab order (like Pick's focusableWhenDisabled): a click before then does nothing.
+                        aria-disabled={!hydrated || undefined}
+                        className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-disabled:opacity-50"
                         onClick={() => {
                           // From what still shows: an example unpublished meanwhile is gone for good, republished or not.
                           setPicked(chosen.filter((other) => other.number !== entry.number).map((other) => other.number));

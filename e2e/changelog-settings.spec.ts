@@ -559,6 +559,7 @@ test("what's typed and switched on Settings → Changelog before the page's scri
   await team.getByRole("group", { name: "Cover picked first" }).getByText("Pattern", { exact: true }).click();
   // A tap on it would do nothing yet: it shows that.
   await expect(team.getByRole("button", { name: "Remove Agenda view" })).toBeDisabled();
+  await expect(team.getByRole("button", { name: "Pick a style example" })).toBeDisabled();
   load();
   await expect(save).toBeEnabled();
   await team.getByRole("button", { name: "Remove Agenda view" }).click();
@@ -566,6 +567,7 @@ test("what's typed and switched on Settings → Changelog before the page's scri
   await expect(team.getByRole("switch", { name: "Mark where screenshots go" })).toBeChecked();
   await expect(team.getByRole("radio", { name: "Pattern" })).toBeChecked();
   await expect(team.getByRole("list", { name: "Style examples" }).getByRole("listitem")).toHaveCount(0);
+  await expect(team.getByRole("button", { name: "Pick a style example" })).toBeEnabled();
   await save.click();
   await expect(team.getByText("Changelog saved")).toBeVisible();
   expect((await query(`SELECT "changelogTone" AS tone, "changelogExampleIds" AS examples, "changelogScreenshotMarkers" AS markers, "changelogCoverDesign" AS design FROM project WHERE slug = $1`, [slug]))[0]).toEqual({
