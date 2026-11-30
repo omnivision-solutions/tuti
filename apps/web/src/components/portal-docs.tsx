@@ -32,7 +32,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { docsTabPath } from "@/lib/docs-level-above";
-import { articleCount, docsTree, type DocsTree, everyCollection } from "@/lib/docs-tree";
+import { articleCount, articleHref, docsTree, type DocsTree, everyCollection } from "@/lib/docs-tree";
 import { articleJsonLd, breadcrumbJsonLd } from "@/lib/portal-page-metadata";
 import type { PortalDocsPage, PortalDocsView } from "@/lib/portal-docs-reads";
 import type { DocsArticleLink, DocsCollection, DocsTreeCollection } from "@/server/docs-queries";
@@ -135,7 +135,7 @@ async function DocsOverview({ docs, tab, view }: { docs: PortalDocs; tab: Portal
   // The docs' home (the first tab's overview, or all of the docs) has the team's heading.
   const home = !tab || tab.slug === docs.home;
   // The tab's own popular articles, not another tab's (Customize's preview: as its unsaved setting says).
-  const popular = view.popular.map((article) => ({ href: at(`/docs/${article.slug}`), title: article.title }));
+  const popular = view.popular.map((article) => ({ href: at(articleHref(article)), title: article.title, lang: article.lang }));
   // "Can't find it?" on the home: how to reach the team (Ask AI is in the search above it).
   const { support } = view;
   const { t } = await pageTranslator("helpCenter");
@@ -566,7 +566,7 @@ async function ArticleEnd({ end, support, lang }: { end: View<"article">["end"];
   const [at, { t }] = await Promise.all([portalLinks(), pageTranslator("docs")]);
   const step = (article: DocsArticleLink, rel: "prev" | "next") => (
     <Link
-      href={at(`/docs/${article.slug}`)}
+      href={at(articleHref(article))}
       rel={rel}
       className={cn(
         "flex flex-col gap-1 rounded-xl bg-card p-4 shadow-card ring-1 ring-card-edge transition-shadow hover:shadow-md",
@@ -586,7 +586,7 @@ async function ArticleEnd({ end, support, lang }: { end: View<"article">["end"];
           </>
         )}
       </span>
-      <span lang={lang} className="font-medium break-words">
+      <span lang={article.lang ?? lang} className="font-medium break-words">
         {article.title}
       </span>
     </Link>
@@ -630,9 +630,10 @@ async function DocsTree({ tree, current, extra }: { tree: DocsTree; current: str
   // The team's names and titles: in the default language under another's address (teamLanguage).
   const lang = await teamLanguage();
   // One line each, a long name cut short (in full on hover).
-  const link = (slug: string, title: string, name: React.ReactNode, className?: string) => (
+  // `own`: an article's slug at this address, where it isn't `slug`.
+  const link = (slug: string, title: string, name: React.ReactNode, className?: string, own = slug) => (
     <Link
-      href={at(`/docs/${slug}`)}
+      href={at(`/docs/${own}`)}
       title={title}
       aria-current={slug === current ? "page" : undefined}
       className={cn(
@@ -651,7 +652,7 @@ async function DocsTree({ tree, current, extra }: { tree: DocsTree; current: str
     </>
   );
   // A page's name, with a lock if it's locked for this reader (kept in view when the name is cut short); `nameLang`, a
-  // collection's name translated into the page's language.
+  // collection's name or an article's title translated into the page's language.
   const locked = (name: string, isLocked?: boolean, nameLang?: string) => (
     <>
       <span lang={nameLang ?? lang} className="min-w-0 break-words">
@@ -666,7 +667,7 @@ async function DocsTree({ tree, current, extra }: { tree: DocsTree; current: str
       tree.references.map((reference) => (
         <Fragment key={reference.slug}>{link(reference.slug, reference.name, <span lang={lang} className="min-w-0 break-words">{reference.name}</span>, "font-medium text-foreground")}</Fragment>
       )));
-  const articles = (list: DocsTree["uncollected"]) => list.map((article) => <li key={article.slug}>{link(article.slug, article.title, locked(article.title, article.locked))}</li>);
+  const articles = (list: DocsTree["uncollected"]) => list.map((article) => <li key={article.slug}>{link(article.slug, article.title, locked(article.title, article.locked, article.lang), undefined, article.own)}</li>);
   const contents = (collection: DocsTreeCollection) => (
     <ul className="flex flex-col gap-0.5">
       {articles(collection.articles)}

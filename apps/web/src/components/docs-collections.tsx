@@ -22,16 +22,16 @@ export function LockedMark({ className }: { className?: string }) {
   );
 }
 
-/** `lang`: the titles' language where the page is in another (teamLanguage). */
+/** `lang`: the titles' language where the page is in another (teamLanguage), unless one is in its own (translated there). `href`: from its slug at this address. */
 export function ArticleLinks({ articles, href, lang }: { articles: Articles; href: (slug: string) => string; lang?: string }) {
   return (
     <ul className="flex flex-col">
       {articles.map((article) => (
         <li key={article.slug} className="border-b">
-          <Link href={href(article.slug)} className="group flex items-center gap-3 py-3 text-[0.9375rem] break-words transition-colors hover:text-primary">
+          <Link href={href(article.own ?? article.slug)} className="group flex items-center gap-3 py-3 text-[0.9375rem] break-words transition-colors hover:text-primary">
             <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
             <span className="min-w-0 flex-1">
-              <span lang={lang}>{article.title}</span>
+              <span lang={article.lang ?? lang}>{article.title}</span>
               {article.locked && <LockedMark />}
             </span>
             <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -76,8 +76,8 @@ function Rows({
   return (
     <ul aria-label={label} className="flex flex-col p-1.5">
       {articles.map((article) => (
-        <Row key={article.slug} href={href(article.slug)}>
-          <span lang={lang}>{article.title}</span>
+        <Row key={article.slug} href={href(article.own ?? article.slug)}>
+          <span lang={article.lang ?? lang}>{article.title}</span>
           {article.locked && <LockedMark />}
         </Row>
       ))}
