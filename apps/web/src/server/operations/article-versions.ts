@@ -7,6 +7,7 @@ import { NO_AI_WAITING } from "@/lib/changelog-versions";
 
 import { articleLanguages } from "../changelog-languages";
 import { displayDoc } from "../content";
+import { portalAddress } from "../custom-domains";
 import { mediaUrls } from "../media-urls";
 import { defineOperation } from "./define";
 import { behindChanges, readArticleVersion, saveArticleVersionText } from "./translations";
@@ -37,8 +38,10 @@ export const getArticleLanguageVersion = defineOperation({
         version: z.unknown(),
         languages: z.array(z.unknown()),
         defaultName: z.string(),
-        /** The article in its default language: the way back. */
+        /** The way back, as the article's editor in its default language has it: its collection, else Docs. */
         back: z.object({ href: z.string(), label: z.string() }),
+        /** The version on the help center: null while it isn't published there, or the article is served nowhere public. */
+        url: z.string().nullable(),
         behind: z.object({ sections: z.array(z.string()), gone: z.array(z.unknown()), ask: z.unknown() }),
         /** What changed in the default language in the sections behind it. */
         changes: z.array(z.unknown()),
@@ -52,7 +55,7 @@ export const getArticleLanguageVersion = defineOperation({
     const [article, project] = await Promise.all([
       prisma.article.findFirst({
         where: { projectId, slug: input.slug, deletedAt: null },
-        select: { slug: true, title: true, body: true, content: true, publishedAt: true, sample: true, changes: { select: { title: true } } },
+        select: { slug: true, title: true, body: true, content: true, publishedAt: true, sample: true, listing: true, collection: { select: { slug: true, name: true } } },
       }),
       prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } }),
     ]);
@@ -77,6 +80,8 @@ export const getArticleLanguageVersion = defineOperation({
       content: (text?.content ?? displayDoc(article)) as Doc,
       own: text !== null,
       draft: read.draft !== null,
+      /** Out on the help center (a draft on top or not). */
+      published: read.publishedAt !== null,
     };
     const changes = behind.sections.length > 0 ? await behindChanges(projectId, article.slug, code) : [];
     // Its media: the version's text, and what changed in the default language's since (its diffs).
@@ -86,7 +91,11 @@ export const getArticleLanguageVersion = defineOperation({
         version,
         languages,
         defaultName: languages[0]!.name,
-        back: { href: languages[0]!.href, label: (article.changes ?? article).title },
+        back: article.collection
+          ? { href: `/app/${project.slug}/docs/collections/${article.collection.slug}`, label: article.collection.name }
+          : { href: `/app/${project.slug}/docs`, label: "Docs" },
+        // Its English address, which the help center sends on to the version's own.
+        url: version.published && article.listing !== "HIDDEN" && article.listing !== "AI_ONLY" ? `${await portalAddress(project.slug)}/${code}/docs/${article.slug}` : null,
         behind,
         changes,
         mediaUrls: media,

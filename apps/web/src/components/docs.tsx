@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { useEditorSlot } from "@/components/use-editor-slot";
 import { useDocsMoreFocus } from "@/components/docs-page-header";
 import { ArticleToolButtons } from "@/components/article-tools";
+import { EDITOR_TITLE, editorColumn } from "@/components/article-editor-layout";
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, startTransition as inTransition, useActionState, useContext, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -333,10 +334,7 @@ export function ArticleForm({
       autoComplete="off"
       aria-invalid={state.error ? true : undefined}
       aria-describedby={state.error ? "article-error" : undefined}
-      className={cn(
-        BARE_TITLE,
-        "resize-none text-3xl leading-tight font-semibold [field-sizing:content] placeholder:text-muted-foreground/70 sm:text-[2.25rem]",
-      )}
+      className={cn(BARE_TITLE, EDITOR_TITLE)}
     />
   );
 
@@ -346,7 +344,7 @@ export function ArticleForm({
       {...keepingFields(action)}
       // Typing in the form's own fields: not in a dialog drawn from it elsewhere on the page (Edit with AI's prompt).
       onInput={(event) => event.currentTarget.contains(event.target as Node) && changed()}
-      className={cn("docs-article-form w-full m-[0_auto] p-[32px_36px_56px] box-content max-w-[min(43rem,_calc(100%_-_72px))] pt-7 [&_>_[data-slot='field-group']]:gap-4", wide ? "max-w-[min(46rem,calc(100%_-_72px))]" : "max-w-[min(43rem,calc(100%_-_72px))]")}
+      className={editorColumn(wide)}
     >
       {/* A new article's place, from the Settings panel (a saved one's panel saves it). */}
       {!article && <PlaceFields place={place} />}

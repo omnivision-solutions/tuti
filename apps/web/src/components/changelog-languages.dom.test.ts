@@ -97,7 +97,7 @@ async function form(props: Partial<typeof view> = {}, extra: Record<string, unkn
   return { render };
 }
 
-const title = () => document.querySelector<HTMLInputElement>('input[name="title"]')!;
+const title = () => document.querySelector<HTMLInputElement>('[name="title"]')!;
 const keep = () => document.querySelector<HTMLInputElement>('[role="switch"]')!;
 const type = (input: HTMLInputElement, value: string) => {
   input.value = value;
@@ -517,16 +517,14 @@ test("an image of the read a draft was made from still shows when a new read wit
   expect(document.querySelector(`img[src*="${id}"]`)).not.toBeNull();
 });
 
-test("an article's version behind English: the orange line says in how many sections, with Show changes and Update those sections", async () => {
+test("an article's version behind English: its language row says in how many sections, with Update from English", async () => {
   const update = vi.fn().mockResolvedValue({});
-  await form({ state: "behind", keepUpToDate: false }, { kind: "article", behind: { count: 2, changes: h("p", null, "Billing: Pay by card or invoice"), update } });
-  expect(document.body.textContent).toContain("English changed in 2 sections since this was edited.");
+  await form({ state: "behind", keepUpToDate: false }, { kind: "article", behind: { count: 2, update } });
+  const row = document.querySelector('[role="group"][aria-label="Language"]')!;
+  expect(row.textContent).toContain("Edited by hand·Keep up to date·English changed in 2 sections");
   const button = (name: string) => [...document.querySelectorAll("button")].find((each) => each.textContent === name)!;
-  await act(async () => button("Show changes").click());
-  expect(document.body.textContent).toContain("What changed in English");
-  expect(document.body.textContent).toContain("Billing: Pay by card or invoice");
   // It replaces the team's edits there: it asks first.
-  await act(async () => button("Update those sections").click());
+  await act(async () => button("Update from English").click());
   expect(update).not.toHaveBeenCalled();
   expect(document.body.textContent).toContain("Translate those sections again?");
   await act(async () => button("Translate again").click());
@@ -534,11 +532,11 @@ test("an article's version behind English: the orange line says in how many sect
   expect(toast.success).toHaveBeenCalledWith("Sections sent for translation");
 });
 
-test("Update those sections is off while a save's refresh is on its way: it sends the read the page shows, which the save just changed", async () => {
+test("Update from English is off while a save's refresh is on its way: it sends the read the page shows, which the save just changed", async () => {
   const held = holdRefresh();
   saveTranslation.mockResolvedValue({ version: "v2" });
-  await form({ state: "behind", keepUpToDate: false }, { kind: "article", behind: { count: 1, changes: null, update: vi.fn() } });
-  const update = () => [...document.querySelectorAll("button")].find((each) => each.textContent === "Update those sections")!;
+  await form({ state: "behind", keepUpToDate: false }, { kind: "article", behind: { count: 1, update: vi.fn() } });
+  const update = () => [...document.querySelectorAll("button")].find((each) => each.textContent === "Update from English")!;
   type(title(), "Bezahlt werden, jede Woche");
   await submit();
   // Saved ("Published" or "Saved" shows), the page not read again yet: what it sends would be refused as changed.
@@ -548,11 +546,11 @@ test("Update those sections is off while a save's refresh is on its way: it send
   expect(update().getAttribute("aria-disabled")).toBe("false");
 });
 
-test("Update those sections is off while Keep up to date's refresh is on its way too: the switch changed the version", async () => {
+test("Update from English is off while Keep up to date's refresh is on its way too: the switch changed the version", async () => {
   const held = holdRefresh();
   saveTranslation.mockResolvedValue({ version: "v2" });
-  await form({ state: "behind", keepUpToDate: true }, { kind: "article", behind: { count: 1, changes: null, update: vi.fn() } });
-  const update = () => [...document.querySelectorAll("button")].find((each) => each.textContent === "Update those sections")!;
+  await form({ state: "behind", keepUpToDate: true }, { kind: "article", behind: { count: 1, update: vi.fn() } });
+  const update = () => [...document.querySelectorAll("button")].find((each) => each.textContent === "Update from English")!;
   // Turned off: no question first (turning it on over the team's text asks).
   await act(async () => keep().click());
   expect(kept()).toHaveLength(1);
@@ -582,32 +580,29 @@ test("Publish with sections of the draft behind English asks first: each ticked 
   expect([send.type, send.getAttribute("form"), send.value]).toEqual(["submit", "changelog-version", "publish"]);
 });
 
-test("an article's draft never published, with sections behind English, has the orange line too", async () => {
-  await form({ state: "unwritten", keepUpToDate: false, own: true }, { kind: "article", behind: { count: 1, changes: null, update: vi.fn() } });
-  expect(document.body.textContent).toContain("English changed in 1 section since this was edited.");
-  expect(document.body.textContent).not.toContain("Not published yet");
+test("an article's draft never published, with sections behind English, says both in its language row", async () => {
+  await form({ state: "unwritten", keepUpToDate: false, own: true }, { kind: "article", behind: { count: 1, update: vi.fn() } });
+  expect(document.querySelector('[role="group"][aria-label="Language"]')!.textContent).toContain("Not published yet·Keep up to date·English changed in 1 section");
 });
 
-test("Update those sections with typing not saved asks to save first; with no AI it isn't offered, and a version that can't translate says so", async () => {
+test("Update from English with typing not saved asks to save first; with no AI it isn't offered, and a version that can't translate says so", async () => {
   const update = vi.fn().mockResolvedValue({});
-  await form({ state: "behind", keepUpToDate: false }, { kind: "article", behind: { count: 1, changes: null, update } });
+  await form({ state: "behind", keepUpToDate: false }, { kind: "article", behind: { count: 1, update } });
   type(title(), "Bezahlt werden, jede Woche");
-  await act(async () => [...document.querySelectorAll("button")].find((each) => each.textContent === "Update those sections")!.click());
+  await act(async () => [...document.querySelectorAll("button")].find((each) => each.textContent === "Update from English")!.click());
   expect(toast.error).toHaveBeenCalledWith("Save your edits first.");
   expect(document.body.textContent).not.toContain("Translate those sections again?");
   expect(update).not.toHaveBeenCalled();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   document.body.replaceChildren();
-  await form({ state: "behind", keepUpToDate: false }, { kind: "article", behind: { count: 1, changes: null, update: null } });
-  expect([...document.querySelectorAll("button")].some((each) => each.textContent === "Update those sections")).toBe(false);
+  await form({ state: "behind", keepUpToDate: false }, { kind: "article", behind: { count: 1, update: null } });
+  expect([...document.querySelectorAll("button")].some((each) => each.textContent === "Update from English")).toBe(false);
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   document.body.replaceChildren();
-  // Can't translate (waiting): the line says why, Show changes stays, and Update isn't offered though the page passed it.
-  await form({ state: "waiting", keepUpToDate: true, waiting: "Out of credits" }, { kind: "article", behind: { count: 1, changes: h("p", null, "Billing"), update } });
-  expect(document.body.textContent).toContain("Can't translate it yet: Out of credits.");
-  const shown = [...document.querySelectorAll("button")].map((each) => each.textContent);
-  expect(shown).toContain("Show changes");
-  expect(shown).not.toContain("Update those sections");
+  // Can't translate (waiting): the row says why, and Update isn't offered though the page passed it.
+  await form({ state: "waiting", keepUpToDate: true, waiting: "Out of credits" }, { kind: "article", behind: { count: 1, update } });
+  expect(document.body.textContent).toContain("Can't translate yet: Out of credits");
+  expect([...document.querySelectorAll("button")].map((each) => each.textContent)).not.toContain("Update from English");
 });
 
 test("Publish's question: a section English took out starts unticked and says ticking removes it; a long list scrolls inside the dialog", async () => {
@@ -627,9 +622,24 @@ test("Publish's question: a section English took out starts unticked and says ti
   expect(document.querySelector("fieldset")!.className).toContain("overflow-y-auto");
 });
 
-test("an article's version kept up to date says publishing English replaces the team's published edits, not a draft's", async () => {
+test("an article's version's language row: where it stands in one short line, then Keep up to date, whatever its state", async () => {
+  const line = async (changes: Partial<typeof view>) => {
+    await form(changes, { kind: "article" });
+    const row = document.querySelector('[role="group"][aria-label="Language"]')!;
+    const text = row.textContent;
+    // The switch is in the row, named by its words.
+    expect(row.querySelector('[role="switch"]')!.closest("label")!.textContent).toBe("Keep up to date");
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    document.body.replaceChildren();
+    return text!.replace(/^Deutsch/, "");
+  };
+  expect(await line({ state: "current", keepUpToDate: true })).toBe("Translated from English·Keep up to date");
+  expect(await line({ state: "translating", keepUpToDate: true })).toBe("Translating from English…·Keep up to date");
+  expect(await line({ state: "written", keepUpToDate: false })).toBe("Edited by hand·Keep up to date");
+  expect(await line({ state: "unwritten", keepUpToDate: false, own: false })).toBe("Not written yet: starts as English·Keep up to date");
+  // No side panel or banner beside the text.
   await form({ state: "current", keepUpToDate: true }, { kind: "article" });
-  expect(document.body.textContent).toContain("Translated automatically from English. Publishing English again replaces your published edits in the sections it touches.");
+  expect(document.querySelector("aside")).toBeNull();
 });
 
 test("turning an article's Keep up to date on over the team's text asks first: its published sections English changed in take a new translation", async () => {
@@ -640,21 +650,11 @@ test("turning an article's Keep up to date on over the team's text asks first: i
   expect(document.body.textContent).toContain("Published sections English changed in since your edits take a new translation.");
 });
 
-test("an article's published version with unpublished changes says readers get the published text until they're published", async () => {
-  await form({ state: "written", keepUpToDate: false, own: true, draft: true }, { kind: "article" });
-  expect(document.body.textContent).toContain("Unpublished changes: readers get the published text until you publish them.");
-  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
-  document.body.replaceChildren();
-  // No draft: nothing to say.
-  await form({ state: "written", keepUpToDate: false, own: true, draft: false }, { kind: "article" });
-  expect(document.body.textContent).not.toContain("Unpublished changes");
-});
-
-test("Update those sections' confirm says sections English took out are removed, only when some are", async () => {
+test("Update from English's confirm says sections English took out are removed, only when some are", async () => {
   const update = vi.fn().mockResolvedValue({});
   const ask = async (removes: boolean) => {
-    await form({ state: "behind", keepUpToDate: false }, { kind: "article", behind: { count: 2, changes: null, update, removes } });
-    await act(async () => [...document.querySelectorAll("button")].find((each) => each.textContent === "Update those sections")!.click());
+    await form({ state: "behind", keepUpToDate: false }, { kind: "article", behind: { count: 2, update, removes } });
+    await act(async () => [...document.querySelectorAll("button")].find((each) => each.textContent === "Update from English")!.click());
     const text = document.querySelector('[role="alertdialog"]')!.textContent;
     await act(async () => roots.splice(0).forEach((root) => root.unmount()));
     document.body.replaceChildren();
