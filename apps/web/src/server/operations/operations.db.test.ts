@@ -504,11 +504,13 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "widget.docs": () => ({}),
   "widget.frame": () => ({}),
   "widget.get": () => ({}),
+  "widget.getTranslations": () => ({}),
   "widget.home": () => ({ docs: true }),
   // What's new for the widget's person (/api/widget/seen, by the site's SSO token).
   "widget.seen": () => ({}),
   // Keys act as the team (only owners and admins create them); in the app, widget.update is admins only (see the authorization matrix).
   "widget.update": () => ({ label: "Matrix", color: "#5b21b6", links: [{ label: "Status", url: "https://status.example.com" }] }),
+  "widget.updateTranslation": () => ({ language: "de", keepUpToDate: false, texts: { Status: "Status" } }),
   "widget.whatsNew": () => ({}),
   // The widget's Feedback (its caller's own) and Home.
   "widgetIdeas.list": () => ({ mine: true }),
@@ -1124,15 +1126,17 @@ test.each(operations.map((operation) => ({ name: operation.name, operation })))(
   }
 
   if (["languages.update", "languages.retranslate"].includes(operation.name)) {
-    // The collection, tab and board names there are, and branding.update's "Docs" link, translated into the language
+    // The collection, tab and board names there are, branding.update's "Docs" link and widget.update's launcher label "Matrix" and link "Status", translated into the language
     // (docs/plan.md L13, L14, L15), whichever project's key.
-    model.otherwise(JSON.stringify({ segments: { "0.n": "Abrechnung", "1.n": "Schnittstelle", "2.n": "Funktionswünsche", "3.n": "Doku" } }), '"0.n":"Billing"');
+    model.otherwise(JSON.stringify({ segments: { "0.n": "Abrechnung", "1.n": "Schnittstelle", "2.n": "Funktionswünsche", "3.n": "Doku", "4.n": "Matrix", "5.n": "Status" } }), '"0.n":"Billing"');
   }
   if (["languages.update", "languages.retranslate", "glossary.update"].includes(operation.name)) {
     // A project whose only label is its first board (L14): the other project's, whichever key.
     model.otherwise(JSON.stringify({ segments: { "0.n": "Funktionswünsche" } }), '"0.n":"Feature requests"');
-    // The "Docs" link alone (L15): its labels translated before it, or a glossary change remaking it.
+    // The "Docs" link or the widget's "Status" alone (L15): its labels translated before it, or a glossary change remaking it.
     model.otherwise(JSON.stringify({ segments: { "0.n": "Doku" } }), '"0.n":"Docs"');
+    model.otherwise(JSON.stringify({ segments: { "0.n": "Status" } }), '"0.n":"Status"');
+    model.otherwise(JSON.stringify({ segments: { "0.n": "Matrix", "1.n": "Status" } }), '"0.n":"Matrix"');
     // Its API reference's words too (L18), whichever project's key.
     model.otherwise(JSON.stringify({ segments: { r0: "Andere", r1: "Matrix auflisten" } }), '"r1":"List matrix"');
   }

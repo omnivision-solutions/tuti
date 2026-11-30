@@ -240,6 +240,10 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
 
   // The launcher: a round button with an icon; its name is for screen readers and its tooltip.
   var label = "Feedback";
+  // A translated label's language (launcher.lang from /api/widget/latest), set on the panels it names: a screen reader reads
+  // their title in that language's voice. Null for one as written. Not on the button, whose name mixes the label with the
+  // script's own words ("new updates") in the panel's language.
+  var labelLang = null;
   var button = document.createElement("button");
   button.type = "button";
   button.title = label;
@@ -813,12 +817,13 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     if (launcher) {
       if (typeof launcher.label === "string" && launcher.label) {
         label = launcher.label;
+        labelLang = typeof launcher.lang === "string" ? launcher.lang : null;
         button.title = label;
         button.setAttribute("aria-label", label);
         // The panels are named after the button that opens them, ones already on the page too.
-        if (frame) frame.title = label;
+        if (frame) named(frame);
         var mounted = document.querySelectorAll("[data-tuti-inline]");
-        for (var m = 0; m < mounted.length; m++) if (mounted[m].__tutiFrame) mounted[m].__tutiFrame.title = label;
+        for (var m = 0; m < mounted.length; m++) if (mounted[m].__tutiFrame) named(mounted[m].__tutiFrame);
       }
       if (typeof launcher.icon === "string") {
         var next = newIcon(launcher.icon, launcher.icon === "image" && typeof launcher.iconUrl === "string" ? launcher.iconUrl : null);
@@ -923,6 +928,11 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     return TABS.hasOwnProperty(tab) ? TABS[tab] : null;
   }
   // A panel's frame at \`path\` (/widget?tab=docs), in the panel's language: its address there.
+  /** Names an element after the launcher: its label, in its language where that's a translation's. */
+  function named(element) {
+    element.title = label;
+    if (labelLang) element.setAttribute("lang", labelLang);
+  }
   function newFrame(path) {
     var element = document.createElement("iframe");
     // What it was given, as given (a browser's src may be written otherwise): it's in another language when that changes.
@@ -931,7 +941,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     // Each page it's given counts (sendToken drops an answer asked for by one before).
     element.__tutiVisit = 1;
     element.addEventListener("load", function () { element.__tutiLoaded = true; });
-    element.title = label;
+    named(element);
     css(element, { width: "100%", height: "100%", border: "0", display: "block" });
     return element;
   }

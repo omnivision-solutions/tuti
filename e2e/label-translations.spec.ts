@@ -7,7 +7,7 @@ import { expect, test } from "./fixtures";
 import { apiFor, createProject, signUp } from "./helpers";
 import { nextModelReply } from "./model";
 
-/** Labels' translations (docs/plan.md, Languages, L13 and L15): a collection's name and description, a tab's, the docs home's and the navigation's, in the project's languages. */
+/** Labels' translations (docs/plan.md, Languages, L13 and L15): a collection's name and description, a tab's, the docs home's, the navigation's and the widget's, in the project's languages. */
 
 test("a collection's settings show its name in each language: German kept up to date, French added by the team, then edited and kept up to date again; on a phone too", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
@@ -323,4 +323,55 @@ test("the navigation's settings show its links' labels in each language: German 
   await long.getByRole("button", { name: "Save" }).scrollIntoViewIfNeeded();
   await expect(long.getByRole("button", { name: "Save" })).toBeInViewport();
   await long.getByRole("button", { name: "Cancel" }).click();
+});
+
+test("the widget's settings show its panel's words in each language: German kept up to date, French the team's; the panel at its address shows them", async ({ browser }, testInfo) => {
+  test.setTimeout(90_000);
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  // In Home's heading, so this journey's requests to the model are told apart from others running alongside.
+  const token = randomUUID().slice(0, 8);
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/languages", { languages: [{ code: "de", live: true }, { code: "fr", newPages: "manual" }] }, "PATCH");
+
+  // The panel's own words (already in each language): nothing to translate, no Translations.
+  await owner.setViewportSize({ width: 1280, height: 800 });
+  await owner.goto(`/app/${slug}/settings/widget`);
+  await expect(owner.getByRole("heading", { name: "Install" })).toBeVisible();
+  await expect(owner.getByRole("list", { name: "Translations" })).toHaveCount(0);
+
+  // Home's heading, greeting and a quick link: German translated in the background.
+  await nextModelReply(JSON.stringify({ segments: { "0.n": `Hilfe ${token}`, "1.n": "Hallo!", "2.n": "Statusseite" } }), token);
+  await api("/widget", { title: `Help ${token}`, greeting: "Hi!", links: [{ label: "Status", url: "https://status.example.com" }] }, "PATCH");
+  const card = owner.getByRole("list", { name: "Translations" });
+  const row = (code: string) => card.getByRole("listitem").filter({ has: owner.getByText(code, { exact: true }) });
+  await expect(async () => {
+    await owner.reload();
+    await expect(row("de")).toContainText(`Hilfe ${token} · Hallo! · Statusseite`, { timeout: 1000 });
+  }).toPass();
+  await expect(row("de")).toContainText("Automatic");
+  await expect(row("fr")).toContainText("Not translated: readers see the English words");
+  await row("de").scrollIntoViewIfNeeded();
+  await checkpoint(owner, "widget-translations", { fullPage: false });
+
+  // French, the team's own: the heading only.
+  await owner.getByRole("button", { name: "Add Français" }).click();
+  const dialog = owner.getByRole("dialog", { name: "In Français" });
+  await dialog.getByRole("textbox", { name: `Help ${token}` }).fill("Aide");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByText("Saved the Français words")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(row("fr")).toContainText("Aide");
+  await expect(row("fr")).toContainText("2 of 3 as written");
+
+  // The panel at German's address: its heading and link in German, marked as German; at the default address, the team's.
+  const reader = await (await browser.newContext({ baseURL: portalUrl(slug) })).newPage();
+  await reader.goto("/de/widget");
+  await expect(reader.getByText(`Hilfe ${token}`)).toHaveAttribute("lang", "de");
+  await expect(reader.getByText("Hallo!")).toHaveAttribute("lang", "de");
+  await expect(reader.getByRole("link", { name: "Statusseite" }).getByText("Statusseite")).toHaveAttribute("lang", "de");
+  await reader.goto("/widget");
+  await expect(reader.getByText(`Help ${token}`)).toBeVisible();
 });

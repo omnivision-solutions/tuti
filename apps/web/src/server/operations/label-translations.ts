@@ -1,5 +1,5 @@
 import { Prisma, prisma } from "@tuti/db";
-import { type LabelTranslation, type LabelTranslations, labelSource, navigationTexts, ownText, queueLabels, type TextTranslations } from "@tuti/jobs";
+import { type LabelTranslation, type LabelTranslations, labelSource, ownText, queueLabels, TEXT_SETS, type TextSet, textsOf, type TextTranslations } from "@tuti/jobs";
 import { aiEnabled, collectionName, LANGUAGE_CODES, LANGUAGES } from "@tuti/shared";
 import { z } from "zod";
 
@@ -366,40 +366,98 @@ export const updateDocsHomeTranslation = defineOperation({
 });
 
 /**
- * The navigation's link labels (header, footer and docs sidebar) in each language (docs/plan.md, Languages, L15): each text
- * by its own words (`project.navigationTranslations`, text-translation.ts), kept up to date or the team's own per language.
+ * The navigation's link labels (header, footer and docs sidebar) and the widget panel's words (Home's heading and greeting,
+ * its quick links' labels) in each language (docs/plan.md, Languages, L15): each text by its own words
+ * (`project.navigationTranslations`, `project.widgetTranslations`, text-translation.ts), kept up to date or the team's own
+ * per language.
  */
-const navigationTranslation = z
-  .object({
-    language: z.string().describe("The language's code").meta({ examples: ["de"] }),
-    texts: z
-      .array(
-        z.object({
-          text: z.string().describe("A link's label, as the team wrote it").meta({ examples: ["Pricing"] }),
-          translation: z.string().nullable().describe("Its translation there (null: none yet, readers see it as written)").meta({ examples: ["Preise"] }),
-        }),
-      )
-      .describe("Each link's label (header, footer, then docs sidebar; once each)"),
-    keepUpToDate: keepUpToDateOutput,
-  })
-  .describe("The navigation's link labels in one of the project's languages");
+const textTranslation = (what: string) =>
+  z
+    .object({
+      language: z.string().describe("The language's code").meta({ examples: ["de"] }),
+      texts: z
+        .array(
+          z.object({
+            text: z.string().describe("The text, as the team wrote it").meta({ examples: ["Pricing"] }),
+            translation: z.string().nullable().describe("Its translation there (null: none yet, readers see it as written)").meta({ examples: ["Preise"] }),
+          }),
+        )
+        .describe(what),
+      keepUpToDate: keepUpToDateOutput,
+    })
+    .describe("The texts in one of the project's languages");
+const navigationTranslation = textTranslation("Each link's label (header, footer, then docs sidebar; once each)");
+const widgetTranslation = textTranslation("The launcher's label, Home's heading and greeting where the team set them, then each quick link's label (once each)");
 
-/** A text's translation's most: roomier than its source's (a link label's 40), since languages run longer, so one the AI made can be kept as the team's. */
+/** A translation's most: roomier than its source's (a link label's 40), since languages run longer, so one the AI made can be kept as the team's. */
 const MAX_TEXT_TRANSLATION = 100;
 
-const navigationOf = (db: Prisma.TransactionClient | typeof prisma, projectId: string, lock = false) =>
-  db.$queryRaw<{ headerLinks: unknown; footerLinks: unknown; sidebarLinks: unknown; translations: TextTranslations }[]>`
-    SELECT "headerLinks", "footerLinks", "sidebarLinks", "navigationTranslations" AS translations FROM project WHERE id = ${projectId} ${lock ? Prisma.sql`FOR NO KEY UPDATE` : Prisma.empty}`.then(([row]) => row!);
+async function textSetOf(db: Prisma.TransactionClient | typeof prisma, set: TextSet, projectId: string, lock = false) {
+  const { column, select } = TEXT_SETS[set];
+  const columns = Prisma.raw(Object.keys(select).map((name) => `"${name}"`).join(", "));
+  const [row] = await db.$queryRaw<{ translations: TextTranslations }[]>`
+    SELECT ${columns}, ${Prisma.raw(`"${column}"`)} AS translations FROM project WHERE id = ${projectId} ${lock ? Prisma.sql`FOR NO KEY UPDATE` : Prisma.empty}`;
+  return { texts: textsOf(set, row!), translations: row!.translations };
+}
 
-/** One language's, as navigation.getTranslations answers: kept up to date where it has no entry yet, if one will be made (Automatic, AI on). */
-function navigationIn(texts: string[], translations: TextTranslations, code: string, automatic: boolean) {
+/** One language's, as *.getTranslations answers: kept up to date where it has no entry yet, if one will be made (Automatic, AI on). */
+function textsIn(texts: string[], translations: TextTranslations, code: string, automatic: boolean) {
   const entry = translations[code];
   return { language: code, texts: texts.map((text) => ({ text, translation: ownText(entry, text) })), keepUpToDate: entry ? entry.auto : automatic && aiEnabled() };
 }
 
-export async function navigationTranslations(projectId: string) {
-  const [navigation, languages] = await Promise.all([navigationOf(prisma, projectId), translationLanguages(projectId)]);
-  return languages.map(({ code, automatic }) => navigationIn(navigationTexts(navigation), navigation.translations, code, automatic));
+/** A set's texts in each of the project's languages. */
+export async function textTranslations(set: TextSet, projectId: string) {
+  const [{ texts, translations }, languages] = await Promise.all([textSetOf(prisma, set, projectId), translationLanguages(projectId)]);
+  return languages.map(({ code, automatic }) => textsIn(texts, translations, code, automatic));
+}
+
+const textsInput = (what: string) =>
+  z.object({
+    language,
+    keepUpToDate: z.boolean().describe("Kept up to date by AI (not with AI off); `texts` is then left out").meta({ examples: [false] }),
+    texts: z
+      .record(z.string(), z.string().trim().max(MAX_TEXT_TRANSLATION))
+      .optional()
+      .describe(
+        `${what}' translations, by the text as the team wrote it (up to ${MAX_TEXT_TRANSLATION} characters): each one sent is set, an empty one removes it, those left out stay as they are there (a text that isn't one: ignored)`,
+      )
+      .meta({ examples: [{ Pricing: "Preise" }] }),
+  });
+
+/** A set's texts in one language: the team's own, or kept up to date (translated anew if it wasn't). */
+async function saveTexts(set: TextSet, projectId: string, input: z.infer<ReturnType<typeof textsInput>>) {
+  if (input.keepUpToDate && !aiEnabled()) {
+    throw new OperationError(409, "ai_off", "Translating needs AI, and it's off on this server");
+  }
+  const saved = await prisma.$transaction(async (tx) => {
+    // The project's row before the language's, as every languages save and the labels job's write lock them.
+    const { texts, translations: was } = await textSetOf(tx, set, projectId, true);
+    const [found] = await tx.$queryRaw<{ automatic: boolean }[]>`SELECT automatic FROM project_language WHERE "projectId" = ${projectId} AND code = ${input.language} FOR SHARE`;
+    if (!found) {
+      throw new OperationError(400, "invalid_input", `${LANGUAGES[input.language].name} isn't one of your languages`);
+    }
+    const before = was[input.language];
+    // Kept up to date: as it is if it already was, else translated anew (the team's words there aren't the model's). The
+    // team's own: the texts there now (those still the set's), with those sent on top, an empty one taken out.
+    const own = () => {
+      const kept = new Map(Object.entries(before?.texts ?? {}).filter(([text]) => texts.includes(text)));
+      for (const [text, translation] of Object.entries(input.texts ?? {})) {
+        if (!texts.includes(text.trim())) continue;
+        if (translation) kept.set(text.trim(), translation);
+        else kept.delete(text.trim());
+      }
+      return Object.fromEntries(kept);
+    };
+    const entry = input.keepUpToDate ? { auto: true, texts: before?.auto ? before.texts : {} } : { auto: false, texts: own() };
+    const translations = { ...was, [input.language]: entry };
+    await tx.$executeRaw`UPDATE project SET ${Prisma.raw(`"${TEXT_SETS[set].column}"`)} = ${JSON.stringify(translations)}::jsonb WHERE id = ${projectId}`;
+    return { texts, translations, automatic: found.automatic };
+  });
+  if (input.keepUpToDate) {
+    await queueLabels(projectId, [input.language]);
+  }
+  return textsIn(saved.texts, saved.translations, input.language, saved.automatic);
 }
 
 export const getNavigationTranslations = defineOperation({
@@ -412,7 +470,7 @@ export const getNavigationTranslations = defineOperation({
   access: "team",
   input: z.object({}),
   output: z.object({ translations: z.array(navigationTranslation).describe("One per language, in the project's order") }).describe("The navigation's translations"),
-  run: async ({ projectId }) => ({ translations: await navigationTranslations(projectId) }),
+  run: async ({ projectId }) => ({ translations: await textTranslations("navigation", projectId) }),
 });
 
 export const updateNavigationTranslation = defineOperation({
@@ -425,51 +483,37 @@ export const updateNavigationTranslation = defineOperation({
   scope: "write",
   access: "admin",
   errors: [409],
-  input: z.object({
-    language,
-    keepUpToDate: z.boolean().describe("Kept up to date by AI (not with AI off); `texts` is then left out").meta({ examples: [false] }),
-    texts: z
-      .record(z.string(), z.string().trim().max(MAX_TEXT_TRANSLATION))
-      .optional()
-      .describe(
-        `Link labels' translations, by the label as the team wrote it (up to ${MAX_TEXT_TRANSLATION} characters): each one sent is set, an empty one removes it, those left out stay as they are there (a label no link has: ignored)`,
-      )
-      .meta({ examples: [{ Pricing: "Preise" }] }),
-  }),
+  input: textsInput("Link labels"),
   output: navigationTranslation,
   example: { keepUpToDate: false, texts: { Pricing: "Preise" } },
-  run: async ({ projectId }, input) => {
-    if (input.keepUpToDate && !aiEnabled()) {
-      throw new OperationError(409, "ai_off", "Translating needs AI, and it's off on this server");
-    }
-    const saved = await prisma.$transaction(async (tx) => {
-      // The project's row before the language's, as every languages save and the labels job's write lock them.
-      const navigation = await navigationOf(tx, projectId, true);
-      const [found] = await tx.$queryRaw<{ automatic: boolean }[]>`SELECT automatic FROM project_language WHERE "projectId" = ${projectId} AND code = ${input.language} FOR SHARE`;
-      if (!found) {
-        throw new OperationError(400, "invalid_input", `${LANGUAGES[input.language].name} isn't one of your languages`);
-      }
-      const texts = navigationTexts(navigation);
-      const was = navigation.translations[input.language];
-      // Kept up to date: as it is if it already was, else translated anew (the team's words there aren't the model's). The
-      // team's own: the labels there now (of links that still have them), with those sent on top, an empty one taken out.
-      const own = () => {
-        const kept = new Map(Object.entries(was?.texts ?? {}).filter(([text]) => texts.includes(text)));
-        for (const [text, translation] of Object.entries(input.texts ?? {})) {
-          if (!texts.includes(text.trim())) continue;
-          if (translation) kept.set(text.trim(), translation);
-          else kept.delete(text.trim());
-        }
-        return Object.fromEntries(kept);
-      };
-      const entry = input.keepUpToDate ? { auto: true, texts: was?.auto ? was.texts : {} } : { auto: false, texts: own() };
-      const translations = { ...navigation.translations, [input.language]: entry };
-      await tx.$executeRaw`UPDATE project SET "navigationTranslations" = ${JSON.stringify(translations)}::jsonb WHERE id = ${projectId}`;
-      return { texts, translations, automatic: found.automatic };
-    });
-    if (input.keepUpToDate) {
-      await queueLabels(projectId, [input.language]);
-    }
-    return navigationIn(saved.texts, saved.translations, input.language, saved.automatic);
-  },
+  run: ({ projectId }, input) => saveTexts("navigation", projectId, input),
+});
+
+export const getWidgetTranslations = defineOperation({
+  name: "widget.getTranslations",
+  title: "Get widget translations",
+  summary: "The widget's launcher label, Home's heading and greeting, and its quick links' labels in each of the project's languages: the translations readers see, and whether they're kept up to date.",
+  method: "GET",
+  path: "/widget/translations",
+  scope: "read",
+  access: "team",
+  input: z.object({}),
+  output: z.object({ translations: z.array(widgetTranslation).describe("One per language, in the project's order") }).describe("The widget's translations"),
+  run: async ({ projectId }) => ({ translations: await textTranslations("widget", projectId) }),
+});
+
+export const updateWidgetTranslation = defineOperation({
+  name: "widget.updateTranslation",
+  title: "Update widget translation",
+  summary:
+    "Set the widget's words (launcher label, Home's heading and greeting, quick links) in one of the project's languages: the team's own (never replaced; a changed text shows as written until added), or kept up to date (`keepUpToDate`), translated in the background (costs credits where they're on).",
+  method: "PATCH",
+  path: "/widget/translations/{language}",
+  scope: "write",
+  access: "admin",
+  errors: [409],
+  input: textsInput("The panel's texts"),
+  output: widgetTranslation,
+  example: { keepUpToDate: false, texts: { "How can we help?": "Wie können wir helfen?" } },
+  run: ({ projectId }, input) => saveTexts("widget", projectId, input),
 });

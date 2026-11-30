@@ -1,5 +1,6 @@
 import { toPlainText } from "@tuti/content";
 import { prisma } from "@tuti/db";
+import { textIn } from "@tuti/jobs";
 import { answersEnabled } from "@tuti/shared";
 import { z } from "zod";
 
@@ -14,6 +15,7 @@ import { searchForReader } from "../docs-search";
 import { canActIn } from "../membership";
 import { mediaUrls } from "../media-urls";
 import { currentReader } from "../portal-access";
+import { linksIn } from "../portal-labels";
 import { PORTAL_BOARDS } from "../post-visibility";
 import { getSession } from "../session";
 import { portalReaderHome, suggestedArticles, teamFaces, usualReplyMs, whatsNewSeen } from "../widget-home";
@@ -65,7 +67,8 @@ export const getWidgetFrame = defineOperation({
   access: "reader",
   input: z.object({ tab: z.string().max(20).optional() }),
   output: parts(["name", "board", "docs", "messages", "aiFirst", "settings", "assistant", "signedIn", "uploads", "team"]),
-  run: async ({ projectId }, { tab }) => {
+  run: async (context, { tab }) => {
+    const { projectId } = context;
     const project = await prisma.project.findUniqueOrThrow({
       where: { id: projectId },
       select: {
@@ -76,12 +79,13 @@ export const getWidgetFrame = defineOperation({
         articles: { where: listedArticle, take: 1, select: { id: true } },
         supportInbox: true,
         widgetAiFirst: true,
+        widgetTranslations: true,
       },
     });
     // Who's on the team (faces, how soon they reply) only where it shows: Home and Messages. Not a tab that never shows
     // Home (Feedback, What's new, the Help center when there are docs); an unknown one falls back to Home, so it counts.
     const showsTeam = project.supportInbox && tab !== "feedback" && tab !== "whats-new" && !(tab === "docs" && project.articles.length > 0);
-    const [settings, person, session, ask, team, replyMs, aiFirst] = await Promise.all([
+    const [settings, person, session, ask, team, replyMs, aiFirst, { language }] = await Promise.all([
       widgetSettings({ id: projectId }),
       portalPerson(projectId),
       answersEnabled() ? getSession() : null,
@@ -90,14 +94,24 @@ export const getWidgetFrame = defineOperation({
       showsTeam ? usualReplyMs(projectId) : null,
       // Messages' AI first where the AI can answer a new conversation now (aiAvailable): only on Messages, the one tab that uses it.
       tab === "messages" && project.widgetAiFirst ? aiAvailable(projectId) : false,
+      panelOf(context),
     ]);
+    // The team's words in the panel's language where they're translated (docs/plan.md L15), each marked with it.
+    const inPanel = (text: string) => textIn(project.widgetTranslations, language, text);
     return {
       name: project.name,
       board: project.boards[0] ?? null,
       docs: project.articles.length > 0,
       messages: project.supportInbox,
       aiFirst,
-      settings: settings && { links: settings.links, title: settings.title, greeting: settings.greeting, hidden: settings.hidden },
+      settings: settings && {
+        links: linksIn(settings.links, project.widgetTranslations, language),
+        title: (settings.title && inPanel(settings.title)) || settings.title,
+        greeting: (settings.greeting && inPanel(settings.greeting)) || settings.greeting,
+        ...(settings.title && inPanel(settings.title) && { titleLang: language! }),
+        ...(settings.greeting && inPanel(settings.greeting) && { greetingLang: language! }),
+        hidden: settings.hidden,
+      },
       // The key the assistant keeps the signed-in person's conversation under (their own id), and the team's address to ask.
       assistant: answersEnabled() ? { viewer: session?.user.id ?? null, askAPerson: ask } : null,
       signedIn: !!person,

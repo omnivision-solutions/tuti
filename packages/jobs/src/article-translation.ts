@@ -11,7 +11,7 @@ import { behindKey, behindSections, docOfSections, metaOf, ownedByTeam, type Sec
 import { enqueue, type JobLogger, type JobResult, type JobRun } from "./index";
 import { embedTranslation } from "./articles";
 import { lockProject } from "./running-draft";
-import { navigationTexts } from "./text-translation";
+import { TEXT_SETS, type TextSet, textsOf } from "./text-translation";
 
 /**
  * Translations (docs/plan.md, Languages): a published article (L6) or changelog entry (L16) into each of the project's
@@ -892,7 +892,8 @@ async function glossaryPlanState(db: Prisma.TransactionClient | typeof prisma, p
       (SELECT md5(string_agg(d.id || ':' || md5(d.name), ',' ORDER BY d.id)) FROM docs_tab d WHERE d."projectId" = ${projectId}) AS tabs,
       (SELECT md5(string_agg(b.id || ':' || md5(concat_ws(chr(31), b.name, b.description)), ',' ORDER BY b.id)) FROM board b WHERE b."projectId" = ${projectId}) AS boards,
       (SELECT md5(concat_ws(chr(31), p."docsTitle", p."docsSubtitle")) FROM project p WHERE p.id = ${projectId}) AS "docsHome",
-      (SELECT md5(concat_ws(chr(31), p."headerLinks"::text, p."footerLinks"::text, p."sidebarLinks"::text)) FROM project p WHERE p.id = ${projectId}) AS navigation`;
+      (SELECT md5(concat_ws(chr(31), p."headerLinks"::text, p."footerLinks"::text, p."sidebarLinks"::text)) FROM project p WHERE p.id = ${projectId}) AS navigation,
+      (SELECT md5(concat_ws(chr(31), p."widgetLabel", p."widgetTitle", p."widgetGreeting", p."widgetLinks"::text)) FROM project p WHERE p.id = ${projectId}) AS widget`;
   return JSON.stringify(row);
 }
 
@@ -905,8 +906,8 @@ export async function planGlossaryChanges(projectId: string, before: Glossary, a
   const match = termMatcher(union);
   const keys = (text: string) => match(text).map(({ term }) => term.toLowerCase());
   const touched: TouchedVersion[] = [];
-  // (The navigation's: a link text each, its `id`.)
-  const labels: { table: "collection" | "docs_tab" | "board" | "docs_home" | "navigation"; id: string; languages: string[] }[] = [];
+  // (The navigation's and the widget's: a text each, its `id`.)
+  const labels: { table: "collection" | "docs_tab" | "board" | "docs_home" | TextSet; id: string; languages: string[] }[] = [];
   if (changed.size === 0) {
     return { projectId, state, codes: [], touched, labels, matchTerms: (_: string, __: string) => false };
   }
@@ -951,8 +952,13 @@ export async function planGlossaryChanges(projectId: string, before: Glossary, a
     ["board", (await prisma.board.findMany({ where: { projectId }, select: { id: true, name: true, description: true } })).map((board) => ({ ...board, description: board.description ?? "" }))],
     // The docs home's title and subtitle (L15), the project's own row.
     ["docs_home", (await prisma.project.findMany({ where: { id: projectId }, select: { id: true, docsTitle: true, docsSubtitle: true } })).map((home) => ({ id: home.id, name: home.docsTitle, description: home.docsSubtitle }))],
-    // The navigation's link texts (L15), each its own.
-    ["navigation", navigationTexts(await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { headerLinks: true, footerLinks: true, sidebarLinks: true } })).map((text) => ({ id: text, name: text, description: "" }))],
+    // The navigation's and the widget's texts (L15), each its own.
+    ...(await Promise.all(
+      (["navigation", "widget"] as const).map(
+        async (set) =>
+          [set, textsOf(set, await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { ...TEXT_SETS.navigation.select, ...TEXT_SETS.widget.select } })).map((text) => ({ id: text, name: text, description: "" }))] as const,
+      ),
+    )),
   ] as const) {
     for (const label of rows) {
       const used = keys(`${label.name}\n${"description" in label ? label.description : ""}`);
@@ -1059,11 +1065,14 @@ export async function applyGlossaryChanges(tx: Prisma.TransactionClient, plan: G
           WHERE id = ANY(${ids}::text[]) AND (translations -> ${code} ->> 'auto')::boolean`;
       }
     }
-    // The navigation's texts kept up to date that use one: made again (gone from its translations, so they're found missing).
-    const texts = labels.filter((label) => label.table === "navigation" && label.languages.includes(code)).map(({ id }) => id);
-    if (texts.length > 0) {
-      await tx.$executeRaw`UPDATE project SET "navigationTranslations" = jsonb_set("navigationTranslations", ${[code, "texts"]}::text[], coalesce("navigationTranslations" -> ${code} -> 'texts', '{}'::jsonb) - ${texts}::text[])
-        WHERE id = ${projectId} AND ("navigationTranslations" -> ${code} ->> 'auto')::boolean`;
+    // The navigation's and the widget's texts kept up to date that use one: made again (gone from their translations, so they're found missing).
+    for (const set of ["navigation", "widget"] as const) {
+      const texts = labels.filter((label) => label.table === set && label.languages.includes(code)).map(({ id }) => id);
+      const column = Prisma.raw(`"${TEXT_SETS[set].column}"`);
+      if (texts.length > 0) {
+        await tx.$executeRaw`UPDATE project SET ${column} = jsonb_set(${column}, ${[code, "texts"]}::text[], coalesce(${column} -> ${code} -> 'texts', '{}'::jsonb) - ${texts}::text[])
+          WHERE id = ${projectId} AND (${column} -> ${code} ->> 'auto')::boolean`;
+      }
     }
     if (labels.some((label) => label.table === "docs_home" && label.languages.includes(code))) {
       await tx.$executeRaw`UPDATE project SET "docsHomeTranslations" = jsonb_set("docsHomeTranslations", ${[code, "source"]}::text[], 'null'::jsonb)

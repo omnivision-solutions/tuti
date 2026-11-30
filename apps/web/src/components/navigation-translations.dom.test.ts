@@ -4,8 +4,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 const mutate = vi.fn(async () => ({}));
+const widgetMutate = vi.fn(async () => ({}));
 vi.mock("@/components/refreshing-save", () => ({
-  useRefreshingSave: () => ({ client: { navigation: { updateTranslation: { mutate } } }, save: async (call: () => Promise<unknown>) => (await call(), {}) }),
+  useRefreshingSave: () => ({
+    client: { navigation: { updateTranslation: { mutate } }, widget: { updateTranslation: { mutate: widgetMutate } } },
+    save: async (call: () => Promise<unknown>) => (await call(), {}),
+  }),
 }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 
@@ -65,4 +69,18 @@ test("saving sends only the labels changed: one not translated when the dialog o
   });
   await act(async () => document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit());
   expect(mutate).toHaveBeenCalledWith({ project: "acme", language: "de", keepUpToDate: false, texts: { Pricing: "Tarife" } });
+});
+
+test("the widget's dialog sends only its words changed too", async () => {
+  const { root } = mount();
+  const row = { language: "de", native: "Deutsch", texts: [{ text: "Help", translation: null }, { text: "Status", translation: "Status" }], keepUpToDate: false };
+  await act(async () => root.render(h(NavigationTranslations, { set: "widget", projectSlug: "acme", defaultName: "English", translations: [row], ai: true })));
+  await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Edit Deutsch"]')!.click());
+  const status = document.querySelector<HTMLInputElement>('[role="dialog"] input[name="text-1"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(status, "Statusseite");
+    status.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit());
+  expect(widgetMutate).toHaveBeenCalledWith({ project: "acme", language: "de", keepUpToDate: false, texts: { Status: "Statusseite" } });
 });

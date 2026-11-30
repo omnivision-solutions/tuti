@@ -250,3 +250,32 @@ test("the popup's card in the language the script asks for, where it's live and 
   const answer = (await (await GET(new Request(`http://tuti.localhost:3100/api/widget/latest?project=${project.slug}`))).json()) as { languages: string[] };
   expect(answer.languages).toEqual(["en", "de", "fr"]);
 });
+
+test("the launcher's label in the language the script asks for, where the team's is translated there; else as written", async () => {
+  const owner = await signUp();
+  const project = await createProject(owner);
+  await call(updateLanguages, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, {
+    languages: [
+      { code: "de", live: true, newPages: "manual" },
+      { code: "es", live: false, newPages: "manual" },
+    ],
+  });
+  await prisma.project.update({
+    where: { id: project.id },
+    data: {
+      widgetLabel: "Help & ideas",
+      widgetTranslations: { de: { auto: false, texts: { "Help & ideas": "Hilfe & Ideen" } }, es: { auto: false, texts: { "Help & ideas": "Ayuda" } } },
+    },
+  });
+  const launcher = async (query = "") =>
+    ((await (await GET(new Request(`http://tuti.localhost:3100/api/widget/latest?project=${project.slug}${query}`))).json()) as { launcher: { label: string; lang?: string } }).launcher;
+  const label = async (query = "") => (await launcher(query)).label;
+  // With its language, for the panels it names.
+  expect(await launcher("&language=de")).toMatchObject({ label: "Hilfe & Ideen", lang: "de" });
+  expect(await label(`&language=${encodeURIComponent("de-AT,en;q=0.8")}`)).toBe("Hilfe & Ideen");
+  // A language that isn't live, or none asked: the team's as written, with no language said (the page's applies).
+  expect(await launcher("&language=es")).toEqual(expect.objectContaining({ label: "Help & ideas" }));
+  expect((await launcher("&language=es")).lang).toBeUndefined();
+  expect((await launcher()).lang).toBeUndefined();
+  expect(await label()).toBe("Help & ideas");
+});

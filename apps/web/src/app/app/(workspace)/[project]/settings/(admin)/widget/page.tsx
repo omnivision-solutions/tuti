@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { aiEnabled, isLanguage, LANGUAGES } from "@tuti/shared";
 
 import { CopyButton } from "@/components/copy-button";
 import { PortalSettingsPane } from "@/components/portal-settings-pane";
 import { MessagesOffNotice } from "@/components/inbox/messages-off";
+import { NavigationTranslations } from "@/components/navigation-translations";
 import { SettingBlock, SettingsCard } from "@/components/settings-card";
 import { WidgetPreview } from "@/components/widget-preview";
 import { WidgetSettings } from "@/components/widget-settings";
@@ -18,7 +20,14 @@ export default async function WidgetPage(props: PageProps<"/app/[project]/settin
   const { project: slug } = await props.params;
   const trpc = await serverCaller();
   // Owners and admins only (settings.widget): anyone else gets a 404.
-  const [widget, { defaultColor, served, launcherIcon, supportInbox }] = await Promise.all([trpc.widget.get({ project: slug }), trpc.settings.widget({ project: slug })]);
+  const [widget, { defaultColor, served, launcherIcon, supportInbox }, languages, { translations }] = await Promise.all([
+    trpc.widget.get({ project: slug }),
+    trpc.settings.widget({ project: slug }),
+    trpc.languages.get({ project: slug }),
+    trpc.widget.getTranslations({ project: slug }),
+  ]);
+  // With another language and words of the team's in the panel: their Translations (docs/plan.md, Languages, L15).
+  const rows = translations.flatMap((row) => (isLanguage(row.language) && row.texts.length > 0 ? [{ ...row, native: LANGUAGES[row.language].native }] : []));
   // Without a colour of its own, the launcher is the portal's accent (Settings → Branding), else the brand green: defaultColor.
   const color = widget.color ?? defaultColor;
   const script = `<script src="${appUrl().origin}/api/widget.js" data-project="${slug}" async></script>`;
@@ -61,6 +70,7 @@ export default async function WidgetPage(props: PageProps<"/app/[project]/settin
           onPortal={widget.onPortal}
           popup={widget.popup}
         />
+        {rows.length > 0 && <NavigationTranslations set="widget" projectSlug={slug} defaultName={languages.default.name} translations={rows} ai={aiEnabled()} />}
       </div>
     </PortalSettingsPane>
   );
