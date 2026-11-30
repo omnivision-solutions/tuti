@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, createElement as h } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { Doc } from "@tuti/content";
@@ -30,7 +30,21 @@ beforeEach(() => {
     cost: null,
   });
 });
-afterEach(() => document.body.replaceChildren());
+// Unmounted, so each editor is destroyed: its bubble menu's 250 ms debounce (a Node timer) would otherwise fire after
+// the file's teardown has taken the window away, an unhandled error on a loaded box.
+const roots: Root[] = [];
+afterEach(async () => {
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  document.body.replaceChildren();
+});
+/** A root unmounted after the test. */
+function mount() {
+  const box = document.createElement("div");
+  document.body.append(box);
+  const root = createRoot(box);
+  roots.push(root);
+  return root;
+}
 
 const button = (name: string) => [...document.querySelectorAll("button")].find((one) => one.textContent === name || one.getAttribute("aria-label") === name)!;
 
@@ -42,9 +56,7 @@ const SAVED = { repo: "acme/app", number: 12, url: "https://github.com/acme/app/
  * (router.refresh) is the entry as the server has it then: with the pull request where `saved` says it went in.
  */
 async function addOne(saved = false) {
-  const box = document.createElement("div");
-  document.body.append(box);
-  const root = createRoot(box);
+  const root = mount();
   const entry = { number: 7, title: "Dark mode", content: { type: "doc", content: [] } as Doc, tags: [], groups: [], posts: [], published: false, cover: null, told: null, announced: false, emailedSubscribers: false, subscribersLeft: 0, subscribersSent: 0 };
   const render = (list: (typeof SAVED)[]) => root.render(h(ChangelogSaving, null, h(ChangelogForm, { projectSlug: "acme", entry, posts: [], mediaUrls: null, pullRequests: { list, canAdd: true, addsTo: null } })));
   router.refresh.mockImplementation(() => render(saved ? [SAVED] : []));
@@ -72,10 +84,9 @@ test("Add changes with no answer (the network, a 5xx) still reads the page again
 
 test("Delete goes back to the changelog's list once the entry is gone", async () => {
   remove.mockResolvedValue({});
-  const box = document.createElement("div");
-  document.body.append(box);
+  const root = mount();
   await act(async () =>
-    createRoot(box).render(
+    root.render(
       h(ChangelogSaving, null, h(ChangelogEntryActions, { projectSlug: "acme", number: 7, title: "Dark mode", published: false, postCount: 0, emails: 0, canDraftWithAi: false, part: "delete" })),
     ),
   );

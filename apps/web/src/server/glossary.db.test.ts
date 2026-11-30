@@ -1,7 +1,7 @@
 import { type Doc, segmentsOf, termTests } from "@tuti/content";
 import { prisma } from "@tuti/db";
 import { applyGlossaryChanges, type Glossary, glossaryChangedFor, planGlossaryChanges, labelIn, languageTranslationsDone, sourceSections, translationSource } from "@tuti/jobs";
-import { type ModelFake, startModelFake } from "@tuti/testkit";
+import { creditsOn, type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
@@ -125,6 +125,40 @@ test("a dry run counts what saving would translate again, and saves nothing", as
   expect((await call(getGlossary, as(), {})).terms).toEqual([{ term: "Board", keep: false, translations: { de: "Tafel" } }]);
   await languageTranslationsDone();
   expect(model.requests).toHaveLength(0);
+});
+
+test("a dry run says about what translating again costs: the sections using a changed term at the translation model's prices, in credits where they're on", async () => {
+  await translated();
+  const change = { terms: [{ term: "Board", translations: { de: "Brett" } }], dryRun: true };
+  const { cost } = await call(updateGlossary, as(), change);
+  // The default translation model's prices (the fake's: $0.40 in, $1.60 out per million tokens), and no credits.
+  expect(cost).toEqual({ dollars: expect.any(Number), credits: null });
+  expect(cost!.dollars).toBeGreaterThan(1000 * 0.0000004);
+  // More text using the term costs more; Billing's section, without it, isn't counted.
+  // (The published text changed in place: a dry run reads it, and nothing is translated.)
+  const longText = doc("Intro", ["Boards", `Make a Board for ideas. ${"Vote on it. ".repeat(200)}`], ["Billing", `Pay by card. ${"Or not. ".repeat(500)}`]);
+  await prisma.article.updateMany({ where: { projectId: project.id, slug: "boards" }, data: { content: longText } });
+  const longer = (await call(updateGlossary, as(), change)).cost!;
+  expect(longer.dollars - cost!.dollars).toBeCloseTo(((200 * "Vote on it. ".length) / 4) * (0.0000004 + 0.0000016), 6);
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perUsageDollar: 100 }));
+  expect((await call(updateGlossary, as(), change)).cost).toEqual({ dollars: longer.dollars, credits: longer.dollars * 100 });
+});
+
+test("the estimate leaves out the versions the team writes: a page kept up to date and one written by the team that both use the term cost one", async () => {
+  await translated();
+  const change = { terms: [{ term: "Board", translations: { de: "Brett" } }], dryRun: true };
+  const one = (await call(updateGlossary, as(), change)).cost!;
+  // A second page with the same text, kept up to date: twice the text.
+  await call(createArticle, as(), { title: "Boards too", content: BOARDS });
+  model.reply(reply("Boards too", BOARDS, "de", "Tafel"));
+  await call(publishArticle, as(), { slug: "boards-too" });
+  await languageTranslationsDone();
+  expect((await call(updateGlossary, as(), change)).cost!.dollars).toBeGreaterThan(one.dollars * 1.5);
+  // Then the team's: marked behind on saving, never translated, so not priced.
+  await prisma.articleTranslation.updateMany({ where: { projectId: project.id, article: { slug: "boards-too" } }, data: { automatic: false } });
+  const mixed = await call(updateGlossary, as(), change);
+  expect(mixed).toMatchObject({ retranslating: 1, behind: 1 });
+  expect(mixed.cost!.dollars).toBeCloseTo(one.dollars, 9);
 });
 
 test("in a version the team writes, the sections that use a changed term are marked behind, naming it; nothing is sent", async () => {

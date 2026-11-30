@@ -14,8 +14,8 @@ import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
 import { publishedOn } from "./changelog-dates";
 import { modelRequests, nextModelReply } from "./model";
 
-test("the team writes what shipped, publishes it, and people see it on the portal", async ({ browser }, testInfo) => {
-  // A long journey (drafting, AI edits, publishing, the portal): more than the default 30 s on a busy machine.
+test("the team writes what shipped and publishes it", async ({ browser }, testInfo) => {
+  // A long journey (drafting, AI edits, publishing): more than the default 30 s on a busy machine.
   test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -257,9 +257,29 @@ test("the team writes what shipped, publishes it, and people see it on the porta
   // Its tags in its row's line, as words.
   await expect(team.getByRole("listitem").filter({ hasText: "Dark mode is here" })).toContainText("New, Breaking");
   await expect(team.getByRole("listitem").filter({ hasText: "Dark mode is here" }).getByText("Breaking", { exact: true })).toHaveCSS("color", breaking);
+});
+
+// (Split from the team's journey above: as one they ran past the time a journey gets on a loaded runner.)
+test("people see a published entry on the portal: they react, follow its feed and the idea it shipped", async ({ browser }, testInfo) => {
+  // The limit these steps had in the one journey (three sessions, or AI calls and reloads): past 30 s on a busy machine.
+  test.setTimeout(60_000);
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Tess Team");
+  await createProject(team, "Acme", slug);
+  const ada = await signUp(browser, portalUrl(slug), "Ada");
+  await ada.goto("/feedback/feature-requests");
+  await postFeedback(ada, "Dark mode");
+  const api = await apiFor(team, slug);
+  const notes = "## A darker look\n\nSwitch to the dark theme from your profile menu.\n\n- Easier on the eyes at night";
+  await api("/changelog", { title: "Dark mode is here", markdown: notes, tags: ["new", "breaking"], posts: [1] });
+  await api("/changelog/1/publish", {});
+  // The team's Breaking colour, as readers will see it.
+  await team.goto(`/app/${slug}/changelog`);
+  const breaking = await team.getByRole("listitem").filter({ hasText: "Dark mode is here" }).getByText("Breaking", { exact: true }).evaluate((tag) => getComputedStyle(tag).color);
 
   // On the portal: the entry, its tag and what it completes; the post says where it shipped.
-  await ada.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Changelog" }).click();
+  await ada.goto("/changelog");
   const entry = ada.getByRole("article", { name: "Dark mode is here" });
   // The list shows its text as an excerpt, plain (its own page has the headings).
   await expect(entry).toContainText("A darker look");
@@ -348,6 +368,31 @@ test("the team writes what shipped, publishes it, and people see it on the porta
   await ada.waitForURL(/\/feedback\/[a-z0-9-]+\/dark-mode-1$/);
   await expect(ada.getByText("Completed").first()).toBeVisible();
   await expect(ada.getByRole("link", { name: "Dark mode is here" })).toHaveAttribute("href", "/changelog/1");
+
+  // A reaction the server refuses (the entry was unpublished meanwhile) says why and isn't shown as kept.
+  await ada.goto("/changelog/1");
+  const heart = ada.getByRole("button", { name: /^React with ❤️/ });
+  await expect(heart).toHaveAccessibleName("React with ❤️");
+  await team.goto(`/app/${slug}/changelog/1`);
+  await team.getByRole("button", { name: "Unpublish" }).click();
+  await expect(team.getByText("Unpublished", { exact: true })).toBeVisible();
+  await heart.click();
+  await expect(ada.getByText("There's no changelog entry #1")).toBeVisible();
+  await expect(heart).toHaveAccessibleName("React with ❤️");
+  await expect(heart).toHaveAttribute("aria-pressed", "false");
+});
+
+test("the changelog's AI settings shape the next draft; the list groups, filters and searches its entries", async ({ browser }, testInfo) => {
+  // The limit these steps had in the one journey (three sessions, or AI calls and reloads): past 30 s on a busy machine.
+  test.setTimeout(60_000);
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Tess Team");
+  await createProject(team, "Acme", slug);
+  const api = await apiFor(team, slug);
+  const notes = "## A darker look\n\nSwitch to the dark theme from your profile menu.\n\n- Easier on the eyes at night";
+  await api("/changelog", { title: "Dark mode is here", markdown: notes, tags: ["new", "breaking"], posts: [] });
+  await api("/changelog/1/publish", {});
 
   // One list, by year: no drafts, so no Drafts group (an old link to its tab lands on the same list); nothing but the
   // search and the new entry in its header.
@@ -505,18 +550,6 @@ test("the team writes what shipped, publishes it, and people see it on the porta
   await team.getByRole("link", { name: "Show all entries" }).click();
   await expect(team.getByRole("link", { name: "Faster search" })).toBeVisible();
   await checkpoint(team, "team-changelog-search");
-
-  // A reaction the server refuses (the entry was unpublished meanwhile) says why and isn't shown as kept.
-  await ada.goto("/changelog/1");
-  const heart = ada.getByRole("button", { name: /^React with ❤️/ });
-  await expect(heart).toHaveAccessibleName("React with ❤️");
-  await team.goto(`/app/${slug}/changelog/1`);
-  await team.getByRole("button", { name: "Unpublish" }).click();
-  await expect(team.getByText("Unpublished", { exact: true })).toBeVisible();
-  await heart.click();
-  await expect(ada.getByText("There's no changelog entry #1")).toBeVisible();
-  await expect(heart).toHaveAccessibleName("React with ❤️");
-  await expect(heart).toHaveAttribute("aria-pressed", "false");
 });
 
 test("an entry's posts in the editor: a merged one doesn't block saving, and unpublishing shows the saved ones", async ({ browser }, testInfo) => {

@@ -124,6 +124,11 @@ beforeAll(async () => {
   // An article of theirs with the fixture's draft's slug: a row taking this project's revision ids reaches the revision
   // check through their own article (another project's revision, through it, reads nothing).
   await prisma.article.create({ data: { projectId: otherProject.id, slug: "matrix-draft", title: "Their draft" } });
+  // Their own post #1 and published changelog entry #1: a row taking this project's comment ids gets past the post or
+  // entry to the comment's check (another project's comment, through them, reaches nothing).
+  await prisma.post.create({ data: { projectId: otherProject.id, boardId: otherProject.boards[0]!.id, authorId: users.outsider.id, number: 1, title: "Their post", body: "" } });
+  await prisma.changelogEntry.create({ data: { projectId: otherProject.id, number: 1, title: "Their entry", publishedAt: new Date() } });
+  await prisma.project.update({ where: { id: otherProject.id }, data: { postCount: 1, changelogCount: 1 } });
 });
 
 afterAll(() => Promise.all([s3.close(), receiver.close(), model.close(), dns.close(), site.close(), githubFake.close(), stripe.close(), featurebaseFake.close(), ses.close(), browserUse.close()]));
@@ -134,6 +139,20 @@ type Fixture = Awaited<ReturnType<typeof createFixture>>;
 
 /** Installation ids are unique: one per fixture. */
 let installations = 0;
+
+/**
+ * A new title for a post the matrix creates, with its own vector: unrelated to every other post, so creating it finds no
+ * duplicate to ask the model about (titles without one get a vector from their hash, and two can collide).
+ */
+let ideas = 0;
+function matrixIdea() {
+  const n = ideas++;
+  const title = `Matrix idea ${n}`;
+  // The fake takes 64 numbers at most: a rerun's or repeat's titles reuse slots, still unrelated within one project.
+  const slot = n % 64;
+  model.embeddings.setVector(title, Array.from({ length: slot + 1 }, (_, i) => (i === slot ? 1 : 0)));
+  return title;
+}
 
 /** A project with one of everything the actions work on. */
 async function createFixture(own: "domain" | "site" = "domain") {
@@ -904,6 +923,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     allowed: "signed in",
     refusesSsoUsers: true,
     uploadersOwn: true,
+    takesIds: true,
     scope: "write",
     seed: (f) =>
       prisma.changelogComment.upsert({
@@ -922,6 +942,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     refusesSsoUsers: true,
     peopleOnly: true,
     uploadersOwn: true,
+    takesIds: true,
     scope: "write",
     call: (caller, slug, f) => caller.changelogComments.update({ project: slug, number: 1, id: f.entryCommentId, body: `Edited by the matrix ${crypto.randomUUID()}` }),
   },
@@ -1026,7 +1047,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   // A post's comment and its like, from the portal's and the team's post pages: anyone who may act in the project.
   "commandMenu.search": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.commandMenu.search({ project: slug, q: "matrix" }) },
   "comments.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.comments.create({ project: slug, number: 1, body: "Me too" }) },
-  "comments.like": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug, f) => caller.comments.like({ project: slug, number: 1, id: f.commentId, liked: true }) },
+  "comments.like": { allowed: "signed in", refusesSsoUsers: true, takesIds: true, scope: "write", call: (caller, slug, f) => caller.comments.like({ project: slug, number: 1, id: f.commentId, liked: true }) },
   "comments.list": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.comments.list({ project: slug, number: 1 }) },
   "companies.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.companies.list({ project: slug }) },
   // Its details beside it (who it's with is inbox.conversation's `person`): its Activity, and its posts (Link a post's
@@ -1121,6 +1142,12 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "docs.portalSearch": { allowed: "public", scope: "read", call: (caller, slug) => caller.docs.portalSearch({ project: slug, q: "invite" }) },
   "docs.tab": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.tab({ project: slug, slug: "docs" }) },
   "docs.tree": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.tree({ project: slug }) },
+  "docsHome.getTranslations": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docsHome.getTranslations({ project: slug }) },
+  "docsHome.updateTranslation": {
+    allowed: "ADMIN",
+    scope: "write",
+    call: (caller, slug) => caller.docsHome.updateTranslation({ project: slug, language: "de", keepUpToDate: false, title: "Hilfe", subtitle: "" }),
+  },
   "domain.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.domain.get({ project: slug }) },
   // Back for the next caller once one removed it.
   "domain.remove": {
@@ -1334,7 +1361,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     call: (caller, slug) => caller.portalReaders.remove({ project: slug, email: "e2e-reader@example.com" }),
   },
   // Posting from the portal's and the widget's form: signed in, never another project's SSO user.
-  "posts.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.posts.create({ project: slug, board: "feature-requests", title: `Matrix idea ${crypto.randomUUID()}` }) },
+  "posts.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.posts.create({ project: slug, board: "feature-requests", title: matrixIdea() }) },
   "posts.get": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.posts.get({ project: slug, number: 1 }) },
   "posts.list": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.posts.list({ project: slug }) },
   // A post's page, its suggestions and Feedback's bulk bar: #2 merged into #1 (unmerged again for the next caller).
@@ -1555,8 +1582,8 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "team.remove": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.team.remove({ project: slug, memberId: f.targetMemberId }) },
   // Anyone who may post in the project may upload; finishing and status are the uploader's own. A person's, never a key's.
   "uploads.create": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, scope: "write", call: (caller, slug) => caller.uploads.create({ project: slug, type: "image/png", size: 1000 }) },
-  "uploads.finish": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, slug, f) => caller.uploads.finish({ project: slug, mediaId: f.mediaId }) },
-  "uploads.status": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller, slug, f) => caller.uploads.status({ project: slug, mediaId: f.mediaId }) },
+  "uploads.finish": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, takesIds: true, scope: "write", call: (caller, slug, f) => caller.uploads.finish({ project: slug, mediaId: f.mediaId }) },
+  "uploads.status": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, takesIds: true, scope: "read", call: (caller, slug, f) => caller.uploads.status({ project: slug, mediaId: f.mediaId }) },
   "usage.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.usage.get({ project: slug, months: 3 }) },
   // A person from the project's app, made again for the next caller.
   "users.delete": {

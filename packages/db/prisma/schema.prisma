@@ -307,6 +307,9 @@ model Project {
   /// the default line), and whether it lists the most-read articles (new projects do).
   docsTitle                      String       @default("")
   docsSubtitle                   String       @default("")
+  /// The title and subtitle in the project's other languages (docs/plan.md, Languages, L15), as a label's:
+  /// `{ de: { name: title, description: subtitle, auto, source } }`.
+  docsHomeTranslations           Json         @default("{}")
   docsPopular                    Boolean      @default(true)
   /// The portal's own search listing (Customize → SEO): its title (empty: the project's name), its
   /// description, and the image a link to it shows (an upload, like the logos).
@@ -1622,6 +1625,9 @@ model ConversationMessage {
   language           String?
   /// Why a customer's message couldn't be translated (the checks failed, the provider didn't answer, no credits).
   translationError   String?
+  /// A widget message: the language of the page it was written on (its address's, `/de/widget`, else the project's
+  /// default). A message too short to tell its language takes it when the conversation's isn't known yet (L22).
+  pageLanguage       String?
   /// A user's message: when its trigger's workflows ran for it (server/inbox-path.ts), written with what they changed, so
   /// they never run for it twice. Null until then, and on every message from before workflows.
   workflowsRanAt     DateTime?
