@@ -1,11 +1,12 @@
 "use client";
 
 import { cn } from "cn";
-import { ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
+import { MessageCircleIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { ContactUsLink, type SupportContact } from "@/components/docs-assistant";
 import { refusalOr, useTRPCClient } from "@/components/trpc";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -22,14 +23,19 @@ export function ArticleViewCount({ projectSlug, slug }: { projectSlug: string; s
   return null;
 }
 
-/** "Was this helpful?" at the end of a help article; after a "No", what was missing. */
-export function ArticleFeedback({ projectSlug, slug, className }: { projectSlug: string; slug: string; className?: string }) {
+/**
+ * "Was this page helpful?" at the end of a help article, after a rule: Yes and No as pills (the one picked in the accent),
+ * and "Contact us" at the row's right where the project answers messages (`support`); after a "No", what was missing.
+ */
+export function ArticleFeedback({ projectSlug, slug, support, className }: { projectSlug: string; slug: string; support: SupportContact | null; className?: string }) {
   const [step, setStep] = useState<"ask" | "comment" | "thanks">("ask");
+  const [picked, setPicked] = useState<boolean | null>(null);
   const [comment, setComment] = useState("");
   const client = useTRPCClient();
   const [pending, startTransition] = useTransition();
   const commentId = useId();
   const t = useTranslations("docs");
+  const answers = useTranslations("answers");
 
   const send = (helpful: boolean, text?: string) =>
     startTransition(async () => {
@@ -40,26 +46,43 @@ export function ArticleFeedback({ projectSlug, slug, className }: { projectSlug:
         toast.error(result.error);
         return;
       }
+      setPicked(helpful);
       setStep(helpful || text !== undefined ? "thanks" : "comment");
     });
 
+  const pill = (helpful: boolean) => (
+    <button
+      type="button"
+      aria-pressed={picked === helpful}
+      disabled={pending || picked !== null}
+      onClick={() => send(helpful)}
+      className={cn(
+        "inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-3 text-[0.8125rem] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:pointer-events-none",
+        "aria-pressed:border-primary aria-pressed:text-primary [&_svg]:size-3.5",
+      )}
+    >
+      {helpful ? <ThumbsUpIcon aria-hidden /> : <ThumbsDownIcon aria-hidden />}
+      {helpful ? t("yes") : t("no")}
+    </button>
+  );
+
   return (
-    <section aria-label={t("wasThisHelpful")} className={cn("flex flex-col gap-3", className)}>
-      {step === "ask" && (
+    <section aria-label={t("wasThisHelpful")} className={cn("flex flex-col gap-3 border-t border-divider pt-6", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="font-sans text-[0.9375rem] font-semibold">{t("wasThisHelpful")}</h2>
+          <h2 className="font-sans text-[0.9375rem] font-medium">{t("wasThisHelpful")}</h2>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" disabled={pending} onClick={() => send(true)} className="font-semibold">
-              <ThumbsUpIcon aria-hidden />
-              {t("yes")}
-            </Button>
-            <Button variant="outline" size="sm" disabled={pending} onClick={() => send(false)} className="font-semibold">
-              <ThumbsDownIcon aria-hidden />
-              {t("no")}
-            </Button>
+            {pill(true)}
+            {pill(false)}
           </div>
         </div>
-      )}
+        {support && (
+          <ContactUsLink support={support} className="inline-flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground transition-colors hover:text-foreground">
+            <MessageCircleIcon aria-hidden className="size-3.5" />
+            {answers("contactUs")}
+          </ContactUsLink>
+        )}
+      </div>
       {step === "comment" && (
         <form
           className="flex flex-col gap-2"

@@ -3,7 +3,7 @@ import { RichText } from "@tuti/content/react";
 import type { ApiOperation } from "@tuti/shared/api-reference";
 import { answersEnabled } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
-import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, LanguagesIcon, LockIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, FileTextIcon, LanguagesIcon, LockIcon } from "lucide-react";
 import { createTranslator } from "next-intl";
 import Link from "next/link";
 import { Fragment } from "react";
@@ -12,7 +12,7 @@ import { Method } from "@/components/api-method";
 import { ArticleActions, ArticleUpdated } from "@/components/article-actions";
 import { ApiReferenceLanding } from "@/components/portal-api-operation";
 import { articleLinkRenderer } from "@/components/article-links";
-import { StillStuck, type SupportContact } from "@/components/docs-assistant";
+import { StillStuck } from "@/components/docs-assistant";
 import { DocsHomeHeader, PopularArticles, PopularChips } from "@/components/docs-home";
 import { ReadingModeToggle } from "@/components/docs-reading-mode";
 import { DocsSearchBox } from "@/components/docs-search-box";
@@ -552,8 +552,11 @@ export async function DocsArticle({
             />
             <CodeCopyButtons />
             <ArticleViewCount projectSlug={project} slug={slug} />
-            <ArticleFeedback projectSlug={project} slug={slug} className="mt-4" />
-            <ArticleEnd end={readable.end} support={readable.support} lang={lang} />
+            {/* The end: Was this page helpful? (and Contact us), related articles, then Previous and Next, 36px apart. */}
+            <div className="mt-6 flex flex-col gap-9">
+              <ArticleFeedback projectSlug={project} slug={slug} support={readable.support} />
+              <ArticleEnd end={readable.end} lang={lang} />
+            </div>
           </>
         ) : (
           <LockedMessage signedIn={view.kind === "locked" && view.article.signedIn} />
@@ -563,53 +566,64 @@ export async function DocsArticle({
   );
 }
 
-/** The end of an article: the previous and next ones in reading order, related ones (articleEnd), and "Still stuck?". */
-async function ArticleEnd({ end, support, lang }: { end: View<"article">["end"]; support: SupportContact | null; lang?: string }) {
+/** The end of an article, after its feedback row: related ones (articleEnd), then the previous and next ones in reading order. */
+async function ArticleEnd({ end, lang }: { end: View<"article">["end"]; lang?: string }) {
   const [at, { t }] = await Promise.all([portalLinks(), pageTranslator("docs")]);
   const step = (article: DocsArticleLink, rel: "prev" | "next") => (
     <Link
       href={at(articleHref(article))}
       rel={rel}
       className={cn(
-        "flex flex-col gap-1 rounded-xl bg-card p-4 shadow-card ring-1 ring-card-edge transition-shadow hover:shadow-md",
-        rel === "next" && "sm:col-start-2 sm:items-end sm:text-right",
+        "flex min-w-0 flex-col gap-1 rounded-xl border border-border px-4 py-3.5 transition-colors hover:border-foreground/30",
+        rel === "next" && "items-end text-right sm:col-start-2",
       )}
     >
+      <span lang={article.lang ?? lang} title={article.title} className="max-w-full truncate font-medium">
+        {article.title}
+      </span>
       <span className="flex items-center gap-1 text-sm text-muted-foreground">
         {rel === "prev" ? (
           <>
-            <ArrowLeftIcon aria-hidden className="size-3.5" />
+            <ChevronLeftIcon aria-hidden className="size-3.5" />
             {t("previous")}
           </>
         ) : (
           <>
             {t("next")}
-            <ArrowRightIcon aria-hidden className="size-3.5" />
+            <ChevronRightIcon aria-hidden className="size-3.5" />
           </>
         )}
-      </span>
-      <span lang={article.lang ?? lang} className="font-medium break-words">
-        {article.title}
       </span>
     </Link>
   );
   return (
     <>
+      {end.related.length > 0 && (
+        <section aria-labelledby="related-articles" className="flex flex-col gap-3">
+          <h2 id="related-articles" className="font-sans text-sm font-normal text-muted-foreground">
+            {t("relatedArticles")}
+          </h2>
+          <ul className="flex flex-col items-start gap-2.5">
+            {end.related.map((article) => (
+              <li key={article.slug} className="max-w-full">
+                <Link href={at(`/docs/${article.own ?? article.slug}`)} className="group flex items-center gap-2.5 text-[0.9375rem] break-words transition-colors hover:text-primary">
+                  <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+                  <span lang={article.lang ?? lang} className="min-w-0">
+                    {article.title}
+                    {article.locked && <LockedMark />}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {(end.previous || end.next) && (
         <nav aria-label={t("previousAndNext")} className="grid gap-3 sm:grid-cols-2">
           {end.previous && step(end.previous, "prev")}
           {end.next && step(end.next, "next")}
         </nav>
       )}
-      {end.related.length > 0 && (
-        <section aria-labelledby="related-articles" className="flex flex-col gap-3">
-          <h2 id="related-articles" className="font-sans text-[0.8125rem] font-medium text-muted-foreground">
-            {t("relatedArticles")}
-          </h2>
-          <ArticleLinks articles={end.related} href={(s) => at(`/docs/${s}`)} lang={lang} />
-        </section>
-      )}
-      <StillStuck support={support} />
     </>
   );
 }

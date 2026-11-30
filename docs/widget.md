@@ -44,7 +44,7 @@ The launcher is a round button with an icon. In the Tuti app, your project's
   launcher back, unless it hides the launcher itself (`data-hide-launcher`, `hideLauncher`, an inline display).
   Your portal's Ask AI is the widget's assistant either way: turned off, the portal still loads
   the widget, without its launcher, and opens it only when a reader asks the AI or contacts the team
-  ("Still stuck?" → Contact us opens its Messages).
+  (Contact us at an article's end opens its Messages).
 
 And the **Panel**, what its Home shows:
 

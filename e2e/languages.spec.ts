@@ -1062,7 +1062,7 @@ test("the docs in German: tabs' and collections' names translated on the home, a
   await expect(reader.getByRole("list", { name: "Collections" }).getByRole("heading", { name: "Invoicing" })).toBeVisible();
 });
 
-test("AI answers in German: an answer with its sources and rating, one it can't give, Ask a person, and Still stuck?, on desktop and on phones", async ({ browser }, testInfo) => {
+test("AI answers in German: an answer with its sources and rating, one it can't give, Ask a person, and Contact us, on desktop and on phones", async ({ browser }, testInfo) => {
   test.setTimeout(120_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -1115,12 +1115,9 @@ test("AI answers in German: an answer with its sources and rating, one it can't 
   await expect(answer.getByText("Wir haben das ans Team weitergegeben. Die Antwort erscheint in Nachrichten.")).toBeVisible();
   await expect(answer.getByRole("link", { name: "Nachrichten öffnen" })).toBeVisible();
 
-  // Under an article: Still stuck?, with Ask AI and Contact us; on the docs' home, Can't find it?
+  // Under an article: Contact us beside Was this page helpful?; on the docs' home, Can't find it?
   await reader.goto(`/de/docs/${article.slug}`);
-  const stuck = reader.getByRole("region", { name: "Noch Fragen?" });
-  await expect(stuck).toContainText("Frag die KI nach einer schnellen Antwort oder schreib dem Team.");
-  await expect(stuck.getByRole("button", { name: "KI fragen" })).toBeVisible();
-  await expect(stuck.getByRole("link", { name: "Kontakt" })).toBeVisible();
+  await expect(reader.getByRole("region", { name: "War diese Seite hilfreich?" }).getByRole("link", { name: "Kontakt" })).toBeVisible();
   await reader.goto("/de/docs");
   await expect(reader.getByRole("region", { name: "Nicht gefunden?" })).toContainText("Schreib dem Team, wir helfen dir.");
 
@@ -1557,7 +1554,7 @@ test("an article's own words in German at /de/docs: its actions, reading time, s
   // The way on, and the answer to Was this helpful.
   await expect(main.getByRole("navigation", { name: "Zurück und weiter" }).getByRole("link", { name: /Weiter/ })).toContainText("Billing");
   await expect(main.getByRole("region", { name: "Ähnliche Artikel" }).getByRole("link", { name: "Teams" })).toBeVisible();
-  await expect(main.getByRole("heading", { name: "War das hilfreich?" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "War diese Seite hilfreich?" })).toBeVisible();
   await checkpoint(reader, "article-own-words-in-german");
   await main.getByRole("button", { name: "Nein" }).click();
   await main.getByLabel("Wonach hast du gesucht? (optional)").fill("Mehr zu Rechnungen.");

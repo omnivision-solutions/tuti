@@ -657,9 +657,12 @@ the list picks none to approve at once.
     details blocks and callouts as grey fills (a callout: quotes, with an info-blue rule and icon), code blocks as cards with
     a grey strip above the code, no line under it, holding Copy (`CodeCopyButtons`, never over the code) and the block's label
     or code tabs; the code scrolls sideways under it, a long line faded at the edge while there's more, and on a touch
-    screen a thin bar under it). At its end: "Was this helpful?" (Yes and No with thumbs, no rule above), Previous and Next
-    cards, Related articles, and "Still stuck?" (Ask AI
-    and Contact us as quiet buttons) on a soft grey fill. With two or more
+    screen a thin bar under it). At its end, as Mintlify's, blocks 36px apart: after a hairline rule,
+    "Was this page helpful?" with Yes and No as small outlined pills (thumbs, 13px; the one picked in the accent) and, at
+    the row's right where the team answers messages, a quiet "Contact us" (13px, muted, a message icon); then "Related
+    articles" (14px muted) over a plain list of titles after a file icon (15px, no rules or chevrons, each only as wide as
+    its text, the accent on hover); then Previous and Next as hairline-outlined cards (no fill or shadow): the title first
+    (16px medium, one line, cut with an ellipsis) over "‹ Previous" or "Next ›" (14px muted), Next at the right. With two or more
     sections, "On this page" on the right from 1280px (13rem, after a list icon, no rule; the section being read in the accent, a dot sliding beside it). Every docs page uses
     the same desktop container (79rem, the header 82rem; from 1536px 97rem and 100rem) so navigation keeps the logo, tree and article's left edge in place.
     The text is a 648px (40.5rem) column between the two, as Mintlify's; below 1280px "On this page" is a compact menu under the title. Without sections the text is the same

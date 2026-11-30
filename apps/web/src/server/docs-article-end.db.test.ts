@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { ArticleFeedback } from "@/components/article-feedback";
 import { StillStuck } from "@/components/docs-assistant";
 import { DocsAssistantContext } from "@/components/docs-assistant-context";
 import { SIGNED_OUT } from "@/lib/read-access";
@@ -172,7 +173,17 @@ test("“Still stuck?” offers only what's set up: nothing without the assistan
   expect(contactOnly).toContain("Still stuck?");
   expect(contactOnly).toContain('href="mailto:support@acme.example"');
   expect(contactOnly).not.toContain("Ask AI");
-  expect(renderToStaticMarkup(stillStuck({ messages: true, email: null }))).toContain('href="/widget?tab=messages"');
+});
+
+test("an article's “Was this page helpful?” row has “Contact us” only where messages are answered: an email to the address, else the widget's Messages", () => {
+  const row = (support: Parameters<typeof ArticleFeedback>[0]["support"]) => renderToStaticMarkup(createElement(ArticleFeedback, { projectSlug: "acme", slug: "sso", support }));
+  const unreachable = row(null);
+  expect(unreachable).toContain("Was this page helpful?");
+  expect(unreachable).not.toContain("Contact us");
+  const byEmail = row({ messages: true, email: "support@acme.example" });
+  expect(byEmail).toContain("Contact us");
+  expect(byEmail).toContain('href="mailto:support@acme.example"');
+  expect(row({ messages: true, email: null })).toContain('href="/widget?tab=messages"');
 });
 
 test("“Contact us” is where the project answers messages: Messages in the widget, and its email address, the team's own once forwarding works", async () => {
