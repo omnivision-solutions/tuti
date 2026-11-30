@@ -8,6 +8,13 @@ import { restoredPlace } from "@/components/pane";
 import { pageShortcut } from "@/lib/shortcut-keys";
 
 /**
+ * On a full load, the last J, K or Esc pressed before the page's scripts run (a slow machine): FeedbackKeys takes it
+ * once it listens, as if pressed then, so the key isn't lost. Only the last: a second press, as nothing happened,
+ * doesn't step twice.
+ */
+const EARLY_KEY = `(function(){var e;function k(v){if(v.key==="j"||v.key==="k"||v.key==="Escape")e=v}addEventListener("keydown",k,true);window.tutiFeedbackKey=function(){removeEventListener("keydown",k,true);return e}})()`;
+
+/**
  * Feedback's keys: J and K open the next and the previous post of the list in its pane (J the first, with
  * none open), Esc closes the pane. Not while typing, nor with a dialog, menu or list of choices open; a
  * select of the pane's, focused after a pick, doesn't keep them (`data-feedback-pane`).
@@ -79,9 +86,14 @@ export function FeedbackKeys({ order, open, base }: { order: number[]; open: num
     };
     // Caught first: before a focused select's own keys.
     window.addEventListener("keydown", onKey, true);
+    // A key pressed before the page hydrated, once (the same checks: not one typed into the search, say).
+    const early = window as { tutiFeedbackKey?: () => KeyboardEvent | undefined };
+    const pressed = early.tutiFeedbackKey?.();
+    delete early.tutiFeedbackKey;
+    if (pressed) onKey(pressed);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [router, order, open, base]);
-  return null;
+  return <script dangerouslySetInnerHTML={{ __html: EARLY_KEY }} />;
 }
 
 /**
