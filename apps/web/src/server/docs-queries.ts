@@ -7,7 +7,7 @@ import { inArticleOrder } from "@/lib/article-order";
 import { ancestry } from "@/lib/collection-tree";
 import { describeAccess, type Level, locks, type NamedLevel, readable, type Reader, restricted } from "@/lib/read-access";
 import { levelSelect, visibleArticle } from "@/lib/reader-groups";
-import { everyCollection } from "@/lib/docs-tree";
+import { everyCollection, findCollection } from "@/lib/docs-tree";
 
 import { displayDoc } from "./content";
 import { portalAddress } from "./custom-domains";
@@ -332,7 +332,7 @@ export type DocsTreeCollection = {
   lang?: string;
 };
 
-export { articleCount, docsTree, type DocsTree, everyCollection } from "@/lib/docs-tree";
+export { articleCount, docsTree, type DocsTree, everyCollection, findCollection } from "@/lib/docs-tree";
 export { docsTabPath } from "@/lib/docs-level-above";
 
 type PublishedArticle = NonNullable<Awaited<ReturnType<typeof publishedArticle>>>;
@@ -421,19 +421,6 @@ async function listingPage(projectSlug: string, slug: string): Promise<DocsPage 
   return found && { kind: "collection", docs, ...found };
 }
 
-/** Collection `slug` in `docs` (so, if this reader may read it), with its tab and the one it's in. */
-export function findCollection(docs: DocsContents, slug: string) {
-  const all = everyCollection(docs.collections);
-  const collection = all.find((c) => c.slug === slug);
-  if (!collection) {
-    return null;
-  }
-  return {
-    tab: docs.tabs.find((t) => everyCollection(t.collections).includes(collection)) ?? null,
-    parent: all.find((c) => c.collections.includes(collection)) ?? null,
-    collection,
-  };
-}
 
 /**
  * What /docs/<slug> serves this reader, once per request (the page and its metadata): an article, a

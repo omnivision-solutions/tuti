@@ -548,6 +548,12 @@ import {
   widgetSignOut,
 } from "./widget-panel";
 import {
+  getWidgetDocs,
+  getWidgetFrame,
+  getWidgetHome,
+  getWidgetWhatsNew,
+} from "./widget-reads";
+import {
   createWorkflow,
   deleteWorkflow,
   getWorkflow,
@@ -635,6 +641,10 @@ export const all = [
   widgetSignIn,
   widgetSignOut,
   listWidgetIdeas,
+  getWidgetFrame,
+  getWidgetHome,
+  getWidgetWhatsNew,
+  getWidgetDocs,
   getWidgetIdeaNews,
   myChangelogReactions,
   appWidgetToken,

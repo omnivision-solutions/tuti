@@ -496,11 +496,15 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "webhooks.create": () => ({ url: receiver.url, events: ["post.created"] }),
   "webhooks.delete": (f) => ({ id: f.webhookId }),
   "webhooks.test": (f) => ({ id: f.webhookId }),
+  "widget.docs": () => ({}),
+  "widget.frame": () => ({}),
   "widget.get": () => ({}),
+  "widget.home": () => ({ docs: true }),
   // What's new for the widget's person (/api/widget/seen, by the site's SSO token).
   "widget.seen": () => ({}),
   // Keys act as the team (only owners and admins create them); in the app, widget.update is admins only (see the authorization matrix).
   "widget.update": () => ({ label: "Matrix", color: "#5b21b6", links: [{ label: "Status", url: "https://status.example.com" }] }),
+  "widget.whatsNew": () => ({}),
   // The widget's Feedback (its caller's own) and Home.
   "widgetIdeas.list": () => ({ mine: true }),
   "widgetIdeas.news": () => ({}),

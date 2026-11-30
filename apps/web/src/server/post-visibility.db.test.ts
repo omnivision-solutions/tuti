@@ -12,7 +12,7 @@ import WidgetPage from "@/app/portal/[project]/widget/page";
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { call } from "@/test/call";
-import { actAs, createProject, findSimilarPosts, setBoardOff, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, findSimilarPosts, onPortalHost, setBoardOff, signUp, type TestUser } from "@/test/helpers";
 
 import { publishedEntries } from "./changelog-queries";
 import { getChangelogEntry, listChangelog } from "./operations/changelog";
@@ -304,6 +304,7 @@ test("the changelog lists only an entry's public posts to readers; boards that a
     return find((await WidgetPage({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve({ tab: "feedback" }) } as never)) as ReactNode);
   };
   actAs(null);
+  onPortalHost(project.slug);
   expect(await widgetBoard()).toBe("feature-requests");
   expect((await boardsWithCounts(project.id, SIGNED_OUT_VIEWER)).map((board) => board.slug)).toEqual(["feature-requests"]);
   const request = new Request("http://x");

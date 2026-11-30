@@ -127,11 +127,14 @@ function contains(node: unknown, type: unknown): boolean {
   return !!element && typeof element === "object" && (element.type === type || contains(element.props?.children, type));
 }
 
-const widgetShows = async (slug: string) =>
-  !contains(
+/** Whether the widget's panel shows on `slug`'s portal (its address), or only its sign-in (WidgetLocked). */
+const widgetShows = async (slug: string) => {
+  onPortalHost(slug);
+  return !contains(
     await WidgetPage({ params: Promise.resolve({ project: slug }), searchParams: Promise.resolve({}) } as PageProps<"/portal/[project]/widget">),
     WidgetLocked,
   );
+};
 
 async function articleViews() {
   const rows = await prisma.articleViewDay.findMany({ where: { article: { projectId: project.id } }, select: { views: true } });
