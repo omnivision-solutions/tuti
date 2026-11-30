@@ -185,9 +185,8 @@ export function CodeChangesTuningSettings({
         {editable ? (
           <TuningForm key={formKey} {...props} resets={resets} setResets={setResets} onReset={(key) => putBack([key], true)} onPending={setSaving} onFailed={setFailed} />
         ) : (
-          // Read-only, it shows what's stored: no reset made before, and new fields with each change (as a form's, a
-          // field doesn't follow its default once mounted).
-          <TuningCards key={storedNow} tuning={tuning} labels={labels} resets={[]} />
+          // Read-only, it shows what's stored: no reset made before.
+          <TuningCards tuning={tuning} labels={labels} resets={[]} />
         )}
       </div>
       {lastChanged && <p className="-mt-3 text-xs text-muted-foreground">Last changed {lastChanged}</p>}
@@ -362,7 +361,8 @@ function TuningCards({ tuning, labels, resets, onReset }: Pick<Props, "tuning" |
           <Segmented
             name={key}
             options={range.options.map((option) => ({ value: option, label: shown(option, range) }))}
-            defaultValue={own}
+            // Read-only, what's stored: a field doesn't follow its default once mounted.
+            {...(onReset ? { defaultValue: own } : { value: own })}
             aria-labelledby={`${id}-label`}
             aria-describedby={`${id}-help`}
             disabled={!onReset}
@@ -380,7 +380,7 @@ function TuningCards({ tuning, labels, resets, onReset }: Pick<Props, "tuning" |
               min={bounds![0]}
               max={bounds![1]}
               step={1}
-              defaultValue={own}
+              {...(onReset ? { defaultValue: own } : { value: own })}
               // A percentage is read out with its card's title: how sure Autopilot must be.
               aria-describedby={`${range.kind === "probability" ? "tuning-sure " : ""}${id}-help ${id}-unit`}
               // No arrows in the field: they'd take the room its number needs (the arrow keys still step it).
