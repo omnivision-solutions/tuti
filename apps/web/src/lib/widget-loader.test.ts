@@ -2315,8 +2315,8 @@ test("the identify token's locale, where the site sets none: the panel moves to 
   inUse.Tuti.open({ tab: "docs" });
   expect(inUse.frame!.src).toBe("https://acme.tuti.example/pt-br/widget?tab=docs");
 
-  // The next page view: German from the start (the browser says English).
-  const next = loadWidget({ latest: LANGUAGES, browserLanguages: ["en"], before: (later) => later.stored.set("tuti:locale:acme", "de-DE") });
+  // The next page view that signs people in: German from the start (the browser says English).
+  const next = loadWidget({ settings: { identify: () => signedIn }, latest: LANGUAGES, browserLanguages: ["en"], before: (later) => later.stored.set("tuti:locale:acme", "de-DE") });
   await settled();
   next.Tuti.open();
   expect(next.frame!.src).toBe("https://acme.tuti.example/de/widget");
@@ -2332,6 +2332,29 @@ test("the identify token's locale, where the site sets none: the panel moves to 
     expect(other.stored.has("tuti:locale:acme")).toBe(false);
     expect(other.frame!.src).toBe("https://acme.tuti.example/widget");
   }
+});
+
+test("a panel handed a token stays where it is while its page still loads, when the next token's language differs", async () => {
+  const page = loadWidget({ settings: { identify: () => tokenWith({ sub: "u1" }) }, latest: LANGUAGES, browserLanguages: ["en"], before: (page) => void inlineMount(page) });
+  await settled();
+  page.Tuti.open({ tab: "feedback" });
+  for (const ready of [page.frame!, ...page.inlineFrames]) page.message(ready.contentWindow, { type: "tuti:ready" });
+  await settled();
+  page.Tuti.identify(() => tokenWith({ sub: "u2", locale: "de" }));
+  await settled();
+  expect(page.frame!.src).toBe("https://acme.tuti.example/widget?tab=feedback");
+  expect(page.inlineFrames.map((frame) => frame.src)).toEqual(["https://acme.tuti.example/widget?display=inline"]);
+});
+
+test("a page that signs nobody in (no identify) doesn't take the last person's language, and forgets it", async () => {
+  const page = loadWidget({ latest: LANGUAGES, browserLanguages: ["en"], before: (page) => page.stored.set("tuti:locale:acme", "de") });
+  await settled();
+  page.Tuti.open();
+  expect(page.frame!.src).toBe("https://acme.tuti.example/widget");
+  page.message(page.frame!.contentWindow, { type: "tuti:ready" });
+  await settled();
+  expect(page.stored.has("tuti:locale:acme")).toBe(false);
+  expect(page.frame!.src).toBe("https://acme.tuti.example/widget");
 });
 
 test("the site's locale wins over the identify token's", async () => {

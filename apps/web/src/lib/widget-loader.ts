@@ -153,7 +153,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   if (personLocale !== null && !TAG.test(personLocale)) personLocale = null;
   function wanted() {
     if (locale) return [locale];
-    if (personLocale) return [personLocale];
+    // Only where the page signs people in: its logged-out pages (no identify) aren't that person's.
+    if (personLocale && (getToken || typeof settings.identify === "function")) return [personLocale];
     var browser = window.navigator || {};
     return browser.languages && browser.languages.length ? browser.languages : browser.language ? [browser.language] : [];
   }
@@ -1004,14 +1005,14 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     frame.src = loading;
     showStandIn();
   }
-  // Panels given a page before the widget's language was known, to that page in it, while it's still loading: one that has
-  // loaded may be in use (an idea half typed, an answer coming), so it stays, and its next page is in the language.
+  // Panels given a page before the widget's language was known, to that page in it, while it's still loading and not yet
+  // handed a token: one that has loaded, or has someone signed in, may be in use (an idea half typed, an answer coming), so it stays, and its next page is in the language.
   function repoint() {
-    if (frame && !settled && frame.__tutiAt !== address(frame.__tutiPath)) go(frame.__tutiPath);
+    if (frame && !settled && !frame.__tutiTold && frame.__tutiAt !== address(frame.__tutiPath)) go(frame.__tutiPath);
     var mounts = document.querySelectorAll("[data-tuti-inline]");
     for (var i = 0; i < mounts.length; i++) {
       var inline = mounts[i].__tutiFrame;
-      if (inline && !inline.__tutiLoaded && inline.__tutiAt !== address(inline.__tutiPath)) moveInline(inline);
+      if (inline && !inline.__tutiLoaded && !inline.__tutiTold && inline.__tutiAt !== address(inline.__tutiPath)) moveInline(inline);
     }
   }
   function moveInline(inline) {
@@ -1188,7 +1189,11 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       to.__tutiTold = true;
       target.postMessage({ type: ${JSON.stringify(WIDGET_IDENTIFY_MESSAGE)}, token: token }, origin);
     };
-    if (!getToken) return tell(null);
+    if (!getToken) {
+      // Nobody's signed in on this page: the last person's language is forgotten.
+      learnLocale(null);
+      return tell(null);
+    }
     var asked = (to.__tutiAsked = (to.__tutiAsked || 0) + 1);
     Promise.resolve()
       .then(function () { return getToken(); })
