@@ -9,6 +9,7 @@ import { actAs, createProject, inGroupNamed, onPortalHost, signUp } from "@/test
 import { request } from "@/test/next-headers";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
+import { searchesLogged } from "@/server/docs-search";
 import { createApiReference, updateApiReference } from "@/server/operations/api-references";
 import { createArticle, createCollection, createTab, publishArticle, updateTab } from "@/server/operations/docs";
 
@@ -151,5 +152,11 @@ test("a search on /docs is counted from the browser (DocsSearchLog) with the res
   expect(found.shown).toBeGreaterThan(0);
   expect(found.log).toEqual({ project: project.slug, q: "sign-in", results: found.shown });
   expect((await searched("Quantum flux")).log).toEqual({ project: project.slug, q: "Quantum flux", results: 0 });
+  // Matching only an article locked for them: shown (by its title), but a failed search in the team's insights, as before.
+  const lockedOnly = await searched("Single sign-on");
+  expect(lockedOnly.shown).toBeGreaterThan(0);
+  expect(lockedOnly.log).toEqual({ project: project.slug, q: "Single sign-on", results: 0 });
+  // Any count still on its way has landed: rendering wrote none.
+  await searchesLogged();
   expect(await prisma.docsSearchDay.count({ where: { projectId: project.id } })).toBe(0);
 });

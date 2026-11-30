@@ -57,8 +57,9 @@ export default async function DocsPage(props: PageProps<"/portal/[project]/docs"
     const { docs, tab, results, askAPerson, feedbackPath } = await portalDocsSearch(slug, query);
     return (
       <DocsLayout tree={docsTree(docs, tab?.slug ?? null, null)} current={null}>
-        {/* Counted in the team's insights from the browser (the read changes nothing): the results the page shows. */}
-        <DocsSearchLog project={slug} q={query} results={results.length} />
+        {/* Counted in the team's insights from the browser (the read changes nothing): the results it found to read. A search
+            that matched only locked articles stays a failed one, its words kept, as before. */}
+        <DocsSearchLog project={slug} q={query} results={results.filter((result) => !("locked" in result && result.locked)).length} />
         <DocsSearchResults projectSlug={slug} query={query} results={results} askAPerson={askAPerson} feedbackPath={feedbackPath} />
       </DocsLayout>
     );
