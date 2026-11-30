@@ -20,8 +20,10 @@ export function fixSummary(before: string, after: string) {
   const removed = a.slice(start, a.length - end), added = b.slice(start, b.length - end);
   // Only spacing changed (a paragraph split, say): no words to name.
   if (!removed.length && !added.length) return null;
-  if (!removed.length) return `Adds ${quote(added)}`;
-  if (!added.length) return `Removes ${quote(removed)}`;
+  // A number alone ("Adds “10”") says nothing, so it takes the unchanged word after it.
+  const worded = (words: string[]) => (/\p{L}/u.test(words.join(" ")) || !end ? words : [...words, a[a.length - end]!]);
+  if (!removed.length) return `Adds ${quote(worded(added))}`;
+  if (!added.length) return `Removes ${quote(worded(removed))}`;
   // A replacement keeps one unchanged word after it, so "5 seats" reads as more than a number.
   return `${quote(a.slice(start, a.length - Math.max(0, end - 1)))} becomes ${quote(b.slice(start, b.length - Math.max(0, end - 1)))}`;
 }
