@@ -146,9 +146,11 @@ test("a run whose job didn't place its screenshots (an older worker's) has them 
   expect((await caller.changelog.editor({ project: project.slug, number })).screenshots).toMatchObject({ leftover: true, running: null });
   expect(await blocks()).toEqual(["paragraph"]);
   // Placed by the question itself: done, and the saved time is the placement's, so the editor knows the text changed.
+  const before = (await saved(number)).updatedAt.toISOString();
   const asked = await caller.changelog.screenshotsStatus({ project: project.slug, number });
   expect(await blocks()).toEqual(["image"]);
   expect(asked).toEqual({ running: false, savedAt: (await saved(number)).updatedAt.toISOString() });
+  expect(asked.savedAt).not.toBe(before);
   expect((await caller.changelog.editor({ project: project.slug, number })).screenshots).toMatchObject({ leftover: false, ran: true });
   // The same line written again later isn't filled again by that run.
   await call(updateChangelogEntry, as(), { number, body: "[Screenshot: The billing page]" });

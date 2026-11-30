@@ -1412,9 +1412,9 @@ test("screenshots taken while the editor is open come in once they're done, neve
   const runs = async () => Number((await query(`SELECT count(*) FROM screenshot_run WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]))[0].count);
   const text = team.getByRole("textbox", { name: "What changed" });
   const section = team.getByRole("region", { name: "Screenshots" });
-  // The editor asks every 5 seconds whether the run is done: the first ask sent once it is, answered.
-  const askedOnceDone = async (number: number) =>
-    (await team.waitForRequest((request) => new URL(request.url()).pathname === `/app/${slug}/changelog/${number}/screenshots`)).response();
+  // The editor asks every 5 seconds whether the run is done, and stops at the answer that it is: that answer.
+  const toldDone = (number: number) =>
+    team.waitForResponse(async (response) => new URL(response.url()).pathname === `/app/${slug}/changelog/${number}/screenshots` && (await response.json()).running === false);
 
   // Started from the API (its job runs inline here, so the request ends with the run), the editor shows it running.
   const first = api("/changelog/1/screenshots", { shots: [{ show: "a screen that takes a while, the dashboard" }] });
@@ -1426,9 +1426,10 @@ test("screenshots taken while the editor is open come in once they're done, neve
   await text.getByText("The dashboard is new.").click();
   await team.keyboard.press("End");
   await team.keyboard.type(" Typed while it ran.");
+  const done1 = toldDone(1);
   await release();
   await first;
-  await askedOnceDone(1);
+  await done1;
   await expect(section.getByRole("status")).toHaveText(
     "The screenshots are in the saved text. Reload the page to see them: changes you haven't saved are lost, and saving them first puts the lines back in place of the screenshots.",
   );
@@ -1445,9 +1446,10 @@ test("screenshots taken while the editor is open come in once they're done, neve
   await expect.poll(runs).toBe(2);
   await team.goto(`/app/${slug}/changelog/2`);
   await expect(section.getByRole("status")).toHaveText(/^Taking 1 screenshot\./);
+  const done2 = toldDone(2);
   await release();
   await second;
-  await askedOnceDone(2);
+  await done2;
   await expect(text.getByRole("img", { name: /^The screen: a screen that takes a while/ })).toBeVisible();
   await expect(team.getByText("Screenshots done", { exact: true })).toBeVisible();
   await expect(section.getByRole("heading", { name: "Screenshots" })).toBeFocused();
@@ -1461,9 +1463,10 @@ test("screenshots taken while the editor is open come in once they're done, neve
   await text.getByText("Reports are new.").click();
   await team.keyboard.press("End");
   await team.keyboard.type(" Still here.");
+  const done3 = toldDone(3);
   await release();
   await third;
-  await askedOnceDone(3);
+  await done3;
   await expect(section.getByRole("listitem")).toHaveText("“a screen that takes a while, a screen that isn't there”: There's no such screen in the app.");
   await expect(section.getByRole("status")).toHaveText("");
   await expect(text).toContainText("Still here.");
