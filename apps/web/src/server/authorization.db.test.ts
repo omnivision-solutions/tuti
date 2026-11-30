@@ -654,6 +654,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "account.projects": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.projects({}) },
   "account.setAutopilotEmails": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.account.setAutopilotEmails({ choice: "OFF" }) },
   "account.setAvatar": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.account.setAvatar({ media: null }) },
+  "account.shell": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.shell({}) },
   // The license "signed in" holds, on its own project.
   "account.unassignLicense": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _, f) => caller.account.unassignLicense({ licenseId: f.assignedPlanLicenseId }) },
   "aiFirst.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiFirst.get({ project: slug }) },

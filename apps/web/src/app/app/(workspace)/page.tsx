@@ -8,17 +8,12 @@ import { TutiMark } from "@tuti/ui/tuti-logo";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { portalTemplate } from "@/lib/hosts";
 import { LAST_PROJECT_COOKIE } from "@/lib/last-project";
-import { listMyProjects } from "@/server/membership";
-import { getSession } from "@/server/session";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Welcome" };
 
 export default async function AppHome() {
-  const session = await getSession();
-  if (!session) {
-    redirect("/app/auth/sign-in");
-  }
-  const projects = await listMyProjects(session.user.id);
+  const { projects } = await (await serverCaller()).account.projects({});
   const lastSlug = (await cookies()).get(LAST_PROJECT_COOKIE)?.value;
   const target = projects.find((p) => p.slug === lastSlug) ?? projects[0];
   if (target) {

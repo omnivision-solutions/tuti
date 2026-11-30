@@ -44,6 +44,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "account.projects": () => ({}),
   "account.setAutopilotEmails": () => ({ choice: "DIGEST", timeZone: "Europe/Berlin" }),
   "account.setAvatar": () => ({ media: null }),
+  "account.shell": () => ({}),
   "account.unassignLicense": (f) => ({ licenseId: f.planLicenseId }),
   "aiFirst.get": () => ({}),
   // Each changed from the fixture's, so a refused write would show.
