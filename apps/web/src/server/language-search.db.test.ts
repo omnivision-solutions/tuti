@@ -189,6 +189,19 @@ test("the API's article (articles.get) with a `language`: its translation there,
   await expect(call(getArticle, reader, { slug: "abrechnung" })).rejects.toMatchObject({ status: 404 });
   // A language the portal doesn't serve: refused.
   await expect(call(getArticle, reader, { slug: "billing", language: "fr" })).rejects.toMatchObject({ status: 400, code: "invalid_input" });
+  // A slug that's one article's in German and another's old default-language one: the German one's there, as its page
+  // /de/docs/status shows; the other's in the default language.
+  await article("Status", "Where things stand.");
+  await call(updateArticle, as(), { slug: "status", newSlug: "state" });
+  await article("Health", "All systems go.", { title: "Status", slug: "status", body: "Alles läuft." });
+  expect(await call(getArticle, reader, { slug: "status", language: "de" })).toMatchObject({ slug: "status", title: "Status", body: "Alles läuft.", language: "de" });
+  expect(await call(getArticle, reader, { slug: "status" })).toMatchObject({ slug: "state", title: "Status", body: "Where things stand." });
+  // One the reader can't see is passed over for the next the slug names: the German one hidden, the other (not translated).
+  await call(updateArticle, as(), { slug: "health", listing: "hidden" });
+  const other = await call(getArticle, reader, { slug: "status", language: "de" });
+  expect(other).toMatchObject({ slug: "state", body: "Where things stand.", url: `${portal}/de/docs/state` });
+  await call(updateArticle, as(), { slug: "state", listing: "hidden" });
+  await expect(call(getArticle, reader, { slug: "status", language: "de" })).rejects.toMatchObject({ status: 404 });
   // A hidden article is missing to a reader in any language.
   await call(updateArticle, as(), { slug: "setup", listing: "hidden" });
   await expect(call(getArticle, reader, { slug: "setup", language: "de" })).rejects.toMatchObject({ status: 404 });

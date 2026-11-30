@@ -378,19 +378,23 @@ const findArticle = (projectId: string, slug: string) =>
  * A live article by its ID or slug: an ID (a shape no slug has) by its ID; a slug as the current one,
  * else the article that had it before (its redirect).
  */
-async function articleByRef(projectId: string, ref: string, language?: string) {
+/**
+ * The live articles `ref` may name, in order: by ID; else its slug, then an old one. In `language`, as its page there
+ * (/de/docs/<ref>) finds it (articleNamed): its slug there, its default-language slug, an old slug there, then an old
+ * default-language one.
+ */
+async function articlesByRef(projectId: string, ref: string, language?: string): Promise<ArticleRow[]> {
+  const live = { projectId, deletedAt: null } as const;
   if (ARTICLE_ID.test(ref)) {
-    return prisma.article.findFirst({ where: { projectId, publicId: ref, deletedAt: null }, select: articleSelect });
+    return prisma.article.findMany({ where: { ...live, publicId: ref }, select: articleSelect });
   }
-  return (
-    (await findArticle(projectId, ref)) ??
-    (await prisma.article.findFirst({ where: { projectId, deletedAt: null, redirects: { some: { projectId, slug: ref } } }, select: articleSelect })) ??
-    // In `language`: its slug there, then an old one there.
-    (language
-      ? ((await prisma.article.findFirst({ where: { projectId, deletedAt: null, translations: { some: { language, slug: ref } } }, select: articleSelect })) ??
-        prisma.article.findFirst({ where: { projectId, deletedAt: null, oldSlugs: { some: { language, slug: ref } } }, select: articleSelect }))
-      : null)
-  );
+  const found = await Promise.all([
+    language ? prisma.article.findMany({ where: { ...live, translations: { some: { language, slug: ref } } }, select: articleSelect }) : [],
+    prisma.article.findMany({ where: { ...live, slug: ref }, select: articleSelect }),
+    language ? prisma.article.findMany({ where: { ...live, oldSlugs: { some: { language, slug: ref } } }, select: articleSelect }) : [],
+    prisma.article.findMany({ where: { ...live, redirects: { some: { projectId, slug: ref } } }, select: articleSelect }),
+  ]);
+  return [...new Map(found.flat().map((article) => [article.id, article])).values()];
 }
 
 export async function teamArticle(projectId: string, slug: string) {
@@ -1014,13 +1018,19 @@ export const getArticle = defineOperation({
   run: async ({ actor, projectId }, input) => {
     // Checked first: a language the portal doesn't serve is refused whatever the slug.
     const language = await apiLanguage(projectId, input.language);
-    const [article, team] = await Promise.all([articleByRef(projectId, input.slug, language?.code), isTeam(actor, projectId)]);
-    // An article without a page (a draft, hidden or AI only) is as good as missing to everyone but the team.
-    const served = article?.publishedAt && SERVED.includes(article.listing);
-    // Nor one that isn't for them (see articles.list).
+    const [candidates, team] = await Promise.all([articlesByRef(projectId, input.slug, language?.code), isTeam(actor, projectId)]);
+    // An article without a page (a draft, hidden or AI only) is as good as missing to everyone but the team, nor one that
+    // isn't for them (see articles.list): the first of the candidates they may see, as its page there finds it.
     const visible = async (id: string) =>
       (await prisma.article.count({ where: { id, ...(await readableArticle(projectId, await actorReader(actor, projectId))) } })) > 0;
-    if (!article || (!team && (!served || !(await visible(article.id))))) {
+    let article: ArticleRow | undefined;
+    for (const candidate of candidates) {
+      if (team || (candidate.publishedAt && SERVED.includes(candidate.listing) && (await visible(candidate.id)))) {
+        article = candidate;
+        break;
+      }
+    }
+    if (!article) {
       throw new OperationError(404, "not_found", `There's no article “${input.slug}”`);
     }
     const portal = await portalOf(projectId);
