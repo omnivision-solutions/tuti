@@ -323,6 +323,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "invitations.sendAll": () => ({}),
   "languages.add": () => ({ code: "fr" }),
   "languages.change": () => ({ code: "de", instructions: "Use du." }),
+  "languages.cost": () => ({ code: "de", action: "retranslate" }),
   "languages.get": () => ({}),
   "languages.remove": () => ({ code: "de" }),
   // German, which the fixture adds (Manual for new pages, so nothing is asked of the model).

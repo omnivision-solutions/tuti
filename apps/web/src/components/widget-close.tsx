@@ -4,11 +4,19 @@ import { XIcon } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
-import { WIDGET_CLOSABLE_MESSAGE, WIDGET_CLOSE_MESSAGE, widgetFrame } from "@/lib/widget-messages";
+import { WIDGET_CLOSABLE_MESSAGE, WIDGET_CLOSE_MESSAGE, WIDGET_FRAME_NAME, widgetFrame } from "@/lib/widget-messages";
 import { useTranslations } from "next-intl";
 
-/** Asks the loader on the customer's page to close the widget. */
-const close = () => window.parent.postMessage(WIDGET_CLOSE_MESSAGE, "*");
+/** A string as a script's literal: JSON's quoting, and nothing that could end the script tag or the line. */
+const literal = (value: string) =>
+  JSON.stringify(value).replace(/[<>/\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+/**
+ * Escape anywhere in the panel, or a click on its Close, asks the loader on the customer's page to close it. In the
+ * page's HTML, so it works from the moment the panel shows: a press before the page's scripts run isn't lost. Not in
+ * an inline panel (its frame's name says so).
+ */
+const CLOSE_SCRIPT = `(function(){var m=${WIDGET_FRAME_NAME}.exec(window.name);if(m&&m[1]==="tuti-inline")return;function c(){parent.postMessage(${literal(WIDGET_CLOSE_MESSAGE)},"*")}addEventListener("keydown",function(e){if(e.key==="Escape")c()});addEventListener("click",function(e){var t=e.target;if(t&&t.closest&&t.closest("[data-widget-close]"))c()})})()`;
 
 const noSubscription = () => () => {};
 
@@ -33,7 +41,7 @@ export function announceClose(window: Pick<Window, "addEventListener" | "removeE
 }
 
 /**
- * The widget's close button; Escape anywhere in the panel closes it too. Not in an inline
+ * The widget's close button; Escape anywhere in the panel closes it too (both CLOSE_SCRIPT's). Not in an inline
  * panel (in the customer's page, with nothing to close): the loader opens it with
  * `display=inline` (`inline`), and names its iframe, which keeps that name on the pages
  * it goes to next.
@@ -49,25 +57,19 @@ export function WidgetClose({ inline, className }: { inline: boolean; className?
     if (hidden) {
       return;
     }
-    const unannounce = announceClose(window);
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        close();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      unannounce();
-    };
+    return announceClose(window);
   }, [hidden]);
 
   if (hidden) {
     return null;
   }
   return (
-    <Button variant="ghost" size="icon-sm" onClick={close} aria-label={t("close")} className={className}>
-      <XIcon />
-    </Button>
+    <>
+      {/* A fixed script: nothing in it comes from the request. Rendered by the server only (React doesn't run it after). */}
+      <script dangerouslySetInnerHTML={{ __html: CLOSE_SCRIPT }} />
+      <Button variant="ghost" size="icon-sm" data-widget-close aria-label={t("close")} className={className}>
+        <XIcon />
+      </Button>
+    </>
   );
 }

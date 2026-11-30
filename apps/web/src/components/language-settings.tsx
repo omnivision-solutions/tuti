@@ -30,6 +30,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { UpgradeDialog } from "@/components/upgrade-dialog";
 import { languageLine, type Translations } from "@/lib/language-line";
+import { translationCostLine } from "@/lib/model-tiers";
 import type { UpgradePrompt } from "@/lib/upgrade-prompt";
 
 type Offered = { code: string; name: string; native: string };
@@ -163,8 +164,44 @@ function useLanguageSaves(projectSlug: string) {
     add: (code: string) => run(trpc.languages.add.mutate({ project: projectSlug, code: code as LanguageCode })),
     change: (code: string, changes: LanguageChanges) => run(trpc.languages.change.mutate({ project: projectSlug, code: code as LanguageCode, ...changes })),
     remove: (code: string) => run(trpc.languages.remove.mutate({ project: projectSlug, code: code as LanguageCode })),
+    retranslate: (code: string) => run(trpc.languages.retranslate.mutate({ project: projectSlug, code: code as LanguageCode })),
   };
 }
+
+/** What an action would translate (languages.cost): its pages and about what it costs; null until known. */
+type Estimate = { pages: number; cost: { dollars: number; credits: number | null } | null };
+
+/**
+ * languages.cost for `code` while `open` (a confirm dialog's), asked again each time it opens; "failed" when it couldn't be.
+ * The last one stays while the dialog fades out: `clear` it as the dialog opens, so an opening never shows an older count.
+ */
+function useEstimate(projectSlug: string, code: string | undefined, action: "add" | "retranslate" | "product", open: boolean): [Estimate | "failed" | null, () => void] {
+  const trpc = useTRPCClient();
+  const [estimate, setEstimate] = useState<Estimate | "failed" | null>(null);
+  useEffect(() => {
+    if (!open || !code) return;
+    let current = true;
+    trpc.languages.cost.query({ project: projectSlug, code: code as LanguageCode, action }).then(
+      (found) => current && setEstimate(found),
+      () => current && setEstimate("failed"),
+    );
+    return () => {
+      current = false;
+    };
+  }, [trpc, projectSlug, code, action, open]);
+  return [estimate, () => setEstimate(null)];
+}
+
+/** The dialogs' cost row: "About 1.2 credits", as the glossary's; nothing when it isn't known. */
+const CostRow = ({ estimate }: { estimate: Estimate | "failed" | null }) =>
+  estimate && estimate !== "failed" && estimate.cost ? (
+    <>
+      <dt className="text-muted-foreground">Cost</dt>
+      <dd>{translationCostLine(estimate.cost)}</dd>
+    </>
+  ) : null;
+
+const pagesText = (pages: number) => (pages === 1 ? "1 page" : `${pages.toLocaleString("en")} pages`);
 
 function DefaultLanguage({ projectSlug, value, offered, locked }: { projectSlug: string; value: string; offered: Offered[]; locked: boolean }) {
   const saves = useLanguageSaves(projectSlug);
@@ -218,6 +255,8 @@ function AddLanguage({ projectSlug, defaultName, addable, pages, upgrade }: { pr
   const planId = useId();
   const picked = addable.find((language) => language.code === code);
   const items = Object.fromEntries(addable.map((language) => [language.code, label(language)]));
+  // The same for any language (every published page), so known before one is picked.
+  const [estimate, clearEstimate] = useEstimate(projectSlug, addable[0]?.code, "add", open && !upgrade);
   return (
     <>
       <Button
@@ -228,6 +267,7 @@ function AddLanguage({ projectSlug, defaultName, addable, pages, upgrade }: { pr
         aria-describedby={upgrade ? planId : undefined}
         onClick={() => {
           setCode(null);
+          clearEstimate();
           setOpen(true);
         }}
       >
@@ -264,7 +304,7 @@ function AddLanguage({ projectSlug, defaultName, addable, pages, upgrade }: { pr
                 </SelectContent>
               </Select>
             </div>
-            {/* What it takes on (docs/plan.md, "Nothing large without asking"). The cost comes with translating (L6). */}
+            {/* What it takes on (docs/plan.md, "Nothing large without asking"). */}
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-muted-foreground">Pages</dt>
               <dd>
@@ -272,11 +312,13 @@ function AddLanguage({ projectSlug, defaultName, addable, pages, upgrade }: { pr
               </dd>
               <dt className="text-muted-foreground">New pages</dt>
               <dd>Automatic. You can change it in the language&apos;s ⋯ menu.</dd>
+              <CostRow estimate={estimate} />
             </dl>
             <DialogFooter>
               <DialogClose render={<Button variant="outline" disabled={pending} />}>Cancel</DialogClose>
               <Button
-                disabled={!picked || pending}
+                // Not before its cost is known (or known not to be).
+                disabled={!picked || pending || estimate === null}
                 focusableWhenDisabled
                 onClick={() =>
                   picked &&
@@ -313,6 +355,8 @@ function LanguageRow({ projectSlug, language, native, upgrade, pages }: { projec
   const removed = useRef(false);
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [retranslating, setRetranslating] = useState(false);
+  const [estimate, clearEstimate] = useEstimate(projectSlug, language.code, "retranslate", retranslating);
   const save = (changes: LanguageChanges, done: string) =>
     startTransition(async () => {
       const result = await saves.change(language.code, changes);
@@ -364,6 +408,14 @@ function LanguageRow({ projectSlug, language, native, upgrade, pages }: { projec
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setEditing(true)}>Instructions…</DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => {
+              clearEstimate();
+              setRetranslating(true);
+            }}
+          >
+            Retranslate…
+          </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" onClick={() => setRemoving(true)}>
             Remove
           </DropdownMenuItem>
@@ -378,6 +430,41 @@ function LanguageRow({ projectSlug, language, native, upgrade, pages }: { projec
         </>
       )}
       <InstructionsDialog projectSlug={projectSlug} language={language} native={native} open={editing} onOpenChange={setEditing} />
+      <AlertDialog open={retranslating} onOpenChange={(next) => (next || !pending) && setRetranslating(next)}>
+        <AlertDialogContent closeDisabled={pending}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Retranslate {native}?</AlertDialogTitle>
+            <AlertDialogDescription>{language.newPages === "automatic" ? "Pages kept up to date are translated anew, and any not translated yet." : "Pages kept up to date are translated anew."}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+            <dt className="text-muted-foreground">Pages</dt>
+            <dd>{estimate === "failed" ? "Couldn't count them" : estimate ? pagesText(estimate.pages) : "…"}</dd>
+            <CostRow estimate={estimate} />
+          </dl>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <Button
+              // Not before its count and cost are known (or known not to be: it can still be retranslated).
+              disabled={pending || estimate === null}
+              focusableWhenDisabled
+              onClick={() =>
+                startTransition(async () => {
+                  const result = await saves.retranslate(language.code);
+                  if (result.error) {
+                    toast.error(result.error);
+                    return;
+                  }
+                  toast.success(`Retranslating ${native}`);
+                  startTransition(() => setRetranslating(false));
+                  saves.refresh();
+                })
+              }
+            >
+              {pending ? "Retranslating…" : "Retranslate"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={removing} onOpenChange={(next) => (next || !pending) && setRemoving(next)}>
         <AlertDialogContent closeDisabled={pending} finalFocus={() => (removed.current ? document.getElementById(ADD) : true)}>
           <AlertDialogHeader>
@@ -431,7 +518,28 @@ function InstructionsDialog({
   const saves = useLanguageSaves(projectSlug);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const trpc = useTRPCClient();
+  // The switch changed with pages to translate again: asked first (docs/plan.md, "Nothing large without asking").
+  const [confirm, setConfirm] = useState<{ changes: { instructions: string; productAvailable: boolean }; estimate: Estimate | "failed" } | null>(null);
+  // Apart from `confirm`, so its text stays while it fades out.
+  const [confirming, setConfirming] = useState(false);
   const id = `language-${language.code}`;
+  const commit = (changes: { instructions: string; productAvailable?: boolean }) =>
+    startTransition(async () => {
+      const result = await saves.change(language.code, changes);
+      if (result.error) {
+        setConfirming(false);
+        setError(result.error);
+        return;
+      }
+      toast.success(`Saved ${native}'s instructions`);
+      // Closed with the refresh: opened again before it lands, it would show the instructions from before (#1307).
+      startTransition(() => {
+        setConfirming(false);
+        onOpenChange(false);
+      });
+      saves.refresh();
+    });
   return (
     <Dialog
       open={open}
@@ -448,19 +556,23 @@ function InstructionsDialog({
           onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
+            const productAvailable = form.get("productAvailable") === "on";
+            const changes = { instructions: String(form.get("instructions") ?? ""), productAvailable };
+            setError(null);
+            // Unchanged here, it's left out: a page loaded before another admin's change never undoes it unasked.
+            if (productAvailable === language.productAvailable) {
+              commit({ instructions: changes.instructions });
+              return;
+            }
             startTransition(async () => {
-              const result = await saves.change(language.code, {
-                instructions: String(form.get("instructions") ?? ""),
-                productAvailable: form.get("productAvailable") === "on",
-              });
-              if (result.error) {
-                setError(result.error);
-                return;
+              // A failed estimate still asks, saying so (as Retranslate does): it never blocks the switch.
+              const estimate = await trpc.languages.cost.query({ project: projectSlug, code: language.code as LanguageCode, action: "product" }).catch(() => "failed" as const);
+              if (estimate !== "failed" && estimate.pages === 0) {
+                commit(changes);
+              } else {
+                setConfirm({ changes, estimate });
+                setConfirming(true);
               }
-              toast.success(`Saved ${native}'s instructions`);
-              // Closed with the refresh: opened again before it lands, it would show the instructions from before (#1307).
-              startTransition(() => onOpenChange(false));
-              saves.refresh();
             });
           }}
         >
@@ -501,6 +613,27 @@ function InstructionsDialog({
             </Button>
           </DialogFooter>
         </form>
+        <AlertDialog open={confirming} onOpenChange={(next) => !next && !pending && setConfirming(false)}>
+          <AlertDialogContent closeDisabled={pending}>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Retranslate {native}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {confirm?.changes.productAvailable ? "Button and screen names get translated" : "Button and screen names stay as written"} in pages kept up to date.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+              <dt className="text-muted-foreground">Pages</dt>
+              <dd>{confirm && (confirm.estimate === "failed" ? "Couldn't count them" : pagesText(confirm.estimate.pages))}</dd>
+              <CostRow estimate={confirm?.estimate ?? null} />
+            </dl>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+              <Button disabled={pending} focusableWhenDisabled onClick={() => confirm && commit(confirm.changes)}>
+                {pending ? "Saving…" : "Save"}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );

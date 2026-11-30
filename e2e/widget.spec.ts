@@ -28,12 +28,10 @@ function ssoToken(secret: string, claims: Record<string, unknown>) {
 // data-display, `?theme=dark` (or light, auto) data-theme, and each `?inline=<tab>` an inline mount at that tab (`?inline=`: the default).
 const ssoSecrets = new Map<string, string>();
 
-/** Escape closes the panel once it's hydrated, which may be a moment after what it shows is visible. */
+/** Escape closes the panel (before its page's scripts have run too). */
 async function closeWithEscape(page: Page, panel: Locator) {
-  await expect(async () => {
-    await page.keyboard.press("Escape");
-    await expect(panel).toBeHidden({ timeout: 1_000 });
-  }).toPass();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
 }
 
 /**
@@ -307,16 +305,31 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await ada.emulateMedia({ colorScheme: "dark" });
   await checkpoint(ada, "widget-whats-new-phone-dark");
   await ada.emulateMedia({ colorScheme: "light" });
-  await ada.setViewportSize({ width: 1280, height: 720 });
+  // Before the panel's page has run its scripts (a slow phone), its Close and Escape work all the same.
+  let load!: () => void;
+  const loaded = new Promise<void>((resolve) => (load = resolve));
+  await ada.route("**/_next/static/chunks/**/*.js", async (route) => {
+    await loaded;
+    await route.fallback();
+  });
   await ada.reload();
   await expect(launcher).toHaveAccessibleName("Feedback");
   await launcher.click();
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await expect(widget.getByRole("button", { name: "Sign in to post" })).toBeVisible();
+  // Still held: the page isn't up, so the loader's own Close stands in for the panel's (on a phone).
+  await expect(ada.locator('#tuti-widget > button[aria-label="Close"]')).toBeVisible();
 
   // Escape closes it and gives focus back to the button.
   await closeWithEscape(ada, ada.locator("#tuti-widget"));
   await expect(launcher).toBeFocused();
+  // So does its Close (wide, where the loader has none of its own).
+  await ada.setViewportSize({ width: 1280, height: 720 });
+  await launcher.click();
+  await widget.getByRole("button", { name: "Close" }).click();
+  await expect(ada.locator("#tuti-widget")).toBeHidden();
+  await expect(launcher).toBeFocused();
+  load();
 
   // On the portal's own site (another port of the same host) the session comes along:
   // post, with suggestions while typing.
@@ -2267,21 +2280,17 @@ test("the team sets up the launcher; a customer's site shows it, opens articles 
   await expect(owner.locator('iframe[title="Widget panel preview"]')).toHaveCount(0);
   // The panel's own Close closes it too.
   await previewLauncher("Help & ideas").click();
-  // Retried with its check: a click before the panel's page is ready does nothing.
-  await expect(async () => {
-    await owner.frameLocator('iframe[title="Widget panel preview"]').getByRole("button", { name: "Close" }).click({ timeout: 2_000 });
-    await expect(owner.locator('iframe[title="Widget panel preview"]')).toHaveCount(0, { timeout: 1_000 });
-  }).toPass();
+  await owner.frameLocator('iframe[title="Widget panel preview"]').getByRole("button", { name: "Close" }).click();
+  await expect(owner.locator('iframe[title="Widget panel preview"]')).toHaveCount(0);
   await expect(previewLauncher("Help & ideas")).toHaveAttribute("aria-expanded", "false");
   await expect(previewLauncher("Help & ideas")).toBeFocused();
   // Opened from the keyboard, focus goes into the panel.
   await owner.keyboard.press("Enter");
   await expect(owner.locator('iframe[title="Widget panel preview"]')).toBeFocused();
-  // And Escape there closes it, back on the launcher.
-  await expect(async () => {
-    await owner.keyboard.press("Escape");
-    await expect(owner.locator('iframe[title="Widget panel preview"]')).toHaveCount(0, { timeout: 1_000 });
-  }).toPass();
+  // And Escape there closes it, back on the launcher (once its page has come: before then there's nothing in it to see).
+  await expect(previewPanel.getByRole("button", { name: "Close" })).toBeVisible();
+  await owner.keyboard.press("Escape");
+  await expect(owner.locator('iframe[title="Widget panel preview"]')).toHaveCount(0);
   await expect(previewLauncher("Help & ideas")).toHaveAttribute("aria-expanded", "false");
   await expect(previewLauncher("Help & ideas")).toBeFocused();
   await owner.reload();

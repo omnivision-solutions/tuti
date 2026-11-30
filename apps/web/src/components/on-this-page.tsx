@@ -37,15 +37,16 @@ export function OnThisPage({ headings, lang }: { headings: Heading[]; /** What t
   return (
     <nav aria-label={t("onThisPage")} className="flex flex-col gap-3 text-sm">
       <p className="font-medium text-muted-foreground">{t("onThisPage")}</p>
-      <ul lang={lang} className="flex flex-col border-l">
+      {/* Flush with its label: one left edge, the section being read in the text colour. */}
+      <ul lang={lang} className="flex flex-col">
         {headings.map((heading) => (
           <li key={heading.id}>
             <a
               href={`#${heading.id}`}
               aria-current={heading.id === current ? "location" : undefined}
               className={cn(
-                "-ml-px block border-l-2 border-transparent py-1 pl-3 break-words text-muted-foreground transition-colors hover:text-foreground aria-[current=location]:border-primary aria-[current=location]:font-medium aria-[current=location]:text-soft-foreground",
-                heading.level === 3 && "pl-6",
+                "block py-1 break-words text-muted-foreground transition-colors hover:text-foreground aria-[current=location]:font-medium aria-[current=location]:text-foreground",
+                heading.level === 3 && "pl-3",
               )}
             >
               {heading.text}
