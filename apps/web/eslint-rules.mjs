@@ -2,9 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
 /**
- * The tRPC migration's rules (docs/plan.md, "One way in"), warnings until T12 makes them errors:
- * - `no-server-actions`: no `"use server"`, and no import of a `"use server"` module or of `operations/run.ts`. The list
- *   of files it warns on is what's left to move.
+ * One way in's rules (docs/plan.md, "One way in"), errors:
+ * - `no-server-actions`: no `"use server"`, and no import of a `"use server"` module: features are operations, called
+ *   through tRPC.
  * - `server-boundary`: pages, components, route handlers and `lib/` take from `@tuti/db` and `server/**` only
  *   `serverCaller`, operations, types and constants, so no read or write reaches the database without the check.
  */
@@ -56,9 +56,7 @@ const noServerActions = {
         if (!target) {
           return;
         }
-        if (relative(src, target) === join("server", "operations", "run.ts")) {
-          report(node, "operations/run.ts goes in T12: read through serverCaller(), save through tRPC, run another operation with runOperation, and test with the caller helper in src/test/helpers.ts.");
-        } else if (isServerActions(target)) {
+        if (isServerActions(target)) {
           report(node, `${relative(src, target)} is a "use server" module: call the operation through tRPC instead (docs/plan.md, "One way in").`);
         }
       },
@@ -67,7 +65,7 @@ const noServerActions = {
 };
 
 /** Named in the warning: what only trusted server code calls. */
-const OPERATION_INTERNALS = new Set(["runOperation", "legacyRun", "procedureFor", "authorize", "checked"]);
+const OPERATION_INTERNALS = new Set(["runOperation", "procedureFor", "authorize", "checked"]);
 
 /**
  * Exempt by name, each for its reason, and only for the imports it names (docs/plan.md, "One way in"): the routes that
@@ -76,6 +74,8 @@ const OPERATION_INTERNALS = new Set(["runOperation", "legacyRun", "procedureFor"
 const EXEMPT = [
   // Serve operations rather than call them: REST, MCP, the spec, the API docs.
   { files: /^src\/app\/api\/(v1|mcp|docs)\//, imports: /^server\/(api-auth|operations\/.+|trpc\/context)\.ts$/ },
+  // tRPC's own route serves the router: its context and the router itself.
+  { files: /^src\/app\/api\/trpc\/\[trpc\]\/route\.ts$/, imports: /^server\/trpc\/(context|router)\.ts$/ },
   // Routes that stay routes (T10) acting for the team: the caller from the context function (the cookie session), then
   // createCaller. Autopilot's email buttons.
   { files: /^src\/app\/app\/\(workspace\)\/\[project\]\/autopilot\/\[id\]\/act\/route\.ts$/, imports: /^server\/(session|trpc\/context)\.ts$/ },
@@ -169,8 +169,8 @@ const serverBoundary = {
         }
         const target = resolveImport(context.filename, node.source.value);
         const path = target && relative(src, target);
-        // operations/run.ts and "use server" modules: no-server-actions says so.
-        if (!path?.startsWith("server/") || path === join("server", "operations", "run.ts") || isServerActions(target) || exempt(path)) {
+        // "use server" modules: no-server-actions says so.
+        if (!path?.startsWith("server/") || isServerActions(target) || exempt(path)) {
           return;
         }
         if (path === join("server", "trpc", "server.ts")) {

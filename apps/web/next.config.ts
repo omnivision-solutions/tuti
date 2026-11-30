@@ -20,9 +20,7 @@ const nextConfig = (phase: string): NextConfig => ({
   // Large server-only packages, loaded from node_modules at run time (as the worker does) rather than bundled into
   // every route that reaches them: bundled, they took a quarter of the production build's memory.
   serverExternalPackages: ["@hatchet-dev/typescript-sdk", "graphql", "happy-dom"],
-  // An API reference's spec is uploaded through a server action, and may be 5 MB (OPENAPI_MAX_BYTES); the default is 1 MB.
   experimental: {
-    serverActions: { bodySizeLimit: "6mb" },
     // Workers that collect page data and prerender: one per core by default, each holding the server's code. On a
     // 20-core machine that took more memory than compiling; 37 pages are prerendered, so 4 cost no noticeable time.
     cpus: 4,

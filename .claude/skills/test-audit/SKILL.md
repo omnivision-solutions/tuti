@@ -28,7 +28,7 @@ Before adding a test, or keeping one in an audit, answer:
      `actAs` and the server action, or the REST/MCP route), not its internals;
    - who may call it: the authorization matrix (`apps/web/src/server/authorization.db.test.ts`)
      and the operations matrix (`apps/web/src/server/operations/operations.db.test.ts`);
-   - who may open a page: `pages-authorize.db.test.ts` (until T12 folds it into the matrix);
+   - who may open a page: `pages-authorize.db.test.ts` (the matrix checks operations, not which one a page calls);
    - a screen's flow: its journey in `e2e/`;
    - a pure helper's edge cases: its unit test.
 

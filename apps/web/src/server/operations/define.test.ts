@@ -1,6 +1,3 @@
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-
 import { expect, test, vi } from "vitest";
 import { z } from "zod";
 
@@ -62,16 +59,4 @@ test("an operation's run is out of reach", () => {
   expect((allOperations[0] as { run?: unknown }).run).toBeUndefined();
   expect(allOperations.filter((operation) => "run" in operation)).toEqual([]);
   expect(operations.length).toBeGreaterThan(0);
-});
-
-// legacyRun skips the check: only the caller that checks for itself until it moves (operations/run.ts's call, until
-// T12) may use it. REST and MCP call the router (T2).
-test("legacyRun has only its listed callers", () => {
-  const src = fileURLToPath(new URL("../..", import.meta.url));
-  const files = execFileSync("grep", ["-rl", "--include=*.ts", "--include=*.tsx", "legacyRun", "."], { cwd: src, encoding: "utf8" })
-    .trim()
-    .split("\n")
-    .map((file) => file.replace(/^\.\//, ""))
-    .filter((file) => !/\.test\.tsx?$/.test(file));
-  expect(files.sort()).toEqual(["server/operations/define.ts", "server/operations/run.ts"]);
 });

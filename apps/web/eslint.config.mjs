@@ -27,12 +27,11 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  // One way in (docs/plan.md): no server actions, and the database only behind the check. Warnings until T12, where
-  // the list they print must be empty.
+  // One way in (docs/plan.md): no server actions, and the database only behind the check.
   {
     files: ["src/**/*.ts", "src/**/*.tsx"],
     plugins: { tuti },
-    rules: { "tuti/no-server-actions": "warn", "tuti/server-boundary": "warn" },
+    rules: { "tuti/no-server-actions": "error", "tuti/server-boundary": "error" },
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([
