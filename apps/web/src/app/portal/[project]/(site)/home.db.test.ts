@@ -3,7 +3,7 @@ import { beforeEach, expect, test } from "vitest";
 
 import { getPortal, updatePortal } from "@/server/operations/portal";
 import { call } from "@/server/operations/run";
-import { createProject, redirectTarget, signUp, type TestUser } from "@/test/helpers";
+import { createProject, onPortalHost, redirectTarget, signUp, type TestUser } from "@/test/helpers";
 
 import FeedbackHome from "./feedback/page";
 import PortalHome from "./page";
@@ -16,10 +16,11 @@ let project: Awaited<ReturnType<typeof createProject>>;
 beforeEach(async () => {
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
 });
 
 const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectId: project.id });
-const home = () => redirectTarget(PortalHome({ params: Promise.resolve({ project: project.slug }) } as never));
+const home = () => redirectTarget(PortalHome());
 
 test("the first board, then the roadmap, the changelog or the docs once picked", async () => {
   expect(await call(getPortal, as(), {})).toEqual({ access: "public", home: "feedback" });

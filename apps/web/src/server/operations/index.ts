@@ -365,6 +365,7 @@ import {
   removePortalReader,
   updatePortal,
 } from "./portal";
+import { getPortalBoard, getPortalFeedback } from "./portal-feedback";
 import {
   getArticleFile,
   getCardFile,
@@ -594,6 +595,8 @@ export const all = [
   acceptMyInvitation,
   declineMyInvitation,
   continueToPortal,
+  getPortalFeedback,
+  getPortalBoard,
   getPortalShell,
   listInboxViews,
   getInboxList,

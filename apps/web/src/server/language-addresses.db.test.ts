@@ -9,7 +9,7 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { previewToken } from "@/server/auth/preview-session";
 import { proxy } from "@/proxy";
-import { createProject, signUp } from "@/test/helpers";
+import { createProject, onPortalHost, signUp } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { portalLanguages } from "./language-addresses";
@@ -29,6 +29,7 @@ afterEach(() => {
 async function setUp() {
   const owner = await signUp();
   const project = await createProject(owner);
+  onPortalHost(project.slug);
   const context = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
   // German live, French offline.
   await call(updateLanguages, context, { languages: [{ code: "de", live: true }, { code: "fr" }] });
@@ -90,10 +91,9 @@ test("an API operation's page under a live language's prefix is the portal's own
 test("hreflang: the portal's own pages in every live language, x-default the default's; an article in the default language alone until it's translated", async () => {
   const { project } = await setUp();
   const address = `http://${project.slug}.localhost:3100`;
-  const params = { params: Promise.resolve({ project: project.slug }) } as never;
 
   inLanguage("de", "/de");
-  expect((await feedbackMetadata(params)).alternates).toEqual({
+  expect((await feedbackMetadata()).alternates).toEqual({
     canonical: `${address}/de/feedback`,
     languages: { en: `${address}/feedback`, de: `${address}/de/feedback`, "x-default": `${address}/feedback` },
   });
@@ -102,11 +102,11 @@ test("hreflang: the portal's own pages in every live language, x-default the def
   expect(article.alternates).toEqual({ canonical: `${address}/docs/billing`, types: { "text/markdown": `${address}/docs/billing.md` } });
 
   inLanguage("en");
-  expect((await feedbackMetadata(params)).alternates?.canonical).toBe(`${address}/feedback`);
+  expect((await feedbackMetadata()).alternates?.canonical).toBe(`${address}/feedback`);
 
   // The team's preview of an offline one: kept from search engines, no hreflang.
   inLanguage("fr", "/fr");
-  const preview = await feedbackMetadata(params);
+  const preview = await feedbackMetadata();
   expect(preview.robots).toEqual({ index: false, follow: false });
   expect(preview.alternates).toEqual({ canonical: `${address}/feedback` });
 });

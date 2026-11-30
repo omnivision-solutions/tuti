@@ -6,7 +6,7 @@ import { generateMetadata as boardMetadata } from "@/app/portal/[project]/(site)
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
-import { createProject, signUp, type TestUser } from "@/test/helpers";
+import { createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { boardNames } from "./portal-labels";
@@ -25,6 +25,7 @@ const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectI
 beforeEach(async () => {
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   request.headers = {};
   await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }] });
   const description = "What we should build.";
