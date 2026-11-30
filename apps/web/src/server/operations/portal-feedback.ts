@@ -1,4 +1,5 @@
-import { prisma } from "@tuti/db";
+import { type PostStatus, type PostVisibility, prisma } from "@tuti/db";
+import type { Reach } from "@tuti/jobs";
 import { z } from "zod";
 
 import { ACTIVE_STATUSES, boardStatuses, parsePostFilters, TEAM_SORTS } from "@/lib/post-filters";
@@ -14,8 +15,50 @@ import { type Context, defineOperation } from "./define";
 
 /** The portal's Feedback (its boards' overview, and a board's page), for whoever may read the portal: each page's reads. */
 
-/** A page's own parts, by name, as it shows them: an internal read, in no spec and no MCP tool, so each is the page's type. */
-const parts = (keys: string[]) => z.object(Object.fromEntries(keys.map((key) => [key, z.unknown()])));
+/**
+ * What the portal's Feedback and roadmap send a reader (signed in or not), piece by piece: only what their pages show,
+ * shared by the reads that show it (this file's, the post's page and the roadmap). The pages' types come from the reads'
+ * runs; these say, and under the tests check, that nothing else goes out (docs/plan.md, "After one way in", H2).
+ */
+export const POST_STATUSES = ["OPEN", "UNDER_REVIEW", "PLANNED", "IN_PROGRESS", "COMPLETED", "CLOSED"] as const satisfies readonly PostStatus[];
+export const POST_VISIBILITIES = ["PUBLIC", "PRIVATE", "TEAM"] as const satisfies readonly PostVisibility[];
+const REACH = ["emailed", "team", "optedOut", "turnedOff", "notReader", "unconfirmed", "noAddress"] as const satisfies readonly Reach["status"][];
+/** A date, as JSON has it. */
+export const date = z.iso.datetime();
+/** Someone as the portal shows them: a name and a face, never an id or an address. */
+export const person = z.object({ name: z.string(), image: z.string().nullable() });
+/** A board as a portal page names it: its name in the page's language (and that language), and its own words for posting. */
+export const portalBoard = z.object({ slug: z.string(), name: z.string(), lang: z.string().optional(), postButton: z.string().nullable() });
+/** A board in Feedback's list of them: with its description and how many of its ideas the reader sees aren't done yet. */
+const listedBoard = portalBoard.extend({ description: z.string().nullable(), _count: z.object({ posts: z.number() }) });
+/** An idea as a line shows it (the overview's top ideas, a search's results): its title, status and votes, and whether the reader voted. */
+const idea = z.object({ number: z.number(), title: z.string(), status: z.enum(POST_STATUSES), voteCount: z.number(), voted: z.boolean(), board: z.object({ slug: z.string() }) });
+/** An idea as a board's list shows it: a line of it, who posted it and when, its comments' count. */
+const card = idea.extend({ body: z.string(), commentCount: z.number(), sample: z.boolean(), visibility: z.enum(POST_VISIBILITIES), createdAt: date, author: person });
+/** A shipped idea under the list, and when it shipped. */
+const shippedIdea = z.object({ number: z.number(), title: z.string(), shippedAt: date, board: z.object({ slug: z.string() }) });
+/** Where the reader stands for Get updates: signed in (their address, to confirm it), may vote, would the shipped email reach them. */
+const readerFields = {
+  you: z.object({ email: z.string() }).nullable(),
+  voter: z.boolean(),
+  reach: z.object({ status: z.enum(REACH) }).nullable(),
+};
+
+type ListedPost = Awaited<ReturnType<typeof boardPosts>>["posts"][number];
+/** A board list's post as an idea's line: whether they voted, never who (the votes' ids). */
+const asIdea = ({ number, title, status, voteCount, votes, board }: ListedPost) => ({ number, title, status, voteCount, voted: votes.length > 0, board });
+const asCard = (post: ListedPost) => ({
+  ...asIdea(post),
+  body: post.body,
+  commentCount: post.commentCount,
+  sample: post.sample,
+  visibility: post.visibility,
+  createdAt: post.createdAt,
+  author: post.author,
+});
+type Listed = Awaited<ReturnType<typeof boardsWithCounts>>[number];
+/** A board as Feedback lists it (boardsWithCounts): never its id or its translations. */
+const asListed = ({ slug, name, lang, postButton, description, _count }: Listed) => ({ slug, name, lang, postButton, description, _count });
 
 /** What a list's address asks for (`?q=`, `?status=`, `?sort=`, `?page=`), as its page reads it (parsePostFilters). */
 const listInput = {
@@ -32,16 +75,18 @@ const TOP_IDEAS = 3;
 const SHIPPED_SHOWN = 3;
 
 /**
- * Who's reading: signed in or not, their address (Get updates' confirm link), and their id where they may vote here (not
+ * Who's reading: signed in or not, their address (Get updates' confirm link), and whether they may vote here (not
  * someone a project's single sign-on signed in elsewhere), with whether the shipped email would reach them (Get updates).
  */
 async function reader({ projectId }: Context) {
   const session = await getSession();
   const voter = session && (await canActIn(session.user.id, projectId)) ? session.user.id : null;
+  const reach = voter ? await emailReach(projectId, voter) : undefined;
   return {
-    you: session ? { id: session.user.id, email: session.user.email } : null,
-    voter,
-    reach: voter ? ((await emailReach(projectId, voter)) ?? null) : null,
+    you: session ? { email: session.user.email } : null,
+    voter: !!voter,
+    // Its status only: never the address or unsubscribe token an emailed one carries.
+    reach: reach ? { status: reach.status } : null,
   };
 }
 
@@ -51,17 +96,7 @@ async function names({ projectId, pageLanguage }: Context) {
   return boardNames({ language: pageLanguage ?? language, defaultLanguage: language });
 }
 
-/**
- * A board as the page shows it: its name and description in the page's language (boardNames), never its translations,
- * whose other languages (one not live yet, the team's unpublished draft) aren't the reader's.
- */
-function shown<T extends { translations: unknown }>(board: T): Omit<T, "translations"> {
-  const { translations, ...rest } = board;
-  void translations;
-  return rest;
-}
-
-const project = (projectId: string) => prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { id: true, name: true, slug: true, portalAccess: true } });
+const project = (projectId: string) => prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
 
 /**
  * Feedback: every board the reader sees, each with its top open ideas (Trending's order) and how many more, and what
@@ -76,7 +111,14 @@ export const getPortalFeedback = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object(listInput),
-  output: parts(["project", "boards", "results", "tops", "shipped", "you", "voter", "reach"]),
+  output: z.object({
+    project: z.object({ slug: z.string() }),
+    boards: z.array(listedBoard),
+    results: z.object({ posts: z.array(idea), more: z.boolean() }).nullable(),
+    tops: z.array(z.array(idea)),
+    shipped: z.array(shippedIdea),
+    ...readerFields,
+  }),
   run: async (context, input) => {
     const { projectId } = context;
     const viewer = await currentPostViewer(projectId);
@@ -92,7 +134,15 @@ export const getPortalFeedback = defineOperation({
         : [],
       several && !q ? recentlyShipped(boards.map((board) => board.id), viewer, SHIPPED_SHOWN) : [],
     ]);
-    return { project: portal, boards: boards.map(shown), results, tops, shipped, ...who };
+    const slugOf = new Map(boards.map((board) => [board.id, board.slug]));
+    return {
+      project: portal,
+      boards: boards.map(asListed),
+      results: results && { posts: results.posts.map(asIdea), more: results.more },
+      tops: tops.map((posts) => posts.map(asIdea)),
+      shipped: shipped.map(({ number, title, shippedAt, boardId }) => ({ number, title, shippedAt, board: { slug: slugOf.get(boardId)! } })),
+      ...who,
+    };
   },
 });
 
@@ -111,7 +161,19 @@ export const getPortalBoard = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({ board: z.string().max(200), ...listInput }),
-  output: parts(["project", "board", "moved", "posts", "more", "shipped", "boards", "counts", "you", "voter", "reach", "uploads", "tab"]),
+  output: z.object({
+    project: z.object({ slug: z.string() }).nullable(),
+    board: portalBoard.extend({ description: z.string().nullable(), titlePlaceholder: z.string().nullable(), detailsPlaceholder: z.string().nullable() }).nullable(),
+    moved: z.string().nullable(),
+    posts: z.array(card),
+    more: z.boolean(),
+    shipped: z.array(shippedIdea),
+    boards: z.array(listedBoard),
+    counts: z.partialRecord(z.enum(POST_STATUSES), z.number()),
+    uploads: z.record(z.string(), z.string()).nullable(),
+    tab: z.string().nullable(),
+    ...readerFields,
+  }),
   run: async (context, input) => {
     const { projectId } = context;
     const viewer = await currentPostViewer(projectId);
@@ -129,12 +191,12 @@ export const getPortalBoard = defineOperation({
         detailsPlaceholder: true,
         postVisibility: true,
         off: true,
-        project: { select: { id: true, name: true, slug: true, portalAccess: true } },
+        project: { select: { slug: true } },
       },
     });
     // A Team only board, or one turned off, is the team's: not on the portal for anyone else (post-visibility.ts).
     const board = found && seesBoard(viewer, found) ? found : null;
-    const empty = { project: null, board: null, moved: null, posts: [], more: false, shipped: [], boards: [], counts: {}, you: null, voter: null, reach: null, uploads: null, tab: null };
+    const empty = { project: null, board: null, moved: null, posts: [], more: false, shipped: [], boards: [], counts: {}, you: null, voter: false, reach: null, uploads: null, tab: null };
     if (!board) {
       // An old address of a board that has since moved? Not to the team's own board, but for the team: its new address is the team's too.
       const moved = !found && (await prisma.boardRedirect.findFirst({ where: { projectId, slug: input.board }, select: { board: { select: { slug: true, postVisibility: true, off: true, projectId: true } } } }));
@@ -157,9 +219,19 @@ export const getPortalBoard = defineOperation({
       // For pictures in a new idea: where they're uploaded to (none where uploads aren't set up).
       mediaUrls(),
     ]);
-    const { project: owner, postVisibility, off, ...row } = named(board);
-    void postVisibility;
-    void off;
-    return { ...empty, project: owner, board: shown(row), posts, more, shipped, boards: boards.map(shown), counts, uploads, tab: mine ? "mine" : filters.sort, ...who };
+    const { project: owner, slug, name, description, lang, postButton, titlePlaceholder, detailsPlaceholder } = named(board);
+    return {
+      ...empty,
+      project: owner,
+      board: { slug, name, description, lang, postButton, titlePlaceholder, detailsPlaceholder },
+      posts: posts.map(asCard),
+      more,
+      shipped: shipped.map(({ number, title, shippedAt }) => ({ number, title, shippedAt, board: { slug } })),
+      boards: boards.map(asListed),
+      counts,
+      uploads,
+      tab: mine ? "mine" : filters.sort,
+      ...who,
+    };
   },
 });
