@@ -30,7 +30,12 @@ function linesIn(raw: string): number {
   return raw.slice(0, end).split("\n").length;
 }
 
-const breaksIn = (raw: string) => raw.split("\n").length - 1;
+/** How many line breaks `text` has from `from` to `to`, counted without copying it. */
+function breaksBetween(text: string, from: number, to: number): number {
+  let count = 0;
+  for (let at = text.indexOf("\n", from); at !== -1 && at < to; at = text.indexOf("\n", at + 1)) count++;
+  return count;
+}
 
 /**
  * Marks the lines of code (fenced or indented, at any depth) in `tokens`, read from `text` (whose first line is `line`).
@@ -42,17 +47,22 @@ const breaksIn = (raw: string) => raw.split("\n").length - 1;
  */
 function markCode(tokens: Token[], text: string, line: number, code: Set<number>) {
   const all = () => {
-    for (let at = 0; at < linesIn(text); at++) code.add(line + at);
+    const lines = linesIn(text);
+    for (let at = 0; at < lines; at++) code.add(line + at);
   };
+  // Where the last one found ended, and its line: each search and count goes on from there, so a text is read once.
   let from = 0;
+  let fromLine = line;
   for (const token of tokens) {
     if (token.type !== "code" && token.type !== "list" && token.type !== "blockquote") continue;
     const at = text.indexOf(token.raw, from);
     if (at < 0) return all();
+    const start = fromLine + breaksBetween(text, from, at);
     from = at + token.raw.length;
-    const start = line + breaksIn(text.slice(0, at));
+    fromLine = start + breaksBetween(token.raw, 0, token.raw.length);
     if (token.type === "code") {
-      for (let i = 0; i < linesIn(token.raw); i++) code.add(start + i);
+      const lines = linesIn(token.raw);
+      for (let i = 0; i < lines; i++) code.add(start + i);
     } else if (token.type === "blockquote") {
       // A quote's text is its lines less "> ": as many lines as it has.
       const quote = token as Tokens.Blockquote;
@@ -60,11 +70,14 @@ function markCode(tokens: Token[], text: string, line: number, code: Set<number>
       markCode(quote.tokens, quote.text, start, code);
     } else {
       let after = 0;
+      let afterLine = start;
       for (const item of (token as Tokens.List).items) {
         const where = token.raw.indexOf(item.raw, after);
         if (where < 0 || linesIn(item.text) > linesIn(item.raw)) return all();
+        const itemLine = afterLine + breaksBetween(token.raw, after, where);
         after = where + item.raw.length;
-        markCode(item.tokens, item.text, start + breaksIn(token.raw.slice(0, where)), code);
+        afterLine = itemLine + breaksBetween(item.raw, 0, item.raw.length);
+        markCode(item.tokens, item.text, itemLine, code);
       }
     }
   }
