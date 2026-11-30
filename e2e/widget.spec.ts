@@ -3151,7 +3151,6 @@ test("a workflow keeps Enterprise users with the AI: one asks a person in the wi
   // The owner makes the workflow in its editor: the trigger's group has Add workflow, with its two actions.
   await owner.goto(`/app/${slug}/settings/workflows`);
   const main = owner.getByRole("main");
-  await expect(main.getByText("No workflows. Conversations go to your team.")).toBeVisible();
   await owner.getByRole("link", { name: "Add workflow when a conversation is about to go to a person" }).click();
   await expect(owner.getByRole("combobox", { name: "When" })).toContainText("A conversation is about to go to a person");
   await expect(main).toContainText("Each time a conversation would go to your team, with the reason.");

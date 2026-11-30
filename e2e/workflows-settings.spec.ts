@@ -41,7 +41,7 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   await expect(owner).toHaveTitle(/Workflows · Settings · Acme/);
   const main = owner.getByRole("main");
   // The path, in the order a message takes it: the AI answers once the message triggers have run.
-  await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Spam filter", "New conversation", "User replies", "AI answers first", "Before handover", "Your team"]);
+  await expect(main.getByRole("region", { name: "Workflows" }).getByRole("heading", { level: 2 })).toHaveText(["Spam filter", "New conversation", "User replies", "AI answers first", "Before handover", "Your team"]);
   // Each stop's ⓘ says what it does.
   await main.getByRole("button", { name: "About User replies" }).hover();
   await expect(owner.getByText("On every later message from the user, one that reopens a closed conversation too.")).toBeVisible();
