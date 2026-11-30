@@ -4,6 +4,8 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { portalUrl } from "@/lib/hosts";
 import { lastingImage } from "@/server/media-urls";
+import { updateLanguages } from "@/server/operations/languages";
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 import { GET, OPTIONS } from "./route";
@@ -206,4 +208,35 @@ test("with the popup on, the widget learns the latest announcement itself: its n
   } finally {
     await s3.close();
   }
+});
+
+test("the popup's card in the language the script asks for, where it's live and the entry is translated into it; else the default language's", async () => {
+  const owner = await signUp();
+  const project = await createProject(owner);
+  await prisma.project.update({ where: { id: project.id }, data: { widgetPopup: true } });
+  await call(updateLanguages, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, {
+    languages: [
+      { code: "de", live: true, newPages: "manual" },
+      { code: "fr", live: true, newPages: "manual" },
+      { code: "es", live: false, newPages: "manual" },
+    ],
+  });
+  const entry = await prisma.changelogEntry.create({ data: { projectId: project.id, number: 1, title: "Dark mode", body: "Switch themes.", publishedAt: days(1), announced: true } });
+  for (const language of ["de", "es"]) {
+    await prisma.changelogTranslation.create({
+      data: { entryId: entry.id, projectId: project.id, language, automatic: false, title: `Dunkelmodus (${language})`, body: "Wechsle das Design.", publishedAt: new Date() },
+    });
+  }
+  const card = async (query = "") =>
+    ((await (await GET(new Request(`http://tuti.localhost:3100/api/widget/latest?project=${project.slug}${query}`))).json()) as { announcement: Record<string, unknown> })
+      .announcement;
+
+  expect(await card("&language=de")).toMatchObject({ number: 1, title: "Dunkelmodus (de)", excerpt: "Wechsle das Design.", lang: "de" });
+  // Not translated into French: the default language's, saying so.
+  expect(await card("&language=fr")).toMatchObject({ title: "Dark mode", excerpt: "Switch themes.", lang: "en" });
+  // A language that isn't live (the team's to preview, not visitors'), or none asked: the default language's.
+  expect(await card("&language=es")).toMatchObject({ title: "Dark mode", lang: "en" });
+  const none = await card();
+  expect(none).toMatchObject({ title: "Dark mode" });
+  expect(none.lang).toBeUndefined();
 });
