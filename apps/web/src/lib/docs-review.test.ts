@@ -18,6 +18,8 @@ describe("Docs review summaries", () => {
     expect(fixSummary("Pick one role. Seats can be added anytime. People are admins or members.", "Pick one role. People are admins or members.")).toBe("Removes “Seats can be added anytime”");
     expect(fixSummary("Invite people.", "Invite 10 people.")).toBe("Adds “10 people”");
     expect(fixSummary("Invite 10 people.", "Invite people.")).toBe("Removes “10 people”");
+    expect(fixSummary("You can invite people. You can remove them.", "You can invite people. You can export data. You can remove them.")).toBe("Adds “You can export data”");
+    expect(fixSummary("Pick one role. People can be owners. People are admins or members.", "Pick one role. People are admins or members.")).toBe("Removes “People can be owners”");
   });
   it("finds a quoted source inside paragraphs with other quantities or number words", () => {
     expect(matchingSentence("Each plan has 5 seats.", ["Each plan has 5 seats. You can add up to 10 more from Billing."])).toBe(0);

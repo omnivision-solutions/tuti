@@ -20,10 +20,17 @@ export function fixSummary(before: string, after: string) {
   const removed = a.slice(start, a.length - end), added = b.slice(start, b.length - end);
   // Only spacing changed (a paragraph split, say): no words to name.
   if (!removed.length && !added.length) return null;
-  // A number alone ("Adds “10”") says nothing, so it takes the unchanged word after it.
-  const worded = (words: string[]) => (/\p{L}/u.test(words.join(" ")) || !end ? words : [...words, a[a.length - end]!]);
-  if (!removed.length) return `Adds ${quote(worded(added))}`;
-  if (!added.length) return `Removes ${quote(worded(removed))}`;
+  // The run in `words` (the longer side) that only one side has.
+  const run = (words: string[], n: number) => {
+    // A sentence opening like the next one ("You can…") matched as unchanged: slide back to the sentence's start.
+    let from = start;
+    while (from > 0 && words[from + n - 1] === words[from - 1] && !/[.!?]$/.test(words[from - 1]!)) from--;
+    // A number alone ("Adds “10”") says nothing, so it takes the unchanged word after it.
+    const to = from + n + (/\p{L}/u.test(words.slice(from, from + n).join(" ")) ? 0 : 1);
+    return words.slice(from, Math.min(to, words.length));
+  };
+  if (!removed.length) return `Adds ${quote(run(b, added.length))}`;
+  if (!added.length) return `Removes ${quote(run(a, removed.length))}`;
   // A replacement keeps one unchanged word after it, so "5 seats" reads as more than a number.
   return `${quote(a.slice(start, a.length - Math.max(0, end - 1)))} becomes ${quote(b.slice(start, b.length - Math.max(0, end - 1)))}`;
 }
