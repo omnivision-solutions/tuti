@@ -194,7 +194,7 @@ test("a save and a Keep up to date that land read the page again, as their serve
 });
 
 test("a Keep up to date asked for while a save is on its way waits for it: one at a time, in the order asked", async () => {
-  let answer = (_: unknown) => {};
+  let answer = (_: { version: string }) => {};
   // The save before it changed the text: from the token it was asked from, the Keep is refused as changed meanwhile.
   answerEach(() => new Promise((resolve) => (answer = resolve)), async () => {
     throw refused("It or the entry changed since you opened it", "changed");
@@ -260,7 +260,7 @@ test("a save that leaves the text as it was is what the next save goes from; the
   await submit();
   await submit();
   expect(saved(1).version).toBe("v2");
-  let answer = (_: unknown) => {};
+  let answer = (_: { version: string }) => {};
   saveTranslation.mockReturnValue(new Promise((resolve) => (answer = resolve)));
   await form({ code: "de", keepUpToDate: true });
   const second = document.querySelectorAll<HTMLInputElement>('[role="switch"]')[1]!;
@@ -371,7 +371,6 @@ test("an edit in the text that fires no input event (Enter, paste, drop) counts 
 });
 
 test("text typed while the toggle's request is on its way counts: its refusal doesn't read the page again over it", async () => {
-  let answer = (_: unknown) => {};
   let fail = (_: unknown) => {};
   saveTranslation.mockReturnValue(new Promise((_, reject) => (fail = reject)));
   await form({ keepUpToDate: true });
@@ -397,7 +396,7 @@ test("a form with nothing typed goes from the page's new read; one with edits ke
 });
 
 test("text typed while a save is on its way stays unsaved: a later read's token isn't taken for it", async () => {
-  let answer = (_: unknown) => {};
+  let answer = (_: { version: string }) => {};
   saveTranslation.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValue({ version: "v-later" });
   const { render } = await form({ version: "v1" });
   await act(async () => type(title(), "Erste Fassung"));
@@ -412,7 +411,7 @@ test("text typed while a save is on its way stays unsaved: a later read's token 
 });
 
 test("typing while a save is on its way survives the page's next read, which shows what the save stored: the form isn't remounted", async () => {
-  let answer = (_: unknown) => {};
+  let answer = (_: { version: string }) => {};
   saveTranslation.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
   const { render } = await form({ version: "v1" });
   await act(async () => type(title(), "Gespeicherter Titel"));
@@ -460,7 +459,7 @@ test("text in a new read this editor can't read stays read-only, as on a first r
 });
 
 test("a save's answer that comes after a newer read leaves the newer read's token", async () => {
-  let answer = (_: unknown) => {};
+  let answer = (_: { version: string }) => {};
   saveTranslation.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValue({ version: "v-next" });
   const { render } = await form({ version: "v1" });
   await submit();
@@ -477,7 +476,7 @@ test("a save's answer that comes after a newer read leaves the newer read's toke
 });
 
 test("a save's answer that comes after the same text's newer read was taken keeps that read's token", async () => {
-  let answer = (_: unknown) => {};
+  let answer = (_: { version: string }) => {};
   saveTranslation.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValue({ version: "v-next" });
   const { render } = await form({ version: "v1" });
   // Saved as it is (to clear a mark, say), nothing typed; a newer read with the same text lands before its answer.
