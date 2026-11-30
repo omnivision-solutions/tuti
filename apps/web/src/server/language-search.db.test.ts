@@ -204,7 +204,11 @@ test("the API's article (articles.get) with a `language`: its translation there,
   await article("Health", "All systems go.", { title: "Status", slug: "status", body: "Alles läuft." });
   expect(await call(getArticle, reader, { slug: "status", language: "de" })).toMatchObject({ slug: "status", title: "Status", body: "Alles läuft.", language: "de" });
   expect(await call(getArticle, reader, { slug: "status" })).toMatchObject({ slug: "state", title: "Status", body: "Where things stand." });
-  // One the reader can't see is passed over for the next the slug names: the German one hidden, the other (not translated).
+  // For some readers only (its page shows them a lock): missing to the rest, never the other article the slug names.
+  await prisma.article.updateMany({ where: { projectId: project.id, slug: "health" }, data: { access: "GROUPS", noAccess: "LOCK" } });
+  await expect(call(getArticle, reader, { slug: "status", language: "de" })).rejects.toMatchObject({ status: 404 });
+  await prisma.article.updateMany({ where: { projectId: project.id, slug: "health" }, data: { access: "INHERIT", noAccess: "INHERIT" } });
+  // One without a page (hidden) is passed over for the next the slug names: the German one hidden, the other (not translated).
   await call(updateArticle, as(), { slug: "health", listing: "hidden" });
   const other = await call(getArticle, reader, { slug: "status", language: "de" });
   expect(other).toMatchObject({ slug: "state", body: "Where things stand.", url: `${portal}/de/docs/state` });

@@ -1030,18 +1030,13 @@ export const getArticle = defineOperation({
     // Checked first: a language the portal doesn't serve is refused whatever the slug.
     const language = await apiLanguage(projectId, input.language);
     const [candidates, team] = await Promise.all([articlesByRef(projectId, input.slug, language?.code), isTeam(actor, projectId)]);
-    // An article without a page (a draft, hidden or AI only) is as good as missing to everyone but the team, nor one that
-    // isn't for them (see articles.list): the first of the candidates they may see, as its page there finds it.
+    // An article without a page (a draft, hidden or AI only) is as good as missing to everyone but the team: the first
+    // candidate with one. Nor one that isn't for them (see articles.list): missing then, never another the slug names
+    // (its page may show it to them with a lock).
+    const article = team ? candidates[0] : candidates.find((candidate) => candidate.publishedAt && SERVED.includes(candidate.listing));
     const visible = async (id: string) =>
       (await prisma.article.count({ where: { id, ...(await readableArticle(projectId, await actorReader(actor, projectId))) } })) > 0;
-    let article: ArticleRow | undefined;
-    for (const candidate of candidates) {
-      if (team || (candidate.publishedAt && SERVED.includes(candidate.listing) && (await visible(candidate.id)))) {
-        article = candidate;
-        break;
-      }
-    }
-    if (!article) {
+    if (!article || (!team && !(await visible(article.id)))) {
       throw new OperationError(404, "not_found", `There's no article “${input.slug}”`);
     }
     const portal = await portalOf(projectId);
