@@ -27,7 +27,7 @@ export function latestAnnouncement(project: Prisma.ProjectWhereInput, reader: Re
   return prisma.changelogEntry.findFirst({
     where: { project, announced: true, ...visibleEntry(reader), publishedAt: { not: null, gte: freshSince() } },
     orderBy: [{ publishedAt: "desc" }, { number: "desc" }],
-    select: { id: true, publishedAt: true },
+    select: { id: true, number: true, publishedAt: true },
   });
 }
 
