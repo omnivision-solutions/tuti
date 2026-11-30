@@ -19,7 +19,7 @@ Done when every test file in the area has a recorded result.
 ## 2. Lanes
 
 Split the area along its production owners, not file names: each operation group
-(`apps/web/src/server/operations/<area>`), its server actions and pages, its components, its
+(`apps/web/src/server/operations/<area>`), its pages, its components, its
 jobs (`packages/jobs`), its REST and MCP routes, its journeys. Include the area's rows in the
 shared matrices (read-only: see step 5) and its cases in shared suites (API docs, routes).
 
@@ -47,7 +47,7 @@ Done when every declaration has a mark and evidence.
 ## 4. Layer plan
 
 A second read-only pass, starting from the ledger, looks for whole redundant layers: an
-operation's behaviour proved again through its server action, its REST route, its MCP tool
+operation's behaviour proved again through its REST route, its MCP tool
 and its journey; a component's unit test replaying what its journey shows. Name the **keeper**
 per contract, preferring the real boundary (the db test calling the operation, a testkit fake
 for the outside service) over a mocked collaborator. Before calling a test redundant, read the
