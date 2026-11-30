@@ -7,8 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { timeAgo } from "@/lib/format";
-import { docsGaps } from "@/server/operations/docs-insights";
-import { reportingPage, sampleGaps } from "@/server/reporting";
+import { reportingPage } from "@/lib/reporting-page";
 
 export const metadata = { title: "Unanswered questions · Reporting" };
 
@@ -23,8 +22,8 @@ const CAUSES: Record<string, string> = {
 /** Reporting → AI support → Unanswered questions: what the AI couldn't answer or answered unhelpfully, grouped: topics to write about. */
 export default async function ReportingUnansweredPage(props: PageProps<"/app/[project]/reporting/unanswered">) {
   const [{ project: slug }, { range: given }] = await Promise.all([props.params, props.searchParams]);
-  const { membership, range, locked, sample, upgrade } = await reportingPage(slug, given);
-  const gaps = sample ? sampleGaps(range) : await docsGaps(membership.project.id, range.since, range.until);
+  const { read: reports, range, locked, upgrade } = await reportingPage(slug, "gaps", given);
+  const gaps = reports.gaps!;
   return (
     <ReportPane title="Unanswered questions" range={range} locked={locked} upgrade={upgrade}>
       <Card>

@@ -1329,6 +1329,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     call: (caller, slug, f) => caller.redirects.delete({ project: slug, id: f.redirectId }),
   },
   "redirects.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.redirects.list({ project: slug }) },
+  // Reporting's pages (a project without Reporting reads made-up numbers).
+  "reports.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.reports.page({ project: slug, report: "docs" }) },
   // Feedback → Roadmap, the team's.
   "roadmap.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.roadmap.team({ project: slug }) },
   "sampleContent.add": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.sampleContent.add({ project: slug }) },

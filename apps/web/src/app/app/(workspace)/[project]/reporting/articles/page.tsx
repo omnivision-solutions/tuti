@@ -5,8 +5,7 @@ import { count, countTrend, helpfulTrend, percent, plural, ReportPane, Stat, Sta
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { withRange } from "@/lib/report-range";
-import { docsReport } from "@/server/operations/reports";
-import { reportingPage, sampleDocsReport } from "@/server/reporting";
+import { reportingPage } from "@/lib/reporting-page";
 
 export const metadata = { title: "Articles · Reporting" };
 
@@ -20,8 +19,8 @@ const rateOf = ({ helpful, notHelpful }: { helpful: number; notHelpful: number }
 export default async function ReportingArticlesPage(props: PageProps<"/app/[project]/reporting/articles">) {
   const [{ project: slug }, { sort: given, range: rangeGiven }] = await Promise.all([props.params, props.searchParams]);
   const sort: Sort = SORTS.find((by) => by === given) ?? "views";
-  const { membership, range, locked, sample, upgrade } = await reportingPage(slug, rangeGiven);
-  const report = sample ? sampleDocsReport(range) : await docsReport(membership.project.id, range);
+  const { read: reports, range, locked, upgrade } = await reportingPage(slug, "docs", rangeGiven);
+  const report = reports.docs!;
   const { totals, articles: read } = report;
   // Counts the most first; the helpful rate the least first (what readers find unhelpful), those without answers last; most read first
   // among equals (the report's order).

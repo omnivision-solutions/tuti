@@ -4,16 +4,15 @@ import { ItemList, ItemRow } from "@/components/item-list";
 import { count, countTrend, DailyChart, helpfulTrend, percent, ReportPane, Stat, Stats } from "@/components/reports";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { timeAgo } from "@/lib/format";
-import { docsReport } from "@/server/operations/reports";
-import { reportingPage, sampleDocsReport } from "@/server/reporting";
+import { reportingPage } from "@/lib/reporting-page";
 
 export const metadata = { title: "Feedback · Reporting" };
 
 /** Reporting → Docs → Feedback: readers' answers to "Was this helpful?" under articles, and what those who said "No" missed. */
 export default async function ReportingFeedbackPage(props: PageProps<"/app/[project]/reporting/feedback">) {
   const [{ project: slug }, { range: given }] = await Promise.all([props.params, props.searchParams]);
-  const { membership, range, locked, sample, upgrade } = await reportingPage(slug, given);
-  const report = sample ? sampleDocsReport(range) : await docsReport(membership.project.id, range);
+  const { read: reports, range, locked, upgrade } = await reportingPage(slug, "docs", given);
+  const report = reports.docs!;
   const { totals } = report;
   return (
     <ReportPane title="Feedback" range={range} locked={locked} upgrade={upgrade}>

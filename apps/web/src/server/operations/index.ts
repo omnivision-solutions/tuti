@@ -395,6 +395,7 @@ import {
   listRedirects,
 } from "./redirects";
 import { getReports } from "./reports";
+import { getReportsPage } from "./reports-page";
 import { getTeamRoadmap } from "./roadmap";
 import {
   publishScheduledNow,
@@ -698,6 +699,7 @@ export const all = [
   getDocsTab,
   getNewArticle,
   getReports,
+  getReportsPage,
   createArticle,
   updateArticle,
   publishArticle,
