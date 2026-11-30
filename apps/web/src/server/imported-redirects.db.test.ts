@@ -75,12 +75,16 @@ test("an imported translated address goes to the language's page while it's live
   expect(await where("/de/articles/0200001-willkommen-bei-acme")).toBe(`308 http://${host()}/docs`);
 });
 
-test("an address that's one of the portal's own pages isn't redirected, and is reported", async () => {
+test("an address that's one of the portal's own pages, under a language's prefix or not, isn't redirected, and is reported", async () => {
   Object.assign(featurebase.fixtures.articles[0]!, { externalUrl: "https://help.acme.example/docs/billing" });
+  Object.assign(featurebase.fixtures.articles[1]!, { externalUrl: "https://help.acme.example/de/docs/billing" });
   await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
   await importsSettled();
-  expect((await call(getImport, as(), {})).import!.counts.notRedirected).toEqual({ imported: 0, leftOut: { "taken by the portal's own pages (not redirected)": 1 } });
+  expect((await call(getImport, as(), {})).import!.counts.notRedirected).toEqual({ imported: 0, leftOut: { "taken by the portal's own pages (not redirected)": 2 } });
   expect(await prisma.importedRedirect.count({ where: { projectId: project.id } })).toBe(0);
+  // Nor is a rule there followed, whatever made it: the page's own handling (here, German isn't a language of the portal's).
+  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/de/docs/billing", to: "/docs/welcome-to-acme" } });
+  expect(await where("/de/docs/billing")).toBe(`307 http://${host()}/docs/billing`);
 });
 
 test("an address with the team's rule, or past 10,000 imported ones, isn't redirected, and is reported", async () => {

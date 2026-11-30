@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { type HtmlContent, htmlToContent, type LeftOut, type LeftOutReason, type MediaImporter } from "@tuti/content/html";
 import { Prisma, prisma } from "@tuti/db";
 import { articleLimit, isLanguage, type Language, LANGUAGE_CODES, LANGUAGES, languageLimit, MAX_ARTICLE_LENGTH } from "@tuti/shared";
-import { destinationKey, MAX_IMPORTED_REDIRECTS, MAX_REDIRECTS, portalPage, redirectFrom, redirectKey } from "@tuti/shared/portal-redirects";
+import { destinationKey, MAX_IMPORTED_REDIRECTS, MAX_REDIRECTS, portalPage, redirectFrom, redirectKey, reservedPath } from "@tuti/shared/portal-redirects";
 
 import { recordRevision } from "./article-layers";
 import { lostAfterMs, translationSource, versionPublished } from "./article-translation";
@@ -351,7 +351,10 @@ async function keepImportedAddresses(tx: Tx, job: ImportJob, addresses: { addres
     }
     const taken = await tx.portalRedirect.findUnique({ where, select: { id: true } });
     kept ??= await tx.importedRedirect.count({ where: { projectId: job.projectId } });
-    if (portalPage(from.from)) {
+    // As proxy.ts sees it: without a language's prefix, the portal's home, one of its pages or its own addresses.
+    const prefix = /^\/([^/]+)/.exec(from.from)?.[1];
+    const bare = prefix && LANGUAGE_CODES.some((code) => code.toLowerCase() === prefix) ? from.from.slice(prefix.length + 1) || "/" : from.from;
+    if (bare === "/" || portalPage(bare) || reservedPath(bare)) {
       tally(job.counts, "notRedirected", "taken by the portal's own pages (not redirected)");
     } else if (taken) {
       tally(job.counts, "notRedirected", "already part of another redirect (not redirected)");
