@@ -33,8 +33,7 @@ import { call } from "./operations/run";
  * projects' teams, lower roles) without changing anything, and work for the
  * lowest level allowed (so the refusals aren't just bad arguments).
  */
-const modules = {
-};
+const modules = {};
 
 const MATRIX_SPEC = JSON.stringify({ openapi: "3.1.0", info: { title: "Matrix", version: "1" }, paths: { "/posts": { get: { summary: "List posts", responses: { 200: { description: "OK" } } } } } });
 
@@ -54,7 +53,6 @@ type Case = {
 type Matrix = { [M in keyof typeof modules]: { [A in keyof (typeof modules)[M]]: Case } };
 
 const matrix: Matrix = {
-
   // The inbox's workflows are settings: owners and admins only, like Settings → Inbox.
 };
 
