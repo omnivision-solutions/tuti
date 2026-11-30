@@ -784,6 +784,9 @@ export async function isArticleSlug(projectSlug: string, slug: string): Promise<
 /** An article's ID (Article.publicId): `a_` and 8 lowercase letters and digits, which no slug can be (they have no `_`). */
 export const ARTICLE_ID = /^a_[a-z0-9]{8}$/;
 
+/** How operations taking a live article by its default-language slug or its ID (ARTICLE_ID) describe that input. */
+export const ARTICLE_REF = "The article's slug (the end of its address, /docs/<slug>, in the default language) or its ID (`a_…`, from its `id`)";
+
 /**
  * The article read at the slug an ID led to, if it's still the one asked for: renamed and its slug reused
  * between the two reads, it's another article, and the reader gets "not found" rather than that one.

@@ -4,7 +4,7 @@ import { codeChangesEnabled, creditsEnabled, creditsPerUsageDollar, log } from "
 import { z } from "zod";
 
 import { aiOrRefuse } from "./credits";
-import { ARTICLE_ID } from "../docs-queries";
+import { ARTICLE_ID, ARTICLE_REF } from "../docs-queries";
 import { actingUserId, defineOperation, OperationError } from "./define";
 
 /**
@@ -18,7 +18,7 @@ const slug = z
   .trim()
   .min(1)
   .max(80)
-  .describe("The article's slug (the end of its address, /docs/<slug>, in the default language) or its ID (`a_…`, from its `id`)")
+  .describe(ARTICLE_REF)
   .meta({ examples: ["getting-started"] });
 
 const isoTime = (what: string) => z.string().describe(`${what} (ISO 8601)`).meta({ examples: ["2026-11-02T09:30:00.000Z"] });

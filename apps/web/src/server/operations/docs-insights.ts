@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { Reader } from "@/lib/read-access";
 import { visibleArticleSql } from "@/lib/reader-groups";
 
+import { ARTICLE_ID, ARTICLE_REF } from "../docs-queries";
 import { actorReader } from "../portal-access";
 import { author, authorId } from "./create";
 import { defineOperation, OperationError } from "./define";
@@ -20,7 +21,7 @@ export { INSIGHTS_DAYS };
 export const MAX_FEEDBACK_COMMENT = 500;
 
 export const answerFields = z.object({
-  slug: z.string().trim().min(1).max(80).describe("The article's slug: the end of its address, /docs/<slug>").meta({ examples: ["getting-started"] }),
+  slug: z.string().trim().min(1).max(80).describe(ARTICLE_REF).meta({ examples: ["getting-started"] }),
   helpful: z.boolean().describe("The answer to “Was this helpful?”").meta({ examples: [false] }),
   comment: z
     .string()
@@ -41,21 +42,25 @@ export async function saveAnswer(projectId: string, readerId: string, input: z.i
     throw new OperationError(400, "invalid_input", "Only a “No” takes a comment");
   }
   // One statement: the article is checked as the answer is saved.
-  const saved = await prisma.$queryRaw<{ helpful: boolean; comment: string | null }[]>`
+  // By its slug or its ID; the answer names its slug either way.
+  const named = ARTICLE_ID.test(input.slug) ? Prisma.sql`a."publicId" = ${input.slug}` : Prisma.sql`a.slug = ${input.slug}`;
+  const saved = await prisma.$queryRaw<{ helpful: boolean; comment: string | null; slug: string }[]>`
+    WITH target AS (
+      SELECT a.id, a.slug FROM article a
+      WHERE a."projectId" = ${projectId} AND ${named} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL
+        AND a.listing IN ('EVERYWHERE', 'UNLISTED') AND ${visibleArticleSql(reader)}
+    )
     INSERT INTO article_feedback ("articleId", "readerId", helpful, comment, "updatedAt")
-    SELECT a.id, ${readerId}, ${input.helpful}, ${comment}, now()
-    FROM article a
-    WHERE a."projectId" = ${projectId} AND a.slug = ${input.slug} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL
-      AND a.listing IN ('EVERYWHERE', 'UNLISTED') AND ${visibleArticleSql(reader)}
+    SELECT target.id, ${readerId}, ${input.helpful}, ${comment}, now() FROM target
     ON CONFLICT ("articleId", "readerId") DO UPDATE SET
       helpful = EXCLUDED.helpful,
       comment = CASE WHEN EXCLUDED.helpful THEN NULL ELSE coalesce(EXCLUDED.comment, article_feedback.comment) END,
       "updatedAt" = now()
-    RETURNING helpful, comment`;
+    RETURNING helpful, comment, (SELECT slug FROM target)`;
   if (!saved[0]) {
     throw new OperationError(404, "not_found", `There's no article “${input.slug}”`);
   }
-  return { slug: input.slug, ...saved[0] };
+  return saved[0];
 }
 
 export const answerArticle = defineOperation({

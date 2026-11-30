@@ -25,6 +25,7 @@ import {
   versionSections,
 } from "@tuti/jobs";
 import { aiEnabled, contentHash, LANGUAGE_CODES, LANGUAGES, MAX_ARTICLE_LENGTH } from "@tuti/shared";
+import { ARTICLE_REF } from "../docs-queries";
 import { z } from "zod";
 
 import { articleVersionState } from "@/lib/changelog-versions";
@@ -47,7 +48,7 @@ const articleSlug = z
   .trim()
   .min(1)
   .max(80)
-  .describe("The article's slug (the end of its address, /docs/<slug>, in the default language) or its ID (`a_…`, from its `id`)")
+  .describe(ARTICLE_REF)
   .meta({ examples: ["billing"] });
 const language = z.enum(LANGUAGE_CODES).describe("The language's code").meta({ examples: ["de"] });
 /**

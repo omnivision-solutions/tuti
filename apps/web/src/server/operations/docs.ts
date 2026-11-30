@@ -44,7 +44,7 @@ import { type Access, ACCESSES, fromNoAccess, fromReadAccess, type Level, NO_ACC
 import { claimsOf, levelSelect, MAX_READER_GROUPS, readerGroup } from "@/lib/reader-groups";
 
 import { attachMedia, displayDoc, readContent } from "../content";
-import { ARTICLE_ID, articleSeenAs, currentVersions, inTreeOrder, listedArticle, readableArticle, readingOrder } from "../docs-queries";
+import { ARTICLE_ID, ARTICLE_REF, articleSeenAs, currentVersions, inTreeOrder, listedArticle, readableArticle, readingOrder } from "../docs-queries";
 import { searchFor } from "../docs-search";
 import { apiLanguage, languageField } from "./docs-ask";
 import { actorReader } from "../portal-access";
@@ -80,7 +80,7 @@ const articleSlug = slug.describe("The article's slug: the end of its address, /
  * whatever its slug in any language (articles.get with a `language` gives the translation's slug, which these don't take).
  */
 const articleRef = slug
-  .describe("The article's slug (the end of its address, /docs/<slug>, in the default language) or its ID (`a_…`, from its `id`)")
+  .describe(ARTICLE_REF)
   .meta({ examples: ["getting-started", "a_7k2m9x4p"] });
 const collectionSlug = slug.describe("The collection's slug").meta({ examples: ["basics"] });
 const tabSlug = slug.describe("The tab's slug: the end of its address, /docs/<slug>").meta({ examples: ["guides"] });

@@ -127,6 +127,14 @@ test("an API key answers for someone from its app, once per person", async () =>
   expect(await prisma.user.findUnique({ where: { id: answer!.readerId }, select: { name: true } })).not.toBeNull();
 });
 
+test("an API key answers by the article's ID too, and is told its slug", async () => {
+  const key = { actor: { kind: "apiKey" as const, keyId: "k", projectId: project.id, scope: "write" as const, createdById: owner.id }, projectId: project.id };
+  const { publicId } = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug: "inviting-your-team" }, select: { publicId: true } });
+  expect(await call(answerOperation, key, { slug: publicId, helpful: true, author: { id: "app-user-2" } })).toEqual({ slug: "inviting-your-team", helpful: true, comment: null });
+  expect(await feedback()).toEqual([expect.objectContaining({ helpful: true })]);
+  await expect(call(answerOperation, key, { slug: "a_zzzzzzzz", helpful: true, author: { id: "app-user-2" } })).rejects.toMatchObject({ status: 404 });
+});
+
 test("views count per article and day, skipping crawlers", async () => {
   anonymous();
   await countArticleView(project.slug, "inviting-your-team");
