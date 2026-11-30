@@ -153,12 +153,22 @@ export const deleteRedirect = defineOperation({
 export const removeImportedRedirects = defineOperation({
   name: "redirects.removeImported",
   title: "Remove imported redirects",
-  summary: "Stop every old address an import from another tool kept (redirects.list's `imported`): they're the portal's again. The team's redirects stay.",
+  summary:
+    "Stop every old address an import from another tool kept (redirects.list's `imported`): they're the portal's again. The team's redirects stay. Not while an import is bringing the help center across (409): it would keep adding them.",
   method: "DELETE",
   path: "/imported-redirects",
   scope: "write",
   access: "admin",
+  errors: [409],
   input: z.object({}),
   output: z.object({ removed: z.number().int().describe("How many were removed").meta({ examples: [120] }) }).describe("The imported redirects removed"),
-  run: async ({ projectId }) => ({ removed: (await prisma.importedRedirect.deleteMany({ where: { projectId } })).count }),
+  run: async ({ projectId }) =>
+    prisma.$transaction(async (tx) => {
+      // Under the project's lock, which an import's pages save under too: none adds one after this.
+      await lockProject(tx, projectId);
+      if (await tx.dataImport.findFirst({ where: { projectId, state: "RUNNING", parts: { has: "docs" } }, select: { id: true } })) {
+        throw new OperationError(409, "conflict", "An import is bringing your help center across. Remove its redirects once it's done.");
+      }
+      return { removed: (await tx.importedRedirect.deleteMany({ where: { projectId } })).count };
+    }),
 });

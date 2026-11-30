@@ -74,6 +74,11 @@ test("an imported translated address goes to the language's page while it's live
   await call(createRedirect, as(), { from: "/de/articles/0200001-willkommen-bei-acme", to: "/docs" });
   expect(await where("/de/articles/0200001-willkommen-bei-acme")).toBe(`308 http://${host()}/docs`);
 
+  // Not while an import brings the help center across: it would keep adding them.
+  const running = await prisma.dataImport.create({ data: { projectId: project.id, source: "FEATUREBASE", parts: ["docs"], state: "RUNNING", step: "docs-content" } });
+  await expect(call(removeImportedRedirects, as(), {})).rejects.toMatchObject({ status: 409, message: "An import is bringing your help center across. Remove its redirects once it's done." });
+  await prisma.dataImport.update({ where: { id: running.id }, data: { state: "DONE" } });
+
   // Remove imported redirects: the old addresses are the portal's again, the team's rule stays.
   expect(await call(removeImportedRedirects, as(), {})).toEqual({ removed: 2 });
   expect(await where("/en/articles/0200001-welcome-to-acme")).not.toMatch(/^308 /);
