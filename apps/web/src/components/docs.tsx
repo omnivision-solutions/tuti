@@ -392,11 +392,11 @@ export function ArticleForm({
             name="description"
             aria-describedby="new-article-description-hint"
             maxLength={300}
-            placeholder="A short summary for search results"
+            placeholder="A short summary of the article"
             className="docs-new-description text-sm"
             rows={1}
           />
-          <FieldDescription id="new-article-description-hint">Shows in search results and link previews.</FieldDescription>
+          <FieldDescription id="new-article-description-hint">Shows under the title, in search results and in link previews.</FieldDescription>
           </Field>
         )}
         {!article && (
