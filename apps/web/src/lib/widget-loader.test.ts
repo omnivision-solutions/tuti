@@ -114,7 +114,9 @@ type FakePage = ReturnType<typeof loadWidget>;
  * Runs the loader on a fake page whose script tag has `attributes`, with /api/widget/latest answering
  * `latest`, /api/widget/seen answering `seen` and this browser having seen announcements up to `seenHere`.
  */
-function loadWidget({ attributes = {}, settings, latest = { latest: null, launcher: null }, seen = null, messages = 0, privateLatest, seenAfter, seenHere, narrow = false, motion, before, own = null, browserLanguages }: {
+function loadWidget({ attributes = {}, settings, latest = { latest: null, launcher: null }, seen = null, messages = 0, privateLatest, seenAfter, seenHere, narrow = false, motion, before, own = null, browserLanguages, latestAfter }: {
+  /** /api/widget/latest answers once this settles (a slow server). */
+  latestAfter?: Promise<void>;
   attributes?: Record<string, string>;
   /** The browser's languages (navigator.languages); none by default. */
   browserLanguages?: string[];
@@ -257,6 +259,7 @@ function loadWidget({ attributes = {}, settings, latest = { latest: null, launch
           return { ok: true, json: async () => ({ seen, messages, ...(told !== undefined && { latest: told }) }) };
         }
         if (latest === "hang") return new Promise(() => {});
+        await latestAfter;
         if (!latest) throw new TypeError("Failed to fetch");
         return { ok: true, json: async () => latest };
       }),
@@ -2185,6 +2188,18 @@ test("panels opened before the portal's languages are known move to the widget's
   await settled();
   expect(later.frame!.src).toBe("https://acme.tuti.example/de/widget?tab=docs&article=a_7k2m9x4p");
   expect(later.inlineFrames.map((frame) => frame.src)).toEqual(["https://acme.tuti.example/de/widget?tab=docs&display=inline"]);
+  // A panel that has loaded meanwhile stays where it is (an idea half typed, an answer coming); its next page is in German.
+  let answer = () => {};
+  const loaded = loadWidget({ attributes: { "data-locale": "de" }, latest: LANGUAGES, latestAfter: new Promise<void>((resolve) => (answer = resolve)), before: (page) => inlineMount(page) });
+  loaded.Tuti.open({ tab: "feedback" });
+  for (const frame of [loaded.frame!, ...loaded.inlineFrames]) frame.listeners.load?.forEach((listener) => listener({}));
+  answer();
+  await settled();
+  await settled();
+  expect(loaded.frame!.src).toBe("https://acme.tuti.example/widget?tab=feedback");
+  expect(loaded.inlineFrames.map((frame) => frame.src)).toEqual(["https://acme.tuti.example/widget?display=inline"]);
+  loaded.Tuti.open({ tab: "docs" });
+  expect(loaded.frame!.src).toBe("https://acme.tuti.example/de/widget?tab=docs");
   // Opened again, or by an article's element, it stays in German.
   later.Tuti.close();
   later.Tuti.open();
@@ -2225,4 +2240,25 @@ test("the portal's own tag: the panel in the page's language, at its address und
   location.pathname = "/help/docs/billing";
   page.Tuti.open();
   expect(page.frame!.src).toBe("https://acme.example/help/widget");
+});
+
+test("on the portal at its default language's address, the script's words are in that language", async () => {
+  const location = { origin: "https://acme.example", pathname: "/help/docs" };
+  const page = loadWidget({
+    attributes: { "data-on-portal": "/help" },
+    latest: { ...ANNOUNCED, languages: ["de", "en"] },
+    before: (page) => {
+      Object.assign(page.window, { location });
+      visitedAt("2026-10-17T00:00:00.000Z")(page);
+    },
+  });
+  await settled();
+  expect(page.popup!.getAttribute("aria-label")).toBe("Neuigkeiten");
+  expect(popupParts(page.popup!).texts.at(-1)).toBe("Weiterlesen");
+});
+
+test("the launcher's own name is put in its new updates' words as it is, a $ too", async () => {
+  const page = loadWidget({ latest: { latest: "2026-10-18T10:00:00.000Z", launcher: { label: "Save $$ & $&" } } });
+  await settled();
+  expect(page.button!.getAttribute("aria-label")).toBe("Save $$ & $&, new updates");
 });

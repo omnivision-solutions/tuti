@@ -180,7 +180,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   }
   // The script's own words, in the panel's language (else the default's, once it's known).
   function say(key) {
-    var code = language() || (offered && !onPortal ? offered[0] : null);
+    var code = language() || (offered ? offered[0] : null);
     return (WORDS[code] || WORDS.en)[key];
   }
 
@@ -324,7 +324,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     unseen = value;
     var lit = value && lights();
     dot.style.display = lit ? "block" : "none";
-    button.setAttribute("aria-label", lit ? say("newUpdates").replace("{label}", label) : label);
+    button.setAttribute("aria-label", lit ? say("newUpdates").replace("{label}", function () { return label; }) : label);
     showPopup();
     if (changed) for (var i = 0; i < listeners.length; i++) notify(listeners[i]);
   }
@@ -906,6 +906,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     // What it was given, as given (a browser's src may be written otherwise): it's in another language when that changes.
     element.__tutiPath = path;
     element.__tutiAt = element.src = address(path);
+    element.addEventListener("load", function () { element.__tutiLoaded = true; });
     element.title = label;
     css(element, { width: "100%", height: "100%", border: "0", display: "block" });
     return element;
@@ -993,14 +994,14 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     frame.src = loading;
     showStandIn();
   }
-  // Panels opened before the widget's language was known (or as another's) to the page they were given, in it: just
-  // loaded, they lose nothing.
+  // Panels given a page before the widget's language was known, to that page in it, while it's still loading: one that has
+  // loaded may be in use (an idea half typed, an answer coming), so it stays, and its next page is in the language.
   function repoint() {
-    if (frame && frame.__tutiAt !== address(frame.__tutiPath)) go(frame.__tutiPath);
+    if (frame && !settled && frame.__tutiAt !== address(frame.__tutiPath)) go(frame.__tutiPath);
     var mounts = document.querySelectorAll("[data-tuti-inline]");
     for (var i = 0; i < mounts.length; i++) {
       var inline = mounts[i].__tutiFrame;
-      if (inline && inline.__tutiAt !== address(inline.__tutiPath)) inline.__tutiAt = inline.src = address(inline.__tutiPath);
+      if (inline && !inline.__tutiLoaded && inline.__tutiAt !== address(inline.__tutiPath)) inline.__tutiAt = inline.src = address(inline.__tutiPath);
     }
   }
   // The script's own words, in the panel's language now; its panels at its address.
