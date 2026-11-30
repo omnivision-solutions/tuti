@@ -261,6 +261,12 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(article.getByRole("heading", { name: "Roles", level: 2 })).toBeInViewport();
   // The section being read is marked.
   await expect(onThisPage.getByRole("link", { name: "Roles" })).toHaveAttribute("aria-current", "location");
+  // Its dot slides beside it (waiting out the slide).
+  const dotBeside = async (name: string) => {
+    const [dot, link] = await Promise.all([onThisPage.locator("[data-toc-dot]").boundingBox(), onThisPage.getByRole("link", { name }).boundingBox()]);
+    return !!dot && !!link && dot.y > link.y && dot.y + dot.height < link.y + link.height;
+  };
+  await expect.poll(() => dotBeside("Roles")).toBe(true);
   // The header stays at the top, and the heading picked shows below it, not under it.
   const banner = visitor.getByRole("banner");
   await expect(banner).toBeInViewport();
@@ -272,6 +278,19 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   // Picking another section marks that one, wherever the page could scroll it.
   await onThisPage.getByRole("link", { name: "Who can invite" }).click();
   await expect(onThisPage.getByRole("link", { name: "Who can invite" })).toHaveAttribute("aria-current", "location");
+  await expect.poll(() => dotBeside("Who can invite")).toBe(true);
+  // Moving on while "On this page" is hidden (a narrower window): shown again, the dot is beside the section picked.
+  const wide = visitor.viewportSize()!;
+  await visitor.setViewportSize({ width: 1024, height: wide.height });
+  await expect(onThisPage).toBeHidden();
+  // Picked from the compact menu under the title, there in its place.
+  const compact = article.locator("details", { has: visitor.locator("summary", { hasText: "On this page" }) });
+  await compact.locator("summary").click();
+  await compact.getByRole("link", { name: "Roles" }).click();
+  // (Hidden, so out of reach of role queries.)
+  await expect(visitor.locator('nav[aria-label="On this page"] a[aria-current="location"]')).toHaveText("Roles");
+  await visitor.setViewportSize(wide);
+  await expect.poll(() => dotBeside("Roles")).toBe(true);
   // The footer is under the page, beside the tree's column: under that column, it would push the tree up as it came into view.
   const treeColumn = (await visitor.locator("aside", { has: tree }).boundingBox())!;
   expect((await visitor.getByRole("contentinfo").boundingBox())!.y).toBeLessThan(treeColumn.y + treeColumn.height);
