@@ -103,13 +103,16 @@ test("hiding a group drops its words without asking the model; a draft isn't tra
 
 test("a block that fails its checks waits with its own backoff, the rest kept; the retry job then sends only it", async () => {
   await call(updateLanguages, as(), { languages: [{ code: "de" }] });
-  // r3 missing, twice (the first reply and its retry).
+  // r3 missing, twice (the first reply and its retry). The rest made, the next run goes at once with only it, and fails the
+  // same way (its reply and retry): a run that makes nothing backs off.
   model.reply(reply({ r0: GERMAN.r0, r1: GERMAN.r1, r2: GERMAN.r2 }));
+  model.reply(reply({}));
+  model.reply(reply({}));
   model.reply(reply({}));
   await call(createApiReference, as(), { name: "API", spec: spec("List posts") });
   await languageTranslationsDone();
   const waiting = await german();
-  expect(waiting.de).toMatchObject({ source: null, words: { "Manage posts.": GERMAN.r0 } });
+  expect(waiting.de).toMatchObject({ source: null, words: { "Manage posts.": GERMAN.r0 }, failed: ["OK"] });
   expect(waiting.de!.words.OK).toBeUndefined();
   // The language waits with its own backoff: a try counted, the next one later, so the retry job doesn't take it now.
   const backoff = () => prisma.projectLanguage.findFirstOrThrow({ where: { projectId: project.id, code: "de" }, select: { referencesTries: true, referencesRetryAt: true } });
@@ -245,12 +248,58 @@ test("a translation that changes a link's target (here a titled link's path) fai
   // The anchor kept; the titled link's path translated.
   const changed = 'Siehe [Seiten](#pages) und [Fehler](/docs/fehler "Mehr").';
   model.reply(reply({ ...GERMAN, r0: changed }));
-  // Asked again with the reason, it changes it again.
+  // Asked again with the reason, it changes it again; and so in the run after (the rest made, it goes at once).
+  model.reply(reply({ r0: changed }));
+  model.reply(reply({ r0: changed }));
   model.reply(reply({ r0: changed }));
   await call(createApiReference, as(), { name: "API", spec: spec("List posts", 'See [Pages](#pages) and [Errors](/docs/errors "More").') });
   await languageTranslationsDone();
   expect(model.requests[1]!.user).toContain("a link's target changed");
-  expect((await german()).de).toEqual({ source: null, words: { Posts: GERMAN.r1, "List posts": GERMAN.r2, OK: GERMAN.r3 } });
+  expect((await german()).de).toEqual({
+    source: null,
+    words: { Posts: GERMAN.r1, "List posts": GERMAN.r2, OK: GERMAN.r3 },
+    failed: ['See [Pages](#pages) and [Errors](/docs/errors "More").'],
+  });
+});
+
+test("a block that keeps failing never holds a large spec up: the next chunk is sent at once, the failed block after it", async () => {
+  // Two paragraphs of 21,000 characters: the second needs a run of its own.
+  const [alpha, bravo] = ["Alpha ", "Bravo "].map((word) => word.repeat(3_500).trim());
+  const large = JSON.stringify({
+    openapi: "3.1.0",
+    info: { title: "Acme API", version: "1", description: `${alpha}\n\n${bravo}` },
+    paths: { "/posts": { get: { tags: ["Posts"], summary: "List posts", responses: { 200: { description: "OK" } } } } },
+  });
+  await call(updateLanguages, as(), { languages: [{ code: "de" }] });
+  // Run 1: the first paragraph, and the short blocks, of which "List posts" (r2) fails, asked twice.
+  model.reply(reply({ r0: "Alpha auf Deutsch" }), undefined, "Alpha Alpha");
+  model.reply(reply({ r1: "Beiträge", r3: "In Ordnung" }), undefined, "List posts");
+  model.reply(reply({}), undefined, "List posts");
+  // Run 2, at once: the second paragraph, not the block that failed.
+  model.reply(reply({ r0: "Bravo auf Deutsch" }), undefined, "Bravo Bravo");
+  // Run 3, at once: the failed block again, which fails again (asked twice): now the backoff.
+  model.reply(reply({}), undefined, "List posts");
+  model.reply(reply({}), undefined, "List posts");
+  await call(createApiReference, as(), { name: "API", spec: large });
+  await languageTranslationsDone();
+  const bravoRequest = model.requests.findIndex((request) => request.user.includes("Bravo Bravo"));
+  expect(model.requests[bravoRequest]!.user).not.toContain("List posts");
+  expect((await german()).de).toMatchObject({ source: null, words: { [alpha!]: "Alpha auf Deutsch", [bravo!]: "Bravo auf Deutsch", Posts: "Beiträge", OK: "In Ordnung" }, failed: ["List posts"] });
+  const waited = await prisma.projectLanguage.findFirstOrThrow({ where: { projectId: project.id, code: "de" }, select: { referencesTries: true, referencesRetryAt: true } });
+  expect(waited.referencesTries).toBe(1);
+  expect(waited.referencesRetryAt!.getTime()).toBeGreaterThan(Date.now());
+});
+
+test("\"Our product is available in\" changing makes the references' words again at once", async () => {
+  await add();
+  model.reply(reply({ r0: "Beiträge (Produkt) verwalten.", r1: "Beiträge", r2: "Beiträge auflisten", r3: "In Ordnung" }));
+  await call(updateLanguages, as(), { languages: [{ code: "de", productAvailable: true }] });
+  await languageTranslationsDone();
+  expect(model.requests).toHaveLength(2);
+  expect((await german()).de).toEqual({
+    source: expect.any(String),
+    words: { "Manage posts.": "Beiträge (Produkt) verwalten.", Posts: GERMAN.r1, "List posts": GERMAN.r2, OK: GERMAN.r3 },
+  });
 });
 
 test("a removed language's words go with it", async () => {
