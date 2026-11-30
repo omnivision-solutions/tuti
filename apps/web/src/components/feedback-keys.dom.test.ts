@@ -30,10 +30,11 @@ const load = async (before: (search: HTMLInputElement) => void) => {
 
 // (J alone, kept and taken once the page hydrates: the journey "Feedback's search keeps what was typed before the page's
 // scripts ran".)
-test("J pressed before the page hydrates, then moved on from (typing in a field, a click), isn't taken", async () => {
+test("J pressed before the page hydrates, then moved on from (typing in a field, a click, a scroll), isn't taken", async () => {
   for (const after of [
     (search: HTMLInputElement) => search.dispatchEvent(new KeyboardEvent("keydown", { key: "d", bubbles: true })),
     (search: HTMLInputElement) => search.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),
+    (search: HTMLInputElement) => search.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 100 })),
   ]) {
     const root = await load((search) => {
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true }));
