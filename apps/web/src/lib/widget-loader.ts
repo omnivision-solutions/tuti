@@ -351,6 +351,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   var popup = null;
   var popupMore = null;
   var popupExcerpt = null;
+  var popupClose = null;
   // Lookups of what the person the page signs in has seen elsewhere, under way: no popup till they're back.
   var checking = 0;
   // On the portal's changelog, the announcement is on the page already (checked each time: the portal changes pages without
@@ -444,6 +445,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     var x = document.createElement("button");
     x.type = "button";
     x.setAttribute("aria-label", say("close"));
+    popupClose = x;
     css(x, {
       position: "absolute", top: "8px", right: "8px", width: "28px", height: "28px", padding: "0", border: "0", borderRadius: "999px",
       cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0, 0, 0, 0.55)", color: "#fff"
@@ -1018,10 +1020,16 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   function moveInline(inline) {
     inline.__tutiAt = inline.src = address(inline.__tutiPath);
     inline.__tutiTold = false;
+    inline.__tutiLoaded = false;
   }
   // The script's own words, in the panel's language now; its panels at its address.
   function relabel() {
     standIn.setAttribute("aria-label", say("close"));
+    if (popup) {
+      popup.setAttribute("aria-label", say("whatsNew"));
+      popupMore.textContent = say("readMore");
+      popupClose.setAttribute("aria-label", say("close"));
+    }
     if (known) setUnseen(unseen);
     repoint();
   }
@@ -1193,30 +1201,30 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     };
     if (!getToken) return tell(null);
     var asked = (to.__tutiAsked = (to.__tutiAsked || 0) + 1);
+    // The page that asked: given another since (moved to another language), that one asks for its own.
+    var page = to.__tutiAt;
     Promise.resolve()
       .then(function () { return getToken(); })
       .then(
         function (token) {
-          if (asked !== to.__tutiAsked) return;
+          if (asked !== to.__tutiAsked || to.__tutiAt !== page) return;
           var given = typeof token === "string" && token ? token : null;
-          var at = to.__tutiAt;
-          var fresh = !to.__tutiTold;
           learnLocale(given);
-          // In another language now, a page that has only just started (never handed a token): the panel's page in it, which
-          // asks for a token of its own once it's ready. One in use (someone signing in on the site meanwhile) stays, its next
-          // page in the language.
-          if (fresh && at !== address(to.__tutiPath)) {
-            // Unless learning the language moved it already (relabel).
-            if (to.__tutiAt === at) {
-              if (to === frame) go(frame.__tutiPath); else moveInline(to);
-            }
+          // Learning the language moved it (relabel): its new page asks.
+          if (to.__tutiAt !== page) return;
+          // In another language now, a page still loading that was never handed a token: the panel's page in it, which asks
+          // for a token of its own once it's ready. One that has loaded may be in use (an idea half typed, a question asked;
+          // its Docs ask for a token only then), so it gets the token where it is, its next page in the language.
+          var loaded = to === frame ? settled : to.__tutiLoaded;
+          if (!to.__tutiTold && !loaded && page !== address(to.__tutiPath)) {
+            if (to === frame) go(frame.__tutiPath); else moveInline(to);
             return;
           }
           tell(given);
         },
         function (error) {
           console.error("Tuti widget: identify failed", error);
-          if (asked === to.__tutiAsked) tell(null);
+          if (asked === to.__tutiAsked && to.__tutiAt === page) tell(null);
         }
       );
   }

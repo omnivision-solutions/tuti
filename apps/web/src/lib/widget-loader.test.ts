@@ -2378,3 +2378,70 @@ test("the site's locale wins over the identify token's", async () => {
   );
   expect(page.stored.has("tuti:locale:acme")).toBe(false);
 });
+
+test("a panel whose page has loaded gets the token where it is when the token's language differs (its Docs may ask only once in use); its next page is in it", async () => {
+  const german = tokenWith({ sub: "u1", locale: "de" });
+  const page = loadWidget({ settings: { identify: () => german }, latest: LANGUAGES, browserLanguages: ["en"], before: (page) => void inlineMount(page) });
+  await settled();
+  page.Tuti.open({ tab: "docs" });
+  const inline = page.inlineFrames[0]!;
+  for (const frame of [page.frame!, inline]) frame.listeners.load?.forEach((listener) => listener({}));
+  for (const frame of [page.frame!, inline]) page.message(frame.contentWindow, { type: "tuti:ready" });
+  await settled();
+  expect(page.frame!.src).toBe("https://acme.tuti.example/widget?tab=docs");
+  expect(inline.src).toBe("https://acme.tuti.example/widget?display=inline");
+  for (const frame of [page.frame!, inline]) {
+    expect((frame.contentWindow as { postMessage: ReturnType<typeof vi.fn> }).postMessage).toHaveBeenCalledWith({ type: "tuti:identify", token: german }, "https://acme.tuti.example");
+  }
+  page.Tuti.open({ tab: "feedback" });
+  expect(page.frame!.src).toBe("https://acme.tuti.example/de/widget?tab=feedback");
+});
+
+test("a token answered after another panel's moved this one to the token's language isn't handed to the page on its way out; the new page asks for its own", async () => {
+  const german = tokenWith({ sub: "u1", locale: "de" });
+  const answers: ((token: string) => void)[] = [];
+  const page = loadWidget({
+    settings: { identify: () => new Promise<string>((resolve) => answers.push(resolve)) },
+    latest: LANGUAGES,
+    browserLanguages: ["en"],
+    before: (page) => void inlineMount(page),
+  });
+  await settled();
+  page.Tuti.open();
+  const floating = page.frame!.contentWindow as { postMessage: ReturnType<typeof vi.fn> };
+  page.message(floating, { type: "tuti:ready" });
+  page.message(page.inlineFrames[0]!.contentWindow, { type: "tuti:ready" });
+  await settled();
+  // The inline panel's token comes first: both panels to German's address.
+  answers[1]!(german);
+  await settled();
+  expect(page.frame!.src).toBe("https://acme.tuti.example/de/widget");
+  answers[0]!(german);
+  await settled();
+  expect(floating.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "tuti:identify" }), expect.anything());
+  page.message(floating, { type: "tuti:ready" });
+  await settled();
+  answers.at(-1)!(german);
+  await settled();
+  expect(floating.postMessage).toHaveBeenCalledWith({ type: "tuti:identify", token: german }, "https://acme.tuti.example");
+});
+
+test("a popup showing when the token's language arrives is reworded in it", async () => {
+  const page = loadWidget({
+    settings: { identify: () => tokenWith({ sub: "u1", locale: "de" }) },
+    latest: { ...ANNOUNCED, languages: ["en", "de"] },
+    browserLanguages: ["en"],
+    before: (page) => {
+      visitedAt("2026-10-17T00:00:00.000Z")(page);
+      inlineMount(page);
+    },
+  });
+  await settled();
+  expect(popupParts(page.popup!).texts.at(-1)).toBe("Read more");
+  page.message(page.inlineFrames[0]!.contentWindow, { type: "tuti:ready" });
+  await settled();
+  const popup = page.popup!;
+  expect(popup.getAttribute("aria-label")).toBe("Neuigkeiten");
+  const all = (element: FakeElement): FakeElement[] => element.children.flatMap((child) => (child instanceof FakeElement ? [child, ...all(child)] : []));
+  expect(all(popup).filter((part) => part.tagName === "button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["Weiterlesen", "Schließen"]);
+});
