@@ -281,7 +281,7 @@ test("an owner edits the glossary: a term's word per language, one never transla
   await checkpoint(owner, "glossary", { fullPage: false });
 
   // A German page kept up to date that uses Board: saving would translate it again, so the dialog says about what that costs
-  // (the model's prices; no credits on this server). Cancelled, and the page taken away again: nothing asks the model.
+  // (the model's prices, in credits on this server). Cancelled, and the page taken away again: nothing asks the model.
   const ideas = await api("/articles", { title: "Ideas", body: "Every Board takes ideas." });
   await api(`/articles/${ideas.slug}/publish`, {});
   const automaticVersion = (sql: string) => query(sql, [slug, ideas.slug]);
@@ -293,7 +293,7 @@ test("an owner edits the glossary: a term's word per language, one never transla
   await pane.getByRole("button", { name: "Save changes" }).click();
   const costly = owner.getByRole("alertdialog", { name: "Save the glossary?" });
   await expect(costly).toContainText("Translated again1 page");
-  await expect(costly).toContainText(/CostAbout \$0\.\d+/);
+  await expect(costly).toContainText(/CostAbout [\d.]+ credits?Cancel/);
   await checkpoint(owner, "glossary-confirm-cost", { fullPage: false });
   await costly.getByRole("button", { name: "Cancel" }).click();
   await expect(costly).toBeHidden();
