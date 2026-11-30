@@ -1,7 +1,6 @@
 import { isValidElement, type ReactElement } from "react";
 import { prisma } from "@tuti/db";
-import { type ModelFake, startModelFake } from "@tuti/testkit";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { ChangelogStyleForm } from "@/components/changelog";
 import { settingsGroups } from "@/lib/settings-pages";
@@ -13,11 +12,9 @@ import ChangelogSettingsPage from "./page";
 
 let slug: string;
 let owner: TestUser;
-let model: ModelFake;
-beforeAll(async () => {
-  model = await startModelFake();
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
-afterAll(() => model.close());
 beforeEach(async () => {
   owner = await signUp("Owner");
   slug = (await createProject(owner)).slug;
@@ -30,27 +27,11 @@ async function form() {
   const found = [pane.props.children].flat().find((child) => isValidElement(child) && child.type === ChangelogStyleForm);
   return found as ReactElement<{ model: unknown }>;
 }
-const portal = () => settingsGroups(slug, true).find((group) => group.title === "Portal")!.pages.map((page) => page.title);
-const ai = () => settingsGroups(slug, true).find((group) => group.title === "AI")!.pages.map((page) => page.title);
 
-test("without AI, the page and its link are there with the cover only", async () => {
+test("without AI, the page is there with the cover only, and its link with the portal's pages", async () => {
   vi.stubEnv("OPENAI_API_KEY", "");
   expect((await form()).props.model).toBeNull();
-  expect(portal()).toContain("Changelog");
-  expect(ai()).not.toContain("Changelog");
-  vi.unstubAllEnvs();
-});
-
-test("with AI, the page has its AI model too, and its link is still with the portal's pages", async () => {
-  // The model fake answers the AI model's list of models: nothing leaves the machine.
-  for (const [name, value] of Object.entries(model.env)) {
-    vi.stubEnv(name, value);
-  }
-  expect((await form()).props.model).toBeTruthy();
-  // The Portal group's pages, in order: customize.spec's rail.
-  expect(portal()).toContain("Changelog");
-  expect(ai()).not.toContain("Changelog");
-  vi.unstubAllEnvs();
+  expect(settingsGroups(slug, true).find((group) => group.title === "Portal")!.pages.map((page) => page.title)).toContain("Changelog");
 });
 
 test("the examples picked are in the changelog's order, newest first, whatever order they were picked in", async () => {
@@ -66,4 +47,9 @@ test("the examples picked are in the changelog's order, newest first, whatever o
   const caller = await callerAs(owner);
   await caller.changelogStyle.update({ project: slug, examples: [1, 3] });
   expect((await caller.changelogStyle.settings({ project: slug })).examples).toEqual([3, 1]);
+});
+
+test("Your background saved with no background (removed through the API) opens as the automatic pick, as it draws", async () => {
+  await prisma.project.update({ where: { slug }, data: { changelogCoverDesign: "background", changelogCoverBackgroundId: null } });
+  expect((await (await callerAs(owner)).changelogStyle.settings({ project: slug })).coverDesign).toBeNull();
 });

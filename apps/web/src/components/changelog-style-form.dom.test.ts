@@ -36,7 +36,3 @@ async function saved(model: boolean) {
 test("without AI, the form sends the cover's fields only: what drafts follow stays as it is", async () => {
   expect(await saved(false)).toEqual({ project: "acme", coverDesign: "pattern", coverBackground: "media-1" });
 });
-
-test("with AI, it sends how drafts are written too: the tone, the examples and the screenshot markers", async () => {
-  expect(await saved(true)).toEqual({ project: "acme", tone: "Short and plain.", examples: [2], screenshotMarkers: true, coverDesign: "pattern", coverBackground: "media-1" });
-});

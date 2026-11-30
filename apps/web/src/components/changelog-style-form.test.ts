@@ -38,8 +38,27 @@ test("without AI, the form is the cover's fields only, and what's saved lists th
   expect(fields(html).map(([name]) => name)).toEqual(["coverDesign", "coverBackground", "coverBackgroundUrl"]);
 });
 
-test("with AI, the form has how drafts are written too, and what's saved matches it", () => {
+// AI follows the team's latest entries with none picked, never a sample (writingStyle): said only where there's one of theirs.
+test.each([
+  { sample: true, says: false },
+  { sample: false, says: true },
+])("with none picked and only a published entry with sample $sample, the examples say AI follows the latest: $says", ({ sample, says }) => {
+  const html = renderToStaticMarkup(
+    createElement(ChangelogStyleForm, { projectSlug: "acme", model: createElement("p", null, "AI model"), ...style, examples: [], published: [{ number: 1, title: "Welcome", sample }] }),
+  );
+  expect(html).toContain("0/3");
+  expect(html).toContain("Entries that read the way you like.");
+  // The screenshots' row has its own.
+  expect(html.split('aria-label="More about this setting"').length - 1).toBe(says ? 2 : 1);
+});
+
+// Taken as the team's choice once hydrated: never a state the browser put back after Back or a reload.
+test("the screenshots switch and the cover's radios don't take a state the browser restores", () => {
   const html = render(createElement("p", null, "AI model"));
-  expect(html).toContain("Drafting with AI");
-  expect(fields(html)).toEqual(changelogStyleSaved({ drafting: true, ...style }));
+  const tags = [...html.matchAll(/<input\b[^>]*\sname="(?:screenshotMarkers|coverDesign)"[^>]*>/g)].map(([tag]) => tag);
+  expect(tags.length).toBeGreaterThan(5);
+  for (const tag of tags) {
+    // React writes it as autoComplete; HTML attribute names ignore case.
+    expect(tag).toMatch(/\sautocomplete="off"/i);
+  }
 });
