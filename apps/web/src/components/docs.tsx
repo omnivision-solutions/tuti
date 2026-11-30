@@ -194,8 +194,8 @@ export function ArticleForm({
   article: Article | null;
   mediaUrls: MediaUrls | null;
   /**
-   * Whether it has sections (two headings or more), as it opened: the portal gives such an article 46rem beside "On this
-   * page", any other 43rem, and so does its editor, so the text wraps as it will publish.
+   * Whether it has sections (two headings or more), as it opened: its editor gives such an article 46rem, any other 43rem
+   * (the portal's column is 40.5rem either way, at a smaller size).
    */
   sections?: boolean;
   /** A new article's title to start with (a question from the insights' gaps). */
@@ -392,11 +392,11 @@ export function ArticleForm({
             name="description"
             aria-describedby="new-article-description-hint"
             maxLength={300}
-            placeholder="A short summary for search results"
+            placeholder="A short summary of the article"
             className="docs-new-description text-sm"
             rows={1}
           />
-          <FieldDescription id="new-article-description-hint">Shows in search results and link previews.</FieldDescription>
+          <FieldDescription id="new-article-description-hint">Shows under the title, in search results and in link previews.</FieldDescription>
           </Field>
         )}
         {!article && (

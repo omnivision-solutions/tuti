@@ -191,6 +191,8 @@ const view = z.discriminatedUnion("kind", [
     article: z.object({
       title: z.string(),
       description: z.string(),
+      /** The team's own description, empty when they set none: the line under the title. */
+      summary: z.string(),
       publishedAt: z.iso.datetime(),
       updatedAt: z.iso.datetime().nullable(),
       noindex: z.boolean(),
@@ -241,7 +243,7 @@ export type PortalTab = ReturnType<typeof portalTab>;
  */
 function portalArticle(article: Published) {
   const { title, publishedAt, updatedAt, listing, noindex, sample, language, untranslated, collection, tab, restricted, doc } = article;
-  return { title, description: articleDescription(article), publishedAt, updatedAt, noindex: listing === "UNLISTED" || noindex, sample, language, untranslated, collection, tab, restricted, doc };
+  return { title, description: articleDescription(article), summary: article.description, publishedAt, updatedAt, noindex: listing === "UNLISTED" || noindex, sample, language, untranslated, collection, tab, restricted, doc };
 }
 export type PortalArticle = ReturnType<typeof portalArticle>;
 
