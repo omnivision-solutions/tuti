@@ -3,7 +3,7 @@
 import { type Doc, isEmptyDoc, readableBy } from "@tuti/content";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { startTransition, useActionState, useId, useRef, useState } from "react";
+import { startTransition, useActionState, useId, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
 import { votersNote } from "@/lib/format";
@@ -132,6 +132,11 @@ export function CommentForm({
   const keptNoteId = useId();
   const [internal, setInternal] = useState(false);
   const [emailVoters, setEmailVoters] = useState(false);
+  const hydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   // Bumped after each comment, to start the next one with an empty editor.
   const [submitted, setSubmitted] = useState(0);
   const errorId = useId();
@@ -163,6 +168,10 @@ export function CommentForm({
     }
     return result;
   }, {});
+  // The team's Internal note tab and Email voters switch: off until the page hydrates (before then a click does nothing,
+  // or the switch ticks and then unticks), as the comments' Reply and Like, so an early click waits for them; and while
+  // a comment is sent, as its box is, since the reset after it would undo a pick made meanwhile.
+  const locked = !hydrated || pending || sent;
 
   return (
     <form {...keepingFields(action)} className="flex flex-col gap-2">
@@ -175,7 +184,9 @@ export function CommentForm({
           <Tabs value={internal ? "note" : "reply"} onValueChange={(value) => setInternal(value === "note")}>
             <TabsList aria-label="Write">
               <TabsTrigger value="reply">Reply</TabsTrigger>
-              <TabsTrigger value="note">Internal note</TabsTrigger>
+              <TabsTrigger value="note" disabled={locked} className={cn(locked && "opacity-50")}>
+                Internal note
+              </TabsTrigger>
             </TabsList>
           </Tabs>
         </>
@@ -247,7 +258,7 @@ export function CommentForm({
               <Switch
                 name="emailVoters"
                 checked={emailVoters}
-                disabled={voters === 0 || voters === "paused"}
+                disabled={locked || voters === 0 || voters === "paused"}
                 onChange={(event) => setEmailVoters(event.target.checked)}
               />
               Email voters <span className="text-muted-foreground">({votersNote(voters)})</span>
