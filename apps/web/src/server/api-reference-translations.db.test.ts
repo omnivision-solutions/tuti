@@ -112,7 +112,7 @@ test("a block that fails its checks waits with its own backoff, the rest kept; t
   await call(createApiReference, as(), { name: "API", spec: spec("List posts") });
   await languageTranslationsDone();
   const waiting = await german();
-  expect(waiting.de).toMatchObject({ source: null, words: { "Manage posts.": GERMAN.r0 }, failed: ["OK"] });
+  expect(waiting.de).toMatchObject({ source: null, words: { "Manage posts.": GERMAN.r0 }, failed: { OK: expect.any(Number) } });
   expect(waiting.de!.words.OK).toBeUndefined();
   // The language waits with its own backoff: a try counted, the next one later, so the retry job doesn't take it now.
   const backoff = () => prisma.projectLanguage.findFirstOrThrow({ where: { projectId: project.id, code: "de" }, select: { referencesTries: true, referencesRetryAt: true } });
@@ -258,7 +258,7 @@ test("a translation that changes a link's target (here a titled link's path) fai
   expect((await german()).de).toEqual({
     source: null,
     words: { Posts: GERMAN.r1, "List posts": GERMAN.r2, OK: GERMAN.r3 },
-    failed: ['See [Pages](#pages) and [Errors](/docs/errors "More").'],
+    failed: { 'See [Pages](#pages) and [Errors](/docs/errors "More").': expect.any(Number) },
   });
 });
 
@@ -284,7 +284,7 @@ test("a block that keeps failing never holds a large spec up: the next chunk is 
   await languageTranslationsDone();
   const bravoRequest = model.requests.findIndex((request) => request.user.includes("Bravo Bravo"));
   expect(model.requests[bravoRequest]!.user).not.toContain("List posts");
-  expect((await german()).de).toMatchObject({ source: null, words: { [alpha!]: "Alpha auf Deutsch", [bravo!]: "Bravo auf Deutsch", Posts: "Beiträge", OK: "In Ordnung" }, failed: ["List posts"] });
+  expect((await german()).de).toMatchObject({ source: null, words: { [alpha!]: "Alpha auf Deutsch", [bravo!]: "Bravo auf Deutsch", Posts: "Beiträge", OK: "In Ordnung" }, failed: { "List posts": expect.any(Number) } });
   const waited = await prisma.projectLanguage.findFirstOrThrow({ where: { projectId: project.id, code: "de" }, select: { referencesTries: true, referencesRetryAt: true } });
   expect(waited.referencesTries).toBe(1);
   expect(waited.referencesRetryAt!.getTime()).toBeGreaterThan(Date.now());
@@ -300,7 +300,7 @@ test("a run whose one long block fails still sends the next chunk at once: the b
   model.reply(reply({ r0: "Beiträge", r1: "Beiträge auflisten", r2: "In Ordnung" }), undefined, "List posts");
   await call(createApiReference, as(), { name: "API", spec: spec("List posts", alpha) });
   await languageTranslationsDone();
-  expect((await german()).de).toMatchObject({ source: null, words: { Posts: "Beiträge", "List posts": "Beiträge auflisten", OK: "In Ordnung" }, failed: [alpha] });
+  expect((await german()).de).toMatchObject({ source: null, words: { Posts: "Beiträge", "List posts": "Beiträge auflisten", OK: "In Ordnung" }, failed: { [alpha]: expect.any(Number) } });
   const waited = await prisma.projectLanguage.findFirstOrThrow({ where: { projectId: project.id, code: "de" }, select: { referencesTries: true } });
   expect(waited.referencesTries).toBe(1);
 });
@@ -368,14 +368,44 @@ test("failed blocks are sent again least recently tried first: one that always f
   model.reply(reply({}), undefined, "Bravo here.");
   await call(createApiReference, as(), { name: "API", spec: spec("List posts", `${alpha}\n\nBravo here.`) });
   await languageTranslationsDone();
-  expect((await german()).de).toMatchObject({ failed: ["Bravo here.", alpha] });
+  // The long one tried last: its number is the higher.
+  const { failed } = (await german()).de!;
+  expect(Object.keys(failed!).sort()).toEqual(["Bravo here.", alpha].sort());
+  expect(failed![alpha]!).toBeGreaterThan(failed!["Bravo here."]!);
 
   // Its wait over: the short one, now least recently tried, goes first and is made.
   model.reply(reply({ r0: "Bravo hier." }), undefined, "Bravo here.");
   await prisma.projectLanguage.updateMany({ where: { projectId: project.id }, data: { referencesRetryAt: new Date(0) } });
   expect(await queueStaleReferences()).toBe(1);
   await languageTranslationsDone();
-  expect((await german()).de).toMatchObject({ words: { "Bravo here.": "Bravo hier." }, failed: [alpha] });
+  expect((await german()).de).toMatchObject({ words: { "Bravo here.": "Bravo hier." }, failed: { [alpha]: expect.any(Number) } });
+  expect(Object.keys((await german()).de!.failed!)).toEqual([alpha]);
+});
+
+test("failed blocks are sent least recently tried first across references: an earlier reference's always-failing block starves no later one", async () => {
+  // The first reference: a 45,000-character paragraph (a run of its own) that always fails. The second: a short one that
+  // fails once. Both added before the language, so one job takes them together.
+  const alpha = "Alpha ".repeat(7_500).trim();
+  model.otherwise(reply({}), "Alpha Alpha");
+  await call(createApiReference, as(), { name: "First", spec: spec("List posts", alpha) });
+  await call(createApiReference, as(), { name: "Second", spec: spec("List posts", "Bravo here.") });
+  // Run 1: the long paragraph fails. Run 2, at once: the short blocks, of which "Bravo here." fails (asked twice). Run 3, at
+  // once: only failed blocks left, the long one first; it fails: the backoff.
+  model.reply(reply({ r0: "Beiträge", r1: "Beiträge auflisten", r2: "In Ordnung" }), undefined, "List posts");
+  model.reply(reply({}), undefined, "Bravo here.");
+  await call(updateLanguages, as(), { languages: [{ code: "de" }] });
+  await languageTranslationsDone();
+  const of = async (slug: string) => ((await prisma.apiReference.findFirstOrThrow({ where: { projectId: project.id, slug } })).translations as ApiReferenceTranslations).de!;
+  expect(Object.keys((await of("second")).failed!)).toEqual(["Bravo here."]);
+
+  // Its wait over: the second reference's block, now least recently tried, goes before the first's and is made.
+  model.reply(reply({ r0: "Bravo hier." }), undefined, "Bravo here.");
+  await prisma.projectLanguage.updateMany({ where: { projectId: project.id }, data: { referencesRetryAt: new Date(0) } });
+  expect(await queueStaleReferences()).toBe(1);
+  await languageTranslationsDone();
+  expect((await of("second")).words["Bravo here."]).toBe("Bravo hier.");
+  expect((await of("second")).failed).toBeUndefined();
+  expect(Object.keys((await of("first")).failed!)).toEqual([alpha]);
 });
 
 test("the 15-minute retry job queues API references' words whose wait is over", async () => {

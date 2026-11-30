@@ -19,10 +19,11 @@ export type ApiWords = Record<string, string>;
  * sends only the blocks it doesn't have, and drops the ones the spec no longer has) and `source` (the reference's
  * `updatedAt` when they were made from it, so any change to it is looked at again; null while some are missing) and `old`
  * (words being made again, after Retranslate or a glossary change: shown until theirs replace them) and `failed` (blocks
- * whose translation failed: later runs send the rest first). Kept up to date by the
+ * whose translation failed, each with when it was last tried, a number counting up across the language's references:
+ * later runs send the rest first, then these least recently tried first). Kept up to date by the
  * labels job in a language that's Automatic for new pages: the team has no editor for them.
  */
-export type ApiReferenceTranslations = Record<string, { words: ApiWords; source: string | null; old?: ApiWords; failed?: string[] }>;
+export type ApiReferenceTranslations = Record<string, { words: ApiWords; source: string | null; old?: ApiWords; failed?: Record<string, number> }>;
 
 /** How many lines a token's text covers (its trailing line breaks aren't lines of its own). A loop: no pattern backtracks. */
 function linesIn(raw: string): number {

@@ -48,14 +48,14 @@ const REFERENCE_ABOUT =
 const STALE_REFERENCE = (language: Prisma.Sql) => Prisma.sql`"publishedAt" IS NOT NULL AND (translations -> ${language} ->> 'source') IS DISTINCT FROM "updatedAt"::text`;
 
 /** `words`: those made under the language's setting; `old`: those being made again, shown meanwhile (never reused). */
-type Reference = { id: string; source: string; doc: ApiDoc; state: ApiReferenceState; words: ApiWords; old: ApiWords; failed: string[] };
+type Reference = { id: string; source: string; doc: ApiDoc; state: ApiReferenceState; words: ApiWords; old: ApiWords; failed: Record<string, number> };
 
 const referencesToTranslate = async (projectId: string, language: string, automatic: boolean) =>
   !automatic
     ? []
     : prisma.$queryRaw<Reference[]>`
     SELECT id, "updatedAt"::text AS source, doc, state, coalesce(translations -> ${language} -> 'words', '{}'::jsonb) AS words,
-      coalesce(translations -> ${language} -> 'old', '{}'::jsonb) AS old, coalesce(translations -> ${language} -> 'failed', '[]'::jsonb) AS failed
+      coalesce(translations -> ${language} -> 'old', '{}'::jsonb) AS old, CASE WHEN jsonb_typeof(translations -> ${language} -> 'failed') = 'object' THEN translations -> ${language} -> 'failed' ELSE '{}'::jsonb END AS failed
     FROM api_reference WHERE "projectId" = ${projectId} AND ${STALE_REFERENCE(Prisma.sql`${language}`)} ORDER BY "createdAt", id`;
 
 /**
@@ -92,12 +92,19 @@ export async function translateReferences({ projectId, language }: JobInput<"tra
   const untranslated = [...new Set(references.flatMap((reference) => wordsOf.get(reference.id)!.filter((text) => wordOf(reference.words, text) === undefined && hasTextToTranslate(text))))];
   // Blocks that failed in an earlier run go last: the rest first, so one that keeps failing never holds a large spec up;
   // they're sent again once nothing else is left.
-  const failedBefore = new Set(references.flatMap((reference) => reference.failed));
-  const fresh = untranslated.filter((text) => !failedBefore.has(text));
-  // Only failed ones left: least recently tried first (a block failing again moves to the end of the list), so one that
-  // always fails, and fills a run, never keeps the others from being sent.
-  const tried = [...new Set(references.flatMap((reference) => reference.failed))];
-  const missing = fresh.length > 0 ? fresh : [...tried.filter((text) => untranslated.includes(text)), ...untranslated.filter((text) => !failedBefore.has(text))];
+  // When each failed block was last tried: a number counting up across the language's references (no clock), the latest
+  // where references share a block.
+  const lastTried = new Map<string, number>();
+  for (const reference of references) {
+    for (const [text, at] of Object.entries(reference.failed)) lastTried.set(text, Math.max(lastTried.get(text) ?? 0, at));
+  }
+  const fresh = untranslated.filter((text) => !lastTried.has(text));
+  // Only failed ones left: least recently tried first, whichever reference they're in (ties in the document's order), so
+  // one that always fails, and fills a run, never keeps the others from being sent.
+  const missing = fresh.length > 0 ? fresh : untranslated.toSorted((a, b) => (lastTried.get(a) ?? 0) - (lastTried.get(b) ?? 0));
+  // This run's number, for the blocks that fail in it.
+  let tryNumber = 1;
+  for (const at of lastTried.values()) tryNumber = Math.max(tryNumber, at + 1);
   // This run's share of them; the rest go in the next run.
   let chars = 0;
   const sent = missing.filter((text) => {
@@ -109,7 +116,7 @@ export async function translateReferences({ projectId, language }: JobInput<"tra
   if (untranslated.length === 0) {
     // Nothing to send (what's hidden changed, say): the words they still use kept, the rest dropped. No credits needed.
     for (const reference of references) {
-      written += await writeReference(reference, projectId, language, setting, wordsOf.get(reference.id)!, {}, new Set());
+      written += await writeReference(reference, projectId, language, setting, wordsOf.get(reference.id)!, {}, new Set(), tryNumber);
     }
     await settled({ referencesTries: 0, referencesRetryAt: null });
     return { translated: written };
@@ -168,7 +175,7 @@ export async function translateReferences({ projectId, language }: JobInput<"tra
   for (const reference of references) {
     const words = wordsOf.get(reference.id)!;
     if (words.some((text) => failedNow.has(text))) failed++;
-    written += await writeReference(reference, projectId, language, setting, words, made, failedNow);
+    written += await writeReference(reference, projectId, language, setting, words, made, failedNow, tryNumber);
   }
   // Some made and more left (the next chunk, or blocks that failed before), or blocks never sent yet whatever this run made
   // (its chunk was one long block that failed its checks): the next run at once, never at backoff pace. Only a run that made
@@ -199,16 +206,29 @@ export async function translateReferences({ projectId, language }: JobInput<"tra
  * up to date (`source`) only when none is missing and the reference is still as it was read: one changed meanwhile keeps
  * what was made, and is looked at again.
  */
-async function writeReference(reference: Reference, projectId: string, language: string, started: Versions, words: string[], made: ApiWords, failedNow: Set<string>): Promise<number> {
+async function writeReference(
+  reference: Reference,
+  projectId: string,
+  language: string,
+  started: Versions,
+  words: string[],
+  made: ApiWords,
+  failedNow: Set<string>,
+  tryNumber: number,
+): Promise<number> {
   const translated = Object.fromEntries(words.flatMap((text) => {
     // A block with nothing to translate (code, an address, a number) is its own translation.
     const out = wordOf(reference.words, text) ?? wordOf(made, text) ?? (hasTextToTranslate(text) ? undefined : text);
     return out === undefined ? [] : [[text, out]];
   }));
-  // Its blocks still not made that failed, now or before: the next runs send the rest first.
-  // In the order they were last tried: those failing again now go to the end.
-  const unmade = (text: string) => wordOf(translated, text) === undefined && words.includes(text);
-  const failed = [...new Set([...reference.failed.filter((text) => unmade(text) && !failedNow.has(text)), ...words.filter((text) => unmade(text) && failedNow.has(text))])];
+  // Its blocks still not made that failed, now (this run's number) or before (theirs kept): the next runs send the rest first.
+  // No prototype: a block may read "__proto__".
+  const failed: Record<string, number> = Object.create(null);
+  for (const text of new Set(words)) {
+    if (wordOf(translated, text) !== undefined) continue;
+    if (failedNow.has(text)) failed[text] = tryNumber;
+    else if (Object.hasOwn(reference.failed, text)) failed[text] = reference.failed[text]!;
+  }
   const waiting = Object.fromEntries(words.flatMap((text) => (wordOf(translated, text) === undefined && wordOf(reference.old, text) !== undefined ? [[text, wordOf(reference.old, text)!]] : [])));
   return prisma.$transaction(async (tx) => {
     // The language's row first, shared, as writeLabel takes it: switched to Manual meanwhile, nothing is written (the switch
@@ -219,7 +239,7 @@ async function writeReference(reference: Reference, projectId: string, language:
       return 0;
     }
     const whole = now.source === reference.source && Object.keys(translated).length === words.length;
-    const entry: ReferenceTranslation = { words: translated, source: whole ? reference.source : null, ...(Object.keys(waiting).length > 0 && { old: waiting }), ...(failed.length > 0 && { failed }) };
+    const entry: ReferenceTranslation = { words: translated, source: whole ? reference.source : null, ...(Object.keys(waiting).length > 0 && { old: waiting }), ...(Object.keys(failed).length > 0 && { failed }) };
     // Raw, so its updatedAt stays the team's last change (it's what `source` is checked against).
     await tx.$executeRaw`UPDATE api_reference SET translations = translations || jsonb_build_object(${language}::text, ${JSON.stringify(entry)}::jsonb) WHERE id = ${reference.id}`;
     return 1;
