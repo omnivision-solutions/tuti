@@ -6,21 +6,20 @@ import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 import { expect, test } from "vitest";
 
-/**
- * The tRPC migration's lint rules (eslint-rules.mjs), run as `pnpm lint` runs them: what they warn on is the list of
- * files left to move (docs/plan.md, "One way in").
- */
+/** One way in's lint rules (eslint-rules.mjs), run as `pnpm lint` runs them: errors, so nothing that breaks them lands (docs/plan.md, "One way in"). */
 
 const web = fileURLToPath(new URL("..", import.meta.url));
 const eslint = new ESLint({ cwd: web });
 
-/** The tuti/* warnings for `code` as if it were the file at `path` (under apps/web). */
+/** The tuti/* problems for `code` as if it were the file at `path` (under apps/web): errors, every one. */
 async function warnings(path: string, code: string) {
   const [result] = await eslint.lintText(code, { filePath: `${web}${path}` });
-  return result!.messages.filter((message) => message.ruleId?.startsWith("tuti/")).map((message) => message.ruleId);
+  const tuti = result!.messages.filter((message) => message.ruleId?.startsWith("tuti/"));
+  expect(tuti.map((message) => message.severity)).toEqual(tuti.map(() => 2));
+  return tuti.map((message) => message.ruleId);
 }
 
-test('no server actions: no "use server", and no import of a "use server" module or operations/run.ts', { timeout: 60_000 }, async () => {
+test('no server actions: no "use server", and no import of a "use server" module', { timeout: 60_000 }, async () => {
   expect(await warnings("src/server/example.ts", '"use server";\n\nexport async function save() {}\n')).toEqual(["tuti/no-server-actions"]);
   // A "use server" module of its own (the app's go as they move): imported from the file linted.
   const dir = mkdtempSync(join(tmpdir(), "lint-rules-"));
@@ -31,7 +30,6 @@ test('no server actions: no "use server", and no import of a "use server" module
   } finally {
     rmSync(dir, { recursive: true });
   }
-  expect(await warnings("src/server/example.db.test.ts", 'import { call } from "@/server/operations/run";\n\nvoid call;\n')).toEqual(["tuti/no-server-actions"]);
   expect(await warnings("src/server/example.ts", 'import { runOperation } from "./operations/define";\n\nvoid runOperation;\n')).toEqual([]);
 });
 
@@ -42,8 +40,12 @@ test("the boundary: pages, components and lib/ take only serverCaller, types and
   expect(await warnings(page, 'import { runOperation } from "@/server/operations/define";\n\nvoid runOperation;\n')).toEqual(["tuti/server-boundary"]);
   expect(await warnings("src/components/example.tsx", 'import { getMembership } from "@/server/membership";\n\nvoid getMembership;\n')).toEqual(["tuti/server-boundary"]);
   expect(await warnings("src/lib/example.ts", 'import { prisma, type TeamRole } from "@tuti/db";\n\nexport type R = TeamRole;\nvoid prisma;\n')).toEqual(["tuti/server-boundary"]);
-  // Exempt by name: REST serves operations; Better Auth's handler is built from server/auth; proxy.ts's routing reads.
+  // Exempt by name: REST serves operations, and tRPC's route the router; Better Auth's handler is built from server/auth;
+  // proxy.ts's routing reads.
   expect(await warnings("src/app/api/v1/example/route.ts", 'import { authenticate } from "@/server/api-auth";\n\nvoid authenticate;\n')).toEqual([]);
+  const trpc = "src/app/api/trpc/[trpc]/route.ts";
+  expect(await warnings(trpc, 'import { requestContext } from "@/server/trpc/context";\nimport { appRouter } from "@/server/trpc/router";\n\nvoid requestContext;\nvoid appRouter;\n')).toEqual([]);
+  expect(await warnings(trpc, 'import { prisma } from "@tuti/db";\n\nvoid prisma;\n')).toEqual(["tuti/server-boundary"]);
   expect(await warnings("src/app/api/auth/example/route.ts", 'import { auth } from "@/server/auth/auth";\n\nvoid auth;\n')).toEqual([]);
   expect(await warnings("src/proxy.ts", 'import { siteMount } from "@/server/custom-domains";\n\nvoid siteMount;\n')).toEqual([]);
   // The pages signed email links open read what their token names (docs/plan.md, "Routes that stay routes"), and only that.

@@ -286,7 +286,7 @@ export async function authorize<C extends Context>(
   return context;
 }
 
-/** Checks an operation's input as the app's calls always have (operations/run.ts: call): 400 with its first issue. */
+/** Checks an operation's input: 400 with its first issue. */
 function parsed<I extends z.ZodType>(operation: Operation<I, unknown>, input: unknown): z.infer<I> {
   const result = operation.input.safeParse(input);
   if (!result.success) {
@@ -321,12 +321,3 @@ export function procedureFor<I extends z.ZodType, O>(operation: Operation<I, O>)
   };
 }
 
-/**
- * The run with no access or scope check, for the one caller that checks for itself until it moves onto the router:
- * operations/run.ts's `call` (until T12, which deletes this). Only the owner rule is applied here, as it used to be
- * inside those runs. A test keeps it to that caller.
- */
-export async function legacyRun<I extends z.ZodType, O>(operation: Operation<I, O>, context: Context, input: z.infer<I>): Promise<O> {
-  const owned = operation.access === "owner" ? await authorize({ scope: "read", access: "owner" }, context) : context;
-  return runOf(operation)(owned, input);
-}
