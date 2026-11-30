@@ -7,7 +7,7 @@ import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { apiFor, createProject, expectOneRowOfTabs, holdActions, isSave, newPerson, postFeedback, signUp, skipSetup, trpcRequest } from "./helpers";
+import { apiFor, callsTrpc, createProject, expectOneRowOfTabs, holdActions, holdNavigations, isSave, newPerson, postFeedback, signUp, skipSetup, trpcRequest } from "./helpers";
 import { latestEmailTo } from "./mail";
 
 test("a team collects feedback, merges a duplicate and plans it", async ({ browser }, testInfo) => {
@@ -95,11 +95,17 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   await team.getByRole("textbox", { name: "Comment" }).fill("Thanks! We're on it.");
   await expect(team.getByRole("button", { name: "Comment and email" })).toBeVisible();
   await checkpoint(team, "team-reply-email-voters");
+  // While it's sent, and till the page's refresh makes its box afresh, the Internal note tab is off too: the box's reset
+  // would undo a pick made meanwhile.
   const sending = await holdActions(team);
+  const refreshing = await holdNavigations(team, /\/p\/1\?_rsc=/);
   await team.getByRole("button", { name: "Comment and email" }).click();
-  // While it's sent the Internal note tab is off too: the box's reset after it would undo a pick made meanwhile.
   await expect(team.getByRole("tab", { name: "Internal note" })).toBeDisabled();
+  const sent = team.waitForResponse((response) => callsTrpc(response.request(), "comments.create"));
   await sending();
+  await sent;
+  await expect(team.getByRole("tab", { name: "Internal note" })).toBeDisabled();
+  await refreshing();
   const reply = await latestEmailTo(ada.email, { subject: /^Re: Dark mode$/ });
   expect(reply.text).toContain("Thanks! We're on it.");
   // The post's card (its votes, board and status) and the team's tag on the reply.
