@@ -443,7 +443,8 @@ function LanguageRow({ projectSlug, language, native, upgrade, pages }: { projec
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
             <Button
-              disabled={pending}
+              // Not before its count and cost are known (or known not to be: it can still be retranslated).
+              disabled={pending || estimate === null}
               focusableWhenDisabled
               onClick={() =>
                 startTransition(async () => {

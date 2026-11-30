@@ -118,10 +118,24 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   await owner.getByRole("menuitemradio", { name: "Manual" }).click();
   await expect(german).toContainText("German · Manual");
   // Manual: Retranslate starts no page's first version, and says only what it does.
+  // Its estimate held back: Retranslate waits for the count and cost before it can start the work.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const isCost = (url: string) => new URL(url).pathname.split("/api/trpc/")[1]?.split(",").includes("languages.cost") ?? false;
+  await owner.route("**/api/trpc/**", async (route) => {
+    if (isCost(route.request().url())) await held;
+    await route.continue();
+  });
   await menu.click();
   await owner.getByRole("menuitem", { name: "Retranslate…" }).click();
   const retranslate = owner.getByRole("alertdialog", { name: "Retranslate Deutsch?" });
   await expect(retranslate.getByText("Pages kept up to date are translated anew.", { exact: true })).toBeVisible();
+  await expect(retranslate).toContainText("Pages…");
+  await expect(retranslate.getByRole("button", { name: "Retranslate" })).toBeDisabled();
+  release();
+  await expect(retranslate).toContainText(/Pages\d/);
+  await expect(retranslate.getByRole("button", { name: "Retranslate" })).toBeEnabled();
+  await owner.unrouteAll({ behavior: "wait" });
   await retranslate.getByRole("button", { name: "Cancel" }).click();
   await expect(retranslate).toBeHidden();
 
