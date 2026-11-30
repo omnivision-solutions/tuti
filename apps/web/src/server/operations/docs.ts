@@ -400,6 +400,7 @@ async function articleByRef(
   ref: string,
   language: string | undefined,
   accept: (candidate: Candidate) => boolean | Promise<boolean>,
+  still: Prisma.ArticleWhereInput = {},
 ): Promise<ArticleRow | null> {
   const live = { projectId, deletedAt: null } as const;
   const where = (filter: Prisma.ArticleWhereInput) => () => prisma.article.findMany({ where: { ...live, ...filter }, select: candidateSelect });
@@ -428,7 +429,8 @@ async function articleByRef(
   for (const lookup of lookups) {
     for (const found of await lookup()) {
       if (await accept(found)) {
-        return prisma.article.findFirst({ where: { ...live, id: found.id }, select: articleSelect });
+        // Read again with what made it acceptable (`still`): changed between the two reads, it's missing.
+        return prisma.article.findFirst({ where: { ...live, ...still, id: found.id }, select: articleSelect });
       }
     }
   }
@@ -1065,6 +1067,8 @@ export const getArticle = defineOperation({
     // A locked one is missing here: the API gives no locked view.
     const reader = team ? null : await actorReader(actor, projectId);
     const seen = new Map<string, "read" | "locked" | null>();
+    // Still served as it's read in full: unpublished or hidden meanwhile, it's missing, never its draft text to a reader.
+    const stillServed: Prisma.ArticleWhereInput = team ? {} : { publishedAt: { not: null }, listing: { in: SERVED } };
     const article = await articleByRef(projectId, input.slug, language?.code, async (candidate) => {
       if (team) {
         return true;
@@ -1074,7 +1078,7 @@ export const getArticle = defineOperation({
       }
       seen.set(candidate.id, await articleSeenAs(projectId, candidate.id, reader));
       return seen.get(candidate.id) !== null;
-    });
+    }, stillServed);
     if (!article || (!team && seen.get(article.id) !== "read")) {
       throw new OperationError(404, "not_found", `There's no article “${input.slug}”`);
     }
