@@ -47,6 +47,9 @@ function procedure(operation: Operation) {
   if (operation.access === "public") {
     return publicProcedure(operation, allowed);
   }
+  if (operation.access === "portal") {
+    return portalProcedure(operation, allowed);
+  }
   // Anyone who can read the portal, signed in or not, for `reader` operations (and whoever writes in the widget's
   // Messages, `messages`); someone signed in for the rest.
   const built = (operation.access === "reader" || operation.access === "messages" ? baseProcedure : signedInProcedure)
@@ -112,6 +115,34 @@ function publicProcedure(operation: Operation, allowed: ReturnType<typeof proced
     })
     .input(inputOf(operation));
   return built.mutation(({ ctx, input }) => ctx.run(input));
+}
+
+/**
+ * What a portal shows anyone on its host (`access: "portal"`): signed in or not, on a private portal too, never a key. A
+ * query (a page's read), for the portal the request came to (its host, as the page's links), never one the input names:
+ * off a portal (the app's own host, a host Tuti doesn't serve) or on a portal's address with no project, there's none.
+ */
+function portalProcedure(operation: Operation, allowed: ReturnType<typeof procedureFor>) {
+  const built = baseProcedure
+    .use(async ({ ctx, next }) => {
+      const { who } = ctx;
+      if (who?.kind === "apiKey") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "An API key can't do this" });
+      }
+      const { slug, onApp } = await portalOfRequest(await headers());
+      if (onApp) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only on a portal" });
+      }
+      const project = slug ? await prisma.project.findUnique({ where: { slug }, select: { id: true } }) : null;
+      if (!project) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "No such portal" });
+      }
+      const actor: Actor = who?.kind === "session" ? { kind: "user", userId: who.userId } : { kind: "visitor", visitorHash: null };
+      const run = await allowed({ actor, projectId: project.id, pageLanguage: await checkedPageLanguage(ctx, project.id) }, null);
+      return next({ ctx: { run } });
+    })
+    .input(inputOf(operation));
+  return built.query(({ ctx, input }) => ctx.run(input));
 }
 
 const record: { [group: string]: { [name: string]: ReturnType<typeof procedure> } } = {};

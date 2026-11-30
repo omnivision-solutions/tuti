@@ -335,6 +335,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "portal.access": () => ({}),
   // Like branding.update: admins only in the app. The team's keys keep working on a private portal (portal-access.db.test.ts).
   "portal.get": () => ({}),
+  // What the portal shows anyone on its address (its sign-in page's name, branding and languages).
+  "portal.shell": () => ({}),
   "portal.update": () => ({ access: "private", home: "docs" }),
   // What the portal's pages show, as Markdown: the fixture's published article, entry, post (308 to its current path) and reference.
   "portalFiles.article": () => ({ slug: "matrix-article" }),
@@ -1028,8 +1030,8 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
       }
     });
   }
-  // Signing in: on the project's portal, the request's host (the portal is never an input).
-  if (operation.access === "public") {
+  // Signing in, and what a portal shows anyone: on the project's portal, the request's host (the portal is never an input).
+  if (operation.access === "public" || operation.access === "portal") {
     request.host = `${project.slug}.localhost:3100`;
     onTestFinished(() => {
       request.host = "";
