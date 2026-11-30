@@ -345,6 +345,11 @@ async function keepImportedAddresses(tx: Tx, job: ImportJob, addresses: { addres
     if ("error" in from || from.from === redirectKey(to)) {
       continue;
     }
+    // One cut off mid-escape (/docs/100%/refunds): the portal answers 404 to it before any rule (proxy.ts), so none is kept.
+    if (!decodes(from.from)) {
+      tally(job.counts, "notRedirected", "with a broken % escape (not redirected)");
+      continue;
+    }
     const where = { projectId_from: { projectId: job.projectId, from: from.from } };
     // Kept by an earlier import already.
     if (await tx.importedRedirect.findUnique({ where, select: { id: true } })) {
@@ -358,14 +363,7 @@ async function keepImportedAddresses(tx: Tx, job: ImportJob, addresses: { addres
     // An API operation's page too (/docs/<reference>/<operation>).
     const reference = /^\/docs\/([^/]+)\/[^/]+$/.exec(bare)?.[1];
     references ??= reference ? new Set((await tx.apiReference.findMany({ where: { projectId: job.projectId }, select: { slug: true } })).map((row) => row.slug)) : undefined;
-    // One with a stray % (/docs/100%/refunds) can't be a reference's.
-    let name: string | null = null;
-    try {
-      name = reference ? decodeURIComponent(reference) : null;
-    } catch {
-      name = null;
-    }
-    const operation = name !== null && !!references?.has(name);
+    const operation = !!reference && !!references?.has(decodeURIComponent(reference));
     if (bare === "/" || portalPage(bare) || reservedPath(bare) || operation) {
       tally(job.counts, "notRedirected", "taken by the portal's own pages (not redirected)");
     } else if (taken) {
@@ -377,6 +375,16 @@ async function keepImportedAddresses(tx: Tx, job: ImportJob, addresses: { addres
       kept++;
       tally(job.counts, "oldAddresses", null);
     }
+  }
+}
+
+/** Whether a path decodes (no escape cut off: "/users/50%" doesn't). */
+function decodes(path: string) {
+  try {
+    decodeURIComponent(path);
+    return true;
+  } catch {
+    return false;
   }
 }
 
