@@ -115,7 +115,23 @@ export const getPortalBoard = defineOperation({
   run: async (context, input) => {
     const { projectId } = context;
     const viewer = await currentPostViewer(projectId);
-    const found = await prisma.board.findFirst({ where: { projectId, slug: input.board }, include: { project: { select: { id: true, name: true, slug: true, portalAccess: true } } } });
+    const found = await prisma.board.findFirst({
+      where: { projectId, slug: input.board },
+      // What the page shows of it (and what decides who sees it): never its whole row.
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        description: true,
+        translations: true,
+        postButton: true,
+        titlePlaceholder: true,
+        detailsPlaceholder: true,
+        postVisibility: true,
+        off: true,
+        project: { select: { id: true, name: true, slug: true, portalAccess: true } },
+      },
+    });
     // A Team only board, or one turned off, is the team's: not on the portal for anyone else (post-visibility.ts).
     const board = found && seesBoard(viewer, found) ? found : null;
     const empty = { project: null, board: null, moved: null, posts: [], more: false, shipped: [], boards: [], counts: {}, you: null, voter: null, reach: null, uploads: null, tab: null };
@@ -133,7 +149,7 @@ export const getPortalBoard = defineOperation({
     // A search looks through every status (it's for one idea, shipped or not), unless the address asks for one; so does Mine.
     const statuses = (q || mine) && !input.status ? undefined : boardStatuses(params);
     const [{ posts, more }, shipped, boards, counts, uploads] = await Promise.all([
-      boardPosts(board, filters, viewer, { statuses, q, mine }),
+      boardPosts({ projectId, slug: board.slug }, filters, viewer, { statuses, q, mine }),
       // Beside the default list (however it's asked for), which leaves completed ideas out; not beside a search's results.
       !q && statuses && statuses.length > 1 ? recentlyShipped(board.id, viewer) : [],
       boardsWithCounts(projectId, viewer),
@@ -141,7 +157,9 @@ export const getPortalBoard = defineOperation({
       // For pictures in a new idea: where they're uploaded to (none where uploads aren't set up).
       mediaUrls(),
     ]);
-    const { project: owner, ...row } = named(board);
+    const { project: owner, postVisibility, off, ...row } = named(board);
+    void postVisibility;
+    void off;
     return { ...empty, project: owner, board: shown(row), posts, more, shipped, boards: boards.map(shown), counts, uploads, tab: mine ? "mine" : filters.sort, ...who };
   },
 });

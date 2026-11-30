@@ -4,7 +4,10 @@ import { expect, test, vi } from "vitest";
 
 import { createPost } from "@/server/operations/create";
 import { call } from "@/server/operations/run";
-import { actAs, createProject, signUp } from "@/test/helpers";
+import { requestContext } from "@/server/trpc/context";
+import { createCaller } from "@/server/trpc/server";
+import { actAs, createProject, onPortalHost, signUp } from "@/test/helpers";
+import { request } from "@/test/next-headers";
 
 import FeedbackOverview from "./page";
 
@@ -130,4 +133,31 @@ test("a board's card leaves out an idea moved off the board while it reads", asy
   } finally {
     spy.mockRestore();
   }
+});
+
+test("Feedback's reads (open to any reader at /api/trpc) give no one's id, nor a Team only board, nor a board's whole row", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  const [author, voter] = [await signUp("Author"), await signUp("Voter")];
+  const board = project.boards[0]!;
+  await prisma.board.create({ data: { projectId: project.id, slug: "notes", name: "Secret notes", description: "What we plan next", postVisibility: "TEAM" } });
+  await prisma.board.create({ data: { projectId: project.id, slug: "bugs", name: "Bug reports" } });
+  // An idea someone posted, the team's owner assigned, and someone else's vote; a shipped one too.
+  const idea = await prisma.post.create({ data: { projectId: project.id, boardId: board.id, authorId: author.id, ownerId: owner.id, number: 1, title: "Dark mode", body: "", voteCount: 1 } });
+  await prisma.vote.create({ data: { projectId: project.id, postId: idea.id, userId: voter.id } });
+  await prisma.post.create({ data: { projectId: project.id, boardId: board.id, authorId: author.id, ownerId: owner.id, number: 2, title: "Offline mode", body: "", status: "COMPLETED" } });
+  onPortalHost(project.slug);
+  actAs(null);
+  const caller = createCaller(await requestContext(new Headers({ host: request.host })));
+  const overview = await caller.feedback.portalOverview({ project: project.slug });
+  const onBoard = await caller.feedback.portalBoard({ project: project.slug, board: board.slug });
+  const read = JSON.stringify([overview, onBoard, await caller.feedback.portalOverview({ project: project.slug, q: "mode" })]);
+  expect(read).toContain("Dark mode");
+  for (const hidden of [owner.id, author.id, voter.id, "Secret notes", "What we plan next"]) {
+    expect(read).not.toContain(hidden);
+  }
+  // The Team only board's page is none, as if it weren't there.
+  expect((await caller.feedback.portalBoard({ project: project.slug, board: "notes" })).board).toBeNull();
+  // The board as its page shows it: never its project's id, its dates, or how it's seen and turned off.
+  expect(Object.keys(onBoard.board!).sort()).toEqual(["description", "detailsPlaceholder", "id", "lang", "name", "postButton", "slug", "titlePlaceholder"]);
 });
