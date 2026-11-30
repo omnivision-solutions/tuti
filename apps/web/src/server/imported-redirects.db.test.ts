@@ -37,6 +37,7 @@ beforeEach(async () => {
 
 const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectId: project.id });
 const host = () => `${project.slug}.localhost:3100`;
+const visitStatus = async (path: string) => (await proxy(new NextRequest(`http://${host()}${path}`, { headers: { host: host() } }))).status;
 /** Where a visit to `path` goes ("308 <location>"), or "served". */
 async function where(path: string) {
   const response = await proxy(new NextRequest(`http://${host()}${path}`, { headers: { host: host() } }));
@@ -169,15 +170,18 @@ test("a version that didn't come goes to the default language's page; a draft's 
   expect(await where("/de/articles/0200004-single-sign-on")).toBe(`308 http://${host()}/de/docs/single-sign-on`);
 });
 
-test("an address with a stray % neither breaks the import nor the team's rules", async () => {
+test("an address with a stray % is reported, not kept, and breaks neither the import nor the team's rules", async () => {
   // Undecodable where a reference's name would be: not an API operation's page.
   const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "guides", name: "Guides" } });
   await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {} } });
   Object.assign(featurebase.fixtures.articles[0]!, { externalUrl: "https://help.acme.example/docs/100%/refunds" });
   await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
   await importsSettled();
+  // Done, and the address reported: the portal answers 404 to it before any rule, so none is kept.
   const run = (await call(getImport, as(), {})).import!;
-  expect([run.state, run.counts.oldAddresses]).toEqual(["done", { imported: 1, leftOut: {} }]);
+  expect([run.state, run.counts.oldAddresses, run.counts.notRedirected]).toEqual(["done", undefined, { imported: 0, leftOut: { "with a broken % escape (not redirected)": 1 } }]);
+  expect(await prisma.importedRedirect.count({ where: { projectId: project.id } })).toBe(0);
+  expect((await visitStatus("/docs/100%/refunds"))).toBe(404);
   // A team rule to such an address still answers.
   await call(createRedirect, as(), { from: "/promo", to: "/docs/50%off/x" });
   expect(await where("/promo")).toBe(`308 http://${host()}/docs/50%off/x`);
