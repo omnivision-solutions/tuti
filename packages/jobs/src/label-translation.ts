@@ -176,6 +176,8 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
   // Written, and not translated (failed its checks, or the provider didn't answer). One that changed meanwhile is neither:
   // its change queued it again.
   let [written, failed] = [0, 0];
+  // The navigation's texts, written together after (one lock of the project's row, not one per text).
+  const texts = new Map<string, string>();
   for (const [i, label] of labels.entries()) {
     // (A docs home may have a subtitle alone: its title stays empty there too.)
     const name = label.name ? translated(`${i}.n`) : "";
@@ -185,11 +187,14 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
       continue;
     }
     if (label.table === "navigation") {
-      written += await writeText(label.id, projectId, language, setting, name);
+      texts.set(label.id, name);
       continue;
     }
     const entry: LabelTranslation = { name, ...(label.table !== "tab" && { description }), auto: true, source: labelSource(label.name, label.description) };
     written += await writeLabel(label, projectId, language, setting, entry);
+  }
+  if (texts.size > 0) {
+    written += await writeTexts(texts, projectId, language, setting);
   }
   if (failed > 0) {
     log.warn(`Translating project ${projectId}'s labels into ${language}: ${failed} of ${labels.length} waiting (${(result.providerError ?? result.problems[0]?.reason ?? "").slice(0, 200)})`);
@@ -249,25 +254,30 @@ async function writeLabel(label: Label, projectId: string, language: string, sta
 }
 
 /**
- * One navigation text's translation, written under the project's lock (then the language's, as every languages save takes
- * them) only while a link still says it, the language is still kept up to date there (or has no entry and is Automatic:
- * one is made), and its product setting and Retranslates are the ones the job started under. Texts no link says any more
- * go from it.
+ * A language's navigation texts' translations (by text), written in one transaction under the project's lock (then the
+ * language's, as every languages save takes them), while the language's product setting and Retranslates are the ones the
+ * job started under: each only while a link still says it and the language is still kept up to date there (or has no
+ * entry and is Automatic: one is made). Texts no link says any more go from it. How many were written.
  */
-async function writeText(text: string, projectId: string, language: string, started: Versions, translation: string): Promise<number> {
+async function writeTexts(translated: Map<string, string>, projectId: string, language: string, started: Versions): Promise<number> {
   return prisma.$transaction(async (tx) => {
     const project = await tx.$queryRaw<{ headerLinks: unknown; footerLinks: unknown; sidebarLinks: unknown; translations: TextTranslations }[]>`
       SELECT "headerLinks", "footerLinks", "sidebarLinks", "navigationTranslations" AS translations FROM project WHERE id = ${projectId} FOR NO KEY UPDATE`;
     const [setting] = await tx.$queryRaw<{ automatic: boolean }[]>`SELECT automatic FROM project_language WHERE "projectId" = ${projectId} AND code = ${language} FOR SHARE`;
     const now = project[0]!;
     const texts = navigationTexts(now);
-    if (!setting || !textsToTranslate(texts, now.translations, language, setting.automatic).includes(text) || !(await sameSetting(tx, projectId, language, started))) {
+    if (!setting || !(await sameSetting(tx, projectId, language, started))) {
+      return 0;
+    }
+    const wanted = new Set(textsToTranslate(texts, now.translations, language, setting.automatic));
+    const written = [...translated].filter(([text]) => wanted.has(text));
+    if (written.length === 0) {
       return 0;
     }
     const kept = Object.fromEntries(Object.entries(now.translations[language]?.texts ?? {}).filter(([source]) => texts.includes(source)));
-    const translations = JSON.stringify({ ...now.translations, [language]: { auto: true, texts: { ...kept, [text]: translation } } });
+    const translations = JSON.stringify({ ...now.translations, [language]: { auto: true, texts: { ...kept, ...Object.fromEntries(written) } } });
     await tx.$executeRaw`UPDATE project SET "navigationTranslations" = ${translations}::jsonb WHERE id = ${projectId}`;
-    return 1;
+    return written.length;
   });
 }
 
