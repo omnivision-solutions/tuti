@@ -71,7 +71,7 @@ export async function entryAddresses(projectSlug: string, entry: EntryText & { n
 }
 
 /** Each of `entries` in `language` where it has a current version there; `lang`: the language its text is in then. */
-async function inLanguage<T extends EntryText>(entries: T[], language: string | null | undefined): Promise<(T & { lang?: string; untranslated?: true })[]> {
+export async function inLanguage<T extends EntryText>(entries: T[], language: string | null | undefined): Promise<(T & { lang?: string; untranslated?: true })[]> {
   if (!language) {
     return entries;
   }

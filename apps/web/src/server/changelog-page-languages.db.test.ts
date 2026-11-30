@@ -9,11 +9,14 @@ import ChangelogEntryPage, { generateMetadata } from "@/app/portal/[project]/(si
 import { GET as shareImage } from "@/app/portal/[project]/(site)/og/[[...path]]/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { ChangelogMenu, changelogPage } from "@/components/changelog-pages";
+import { formatDate } from "@/lib/format";
 import { call } from "@/test/call";
 import { createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { portalAddress } from "./custom-domains";
+import { entryFile } from "./portal-files/entry-md";
+import { llmsFile } from "./portal-files/llms";
 import { shareCard } from "./share-card";
 import { createChangelogEntry, publishChangelogEntry } from "./operations/changelog";
 import { updateLanguages } from "./operations/languages";
@@ -196,4 +199,29 @@ test("an entry's title and text carry the language they're in: its version's whe
   const written = entriesIn((await changelogPage(project.slug, 1)) as ReactNode).join("");
   expect(written).toContain("Dark mode");
   expect(written).not.toContain("Dunkler Modus");
+});
+
+test("an entry's Markdown and llms.txt read it in the address's language where it's translated there, else the default language's", async () => {
+  at("de");
+  const markdown = (await entryFile(project.slug, String(number)))!;
+  expect(markdown.body).toContain("# Dunkler Modus");
+  expect(markdown.body).toContain("Wechsle das Design im Profilmenü.");
+  // Its date in the address's language.
+  const { publishedAt } = await prisma.changelogEntry.findUniqueOrThrow({ where: { id: entryId } });
+  // ("30. November 2026", its number's dot escaped in Markdown, as it would start a list.)
+  expect(markdown.body).toContain(formatDate(publishedAt!, "de").replace(/^(\d+)\./, "$1\\."));
+  expect(markdown.headers.link).toBe(`<${portal}/de/changelog/${number}>; rel="canonical"`);
+  expect((await llmsFile(project.slug))!.body).toContain(`[Dunkler Modus](${portal}/de/changelog/${number}.md)`);
+  // Not translated into French: the English, canonical to its own address.
+  at("fr");
+  const french = (await entryFile(project.slug, String(number)))!;
+  expect(french.body).toContain("# Dark mode");
+  expect(french.headers.link).toBe(`<${portal}/changelog/${number}>; rel="canonical"`);
+  expect((await llmsFile(project.slug))!.body).toContain(`[Dark mode](${portal}/fr/changelog/${number}.md)`);
+  // The team's preview of a language that isn't live: its version, canonical to the default language's address.
+  await call(updateLanguages, as(), { languages: [{ code: "de", live: false, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }] });
+  at("de");
+  const preview = (await entryFile(project.slug, String(number)))!;
+  expect(preview.body).toContain("# Dunkler Modus");
+  expect(preview.headers.link).toBe(`<${portal}/changelog/${number}>; rel="canonical"`);
 });
