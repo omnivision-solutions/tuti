@@ -274,11 +274,18 @@ function portalReference(page: ApiReferencePage, alongside?: unknown) {
  * one (a card shows a description's first block), as langOf looks them up. Never another operation's words.
  */
 function wordsIn(words: SpecWords, shown: unknown): SpecWords {
+  // The default language's address, most pages: nothing translated, nothing to look for.
+  if (words.translated.length === 0) {
+    return words;
+  }
   const texts = new Set<string>();
   const walk = (value: unknown) => {
     if (typeof value === "string") {
       texts.add(value);
-      wordBlocks(value).forEach((block) => texts.add(block.text));
+      // A line as written is one block, itself: only several lines, or a line with space around it, have others.
+      if (/[\r\n]/.test(value) || value !== value.trim()) {
+        wordBlocks(value).forEach((block) => texts.add(block.text));
+      }
     } else if (value && typeof value === "object") {
       Object.values(value).forEach(walk);
     }

@@ -24,6 +24,7 @@ const SECRET = "zebra";
 const SPEC = `
 openapi: 3.1.0
 info: { title: Acme API, version: "1" }
+tags: [{ name: Posts, description: "What people post. " }]
 paths:
   /posts:
     get:
@@ -143,14 +144,15 @@ test("the docs' reads (open to any reader at /api/trpc), in each of their shapes
   expect(german.view).toMatchObject({ collection: { name: "Grundlagen", lang: "de" } });
   // The references' words in German: an operation's page carries its own and the tree's titles, translated and marked so,
   // never another operation's; a locked one's, only the title it shows.
-  const words = { "List posts": "Beiträge auflisten", "The posts": "Die Beiträge", "Edit a post": "Beitrag bearbeiten", "Changes a post.": "Ändert einen Beitrag.", "The post's number": "Die Nummer des Beitrags", Edited: "Bearbeitet" };
+  const words = { "List posts": "Beiträge auflisten", "The posts": "Die Beiträge", "Edit a post": "Beitrag bearbeiten", "Changes a post.": "Ändert einen Beitrag.", "The post's number": "Die Nummer des Beitrags", Edited: "Bearbeitet", "What people post.": "Was Leute posten." };
   await prisma.apiReference.updateMany({ where: { projectId: project.id }, data: { translations: { de: { words, source: null } } } });
   const [operation, lockedReference, lockedOperation] = await Promise.all([
     caller.docs.portalOperation({ project: project_, reference: "reference", operation: "list-posts" }),
     caller.docs.portalPage({ project: project_, slug: "partner-api" }),
     caller.docs.portalOperation({ project: project_, reference: "partner-api", operation: "list-posts" }),
   ]);
-  expect(operation.reference).toMatchObject({ words: { translated: expect.arrayContaining(["Beiträge auflisten", "Die Beiträge", "Beitrag bearbeiten"]) } });
+  // With a group's description as its card looks it up: its block, though the spec wrote the line with a space after it.
+  expect(operation.reference).toMatchObject({ words: { translated: expect.arrayContaining(["Beiträge auflisten", "Die Beiträge", "Beitrag bearbeiten", "Was Leute posten."]) } });
   expect(JSON.stringify(operation)).not.toMatch(/Ändert einen Beitrag|Nummer des Beitrags|Bearbeitet/);
   expect(lockedOperation).toMatchObject({ title: "Beiträge auflisten", reference: { kind: "locked", words: { translated: ["Beiträge auflisten"] } } });
   expect(lockedReference.view).toMatchObject({ reference: { kind: "locked", words: { translated: [] } } });
