@@ -2625,3 +2625,20 @@ test("an inline panel moved by the floating panel's token isn't handed its own a
   await settled();
   expect(inlineWindow.postMessage).toHaveBeenCalledWith({ type: "tuti:identify", token: german }, "https://acme.tuti.example");
 });
+
+test("a token's locale the portal doesn't serve falls through to the browser's languages", async () => {
+  const french = tokenWith({ sub: "u1", locale: "fr" });
+  const page = loadWidget({ settings: { identify: () => french }, latest: LANGUAGES, browserLanguages: ["de-DE"] });
+  await settled();
+  page.Tuti.open();
+  expect(page.frame!.src).toBe("https://acme.tuti.example/de/widget");
+  page.message(page.frame!.contentWindow, { type: "tuti:ready" });
+  await settled();
+  expect(page.stored.get("tuti:locale:acme")).toBe("fr");
+  expect(page.frame!.src).toBe("https://acme.tuti.example/de/widget");
+  // The next page view, with French remembered: German still.
+  const next = loadWidget({ settings: { identify: () => french }, latest: LANGUAGES, browserLanguages: ["de-DE"], before: (later) => later.stored.set("tuti:locale:acme", "fr") });
+  await settled();
+  next.Tuti.open();
+  expect(next.frame!.src).toBe("https://acme.tuti.example/de/widget");
+});

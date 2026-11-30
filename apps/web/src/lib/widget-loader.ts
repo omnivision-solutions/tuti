@@ -153,10 +153,12 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   if (personLocale !== null && !TAG.test(personLocale)) personLocale = null;
   function wanted() {
     if (locale) return [locale];
-    // Only where the page signs people in: its logged-out pages (no identify) aren't that person's.
-    if (personLocale && (getToken || typeof settings.identify === "function")) return [personLocale];
     var browser = window.navigator || {};
-    return browser.languages && browser.languages.length ? browser.languages : browser.language ? [browser.language] : [];
+    var languages = browser.languages && browser.languages.length ? browser.languages : browser.language ? [browser.language] : [];
+    // The person's first, then the browser's (one the portal doesn't serve falls through to them). Only where the page signs
+    // people in: its logged-out pages (no identify) aren't that person's.
+    if (personLocale && (getToken || typeof settings.identify === "function")) return [personLocale].concat(Array.prototype.slice.call(languages));
+    return languages;
   }
   // The first of \`tags\` one of \`codes\` matches: whole (pt-br), else by its first part (de-AT: de; pt: pt-BR).
   function pick(tags, codes) {
