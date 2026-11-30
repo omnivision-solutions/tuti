@@ -17,8 +17,18 @@ const holds = new Set<object>();
 export function holdUpdates() {
   const hold = {};
   holds.add(hold);
-  return () => void holds.delete(hold);
+  return () => {
+    holds.delete(hold);
+    if (holds.size === 0) {
+      tell(true);
+    }
+  };
 }
+// Rounds waiting for the taps being opened (`holdsSettled`): told true once none are, false once the app's gone to the
+// background (no gate then).
+const waiting: ((settled: boolean) => void)[] = [];
+const tell = (settled: boolean) => waiting.splice(0).forEach((done) => done(settled));
+const holdsSettled = () => new Promise<boolean>((resolve) => (holds.size ? waiting.push(resolve) : resolve(true)));
 
 const UPDATING = "Updating Tuti…";
 
@@ -55,13 +65,17 @@ export function UpdateGate({ children }: { children: ReactNode }) {
         if (!(isAvailable || isRollBackToEmbedded)) {
           return false;
         }
-        const gate = open && !over && !restartOff();
+        const fetching = Updates.fetchUpdateAsync();
+        void fetching.catch(() => {});
+        // A tap still being opened (its project being checked): the gate's decided once it opens or not, within the limit.
+        const settled = !open || (await Promise.race([holdsSettled(), limit]));
+        const gate = open && settled && !over && !restartOff();
         if (gate) {
           setUpdating(true);
           Keyboard.dismiss();
           AccessibilityInfo.announceForAccessibility(UPDATING);
         }
-        const fetched = await Updates.fetchUpdateAsync();
+        const fetched = await fetching;
         return gate && (fetched.isNew || fetched.isRollBackToEmbedded);
       });
       // The limit lets the app go on but stops neither the check nor the download: no next round till they're done.
@@ -90,6 +104,7 @@ export function UpdateGate({ children }: { children: ReactNode }) {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "background") {
         holds.clear();
+        tell(false);
         leftAt = Date.now();
       } else if (state === "active" && !launched) {
         launched = true;

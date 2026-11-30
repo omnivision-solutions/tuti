@@ -290,6 +290,22 @@ describe("the update gate", () => {
     expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
   });
 
+  it("raises the gate and restarts when a tap still being opened as the check answers opens nothing", async () => {
+    let answer!: (result: { isAvailable: boolean }) => void;
+    mockUpdates.checkForUpdateAsync.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    // A launch by a tap: its project still being checked as the check answers.
+    const release = holdUpdates();
+    await act(async () => answer({ isAvailable: true }));
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
+    await act(async () => release());
+    expect(screen.getByText("Updating Tuti…")).toBeTruthy();
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps another tap's hold when one opens nothing", async () => {
     let finish!: (result: { isNew: boolean }) => void;
     mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
