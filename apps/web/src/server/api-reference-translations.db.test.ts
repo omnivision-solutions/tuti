@@ -225,13 +225,14 @@ test("a block with nothing to translate (code, an address) is its own translatio
   });
 });
 
-test("a translation that changes a link's target (an anchor, a relative path) fails its check: the block waits", async () => {
+test("a translation that changes a link's target (here a titled link's path) fails its check: the block waits", async () => {
   await call(updateLanguages, as(), { languages: [{ code: "de" }] });
-  const changed = "Siehe [Seiten](#seiten) und [Fehler](/docs/fehler).";
+  // The anchor kept; the titled link's path translated.
+  const changed = 'Siehe [Seiten](#pages) und [Fehler](/docs/fehler "Mehr").';
   model.reply(reply({ ...GERMAN, r0: changed }));
   // Asked again with the reason, it changes it again.
   model.reply(reply({ r0: changed }));
-  await call(createApiReference, as(), { name: "API", spec: spec("List posts", "See [Pages](#pages) and [Errors](/docs/errors).") });
+  await call(createApiReference, as(), { name: "API", spec: spec("List posts", 'See [Pages](#pages) and [Errors](/docs/errors "More").') });
   await languageTranslationsDone();
   expect(model.requests[1]!.user).toContain("a link's target changed");
   expect((await german()).de).toEqual({ source: null, words: { Posts: GERMAN.r1, "List posts": GERMAN.r2, OK: GERMAN.r3 } });

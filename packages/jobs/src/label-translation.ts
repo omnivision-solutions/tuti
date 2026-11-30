@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { hasTextToTranslate, type Segment, segmentOfText, type Translated, translateSegments } from "@tuti/content";
 import { Prisma, prisma } from "@tuti/db";
 import { aiEnabled, complete, type JobInput, log as serverLog } from "@tuti/shared";
-import { type ApiDoc, type ApiReferenceState, type ApiReferenceTranslations, type ApiWords, apiWords } from "@tuti/shared/api-reference";
+import { type ApiDoc, type ApiReferenceState, type ApiReferenceTranslations, type ApiWords, apiWords, markdownLinkTargets } from "@tuti/shared/api-reference";
 
 import { aiFor } from "./ai-usage";
 import { languageName, lostAfterMs, queueAll, retryDelay, translationInstructions } from "./article-translation";
@@ -57,17 +57,11 @@ type ReferenceTranslation = ApiReferenceTranslations[string];
 const REFERENCE_CHARS_PER_RUN = 40_000;
 
 /**
- * A Markdown block's link targets, in order: inline ones (`](target)`) and reference definitions (`[label]: target`). The
- * model sees them as text (only absolute addresses are placeholders), so a translation must keep them exactly: a relative
- * path or an anchor is a path, never translated. Plain loops over bounded patterns: nothing backtracks.
+ * Whether a translated Markdown block keeps its source's link targets exactly. The model sees them as text (only absolute
+ * addresses are placeholders), and a relative path or an anchor is a path: never translated.
  */
-function linkTargets(markdown: string): string[] {
-  const inline = [...markdown.matchAll(/\]\(([^()\s]*)\)/g)].map((match) => match[1]!);
-  const defined = markdown.split("\n").flatMap((line) => /^ {0,3}\[[^\]\n]{1,999}\]:[ \t]{0,8}(\S+)/.exec(line)?.[1] ?? []);
-  return [...inline, ...defined].sort();
-}
 const sameLinkTargets = (source: string, translated: string) => {
-  const [a, b] = [linkTargets(source), linkTargets(translated)];
+  const [a, b] = [markdownLinkTargets(source), markdownLinkTargets(translated)];
   return a.length === b.length && a.every((target, i) => target === b[i]);
 };
 
