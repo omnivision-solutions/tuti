@@ -153,7 +153,7 @@ test("readers at a language's address get the links' labels in it where they're 
   onPortalHost(project.slug);
   await prisma.project.update({
     where: { id: project.id },
-    data: { headerLinks: [link("Pricing")], footerLinks: [link("Status")], sidebarLinks: [link("Pricing")], navigationTranslations: { de: { auto: false, texts: { Pricing: "Preise" } } } },
+    data: { headerLinks: [link("Pricing"), link("constructor")], footerLinks: [link("Status")], sidebarLinks: [link("Pricing")], navigationTranslations: { de: { auto: false, texts: { Pricing: "Preise" } } } },
   });
   const frame = async (language?: string) => {
     const headers = new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", ...(language && { [PAGE_LANGUAGE_HEADER]: language }) });
@@ -161,6 +161,21 @@ test("readers at a language's address get the links' labels in it where they're 
     const { headerLinks, footerLinks, sidebarLinks } = brand as unknown as Record<string, { label: string; lang?: string }[]>;
     return [headerLinks, footerLinks, sidebarLinks].map((links) => links!.map(({ label, lang }) => ({ label, lang })));
   };
-  expect(await frame("de")).toEqual([[{ label: "Preise", lang: "de" }], [{ label: "Status", lang: undefined }], [{ label: "Preise", lang: "de" }]]);
-  expect(await frame()).toEqual([[{ label: "Pricing", lang: undefined }], [{ label: "Status", lang: undefined }], [{ label: "Pricing", lang: undefined }]]);
+  // ("constructor", not translated there, as written: never the object's own property.)
+  expect(await frame("de")).toEqual([
+    [
+      { label: "Preise", lang: "de" },
+      { label: "constructor", lang: undefined },
+    ],
+    [{ label: "Status", lang: undefined }],
+    [{ label: "Preise", lang: "de" }],
+  ]);
+  expect(await frame()).toEqual([
+    [
+      { label: "Pricing", lang: undefined },
+      { label: "constructor", lang: undefined },
+    ],
+    [{ label: "Status", lang: undefined }],
+    [{ label: "Pricing", lang: undefined }],
+  ]);
 });
