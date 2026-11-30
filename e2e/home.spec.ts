@@ -5,7 +5,7 @@ import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createProject, signUp } from "./helpers";
+import { apiFor, createProject, holdActions, signUp } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { latestEmailTo } from "./mail";
 
@@ -120,20 +120,14 @@ test("Home: what needs the team by kind, customers waiting first, three of each;
   await owner.goto(`/app/${slug}`);
 
   // Stop, pressed with the keyboard, keeps focus while it runs (its request held here until that's checked), then it's done.
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await owner.route(`**/app/${slug}`, async (route) => {
-    if (route.request().method() === "POST") await held;
-    await route.continue();
-  });
+  const release = await holdActions(owner);
   const stop = change.getByRole("button", { name: "Stop" });
   await stop.focus();
   await owner.keyboard.press("Enter");
   await expect(stop).toHaveAttribute("aria-disabled", "true");
   await expect(stop).toBeFocused();
-  release();
+  await release();
   await expect(owner.getByText("Stopped: it waits for you")).toBeVisible();
-  await owner.unroute(`**/app/${slug}`);
 
   // A number opens its list: every post, newest first.
   await owner.getByRole("link", { name: "New posts this week: 8" }).click();
@@ -178,20 +172,12 @@ test("Home's Publish now on a progress update going out by itself asks first, na
   await expect(ask).toContainText("Moving the post to In progress emails up to 1 person who asked for it. That can't be taken back.");
   await checkpoint(owner, "home-publish-progress", { fullPage: false });
   // While it's on its way, the button keeps focus (disabled, still focusable).
-  let releasePublish!: () => void;
-  const publishHeld = new Promise<void>((resolve) => (releasePublish = resolve));
-  await owner.route("**/*", async (route) => {
-    if (route.request().method() === "POST" && route.request().headers()["next-action"]) {
-      await publishHeld;
-    }
-    await route.fallback();
-  });
+  const releasePublish = await holdActions(owner);
   const publish = ask.getByRole("button", { name: "Publish now" });
   await publish.click();
   await expect(publish).toHaveAttribute("aria-disabled", "true");
   await expect(publish).toBeFocused();
-  releasePublish();
-  await owner.unrouteAll({ behavior: "wait" });
+  await releasePublish();
   await expect(owner.getByText("Published", { exact: true })).toBeVisible();
   expect((await latestEmailTo(ada, { subject: /^In progress:/ })).subject).toBe(`In progress: ${title}`);
   await owner.goto(`/app/${slug}/p/1`);
