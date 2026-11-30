@@ -246,7 +246,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   // Each collection a heading without its icon, its articles flush under it; the current one in the accent.
   const heading = tree.getByRole("link", { name: "Getting started" });
   await expect(heading.locator("svg")).toHaveCount(0);
-  const current = tree.getByRole("link", { name: "Inviting your team" });
+  const current = tree.getByRole("group", { name: "Getting started" }).getByRole("link", { name: "Inviting your team" });
   await expect(current).toHaveAttribute("aria-current", "page");
   await expect(current).toHaveCSS("color", await token(visitor, "--primary"));
   await expect(current).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");

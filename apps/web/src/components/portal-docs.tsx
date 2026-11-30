@@ -686,14 +686,14 @@ async function DocsTree({ tree, current, extra }: { tree: DocsTree; current: str
   return (
     <nav aria-label={(await pageTranslator("helpCenter")).t("docsNav")} className="flex flex-col gap-1 text-sm">
       <DocsSidebarLinks className="mb-3 border-b pb-4" />
-      {/* Each collection a section, always open: its name a heading (its page's link), its pages flush under it. */}
+      {/* Each collection a section (a named group), always open: its name a heading (its page's link), its pages flush under it. */}
       {tree.collections.length > 0 && (
         <div className="flex flex-col gap-5">
           {tree.collections.map((collection) => (
-            <section key={collection.slug}>
+            <div key={collection.slug} role="group" aria-label={collection.name}>
               {link(collection.slug, collection.name, locked(collection.name, collection.locked, collection.lang), "gap-2 py-1 text-[0.8125rem] font-semibold text-foreground aria-[current=page]:font-semibold")}
               {contents(collection)}
-            </section>
+            </div>
           ))}
         </div>
       )}
