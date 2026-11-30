@@ -55,7 +55,7 @@ test("the widget learns how its launcher looks (name, colour with readable text,
   const project = await createProject(await signUp());
   const ask = async () =>
     (await (await GET(new Request(`http://tuti.localhost:3100/api/widget/latest?project=${project.slug}`))).json()) as object;
-  expect(await ask()).toEqual({ latest: null, launcher: { label: "Feedback", color: null, textColor: null, position: "bottom-right", icon: "chat", iconUrl: null }, inbox: false, hidden: [], colorScheme: "system", now: expect.any(String) });
+  expect(await ask()).toEqual({ latest: null, launcher: { label: "Feedback", color: null, textColor: null, position: "bottom-right", icon: "chat", iconUrl: null }, inbox: false, hidden: [], colorScheme: "system", languages: ["en"], now: expect.any(String) });
 
   await prisma.project.update({
     where: { id: project.id },
@@ -77,6 +77,7 @@ test("the widget learns how its launcher looks (name, colour with readable text,
     inbox: true,
     hidden: [],
     colorScheme: "dark",
+    languages: ["en"],
     now: expect.any(String),
   });
   // Without a colour of its own, the launcher is the portal's accent (Settings → Branding), not Tuti's green.
@@ -232,6 +233,12 @@ test("the popup's card in the language the script asks for, where it's live and 
       .announcement;
 
   expect(await card("&language=de")).toMatchObject({ number: 1, title: "Dunkelmodus (de)", excerpt: "Wechsle das Design.", lang: "de" });
+  // A region's code, or the browser's languages as an Accept-Language list (docs/plan.md L20): the first the portal serves.
+  for (const asked of ["de-AT", "sv,de-CH;q=0.9,en;q=0.8"]) {
+    expect(await card(`&language=${encodeURIComponent(asked)}`)).toMatchObject({ title: "Dunkelmodus (de)", lang: "de" });
+  }
+  // The default language asked first: its own.
+  expect(await card(`&language=${encodeURIComponent("en-GB,de")}`)).toMatchObject({ title: "Dark mode", lang: "en" });
   // Not translated into French: the default language's, saying so.
   expect(await card("&language=fr")).toMatchObject({ title: "Dark mode", excerpt: "Switch themes.", lang: "en" });
   // A language that isn't live (the team's to preview, not visitors'), or none asked: the default language's.
@@ -239,4 +246,7 @@ test("the popup's card in the language the script asks for, where it's live and 
   const none = await card();
   expect(none).toMatchObject({ title: "Dark mode" });
   expect(none.lang).toBeUndefined();
+  // The portal's languages for the script, its default first, then the live ones (Spanish isn't).
+  const answer = (await (await GET(new Request(`http://tuti.localhost:3100/api/widget/latest?project=${project.slug}`))).json()) as { languages: string[] };
+  expect(answer.languages).toEqual(["en", "de", "fr"]);
 });

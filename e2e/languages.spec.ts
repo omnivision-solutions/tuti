@@ -1360,6 +1360,43 @@ test("the widget's panel in German framed by a page: a portal reader's named gre
   await expect(visitorPanel.getByText("sign-in-failed")).toHaveCount(0);
 });
 
+test("a site's widget with data-locale opens the panel at its language's address, in it; the browser's languages without one", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Tess Team");
+  await createProject(team, "Acme", slug);
+  const api = await apiFor(team, slug);
+  await api("/languages", { languages: [{ code: "de", live: true, newPages: "manual" }] }, "PATCH");
+  const site = (locale: string) => async (route: import("@playwright/test").Route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Our app</title><script src="${APP_URL}/api/widget.js" data-project="${slug}"${locale} async></script>`,
+    });
+
+  // The site says Austrian German: German's address, and the panel in German.
+  const visitor = await newPerson(browser, portalUrl(slug));
+  await visitor.route(`${portalUrl(slug)}/our-app`, site(' data-locale="de-AT"'));
+  await visitor.goto("/our-app");
+  await visitor.getByRole("button", { name: "Feedback" }).click();
+  const frame = visitor.locator('iframe[title="Feedback"]');
+  await expect(frame).toHaveAttribute("src", `${portalUrl(slug)}/de/widget`);
+  const panel = visitor.frameLocator('iframe[title="Feedback"]');
+  await expect(panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Start" })).toBeVisible();
+  await expect(panel.getByText("Wie können wir helfen?")).toBeVisible();
+  await checkpoint(visitor, "widget-data-locale-german");
+
+  // No locale on the site: the browser's languages, the first the portal serves (French isn't; German is).
+  const german = await browser.newContext({ baseURL: portalUrl(slug), locale: "fr-FR", extraHTTPHeaders: { "accept-language": "fr-FR,de;q=0.8" } });
+  const reader = await german.newPage();
+  await reader.addInitScript(() => Object.defineProperty(navigator, "languages", { get: () => ["fr-FR", "de"] }));
+  await reader.route(`${portalUrl(slug)}/our-app`, site(""));
+  await reader.goto("/our-app");
+  await reader.getByRole("button", { name: "Feedback" }).click();
+  await expect(reader.locator('iframe[title="Feedback"]')).toHaveAttribute("src", `${portalUrl(slug)}/de/widget`);
+  await expect(reader.frameLocator('iframe[title="Feedback"]').getByText("Wie können wir helfen?")).toBeVisible();
+  await german.close();
+});
+
 test("the widget's Help center and Messages in German at /de/widget: browsing, an article, a search, and a first message with where the reply comes", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
