@@ -77,13 +77,13 @@ export function useNotifications() {
         return router.canDismiss() && router.dismissAll();
       },
       open: (path) => router.push(path),
-      // A launch that reads the last tap again doesn't open it again, and the update waits for the next open.
-      hold: () => {
-        Notifications.clearLastNotificationResponse();
-        holdUpdates();
-      },
+      // A restart would land on the Inbox instead: the update waits for the next open.
+      hold: holdUpdates,
       projects: () => (trpc ? viaTrpc(trpc.account.projects.query({})).then((answer) => answer.projects.map((p) => p.slug)) : Promise.resolve([])),
-    }).catch((e: Error) => Alert.alert("Couldn't switch project", e.message));
+    })
+      .catch((e: Error) => Alert.alert("Couldn't switch project", e.message))
+      // Once it's decided, so a launch that reads the last tap again doesn't open it again; a restart before reads it again.
+      .finally(() => Notifications.clearLastNotificationResponse());
   });
   useEffect(() => {
     open(tapped(Notifications.getLastNotificationResponse()));

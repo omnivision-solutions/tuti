@@ -293,7 +293,7 @@ export async function openTarget(
   if (other) {
     await setProject(target.project);
   }
-  // Taken only as it opens: a restart before this reads the tap again; after it, it'd land on the Inbox instead.
+  // Only a tap that opens holds the update.
   hold();
   open(`/conversation/${target.number}`);
 }

@@ -383,7 +383,7 @@ describe("opening a tapped notification", () => {
   it("opens nothing signed out, for a sign-in since left, for a project not theirs, or when the project can't be switched", async () => {
     const { deviceId, openTarget } = await load();
     const open = vi.fn();
-    // The tap is taken (updates held, the stored tap cleared) only as it opens: a restart before reads it again.
+    // Updates are held only for a tap that opens: a restart would land on the Inbox instead.
     const hold = vi.fn();
     const at = { leave: () => {}, open, projects, hold };
     await openTarget({ project: "acme", number: 7 }, null, async () => {}, at);
