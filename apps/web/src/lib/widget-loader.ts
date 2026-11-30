@@ -1226,7 +1226,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     var asked = (to.__tutiAsked = (to.__tutiAsked || 0) + 1);
     // The page that asked: given another since (moved, even back to the same address), that one asks for its own.
     var visit = to.__tutiVisit;
-    var gone = function () { return asked !== to.__tutiAsked || to.__tutiVisit !== visit; };
+    // Or taken out of the page meanwhile (an inline mount removed): its answer counts for nothing.
+    var gone = function () { return asked !== to.__tutiAsked || to.__tutiVisit !== visit || frameOf(target) !== to; };
     Promise.resolve()
       .then(function () { return getToken(); })
       .then(
@@ -1257,7 +1258,10 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     if (onPortal || locale) return;
     var claimed = null;
     try {
-      var part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      // A whole compact JWT only (header, claims, signature): anything else carries no locale.
+      var parts = token.split(".");
+      if (parts.length !== 3) throw new Error("not a token");
+      var part = parts[1].replace(/-/g, "+").replace(/_/g, "/");
       var claims = JSON.parse(atob(part + "===".slice((part.length + 3) % 4)));
       if (claims && typeof claims.locale === "string" && TAG.test(claims.locale)) claimed = claims.locale;
     } catch (error) {

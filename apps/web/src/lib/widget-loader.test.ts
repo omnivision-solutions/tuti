@@ -2642,3 +2642,37 @@ test("a token's locale the portal doesn't serve falls through to the browser's l
   next.Tuti.open();
   expect(next.frame!.src).toBe("https://acme.tuti.example/de/widget");
 });
+
+test("a token answered for an inline panel the page has removed meanwhile counts for nothing: neither its language nor the token", async () => {
+  let answer: (token: string) => void = () => {};
+  const page = loadWidget({
+    settings: { identify: () => new Promise<string>((resolve) => (answer = resolve)) },
+    latest: LANGUAGES,
+    browserLanguages: ["en"],
+    before: (page) => void inlineMount(page),
+  });
+  await settled();
+  const inline = page.inlineFrames[0]!;
+  const inlineWindow = inline.contentWindow as { postMessage: ReturnType<typeof vi.fn> };
+  page.message(inlineWindow, { type: "tuti:ready" });
+  await settled();
+  const mount = inline.parent!;
+  page.body.children.splice(page.body.children.indexOf(mount), 1);
+  mount.parent = null;
+  page.mutated();
+  answer(tokenWith({ sub: "u1", locale: "de" }));
+  await settled();
+  expect(page.stored.has("tuti:locale:acme")).toBe(false);
+  expect(inlineWindow.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "tuti:identify" }), expect.anything());
+});
+
+test("a token that isn't a whole compact JWT (no signature) carries no locale", async () => {
+  const claims = Buffer.from(JSON.stringify({ sub: "u1", locale: "de" })).toString("base64url");
+  const page = loadWidget({ settings: { identify: () => `header.${claims}` }, latest: LANGUAGES, browserLanguages: ["en"] });
+  await settled();
+  page.Tuti.open();
+  page.message(page.frame!.contentWindow, { type: "tuti:ready" });
+  await settled();
+  expect(page.stored.has("tuti:locale:acme")).toBe(false);
+  expect(page.frame!.src).toBe("https://acme.tuti.example/widget");
+});
