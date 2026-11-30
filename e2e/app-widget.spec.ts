@@ -25,7 +25,8 @@ test("Tuti's own widget in the team app signs people in with their account once 
   // Before the page's scripts load, the preview's launcher shows it would do nothing yet, so a click then waits for it.
   let load!: () => void;
   const loaded = new Promise<void>((resolve) => (load = resolve));
-  await owner.route("**/_next/static/chunks/**/*.js", async (route) => {
+  const chunks = "**/_next/static/chunks/**/*.js";
+  await owner.route(chunks, async (route) => {
     await loaded;
     await route.fallback();
   });
@@ -35,6 +36,8 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await checkpoint(owner, "app-widget-settings-widget-before-scripts", { fullPage: false });
   load();
   await expect(owner.getByTitle("Widget panel preview")).toBeVisible();
+  // Released for good: a route left in place turns off the cache for the rest of the journey.
+  await owner.unroute(chunks);
   await checkpoint(owner, "app-widget-settings-widget", { fullPage: false });
   // The preview's panel closing means the page is hydrated, so the app would have added the script by now.
   await previewLauncher.click();
