@@ -354,7 +354,9 @@ function DomainField({ settings, signIn, found, checking, saves }: { settings: S
   return (
     <>
       <input ref={typedField} type="hidden" name="otherDomains" value={typed.join("\n")} />
-      <input ref={skippedField} type="hidden" name="skippedDomains" />
+      {/* Hidden, not type="hidden": its default stays what's saved, which the form first reads as saved, whatever
+          follow() puts in it (a hidden input's value is its default). */}
+      <input ref={skippedField} type="text" hidden name="skippedDomains" defaultValue={settings.skippedDomains.join("\n")} autoComplete="off" />
       <div
         className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-lg border border-input bg-card p-1.5 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-background"
         aria-busy={checking}

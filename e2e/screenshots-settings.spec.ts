@@ -290,6 +290,21 @@ test("an app that signs in through Firebase: its hosts are found and allowed by 
     await expect(identity).toBeVisible();
     await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
     await expect(token).toBeHidden();
+
+    // Another address typed before the page's scripts ran, then the saved one again: nothing to save (what's removed
+    // for it is still what's saved).
+    let load!: () => void;
+    const loaded = new Promise<void>((resolve) => (load = resolve));
+    await owner.route("**/_next/static/chunks/**/*.js", async (route) => {
+      await loaded;
+      await route.fallback();
+    });
+    await owner.reload({ waitUntil: "commit" });
+    await appAddress.fill(new URL("plain", base).href);
+    load();
+    await expect(save).toBeEnabled();
+    await appAddress.fill(base);
+    await expect(save).toBeDisabled();
   } finally {
     await new Promise((resolve) => app.close(resolve));
   }
