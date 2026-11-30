@@ -217,6 +217,18 @@ test("the help center's default language must be the portal's: a project with no
   // Its own text in German too: the board it came with.
   expect((await prisma.board.findMany({ where: { projectId: project.id }, select: { slug: true, name: true } }))).toEqual([{ slug: "feature-requests", name: "Funktionswünsche" }]);
 
+  // One that took German but got no text of its own since (its import failed, say) is still as it came: it can take
+  // another help center's language, its board named again.
+  project = await createProject(owner);
+  await prisma.project.update({ where: { id: project.id }, data: { language: "de", boards: { updateMany: { where: {}, data: { name: "Funktionswünsche" } } } } });
+  featurebase.fixtures.helpCenters[0]!.defaultLocale = "fr";
+  await expect(start("featurebase")).rejects.toMatchObject({ status: 409, code: "confirm_language" });
+  await start("featurebase", { takeLanguage: true });
+  await importsSettled();
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).language).toBe("fr");
+  expect((await prisma.board.findFirstOrThrow({ where: { projectId: project.id } })).name).toBe("Demandes de fonctionnalités");
+  featurebase.fixtures.helpCenters[0]!.defaultLocale = "de";
+
   // A project with text of its own is refused, whatever's confirmed; so is a language Tuti doesn't offer.
   project = await createProject(owner);
   await prisma.collection.create({ data: { projectId: project.id, slug: "billing", name: "Billing" } });
