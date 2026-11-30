@@ -1,12 +1,13 @@
 import { Prisma, type TeamRole, prisma } from "@tuti/db";
-import { lockProject, pendingInvitation } from "@tuti/jobs";
-import { effectivePlan, teamLimit } from "@tuti/shared";
+import { aiPaused, lockProject, pendingInvitation } from "@tuti/jobs";
+import { creditFeatures, effectivePlan, emailsSpendCredits, teamLimit, trialState } from "@tuti/shared";
 import { z } from "zod";
 
 import { oneTool } from "@/lib/import-parts";
 import { canAssignRole, canManageTeamMember, isAdminRole } from "@/lib/roles";
 
 import { logEvents } from "../conversation-events";
+import { portalAddress } from "../custom-domains";
 import { teamRoleIn } from "../membership";
 import { type Actor, defineOperation, OperationError } from "./define";
 
@@ -42,6 +43,47 @@ export const getSettingsRole = defineOperation({
       throw new OperationError(403, "forbidden", "You're not on this project's team");
     }
     return { role };
+  },
+});
+
+/**
+ * Internal: every project page's frame (the project's layout): its name (the tab's title), the caller's role, the portal's
+ * address (⌘K's New post), a free trial's days or its end, and what's paused while the project has no credits.
+ */
+export const getProjectShell = defineOperation({
+  name: "project.shell",
+  title: "Get the project's frame",
+  summary: "The project's name and portal address, the caller's role, its trial, and what's paused without credits.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "team",
+  input: z.object({}),
+  output: z.object({
+    name: z.string(),
+    role: z.enum(ROLES),
+    portalUrl: z.string(),
+    trial: z.object({ endsAt: z.string(), ended: z.boolean() }).nullable(),
+    // What's paused ("AI answers, … are paused"), or null.
+    paused: z.string().nullable(),
+  }),
+  run: async ({ actor, projectId }) => {
+    const [role, project] = await Promise.all([
+      teamRoleIn(prisma, projectId, person(actor, "opens the project")),
+      // The plan as stored (trialEndsAt selected: see @tuti/db).
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, name: true, plan: true, planStatus: true, trialEndsAt: true } }),
+    ]);
+    if (!role) {
+      throw new OperationError(403, "forbidden", "You're not on this project's team");
+    }
+    const trial = trialState(project);
+    return {
+      name: project.name,
+      role,
+      portalUrl: await portalAddress(project.slug),
+      trial: trial && { endsAt: trial.endsAt.toISOString(), ended: trial.ended },
+      paused: (await aiPaused(projectId)) ? `${creditFeatures(emailsSpendCredits(project.plan))} are paused` : null,
+    };
   },
 });
 
