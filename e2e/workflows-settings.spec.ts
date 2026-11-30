@@ -40,16 +40,13 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   await owner.waitForURL(`**/app/${slug}/settings/workflows`);
   await expect(owner).toHaveTitle(/Workflows · Settings · Acme/);
   const main = owner.getByRole("main");
-  await expect(main.getByRole("heading", { level: 2, name: /^When/ })).toHaveText(["When a conversation starts 3", "When a user replies 1", "When a conversation is about to go to a person 0"]);
-  await expect(main.getByText("Built in")).toHaveCount(3);
   // The path, in the order a message takes it: the AI answers once the message triggers have run.
-  const path = ["Spam filter", "When a conversation starts", "When a user replies", "AI answers first", "When a conversation is about to go to a person", "Hand to the team"];
-  const inOrder = async () => {
-    const text = await main.innerText();
-    const found = path.map((step) => text.indexOf(step));
-    return found.every((index, i) => index >= 0 && (i === 0 || index > found[i - 1]!));
-  };
-  await expect.poll(inOrder).toBe(true);
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Spam filter", "New conversation", "User replies", "AI answers first", "Before handover", "Your team"]);
+  // Each stop's ⓘ says what it does.
+  await main.getByRole("button", { name: "About User replies" }).hover();
+  await expect(owner.getByText("On every later message from the user, one that reopens a closed conversation too.")).toBeVisible();
+  await owner.mouse.move(0, 0);
+  await expect(main.getByRole("list", { name: "When a conversation is about to go to a person" })).toHaveCount(0);
   // No published articles yet: off for now, whatever its switches say (its own journey below).
   await expect(main).toContainText("Off for now: No published articles");
   await expect(main.getByRole("link", { name: "Spam filter settings" })).toHaveAttribute("href", `/app/${slug}/settings/spam`);
@@ -136,14 +133,14 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   await expect(names()).toHaveText(["Third", "Second"]);
   // The focus goes to its neighbour's menu.
   await expect(menu("Second")).toBeFocused();
-  await expect(main.getByRole("heading", { level: 2, name: /^When/ }).first()).toHaveText("When a conversation starts 2");
 
-  // A group's last one deleted: the group says it has none, and has the focus.
+  // A group's last one deleted: its list goes, and its Add has the focus.
   await menu("Enterprise replies").click();
   await owner.getByRole("menuitem", { name: "Delete" }).click();
   await owner.getByRole("alertdialog", { name: "Delete Enterprise replies?" }).getByRole("button", { name: "Delete" }).click();
   await expect(owner.getByText("Deleted Enterprise replies")).toBeVisible();
-  await expect(main.getByText("No workflows. Replies go on to the next step.")).toBeFocused();
+  await expect(replied).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Add workflow when a user replies" })).toBeFocused();
 
   // On a phone: no handle to drag, the menu moves it; the switch stays as saved.
   await owner.setViewportSize({ width: 390, height: 844 });
