@@ -346,7 +346,7 @@ test("at a language's address the query is embedded once per search, as the read
 test("an answer's source opened in the widget's panel by its slug in another language: the article, not \"Article not found\"", async () => {
   await article("Billing", "Pay by card.", { title: "Abrechnung", slug: "abrechnung", body: "Mit Karte zahlen." });
   // The widget's panel, at no language's address ("Ask a follow-up" hands it the answer with its sources).
-  const widget = (await WidgetDocs({ projectId: project.id, projectSlug: project.slug, query: "", article: "abrechnung" })) as ReactElement<object>;
+  const widget = (await WidgetDocs({ projectSlug: project.slug, query: "", article: "abrechnung" })) as ReactElement<object>;
   const texts = (node: ReactNode): string[] =>
     Array.isArray(node)
       ? node.flatMap(texts)

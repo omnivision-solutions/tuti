@@ -1413,10 +1413,14 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "webhooks.create": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.webhooks.create({ project: slug, url: receiver.url, events: ["post.created"] }) },
   "webhooks.delete": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.webhooks.delete({ project: slug, id: f.webhookId }) },
   "webhooks.test": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.webhooks.test({ project: slug, id: f.webhookId }) },
+  "widget.docs": { allowed: "public", scope: "read", call: (caller, slug) => caller.widget.docs({ project: slug }) },
+  "widget.frame": { allowed: "public", scope: "read", call: (caller, slug) => caller.widget.frame({ project: slug }) },
   "widget.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.widget.get({ project: slug }) },
+  "widget.home": { allowed: "public", scope: "read", call: (caller, slug) => caller.widget.home({ project: slug, docs: true }) },
   // What's new for the widget's person (/api/widget/seen): anyone who may act in the project.
   "widget.seen": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.widget.seen({ project: slug }) },
   "widget.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.widget.update({ project: slug, label: "Help", color: "#5b21b6", position: "bottom-left" }) },
+  "widget.whatsNew": { allowed: "public", scope: "read", call: (caller, slug) => caller.widget.whatsNew({ project: slug }) },
   // The widget's Feedback and Home: what the portal shows whoever's asking, and the news of their own ideas.
   "widgetIdeas.list": { allowed: "public", scope: "read", call: (caller, slug) => caller.widgetIdeas.list({ project: slug }) },
   "widgetIdeas.news": { allowed: "public", scope: "read", call: (caller, slug) => caller.widgetIdeas.news({ project: slug }) },

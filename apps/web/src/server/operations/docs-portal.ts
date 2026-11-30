@@ -45,20 +45,20 @@ type Published = NonNullable<Awaited<ReturnType<typeof publishedArticle>>>;
 const missing = () => new OperationError(404, "not_found", "No such page");
 
 /** A tab without the page its path picked (resolved here): never a locked tab's pick. */
-const shownTab = <T extends DocsContents["tabs"][number] | null>(tab: T): T => (tab && { ...tab, page: null }) as T;
+export const shownTab = <T extends DocsContents["tabs"][number] | null>(tab: T): T => (tab && { ...tab, page: null }) as T;
 
 /** The docs as this reader sees them, their tabs without their picks. */
-const shownDocs = (docs: DocsContents): DocsContents => ({ ...docs, tabs: docs.tabs.map(shownTab) });
+export const shownDocs = (docs: DocsContents): DocsContents => ({ ...docs, tabs: docs.tabs.map(shownTab) });
 
 /** An article as its page shows it: never its ids, who may read it, or its raw text; its description worked out. */
-function shownArticle(article: Published) {
+export function shownArticle(article: Published) {
   const { title, publishedAt, updatedAt, listing, noindex, sample, language, untranslated, collection, tab, restricted, doc } = article;
   return { title, description: articleDescription(article), publishedAt, updatedAt, listing, noindex, sample, language, untranslated, collection, tab, restricted, doc };
 }
 export type PortalArticle = ReturnType<typeof shownArticle>;
 
 /** A locked article: its title, where it is (when this reader sees that), and whether they're signed in. */
-const shownLocked = ({ slug, title, language, untranslated, collection, tab, signedIn }: LockedArticle) => ({ slug, title, language, untranslated, collection, tab, signedIn });
+export const shownLocked = ({ slug, title, language, untranslated, collection, tab, signedIn }: LockedArticle) => ({ slug, title, language, untranslated, collection, tab, signedIn });
 export type PortalLockedArticle = ReturnType<typeof shownLocked>;
 
 /** An API reference's page as this reader sees it (apiReferencePage: only what's on the help center). */

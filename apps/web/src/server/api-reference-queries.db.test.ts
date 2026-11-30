@@ -804,7 +804,7 @@ paths:
   });
 
   test("the widget's panel leaves out a tab of references alone, readable or locked, and opens on the tab with articles", async () => {
-    const panel = async (docsTab?: string) => asText(await rendered(await WidgetDocs({ projectId: project.id, projectSlug: project.slug, query: "", docsTab })));
+    const panel = async (docsTab?: string) => asText(await rendered(await WidgetDocs({ projectSlug: project.slug, query: "", docsTab })));
     for (const lock of [false, true]) {
       if (lock) {
         await setTab("SIGNED_IN", "LOCK");
