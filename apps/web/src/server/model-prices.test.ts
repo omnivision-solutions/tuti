@@ -3,11 +3,15 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 const listModels = vi.fn();
 vi.mock("@tuti/shared", () => ({ listModels }));
 
-const { modelPrices } = await import("./model-prices");
-
 /** The estimate's model prices (the glossary's confirm dialog): kept 10 minutes, waited on at most 2 seconds. */
 
-beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }));
+// Each test with the module fresh, so its prices start empty whatever ran before.
+let modelPrices: typeof import("./model-prices").modelPrices;
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.resetModules();
+  ({ modelPrices } = await import("./model-prices"));
+});
 afterEach(() => vi.useRealTimers());
 
 const model = { id: "acme/tiny", name: "Tiny", input: 1e-7, output: 4e-7, tools: true };
