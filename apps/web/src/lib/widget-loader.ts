@@ -180,8 +180,12 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   }
   // The script's own words, in the panel's language (else the default's, once it's known).
   function say(key) {
+    return WORDS[spoken()][key];
+  }
+  // The language the script's words are in (its \`lang\`, for screen readers on a site in another).
+  function spoken() {
     var code = language() || (offered ? offered[0] : null);
-    return (WORDS[code] || WORDS.en)[key];
+    return WORDS.hasOwnProperty(code) ? code : "en";
   }
 
   var theme = script.getAttribute("data-theme") || settings.theme || "auto";
@@ -387,6 +391,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     popup.id = "tuti-popup";
     popup.setAttribute("role", "region");
     popup.setAttribute("aria-label", say("whatsNew"));
+    popup.lang = spoken();
     css(popup, {
       position: "fixed", bottom: "88px", zIndex: "2147483000", width: "min(300px, calc(100vw - 40px))", boxSizing: "border-box",
       borderRadius: "14px", overflowX: "hidden", overflowY: "auto", boxShadow: "0 8px 32px rgba(0, 0, 0, 0.2)", textAlign: "left",
@@ -406,6 +411,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     css(text, { padding: "12px 16px 16px" });
     var title = document.createElement("div");
     title.textContent = announcement.title;
+    // The card's own text in the language it's in, where the server says (the script's words around it in theirs).
+    var cardLang = typeof announcement.lang === "string" && WORDS.hasOwnProperty(announcement.lang) ? announcement.lang : null;
+    if (cardLang) title.lang = cardLang;
     css(title, { fontWeight: "600", fontSize: "15px", paddingRight: hasCover ? "0" : "28px", overflowWrap: "anywhere" });
     // A cover that doesn't load goes, and Close sits by the title then: it makes room.
     if (hasCover) cover.onerror = function () {
@@ -414,6 +422,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     };
     popupExcerpt = document.createElement("div");
     popupExcerpt.textContent = typeof announcement.excerpt === "string" ? announcement.excerpt : "";
+    if (cardLang) popupExcerpt.lang = cardLang;
     css(popupExcerpt, { marginTop: "4px", display: "-webkit-box", webkitLineClamp: "2", webkitBoxOrient: "vertical", overflow: "hidden", overflowWrap: "anywhere" });
     popupMore = document.createElement("button");
     popupMore.type = "button";
@@ -495,6 +504,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   var standIn = document.createElement("button");
   standIn.type = "button";
   standIn.setAttribute("aria-label", say("close"));
+  standIn.lang = spoken();
   css(standIn, {
     position: "absolute", top: "calc(env(safe-area-inset-top) + 8px)", right: "8px", zIndex: "1", width: "36px", height: "36px",
     padding: "0", border: "0", borderRadius: "999px", cursor: "pointer", display: "none", alignItems: "center", justifyContent: "center",
@@ -991,14 +1001,16 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     listening = false;
     frame.__tutiPath = path;
     loading = frame.__tutiAt = address(path);
+    frame.__tutiBusy = false;
     settled = false;
     frame.src = loading;
     showStandIn();
   }
-  // Panels given a page before the widget's language was known, to that page in it, while it's still loading: one that has
-  // loaded may be in use (an idea half typed, an answer coming), so it stays, and its next page is in the language.
+  // Panels given a page before the widget's language was known, to that page in it, while it's still loading and hasn't
+  // been asked a question: one that has loaded, or is answering one, may be in use (an idea half typed, an answer coming),
+  // so it stays, and its next page is in the language.
   function repoint() {
-    if (frame && !settled && frame.__tutiAt !== address(frame.__tutiPath)) go(frame.__tutiPath);
+    if (frame && !settled && !frame.__tutiBusy && frame.__tutiAt !== address(frame.__tutiPath)) go(frame.__tutiPath);
     var mounts = document.querySelectorAll("[data-tuti-inline]");
     for (var i = 0; i < mounts.length; i++) {
       var inline = mounts[i].__tutiFrame;
@@ -1008,6 +1020,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // The script's own words, in the panel's language now; its panels at its address.
   function relabel() {
     standIn.setAttribute("aria-label", say("close"));
+    standIn.lang = spoken();
     if (known) setUnseen(unseen);
     repoint();
   }
@@ -1015,6 +1028,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     if (!pendingAsk || !frame || !frame.contentWindow) return;
     frame.contentWindow.postMessage(pendingAsk, origin);
     pendingAsk = null;
+    // Asked a question: its answer may be on its way, so it's in use (repoint leaves it) till it's given another page.
+    frame.__tutiBusy = true;
   }
 
   // The floating panel, whether it's on screen: only then does it count the team's replies as seen.

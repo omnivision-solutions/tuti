@@ -2225,7 +2225,20 @@ test("the script's own words are in the widget's language: the popup's, the laun
   const buttons = all(page.popup!).filter((part) => part.tagName === "button");
   expect(buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["Weiterlesen", "Schließen"]);
   expect(page.button!.getAttribute("aria-label")).toBe("Feedback, Neuigkeiten");
+  // Marked as German for screen readers on a site in another language; the card's text in its own (here the default's).
+  expect(page.popup!.lang).toBe("de");
+  const card = all(page.popup!).filter((part) => part.tagName === "div" && part.textContent);
+  expect(card.map((part) => part.lang)).toEqual([undefined, undefined]);
   expect(page.panel.children.some((child) => child instanceof FakeElement && child.getAttribute("aria-label") === "Schließen")).toBe(true);
+  expect((page.panel.children as FakeElement[]).find((child) => child instanceof FakeElement && child.getAttribute("aria-label") === "Schließen")!.lang).toBe("de");
+  // The card's title and excerpt carry the language the server says they're in.
+  const translated = loadWidget({
+    attributes: { "data-locale": "de" },
+    latest: { ...ANNOUNCED, languages: ["en", "de"], announcement: { ...ANNOUNCED.announcement, lang: "en" } },
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  await settled();
+  expect(all(translated.popup!).filter((part) => part.tagName === "div" && part.textContent).map((part) => part.lang)).toEqual(["en", "en"]);
   // A language the portal doesn't serve: its default's words (here English), as the panel.
   const other = loadWidget({ attributes: { "data-locale": "fr" }, latest: { ...ANNOUNCED, languages: ["en", "de"] }, before: visitedAt("2026-10-17T00:00:00.000Z") });
   await settled();
@@ -2286,4 +2299,21 @@ test("on the portal, a question for a panel whose page has since moved to anothe
   expect(asked()).toHaveLength(1);
   page.message(frameWindow, { type: "tuti:ask-ready", href: "https://acme.example/widget" }, "https://acme.example");
   expect(asked().at(-1)![0]).toEqual({ type: "tuti:ask", ask: "How do I pay?", turn: null });
+});
+
+test("a panel asked a question before the portal's languages arrive keeps its page: the answer may be on its way", async () => {
+  let answer = () => {};
+  const page = loadWidget({ attributes: { "data-locale": "de" }, latest: LANGUAGES, latestAfter: new Promise<void>((resolve) => (answer = resolve)) });
+  page.Tuti.open({ ask: "How do I pay?" });
+  const frameWindow = page.frame!.contentWindow as { postMessage: ReturnType<typeof vi.fn> };
+  // Hydrated (its load event still to come, an image slow): it listens, and takes the question.
+  page.message(frameWindow, { type: "tuti:ask-ready", href: "https://acme.tuti.example/widget" });
+  expect(frameWindow.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "tuti:ask", ask: "How do I pay?" }), "https://acme.tuti.example");
+  answer();
+  await settled();
+  await settled();
+  expect(page.frame!.src).toBe("https://acme.tuti.example/widget");
+  // Its next page is in German.
+  page.Tuti.open({ tab: "docs" });
+  expect(page.frame!.src).toBe("https://acme.tuti.example/de/widget?tab=docs");
 });
