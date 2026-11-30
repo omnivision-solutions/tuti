@@ -2,7 +2,7 @@ import { type Doc, fromPlainText, toChunks } from "@tuti/content";
 import { prisma } from "@tuti/db";
 import { articleChunkText, contentHash, embed, EMBEDDING_MODEL, embeddingsEnabled, type JobInput, toVectorLiteral } from "@tuti/shared";
 
-import { queueArticleTranslations } from "./article-translation";
+import { queueArticleTranslations, translationSource } from "./article-translation";
 import type { JobLogger, JobResult } from "./index";
 
 const articleSelect = { projectId: true, title: true, body: true, content: true, keywords: true, publishedAt: true, sample: true } as const;
@@ -27,6 +27,9 @@ function chunksOf(article: ArticleText | null) {
  * order: chunks are only written while the article still has the text they came from.
  */
 export async function articleChanged({ articleId }: JobInput<"articleChanged">, log: JobLogger): Promise<JobResult> {
+  // A failure here (its lock waited on past the transaction's timeout) holds up nothing else: the startup and hourly fill
+  // (fillSourceHashes) stores it, and until then its versions kept up to date just aren't counted current.
+  await storeSourceHash(articleId).catch((error: unknown) => log.warn(`Storing article ${articleId}'s hash failed: ${String(error)}`));
   // Its languages kept up to date follow (each its own job: a failure there never holds up search).
   await queueArticleTranslations(articleId).catch((error: unknown) => log.warn(`Queuing article ${articleId}'s translations failed: ${String(error)}`));
   if (!embeddingsEnabled()) {
@@ -154,6 +157,37 @@ export async function embedTranslation(translationId: string, log: JobLogger): P
   return { skipped: false, embedded: next?.chunks.length ?? 0 };
 }
 
+/**
+ * Stores the hash of an article's text as the translate job reads it (`article.sourceHash`, docs/plan.md L10), so a
+ * version kept up to date is known current in a query. Under the article's lock: a save can't slip in between the read
+ * and the write (one that does clears the hash, a trigger, and queues this again). Raw, so its `updatedAt` (the
+ * sitemap's lastmod) stays.
+ */
+export async function storeSourceHash(articleId: string) {
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM article WHERE id = ${articleId} FOR UPDATE`;
+    const article = await tx.article.findUnique({ where: { id: articleId }, select: { title: true, description: true, keywords: true, body: true, content: true, sourceHash: true } });
+    const hash = article && translationSource(article).hash;
+    if (article && hash !== article.sourceHash) {
+      await tx.$executeRaw`UPDATE article SET "sourceHash" = ${hash} WHERE id = ${articleId}`;
+    }
+  });
+}
+
+/**
+ * Stores the hash of every article without one (storeSourceHash): ones from before it was stored, and ones whose text
+ * changed in a write that queued no articleChanged (the previous release's, during a deploy). When the server starts, and
+ * hourly (with purgeArticles on Hatchet; the server's own timer with jobs inline).
+ * ponytail: reads every hashless article's id at once; batches if projects ever hold many thousands of new ones an hour.
+ */
+export async function fillSourceHashes(log: JobLogger) {
+  const articles = await prisma.article.findMany({ where: { sourceHash: null }, select: { id: true } });
+  for (const { id } of articles) {
+    await storeSourceHash(id).catch((error: unknown) => log.warn(`article ${id}'s hash wasn't stored: ${String(error)}`));
+  }
+  return articles.length;
+}
+
 /** For the backfill: embeds every published article (unchanged ones are skipped), carrying on past failures. */
 export async function embedPublishedArticles(log: JobLogger, { projectId }: { projectId?: string } = {}): Promise<{ articles: number; embedded: number; failed: string[]; translations: number; translationsEmbedded: number; translationsFailed: string[] }> {
   const articles = await prisma.article.findMany({
@@ -202,11 +236,12 @@ export const DELETED_ARTICLE_DAYS = 30;
 /**
  * Removes articles deleted more than DELETED_ARTICLE_DAYS ago, with their revisions, feedback and
  * views; `releaseMedia` then frees the uploads only they used. A restore racing this wins or
- * loses cleanly: Postgres re-checks `deletedAt` on a row restored while the delete waited for it.
+ * loses cleanly: Postgres re-checks `deletedAt` on a row restored while the delete waited for it. Then stores the
+ * hashes articles are missing (fillSourceHashes).
  */
 export async function purgeArticles(_input: JobInput<"purgeArticles">, log: JobLogger): Promise<JobResult> {
   const cutoff = new Date(Date.now() - DELETED_ARTICLE_DAYS * 24 * 60 * 60 * 1000);
   const { count } = await prisma.article.deleteMany({ where: { deletedAt: { lt: cutoff } } });
   log.info(`purged ${count} article(s) deleted more than ${DELETED_ARTICLE_DAYS} days ago`);
-  return { purged: count };
+  return { purged: count, hashed: await fillSourceHashes(log) };
 }

@@ -1,7 +1,7 @@
 import { type Doc, toChunks } from "@tuti/content";
 import { prisma } from "@tuti/db";
 import { embedTranslation } from "@tuti/jobs";
-import { articleChunkText } from "@tuti/shared";
+import { articleChunkText, toVectorLiteral } from "@tuti/shared";
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
@@ -16,6 +16,7 @@ import { portalAddress } from "./custom-domains";
 import { searchDocsAsTyped } from "@/test/docs-readers";
 import { askDocs } from "@/test/ask-ai";
 import { searchesLogged, searchForReader } from "./docs-search";
+import { articleChanged, fillSourceHashes, purgeArticles, translationSource } from "@tuti/jobs";
 import { answerQuestion } from "./operations/docs-ask";
 import { createArticle, publishArticle } from "./operations/docs";
 import { updateLanguages } from "./operations/languages";
@@ -39,12 +40,15 @@ const along = (similarity: number) => [similarity, Math.sqrt(1 - similarity ** 2
 const at = (language: string | null) =>
   (request.headers = language ? { "x-tuti-language": language, "x-tuti-language-prefix": `/${language}`, "x-tuti-language-default": "en" } : { "x-tuti-language": "en", "x-tuti-language-default": "en" });
 
-/** A published article; with `german`, its German version (written by the team, so current; `stale`: one kept up to date made from an older English). */
-async function article(title: string, body: string, german?: { title: string; slug: string; body: string; stale?: true }) {
+/**
+ * A published article; with `german`, its German version (written by the team, so current; `stale`: one kept up to date
+ * made from an older English; `kept`: one kept up to date made from the English as it is).
+ */
+async function article(title: string, body: string, german?: { title: string; slug: string; body: string; stale?: true; kept?: true }) {
   const { slug } = await call(createArticle, as(), { title, body });
   await call(publishArticle, as(), { slug });
   if (german) {
-    const { id: articleId } = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug } });
+    const { id: articleId, sourceHash } = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug } });
     const { id } = await prisma.articleTranslation.create({
       data: {
         articleId,
@@ -54,7 +58,7 @@ async function article(title: string, body: string, german?: { title: string; sl
         slug: german.slug,
         body: german.body,
         publishedAt: new Date(),
-        ...(german.stale ? { automatic: true, sourceHash: "an older English" } : { automatic: false }),
+        ...(german.stale ? { automatic: true, sourceHash: "an older English" } : german.kept ? { automatic: true, sourceHash } : { automatic: false }),
       },
     });
     return { slug, versionId: id };
@@ -242,16 +246,23 @@ test("a version made from an older English with many close sections can't crowd 
   expect(sent).not.toContain("Alte Preise");
 });
 
-test("more outdated translations than one look at holds, all closer than a current one: the current one is still found and answers", async () => {
+test("however many outdated translations are closer than a current one kept up to date, the current one answers", async () => {
   withAi();
   model.embeddings.setVector("Wie zahle ich?", along(1));
-  for (let i = 1; i <= 13; i++) {
-    model.embeddings.setVector(articleChunkText(`Alt ${i}`, { heading: "", text: `Alte Preise ${i}.` }, []), along(0.99));
-    const old = await article(`Old ${i}`, `Old prices ${i}.`, { title: `Alt ${i}`, slug: `alt-${i}`, body: `Alte Preise ${i}.`, stale: true });
-    await embedTranslation(old.versionId!, log);
+  // More than the 48 translations an answer looked at (eight times its 6 sections): published articles with an outdated
+  // German version each, its section closer than the current one's, written as the jobs leave them (a few rows each).
+  const close = toVectorLiteral([...along(0.99), ...Array<number>(1534).fill(0)]);
+  for (let i = 1; i <= 49; i++) {
+    const old = await prisma.article.create({ data: { projectId: project.id, slug: `old-${i}`, title: `Old ${i}`, body: `Old prices ${i}.`, publishedAt: new Date() } });
+    const version = await prisma.articleTranslation.create({
+      data: { articleId: old.id, projectId: project.id, language: "de", title: `Alt ${i}`, slug: `alt-${i}`, body: `Alte Preise ${i}.`, publishedAt: new Date(), automatic: true, sourceHash: "an older English" },
+    });
+    await prisma.$executeRaw`
+      INSERT INTO article_translation_chunk (id, "translationId", "articleId", "projectId", language, position, heading, text, model, "contentHash", embedding)
+      VALUES (gen_random_uuid()::text, ${version.id}, ${old.id}, ${project.id}, 'de', 0, '', ${`Alte Preise ${i}.`}, 'fake', 'fake', ${close}::vector)`;
   }
   model.embeddings.setVector(articleChunkText("Abrechnung", { heading: "", text: "Mit Karte zahlen." }, []), along(0.9));
-  const billing = await article("Billing", "Pay by card.", { title: "Abrechnung", slug: "abrechnung", body: "Mit Karte zahlen." });
+  const billing = await article("Billing", "Pay by card.", { title: "Abrechnung", slug: "abrechnung", body: "Mit Karte zahlen.", kept: true });
   await embedTranslation(billing.versionId!, log);
   model.reply(JSON.stringify({ answer: "Mit Karte.", sources: ["s1"] }));
   await answerQuestion(project.id, "asker", "Wie zahle ich?", "PORTAL", SIGNED_OUT, { language: { code: "de", prefix: "/de" } });
@@ -260,14 +271,32 @@ test("more outdated translations than one look at holds, all closer than a curre
   expect(sent).not.toContain("Alte Preise");
 });
 
-test("the search box as the reader types at a language's address: the team's translations at their slug there; one kept up to date (maybe made from an older English) by its English", async () => {
+test("the search box as the reader types at a language's address: current translations (the team's, and ones kept up to date from the English as it is) at their slug there; one made from an older English by its English", async () => {
   await article("Billing", "Pay by card.", { title: "Abrechnung", slug: "abrechnung", body: "Mit Karte zahlen." });
+  await article("Shipping", "We ship worldwide.", { title: "Versand", slug: "versand", body: "Versand mit Karte.", kept: true });
   await article("Refunds", "Ask us for a refund.", { title: "Erstattung", slug: "erstattung", body: "Erstattung zu alten Preisen.", stale: true });
   at("de");
-  expect(await searchDocsAsTyped(project.slug, "Karte")).toEqual([{ slug: "abrechnung", title: "Abrechnung", snippet: "Mit Karte zahlen.", lang: "de" }]);
+  expect(await searchDocsAsTyped(project.slug, "Karte")).toEqual([
+    { slug: "abrechnung", title: "Abrechnung", snippet: "Mit Karte zahlen.", lang: "de" },
+    { slug: "versand", title: "Versand", snippet: "Versand mit Karte.", lang: "de" },
+  ]);
   // Never its old text.
   expect(await searchDocsAsTyped(project.slug, "Erstattung")).toEqual([]);
   expect(await searchDocsAsTyped(project.slug, "refund")).toEqual([{ slug: "refunds", title: "Refunds", snippet: "Ask us for a refund." }]);
+});
+
+test("an article's English changed since its translation was made: the translation is out of search until it's made again", async () => {
+  await article("Shipping", "We ship worldwide.", { title: "Versand", slug: "versand", body: "Versand mit Karte.", kept: true });
+  at("de");
+  expect((await search("Karte")).map((result) => result.slug)).toEqual(["versand"]);
+  // As the previous release writes it during a deploy: the text alone (the hash cleared), never stored again by it.
+  await prisma.$executeRaw`UPDATE article SET title = 'Shipping to Europe' WHERE "projectId" = ${project.id} AND slug = 'shipping'`;
+  expect(await search("Karte")).toEqual([]);
+  // The hourly catch-up stores the new text's hash: still not the translation's.
+  await purgeArticles({}, log);
+  const shipping = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug: "shipping" } });
+  expect(shipping.sourceHash).toBe(translationSource(shipping).hash);
+  expect(await search("Karte")).toEqual([]);
 });
 
 /** `count` articles whose German, kept up to date, was made from an older English and says "Preise". */
@@ -285,15 +314,54 @@ test("outdated translations matching a search can't fill the translations looked
   expect(await search("Preise")).toEqual([{ slug: "zahlung", title: "Zahlung", snippet: "Unsere Preise.", lang: "de" }]);
 });
 
-test("more outdated translations matching a search than are looked at: a current one is still found by its English (by meaning), at its page there", async () => {
-  withAi();
-  model.embeddings.setVector("Preise", along(1));
-  model.embeddings.setVector(articleChunkText("Payments", { heading: "", text: "How to pay." }, []), along(0.9));
-  // More than four times the page's 10.
-  await outdated(41);
-  await article("Payments", "How to pay.", { title: "Zahlung", slug: "zahlung", body: "Unsere Preise." });
+test("a translation whose English changes while a search runs, after it was found by it: left out, never shown at the English's slug as if current", async () => {
+  await article("Shipping", "We ship worldwide.", { title: "Versand", slug: "versand", body: "Versand mit Karte.", kept: true });
   at("de");
-  expect(await search("Preise")).toEqual([{ slug: "zahlung", title: "Payments", snippet: "How to pay." }]);
+  // Between finding it and looking up its slug there: an edit to its English (clearing the hash).
+  const query = prisma.$queryRaw.bind(prisma);
+  const spy = vi.spyOn(prisma, "$queryRaw").mockImplementation(((sql: TemplateStringsArray, ...values: unknown[]) => {
+    const edited = Array.isArray(sql) && sql.join("").includes("AS there")
+      ? prisma.$executeRaw`UPDATE article SET title = 'Shipping to Europe' WHERE "projectId" = ${project.id} AND slug = 'shipping'`
+      : Promise.resolve(0);
+    return edited.then(() => query(sql, ...values));
+  }) as typeof prisma.$queryRaw);
+  try {
+    expect(await search("Karte")).toEqual([]);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test("storing an article's hash failing holds up nothing else its job does: its sections are still embedded", async () => {
+  withAi();
+  const { slug } = await article("Shipping", "We ship worldwide.");
+  const { id: articleId } = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug } });
+  await prisma.articleChunk.deleteMany({ where: { articleId } });
+  // The hash's transaction, the job's first: as when the article's lock is waited on past its timeout.
+  const spy = vi.spyOn(prisma, "$transaction").mockRejectedValueOnce(new Error("Transaction already closed"));
+  try {
+    await articleChanged({ articleId }, log);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(await prisma.articleChunk.count({ where: { articleId } })).toBeGreaterThan(0);
+});
+
+test("an article without its hash stored (as after the migration): its translation kept up to date is back once the hashes are filled, as the server does when it starts", async () => {
+  await article("Shipping", "We ship worldwide.", { title: "Versand", slug: "versand", body: "Versand mit Karte.", kept: true });
+  await prisma.$executeRaw`UPDATE article SET "sourceHash" = NULL WHERE "projectId" = ${project.id}`;
+  at("de");
+  expect(await search("Karte")).toEqual([]);
+  await fillSourceHashes(log);
+  expect((await search("Karte")).map((result) => result.slug)).toEqual(["versand"]);
+});
+
+test("however many outdated translations match a search, a current one kept up to date is found by its translation", async () => {
+  // More than four times the page's 10: the window was that.
+  await outdated(41);
+  await article("Payments", "How to pay.", { title: "Zahlung", slug: "zahlung", body: "Unsere Preise.", kept: true });
+  at("de");
+  expect(await search("Preise")).toEqual([{ slug: "zahlung", title: "Zahlung", snippet: "Unsere Preise.", lang: "de" }]);
 });
 
 test("a translated article's English can't crowd an untranslated one out of an answer: it's left out before the sections are counted", async () => {

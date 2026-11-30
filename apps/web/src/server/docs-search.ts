@@ -5,11 +5,11 @@ import { ANSWER_MIN_SIMILARITY, embed, embeddingsEnabled, type Language, log, SE
 import { type Reader, SIGNED_OUT } from "@/lib/read-access";
 import { visibleArticleSql, visibleReferenceSql } from "@/lib/reader-groups";
 
-import { docsContents, everyCollection, translatedInto } from "./docs-queries";
+import { docsContents, everyCollection } from "./docs-queries";
 import { currentReader, readerOf } from "./portal-access";
 import { canReadPortal } from "@/server/auth/portal-readers";
 import { portalLanguage } from "@/lib/portal-request";
-import { searchTranslatedDocs } from "./translated-search";
+import { currentVersionSql, searchTranslatedDocs } from "./translated-search";
 
 /**
  * `locked`: an article this reader may not read, found by its title alone (no snippet). An API reference's operation has
@@ -50,13 +50,6 @@ export type SearchOptions = {
    * reader's language's share one, so the provider is asked once and both match by meaning, or neither. A failed one: words.
    */
   vector?: Promise<string>;
-  /**
-   * At a language's address, how a translation is known to be current: by working it out from the English as it is (the
-   * default), or, false as the reader types (no article's English read per keystroke), only one the team writes counts (it's
-   * current once published); one kept up to date is found by its English there.
-   * ponytail: the English's hash isn't stored; storing it on the article would let the box check those cheaply too.
-   */
-  fresh?: boolean;
   /**
    * The page's language and its address's prefix, where the call says it (a tRPC call: context.pageLanguage; its own
    * address isn't the page's). Without it, the request's own (the page's, as the proxy says).
@@ -163,22 +156,18 @@ async function searchFor(projectId: string, query: string, limit: number, reader
   if (!language || !prefix) {
     return searchDocs(projectId, query, limit, reader, options);
   }
-  // More from each than shown: those dropped (a version not current; an article found by its translation) leave room. Four
-  // times as many translations: versions made from an older English can't fill the window before a current one (past that,
-  // a current one is found by its English where that matches, by meaning with embeddings).
-  // ponytail: a bounded window; the English's hash stored on the article (L10's follow-up) filters them in the query.
-  // The query embedded once for both (a failure there leaves both matching words).
+  // Twice as many in the default language: those found by their translation (at most `limit`) leave room. The query
+  // embedded once for both (a failure there leaves both matching words).
   const vector = options.meaning !== false && embeddingsEnabled() ? queryVector(query) : undefined;
   vector?.catch(() => {});
   const [translated, inDefault] = await Promise.all([
-    searchTranslatedDocs(projectId, language, query, limit * 4, reader, { ...options, vector }),
+    searchTranslatedDocs(projectId, language, query, limit, reader, { ...options, vector }),
     searchDocs(projectId, query, limit * 2, reader, { ...options, log: false, vector }),
   ]);
   const slugs = [...new Set([...translated, ...inDefault].filter((result) => !result.method).map((result) => result.slug))];
-  const articles = slugs.length > 0 ? await prisma.article.findMany({ where: { projectId, slug: { in: slugs }, deletedAt: null }, select: { id: true, slug: true } }) : [];
-  const current = options.fresh === false ? await publishedIn(articles, language) : await translatedInto(articles, [language]);
-  // The article's slug → its current version's there.
-  const there = new Map(articles.flatMap((article) => (current.get(article.id)?.[0] ? [[article.slug, current.get(article.id)![0]!.slug] as const] : [])));
+  // The article's slug → its current version's there. A translated result without one any more (its English changed since
+  // it was found) is left out: found by its English instead, where that matches.
+  const there = await currentSlugs(projectId, slugs, language);
   const byTranslation = translated.filter((result) => there.has(result.slug));
   const found = new Set(byTranslation.map((result) => result.slug));
   const results = [
@@ -193,17 +182,18 @@ async function searchFor(projectId: string, query: string, limit: number, reader
   return results;
 }
 
-/**
- * These articles' published versions in `language` the team writes (translatedInto's shape): current once published, so known
- * without reading the English. Versions kept up to date aren't (they may be made from an older English).
- */
-async function publishedIn(articles: { id: string; slug: string }[], language: string): Promise<Map<string, { language: string; slug: string }[]>> {
-  const slugs = new Map(articles.map((article) => [article.id, article.slug]));
-  const versions = await prisma.articleTranslation.findMany({
-    where: { articleId: { in: [...slugs.keys()] }, language, automatic: false, publishedAt: { not: null } },
-    select: { articleId: true, slug: true },
-  });
-  return new Map(versions.map((version) => [version.articleId, [{ language, slug: version.slug ?? slugs.get(version.articleId)! }]]));
+/** These live articles' slugs → their current published version's in `language` (currentVersionSql), where they have one. */
+async function currentSlugs(projectId: string, slugs: string[], language: string): Promise<Map<string, string>> {
+  if (slugs.length === 0) {
+    return new Map();
+  }
+  const rows = await prisma.$queryRaw<{ slug: string; there: string }[]>`
+    SELECT a.slug, coalesce(t.slug, a.slug) AS there
+    FROM article_translation t
+    JOIN article a ON a.id = t."articleId"
+    WHERE a."projectId" = ${projectId} AND a.slug = ANY(${slugs}::text[]) AND a."deletedAt" IS NULL
+      AND t.language = ${language} AND t."publishedAt" IS NOT NULL AND ${currentVersionSql}`;
+  return new Map(rows.map((row) => [row.slug, row.there]));
 }
 
 /** A query as the team's insights count it: trimmed, one space between words, lower case. */
@@ -401,45 +391,20 @@ export async function answerSections(
 }
 
 /**
- * The sections of a language's current translations closest to the question's `vector`, as answerSections's: the same
- * articles. Versions made from an older English text are left out before the limit (an article with many close sections
- * would otherwise fill it): the articles with sections close enough, closest first, then the first `limit` whose version is
- * current (translatedInto, which works it out from their English), then their sections.
+ * The sections of a language's current translations (currentVersionSql: never a version made from an older English text)
+ * closest to the question's `vector`, as answerSections's: the same articles.
  */
 async function translatedSections(projectId: string, language: string, vector: string, limit: number, reader: Reader): Promise<(AnswerSection & { distance: number })[]> {
-  const close = Prisma.sql`c."projectId" = ${projectId} AND c.language = ${language} AND t."publishedAt" IS NOT NULL
-    AND a."projectId" = ${projectId} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL
-    AND a.listing <> 'HIDDEN' AND ${visibleArticleSql(reader)}
-    AND c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY}`;
-  // Closest first, checked a window at a time until there are as many current articles as sections asked for (more can't
-  // be used), and no more than four windows: one question never has more than that many articles' English read.
-  // ponytail: past four windows of outdated versions a current one answers from its English; the English's hash stored on
-  // the article (L10's follow-up) makes this a comparison in the query.
-  const candidates = await prisma.$queryRaw<{ id: string; slug: string }[]>`
-    SELECT a.id, a.slug
-    FROM article_translation_chunk c
-    JOIN article_translation t ON t.id = c."translationId"
-    JOIN article a ON a.id = t."articleId"
-    WHERE ${close}
-    GROUP BY a.id, a.slug
-    ORDER BY min(c.embedding <=> ${vector}::vector), a.id
-    LIMIT ${limit * 4}`;
-  const current: string[] = [];
-  for (let i = 0; i < candidates.length && current.length < limit; i += limit) {
-    const window = candidates.slice(i, i + limit);
-    const kept = await translatedInto(window, [language]);
-    current.push(...window.filter((candidate) => kept.has(candidate.id)).map((candidate) => candidate.id));
-  }
-  if (current.length === 0) {
-    return [];
-  }
   return prisma.$queryRaw<(AnswerSection & { distance: number })[]>`
     SELECT a.id AS "articleId", coalesce(t.slug, a.slug) AS slug, t.title, a.listing, c.heading, c.text, ${language}::text AS language,
       c.embedding <=> ${vector}::vector AS distance
     FROM article_translation_chunk c
     JOIN article_translation t ON t.id = c."translationId"
     JOIN article a ON a.id = t."articleId"
-    WHERE ${close} AND a.id = ANY(${current}::text[])
+    WHERE c."projectId" = ${projectId} AND c.language = ${language} AND t."publishedAt" IS NOT NULL AND ${currentVersionSql}
+      AND a."projectId" = ${projectId} AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL
+      AND a.listing <> 'HIDDEN' AND ${visibleArticleSql(reader)}
+      AND c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY}
     ORDER BY c.embedding <=> ${vector}::vector, t.title, c.position
     LIMIT ${limit}`;
 }
