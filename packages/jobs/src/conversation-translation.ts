@@ -1,6 +1,6 @@
 import { hasTextToTranslate, translateText } from "@tuti/content";
 import { INBOX_CHANNEL, prisma } from "@tuti/db";
-import { aiEnabled, complete, type JobInput, log as serverLog, providerDidNotAnswer } from "@tuti/shared";
+import { aiEnabled, complete, decide, decisionsAvailable, type DecisionQuestion, type JobInput, log as serverLog, providerDidNotAnswer } from "@tuti/shared";
 
 import { aiFor } from "./ai-usage";
 import { OutOfCredits } from "./credits";
@@ -59,6 +59,51 @@ const translationTokens = (user: string) => Math.max(DEFAULT_TOKENS, Math.min(Ma
  * again), so each request gets at most 45: 90 together, and the team hears the provider didn't answer rather than the proxy's error.
  */
 const REPLY_TIMEOUT_MS = 45_000;
+
+/**
+ * Before a message is translated, a decision model says whether the customer's own text needs it: most messages are in
+ * the team's language already, and a decision costs a small part of a translation. It also judges only what the
+ * customer wrote now, so an English reply over a quoted German email, or under a foreign signature, isn't "translated".
+ * The model and the cut-off were chosen by an evaluation on a labelled set of messages.
+ */
+const GATE_MODEL = "typesafe/jev-1.14";
+const GATE_CUT = 0.25;
+/** What the decision model reads of a message: its start, where the customer's own text is. */
+const GATE_CHARS = 4_000;
+
+function gateQuestion(team: string): Record<string, DecisionQuestion> {
+  return {
+    needs_translation: {
+      type: "noul",
+      instructions: `A customer's message to a support team whose members read ${team}. Does the customer's own new text need translating into ${team} for the team to read it? Judge only what the customer wrote now: ignore quoted earlier emails, reply headers ("On … wrote:", "From: … Sent: …", in any language), signatures, legal disclaimers, "Sent from my phone" lines, logs, code, URLs and names. ${team} with a few foreign words or a foreign greeting needs no translation.`,
+      criteria: {
+        true: `The customer's own new text is mostly in a language other than ${team} (romanised text, such as Hinglish or romaji, counts as that language).`,
+        false: `The customer's own new text is in ${team}, or has no words to translate.`,
+      },
+    },
+  };
+}
+
+/**
+ * Whether a message needs translating into the team's language, by the decision model (charged as Translation). Where
+ * the server can't ask one (no OpenRouter), or it fails, the message is translated, as before: a foreign message is
+ * never left untranslated to save a request.
+ */
+async function needsTranslation(projectId: string, body: string, teamLanguage: string): Promise<boolean> {
+  if (!decisionsAvailable()) {
+    return true;
+  }
+  const team = languageName(teamLanguage);
+  try {
+    const { meter } = await aiFor(projectId, "translation");
+    const answers = await decide({ team_language: team, customer_message: body.slice(0, GATE_CHARS) }, gateQuestion(team), { meter, model: GATE_MODEL, timeoutMs: 15_000 });
+    const answer = answers.needs_translation;
+    return answer?.type !== "noul" || answer.noul >= GATE_CUT;
+  } catch (error) {
+    serverLog.warn("Asking whether a message needs translating failed: translating it", { projectId, error });
+    return true;
+  }
+}
 
 /** The model, for translateText: one request in the `translation` role, given up to `maxMs`. */
 async function asker(projectId: string, maxMs = Infinity) {
@@ -290,6 +335,11 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
       return { failed: "out of credits" };
     }
     throw error;
+  }
+  // Its language unknown (long enough to tell): the decision model says first whether there's anything to translate.
+  if (!from && !(await needsTranslation(message.projectId, message.body, teamLanguage))) {
+    await settle({ language: teamLanguage, translationError: null }, teamLanguage);
+    return { skipped: "in the team's language" };
   }
   const result = await translateText(message.body, { ...(from && { from: languageName(from) }), to: languageName(teamLanguage), about: ABOUT_MESSAGE, ask });
   const language = from ?? (result.detected ? languageCode(result.detected) : null);

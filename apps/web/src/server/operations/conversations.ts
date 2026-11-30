@@ -976,8 +976,10 @@ export async function tellTeam(projectId: string, messageId: string) {
   const { translateConversations } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { translateConversations: true } });
   // Side by side: with jobs inline (JOBS_DRIVER=inline) each runs as it's queued, so the push doesn't wait on the email.
   await Promise.all([
-    // Translated into the team's language in the background (docs/plan.md L22): the message is already in.
+    // Translated into the team's language in the background (docs/plan.md L22): the message is already in. Without AI on
+    // the server (translation is on by default) there's nothing to queue.
     translateConversations &&
+      aiEnabled() &&
       enqueue("translateMessage", { messageId, projectId }).catch(async (error: unknown) => {
         // Shown as written, and marked so the team can try again (L22b): never left looking untranslatable.
         log.error("Enqueueing a message's translation failed", { error, messageId });

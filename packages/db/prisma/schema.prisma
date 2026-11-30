@@ -220,8 +220,9 @@ model Project {
   /// language, English until projects have one.
   teamLanguage                   String?
   /// "Translate conversations" (Settings → Inbox; docs/plan.md L22): customers' messages in another language are
-  /// translated into the team's, and the team's replies into the customer's, by the `translation` AI role.
-  translateConversations         Boolean      @default(false)
+  /// translated into the team's, and the team's replies into the customer's, by the `translation` AI role. On by
+  /// default: a decision model first says whether a message needs it, so messages in the team's language cost little.
+  translateConversations         Boolean      @default(true)
   // "emailRequestedAt" and "emailApprovedAt" (projects were once approved before emailing their users) are
   // still in the database, unread, so the release before this one keeps working: a later release drops them.
   /// On a server selling plans, its email to its users is paused (its bounces or complaints went over,

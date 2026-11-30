@@ -201,6 +201,9 @@ export async function createProject(owner: TestUser) {
     data: {
       slug,
       name: `Project ${slug}`,
+      // On by default for a real project; off here unless a test turns it on (conversation-translation.db.test.ts), so a
+      // test's customer messages ask the model fake only what the test scripts.
+      translateConversations: false,
       team: { create: { userId: owner.id, role: "OWNER" } },
       boards: { create: { slug: "feature-requests", name: "Feature requests" } },
     },

@@ -83,6 +83,8 @@ beforeEach(() => {
     vi.stubEnv(name, value);
   }
   vi.stubEnv("TUTI_CONFIG", "");
+  // The decision model asked first says a message needs translating, unless a test says otherwise.
+  model.otherwiseDecide({ needs_translation: 0.99 }, '"team_language"');
 });
 /** The notices' waits, instant here unless a test drives one (noticeWait): no real time. */
 const realPause = noticeWait.pause;
@@ -106,9 +108,7 @@ async function setup({ translate = true } = {}) {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
-  if (translate) {
-    await call(updateSupportSettings, team, { translate: true });
-  }
+  await call(updateSupportSettings, team, { translate });
   return { owner, project, team };
 }
 
@@ -128,9 +128,13 @@ async function customerWrites(projectId: string, conversationId: string, body: s
   return prisma.conversationMessage.findUniqueOrThrow({ where: { id: message.id } });
 }
 
-test("the team language defaults to English and Translate conversations to off; both are saved", async () => {
-  const { team } = await setup({ translate: false });
-  expect(await call(getSupportSettings, team, {})).toMatchObject({ teamLanguage: "en", translate: false });
+test("the team language defaults to English and Translate conversations to on; both are saved", async () => {
+  const owner = await signUp("Olive Owner");
+  // As a project is made, without the test helper's off.
+  const project = await prisma.project.create({ data: { slug: `p-${owner.id.slice(-8).toLowerCase()}`, name: "Acme", team: { create: { userId: owner.id, role: "OWNER" } } } });
+  const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  expect(await call(getSupportSettings, team, {})).toMatchObject({ teamLanguage: "en", translate: true });
+  await call(updateSupportSettings, team, { translate: false });
   expect(await call(updateSupportSettings, team, { teamLanguage: "pt-br", translate: true })).toMatchObject({ teamLanguage: "pt-BR", translate: true });
   expect(await call(getSupportSettings, team, {})).toMatchObject({ teamLanguage: "pt-BR", translate: true });
   await expect(call(updateSupportSettings, team, { teamLanguage: "not a language" })).rejects.toThrow();
@@ -167,7 +171,8 @@ test("incoming, de → en: translated in the request that detects its language, 
   expect(conversation.language).toBe("de");
   const shown = await call(getConversation, team, { number: 1 });
   expect(shown.messages[0]).toMatchObject({ body: GERMAN, teamText: ENGLISH, language: "de", translationError: null });
-  expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "translation" }]);
+  // The decision that it needs translating, then the translation: both Translation.
+  expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "translation" }, { feature: "translation" }]);
   // Search reads the translation beside the original.
   // Found by either, the snippet from the text that has it.
   expect((await call(listConversations, team, { q: "export button" })).conversations.map((c) => [c.number, c.match?.snippet])).toEqual([[1, ENGLISH]]);
@@ -178,6 +183,22 @@ test("incoming, de → en: translated in the request that detects its language, 
   await call(summarizeConversation, team, { number: 1 });
   const sent = JSON.parse(model.requests.at(-1)!.user.slice(model.requests.at(-1)!.user.indexOf("{"))) as { messages: { text: string; translation?: string }[] };
   expect(sent.messages[0]).toMatchObject({ text: GERMAN, translation: ENGLISH });
+});
+
+test("a message the decision model finds in the team's language isn't translated: only its language is kept, the decision charged as Translation", async () => {
+  const { project, team, conversation } = await german();
+  const calls = model.requests.length;
+  // An English reply over a quoted German email: the customer's own text is the team's language.
+  model.decide({ needs_translation: 0.04 }, "Thanks, that worked");
+  const message = await customerWrites(project.id, conversation.id, "Thanks, that worked perfectly!\n\nAm Montag schrieb Support:\n> Der Export-Knopf ist repariert.");
+  expect(model.requests).toHaveLength(calls);
+  expect(model.decisions.at(-1)).toMatchObject({ model: "typesafe/jev-1.14", state: { team_language: "English" } });
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: message.id } })).toMatchObject({ teamText: null, language: "en", translationError: null });
+  // The customer's language follows: replies go out as written.
+  expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversation.id } })).toMatchObject({ language: "en" });
+  expect(await call(translateReply, team, { number: 1, body: "Glad to hear it!" })).toMatchObject({ status: "not_translated" });
+  // The first message's decision and translation, then this one's decision.
+  expect(await prisma.aiUsage.count({ where: { projectId: project.id, feature: "translation" } })).toBe(3);
 });
 
 test("spam isn't translated, and an older message translated late doesn't take back the customer's language", async () => {
@@ -288,7 +309,8 @@ test("reply, en → de: previewed, then sent with the preview; the customer gets
   // Without a preview, it's translated as it's sent.
   model.reply(translated("Noch etwas?"));
   expect(await call(replyToConversation, team, { number: 1, body: "Anything else?" })).toMatchObject({ body: "Noch etwas?", teamText: "Anything else?" });
-  expect(await prisma.aiUsage.count({ where: { projectId: project.id, feature: "translation" } })).toBe(3);
+  // The first message's decision and translation, then the two replies' translations.
+  expect(await prisma.aiUsage.count({ where: { projectId: project.id, feature: "translation" } })).toBe(4);
 });
 
 test("a long message gets minutes and room to translate, and a long reply as long as the team's request can wait", async () => {
