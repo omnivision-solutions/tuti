@@ -426,7 +426,8 @@ export async function DocsArticle({
   const summary = readable?.article.summary;
   // How long it takes to read, at about 200 words a minute.
   const minutes = markdown ? Math.max(1, Math.round(markdown.split(/\s+/).filter(Boolean).length / 200)) : null;
-  // For search engines, when it's for them and every signed-out reader: its breadcrumb as shown, Documentation first.
+  // For search engines, when it's for them and every signed-out reader: its breadcrumb, Documentation first, then the way up
+  // shown over the title.
   const listing = readable && docsPageListing({ kind: "article", article: readable.article }, crumbs.docs);
   const jsonLd =
     readable &&
