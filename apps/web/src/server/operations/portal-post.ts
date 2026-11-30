@@ -89,7 +89,6 @@ export const getPortalPost = defineOperation({
     // already (it never emails anyone twice about a post); never on a sample post (it emails nobody).
     const subscribable = !post.sample && post.status !== "COMPLETED" && post.status !== "CLOSED" && post.shippedEmails.length === 0;
     const team = new Set(post.project.team.map((member) => member.userId));
-    const named = boardNames({ language: pageLanguage ?? post.project.language, defaultLanguage: post.project.language });
     const [voters, similar, hears, entry, address, firstBoard, media] = await Promise.all([
       // A few of its voters' faces, the latest first: no names or ids (a vote isn't signed), their initial only.
       prisma.vote.findMany({ where: { postId: post.id }, orderBy: { createdAt: "desc" }, take: 5, select: { user: { select: { name: true, image: true } } } }),
@@ -106,15 +105,38 @@ export const getPortalPost = defineOperation({
       post.board.postVisibility === "TEAM" && !viewer.team ? firstBoardPath(post.project.slug) : null,
       Promise.all([mediaUrls(displayDoc(post)), mediaUrls(...post.comments.map(displayDoc))]),
     ]);
-    const { translations, ...board } = (await named)(post.board);
-    void translations;
-    const { votes, subscriptions, shippedEmails, comments, events, project, duplicateOf, author, ...shown } = post;
-    void shippedEmails;
-    void duplicateOf;
-    void project;
+    // Its board as the page shows it: its name in the page's language, never its translations; a Team only board, read by
+    // someone not on the team, unnamed (its slug is in the post's address already).
+    const teamOnly = post.board.postVisibility === "TEAM" && !viewer.team;
+    const named = (await boardNames({ language: pageLanguage ?? post.project.language, defaultLanguage: post.project.language }))(post.board);
+    const board = {
+      slug: post.board.slug,
+      postVisibility: post.board.postVisibility,
+      off: post.board.off,
+      name: teamOnly ? null : named.name,
+      description: teamOnly ? null : named.description,
+      lang: teamOnly ? undefined : named.lang,
+    };
+    const { votes, subscriptions, comments, events, author } = post;
     return {
       ...none,
-      post: { ...shown, board, author: { name: author.name, image: author.image } },
+      // Only what the page shows: never who wrote it (their id) or who on the team owns it.
+      post: {
+        id: post.id,
+        number: post.number,
+        title: post.title,
+        body: post.body,
+        content: post.content,
+        status: post.status,
+        visibility: post.visibility,
+        sample: post.sample,
+        voteCount: post.voteCount,
+        eta: post.eta,
+        createdAt: post.createdAt,
+        updatedAt: post.updatedAt,
+        board,
+        author: { name: author.name, image: author.image },
+      },
       comments: comments.map(({ _count, likes, author: by, ...comment }) => ({
         ...comment,
         author: { name: by.name, image: by.image },
@@ -124,7 +146,8 @@ export const getPortalPost = defineOperation({
       })),
       events,
       voters: voters.map(({ user }) => ({ name: user.name.slice(0, 1), image: user.image })),
-      similar,
+      // As the page lists them: no author's id.
+      similar: similar.map(({ id, number: shownNumber, title, status, voteCount, visibility, boardSlug }) => ({ id, number: shownNumber, title, status, voteCount, visibility, boardSlug })),
       shippedIn: entry?.entry ?? null,
       you: session ? { name: session.user.name, image: session.user.image ?? null } : null,
       voter: !!voter,

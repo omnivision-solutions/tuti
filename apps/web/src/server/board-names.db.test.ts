@@ -99,10 +99,13 @@ test("a board's reads give its name in the page's language only: never another l
     where: { projectId: project.id },
     data: { translations: { ...(board.translations as object), it: { name: "Richieste segrete", description, auto: true, source: labelSource("Feature requests", "What we should build.") } } },
   });
+  // A post on it, whose page names its board too.
+  await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: 1, title: "Dark mode", body: "" } });
   const caller = createCaller(await requestContext(new Headers({ host: request.host })));
   const reads = JSON.stringify([
     await caller.feedback.portalBoard({ project: project.slug, board: "feature-requests" }),
     await caller.feedback.portalOverview({ project: project.slug }),
+    await caller.feedback.portalPost({ project: project.slug, number: 1 }),
   ]);
   expect(reads).toContain("Feature requests");
   for (const elsewhere of ["Richieste segrete", description, "Funktionswünsche", "Was wir bauen sollten."]) {

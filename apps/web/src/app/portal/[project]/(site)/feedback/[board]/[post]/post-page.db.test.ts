@@ -8,7 +8,10 @@ import { MESSAGES } from "@tuti/shared/messages";
 
 import { shipsNext, SubscribeButton } from "@/components/subscribe-button";
 import { VoterFaces } from "@/components/voter-faces";
-import { actAs, createProject, onPortal, signUp } from "@/test/helpers";
+import { requestContext } from "@/server/trpc/context";
+import { createCaller } from "@/server/trpc/server";
+import { actAs, createProject, onPortal, onPortalHost, signUp } from "@/test/helpers";
+import { request } from "@/test/next-headers";
 
 import PostPage from "./page";
 
@@ -271,4 +274,22 @@ test("Subscribe's line promises only what's still to come for the post: its move
   });
   // The line for someone who hears anyway follows it too.
   expect(shipsNext("IN_PROGRESS") ? MESSAGES.en.feedback.hearWhenShips : MESSAGES.en.feedback.hearAsMoves).toBe("You'll hear when it ships.");
+});
+
+test("a post's read (feedback.portalPost, open to any reader at /api/trpc) gives no one's id, nor a Team only board's name to someone not on the team", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  const [reader, someone] = [await signUp("Reader"), await signUp("Someone")];
+  // A public post on a Team only board, the team's owner assigned, a reader's comment, and a similar idea by someone else.
+  const board = await prisma.board.create({ data: { projectId: project.id, slug: "roadmap-notes", name: "Secret notes", description: "What we plan next", postVisibility: "TEAM" } });
+  const post = await prisma.post.create({ data: { projectId: project.id, boardId: board.id, authorId: owner.id, ownerId: owner.id, number: 70, title: "Dark mode", body: "" } });
+  await prisma.comment.create({ data: { projectId: project.id, postId: post.id, authorId: reader.id, body: "Me too" } });
+  await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: someone.id, number: 71, title: "Dark mode for the editor", body: "" } });
+  onPortalHost(project.slug);
+  actAs(null);
+  const read = JSON.stringify(await createCaller(await requestContext(new Headers({ host: request.host }))).feedback.portalPost({ project: project.slug, number: 70 }));
+  expect(read).toContain("Dark mode");
+  for (const hidden of [owner.id, reader.id, someone.id, "Secret notes", "What we plan next"]) {
+    expect(read).not.toContain(hidden);
+  }
 });
