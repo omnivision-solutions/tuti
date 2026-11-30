@@ -168,12 +168,24 @@ test("a plain Save goes on from the saved version at once: typed before its refr
 test("an article's version's title grows with its lines by its scroll height where the browser lacks field-sizing (Firefox)", async () => {
   vi.stubGlobal("CSS", { supports: () => false });
   const tall = vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockReturnValue(72);
+  // Typed as a browser does (past React's value tracker, so its onChange runs).
+  const typeTitle = (value: string) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(title(), value);
+    title().dispatchEvent(new Event("input", { bubbles: true }));
+  };
   try {
     await form({}, { kind: "article" });
     expect(title().style.height).toBe("72px");
     tall.mockReturnValue(108);
-    type(title(), "Dunkler Modus für alle, auch auf schmalen Bildschirmen");
+    typeTitle("Dunkler Modus für alle, auch auf schmalen Bildschirmen");
     expect(title().style.height).toBe("108px");
+    // Pasted lines are joined first, then measured: the joined line's height, not the pasted one's.
+    tall.mockImplementation(function (this: HTMLTextAreaElement) {
+      return /\n/.test(this.value) ? 144 : 36;
+    });
+    typeTitle("Dunkler Modus\nfür alle");
+    expect(title().value).toBe("Dunkler Modus für alle");
+    expect(title().style.height).toBe("36px");
   } finally {
     tall.mockRestore();
     vi.unstubAllGlobals();

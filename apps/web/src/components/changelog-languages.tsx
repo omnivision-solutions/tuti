@@ -364,7 +364,8 @@ export function ChangelogVersionForm({
   const titleField = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const editor = useRef<Editor | null>(null);
   // The title field grows with its lines (`field-sizing`); where a browser lacks that (Firefox), by its scroll height, as
-  // the default language's title does.
+  // the default language's title does: on mount, on resize, and from its onChange once pasted line breaks are joined.
+  const fitTitle = useRef<() => void>(undefined);
   useLayoutEffect(() => {
     const field = titleField.current;
     if (!field || CSS.supports("field-sizing", "content")) {
@@ -374,11 +375,11 @@ export function ChangelogVersionForm({
       field.style.height = "auto";
       field.style.height = `${field.scrollHeight}px`;
     };
+    fitTitle.current = fit;
     fit();
-    field.addEventListener("input", fit);
     window.addEventListener("resize", fit);
     return () => {
-      field.removeEventListener("input", fit);
+      fitTitle.current = undefined;
       window.removeEventListener("resize", fit);
     };
   }, []);
@@ -524,6 +525,7 @@ export function ChangelogVersionForm({
               onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
               onChange={(event) => {
                 if (/[\r\n]/.test(event.currentTarget.value)) event.currentTarget.value = event.currentTarget.value.replace(/[\r\n]+/g, " ");
+                fitTitle.current?.();
               }}
               required
               autoComplete="off"
