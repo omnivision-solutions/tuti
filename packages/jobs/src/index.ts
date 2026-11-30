@@ -29,6 +29,7 @@ import { retryArticleTranslations, translateArticle, translateChangelogEntry } f
 import { translateLabels } from "./label-translation";
 import { translateReferences } from "./reference-translation";
 export { type Glossary, glossaryChangedFor, glossaryFor, glossaryIn, projectGlossary } from "./glossary";
+export { navigationTexts, ownText, textIn, type TextTranslation, type TextTranslations } from "./text-translation";
 export { forgetLabels, labelIn, type LabelTranslation, type LabelTranslations, labelSource, queueLabels, queueStaleLabels, retranslateLabels, translateLabels } from "./label-translation";
 export { forgetReferenceWords, queueReferences, queueStaleReferences, translateReferences } from "./reference-translation";
 export { behindKey, behindSections, docOfSections, editedSections, metaOf, ownedByTeam, type Section, type SectionMeta, sourceSections, standingIn, versionSections, withTranslation } from "./translation-sections";

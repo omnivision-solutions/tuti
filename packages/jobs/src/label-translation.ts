@@ -9,13 +9,15 @@ import { languageName, lostAfterMs, queueAll, retryDelay, translationInstruction
 import { OutOfCredits } from "./credits";
 import { glossaryFor, projectGlossary } from "./glossary";
 import { enqueue, type JobLogger, type JobResult } from "./index";
+import { navigationTexts, STALE_NAVIGATION, type TextTranslations, textsToTranslate } from "./text-translation";
 
 /**
  * Labels' translations (docs/plan.md, Languages, L13 and L14): a docs collection's name and description, a tab's name, and a
  * feedback board's name and description (only a board readers see: not one turned off nor the team's alone), in each of
  * the project's languages, in a `translations` column on each: `{ de: { name, description, auto, source } }`; and the docs
  * home's title and subtitle (L15) as a label's name and description, in `project.docsHomeTranslations` (only once the team
- * wrote one: else readers see the portal's own words, already in their language). Automatic
+ * wrote one: else readers see the portal's own words, already in their language). The navigation's link labels (L15) go
+ * through the same job, kept as text-translation.ts says. Automatic
  * ones (`auto`) are made by the `translate-labels` job and kept up to date; the team's own stay as they wrote them.
  */
 export type LabelTranslation = {
@@ -46,7 +48,7 @@ export function labelIn(label: { name: string; description?: string; translation
   return { name: translation.name, description: translation.description ?? "" };
 }
 
-const ABOUT = "the names and descriptions of a software product's help center sections and feedback boards, and its help center's heading (short labels, each one on its own)";
+const ABOUT = "the names and descriptions of a software product's help center sections and feedback boards, its help center's heading, and its site's navigation links (short labels, each one on its own)";
 
 /** Labels to translate in a language (SQL, for `language` and whether it's Automatic for new pages): new ones, and automatic ones whose text changed. */
 const stale = (source: Prisma.Sql, language: string, automatic: Prisma.Sql) => Prisma.sql`(
@@ -63,12 +65,13 @@ const OWN_DOCS_HOME = Prisma.sql`("docsTitle" <> '' OR "docsSubtitle" <> '')`;
 /** Boards readers see: on, and not the team's alone (only those are translated). */
 const SHOWN_BOARD = Prisma.sql`NOT off AND "postVisibility" <> 'TEAM'`;
 
-type Label = { table: "collection" | "tab" | "board" | "docs_home"; id: string; name: string; description: string };
+/** A label to translate: a row's name and description; for the navigation, one link text (its `id` and `name`). */
+type Label = { table: "collection" | "tab" | "board" | "docs_home" | "navigation"; id: string; name: string; description: string };
 
 /** A project's labels to translate into `language` (sample collections never are, as sample articles aren't). */
 async function labelsToTranslate(projectId: string, language: string, automatic: boolean): Promise<Label[]> {
   const auto = automatic ? Prisma.sql`true` : Prisma.sql`false`;
-  const [collections, tabs, boards, docsHome] = await Promise.all([
+  const [collections, tabs, boards, docsHome, navigation] = await Promise.all([
     prisma.$queryRaw<{ id: string; name: string; description: string }[]>`
       SELECT id, name, description FROM collection
       WHERE "projectId" = ${projectId} AND NOT sample AND ${stale(COLLECTION_SOURCE, language, auto)} ORDER BY "createdAt", id`,
@@ -82,12 +85,14 @@ async function labelsToTranslate(projectId: string, language: string, automatic:
       SELECT id, "docsTitle" AS name, "docsSubtitle" AS description
       FROM (SELECT id, "docsTitle", "docsSubtitle", "docsHomeTranslations" AS translations FROM project WHERE id = ${projectId}) p
       WHERE ${OWN_DOCS_HOME} AND ${stale(DOCS_HOME_SOURCE, language, auto)}`,
+    prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { headerLinks: true, footerLinks: true, sidebarLinks: true, navigationTranslations: true } }),
   ]);
   return [
     ...collections.map((row) => ({ table: "collection" as const, ...row })),
     ...tabs.map((row) => ({ table: "tab" as const, ...row, description: "" })),
     ...boards.map((row) => ({ table: "board" as const, ...row })),
     ...docsHome.map((row) => ({ table: "docs_home" as const, ...row })),
+    ...textsToTranslate(navigationTexts(navigation), navigation.navigationTranslations, language, automatic).map((text) => ({ table: "navigation" as const, id: text, name: text, description: "" })),
   ];
 }
 
@@ -171,6 +176,8 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
   // Written, and not translated (failed its checks, or the provider didn't answer). One that changed meanwhile is neither:
   // its change queued it again.
   let [written, failed] = [0, 0];
+  // The navigation's texts, written together after (one lock of the project's row, not one per text).
+  const texts = new Map<string, string>();
   for (const [i, label] of labels.entries()) {
     // (A docs home may have a subtitle alone: its title stays empty there too.)
     const name = label.name ? translated(`${i}.n`) : "";
@@ -179,8 +186,15 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
       failed++;
       continue;
     }
+    if (label.table === "navigation") {
+      texts.set(label.id, name);
+      continue;
+    }
     const entry: LabelTranslation = { name, ...(label.table !== "tab" && { description }), auto: true, source: labelSource(label.name, label.description) };
     written += await writeLabel(label, projectId, language, setting, entry);
+  }
+  if (texts.size > 0) {
+    written += await writeTexts(texts, projectId, language, setting);
   }
   if (failed > 0) {
     log.warn(`Translating project ${projectId}'s labels into ${language}: ${failed} of ${labels.length} waiting (${(result.providerError ?? result.problems[0]?.reason ?? "").slice(0, 200)})`);
@@ -236,6 +250,34 @@ async function writeLabel(label: Label, projectId: string, language: string, sta
       await tx.$executeRaw`UPDATE ${Prisma.raw(label.table === "tab" ? "docs_tab" : label.table)} SET translations = ${translations}::jsonb WHERE id = ${label.id}`;
     }
     return 1;
+  });
+}
+
+/**
+ * A language's navigation texts' translations (by text), written in one transaction under the project's lock (then the
+ * language's, as every languages save takes them), while the language's product setting and Retranslates are the ones the
+ * job started under: each only while a link still says it and the language is still kept up to date there (or has no
+ * entry and is Automatic: one is made). Texts no link says any more go from it. How many were written.
+ */
+async function writeTexts(translated: Map<string, string>, projectId: string, language: string, started: Versions): Promise<number> {
+  return prisma.$transaction(async (tx) => {
+    const project = await tx.$queryRaw<{ headerLinks: unknown; footerLinks: unknown; sidebarLinks: unknown; translations: TextTranslations }[]>`
+      SELECT "headerLinks", "footerLinks", "sidebarLinks", "navigationTranslations" AS translations FROM project WHERE id = ${projectId} FOR NO KEY UPDATE`;
+    const [setting] = await tx.$queryRaw<{ automatic: boolean }[]>`SELECT automatic FROM project_language WHERE "projectId" = ${projectId} AND code = ${language} FOR SHARE`;
+    const now = project[0]!;
+    const texts = navigationTexts(now);
+    if (!setting || !(await sameSetting(tx, projectId, language, started))) {
+      return 0;
+    }
+    const wanted = new Set(textsToTranslate(texts, now.translations, language, setting.automatic));
+    const written = [...translated].filter(([text]) => wanted.has(text));
+    if (written.length === 0) {
+      return 0;
+    }
+    const kept = Object.fromEntries(Object.entries(now.translations[language]?.texts ?? {}).filter(([source]) => texts.includes(source)));
+    const translations = JSON.stringify({ ...now.translations, [language]: { auto: true, texts: { ...kept, ...Object.fromEntries(written) } } });
+    await tx.$executeRaw`UPDATE project SET "navigationTranslations" = ${translations}::jsonb WHERE id = ${projectId}`;
+    return written.length;
   });
 }
 
@@ -301,6 +343,10 @@ export async function retranslateLabels(tx: Prisma.TransactionClient | typeof pr
   await tx.$executeRaw`
     UPDATE project SET "docsHomeTranslations" = jsonb_set("docsHomeTranslations", ${[language, "source"]}::text[], 'null'::jsonb)
     WHERE id = ${projectId} AND ("docsHomeTranslations" -> ${language} ->> 'auto')::boolean`;
+  // The navigation's texts kept up to date there: all made again.
+  await tx.$executeRaw`
+    UPDATE project SET "navigationTranslations" = jsonb_set("navigationTranslations", ${[language, "texts"]}::text[], '{}'::jsonb)
+    WHERE id = ${projectId} AND ("navigationTranslations" -> ${language} ->> 'auto')::boolean`;
   // An API reference's words are all made again, none reused from the other setting: shown meanwhile (`old`), as labels are.
   await tx.$executeRaw`
     UPDATE api_reference SET translations = jsonb_set(translations, ${[language]}::text[], jsonb_build_object(
@@ -314,7 +360,8 @@ export async function forgetLabels(tx: Prisma.TransactionClient, projectId: stri
   for (const table of [Prisma.raw("collection"), Prisma.raw("docs_tab"), Prisma.raw("board"), Prisma.raw("api_reference")]) {
     await tx.$executeRaw`UPDATE ${table} SET translations = translations - ${languages}::text[] WHERE "projectId" = ${projectId} AND translations ?| ${languages}::text[]`;
   }
-  await tx.$executeRaw`UPDATE project SET "docsHomeTranslations" = "docsHomeTranslations" - ${languages}::text[] WHERE id = ${projectId} AND "docsHomeTranslations" ?| ${languages}::text[]`;
+  await tx.$executeRaw`UPDATE project SET "docsHomeTranslations" = "docsHomeTranslations" - ${languages}::text[], "navigationTranslations" = "navigationTranslations" - ${languages}::text[]
+    WHERE id = ${projectId} AND ("docsHomeTranslations" ?| ${languages}::text[] OR "navigationTranslations" ?| ${languages}::text[])`;
 }
 
 /**
@@ -339,6 +386,7 @@ export async function queueStaleLabels(): Promise<number> {
             SELECT 1 FROM (SELECT id, "docsTitle", "docsSubtitle", "docsHomeTranslations" AS translations FROM project) p
             WHERE p.id = l."projectId" AND ${OWN_DOCS_HOME} AND ${staleIn(DOCS_HOME_SOURCE)}
           )
+          OR ${STALE_NAVIGATION}
         )
       ORDER BY l."projectId", l.code
       -- NO KEY: as the update it was takes, so a translation being written in that language (its row pointing here) isn't skipped.

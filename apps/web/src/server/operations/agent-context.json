@@ -137,6 +137,8 @@
   "languages.update": ["added","automatic","change","default","fields","full","keep","language","languages","left","limits","list","many","offline","pages","plan","removed","value"],
   "license.check": ["another","answer","bought","busy","cancelled","check","checked","current","installation","licence","license","licensed","licenseduntil","none","project","status","stays","tuti","unreachable"],
   "links.remove": ["link","post","remove"],
+  "navigation.getTranslations": ["date","docs","footer","header","kept","labels","languages","link","project","readers","sidebar","translations","whether"],
+  "navigation.updateTranslation": ["added","adds","background","costs","credits","date","keepuptodate","kept","label","labels","languages","later","link","never","project","replaced","shows","team","translated","written"],
   "notifications.get": ["creator","hold","notifications","phones","projects","read","settings"],
   "plan.badge": ["adding","adds","always","badge","cancels","card","charging","checkout","comes","credited","declined","ends","failing","false","free","gives","hides","hiding","invoice","left","license","next","nothing","page","paid","payment","period","plan","portal","powered","project","refused","remove","removes","removing","says","shows","stripe","subscription","tuti","whose","works"],
   "plan.get": ["badge","billed","bought","cancelled","default","during","enabled","ended","ends","endsat","failed","free","hiding","interval","month","null","paid","past","payment","period","periodend","plan","plans","powered","project","renews","retried","sells","server","status","stripe","trial","tuti","whether","year"],
