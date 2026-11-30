@@ -32,7 +32,8 @@ const seen = z.object({ fresh: z.array(z.object({ number: z.number().int(), at: 
 /** The language a text is in where it's a translation into the panel's; null: the team's. */
 const lang = z.string().nullable();
 /** A docs article as a link: its slug and title, or its title alone with a lock. */
-const articleLink = z.object({ slug: z.string(), title: z.string(), locked: z.literal(true).optional() });
+// `lang`: its title's language where it's translated into the page's (DocsArticleLink).
+const articleLink = z.object({ slug: z.string(), title: z.string(), locked: z.literal(true).optional(), lang: z.string().optional() });
 /** A collection as the panel lists it (DocsCollection, without `sample`): what's in it, or its name with a lock. */
 const collection = z.object({
   slug: z.string(),

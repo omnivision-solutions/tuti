@@ -1,4 +1,4 @@
-import type { DocsCollection, DocsContents, DocsTreeCollection } from "@/server/docs-queries";
+import type { DocsArticleLink, DocsCollection, DocsContents, DocsTreeCollection } from "@/server/docs-queries";
 
 /** The docs' tree and counts, from what docsContents gave a reader: pure, so pages build them from their read. */
 
@@ -38,3 +38,6 @@ export function findCollection<Tab extends { collections: DocsCollection[] }>(do
     collection,
   };
 }
+
+/** Where an article in a list links: its slug at this address (its own there, else its default-language one). */
+export const articleHref = (article: Pick<DocsArticleLink, "slug" | "own">) => `/docs/${article.own ?? article.slug}`;

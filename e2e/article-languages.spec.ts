@@ -37,6 +37,11 @@ test("a reader reads an article in German at its German address, and in French s
   await expect(reader.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portalUrl(slug)}/de/docs/abrechnung`);
   await expect(reader.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute("href", `${portalUrl(slug)}/docs/billing`);
   await expect(reader.locator('link[rel="alternate"][hreflang="fr"]')).toHaveCount(0);
+  // The sidebar lists it by its German title, marked as German, at its German address.
+  const sidebar = reader.getByRole("navigation", { name: "Dokumentation", exact: true });
+  const entry = sidebar.getByRole("link", { name: "Abrechnung" });
+  await expect(entry).toHaveAttribute("href", /\/de\/docs\/abrechnung$/);
+  await expect(entry.locator("[lang=de]")).toHaveText("Abrechnung");
   await checkpoint(reader, "article-in-german");
 
   // Its English slug at the German address goes to its German one; in English, its English one.
@@ -49,6 +54,8 @@ test("a reader reads an article in German at its German address, and in French s
   const line = reader.getByText("Cette page n'est pas encore disponible en français");
   await expect(line).toBeVisible();
   await expect(line).toHaveAttribute("lang", "fr");
+  // Its sidebar entry too: the English title, marked as English.
+  await expect(reader.getByRole("navigation", { name: "Documentation", exact: true }).getByRole("link", { name: "Billing" }).locator("[lang=en]")).toHaveText("Billing");
   await expect(reader.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portalUrl(slug)}/docs/billing`);
   await checkpoint(reader, "article-not-in-french");
 
