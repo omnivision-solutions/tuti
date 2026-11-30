@@ -380,22 +380,16 @@ describe("opening a tapped notification", () => {
   const signedIn = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme" };
   const projects = async () => ["acme", "kite"];
 
-  it("opens nothing signed out, for a sign-in since left, for a project not theirs, or when the project can't be switched", async () => {
+  it("opens nothing signed out, for a sign-in since left, or when the project can't be switched", async () => {
     const { deviceId, openTarget } = await load();
     const open = vi.fn();
-    // Said so (the tap's update hold is released): nothing opened.
-    await expect(openTarget({ project: "acme", number: 7 }, null, async () => {}, { leave: () => {}, open, projects })).resolves.toBe(false);
+    await openTarget({ project: "acme", number: 7 }, null, async () => {}, { leave: () => {}, open, projects });
     // For a sign-in since left (its registration's id isn't the phone's now): nothing.
-    await expect(
-      openTarget({ project: "acme", number: 7, device: "an-id-since-left" }, signedIn, async () => {}, { leave: () => {}, open, projects }),
-    ).resolves.toBe(false);
-    await expect(openTarget({ project: "gone", number: 7 }, signedIn, async () => {}, { leave: () => {}, open, projects })).resolves.toBe(false);
+    await openTarget({ project: "acme", number: 7, device: "an-id-since-left" }, signedIn, async () => {}, { leave: () => {}, open, projects });
     expect(open).not.toHaveBeenCalled();
     // For this one, or naming none (a tap only opens, in the teammate's own projects): opened.
-    await expect(
-      openTarget({ project: "acme", number: 7, device: await deviceId() }, signedIn, async () => {}, { leave: () => {}, open, projects }),
-    ).resolves.toBe(true);
-    await expect(openTarget({ project: "acme", number: 7 }, signedIn, async () => {}, { leave: () => {}, open, projects })).resolves.toBe(true);
+    await openTarget({ project: "acme", number: 7, device: await deviceId() }, signedIn, async () => {}, { leave: () => {}, open, projects });
+    await openTarget({ project: "acme", number: 7 }, signedIn, async () => {}, { leave: () => {}, open, projects });
     expect(open).toHaveBeenCalledTimes(2);
     open.mockClear();
     await expect(

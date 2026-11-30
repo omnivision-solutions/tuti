@@ -80,8 +80,10 @@ jest.mock("expo-router", () => ({
   router: { push: (path: string) => mockPush(path), canDismiss: () => mockOpen, dismissAll: () => mockDismissAll() },
 }));
 
-// A conversation a tap opened holds the update gate's restart (src/components/update-gate.tsx).
-const mockHoldUpdates = jest.fn();
+// A conversation a tap opened holds the update gate's restart (src/components/update-gate.tsx); a tap that opens nothing
+// releases its hold.
+const mockRelease = jest.fn();
+const mockHoldUpdates = jest.fn(() => mockRelease);
 jest.mock("~/components/update-gate", () => ({ holdUpdates: () => mockHoldUpdates() }));
 
 const signedIn: Session = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme" };
@@ -118,6 +120,7 @@ beforeEach(() => {
   mockDismissAll.mockReset();
   mockPush.mockReset();
   mockHoldUpdates.mockClear();
+  mockRelease.mockClear();
   mockCall.mockReset().mockImplementation(async (procedure) => (procedure === "account.projects" ? { projects: [{ slug: "acme" }, { slug: "kite" }] } : {}));
   mockSetProject.mockClear();
 });
@@ -137,6 +140,7 @@ describe("a tapped notification", () => {
     expect(mockSetProject).not.toHaveBeenCalled();
     // An update downloading meanwhile waits for the next open, not restarting the app onto the Inbox.
     expect(mockHoldUpdates).toHaveBeenCalledTimes(1);
+    expect(mockRelease).not.toHaveBeenCalled();
   });
 
   it("opens its conversation once, when it launched the app, once the session is read", async () => {
@@ -200,6 +204,9 @@ describe("a tapped notification", () => {
     expect(mockDismissAll).not.toHaveBeenCalled();
     expect(mockSetProject).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
+    // Nothing opened, nothing to keep the update from: each tap's hold is released.
+    expect(mockRelease).toHaveBeenCalledTimes(mockHoldUpdates.mock.calls.length);
+    expect(mockRelease).toHaveBeenCalledTimes(2);
   });
 
   it("goes back to the Inbox before opening a conversation of the same project: never over a sheet", async () => {
@@ -232,6 +239,7 @@ describe("a tapped notification", () => {
     await act(async () => mockSystem.onTap!(tap({ project: "acme", conversation: 13 })));
     expect(mockPush).not.toHaveBeenCalled();
     expect(mockSetProject).not.toHaveBeenCalled();
+    expect(mockRelease).toHaveBeenCalledTimes(mockHoldUpdates.mock.calls.length);
   });
 
   it("opens nothing for a notification that isn't the server's, or an action other than the tap", async () => {
