@@ -29,7 +29,7 @@ type Redirect = { id: string; from: string; to: string };
 const OLD_ADDRESS = "redirect-from";
 
 /** Settings → Domain → Redirects (see the redirects.* operations): old addresses on the portal, and where they now go. */
-export function RedirectsSettings({ projectSlug, redirects, max }: { projectSlug: string; redirects: Redirect[]; max: number }) {
+export function RedirectsSettings({ projectSlug, redirects, max, imported }: { projectSlug: string; redirects: Redirect[]; max: number; imported: number }) {
   const preview = usePreview();
   const trpc = useTRPCClient();
   const form = useRef<HTMLFormElement>(null);
@@ -124,7 +124,60 @@ export function RedirectsSettings({ projectSlug, redirects, max }: { projectSlug
           ))}
         </ul>
       )}
+      {imported > 0 && <ImportedRedirects projectSlug={projectSlug} count={imported} />}
     </SettingsCard>
+  );
+}
+
+/** An import's old addresses (redirects.list's `imported`): how many, and Remove imported redirects, which asks first. */
+function ImportedRedirects({ projectSlug, count }: { projectSlug: string; count: number }) {
+  const [open, setOpen] = useState(false);
+  const [pending, startRemoving] = useTransition();
+  const preview = usePreview();
+  const trpc = useTRPCClient();
+  const many = `${count.toLocaleString("en")} imported redirect${count === 1 ? "" : "s"}`;
+  return (
+    <SettingBlock className="flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <p className="text-sm">
+        {many}
+        <span className="block text-muted-foreground">Your old help center&apos;s addresses, in each language.</span>
+      </p>
+      <Button variant="outline" size="sm" disabled={pending} focusableWhenDisabled onClick={() => setOpen(true)}>
+        Remove imported redirects
+      </Button>
+      <AlertDialog open={open} onOpenChange={(next) => (next || !pending) && setOpen(next)}>
+        <AlertDialogContent closeDisabled={pending}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {many}?</AlertDialogTitle>
+            <AlertDialogDescription>Links to your old help center&apos;s addresses will no longer reach their pages here. Your own redirects stay.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              disabled={pending}
+              focusableWhenDisabled
+              onClick={() =>
+                startRemoving(async () => {
+                  try {
+                    await trpc.redirects.removeImported.mutate({ project: projectSlug });
+                  } catch (error) {
+                    toast.error(errorMessage(error));
+                    return;
+                  }
+                  // In a transition, so it closes with the refresh that takes the row away (#1307).
+                  startTransition(() => setOpen(false));
+                  toast.success("Imported redirects removed");
+                  preview.reload();
+                })
+              }
+            >
+              Remove
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </SettingBlock>
   );
 }
 

@@ -400,6 +400,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "redirects.create": () => ({ from: "/hc/en-us/articles/1", to: "/docs" }),
   "redirects.delete": (f) => ({ id: f.redirectId }),
   "redirects.list": () => ({}),
+  "redirects.removeImported": () => ({}),
   "reports.get": () => ({}),
   "reports.page": () => ({ report: "docs" }),
   "roadmap.get": () => ({}),

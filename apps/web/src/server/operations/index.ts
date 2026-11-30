@@ -423,6 +423,7 @@ import {
   createRedirect,
   deleteRedirect,
   listRedirects,
+  removeImportedRedirects,
 } from "./redirects";
 import { getReports } from "./reports";
 import { getReportsPage } from "./reports-page";
@@ -933,6 +934,7 @@ export const all = [
   listRedirects,
   createRedirect,
   deleteRedirect,
+  removeImportedRedirects,
   getLanguages,
   updateLanguages,
   getLanguageSettings,

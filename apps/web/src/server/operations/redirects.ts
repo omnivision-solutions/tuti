@@ -48,8 +48,23 @@ export const listRedirects = defineOperation({
   scope: "read",
   access: "team",
   input: z.object({}),
-  output: z.object({ redirects: z.array(redirectOutput).describe("Each redirect, newest first: it sends requests for `from` to `to`") }).describe("The portal's redirects"),
-  run: async ({ projectId }) => ({ redirects: await prisma.portalRedirect.findMany({ where: { projectId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: view }) }),
+  output: z
+    .object({
+      redirects: z.array(redirectOutput).describe("Each redirect, newest first: it sends requests for `from` to `to`"),
+      imported: z
+        .number()
+        .int()
+        .describe("How many old addresses an import from another tool keeps besides (its articles' addresses in each language), not listed")
+        .meta({ examples: [120] }),
+    })
+    .describe("The portal's redirects"),
+  run: async ({ projectId }) => {
+    const [redirects, imported] = await Promise.all([
+      prisma.portalRedirect.findMany({ where: { projectId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: view }),
+      prisma.importedRedirect.count({ where: { projectId } }),
+    ]);
+    return { redirects, imported };
+  },
 });
 
 export const createRedirect = defineOperation({
@@ -133,4 +148,17 @@ export const deleteRedirect = defineOperation({
     forgetRedirects(await projectSlug(projectId));
     return { deleted: input.id };
   },
+});
+
+export const removeImportedRedirects = defineOperation({
+  name: "redirects.removeImported",
+  title: "Remove imported redirects",
+  summary: "Stop every old address an import from another tool kept (redirects.list's `imported`): they're the portal's again. The team's redirects stay.",
+  method: "DELETE",
+  path: "/imported-redirects",
+  scope: "write",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({ removed: z.number().int().describe("How many were removed").meta({ examples: [120] }) }).describe("The imported redirects removed"),
+  run: async ({ projectId }) => ({ removed: (await prisma.importedRedirect.deleteMany({ where: { projectId } })).count }),
 });

@@ -18,7 +18,7 @@ test("a redirect gone from the list moves focus to Old address only where focus 
   const box = document.createElement("div");
   document.body.append(box);
   const root = createRoot(box);
-  const render = (count: number) => act(async () => root.render(h(RedirectsSettings, { projectSlug: "acme", max: 200, redirects: Array.from({ length: count }, (_, i) => redirect(i)) })));
+  const render = (count: number) => act(async () => root.render(h(RedirectsSettings, { projectSlug: "acme", max: 200, imported: 0, redirects: Array.from({ length: count }, (_, i) => redirect(i)) })));
   await render(3);
   const oldAddress = document.getElementById("redirect-from");
   // A teammate deleted one while focus is on a control that stays: it stays there.

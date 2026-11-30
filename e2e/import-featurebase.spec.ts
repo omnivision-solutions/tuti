@@ -647,3 +647,41 @@ test("a help center in another language asks first: the new portal takes its lan
   await owner.goto(`/app/${slug}/settings/languages`);
   await expect(owner.getByRole("region", { name: "Languages" }).getByRole("combobox", { name: "Default language" })).toContainText("Deutsch");
 });
+
+test("an import's old addresses go to their pages, and Settings → Domain → Redirects counts them and removes them", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  // Featurebase's help center (in German, so the new portal takes German first), its articles with their addresses.
+  await owner.goto(`/app/${slug}/settings/import`);
+  await owner.getByRole("radio", { name: /^Featurebase/ }).check();
+  for (const part of ["Team", "Contacts", "Profile pictures"]) {
+    await owner.getByRole("checkbox", { name: part, exact: true }).uncheck();
+  }
+  await owner.getByRole("checkbox", { name: "Help center", exact: true }).check();
+  await owner.getByRole("textbox", { name: "API key" }).fill(FAKE_FEATUREBASE_GERMAN_KEY);
+  await owner.getByRole("button", { name: "Start import" }).click();
+  await owner.getByRole("alertdialog", { name: "Change your portal's language?" }).getByRole("button", { name: "Change and import" }).click();
+  await expect(owner.getByRole("status").filter({ hasText: "Featurebase" })).toContainText("Imported from Featurebase.", { timeout: 30_000 });
+
+  await owner.goto(`${portalUrl(slug)}/de/articles/0200002-paying-by-card`);
+  await expect(owner).toHaveURL(`${portalUrl(slug)}/docs/paying-by-card`);
+  await owner.goto(`/app/${slug}/settings/domain`);
+  const imported = owner.getByText(/^\d+ imported redirects/);
+  await expect(imported).toBeVisible();
+  await expect(owner.getByText("Your old help center's addresses, in each language.")).toBeVisible();
+  await expect(owner.getByRole("heading", { level: 2, name: /^Redirects 0 of/ })).toBeVisible();
+  await checkpoint(owner, "settings-imported-redirects");
+  // Removing them asks first; then the old address is the portal's again.
+  await owner.getByRole("button", { name: "Remove imported redirects" }).click();
+  const confirm = owner.getByRole("alertdialog", { name: /^Remove \d+ imported redirects\?$/ });
+  await expect(confirm).toContainText("Links to your old help center's addresses will no longer reach their pages here. Your own redirects stay.");
+  const removed = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/redirects.removeImported"));
+  await confirm.getByRole("button", { name: "Remove", exact: true }).click();
+  await removed;
+  await expect(owner.getByText("Imported redirects removed")).toBeVisible();
+  await expect(imported).toHaveCount(0);
+  await owner.goto(`${portalUrl(slug)}/de/articles/0200002-paying-by-card`);
+  await expect(owner).not.toHaveURL(`${portalUrl(slug)}/docs/paying-by-card`);
+});

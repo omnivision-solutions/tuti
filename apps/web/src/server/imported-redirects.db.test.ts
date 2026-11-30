@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import { proxy } from "@/proxy";
 import { forgetLanguages } from "@/server/language-addresses";
 import { getImport, startImport } from "@/server/operations/imports";
-import { createRedirect, listRedirects } from "@/server/operations/redirects";
+import { createRedirect, listRedirects, removeImportedRedirects } from "@/server/operations/redirects";
 import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
@@ -59,8 +59,8 @@ test("an imported translated address goes to the language's page while it's live
   await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
   await importsSettled();
   expect((await call(getImport, as(), {})).import!.counts.oldAddresses).toEqual({ imported: 2, leftOut: {} });
-  // Not the team's: Redirects lists none.
-  expect((await call(listRedirects, as(), {})).redirects).toEqual([]);
+  // Not the team's: Redirects lists none, and counts them.
+  expect(await call(listRedirects, as(), {})).toEqual({ redirects: [], imported: 2 });
 
   // The default language's address (its `en` segment, a language prefix here too) to no prefix.
   expect(await where("/en/articles/0200001-welcome-to-acme")).toBe(`308 http://${host()}/docs/welcome-to-acme`);
@@ -73,6 +73,11 @@ test("an imported translated address goes to the language's page while it's live
   // The team's rule for the same address wins.
   await call(createRedirect, as(), { from: "/de/articles/0200001-willkommen-bei-acme", to: "/docs" });
   expect(await where("/de/articles/0200001-willkommen-bei-acme")).toBe(`308 http://${host()}/docs`);
+
+  // Remove imported redirects: the old addresses are the portal's again, the team's rule stays.
+  expect(await call(removeImportedRedirects, as(), {})).toEqual({ removed: 2 });
+  expect(await where("/en/articles/0200001-welcome-to-acme")).not.toMatch(/^308 /);
+  expect(await call(listRedirects, as(), {})).toEqual({ redirects: [expect.objectContaining({ from: "/de/articles/0200001-willkommen-bei-acme" })], imported: 0 });
 });
 
 test("an address that's one of the portal's own pages, under a language's prefix or not, isn't redirected, and is reported", async () => {
