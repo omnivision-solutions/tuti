@@ -146,7 +146,9 @@ If your site switches between light and dark without reloading, tell the widget 
 The panel is in your visitor's language when your portal serves it (Settings → Languages, live): its own words, and
 your articles, changelog and AI answers where they're translated. Say which language with `data-locale` on the script
 tag (or `locale` in `TutiSettings`), a language tag such as `de` or `pt-BR`; a region's tag (`de-AT`) is its
-language's. Without one, the browser's languages pick it, the first your portal serves. One it doesn't serve, or
+language's. Without one, the `locale` in the sign-in token of a user you sign in with `identify` picks it
+([sso.md](sso.md#in-the-widget)), and this browser remembers it for their next visit; without that either, the
+browser's languages, the first your portal serves. One it doesn't serve, or
 your portal's default language, opens the panel at its usual address.
 
 ```html

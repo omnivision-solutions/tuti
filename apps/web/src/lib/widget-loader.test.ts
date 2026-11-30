@@ -249,7 +249,11 @@ function loadWidget({ attributes = {}, settings, latest = { latest: null, launch
           watching.push(options);
         }
       },
-      localStorage: { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => stored.set(key, value) },
+      localStorage: {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+        removeItem: (key: string) => stored.delete(key),
+      },
       addEventListener: (type: string, listener: (event: object) => void) => (windowListeners[type] ??= []).push(listener),
       fetch: vi.fn(async (url: string, init?: { headers?: Record<string, string> }) => {
         if (url.startsWith("https://app.tuti.example/api/widget/seen?")) {
@@ -2266,4 +2270,62 @@ test("the launcher's own name is put in its new updates' words as it is, a $ too
   const page = loadWidget({ latest: { latest: "2026-10-18T10:00:00.000Z", launcher: { label: "Save $$ & $&" } } });
   await settled();
   expect(page.button!.getAttribute("aria-label")).toBe("Save $$ & $&, new updates");
+});
+
+/** An SSO token whose claims are `claims` (unsigned: the script only reads it). */
+const tokenWith = (claims: object) => `header.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.signature`;
+
+test("the identify token's locale, where the site sets none: the panel moves to its language before it's handed the token, and the next page view starts there", async () => {
+  const signedIn = tokenWith({ sub: "u1", locale: "de-DE" });
+  const page = loadWidget({ settings: { identify: () => signedIn }, latest: LANGUAGES, browserLanguages: ["en"], before: (page) => void inlineMount(page) });
+  await settled();
+  page.Tuti.open();
+  expect(page.frame!.src).toBe("https://acme.tuti.example/widget");
+  const frameWindow = page.frame!.contentWindow as { postMessage: ReturnType<typeof vi.fn> };
+  const inline = page.inlineFrames[0]!;
+  const inlineWindow = inline.contentWindow as { postMessage: ReturnType<typeof vi.fn> };
+  for (const ready of [frameWindow, inlineWindow]) page.message(ready, { type: "tuti:ready" });
+  await settled();
+  // Both to German's address; the token waits for the page there, which asks again.
+  expect(page.frame!.src).toBe("https://acme.tuti.example/de/widget");
+  expect(inline.src).toBe("https://acme.tuti.example/de/widget?display=inline");
+  expect(frameWindow.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "tuti:identify" }), expect.anything());
+  page.message(frameWindow, { type: "tuti:ready" });
+  await settled();
+  expect(frameWindow.postMessage).toHaveBeenCalledWith({ type: "tuti:identify", token: signedIn }, "https://acme.tuti.example");
+  expect(page.frame!.src).toBe("https://acme.tuti.example/de/widget");
+  expect(page.stored.get("tuti:locale:acme")).toBe("de-DE");
+
+  // The next page view: German from the start (the browser says English).
+  const next = loadWidget({ latest: LANGUAGES, browserLanguages: ["en"], before: (later) => later.stored.set("tuti:locale:acme", "de-DE") });
+  await settled();
+  next.Tuti.open();
+  expect(next.frame!.src).toBe("https://acme.tuti.example/de/widget");
+
+  // Someone whose token says no language, or nobody: forgotten, and the browser's languages again.
+  for (const given of [tokenWith({ sub: "u2" }), null, "not-a-token"]) {
+    const other = loadWidget({ settings: { identify: () => given }, latest: LANGUAGES, before: (later) => later.stored.set("tuti:locale:acme", "de") });
+    await settled();
+    other.Tuti.open();
+    expect(other.frame!.src).toBe("https://acme.tuti.example/de/widget");
+    other.message(other.frame!.contentWindow, { type: "tuti:ready" });
+    await settled();
+    expect(other.stored.has("tuti:locale:acme")).toBe(false);
+    expect(other.frame!.src).toBe("https://acme.tuti.example/widget");
+  }
+});
+
+test("the site's locale wins over the identify token's", async () => {
+  const page = loadWidget({ attributes: { "data-locale": "pt-BR" }, settings: { identify: () => tokenWith({ sub: "u1", locale: "de" }) }, latest: LANGUAGES });
+  await settled();
+  page.Tuti.open();
+  page.message(page.frame!.contentWindow, { type: "tuti:ready" });
+  await settled();
+  expect(page.frame!.src).toBe("https://acme.tuti.example/pt-br/widget");
+  expect(page.frame!.contentWindow).toMatchObject({ postMessage: expect.any(Function) });
+  expect((page.frame!.contentWindow as { postMessage: ReturnType<typeof vi.fn> }).postMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "tuti:identify" }),
+    "https://acme.tuti.example",
+  );
+  expect(page.stored.has("tuti:locale:acme")).toBe(false);
 });
