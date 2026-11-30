@@ -371,6 +371,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "posts.team": () => ({ number: 1 }),
   "posts.update": () => ({ number: 1, status: "planned" }),
   "project.get": () => ({}),
+  "project.shell": () => ({}),
   "project.update": () => ({ name: "Renamed by the matrix" }),
   "projects.create": () => ({ name: "Matrix new", slug: `matrix-${crypto.randomUUID().slice(0, 8)}` }),
   "propertyFormats.update": () => ({ formats: { mrr: { label: "MRR", format: "money" } } }),

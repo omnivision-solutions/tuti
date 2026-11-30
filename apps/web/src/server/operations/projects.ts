@@ -1,5 +1,5 @@
 import { Prisma, prisma } from "@tuti/db";
-import { applyPlanLicense, grantLicenseCredits } from "@tuti/jobs";
+import { applyPlanLicense, giveFreeCreditsIn, grantLicenseCredits } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { z } from "zod";
 
@@ -57,6 +57,8 @@ export const createProject = defineOperation({
           },
           select: { id: true },
         });
+        // Its free credits (credits.free), from the start: emails past the included ones, and the AI, spend them.
+        await giveFreeCreditsIn(tx, id);
         // A license on the account with no project it could go on (what Licenses' "Create a project" is for: redeemed
         // before there was one) goes on this one, in place of a trial. One unassigned while there's a project to move it
         // to stays put. Locked, so assigning it elsewhere meanwhile waits and then finds it taken.

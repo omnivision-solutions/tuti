@@ -1221,6 +1221,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // A post's page, Feedback's pane and bulk bar, the Roadmap: its status, board, visibility, owner and ETA.
   "posts.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.posts.update({ project: slug, number: 1, eta: "2026-12" }) },
   "project.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.project.get({ project: slug }) },
+  "project.shell": { allowed: "MEMBER", scope: "read", peopleOnly: true, call: (caller, slug) => caller.project.shell({ project: slug }) },
   "project.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.project.update({ project: slug, name: "Renamed by the matrix" }) },
   "projects.create": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.projects.create({ name: "New project", slug: `new-${crypto.randomUUID().slice(0, 8)}` }) },
   "propertyFormats.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.propertyFormats.update({ project: slug, formats: { mrr: { label: "MRR", format: "money" } } }) },

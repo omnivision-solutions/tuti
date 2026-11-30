@@ -7,8 +7,8 @@ import { callerAs, createProject, signUp } from "@/test/helpers";
 afterEach(() => vi.unstubAllEnvs());
 
 // A GET writes nothing (docs/plan.md, "One way in"): reading whether the AI is out of credits doesn't give a project its
-// free credits, as aiPaused does (the workspace layout gives them).
-test("inbox.conversation, with credits on, doesn't give a project its free credits", async () => {
+// free credits (its first AI action gives them), and reads as the project's frame does (project.shell, aiPausedRead).
+test("inbox.conversation, with credits on, doesn't give a project its free credits, and doesn't read as out of them", async () => {
   vi.stubEnv("TUTI_CONFIG", creditsOn({ free: 100 }));
   // AI on the server (nothing asks it here).
   vi.stubEnv("OPENAI_API_KEY", "sk-or-test-fake");
@@ -23,8 +23,8 @@ test("inbox.conversation, with credits on, doesn't give a project its free credi
 
   const { conversation } = await (await callerAs(owner)).inbox.conversation({ project: project.slug, number: 1 });
   expect(await granted()).toEqual({ grants: 0, at: null });
-  // Not given them yet, it reads as out of credits.
-  expect(conversation?.aiPaused).toBe(true);
+  // Not given them yet, it isn't out of them: the AI's buttons are on, as the frame shows no paused banner.
+  expect(conversation?.aiPaused).toBe(false);
 });
 
 // The panel beside it links their other conversations into the Inbox's list when they're in it: the view it shows, or a

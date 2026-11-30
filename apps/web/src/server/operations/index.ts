@@ -467,6 +467,7 @@ import {
 } from "./support-ai";
 import {
   changeTeamRole,
+  getProjectShell,
   getSettingsRole,
   getTeamSettings,
   leaveTeam,
@@ -576,6 +577,7 @@ export const all = [
   updateProject,
   updatePropertyFormats,
   listTeam,
+  getProjectShell,
   getSettingsRole,
   getTeamSettings,
   getBillingSettings,

@@ -107,18 +107,29 @@ export async function takeBackCredits(grantId: string, share: number): Promise<n
   });
 }
 
-/** credits.free (the config file), once per project: claimed with the grant, so two first looks can't both give it. */
-async function giveFreeCredits(projectId: string) {
+/**
+ * credits.free (the config file), once per project, in `tx`: claimed with the grant, so two can't both give it. Only
+ * with credits on (off, nothing is given or marked). A new project gets them as it's created (projects.create); an
+ * email that's paid (payForEmail), the AI's checks and creditBalance give them to one that hasn't had them (made
+ * before, or credits.free raised since).
+ */
+export async function giveFreeCreditsIn(tx: Prisma.TransactionClient, projectId: string) {
   const credits = freeCredits();
-  if (credits === 0) {
+  if (!creditsEnabled() || credits === 0) {
     return;
   }
-  await prisma.$transaction(async (tx) => {
-    const { count } = await tx.project.updateMany({ where: { id: projectId, freeCreditsGrantedAt: null }, data: { freeCreditsGrantedAt: new Date() } });
-    if (count === 1) {
-      await grantCredits(projectId, "FREE", credits, { days: topupExpiryDays() }, tx);
-    }
-  });
+  const { count } = await tx.project.updateMany({ where: { id: projectId, freeCreditsGrantedAt: null }, data: { freeCreditsGrantedAt: new Date() } });
+  if (count === 1) {
+    await grantCredits(projectId, "FREE", credits, { days: topupExpiryDays() }, tx);
+  }
+}
+
+/** giveFreeCreditsIn, in its own transaction. */
+async function giveFreeCredits(projectId: string) {
+  if (!creditsEnabled() || freeCredits() === 0) {
+    return;
+  }
+  await prisma.$transaction((tx) => giveFreeCreditsIn(tx, projectId));
 }
 
 export type CreditGrant = { id: string; source: CreditSource; credits: number; remaining: number; expiresAt: Date | null; createdAt: Date };
@@ -154,8 +165,8 @@ export async function aiPausedIn(tx: Prisma.TransactionClient, projectId: string
 }
 
 /**
- * aiPaused for a read (a GET writes nothing): gives no free credits, and a project not given them yet isn't paused (its
- * first look that may write, the app's layout, gives them).
+ * aiPaused for a read (a GET writes nothing): gives no free credits, and a project not given them yet isn't paused (the
+ * first check that may write, such as an AI action's meter, gives them).
  */
 export async function aiPausedRead(projectId: string): Promise<boolean> {
   if (!creditsEnabled()) {
