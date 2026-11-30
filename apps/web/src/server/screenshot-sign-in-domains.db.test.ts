@@ -6,9 +6,9 @@ import { partlyScannedFor, SCREENSHOT_SECRET, scannedFor, scanSignInServices } f
 import { sealValue } from "@tuti/shared/signed";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { call } from "@/server/operations/run";
 import { FETCHES_PER_MEMBER_PER_MINUTE } from "@/server/operations/fetch-limits";
 import { getScreenshotSignInDomains, scanScreenshotSignInDomains } from "@/server/operations/screenshots";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 /**

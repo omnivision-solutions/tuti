@@ -5,6 +5,7 @@ import { prisma } from "@tuti/db";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
@@ -13,7 +14,6 @@ import { mailSubdomain } from "./inbound";
 import { createPost } from "./operations/create";
 import { updatePost } from "./operations/manage";
 import { addPortalReaders } from "./operations/portal";
-import { call } from "./operations/run";
 import { emailPasswordReset } from "@/test/password-resets";
 import { emailSignInLink } from "@/test/sign-in-links";
 

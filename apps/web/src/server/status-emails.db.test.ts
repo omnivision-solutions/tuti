@@ -9,10 +9,10 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import { createComment, createPost } from "@/server/operations/create";
 import { updatePost } from "@/server/operations/manage";
 import { setSubscription, setVote } from "@/server/operations/more";
-import { call } from "@/server/operations/run";
 import { POST as trpcPost } from "@/app/api/trpc/[trpc]/route";
 import { appUrl } from "@/lib/hosts";
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";

@@ -14,7 +14,7 @@ import { upsertProjectUser } from "@/server/project-users";
 import { createComment, createPost } from "@/server/operations/create";
 import { updatePost } from "@/server/operations/manage";
 import { setVote } from "@/server/operations/more";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { issueLicense } from "@/test/license";
 import { mailbox } from "@/test/mailbox";

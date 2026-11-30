@@ -6,7 +6,7 @@ import { createChangelogEntry, publishChangelogEntry } from "@/server/operations
 import { createPost } from "@/server/operations/create";
 import { updatePost } from "@/server/operations/manage";
 import { setVote } from "@/server/operations/more";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 test("each change of a post's status is in its activity: who, from what, to what, and for Completed, how many it emailed", async () => {

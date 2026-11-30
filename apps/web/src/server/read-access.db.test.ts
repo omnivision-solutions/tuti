@@ -10,6 +10,7 @@ import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/ro
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
+import { call } from "@/test/call";
 import { actAs, createProject, inGroupNamed, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 
 import { docsContents, docsHome, docsPage, everyCollection, movedArticle, publishedArticle } from "./docs-queries";
@@ -33,7 +34,6 @@ import {
 } from "./operations/docs";
 import { answerQuestion } from "./operations/docs-ask";
 import { deleteGroup } from "./operations/groups";
-import { call } from "./operations/run";
 import { readerOf } from "./portal-access";
 
 /**

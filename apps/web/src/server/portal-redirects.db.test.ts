@@ -3,10 +3,10 @@ import { NextRequest } from "next/server";
 import { beforeEach, expect, test } from "vitest";
 
 import { proxy } from "@/proxy";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createRedirect, deleteRedirect, listRedirects } from "./operations/redirects";
-import { call } from "./operations/run";
 
 /** Settings → Domain → Redirects: old addresses on a portal sent on to new ones, by proxy.ts. */
 

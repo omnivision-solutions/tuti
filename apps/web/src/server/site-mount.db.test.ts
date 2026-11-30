@@ -13,12 +13,12 @@ import { appUrl } from "@/lib/hosts";
 import { BASE_HEADER } from "@/lib/portal-base";
 import { generateSsoSecret } from "@/server/auth/sso";
 import { proxy } from "@/proxy";
+import { call } from "@/test/call";
 import { createProject, onPortalHost, redirectTarget, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { forgetCustomDomain } from "./custom-domains";
 import { updatePortal } from "./operations/portal";
-import { call } from "./operations/run";
 
 /**
  * A portal under a path of the team's own site (acme.example/portal): the site forwards that path

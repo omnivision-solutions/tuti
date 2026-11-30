@@ -3,6 +3,7 @@ import { handlers, replyRecipient } from "@tuti/jobs";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
@@ -10,7 +11,6 @@ import { mailbox } from "@/test/mailbox";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { type InboxChange, listening, notifyInboxNow, subscribeInbox } from "./live";
 import { createConversation, replyToConversation, updateConversation } from "./operations/conversations";
-import { call } from "./operations/run";
 import { deleteUser } from "./operations/users";
 import { widgetConversation, widgetStartConversation } from "@/test/widget-messages";
 

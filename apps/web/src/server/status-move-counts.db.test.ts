@@ -4,8 +4,8 @@ import { emailedOnMove } from "@/server/operations/code-changes";
 import { createPost } from "@/server/operations/create";
 import { mergePost, updatePost } from "@/server/operations/manage";
 import { setVote } from "@/server/operations/more";
-import { call } from "@/server/operations/run";
 import { prisma } from "@tuti/db";
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 /** Feedback's bulk Set status asks first, counting who each picked post's move emails: only the moves that email. */

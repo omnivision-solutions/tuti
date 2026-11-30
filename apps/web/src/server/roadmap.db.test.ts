@@ -2,7 +2,7 @@ import { prisma, type PostStatus } from "@tuti/db";
 import { expect, test } from "vitest";
 
 import { getRoadmap, roadmapColumns } from "@/server/operations/read";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, callerNow, createProject, signUp } from "@/test/helpers";
 import { TEAM_VIEWER } from "./post-visibility";
 
