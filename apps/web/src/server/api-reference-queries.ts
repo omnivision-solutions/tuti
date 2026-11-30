@@ -39,8 +39,10 @@ export const apiReferencePage = cache(async (projectSlug: string, slug: string) 
   }
   const spec = row.doc as unknown as ApiDoc;
   const { groups, operations, types } = shownInOrder(spec, row.state);
-  // Only what's on the help center: never an operation, group or type the team hid, nor what the reader warned the team of.
-  const doc: ApiDoc = { ...spec, groups, operations, types, warnings: [] };
+  // Only what's on the help center: never an operation, group or type the team hid, nor what the reader warned the team of,
+  // nor a signing scheme only hidden operations use (the help center shows the schemes its operations name).
+  const used = new Set(operations.flatMap((operation) => operation.auth.flat()));
+  const doc: ApiDoc = { ...spec, auth: spec.auth.filter((scheme) => used.has(scheme.key)), groups, operations, types, warnings: [] };
   const level = row.tab ?? (await firstTabLevel(row.projectId));
   const isRestricted = restricted([level]);
   const reader = isRestricted ? await currentReader(row.projectId) : null;

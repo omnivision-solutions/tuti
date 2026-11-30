@@ -34,7 +34,11 @@ paths:
       tags: [Posts]
       summary: Delete everything
       description: Wipes the ${SECRET} data.
+      security: [{ internalKey: [] }]
       responses: { "204": { description: Gone } }
+components:
+  securitySchemes:
+    internalKey: { type: apiKey, in: header, name: X-Internal-Key, description: "Staff only: the ${SECRET} admin token" }
 `;
 
 /**
