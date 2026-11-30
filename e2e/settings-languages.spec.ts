@@ -118,13 +118,14 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   await owner.getByRole("menuitemradio", { name: "Manual" }).click();
   await expect(german).toContainText("German · Manual");
   // Manual: Retranslate starts no page's first version, and says only what it does.
-  // Its estimate held back: Retranslate waits for the count and cost before it can start the work.
+  // Its estimate held back, then failing: Retranslate waits for the count and cost before it can start the work.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   const isCost = (url: string) => new URL(url).pathname.split("/api/trpc/")[1]?.split(",").includes("languages.cost") ?? false;
   await owner.route("**/api/trpc/**", async (route) => {
-    if (isCost(route.request().url())) await held;
-    await route.continue();
+    if (!isCost(route.request().url())) return route.continue();
+    await held;
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { message: "Down", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } }) });
   });
   await menu.click();
   await owner.getByRole("menuitem", { name: "Retranslate…" }).click();
@@ -132,8 +133,10 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   await expect(retranslate.getByText("Pages kept up to date are translated anew.", { exact: true })).toBeVisible();
   await expect(retranslate).toContainText("Pages…");
   await expect(retranslate.getByRole("button", { name: "Retranslate" })).toBeDisabled();
+  // It fails: said so, no cost, and Retranslate can still start it.
   release();
-  await expect(retranslate).toContainText(/Pages\d/);
+  await expect(retranslate).toContainText("PagesCouldn't count them");
+  await expect(retranslate).not.toContainText("Cost");
   await expect(retranslate.getByRole("button", { name: "Retranslate" })).toBeEnabled();
   await owner.unrouteAll({ behavior: "wait" });
   await retranslate.getByRole("button", { name: "Cancel" }).click();
@@ -287,6 +290,9 @@ test("adding a language, Retranslate and the product switch say the pages they t
   await owner.getByRole("menuitem", { name: "Instructions…" }).click();
   const productSwitch = instructions.getByRole("switch", { name: "Our product is available in Deutsch" });
   await expect(productSwitch).not.toBeChecked();
+  // A second tab, loaded while the switch is still off: it saves after the switch is turned on below.
+  const stale = await owner.context().newPage();
+  await stale.goto(owner.url());
   // Confirmed: saved, both dialogs closed, the entry translated again under it.
   await productSwitch.check();
   await instructions.getByRole("button", { name: "Save" }).click();
@@ -297,6 +303,22 @@ test("adding a language, Retranslate and the product switch say the pages they t
   await expect(instructions).toBeHidden();
   await menu.click();
   await owner.getByRole("menuitem", { name: "Instructions…" }).click();
+  await expect(productSwitch).toBeChecked();
+  await instructions.getByRole("button", { name: "Cancel" }).click();
+  await expect(instructions).toBeHidden();
+  // The stale tab saves only its instructions: the switch it never touched stays on.
+  await stale.getByRole("button", { name: "Actions for German" }).click();
+  await stale.getByRole("menuitem", { name: "Instructions…" }).click();
+  const staleInstructions = stale.getByRole("dialog", { name: "Translating into Deutsch" });
+  await expect(staleInstructions.getByRole("switch", { name: "Our product is available in Deutsch" })).not.toBeChecked();
+  await staleInstructions.getByLabel("Instructions").fill("Use du, not Sie.");
+  await staleInstructions.getByRole("button", { name: "Save" }).click();
+  await expect(stale.getByText("Saved Deutsch's instructions")).toBeVisible();
+  await stale.close();
+  await owner.reload();
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Instructions…" }).click();
+  await expect(instructions.getByLabel("Instructions")).toHaveValue("Use du, not Sie.");
   await expect(productSwitch).toBeChecked();
   await instructions.getByRole("button", { name: "Cancel" }).click();
   await expect(instructions).toBeHidden();
