@@ -159,8 +159,12 @@ export async function callerAs(who: TestUser | null | { apiKeyId: string } | Act
       if (!named) {
         throw new Error(`callerAs: ${who.userId} has no session ${who.sessionId}`);
       }
-      // Where it's bound, as it is: a portal's stays a reader's (the router refuses it as the app's token, as the app does).
-      return createCaller({ ...sessionContext(null), who: { kind: "session", userId: who.userId, sessionId: named.id, boundTo: named.boundTo ?? "app", via: "token" } });
+      // A token works only for the app's sessions (api-auth.ts: authenticateSession): a portal's, or one bound nowhere, is
+      // refused there before the router, so a test naming one is a mistake too.
+      if (named.boundTo !== "app") {
+        throw new Error(`callerAs: session ${named.id} isn't the app's (${named.boundTo ?? "bound nowhere"}), so its token is refused`);
+      }
+      return createCaller({ ...sessionContext(null), who: { kind: "session", userId: who.userId, sessionId: named.id, boundTo: "app", via: "token" } });
     }
     // Their session as they're signed in now (the app's, or a portal's: a reader's there), their latest; none: the app's.
     const session = await prisma.session.findFirst({ where: { userId: who.userId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, boundTo: true } });
