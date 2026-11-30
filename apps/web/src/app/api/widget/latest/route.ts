@@ -115,10 +115,10 @@ export async function GET(request: Request) {
   const wanted = asked ? preferredLanguage(asked, languages) : null;
   const language = wanted && wanted !== languages?.[0] ? wanted : null;
   const [shown] = card ? await inLanguage([card], language) : [];
-  // The launcher's label in that language too, where the team's is translated there (docs/plan.md L15), else as written.
-  if (launcher && project) {
-    launcher.label = textIn(project.widgetTranslations, language, launcher.label) ?? launcher.label;
-  }
+  // The launcher's label in that language too, where the team's is translated there (docs/plan.md L15), with its `lang` (a
+  // screen reader reads the button in it); else as written.
+  const translatedLabel = launcher && project ? textIn(project.widgetTranslations, language, launcher.label) : null;
+  const shownLauncher = launcher && (translatedLabel ? { ...launcher, label: translatedLabel, lang: language! } : launcher);
   const announcement = shown
     ? {
         number: shown.number,
@@ -135,7 +135,7 @@ export async function GET(request: Request) {
       // When this answer was made (a browser may reuse it for a minute): the script's record of this visit, so an
       // announcement published since counts as new on the next one, even if this page view was told the one before.
       now,
-      launcher,
+      launcher: shownLauncher,
       inbox: project?.supportInbox ?? false,
       hidden: settings?.hidden ?? [],
       colorScheme: project?.colorScheme ?? "system",

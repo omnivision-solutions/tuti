@@ -77,6 +77,16 @@ test("the launcher's label, once the team names it, is translated with the widge
   expect(await stored()).toEqual({ de: { auto: true, texts: { "Help & ideas": "Hilfe & Ideen" } } });
 });
 
+test("a launcher label the team named before (no save since) is found and translated by the retry job", async () => {
+  await german();
+  await prisma.project.update({ where: { id: project.id }, data: { widgetLabel: "Help & ideas" } });
+  expect(await queueStaleLabels()).toBe(1);
+  model.reply(labelsReply({ "0.n": "Hilfe & Ideen" }));
+  await handlers.retryArticleTranslations({}, log);
+  await languageTranslationsDone();
+  expect(await stored()).toEqual({ de: { auto: true, texts: { "Help & ideas": "Hilfe & Ideen" } } });
+});
+
 test("a save changing only the greeting, or only the quick links, has them translated too", async () => {
   await german();
   model.reply(labelsReply({ "0.n": "Hallo!" }));
@@ -91,6 +101,8 @@ test("a save changing only the greeting, or only the quick links, has them trans
 
 test("words written another way are found by the retry job; Retranslate and a glossary change make them again; the team's own stay; a removed language's go", async () => {
   await german();
+  // The launcher's default label isn't one to translate: nothing to claim.
+  expect(await queueStaleLabels()).toBe(0);
   await prisma.project.update({ where: { id: project.id }, data: { widgetTitle: "Board help" } });
   expect(await queueStaleLabels()).toBe(1);
   model.reply(labelsReply({ "0.n": "Board-Hilfe" }));
