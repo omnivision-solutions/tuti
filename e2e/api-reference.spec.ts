@@ -55,7 +55,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Post" }
-              example: { number: 128, title: Dark mode for the editor }
+              example: { number: 128, title: Dark mode for the editor, labels: ${JSON.stringify(Array.from({ length: 30 }, (_, i) => `label-${i + 1}`))} }
         "400":
           description: The body isn't valid
           content: { application/json: { schema: { type: object, properties: { error: { type: string } } }, example: { error: Title is required } } }
@@ -181,6 +181,11 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   // And each response's example, by status.
   const response = reader.getByRole("region", { name: "Response example" });
   await expect(response.getByText('"number": 128')).toBeVisible();
+  // Taller than the room left, it scrolls inside its card: the column doesn't, and the request stays whole.
+  const scrolls = (element: HTMLElement) => element.scrollHeight > element.clientHeight;
+  expect(await response.locator("pre").evaluate(scrolls)).toBe(true);
+  expect(await request.locator("pre").evaluate(scrolls)).toBe(false);
+  expect(await request.locator("..").evaluate(scrolls)).toBe(false);
   await response.getByText("400", { exact: true }).click();
   await expect(response.getByText('"error": "Title is required"')).toBeVisible();
   await expect(response.getByText('"number": 128')).toBeHidden();

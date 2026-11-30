@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 
 import { copyText } from "@/components/copy-button";
+import { cn } from "@/lib/utils";
 
 /**
  * An API operation's example card (Mintlify's): a header (its `title`, then the examples as a compact dropdown, or as
@@ -18,7 +19,14 @@ export function ApiExampleCard({ label, title, examples }: { label: string; titl
   const [picked, setPicked] = useState(0);
   const shown = examples[picked] ?? examples[0]!;
   return (
-    <section aria-label={label} className="flex min-h-36 min-w-0 flex-col overflow-hidden rounded-2xl border bg-secondary">
+    <section
+      aria-label={label}
+      className={cn(
+        "flex min-h-36 min-w-0 flex-col overflow-hidden rounded-2xl border bg-secondary",
+        // The request (the titled card) keeps its height up to half the sticky column, so a long response can't squeeze it.
+        title && "shrink-0 xl:max-h-[calc((100dvh-var(--portal-header-height,0px)-3rem)/2)]",
+      )}
+    >
       <div className="flex min-h-11 shrink-0 items-center gap-3 px-3.5 text-[0.8125rem] text-muted-foreground">
         {title ? (
           <>
