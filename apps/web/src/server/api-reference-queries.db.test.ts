@@ -1,6 +1,5 @@
 import { type NoAccess, prisma, type ReadAccess } from "@tuti/db";
 import type { ApiDoc } from "@tuti/shared/api-reference";
-import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, test } from "vitest";
 
 import DocsOperationPage, { generateMetadata } from "@/app/portal/[project]/(site)/docs/[slug]/[operation]/page";
@@ -14,6 +13,7 @@ import { GET as shareImage } from "@/app/portal/[project]/(site)/og/[[...path]]/
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
 import { call } from "@/test/call";
+import { rendered } from "@/test/rendered";
 import { actAs, createProject, onPortal, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 
 import { apiReferencePage, firstLine, markdownDoc } from "./api-reference-queries";
@@ -143,25 +143,6 @@ const setTab = (access: ReadAccess, noAccess: NoAccess = "INHERIT") =>
   prisma.docsTab.update({ where: { projectId_slug: { projectId: project.id, slug: "api" } }, data: { access, noAccess } });
 
 const params = (operation: string, slug = "reference") => ({ params: Promise.resolve({ project: project.slug, slug, operation }) }) as never;
-
-/** A server component's output with the server components in it rendered too; a client component stays as its name and props. */
-async function rendered(node: ReactNode): Promise<unknown> {
-  if (Array.isArray(node)) {
-    return Promise.all(node.map((child: ReactNode) => rendered(child)));
-  }
-  if (!isValidElement(node)) {
-    return node;
-  }
-  const { type, props } = node as ReactElement<Record<string, unknown>>;
-  if (typeof type === "function") {
-    try {
-      return await rendered(await (type as (props: object) => ReactNode | Promise<ReactNode>)(props));
-    } catch {
-      // A client component: its props.
-    }
-  }
-  return { component: typeof type === "function" ? type.name : type, props: { ...props, children: await rendered(props.children as ReactNode) } };
-}
 
 /** All an operation's page sends this reader, and its metadata, as one string. */
 const pageText = async (operation: string, slug?: string) =>

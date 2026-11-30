@@ -70,6 +70,20 @@ describe("wordBlocks", () => {
     expect(blocks.filter((block) => block.words).map((block) => block.text)).toEqual(["One.\nStill one.", "Two."]);
   });
 
+  it("reads a paragraph or list indented under a list item as the item's words, not code", () => {
+    const text = "Steps:\n\n1. Create a key.\n\n    Keep it secret.\n\n    - Never share it.\n\nDone.\n\n    code();";
+    const blocks = wordBlocks(text);
+    expect(blocks.map((block) => block.text).join("")).toBe(text);
+    expect(blocks.filter((block) => block.words).map((block) => block.text)).toEqual(["Steps:", "1. Create a key.", "Keep it secret.", "- Never share it.", "Done."]);
+  });
+
+  it("finishes at once on long runs of spaces and blank lines (a spec is anyone's input)", () => {
+    const text = `a${" ".repeat(100_000)}b${"\n \n".repeat(50_000)}${" ".repeat(100_000)}`;
+    const started = performance.now();
+    expect(wordBlocks(text).map((block) => block.text).join("")).toBe(text);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it("keeps an unclosed fence's rest as code", () => {
     expect(wordBlocks("Text.\n\n```\ncode").filter((block) => block.words).map((block) => block.text)).toEqual(["Text."]);
   });
@@ -102,11 +116,18 @@ describe("apiWords and apiDocIn", () => {
     expect([...whole]).toEqual(["In Ordnung"]);
   });
 
-  it("leaves what's off the help center out", () => {
+  it("leaves what's off the help center out, a signing scheme only hidden operations use too", () => {
     const { doc, state } = read();
     const words = apiWords(doc, { ...state, hiddenGroups: ["Admin"] });
     expect(words).not.toContain("Gone.");
     expect(words).not.toContain("Admin");
+    const signed: ApiDoc = {
+      ...doc,
+      auth: [{ key: "admin", kind: "bearer", name: "Authorization", description: "An admin's key." }],
+      operations: doc.operations.map((operation) => (operation.key === "DELETE /posts" ? { ...operation, auth: [["admin"]] } : operation)),
+    };
+    expect(apiWords(signed, state)).toContain("An admin's key.");
+    expect(apiWords(signed, { ...state, hiddenGroups: ["Admin"] })).not.toContain("An admin's key.");
   });
 
   it("takes no GraphQL names: its fields' titles and its groups are the page's own words", () => {

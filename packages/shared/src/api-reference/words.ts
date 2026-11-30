@@ -21,26 +21,42 @@ export type ApiWords = Record<string, string>;
  */
 export type ApiReferenceTranslations = Record<string, { words: ApiWords; source: string | null; old?: ApiWords }>;
 
-/** A Markdown text's blocks, in order, joined back exactly: each with whether it's words to translate. */
+/** A list item's first line: a bullet, or a number with "." or ")". */
+const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?: |\t|$)/;
+/** A line indented as code (four spaces or a tab), or blank. */
+const indented = (line: string) => !line.trim() || line.startsWith("    ") || line.startsWith("\t");
+
+/**
+ * A Markdown text's blocks, in order, joined back exactly: each with whether it's words to translate. Code isn't: a fenced
+ * block, or an indented one, unless it's indented under a list item (a paragraph or list of the item's own, as CommonMark
+ * reads it). Line by line, with no pattern that backtracks: a spec is anyone's input.
+ */
 export function wordBlocks(text: string): { text: string; words: boolean }[] {
   const out: { text: string; words: boolean }[] = [];
+  // Whether the last block of words was a list's (or indented under one): an indented block after it is the item's.
+  let inList = false;
   const push = (part: string, words: boolean) => {
     if (!part) return;
-    // An indented block is code, in Markdown.
-    if (!words || part.split("\n").every((line) => !line.trim() || /^( {4}|\t)/.test(line))) {
+    const lines = part.split("\n");
+    const code = lines.every(indented) && !inList;
+    if (!words || !part.trim() || code) {
       out.push({ text: part, words: false });
       return;
     }
+    if (!lines.every(indented)) inList = LIST_ITEM.test(lines.find((line) => line.trim())!);
     // The whitespace around it isn't its own.
-    const [, lead, body, trail] = /^(\s*)([\s\S]*?)(\s*)$/.exec(part)!;
-    push(lead!, false);
-    out.push({ text: body!, words: true });
-    push(trail!, false);
+    const body = part.trim();
+    const lead = part.slice(0, part.length - part.trimStart().length);
+    if (lead) out.push({ text: lead, words: false });
+    out.push({ text: body, words: true });
+    const trail = part.slice(lead.length + body.length);
+    if (trail) out.push({ text: trail, words: false });
   };
   let block = "";
   let fence: string | null = null;
   for (const line of text.split(/(?<=\n)/)) {
-    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    // A fence may be indented under a list item.
+    const marker = /^[ \t]*(`{3,}|~{3,})/.exec(line)?.[1];
     if (fence) {
       block += line;
       if (marker?.startsWith(fence)) {
@@ -105,7 +121,10 @@ function mapWords(doc: ApiDoc, map: (text: string) => string): ApiDoc {
 /** The words of what's on the help center (onHelpCenter), each block once: what the translate job keeps translated. */
 export function apiWords(doc: ApiDoc, state: ApiReferenceState): string[] {
   const words = new Set<string>();
-  mapWords({ ...doc, ...onHelpCenter(doc, state) }, (text) => {
+  const shown = onHelpCenter(doc, state);
+  // Only the signing schemes its shown operations use, as the page shows them.
+  const used = new Set(shown.operations.flatMap((operation) => operation.auth.flat()));
+  mapWords({ ...doc, ...shown, auth: doc.auth.filter((scheme) => used.has(scheme.key)) }, (text) => {
     for (const block of wordBlocks(text)) {
       if (block.words) words.add(block.text);
     }

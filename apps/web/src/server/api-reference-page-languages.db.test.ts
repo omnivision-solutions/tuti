@@ -5,6 +5,8 @@ import { langOf } from "@/lib/api-reference";
 import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
+import { rendered } from "@/test/rendered";
+import DocsOperationPage from "@/app/portal/[project]/(site)/docs/[slug]/[operation]/page";
 
 import { apiReferencePage } from "./api-reference-queries";
 import { createApiReference, updateApiReference } from "./operations/api-references";
@@ -101,4 +103,31 @@ test("at the default language's address, or one with no translation yet, the spe
   expect(await page()).toEqual(written);
   at("fr");
   expect(await page()).toEqual(written);
+});
+
+/** Each element of a rendered page with a `lang`: its language and its words (a rich text's from its document). */
+function langs(node: unknown, out: [string, string][] = []): [string, string][] {
+  if (Array.isArray(node)) {
+    for (const child of node) langs(child, out);
+  } else if (node && typeof node === "object" && "props" in node) {
+    const props = (node as { props: Record<string, unknown> }).props;
+    if (typeof props.lang === "string") out.push([props.lang, words(props.doc ?? props.children)]);
+    langs(props.children, out);
+  }
+  return out;
+}
+const words = (value: unknown): string =>
+  typeof value === "string" ? value : Array.isArray(value) ? value.map(words).join("") : value && typeof value === "object" ? Object.entries(value).map(([key, inner]) => (key === "text" || key === "children" || key === "content" || key === "props" ? words(inner) : "")).join("") : "";
+
+test("an operation's page marks each of the spec's texts with its language: the address's where translated, else the team's", async () => {
+  at("de");
+  const page = langs(await rendered(await DocsOperationPage({ params: Promise.resolve({ project: project.slug, slug: "api", operation: "list-posts" }) } as never)));
+  const of = (text: string) => [...new Set(page.filter(([, said]) => said === text).map(([lang]) => lang))];
+  // Its title (the heading and the tree's entry) and its group, translated; its description and response, not yet.
+  expect(of("Beiträge auflisten")).toEqual(["de"]);
+  expect(of("Beiträge")).toEqual(["de"]);
+  expect(of("Newest first.")).toEqual(["en"]);
+  expect(of("OK")).toEqual(["en"]);
+  // The team's name for the reference: theirs.
+  expect(of("API")).toEqual(["en"]);
 });

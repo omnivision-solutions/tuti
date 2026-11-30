@@ -9,4 +9,12 @@ export const SPEC_TOO_LARGE = "This file is over 5 MB, the most an API reference
 export type SpecWords = { translated: string[]; language: string | undefined; team: string | undefined };
 
 /** A spec text's language on its page: the address's where it's translated whole, else the team's. */
-export const langOf = (words: SpecWords, text: string | undefined) => (text !== undefined && words.translated.includes(text) ? words.language : words.team);
+export const langOf = (words: SpecWords, text: string | undefined) => (text !== undefined && translatedSet(words).has(text) ? words.language : words.team);
+
+/** A page's translated texts as a set, made once per page (a large spec has thousands, each looked up). */
+const sets = new WeakMap<SpecWords, Set<string>>();
+function translatedSet(words: SpecWords) {
+  let set = sets.get(words);
+  if (!set) sets.set(words, (set = new Set(words.translated)));
+  return set;
+}
