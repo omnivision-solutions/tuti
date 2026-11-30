@@ -20,13 +20,13 @@ import { allOperations } from "../operations";
 const OUTSIDE_THE_TEAM = new Set(["reader", "portal", "messages", "anyone", "public"]);
 
 /** The paths in `schema` that take anything: `unknown`, `any` and `custom` (`posts[].author`, `byId{}`). */
-function takesAnything(schema: z.core.$ZodType, path = "", seen = new Set<z.core.$ZodType>()): string[] {
-  if (seen.has(schema)) {
+function takesAnything(schema: z.core.$ZodType, path = "", above = new Set<z.core.$ZodType>()): string[] {
+  // Only a schema inside itself (`z.lazy`) stops the walk: one used at two paths is reported at both.
+  if (above.has(schema)) {
     return [];
   }
-  seen.add(schema);
   const def = (schema as z.core.$ZodTypes)._zod.def;
-  const into = (inner: z.core.$ZodType, at = path) => takesAnything(inner, at, seen);
+  const into = (inner: z.core.$ZodType, at = path) => takesAnything(inner, at, new Set(above).add(schema));
   switch (def.type) {
     case "unknown":
     case "any":
@@ -209,13 +209,19 @@ test("no field of what a reader, a visitor or a key is sent takes anything", () 
   expect(found.sort()).toEqual([...EDITOR_DOCUMENTS, ...NOT_TYPED_YET].sort());
 });
 
-test("a field that takes anything is found wherever it sits", () => {
+test("a field that takes anything is found wherever it sits, each time its schema is used", () => {
+  const doc = z.record(z.string(), z.unknown());
+  type Tree = { children: Tree[]; note: unknown };
+  const tree: z.ZodType<Tree> = z.object({ children: z.array(z.lazy(() => tree)), note: z.unknown() });
   const schema = z.object({
     title: z.string(),
     author: z.unknown(),
     posts: z.array(z.object({ id: z.string(), tags: z.any().optional() })),
     byId: z.record(z.string(), z.object({ body: z.custom<object>().nullable() })),
     either: z.union([z.object({ a: z.number() }), z.object({ b: z.unknown() })]),
+    content: doc,
+    summary: doc.describe("The same schema again"),
+    tree,
   });
-  expect(takesAnything(schema)).toEqual(["author", "posts[].tags", "byId{}.body", "either.b"]);
+  expect(takesAnything(schema)).toEqual(["author", "posts[].tags", "byId{}.body", "either.b", "content{}", "summary{}", "tree.note"]);
 });
