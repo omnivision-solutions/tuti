@@ -202,7 +202,8 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   await dialog.getByRole("button", { name: "Delete" }).click();
   await expect(owner.getByText("Deleted Trial first")).toBeVisible();
   await owner.waitForURL(`**/app/${slug}/settings/workflows`);
-  await expect(main.getByText("No workflows. New conversations go on to the next step.")).toBeVisible();
+  await expect(main.getByRole("heading", { name: "New conversation" })).toBeVisible();
+  await expect(main.getByRole("list", { name: "When a conversation starts" })).toHaveCount(0);
   // Its address now leads to the list.
   await owner.goto(editor);
   await owner.waitForURL(`**/app/${slug}/settings/workflows`);
