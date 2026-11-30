@@ -241,6 +241,8 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   expect([...head.matchAll(/<meta name="description" content="([^"]*)"/g)].map(([, content]) => content)).toEqual([
     expect.stringMatching(/^Who can invite Owners and admins send invites/),
   ]);
+  // That's from its text: no line under its title, which shows only a description the team wrote.
+  await expect(article).toHaveAccessibleDescription("");
   // Beside it, the docs as a tree with the article marked, and its sections ("On this page").
   const tree = visitor.getByRole("navigation", { name: "Docs", exact: true });
   await expect(tree.getByRole("link", { name: "Getting started" }).locator("svg.lucide-rocket")).toBeVisible();
@@ -1588,6 +1590,8 @@ test("an article's settings: its own address (the old one redirects), keywords r
   await expect(visitor).toHaveURL(/\/docs\/invites$/);
   await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Inviting your team");
   await expect(visitor.locator('meta[name="description"]')).toHaveAttribute("content", "Add teammates to your project, and what they can do.");
+  // And under its title.
+  await expect(visitor.getByRole("article")).toHaveAccessibleDescription("Add teammates to your project, and what they can do.");
   // A word only its keywords have finds it.
   await visitor.goto("/docs?q=colleague");
   await expect(visitor.getByRole("main").getByRole("list", { name: "Search results" }).getByRole("link")).toHaveText(["Inviting your team"]);

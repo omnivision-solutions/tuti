@@ -480,7 +480,7 @@ test("article tool focus stays in the card when opened, Escape respects writing 
   await team.keyboard.press("Escape");
   await expect(description).toBeFocused();
   await expect(card).toBeVisible();
-  await expect(description).toHaveAccessibleDescription("Shows in search results and link previews.");
+  await expect(description).toHaveAccessibleDescription("Shows under the title, in search results and in link previews.");
   await card.getByRole("button", { name: "Save changes" }).click();
   await expect(team.getByText("Settings saved")).toBeVisible();
   await expect(buttons.getByRole("button", { name: "Settings", exact: true })).toBeFocused();
