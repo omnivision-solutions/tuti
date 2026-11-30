@@ -2,11 +2,12 @@
 
 import { cn } from "cn";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { type ReactNode, startTransition, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Switch } from "@/components/ui/switch";
-import { setEmailPreference } from "@/server/email-preferences";
+import { errorMessage, useTRPCClient } from "@/components/trpc";
 
 type Setting = "ownPosts" | "followedPosts" | "changelog" | "unsubscribed";
 
@@ -33,6 +34,8 @@ export function EmailSettings({
   posts?: boolean;
 }) {
   const t = useTranslations("account");
+  const client = useTRPCClient();
+  const router = useRouter();
   const [settings, setSettings] = useState(saved);
   // What the switches show, what the server has, and the saves, one after another: each sends the latest choice
   // when its turn comes, so the last click is what's saved. Clicks per switch, so a failed save knows if one came since.
@@ -55,23 +58,30 @@ export function EmailSettings({
       if (wanted === confirmed.current[setting]) {
         return;
       }
-      let result: Awaited<ReturnType<typeof setEmailPreference>>;
+      // emailPreferences.update; the changelog's emails in the page's language where the reader has none saved (the call
+      // says it from a language's address, as the subscribe form's).
+      let result: { error?: string; changelog?: boolean };
       try {
-        result = await setEmailPreference(projectSlug, setting, wanted);
-      } catch {
-        result = { error: t("saveFailed") };
+        const now = await client.emailPreferences.update.mutate({ project: projectSlug, [setting]: wanted });
+        result = setting === "unsubscribed" ? { changelog: now.changelog } : {};
+      } catch (error) {
+        result = { error: errorMessage(error, t("saveFailed")) };
       }
       const { error } = result;
       if (!error) {
         confirmed.current = { ...confirmed.current, [setting]: wanted };
-        // Stopping emails or not changes whether the changelog reaches them: what the server has now, so a click on it
-        // since is saved against that next; shown as the server says unless it was clicked since this save was queued.
-        if (result.changelog !== undefined) {
-          confirmed.current = { ...confirmed.current, changelog: result.changelog };
-          if (clicks.current.changelog === changelogClicks) {
-            show("changelog", result.changelog);
+        // The page read again with the save (as the server action did), and what it shows with it.
+        startTransition(() => {
+          router.refresh();
+          // Stopping emails or not changes whether the changelog reaches them: what the server has now, so a click on it
+          // since is saved against that next; shown as the server says unless it was clicked since this save was queued.
+          if (result.changelog !== undefined) {
+            confirmed.current = { ...confirmed.current, changelog: result.changelog };
+            if (clicks.current.changelog === changelogClicks) {
+              show("changelog", result.changelog);
+            }
           }
-        }
+        });
         toast.success(t("saved"));
         return;
       }

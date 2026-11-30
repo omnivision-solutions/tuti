@@ -374,6 +374,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "readerDocs.rate": (f) => ({ questionId: f.ownersQuestionId, helpful: false }),
   "readerDocs.search": () => ({ q: "matr" }),
   "readerDocs.view": () => ({ slug: "matrix-article" }),
+  // The portal's language switcher, to its default.
+  "readerLanguage.choose": () => ({ code: "en" }),
   // Like the rest of Customize: admins only in the app.
   "redirects.create": () => ({ from: "/hc/en-us/articles/1", to: "/docs" }),
   "redirects.delete": (f) => ({ id: f.redirectId }),

@@ -10,10 +10,10 @@ import { mailbox } from "@/test/mailbox";
 
 import { createChangelogEntry, editChangelogSection, publishChangelogEntry, updateChangelogEntry } from "./operations/changelog";
 import { getLanguages, retranslateLanguage, updateLanguages } from "./operations/languages";
-import { setEmailPreference } from "./email-preferences";
+import { setEmailPreference } from "@/test/portal-settings";
 import { updateEmailPreferences } from "./operations/email-preferences";
 import { call } from "./operations/run";
-import { chooseLanguage } from "./reader-language";
+import { chooseLanguage } from "@/test/portal-settings";
 import type { InputOf } from "@/server/operations/define";
 
 /** Changelog translations (docs/plan.md L16): the same machinery as articles' (L6), and the announcement's wait. */

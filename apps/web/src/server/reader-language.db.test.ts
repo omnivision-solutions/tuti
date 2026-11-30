@@ -7,7 +7,7 @@ import { actAs, createProject, signUp } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { currentLanguage } from "./portal-language";
-import { chooseLanguage } from "./reader-language";
+import { chooseLanguage } from "@/test/portal-settings";
 
 async function portalIn(...live: string[]) {
   const owner = await signUp();

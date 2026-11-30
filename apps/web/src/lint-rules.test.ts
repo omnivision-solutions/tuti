@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { ESLint } from "eslint";
@@ -19,8 +22,15 @@ async function warnings(path: string, code: string) {
 
 test('no server actions: no "use server", and no import of a "use server" module or operations/run.ts', { timeout: 60_000 }, async () => {
   expect(await warnings("src/server/example.ts", '"use server";\n\nexport async function save() {}\n')).toEqual(["tuti/no-server-actions"]);
-  // server/email-preferences.ts is a "use server" module (until it moves, T9).
-  expect(await warnings("src/server/example.ts", 'import { setEmailPreference } from "./email-preferences";\n\nvoid setEmailPreference;\n')).toEqual(["tuti/no-server-actions"]);
+  // A "use server" module of its own (the app's go as they move): imported from the file linted.
+  const dir = mkdtempSync(join(tmpdir(), "lint-rules-"));
+  try {
+    writeFileSync(join(dir, "actions.ts"), '"use server";\n\nexport async function save() {}\n');
+    const from = relative(dirname(`${web}src/server/example.ts`), join(dir, "actions"));
+    expect(await warnings("src/server/example.ts", `import { save } from "${from}";\n\nvoid save;\n`)).toEqual(["tuti/no-server-actions"]);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
   expect(await warnings("src/server/example.db.test.ts", 'import { call } from "@/server/operations/run";\n\nvoid call;\n')).toEqual(["tuti/no-server-actions"]);
   expect(await warnings("src/server/example.ts", 'import { runOperation } from "./operations/define";\n\nvoid runOperation;\n')).toEqual([]);
 });

@@ -20,8 +20,6 @@ import { request } from "@/test/next-headers";
 
 import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
-import * as emailPreferences from "./email-preferences";
-import * as readerLanguage from "./reader-language";
 import { createApiReference } from "./operations/api-references";
 import { createCollection, createTab } from "./operations/docs";
 import { call } from "./operations/run";
@@ -36,8 +34,6 @@ import { call } from "./operations/run";
  * lowest level allowed (so the refusals aren't just bad arguments).
  */
 const modules = {
-  "email-preferences": emailPreferences,
-  "reader-language": readerLanguage,
 };
 
 const MATRIX_SPEC = JSON.stringify({ openapi: "3.1.0", info: { title: "Matrix", version: "1" }, paths: { "/posts": { get: { summary: "List posts", responses: { 200: { description: "OK" } } } } } });
@@ -58,13 +54,6 @@ type Case = {
 type Matrix = { [M in keyof typeof modules]: { [A in keyof (typeof modules)[M]]: Case } };
 
 const matrix: Matrix = {
-  "email-preferences": {
-    setEmailPreference: { allowed: "signed in", refusesSsoUsers: true, call: (slug) => emailPreferences.setEmailPreference(slug, "followedPosts", false) },
-  },
-  // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
-  "reader-language": {
-    chooseLanguage: { allowed: "public", call: (slug) => readerLanguage.chooseLanguage(slug, "en") },
-  },
 
   // The inbox's workflows are settings: owners and admins only, like Settings → Inbox.
 };
@@ -1038,6 +1027,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     seed: (f) => prisma.duplicateSuggestion.update({ where: { id: f.suggestionId }, data: { status: "PENDING" } }),
     call: (caller, slug, f) => caller.duplicates.dismiss({ project: slug, id: f.suggestionId }),
   },
+  // A portal's Account: the reader's own email settings.
+  "emailPreferences.update": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.emailPreferences.update({ project: slug, followedPosts: false }) },
   // Feedback's list, the team's.
   "feedback.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.feedback.list({ project: slug }) },
   // Feedback's menu, beside its list, the Roadmap, Boards and a post.
@@ -1604,6 +1595,8 @@ const PUBLIC_PROCEDURES = {
   "passwordResets.complete": (caller: Caller) => caller.passwordResets.complete({ token: "not-a-token", password: "a-new-password", confirm: "a-new-password" }),
   "signInLinks.send": (caller: Caller) => caller.signInLinks.send({ email: `e2e-${crypto.randomUUID()}@example.com`, next: "/" }),
   // A dead token: back to the sign-in page (the emailed token is the permission; see sign-in-link.db.test.ts).
+  // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
+  "readerLanguage.choose": (caller: Caller) => caller.readerLanguage.choose({ code: "en" }),
   "signInLinks.confirm": (caller: Caller) => caller.signInLinks.confirm({ token: "not-a-token", next: "/" }),
   // A dead token signs nobody in (see widget.db.test.ts); signing out only clears the caller's own cookie.
   "widgetSession.signIn": (caller: Caller) => caller.widgetSession.signIn({ token: "not-a-jwt" }),
