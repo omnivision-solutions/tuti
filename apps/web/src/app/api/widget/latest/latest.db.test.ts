@@ -270,11 +270,12 @@ test("the launcher's label in the language the script asks for, where the team's
   const launcher = async (query = "") =>
     ((await (await GET(new Request(`http://tuti.localhost:3100/api/widget/latest?project=${project.slug}${query}`))).json()) as { launcher: { label: string; lang?: string } }).launcher;
   const label = async (query = "") => (await launcher(query)).label;
-  // With its language, for screen readers.
+  // With its language, for the panels it names.
   expect(await launcher("&language=de")).toMatchObject({ label: "Hilfe & Ideen", lang: "de" });
   expect(await label(`&language=${encodeURIComponent("de-AT,en;q=0.8")}`)).toBe("Hilfe & Ideen");
-  // A language that isn't live: the team's as written, saying it's in the default language. None asked: no language said.
-  expect(await launcher("&language=es")).toMatchObject({ label: "Help & ideas", lang: "en" });
+  // A language that isn't live, or none asked: the team's as written, with no language said (the page's applies).
+  expect(await launcher("&language=es")).toEqual(expect.objectContaining({ label: "Help & ideas" }));
+  expect((await launcher("&language=es")).lang).toBeUndefined();
   expect((await launcher()).lang).toBeUndefined();
   expect(await label()).toBe("Help & ideas");
 });

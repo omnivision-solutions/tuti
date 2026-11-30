@@ -324,19 +324,21 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 /** The floating panel's page has loaded. */
 const loaded = (page: FakePage) => page.frame!.listeners.load?.forEach((listener) => listener({}));
 
-test("a translated launcher label carries its language on the button and its panels, for screen readers; one as written carries none", async () => {
+test("a translated launcher label carries its language on the panels it names, never on the button (its name mixes in the script's words); one as written carries none", async () => {
   const translated = loadWidget({
     before: (page) => void inlineMount(page),
     latest: { latest: null, launcher: { label: "Hilfe & Ideen", lang: "de", color: null, textColor: null, position: "bottom-right", icon: "chat", iconUrl: null } },
   });
   await settled();
-  expect(translated.button!.getAttribute("lang")).toBe("de");
+  expect(translated.button!.getAttribute("lang")).toBeNull();
   expect(translated.inlineFrames[0]!.getAttribute("lang")).toBe("de");
   translated.Tuti.open();
   expect(translated.frame!.getAttribute("lang")).toBe("de");
   const written = loadWidget({ latest: { latest: null, launcher: { label: "Help & ideas", color: null, textColor: null, position: "bottom-right", icon: "chat", iconUrl: null } } });
   await settled();
   expect(written.button!.getAttribute("lang")).toBeNull();
+  written.Tuti.open();
+  expect(written.frame!.getAttribute("lang")).toBeNull();
 });
 
 test("the launcher shows the team's name, colour, corner and icon once the app has said what they are", async () => {

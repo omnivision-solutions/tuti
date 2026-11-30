@@ -230,8 +230,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
 
   // The launcher: a round button with an icon; its name is for screen readers and its tooltip.
   var label = "Feedback";
-  // A translated label's language (launcher.lang from /api/widget/latest), set on what it names: a screen reader reads it in
-  // that language's voice. Null for one as written.
+  // A translated label's language (launcher.lang from /api/widget/latest), set on the panels it names: a screen reader reads
+  // their title in that language's voice. Null for one as written. Not on the button, whose name mixes the label with the
+  // script's own words ("new updates") in the panel's language.
   var labelLang = null;
   var button = document.createElement("button");
   button.type = "button";
@@ -805,7 +806,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       if (typeof launcher.label === "string" && launcher.label) {
         label = launcher.label;
         labelLang = typeof launcher.lang === "string" ? launcher.lang : null;
-        named(button);
+        button.title = label;
         button.setAttribute("aria-label", label);
         // The panels are named after the button that opens them, ones already on the page too.
         if (frame) named(frame);
