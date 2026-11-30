@@ -649,6 +649,7 @@
     "helpCenter": "帮助中心",
     "messages": "消息",
     "whatsNew": "新动态",
+    "newUpdates": "{label}，有新动态",
     "newCount": "{count} 条新动态",
     "unread": "未读",
     "close": "关闭",
