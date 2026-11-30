@@ -20,6 +20,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { FieldError, FieldGroup } from "@/components/ui/field";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { sectionName, type VersionState } from "@/lib/changelog-versions";
 import { keepingFields } from "@/lib/forms";
@@ -399,14 +400,20 @@ export function ChangelogVersionForm({
         <input type="hidden" name="version" value={loaded} />
         <div id="article-toolbar" className={EDITOR_TOOLBAR} />
         <ArticleLanguageRow languages={languages} current={view.code} manage={manageLanguages}>
-          <span
-            className="min-w-16 truncate"
-            // Kept up to date, what that does to the team's edits (published ones give way where English changes; a
-            // draft's never do), on hover; otherwise the line in full, for when it's cut short.
-            title={view.state === "current" ? `${why}. Publishing ${defaultName} again replaces your published edits in the sections it touches.` : why}
-          >
-            {why}
-          </span>
+          {/* Cut short to fit the row: a tap, a click or the keyboard opens it in full, with what keeping it up to date
+              does to the team's published edits (a draft's never give way). Inside the form: not a submit. */}
+          <Popover>
+            <PopoverTrigger
+              openOnHover
+              type="button"
+              className="min-w-16 truncate rounded-sm text-left outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {why}
+            </PopoverTrigger>
+            <PopoverContent align="start" className="max-w-72 p-3 text-sm">
+              {view.state === "current" ? `${why}. Publishing ${defaultName} again replaces your published edits in the sections it touches.` : why}
+            </PopoverContent>
+          </Popover>
           <span aria-hidden>·</span>
           {keepUpToDate}
           {sections && (

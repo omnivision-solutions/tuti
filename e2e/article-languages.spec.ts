@@ -120,15 +120,26 @@ test("the team writes a published article's German from its editor's language pi
   await team.getByRole("button", { name: "Save draft" }).click();
   await expect(row).toContainText("Not published yet");
   await expect(row.getByRole("switch", { name: "Keep up to date" })).not.toBeChecked();
+  // The top bar says where the German stands, as it does for the English: a draft, not on the help center yet.
+  const badge = team.locator(".docs-editor-state [data-slot=badge]");
+  const open = team.getByRole("link", { name: "Open on help center" });
+  await expect(badge).toHaveText("Draft");
+  await expect(open).toHaveCount(0);
 
   await team.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(team.getByRole("region", { name: /Notifications/ }).getByText("Published", { exact: true })).toBeVisible();
   await expect(row).toContainText("Edited by hand·Keep up to date");
+  await expect(badge).toHaveText("Published");
+  await expect(open).toHaveAttribute("href", new RegExp(`/de/docs/${article}$`));
   await checkpoint(team, "team-article-version", { toasts: false });
   await team.getByRole("button", { name: "Language: Deutsch" }).click();
   await expect(team.getByRole("menuitem", { name: /Deutsch/ })).toContainText("Edited by hand");
   await checkpoint(team, "team-article-version-picker", { fullPage: false, toasts: false });
   await team.keyboard.press("Escape");
+  // A later edit, saved: unpublished changes.
+  await team.getByRole("textbox", { name: "Text" }).fill("Auszahlungen gehen jeden Montag raus. Ohne Gebühren.");
+  await team.getByRole("button", { name: "Save draft" }).click();
+  await expect(badge).toHaveText("Unpublished changes");
 
   // On a phone: the same row under the toolbar, one line; Save draft and Publish in the top bar.
   await team.setViewportSize({ width: 390, height: 844 });

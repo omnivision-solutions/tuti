@@ -623,7 +623,7 @@ test("Publish's question: a section English took out starts unticked and says ti
 });
 
 test("an article's version's language row: where it stands in one short line, then Keep up to date, whatever its state", async () => {
-  const line = async (changes: Partial<typeof view>) => {
+  const rowLine = async (changes: Partial<typeof view>) => {
     await form(changes, { kind: "article" });
     const row = document.querySelector('[role="group"][aria-label="Language"]')!;
     const text = row.textContent;
@@ -633,17 +633,19 @@ test("an article's version's language row: where it stands in one short line, th
     document.body.replaceChildren();
     return text!.replace(/^Deutsch/, "");
   };
-  expect(await line({ state: "current", keepUpToDate: true })).toBe("Translated from English·Keep up to date");
-  // Kept up to date: what publishing English does to the team's published edits, on the line.
+  expect(await rowLine({ state: "current", keepUpToDate: true })).toBe("Translated from English·Keep up to date");
+  // Kept up to date: the line opens in full (a button: a tap or the keyboard too), with what publishing English does to
+  // the team's published edits.
   await form({ state: "current", keepUpToDate: true }, { kind: "article" });
-  expect(document.querySelector('[role="group"][aria-label="Language"] [title]')!.getAttribute("title")).toBe(
-    "Translated from English. Publishing English again replaces your published edits in the sections it touches.",
-  );
+  const line = [...document.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Language"] button')].find((each) => each.textContent === "Translated from English")!;
+  expect(line.type).toBe("button");
+  await act(async () => line.click());
+  expect(document.body.textContent).toContain("Translated from English. Publishing English again replaces your published edits in the sections it touches.");
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   document.body.replaceChildren();
-  expect(await line({ state: "translating", keepUpToDate: true })).toBe("Translating from English…·Keep up to date");
-  expect(await line({ state: "written", keepUpToDate: false })).toBe("Edited by hand·Keep up to date");
-  expect(await line({ state: "unwritten", keepUpToDate: false, own: false })).toBe("Not written yet: starts as English·Keep up to date");
+  expect(await rowLine({ state: "translating", keepUpToDate: true })).toBe("Translating from English…·Keep up to date");
+  expect(await rowLine({ state: "written", keepUpToDate: false })).toBe("Edited by hand·Keep up to date");
+  expect(await rowLine({ state: "unwritten", keepUpToDate: false, own: false })).toBe("Not written yet: starts as English·Keep up to date");
   // No side panel or banner beside the text.
   await form({ state: "current", keepUpToDate: true }, { kind: "article" });
   expect(document.querySelector("aside")).toBeNull();
