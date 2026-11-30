@@ -18,7 +18,8 @@ import { askDocs } from "@/test/ask-ai";
 import { searchesLogged, searchForReader } from "./docs-search";
 import { articleChanged, fillSourceHashes, purgeArticles, translationSource } from "@tuti/jobs";
 import { answerQuestion, askDocs as askDocsOperation } from "./operations/docs-ask";
-import { createArticle, publishArticle, searchArticles } from "./operations/docs";
+import { createArticle, deleteArticle, getArticle, listRevisions, publishArticle, restoreArticle, searchArticles, updateArticle } from "./operations/docs";
+import { listVerifications } from "./operations/verify";
 import { updateLanguages } from "./operations/languages";
 
 /** Search and AI answers in the reader's language, citing its articles (docs/plan.md L10). */
@@ -155,6 +156,100 @@ test("the API's search (articles.search) with a `language`: its translations the
   await expect(call(searchArticles, as(), { q: "card", language: "fr" })).rejects.toMatchObject({ status: 400, code: "invalid_input" });
   await searchesLogged();
   expect(await searches()).toBe(before);
+});
+
+test("the API's article (articles.get) with a `language`: its translation there, by its ID or any of its slugs; else the default language's, at its page there", async () => {
+  const billing = await article("Billing", "Pay by card.", { title: "Abrechnung", slug: "abrechnung", body: "Mit Karte zahlen." });
+  await article("Setup", "Install the app.");
+  const outdated = await article("Export", "Export as CSV.", { title: "Export", slug: "exportieren", body: "Als CSV.", stale: true });
+  const portal = await portalAddress(project.slug);
+  const reader = { actor: { kind: "user" as const, userId: (await signUp("Reader")).id }, projectId: project.id };
+  const { id } = await call(getArticle, reader, { slug: billing.slug });
+  await prisma.articleOldSlug.create({ data: { projectId: project.id, articleId: (await prisma.article.findFirstOrThrow({ where: { publicId: id } })).id, language: "de", slug: "zahlung" } });
+  // By its ID, its default-language slug, its German slug, or an old German one.
+  for (const slug of [id, "billing", "abrechnung", "zahlung"]) {
+    expect(await call(getArticle, reader, { slug, language: "de" })).toMatchObject({
+      id,
+      slug: "abrechnung",
+      title: "Abrechnung",
+      body: "Mit Karte zahlen.",
+      url: `${portal}/de/docs/abrechnung`,
+      language: "de",
+    });
+  }
+  // The team reads it in German, then changes it by the ID it came with (its German slug is no team operation's).
+  const read = await call(getArticle, as(), { slug: "abrechnung", language: "de" });
+  expect(read).toMatchObject({ id, slug: "abrechnung", language: "de" });
+  expect(await call(updateArticle, as(), { slug: read.id, keywords: ["invoice"] })).toMatchObject({ id, slug: "billing", keywords: ["invoice"] });
+  await expect(call(updateArticle, as(), { slug: read.slug, keywords: [] })).rejects.toMatchObject({ status: 404 });
+  // Verify's by the ID too (deleting by it: at the end).
+  expect(await call(listVerifications, as(), { slug: read.id })).toEqual({ verifications: [] });
+  // Another live language's slug, in German: the German version, as /de/docs/facturation goes to it.
+  await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }] });
+  const billingId = (await prisma.article.findFirstOrThrow({ where: { publicId: id } })).id;
+  await prisma.articleTranslation.create({ data: { articleId: billingId, projectId: project.id, language: "fr", title: "Facturation", slug: "facturation", body: "Par carte.", publishedAt: new Date() } });
+  expect(await call(getArticle, reader, { slug: "facturation", language: "de" })).toMatchObject({ id, slug: "abrechnung", language: "de" });
+  // A slug that's another language's for one article and an old default-language one of another: the other language's,
+  // as /de/docs/invoices shows (the page reaches old default-language slugs last).
+  await article("Invoices", "Where invoices are.");
+  await call(updateArticle, as(), { slug: "invoices", newSlug: "invoice-list" });
+  const setupId = (await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug: "setup" } })).id;
+  await prisma.articleTranslation.create({ data: { articleId: setupId, projectId: project.id, language: "fr", title: "Factures", slug: "invoices", body: "Installer.", publishedAt: new Date() } });
+  expect(await call(getArticle, reader, { slug: "invoices", language: "de" })).toMatchObject({ slug: "setup", url: `${portal}/de/docs/setup` });
+  // Without a language, the default language's: its old slug.
+  expect(await call(getArticle, reader, { slug: "invoices" })).toMatchObject({ slug: "invoice-list" });
+  // A version not named yet (its slug comes in a job of its own): at the default language's slug.
+  await prisma.articleTranslation.update({ where: { articleId_language: { articleId: billingId, language: "de" } }, data: { slug: null } });
+  expect(await call(getArticle, reader, { slug: "billing", language: "de" })).toMatchObject({ slug: "billing", title: "Abrechnung", url: `${portal}/de/docs/billing`, language: "de" });
+  // Not translated there, or only by a version made from an older English: the default language's, no `language`.
+  for (const slug of ["setup", outdated.slug]) {
+    const shown = await call(getArticle, reader, { slug, language: "de" });
+    expect(shown).toMatchObject({ slug, url: `${portal}/de/docs/${slug}` });
+    expect(shown).not.toHaveProperty("language");
+  }
+  // Without one (or the default language), as before: a German slug isn't the default language's.
+  for (const language of [undefined, "en"]) {
+    expect(await call(getArticle, reader, { slug: "billing", language })).toMatchObject({ slug: "billing", title: "Billing", url: `${portal}/docs/billing` });
+  }
+  await expect(call(getArticle, reader, { slug: "abrechnung" })).rejects.toMatchObject({ status: 404 });
+  // A language the portal doesn't serve: refused.
+  await expect(call(getArticle, reader, { slug: "billing", language: "es" })).rejects.toMatchObject({ status: 400, code: "invalid_input" });
+  // A slug that's one article's in German and another's old default-language one: the German one's there, as its page
+  // /de/docs/status shows; the other's in the default language.
+  await article("Status", "Where things stand.");
+  await call(updateArticle, as(), { slug: "status", newSlug: "state" });
+  await article("Health", "All systems go.", { title: "Status", slug: "status", body: "Alles läuft." });
+  expect(await call(getArticle, reader, { slug: "status", language: "de" })).toMatchObject({ slug: "status", title: "Status", body: "Alles läuft.", language: "de" });
+  expect(await call(getArticle, reader, { slug: "status" })).toMatchObject({ slug: "state", title: "Status", body: "Where things stand." });
+  // For some readers only (its page shows them a lock): missing to the rest, never the other article the slug names.
+  await prisma.article.updateMany({ where: { projectId: project.id, slug: "health" }, data: { access: "GROUPS", noAccess: "LOCK" } });
+  await expect(call(getArticle, reader, { slug: "status", language: "de" })).rejects.toMatchObject({ status: 404 });
+  // Hidden from the rest (its page passes over it to the next article the slug names, as if it weren't there): that one.
+  await prisma.article.updateMany({ where: { projectId: project.id, slug: "health" }, data: { noAccess: "HIDE" } });
+  expect(await call(getArticle, reader, { slug: "status", language: "de" })).toMatchObject({ slug: "state", body: "Where things stand." });
+  await prisma.article.updateMany({ where: { projectId: project.id, slug: "health" }, data: { access: "INHERIT", noAccess: "INHERIT" } });
+  // One without a page (hidden) is passed over for the next the slug names: the German one hidden, the other (not translated).
+  await call(updateArticle, as(), { slug: "health", listing: "hidden" });
+  const other = await call(getArticle, reader, { slug: "status", language: "de" });
+  expect(other).toMatchObject({ slug: "state", body: "Where things stand.", url: `${portal}/de/docs/state` });
+  await call(updateArticle, as(), { slug: "state", listing: "hidden" });
+  await expect(call(getArticle, reader, { slug: "status", language: "de" })).rejects.toMatchObject({ status: 404 });
+  // Deleted by its ID: the answer names its slug, which restores it; so does its ID.
+  const { deleted } = await call(deleteArticle, as(), { slug: id });
+  expect(deleted).toBe("billing");
+  await call(restoreArticle, as(), { slug: deleted });
+  expect(await call(getArticle, as(), { slug: "billing" })).toMatchObject({ id });
+  await call(deleteArticle, as(), { slug: id });
+  expect(await call(restoreArticle, as(), { slug: id })).toMatchObject({ id, slug: "billing" });
+  // Live, it isn't deleted: a version to restore is needed.
+  await expect(call(restoreArticle, as(), { slug: id })).rejects.toMatchObject({ status: 400, code: "invalid_input" });
+  // A version of a live article brought back by its ID, as articles.revisions lists them by it.
+  const { revisions } = await call(listRevisions, as(), { slug: id });
+  const first = revisions.at(-1)!;
+  expect(await call(restoreArticle, as(), { slug: id, revision: first.id })).toMatchObject({ id, slug: "billing" });
+  // A hidden article is missing to a reader in any language.
+  await call(updateArticle, as(), { slug: "setup", listing: "hidden" });
+  await expect(call(getArticle, reader, { slug: "setup", language: "de" })).rejects.toMatchObject({ status: 404 });
 });
 
 test("the API's answers (docs.ask) with a `language`: from the articles' translations there, citing their pages there", async () => {

@@ -57,7 +57,8 @@ test("a draft's lines: each screenshot taken replaces its line, its description 
   const slug = await write();
   const opened = await newestRevision((await article(slug)).id);
   browserUse.next({ unreached: { "shot-2.png": "There's no Reports page in the menu." } });
-  const run = await take(slug);
+  // Named by its ID, as by its slug.
+  const run = await take((await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug }, select: { publicId: true } })).publicId, screenshotsAsked(await savedText(slug)));
   expect(run.screenshots.map((shot) => shot.show)).toEqual(["The billing page", "The reports page"]);
 
   const text = await savedText(slug);

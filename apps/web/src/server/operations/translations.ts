@@ -25,6 +25,7 @@ import {
   versionSections,
 } from "@tuti/jobs";
 import { aiEnabled, contentHash, LANGUAGE_CODES, LANGUAGES, MAX_ARTICLE_LENGTH } from "@tuti/shared";
+import { ARTICLE_REF } from "../docs-queries";
 import { z } from "zod";
 
 import { articleVersionState } from "@/lib/changelog-versions";
@@ -42,7 +43,13 @@ import { MAX_ARTICLE_TITLE, teamArticle } from "./docs";
 /** A change made from an older read of a version is refused with this (409 `changed`). */
 export const VERSION_CHANGED = "It changed since you opened it (translated again, or saved by someone else). Reload it to see the changes.";
 
-const articleSlug = z.string().trim().min(1).max(80).describe("The article's slug: the end of its address, /docs/<slug>").meta({ examples: ["billing"] });
+const articleSlug = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .describe(ARTICLE_REF)
+  .meta({ examples: ["billing"] });
 const language = z.enum(LANGUAGE_CODES).describe("The language's code").meta({ examples: ["de"] });
 /**
  * A section, as `behind` names it: its heading, a separator and which one of that heading it is. A heading can be as long as
