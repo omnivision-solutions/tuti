@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+
+import { readSpec, settle } from "./settle";
+import type { ApiDoc } from "./types";
+import { apiDocIn, apiWords, wordBlocks } from "./words";
+
+const spec = `openapi: 3.1.0
+info:
+  title: Acme
+  version: '1'
+  description: |
+    Manage your posts.
+
+    \`\`\`js
+    const posts = await acme.list();
+
+    console.log(posts);
+    \`\`\`
+
+        curl https://api.example.com
+servers:
+  - url: https://api.example.com
+    description: Production
+tags:
+  - name: Posts
+    description: Ideas people share.
+  - name: Admin
+paths:
+  /posts:
+    get:
+      tags: [Posts]
+      summary: List posts
+      description: Newest first. Use \`limit\` for fewer.
+      parameters:
+        - name: limit
+          in: query
+          description: How many to list.
+          schema: { type: integer, example: 10 }
+      responses:
+        '200':
+          description: The posts.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Post' } }
+              example: [{ title: Hello }]
+    delete:
+      tags: [Admin]
+      responses:
+        '204': { description: Gone. }
+components:
+  schemas:
+    Post:
+      type: object
+      description: An idea.
+      properties:
+        title: { type: string, description: What it's called. }
+`;
+
+function read(): { doc: ApiDoc; state: ReturnType<typeof settle>["state"] } {
+  const result = readSpec(spec);
+  if ("error" in result) throw new Error(result.error);
+  return settle(null, result.doc);
+}
+
+describe("wordBlocks", () => {
+  it("splits Markdown into paragraphs, leaving code blocks (fenced, also with blank lines in them, and indented) out", () => {
+    const text = "One.\nStill one.\n\n```js\na();\n\nb();\n```\n\n    indented();\n\nTwo.";
+    const blocks = wordBlocks(text);
+    expect(blocks.map((block) => block.text).join("")).toBe(text);
+    expect(blocks.filter((block) => block.words).map((block) => block.text)).toEqual(["One.\nStill one.", "Two."]);
+  });
+
+  it("keeps an unclosed fence's rest as code", () => {
+    expect(wordBlocks("Text.\n\n```\ncode").filter((block) => block.words).map((block) => block.text)).toEqual(["Text."]);
+  });
+});
+
+describe("apiWords and apiDocIn", () => {
+  it("takes the spec's words, never its paths, names, code or examples, and puts their translations back", () => {
+    const { doc, state } = read();
+    expect(apiWords(doc, state).sort()).toEqual(
+      ["Manage your posts.", "Production", "Posts", "Ideas people share.", "Admin", "List posts", "Newest first. Use `limit` for fewer.", "How many to list.", "The posts.", "Gone.", "An idea.", "What it's called."].sort(),
+    );
+    const german = apiDocIn(doc, { "Manage your posts.": "Verwalte deine Beiträge.", "List posts": "Beiträge auflisten", "What it's called.": "Wie er heißt.", Posts: "Beiträge" });
+    expect(german.description).toBe(doc.description.replace("Manage your posts.", "Verwalte deine Beiträge."));
+    expect(german.description).toContain("const posts = await acme.list();");
+    const list = german.operations.find((operation) => operation.key === "GET /posts")!;
+    expect([list.title, list.path, list.params[0]!.name, list.params[0]!.example, list.responses[0]!.example]).toEqual(["Beiträge auflisten", "/posts", "limit", 10, [{ title: "Hello" }]]);
+    expect(german.groups.find((group) => group.key === "Posts")!.name).toBe("Beiträge");
+    expect(german.types[0]!.schema.properties![0]).toMatchObject({ name: "title", description: "Wie er heißt." });
+    // One without a summary is titled by its method and path: a name.
+    expect(german.operations.find((operation) => operation.key === "DELETE /posts")!.title).toBe("DELETE /posts");
+  });
+
+  it("leaves what's off the help center out", () => {
+    const { doc, state } = read();
+    const words = apiWords(doc, { ...state, hiddenGroups: ["Admin"] });
+    expect(words).not.toContain("Gone.");
+    expect(words).not.toContain("Admin");
+  });
+
+  it("takes no GraphQL names: its fields' titles and its groups are the page's own words", () => {
+    const result = readSpec('type Query {\n  "Every post."\n  posts: [String]\n}\n');
+    if ("error" in result) throw new Error(result.error);
+    const { doc, state } = settle(null, result.doc);
+    expect(apiWords(doc, state)).toEqual(["Every post."]);
+  });
+});

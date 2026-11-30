@@ -1,0 +1,123 @@
+import { type ApiReferenceState, onHelpCenter } from "./settle";
+import type { ApiDoc, ApiSchema, ApiServer } from "./types";
+
+/**
+ * An API reference's words in another language (docs/plan.md, Languages, L18): the spec's descriptions, an OpenAPI
+ * operation's summary and its tags' names, translated on sync, only what changed. Paths, names (fields', parameters',
+ * types', a GraphQL field's), code and examples never are: they aren't walked at all.
+ *
+ * The words go to the model a block at a time (a Markdown paragraph, list or heading; a code block and an indented one
+ * are left out), so a sync that rewords one paragraph sends that paragraph alone. A translation is kept by the block's
+ * text (`ApiWords`): a block missing from it shows as written.
+ */
+export type ApiWords = Record<string, string>;
+
+/**
+ * A reference's `translations` column: by language, `words` (each block on the help center by its text, translated; a sync
+ * sends only the blocks it doesn't have, and drops the ones the spec no longer has) and `source` (the reference's
+ * `updatedAt` when they were made from it, so any change to it is looked at again; null while some are missing). Always
+ * kept up to date by the labels job: the team has no editor for them.
+ */
+export type ApiReferenceTranslations = Record<string, { words: ApiWords; source: string | null }>;
+
+/** A Markdown text's blocks, in order, joined back exactly: each with whether it's words to translate. */
+export function wordBlocks(text: string): { text: string; words: boolean }[] {
+  const out: { text: string; words: boolean }[] = [];
+  const push = (part: string, words: boolean) => {
+    if (!part) return;
+    // An indented block is code, in Markdown.
+    if (!words || part.split("\n").every((line) => !line.trim() || /^( {4}|\t)/.test(line))) {
+      out.push({ text: part, words: false });
+      return;
+    }
+    // The whitespace around it isn't its own.
+    const [, lead, body, trail] = /^(\s*)([\s\S]*?)(\s*)$/.exec(part)!;
+    push(lead!, false);
+    out.push({ text: body!, words: true });
+    push(trail!, false);
+  };
+  let block = "";
+  let fence: string | null = null;
+  for (const line of text.split(/(?<=\n)/)) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      block += line;
+      if (marker?.startsWith(fence)) {
+        push(block, false);
+        [block, fence] = ["", null];
+      }
+    } else if (marker) {
+      push(block, true);
+      [block, fence] = [line, marker];
+    } else if (!line.trim()) {
+      push(block, true);
+      push(line, false);
+      block = "";
+    } else {
+      block += line;
+    }
+  }
+  push(block, fence === null);
+  return out;
+}
+
+/** `doc` with each of its words' texts put through `map` (the rest as it is), shared by apiWords and apiDocIn. */
+function mapWords(doc: ApiDoc, map: (text: string) => string): ApiDoc {
+  const text = (value: string) => (value ? map(value) : value);
+  const schema = (value: ApiSchema): ApiSchema => ({
+    ...value,
+    ...(value.description !== undefined && { description: text(value.description) }),
+    ...(value.properties && { properties: value.properties.map((property) => ({ ...property, ...schema(property) })) }),
+    ...(value.items && { items: schema(value.items) }),
+    ...(value.oneOf && { oneOf: value.oneOf.map(schema) }),
+  });
+  const servers = (list: ApiServer[]) =>
+    list.map((server) => ({
+      ...server,
+      description: text(server.description),
+      ...(server.variables && {
+        variables: Object.fromEntries(Object.entries(server.variables).map(([name, variable]) => [name, { ...variable, description: text(variable.description) }])),
+      }),
+    }));
+  const openapi = doc.format === "openapi";
+  return {
+    ...doc,
+    description: text(doc.description),
+    servers: servers(doc.servers),
+    auth: doc.auth.map((auth) => ({ ...auth, description: text(auth.description) })),
+    // GraphQL's groups are Queries, Mutations and Subscriptions: the page's own words, not the spec's.
+    groups: doc.groups.map((group) => ({ ...group, ...(openapi && { name: text(group.name) }), description: text(group.description) })),
+    operations: doc.operations.map((operation) => ({
+      ...operation,
+      // A summary; not GraphQL's field name, nor the method and path an operation without one is titled by.
+      ...(openapi && operation.title !== `${operation.kind} ${operation.path}` && { title: text(operation.title) }),
+      description: text(operation.description),
+      ...(operation.servers && { servers: servers(operation.servers) }),
+      params: operation.params.map((param) => ({ ...param, description: text(param.description), schema: schema(param.schema) })),
+      body: operation.body && { ...operation.body, schema: schema(operation.body.schema) },
+      responses: operation.responses.map((response) => ({ ...response, description: text(response.description), schema: response.schema && schema(response.schema) })),
+    })),
+    types: doc.types.map((type) => ({ ...type, schema: schema(type.schema) })),
+  };
+}
+
+/** The words of what's on the help center (onHelpCenter), each block once: what the translate job keeps translated. */
+export function apiWords(doc: ApiDoc, state: ApiReferenceState): string[] {
+  const words = new Set<string>();
+  mapWords({ ...doc, ...onHelpCenter(doc, state) }, (text) => {
+    for (const block of wordBlocks(text)) {
+      if (block.words) words.add(block.text);
+    }
+    return text;
+  });
+  return [...words];
+}
+
+/** `doc` in another language: each block of its words that `words` has, translated; the rest as written. */
+export function apiDocIn(doc: ApiDoc, words: ApiWords): ApiDoc {
+  return mapWords(doc, (text) =>
+    wordBlocks(text)
+      .map((block) => (block.words ? (words[block.text] ?? block.text) : block.text))
+      .join(""),
+  );
+}

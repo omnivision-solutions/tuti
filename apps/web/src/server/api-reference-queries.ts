@@ -1,8 +1,9 @@
 import { prisma } from "@tuti/db";
-import { type ApiDoc, type ApiReferenceState, onHelpCenter } from "@tuti/shared/api-reference";
+import { type ApiDoc, apiDocIn, type ApiReferenceState, type ApiReferenceTranslations, onHelpCenter } from "@tuti/shared/api-reference";
 import { cache } from "react";
 
 import { locks, readable, restricted } from "@/lib/read-access";
+import { portalLanguage } from "@/lib/portal-request";
 import { levelSelect } from "@/lib/reader-groups";
 
 import { firstTabLevel } from "./docs-queries";
@@ -31,13 +32,17 @@ export const apiReferencePage = cache(async (projectSlug: string, slug: string) 
       tryIt: true,
       doc: true,
       state: true,
+      translations: true,
       tab: { select: { slug: true, ...levelSelect } },
     },
   });
   if (!row) {
     return null;
   }
-  const spec = row.doc as unknown as ApiDoc;
+  // The spec's words in the address's language where they're translated (docs/plan.md, Languages, L18), the rest as written.
+  const { language, defaultLanguage } = await portalLanguage().catch(() => ({ language: null, defaultLanguage: null }));
+  const translated = language && language !== defaultLanguage ? (row.translations as ApiReferenceTranslations)[language] : undefined;
+  const spec = translated ? apiDocIn(row.doc as unknown as ApiDoc, translated.words) : (row.doc as unknown as ApiDoc);
   const { groups, operations, types } = shownInOrder(spec, row.state);
   // Only what's on the help center: never an operation, group or type the team hid, nor what the reader warned the team of,
   // nor a signing scheme only hidden operations use (the help center shows the schemes its operations name).
@@ -46,6 +51,8 @@ export const apiReferencePage = cache(async (projectSlug: string, slug: string) 
   const level = row.tab ?? (await firstTabLevel(row.projectId));
   const isRestricted = restricted([level]);
   const reader = isRestricted ? await currentReader(row.projectId) : null;
+  /** The language the spec's words are in, for their `lang`: the address's once translated there, else the default's. */
+  const wordsLanguage = translated ? language! : (defaultLanguage ?? undefined);
   const reference = { slug: row.slug, name: row.name };
   const tab = row.tab?.slug ?? null;
   if (!readable(reader, level)) {
@@ -53,12 +60,13 @@ export const apiReferencePage = cache(async (projectSlug: string, slug: string) 
       return null;
     }
     // Picked field by field: nothing of what they say.
-    return { kind: "locked" as const, reference, tab, operations: operations.map(({ slug, title }) => ({ slug, title })), signedIn: reader?.signedIn ?? false };
+    return { kind: "locked" as const, reference, tab, wordsLanguage, operations: operations.map(({ slug, title }) => ({ slug, title })), signedIn: reader?.signedIn ?? false };
   }
   return {
     kind: "reference" as const,
     reference: { ...reference, baseUrl: row.baseUrl, treeStyle: row.treeStyle, tryIt: row.tryIt },
     tab,
+    wordsLanguage,
     doc,
     groups,
     operations,
