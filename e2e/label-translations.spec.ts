@@ -312,4 +312,15 @@ test("the navigation's settings show its links' labels in each language: German 
   await row("fr").scrollIntoViewIfNeeded();
   expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await checkpoint(owner, "navigation-translations-phone", { fullPage: false });
+  // With many links, the dialog scrolls inside the window: its Save can be reached.
+  const many = Array.from({ length: 10 }, (_, i) => ({ label: `Link ${i + 1}`, url: `https://example.com/${i + 1}` }));
+  // (German the team's own first, so the new links aren't sent to the model.)
+  await api("/navigation/translations/de", { keepUpToDate: false, texts: {} }, "PATCH");
+  await api("/branding", { headerLinks: many.slice(0, 5), footerLinks: many.slice(5) }, "PATCH");
+  await owner.reload();
+  await owner.getByRole("button", { name: "Add Français" }).click();
+  const long = owner.getByRole("dialog", { name: "In Français" });
+  await long.getByRole("button", { name: "Save" }).scrollIntoViewIfNeeded();
+  await expect(long.getByRole("button", { name: "Save" })).toBeInViewport();
+  await long.getByRole("button", { name: "Cancel" }).click();
 });

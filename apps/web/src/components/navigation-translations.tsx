@@ -95,7 +95,8 @@ function TranslationDialog({ projectSlug, row, ai, open, onOpenChange }: { proje
   const id = `navigation-translation-${row.language}`;
   return (
     <Dialog open={open} onOpenChange={(next) => (next || !pending) && onOpenChange(next)}>
-      <DialogContent>
+      {/* A field per text (up to 15 links): it scrolls inside the window rather than running off it. */}
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto">
         <form
           className="flex flex-col gap-4"
           onSubmit={(event) => {
@@ -121,7 +122,7 @@ function TranslationDialog({ projectSlug, row, ai, open, onOpenChange }: { proje
           </DialogHeader>
           {row.texts.map(({ text, translation }, i) => (
             <div key={text} className="flex flex-col gap-2">
-              <label htmlFor={`${id}-${i}`} className="text-sm font-medium break-words">
+              <label htmlFor={`${id}-${i}`} className="text-sm font-medium wrap-anywhere">
                 {text}
               </label>
               <Input id={`${id}-${i}`} name={`text-${i}`} lang={row.language} defaultValue={translation ?? ""} maxLength={TEXT_MAX} autoComplete="off" onChange={() => setKeep(false)} />
