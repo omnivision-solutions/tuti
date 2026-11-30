@@ -622,6 +622,8 @@ test("a help center in another language asks first: the new portal takes its lan
   await expect(owner.getByRole("textbox", { name: "API key" })).toHaveValue(FAKE_FEATUREBASE_GERMAN_KEY);
 
   await start.click();
+  // Asked again (that start answered) before the next is held.
+  await expect(dialog).toBeVisible();
   // While it starts (its request held here), the dialog stays: Cancel and Escape don't close it under the change.
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
