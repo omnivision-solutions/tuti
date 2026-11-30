@@ -4,11 +4,10 @@ import { changelogReach } from "@tuti/jobs";
 
 import { Button } from "@/components/ui/button";
 import { CONFIRM_LINK_HOURS, findConfirmation, findSubscription, reachSentence } from "@/server/changelog-subscription";
-import { portalLinks } from "@/server/portal-base";
+import { pageTranslator, portalLinks } from "@/lib/portal-request";
 import { MESSAGE_TEXT, MESSAGE_TITLE, PortalMessage } from "@/components/portal-message";
 import { BellIcon } from "lucide-react";
 import { PRIVATE_PAGE } from "@/server/portal-metadata";
-import { pageTranslator } from "@/server/portal-language";
 
 /** For the reader alone: not for search engines. In the address's language, as the page (its emails link there). */
 export async function generateMetadata(): Promise<Metadata> {

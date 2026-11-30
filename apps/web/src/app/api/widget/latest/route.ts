@@ -6,7 +6,7 @@ import { SIGNED_OUT } from "@/lib/read-access";
 import { customDomainTarget } from "@/lib/custom-domains";
 import { appUrl, portalUrl } from "@/lib/hosts";
 import { SLUG_PATTERN } from "@/lib/project-slugs";
-import { displayDoc } from "@/server/content";
+import { displayDoc } from "@/lib/display-doc";
 import { lastingImage } from "@/server/media-urls";
 import { freshSince, latestAnnouncement } from "@/server/operations/changelog-seen";
 import { DEFAULT_WIDGET_COLOR, defaultLauncherColor, servedIcon, textColorOn, widgetSettings } from "@/server/operations/widget";

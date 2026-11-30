@@ -5,7 +5,7 @@ import type { PortalFile } from "./file";
 
 import { visibleEntry } from "@/lib/reader-groups";
 import { portalAddress } from "@/server/custom-domains";
-import { portalLanguage } from "@/server/portal-base";
+import { portalLanguage } from "@/lib/portal-request";
 import { formatDate } from "@/lib/format";
 import { boardPath } from "@/lib/post-urls";
 import { SIGNED_OUT } from "@/lib/read-access";

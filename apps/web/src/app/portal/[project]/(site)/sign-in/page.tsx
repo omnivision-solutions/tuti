@@ -15,10 +15,9 @@ import { safeRedirectPath } from "@/lib/redirects";
 import { splitLanguage } from "@/lib/language-addresses";
 import { canReadPortal, invitedReader } from "@/server/auth/portal-readers";
 import { getSession } from "@/server/session";
-import { portalLinks } from "@/server/portal-base";
+import { pageTranslator, portalLinks } from "@/lib/portal-request";
 import { PRIVATE_PAGE } from "@/server/portal-metadata";
 import { MESSAGES } from "@tuti/shared/messages";
-import { pageTranslator } from "@/server/portal-language";
 
 /** For the reader alone: not for search engines. */
 export async function generateMetadata(): Promise<Metadata> {

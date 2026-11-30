@@ -24,7 +24,7 @@ import { accountEmails } from "@/server/operations/email-preferences";
 import { PAGE_SIZE } from "@/server/operations/changelog-portal";
 import { getSession } from "@/server/session";
 import { serverCaller } from "@/server/trpc/server";
-import { portalLanguage, portalLinkBase, portalLinks, teamLanguage } from "@/server/portal-base";
+import { portalLanguage, portalLinkBase, portalLinks, teamLanguage } from "@/lib/portal-request";
 import { portalTranslator } from "@/server/portal-language";
 import { portalPageMetadata, portalSite } from "@/server/portal-metadata";
 import { mediaUrls } from "@/server/media-urls";

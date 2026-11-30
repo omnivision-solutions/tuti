@@ -8,7 +8,7 @@ import { visibleArticleSql, visibleReferenceSql } from "@/lib/reader-groups";
 import { docsContents, everyCollection, translatedInto } from "./docs-queries";
 import { currentReader, readerOf } from "./portal-access";
 import { canReadPortal } from "@/server/auth/portal-readers";
-import { portalLanguage } from "./portal-base";
+import { portalLanguage } from "@/lib/portal-request";
 import { searchTranslatedDocs } from "./translated-search";
 
 /**

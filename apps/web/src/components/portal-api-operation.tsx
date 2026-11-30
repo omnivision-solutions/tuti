@@ -29,8 +29,7 @@ import { cn } from "@/lib/utils";
 import { portalAddress } from "@/server/custom-domains";
 import { type ApiReferencePage, apiReferencePage, firstLine, markdownDoc } from "@/server/api-reference-queries";
 import { docsContents, type DocsTree, docsTree } from "@/server/docs-queries";
-import { portalLinks, teamLanguage } from "@/server/portal-base";
-import { pageTranslator } from "@/server/portal-language";
+import { pageTranslator, portalLinks, teamLanguage } from "@/lib/portal-request";
 
 /** The page's own words (the spec's text is the team's). */
 type Translate = Awaited<ReturnType<typeof pageTranslator<"apiReference">>>["t"];

@@ -17,8 +17,7 @@ import { docsHref } from "@/lib/widget-docs";
 import { articleById, articleCount, articleNamed, articleTabs, type DocsCollection, docsContents, findCollection, lockedForReader, movedArticle, publishedArticle, stillAsked } from "@/server/docs-queries";
 import { searchForReader } from "@/server/docs-search";
 import { mediaUrls } from "@/server/media-urls";
-import { portalHref, portalLinks, teamLanguage } from "@/server/portal-base";
-import { pageTranslator } from "@/server/portal-language";
+import { pageTranslator, portalHref, portalLinks, teamLanguage } from "@/lib/portal-request";
 
 /**
  * What a page this reader may not read, but sees with a lock, says in the panel: to sign in (as

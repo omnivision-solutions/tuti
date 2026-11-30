@@ -16,7 +16,7 @@ import { VoterFaces } from "@/components/voter-faces";
 import { PullRequestChips } from "@/components/pull-request-chip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { afterButton, plural, publishFirst, UPDATE_ORDER, withPostUpdate } from "@/lib/autopilot-words";
-import { displayDoc } from "@/server/content";
+import { displayDoc } from "@/lib/display-doc";
 import { collectionOptions } from "@/server/docs-queries";
 import { getMembership } from "@/server/membership";
 import { mediaUrls } from "@/server/media-urls";
