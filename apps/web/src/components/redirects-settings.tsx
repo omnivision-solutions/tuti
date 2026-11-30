@@ -44,15 +44,15 @@ export function RedirectsSettings({ projectSlug, redirects, max, imported }: { p
     preview.reload();
     return {};
   }, {});
-  // One deleted: its row, and the ⋯ menu that had focus, is gone. Focus goes to the form's first field. Only where it
-  // was lost: one a teammate deleted leaves focus where it is.
-  const count = useRef(redirects.length);
+  // One deleted: its row, and the ⋯ menu that had focus, is gone (or the imported ones removed, and their row with
+  // its button). Focus goes to the form's first field. Only where it was lost: one a teammate deleted leaves focus where it is.
+  const count = useRef(redirects.length + imported);
   useEffect(() => {
-    if (redirects.length < count.current && document.activeElement === document.body) {
+    if (redirects.length + imported < count.current && document.activeElement === document.body) {
       document.getElementById(OLD_ADDRESS)?.focus();
     }
-    count.current = redirects.length;
-  }, [redirects.length]);
+    count.current = redirects.length + imported;
+  }, [redirects.length, imported]);
   return (
     <SettingsCard
       title={
@@ -115,7 +115,9 @@ export function RedirectsSettings({ projectSlug, redirects, max, imported }: { p
       </SettingBlock>
       {redirects.length === 0 ? (
         <SettingBlock>
-          <p className="text-sm text-muted-foreground">No redirects yet. Send your old help center&apos;s addresses to the new ones, so links and search results keep working.</p>
+          <p className="text-sm text-muted-foreground">
+            {imported > 0 ? "None of your own yet." : "No redirects yet. Send your old help center's addresses to the new ones, so links and search results keep working."}
+          </p>
         </SettingBlock>
       ) : (
         <ul aria-label="Redirects" className="flex flex-col divide-y">
