@@ -279,18 +279,28 @@ describe("the update gate", () => {
     expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
   });
 
-  it("restarts once every tap holding it has turned out to open nothing", async () => {
+  it("restarts once the tap holding it turns out to open nothing", async () => {
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    await settle();
+    const release = holdUpdates();
+    release();
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps another tap's hold when one opens nothing", async () => {
     let finish!: (result: { isNew: boolean }) => void;
     mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     await app();
     await settle();
     // Two taps while the update downloads: one opens nothing, the other's still being opened.
     const nothing = holdUpdates();
-    const opening = holdUpdates();
+    holdUpdates();
     nothing();
-    opening();
     await act(async () => finish({ isNew: true }));
-    expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
   });
 
   it("checks nothing coming back from Notification Center or the app switcher (inactive, never in the background)", async () => {

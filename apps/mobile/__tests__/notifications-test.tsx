@@ -209,6 +209,16 @@ describe("a tapped notification", () => {
     expect(mockRelease).toHaveBeenCalledTimes(2);
   });
 
+  it("says so when its project can't be switched to, and holds no update", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    mockSetProject.mockRejectedValueOnce(new Error("Keychain unavailable"));
+    await render(<Harness />);
+    await act(async () => mockSystem.onTap!(tap({ project: "kite", conversation: 3 })));
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(alert).toHaveBeenCalledWith("Couldn't switch project", "Keychain unavailable");
+    expect(mockRelease).toHaveBeenCalledTimes(1);
+  });
+
   it("goes back to the Inbox before opening a conversation of the same project: never over a sheet", async () => {
     mockOpen = true;
     await render(<Harness />);
