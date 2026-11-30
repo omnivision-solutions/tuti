@@ -230,7 +230,7 @@ test("the docs home's settings show its title and subtitle in each language once
   }).toPass();
   await expect(row("de")).toContainText("Anleitungen und Antworten.");
   await expect(row("de")).toContainText("Automatic");
-  await expect(row("fr")).toContainText("Not translated: readers see the English title");
+  await expect(row("fr")).toContainText("Not translated: readers see the English title and subtitle");
   await checkpoint(owner, "docs-home-translations", { fullPage: false });
 
   // French, the team's own: a title only.
