@@ -261,6 +261,7 @@ export function ChangelogVersionForm({
   drafts,
   behind,
   wide = false,
+  manageLanguages = false,
 }: VersionActions & {
   projectSlug: string;
   kind?: VersionKind;
@@ -275,6 +276,8 @@ export function ChangelogVersionForm({
   behind?: Behind;
   /** An article's: its text column as wide as the article's (two headings or more: editorColumn). */
   wide?: boolean;
+  /** An article's: Manage languages… in its language picker (owners and admins). */
+  manageLanguages?: boolean;
 }) {
   // A draft carried from the form before this one (typed after its last save was sent, the page having read again since):
   // this form starts from it, and from the token that typing goes from, so its Save is checked against that.
@@ -395,8 +398,15 @@ export function ChangelogVersionForm({
       <form id={VERSION_FORM} {...keepingFields(action)} onInput={onInput} className="flex min-h-0 flex-1 flex-col">
         <input type="hidden" name="version" value={loaded} />
         <div id="article-toolbar" className={EDITOR_TOOLBAR} />
-        <ArticleLanguageRow languages={languages} current={view.code}>
-          <span className="min-w-16 truncate" title={why}>{why}</span>
+        <ArticleLanguageRow languages={languages} current={view.code} manage={manageLanguages}>
+          <span
+            className="min-w-16 truncate"
+            // Kept up to date, what that does to the team's edits (published ones give way where English changes; a
+            // draft's never do), on hover; otherwise the line in full, for when it's cut short.
+            title={view.state === "current" ? `${why}. Publishing ${defaultName} again replaces your published edits in the sections it touches.` : why}
+          >
+            {why}
+          </span>
           <span aria-hidden>·</span>
           {keepUpToDate}
           {sections && (

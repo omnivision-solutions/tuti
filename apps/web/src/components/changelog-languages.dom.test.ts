@@ -634,6 +634,13 @@ test("an article's version's language row: where it stands in one short line, th
     return text!.replace(/^Deutsch/, "");
   };
   expect(await line({ state: "current", keepUpToDate: true })).toBe("Translated from English·Keep up to date");
+  // Kept up to date: what publishing English does to the team's published edits, on the line.
+  await form({ state: "current", keepUpToDate: true }, { kind: "article" });
+  expect(document.querySelector('[role="group"][aria-label="Language"] [title]')!.getAttribute("title")).toBe(
+    "Translated from English. Publishing English again replaces your published edits in the sections it touches.",
+  );
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  document.body.replaceChildren();
   expect(await line({ state: "translating", keepUpToDate: true })).toBe("Translating from English…·Keep up to date");
   expect(await line({ state: "written", keepUpToDate: false })).toBe("Edited by hand·Keep up to date");
   expect(await line({ state: "unwritten", keepUpToDate: false, own: false })).toBe("Not written yet: starts as English·Keep up to date");

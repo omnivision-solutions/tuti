@@ -230,7 +230,7 @@ export default async function ArticlePage(
           <div id="article-toolbar" className={EDITOR_TOOLBAR} />
           {/* The article's languages, where it has more than one: the same row in each of them (language-version.tsx). */}
           {languages && (
-            <ArticleLanguageRow languages={languages} current={languages[0]!.code}>
+            <ArticleLanguageRow languages={languages} current={languages[0]!.code} manage={article.canManageLanguages}>
               <DefaultLanguageLine languages={languages} />
             </ArticleLanguageRow>
           )}

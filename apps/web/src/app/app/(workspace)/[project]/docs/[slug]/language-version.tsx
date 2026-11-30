@@ -1,5 +1,5 @@
 import { docHeadings, type Doc } from "@tuti/content";
-import { ExternalLinkIcon, SettingsIcon } from "lucide-react";
+import { ExternalLinkIcon, LanguagesIcon } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps } from "react";
 
@@ -90,9 +90,10 @@ export async function ArticleLanguageVersion({ slug, articleSlug, language }: { 
                       </DropdownMenuItem>
                     )}
                     {changesShown && <VersionChangesItem defaultName={defaultName}>{changesShown}</VersionChangesItem>}
-                    <DropdownMenuItem render={<Link href={`/app/${slug}/settings/languages`} />}>
-                      <SettingsIcon />
-                      Manage languages
+                    {/* Always there, as on the default language's page, whatever else applies. */}
+                    <DropdownMenuItem render={<Link href={languages[0]!.href} />}>
+                      <LanguagesIcon />
+                      Edit in {defaultName}
                     </DropdownMenuItem>
                   </DocsMore>
                 </div>
@@ -114,6 +115,7 @@ export async function ArticleLanguageVersion({ slug, articleSlug, language }: { 
             view={version}
             mediaUrls={view.mediaUrls}
             languages={languages}
+            manageLanguages={view.canManageLanguages}
             wide={docHeadings(version.content).length >= 2}
             behind={{ count: behind.sections.length, removes: behind.gone.length > 0 }}
           />

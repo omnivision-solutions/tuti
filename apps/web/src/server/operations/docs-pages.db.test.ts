@@ -2,7 +2,7 @@ import { prisma } from "@tuti/db";
 import { expect, test, vi } from "vitest";
 
 import { teamDocs } from "@/server/team-docs";
-import { actAs, callerNow, createProject, signUp } from "@/test/helpers";
+import { actAs, addMember, callerNow, createProject, signUp } from "@/test/helpers";
 
 // The tree as a page read it a moment before a teammate's save: `stale` while set.
 const stale = vi.hoisted(() => ({ docs: null as unknown }));
@@ -72,4 +72,43 @@ test("the Verify panel's read shows a stopped run as failed and leaves it as it 
   const settled = (await caller.docs.article({ project: project.slug, slug, verify: true })).article;
   expect(settled?.verifyStale).toBe(false);
   expect(settled?.verifications).toMatchObject([{ id: run.id, state: "failed", finishedAt: stoppedAt }]);
+});
+
+test("an article's version's read: the way back is the article's own (its collection, else Docs), its help center address once published, and Manage languages for owners and admins", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  actAs(owner);
+  const caller = await callerNow();
+  // Written by the team (manual): nothing is translated meanwhile.
+  await caller.languages.update({ project: project.slug, languages: [{ code: "pt-BR", newPages: "manual" }] });
+  await caller.collections.create({ project: project.slug, name: "Payments" });
+  await caller.articles.create({ project: project.slug, title: "Billing", body: "Pay by card.", collection: "payments" });
+  await caller.articles.publish({ project: project.slug, slug: "billing" });
+  const read = async (slug = "billing", as = caller) => (await as.docs.articleVersion({ project: project.slug, slug, language: "pt-BR" })).view!;
+
+  // Not written yet: no address on the help center.
+  const before = await read();
+  expect(before.back).toEqual({ href: `/app/${project.slug}/docs/collections/payments`, label: "Payments" });
+  expect(before.url).toBeNull();
+  expect(before.canManageLanguages).toBe(true);
+  // A draft saved: still none.
+  const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Pague com cartão." }] }] };
+  const { version } = await caller.articles.saveVersion({ project: project.slug, slug: "billing", language: "pt-BR", title: "Cobrança", content, version: (before.version as { version: string }).version, publish: false, take: [] });
+  expect((await read()).url).toBeNull();
+  // Published: at its language's address, which is lowercase (as the help center matches it).
+  await caller.articles.saveVersion({ project: project.slug, slug: "billing", language: "pt-BR", content, version, publish: true, take: [] });
+  expect((await read()).url).toMatch(/\/pt-br\/docs\/billing$/);
+  // Served nowhere public (hidden, or a source for AI answers only): none.
+  for (const listing of ["HIDDEN", "AI_ONLY"] as const) {
+    await prisma.article.update({ where: { projectId_slug: { projectId: project.id, slug: "billing" } }, data: { listing } });
+    expect((await read()).url).toBeNull();
+  }
+
+  // In no collection: back to Docs.
+  await caller.articles.create({ project: project.slug, title: "Refunds", body: "A week." });
+  await caller.articles.publish({ project: project.slug, slug: "refunds" });
+  expect((await read("refunds")).back).toEqual({ href: `/app/${project.slug}/docs`, label: "Docs" });
+  // A member reads it too, without Manage languages (Settings → Languages is the owners' and admins').
+  actAs(await addMember(project.id, "MEMBER"));
+  expect((await read("refunds", await callerNow())).canManageLanguages).toBe(false);
 });

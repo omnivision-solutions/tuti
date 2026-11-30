@@ -4,12 +4,13 @@ import { aiEnabled, LANGUAGE_CODES } from "@tuti/shared";
 import { z } from "zod";
 
 import { NO_AI_WAITING } from "@/lib/changelog-versions";
+import { languagePrefix } from "@/lib/language-addresses";
 
 import { articleLanguages } from "../changelog-languages";
 import { displayDoc } from "../content";
 import { portalAddress } from "../custom-domains";
 import { mediaUrls } from "../media-urls";
-import { defineOperation } from "./define";
+import { actingUserId, defineOperation } from "./define";
 import { behindChanges, readArticleVersion, saveArticleVersionText } from "./translations";
 
 /** An article's versions in other languages, from its editor's language pill (docs/plan.md L11): the editor's read and its Save. */
@@ -42,6 +43,8 @@ export const getArticleLanguageVersion = defineOperation({
         back: z.object({ href: z.string(), label: z.string() }),
         /** The version on the help center: null while it isn't published there, or the article is served nowhere public. */
         url: z.string().nullable(),
+        /** Its caller can open Settings → Languages (an owner or admin): the language picker links there. */
+        canManageLanguages: z.boolean(),
         behind: z.object({ sections: z.array(z.string()), gone: z.array(z.unknown()), ask: z.unknown() }),
         /** What changed in the default language in the sections behind it. */
         changes: z.array(z.unknown()),
@@ -51,13 +54,14 @@ export const getArticleLanguageVersion = defineOperation({
       })
       .nullable(),
   }),
-  run: async ({ projectId }, input) => {
-    const [article, project] = await Promise.all([
+  run: async ({ actor, projectId }, input) => {
+    const [article, project, member] = await Promise.all([
       prisma.article.findFirst({
         where: { projectId, slug: input.slug, deletedAt: null },
         select: { slug: true, title: true, body: true, content: true, publishedAt: true, sample: true, listing: true, collection: { select: { slug: true, name: true } } },
       }),
       prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } }),
+      prisma.teamMember.findUnique({ where: { projectId_userId: { projectId, userId: actingUserId(actor) } }, select: { role: true } }),
     ]);
     const languages = article && (await articleLanguages(projectId, project.slug, article));
     const opened = languages?.slice(1).find((one) => one.code === input.language);
@@ -95,11 +99,12 @@ export const getArticleLanguageVersion = defineOperation({
           ? { href: `/app/${project.slug}/docs/collections/${article.collection.slug}`, label: article.collection.name }
           : { href: `/app/${project.slug}/docs`, label: "Docs" },
         // Its English address, which the help center sends on to the version's own.
-        url: version.published && article.listing !== "HIDDEN" && article.listing !== "AI_ONLY" ? `${await portalAddress(project.slug)}/${code}/docs/${article.slug}` : null,
+        url: version.published && article.listing !== "HIDDEN" && article.listing !== "AI_ONLY" ? `${await portalAddress(project.slug)}${languagePrefix(code)}/docs/${article.slug}` : null,
         behind,
         changes,
         mediaUrls: media,
         ai: aiEnabled(),
+        canManageLanguages: member?.role === "OWNER" || member?.role === "ADMIN",
       },
     };
   },

@@ -1,11 +1,13 @@
 "use client";
 
+import { SCROLLING_ROW, useScrollingRow } from "@tuti/ui/scrolling-row";
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, DiffIcon, SettingsIcon } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type RefObject, useState } from "react";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useDocsMoreFocus } from "@/components/docs-page-header";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { VersionState } from "@/lib/changelog-versions";
 
@@ -29,16 +31,22 @@ export const LanguageDot = ({ state }: { state: VersionState }) => <span aria-hi
 /**
  * The article editor's language row, under its toolbar: the language picker, then (after a divider) that language's line.
  * One fixed height in every language, so switching changes words only; it never wraps (the line truncates, a phone scrolls
- * what's left).
+ * what's left, faded at the end that has more). `manage`: Manage languages… in the picker (owners and admins: the
+ * settings page is theirs).
  */
-export function ArticleLanguageRow({ languages, current, children }: { languages: Language[]; current: string; children: ReactNode }) {
+export function ArticleLanguageRow({ languages, current, manage, children }: { languages: Language[]; current: string; manage: boolean; children: ReactNode }) {
+  const row = useScrollingRow(current, languages);
   return (
     <div
+      ref={row as RefObject<HTMLDivElement>}
       role="group"
       aria-label="Language"
-      className="docs-language-row flex h-9.5 shrink-0 items-center gap-2.5 overflow-x-auto border-b border-border bg-card px-[18px] text-xs whitespace-nowrap text-muted-foreground [scrollbar-width:none] @max-[77rem]/app:px-3 max-sm:px-2.5"
+      className={cn(
+        "docs-language-row flex h-9.5 shrink-0 items-center gap-2.5 border-b border-border bg-card px-[18px] text-xs whitespace-nowrap text-muted-foreground @max-[77rem]/app:px-3 max-sm:px-2.5",
+        SCROLLING_ROW,
+      )}
     >
-      <LanguagePicker languages={languages} current={current} />
+      <LanguagePicker languages={languages} current={current} manage={manage} />
       <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
       <div className="flex min-w-0 flex-1 items-center gap-2">{children}</div>
     </div>
@@ -46,7 +54,7 @@ export function ArticleLanguageRow({ languages, current, children }: { languages
 }
 
 /** The picker: a fixed width (a longer name never pushes the line), a menu of the languages with where each stands. */
-function LanguagePicker({ languages, current }: { languages: Language[]; current: string }) {
+function LanguagePicker({ languages, current, manage }: { languages: Language[]; current: string; manage: boolean }) {
   const shown = languages.find((language) => language.code === current) ?? languages[0]!;
   const item = (language: Language) => (
     <DropdownMenuItem key={language.code} render={<Link href={language.href} aria-current={language.code === shown.code ? "page" : undefined} />}>
@@ -72,11 +80,15 @@ function LanguagePicker({ languages, current }: { languages: Language[]; current
         {item(languages[0]!)}
         <DropdownMenuSeparator />
         {languages.slice(1).map(item)}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem render={<Link href={settings} />}>
-          <SettingsIcon />
-          Manage languages…
-        </DropdownMenuItem>
+        {manage && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem render={<Link href={settings} />}>
+              <SettingsIcon />
+              Manage languages…
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -118,7 +130,8 @@ export function VersionChangesItem({ defaultName, children }: { defaultName: str
         What changed in {defaultName}
       </DropdownMenuItem>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+        {/* Closed, focus goes back to More actions (its menu, and this item, are closed by then). */}
+        <DialogContent finalFocus={useDocsMoreFocus()} className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>What changed in {defaultName}</DialogTitle>
           </DialogHeader>
