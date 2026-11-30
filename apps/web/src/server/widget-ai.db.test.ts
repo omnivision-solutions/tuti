@@ -8,6 +8,7 @@ const later = vi.hoisted(() => [] as (() => unknown)[]);
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void later.push(task) }));
 
 import { widgetToken } from "@/server/auth/widget-session";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp } from "@/test/helpers";
 
 import { runAiTurn } from "./ai-turn";
@@ -15,7 +16,6 @@ import { rateDocsAnswer } from "@/test/ask-ai";
 import { createArticle, publishArticle } from "./operations/docs";
 import { replyToConversation } from "./operations/conversations";
 import { createWorkflow } from "./operations/workflows";
-import { call } from "./operations/run";
 import { notifyInboxNow, subscribeInbox } from "./live";
 import { upsertProjectUser } from "./project-users";
 import { widgetAskPerson, widgetConversation, widgetConversations, widgetSendMessage, widgetStartConversation, widgetUploadAttachment } from "@/test/widget-messages";

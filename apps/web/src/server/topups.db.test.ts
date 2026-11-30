@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { topUpCredits } from "@/server/operations/credits";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** Buying credits (docs/plan.md, AI usage per project): a Stripe Checkout page, and its paid webhook giving the credits once. */
