@@ -17,9 +17,12 @@ import { postsLike } from "../post-lists";
 import { canSeePost } from "../post-visibility";
 import { getSession } from "../session";
 import { defineOperation } from "./define";
+import { date, person, POST_STATUSES, POST_VISIBILITIES } from "./portal-feedback";
 
-/** A page's own parts, by name, as it shows them: an internal read, in no spec and no MCP tool, so each is the page's type. */
-const parts = (keys: string[]) => z.object(Object.fromEntries(keys.map((key) => [key, z.unknown()])));
+/** The editor's JSON document (a post's, a comment's): its shape is the editor's (@tuti/content). */
+const doc = z.record(z.string(), z.unknown()).nullable();
+/** Signed links to the pictures and files in a document, by their keys; none where uploads aren't set up. */
+const mediaUrlsOut = z.record(z.string(), z.string()).nullable();
 
 /**
  * A post's page on the portal, for whoever may read the portal: the post (its board's name in the page's language), its
@@ -37,7 +40,52 @@ export const getPortalPost = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({ number: z.number().int().min(1).max(2_147_483_647) }),
-  output: parts(["post", "merged", "comments", "events", "voters", "similar", "shippedIn", "you", "voter", "standing", "teamBoard", "address", "uploads", "media"]),
+  output: z.object({
+    post: z
+      .object({
+        id: z.string(),
+        number: z.number(),
+        title: z.string(),
+        body: z.string(),
+        content: doc,
+        status: z.enum(POST_STATUSES),
+        visibility: z.enum(POST_VISIBILITIES),
+        sample: z.boolean(),
+        voteCount: z.number(),
+        eta: date.nullable(),
+        createdAt: date,
+        updatedAt: date,
+        board: z.object({ slug: z.string(), off: z.boolean(), name: z.string().nullable(), lang: z.string().optional() }),
+        author: person,
+      })
+      .nullable(),
+    merged: z.string().nullable(),
+    comments: z.array(
+      z.object({
+        id: z.string(),
+        body: z.string(),
+        content: doc,
+        createdAt: date,
+        asReader: z.boolean(),
+        parentId: z.string().nullable(),
+        author: person,
+        team: z.boolean(),
+        likes: z.number(),
+        liked: z.boolean(),
+      }),
+    ),
+    events: z.array(z.object({ id: z.string(), from: z.enum(POST_STATUSES), to: z.enum(POST_STATUSES), createdAt: date })),
+    voters: z.array(person),
+    similar: z.array(z.object({ number: z.number(), title: z.string(), status: z.enum(POST_STATUSES), voteCount: z.number(), visibility: z.enum(POST_VISIBILITIES), boardSlug: z.string() })),
+    shippedIn: z.object({ number: z.number(), title: z.string() }).nullable(),
+    you: person.nullable(),
+    voter: z.boolean(),
+    standing: z.object({ voted: z.boolean(), subscribed: z.boolean(), subscribable: z.boolean(), hears: z.boolean(), following: z.boolean() }).nullable(),
+    teamBoard: z.object({ firstBoard: z.string().nullable() }).nullable(),
+    address: z.string(),
+    uploads: z.boolean(),
+    media: z.object({ post: mediaUrlsOut, comments: mediaUrlsOut }).nullable(),
+  }),
   run: async ({ projectId, pageLanguage }, { number }) => {
     const session = await getSession();
     const me = session?.user.id ?? "";
@@ -109,14 +157,7 @@ export const getPortalPost = defineOperation({
     // someone not on the team, unnamed (its slug is in the post's address already).
     const teamOnly = post.board.postVisibility === "TEAM" && !viewer.team;
     const named = (await boardNames({ language: pageLanguage ?? post.project.language, defaultLanguage: post.project.language }))(post.board);
-    const board = {
-      slug: post.board.slug,
-      postVisibility: post.board.postVisibility,
-      off: post.board.off,
-      name: teamOnly ? null : named.name,
-      description: teamOnly ? null : named.description,
-      lang: teamOnly ? undefined : named.lang,
-    };
+    const board = { slug: post.board.slug, off: post.board.off, name: teamOnly ? null : named.name, lang: teamOnly ? undefined : named.lang };
     const { votes, subscriptions, comments, events, author } = post;
     return {
       ...none,
@@ -146,8 +187,8 @@ export const getPortalPost = defineOperation({
       })),
       events,
       voters: voters.map(({ user }) => ({ name: user.name.slice(0, 1), image: user.image })),
-      // As the page lists them: no author's id.
-      similar: similar.map(({ id, number: shownNumber, title, status, voteCount, visibility, boardSlug }) => ({ id, number: shownNumber, title, status, voteCount, visibility, boardSlug })),
+      // As the page lists them: no author's id, nor its own.
+      similar: similar.map(({ number: shownNumber, title, status, voteCount, visibility, boardSlug }) => ({ number: shownNumber, title, status, voteCount, visibility, boardSlug })),
       shippedIn: entry?.entry ?? null,
       you: session ? { name: session.user.name, image: session.user.image ?? null } : null,
       voter: !!voter,

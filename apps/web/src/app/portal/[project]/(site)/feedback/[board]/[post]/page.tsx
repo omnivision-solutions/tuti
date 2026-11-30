@@ -313,7 +313,7 @@ export default async function PortalPostPage(props: PageProps<"/portal/[project]
             <ItemList>
               {similar.map((like) => (
                 <ItemRow
-                  key={like.id}
+                  key={like.number}
                   title={
                     <Link lang={lang} href={at(postPath({ ...like, board: { slug: like.boardSlug } }))} className="hover:underline">
                       {like.title}

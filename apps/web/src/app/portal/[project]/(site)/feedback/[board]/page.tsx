@@ -186,7 +186,7 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
                   name={named.name}
                   nameLang={named.lang}
                   allHref={at("/feedback")}
-                  boards={boards.map((other) => ({ name: other.name, lang: other.lang, href: at(boardPath(other)), count: other._count.posts, current: other.id === board.id }))}
+                  boards={boards.map((other) => ({ name: other.name, lang: other.lang, href: at(boardPath(other)), count: other._count.posts, current: other.slug === board.slug }))}
                   className="min-w-0 shrink"
                 />
                 <div className="ml-auto shrink-0">
@@ -261,7 +261,7 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
               // The ideas are people's words (the portal's own carry theirs).
               <ul className="flex flex-col divide-y border-b">
                 {posts.map((post) => (
-                  <li key={post.id} className="flex items-start gap-4 py-5 sm:gap-5 sm:py-[1.375rem]">
+                  <li key={post.number} className="flex items-start gap-4 py-5 sm:gap-5 sm:py-[1.375rem]">
                     <div className="flex min-w-0 flex-1 flex-col items-start">
                       {/* Its status above the title (not Open, every new idea's), in its colour. */}
                       {post.status !== "OPEN" && <StatusLabel status={post.status} className="mb-1.5" />}
@@ -297,7 +297,7 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
                     {post.status === "COMPLETED" ? (
                       <VoteCount count={post.voteCount} shape="box" />
                     ) : (
-                      <VoteButton shape="box" project={projectSlug} number={post.number} count={post.voteCount} voted={post.votes.length > 0} disabled={!voter} signedOut={!session} />
+                      <VoteButton shape="box" project={projectSlug} number={post.number} count={post.voteCount} voted={post.voted} disabled={!voter} signedOut={!session} />
                     )}
                   </li>
                 ))}
@@ -366,13 +366,13 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
                 <h2 className="text-[0.8125rem] font-medium text-muted-foreground">{t("boards")}</h2>
                 <ul className="flex flex-col gap-0.5">
                   {boards.map((other) => (
-                    <li key={other.id}>
+                    <li key={other.slug}>
                       <Link
                         href={at(boardPath(other))}
-                        aria-current={other.id === board.id ? "page" : undefined}
+                        aria-current={other.slug === board.slug ? "page" : undefined}
                         className={cn(
                           "-mx-2.5 flex min-h-9 items-center gap-2 rounded-lg px-2.5 py-1.5 text-[0.9375rem] font-medium transition-colors",
-                          other.id === board.id ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                          other.slug === board.slug ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
                         )}
                       >
                         {/* Read as "Bugs, 3 open ideas" (in browse mode too), not "Bugs3": the board's name in its own language
