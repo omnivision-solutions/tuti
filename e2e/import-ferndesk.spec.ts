@@ -57,7 +57,7 @@ test("in the first run the team comes from Ferndesk: a bad key is refused, a goo
   await key.fill(FAKE_FERNDESK_KEY);
   await owner.getByRole("button", { name: "Check the key and start" }).click();
   const status = owner.getByRole("status").filter({ hasText: "Ferndesk" });
-  await expect(status).toHaveText("Imported from Ferndesk. 1 invitation, 3 contacts, 3 changelog entries, 1 image in the changelog, 5 collections, 4 articles, 5 conversations, 1 attachment brought across. Left out: 1 invitation for people no longer on the team there; 1 attachment that couldn't be fetched.", { timeout: 15_000 });
+  await expect(status).toHaveText("Imported from Ferndesk. 1 invitation, 3 contacts, 3 changelog entries, 1 image in the changelog, 5 collections, 4 articles, 5 conversations, 1 attachment brought across; 4 old addresses redirected. Left out: 1 invitation for people no longer on the team there; 1 attachment that couldn't be fetched.", { timeout: 15_000 });
   // Ines, still on Ferndesk's team, is invited, once an owner sends it.
   await owner.getByText("1 invitation ready to send.").scrollIntoViewIfNeeded();
   await expect(owner.getByText("1 invitation ready to send.")).toBeInViewport();

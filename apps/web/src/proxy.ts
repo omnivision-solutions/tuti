@@ -11,7 +11,7 @@ import { isArticleSlug } from "@/server/docs-queries";
 import { destinationKey, redirectKey, redirectLocation } from "@/lib/portal-redirects";
 import { PREVIEW_TOKEN_PARAM, PREVIEW_TTL_SECONDS } from "@/server/auth/preview-session";
 import { PREVIEW_READER_COOKIE, portalVisitor, previewTokenFor, teamPreview, WIDGET_READER_COOKIE } from "@/server/auth/portal-readers";
-import { redirectFor } from "@/server/portal-redirects";
+import { hasImportedRedirects, importedRedirect, redirectFor } from "@/server/portal-redirects";
 import { LANGUAGE, languagePrefix, ownAddress, preferredLanguage, prefixedTarget, splitLanguage, withLanguage } from "@/lib/language-addresses";
 import { LANGUAGE_COOKIE } from "@/lib/reader-language";
 import { apiReferenceSlugs, inDefaultLanguage, portalLanguages } from "@/server/language-addresses";
@@ -186,6 +186,15 @@ function fromSite(request: NextRequest, mount: { origin: string; path: string })
   return headers;
 }
 
+/** A path segment decoded, or null for one with a stray % (a rule's target may have one). */
+function decoded(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * A portal page or file, for `slug`'s portal at `origin`: its readers only, if it's private.
  * `pathname` is the portal's own path; `mount`, where it is on the team's site, when the request came through it.
@@ -204,9 +213,11 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
     const isLive = (code: Language) => !!languages?.live.includes(code);
     // An API operation's page (`/docs/<reference>/<operation>`, or its `.md`): the references read once per request, if asked.
     let references: Promise<Set<string>> | undefined;
+    // A rule's target may hold a stray % (/docs/50%off/x): undecodable, so no reference's.
     const isOperation = async (path: string) => {
       const reference = /^\/docs\/([^/]+)\/[^/]+$/.exec(path)?.[1];
-      return !!reference && (await (references ??= apiReferenceSlugs(slug))).has(decodeURIComponent(reference));
+      const name = reference ? decoded(reference) : null;
+      return !!name && (await (references ??= apiReferenceSlugs(slug))).has(name);
     };
     // The rule a path takes, as above.
     const ruleFor = async (path: string) => {
@@ -232,7 +243,24 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
     // make ones no save could check (/kb → /fr/legacy, /legacy → /fr/kb while French is offline; /docs/billing →
     // /de/docs/billing, asked at /de/docs/billing). ponytail: follows up to 20 addresses, as many as browsers do before
     // giving up; a chain still going after them counts as going round.
-    let to = await ruleFor(address);
+    // An API import's old address (docs/plan.md L19), by the whole path, prefix and all (an old /de/articles/…), only where
+    // the portal has no page (nor its home or own addresses, under a prefix or not) and no team rule takes it. In the chain
+    // below too, so a team rule and an import's can't send each other round.
+    const importedFor = async (path: string) => {
+      // A portal without any (most) answers from the cache: no lookup, nor the API references' read below.
+      if (!(await hasImportedRedirects(slug))) {
+        return null;
+      }
+      const bare = splitLanguage(path)?.path ?? path;
+      if (ownAddress(bare)) {
+        return null;
+      }
+      // The indexed lookup first: the API references are read only for a path that has a rule (an operation's page wins).
+      const rule = await importedRedirect(slug, path);
+      return rule && !(await isOperation(bare)) ? rule : null;
+    };
+    const own = await ruleFor(address);
+    let to = own ?? (await importedFor(address));
     const seen = new Set([redirectKey(address)]);
     for (let next = to && destinationKey(to), hops = 0; to && next; hops++) {
       if (seen.has(next) || hops === 20) {
@@ -240,12 +268,18 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
         break;
       }
       seen.add(next);
-      const rule = await ruleFor(next);
+      const rule = (await ruleFor(next)) ?? (await importedFor(next));
       const split = splitLanguage(next);
       next = rule ? destinationKey(rule) : split && !isLive(split.code) ? redirectKey(await inDefaultLanguage(slug, split.code, split.path)) : null;
     }
     if (to) {
-      const response = NextResponse.redirect(redirectLocation(to, origin, request.nextUrl.search), 308);
+      // An import's target in a language that isn't live goes on to the default language's page, as the language's own
+      // address would: for now (307). Not one with a team rule of its own: the chain checked above went on by that rule, so
+      // the response does too (sent to the target, whose rule then answers), never round past it.
+      const target = own ? null : splitLanguage(to);
+      const offline = !!target && !isLive(target.code) && !(await ruleFor(to));
+      const location = offline ? await inDefaultLanguage(slug, target.code, target.path) : to;
+      const response = NextResponse.redirect(redirectLocation(location, origin, request.nextUrl.search), offline ? 307 : 308);
       // Permanent for search engines, but not kept by browsers: the team can change it.
       response.headers.set("cache-control", "no-store");
       return framedByApp(response);

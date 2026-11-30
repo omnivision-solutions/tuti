@@ -356,13 +356,19 @@ function described(counts: ImportView["counts"], kinds: readonly string[]) {
 /** What was brought, in words ("12 contacts, 3 posts"). */
 export const broughtWords = (brought: readonly (readonly [string, string])[]) => brought.map((count) => count.join(" ")).join(", ");
 
+/** The kind counting old addresses an import redirected to their new pages: not brought across, said apart. */
+const REDIRECTED = "oldAddresses";
+
 /** What an import brought so far, and what it left out and why, in a sentence or two. */
 export function importSummary(run: ImportView) {
   // In the order the import brings them (the database keeps them in its own); a kind only left out isn't "brought".
   const known = Object.values(IMPORT_PARTS).flatMap((part) => part.kinds as readonly string[]);
-  const counts = described(run.counts, [...known, ...Object.keys(run.counts).filter((kind) => !known.includes(kind))]);
+  const counts = described(run.counts, [...known, ...Object.keys(run.counts).filter((kind) => !known.includes(kind))].filter((kind) => kind !== REDIRECTED));
   const brought = broughtWords(counts.brought);
-  const done = run.state === "running" ? (brought ? `${brought} so far.` : "Starting…") : `${brought || "Nothing"} brought across.`;
+  // Old addresses aren't brought across: said apart ("…; 4 old addresses redirected").
+  const redirected = run.counts[REDIRECTED]?.imported ? `; ${kindParts(REDIRECTED, run.counts[REDIRECTED].imported).join(" ")}` : "";
+  const done =
+    run.state === "running" ? (brought || redirected ? `${brought || "Nothing yet"} so far${redirected}.` : "Starting…") : `${brought || "Nothing"} brought across${redirected}.`;
   const leftOut = counts.leftOut.length > 0 && `Left out: ${counts.leftOut.join("; ")}.`;
   return [done, leftOut, counts.skipped > 0 && "Skipped what was already brought across earlier.", run.error].filter(Boolean).join(" ");
 }

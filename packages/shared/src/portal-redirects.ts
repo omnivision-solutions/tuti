@@ -5,6 +5,8 @@
  */
 
 export const MAX_REDIRECTS = 200;
+/** An API import's old addresses a project keeps (docs/plan.md L19), apart from the team's. */
+export const MAX_IMPORTED_REDIRECTS = 10_000;
 const MAX_LENGTH = 500;
 
 /** Paths the portal needs for itself: signing in and its links, the widget, its files and API. */

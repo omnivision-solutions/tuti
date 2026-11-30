@@ -98,7 +98,7 @@ test("the help center comes across, asked to come as published: sections and col
   const done = await importParts(["docs"], { publishArticles: true });
 
   expect(done).toMatchObject({ state: "done", counts: { collections: { imported: 5, leftOut: {} }, articles: { imported: 4, leftOut: {} } } });
-  expect(importSummary(done)).toBe("5 collections, 4 articles brought across.");
+  expect(importSummary(done)).toBe("5 collections, 4 articles brought across; 4 old addresses redirected.");
   // Two sections: each a top-level collection, in their order; collections by name within.
   expect(await collections()).toEqual([
     { name: "Guides", slug: "guides", description: "", order: 0, parent: null },
@@ -158,7 +158,7 @@ test("by default, articles published in Ferndesk come as drafts for the team to 
   expect(await prisma.dataImport.findUniqueOrThrow({ where: { id: done.id }, select: { publishArticles: true } })).toEqual({ publishArticles: false });
   expect(done.counts).toMatchObject({ articles: { imported: 1, leftOut: {} }, heldDrafts: { imported: 3, leftOut: {} }, unpublishedChanges: { imported: 0, leftOut: { "(the article came as a draft of its published text)": 1 } } });
   expect(importSummary(done)).toBe(
-    "5 collections, 1 article, 3 articles as drafts (published there; publish them once you've checked them) brought across. Left out: 1 article's unpublished changes (the article came as a draft of its published text).",
+    "5 collections, 1 article, 3 articles as drafts (published there; publish them once you've checked them) brought across; 4 old addresses redirected. Left out: 1 article's unpublished changes (the article came as a draft of its published text).",
   );
   expect(await prisma.article.count({ where: { projectId: project.id, publishedAt: { not: null } } })).toBe(0);
   // One open draft is counted: API keys' is the same as what's published.

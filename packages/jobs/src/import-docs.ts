@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { type HtmlContent, htmlToContent, type LeftOut, type LeftOutReason, type MediaImporter } from "@tuti/content/html";
 import { Prisma, prisma } from "@tuti/db";
 import { articleLimit, isLanguage, type Language, LANGUAGE_CODES, LANGUAGES, languageLimit, MAX_ARTICLE_LENGTH } from "@tuti/shared";
-import { destinationKey, MAX_REDIRECTS, portalPage, redirectFrom, redirectKey } from "@tuti/shared/portal-redirects";
+import { destinationKey, MAX_IMPORTED_REDIRECTS, MAX_REDIRECTS, portalPage, redirectFrom, redirectKey, reservedPath } from "@tuti/shared/portal-redirects";
 
 import { recordRevision } from "./article-layers";
 import { lostAfterMs, translationSource, versionPublished } from "./article-translation";
@@ -331,6 +331,63 @@ async function keepOldAddress(tx: Tx, job: ImportJob, address: string, slug: str
   }
 }
 
+/**
+ * An API import's article's public addresses, each language's (docs/plan.md L19), as imported redirects to its page here
+ * in that language (`/de/docs/<slug>`; the source's default language's to no prefix): exact rules apart from the team's,
+ * up to MAX_IMPORTED_REDIRECTS a project. Never a path of the portal's own pages, one with the team's rule or one an
+ * import keeps already; those not redirected are counted.
+ */
+async function keepImportedAddresses(tx: Tx, job: ImportJob, addresses: { address: string; to: string }[]) {
+  let kept: number | undefined;
+  let references: Set<string> | undefined;
+  for (const { address, to } of addresses) {
+    const from = redirectFrom(address);
+    if ("error" in from || from.from === redirectKey(to)) {
+      continue;
+    }
+    // One cut off mid-escape (/docs/100%/refunds): the portal answers 404 to it before any rule (proxy.ts), so none is kept.
+    if (!decodes(from.from)) {
+      tally(job.counts, "notRedirected", "with a broken % escape (not redirected)");
+      continue;
+    }
+    const where = { projectId_from: { projectId: job.projectId, from: from.from } };
+    // Kept by an earlier import already.
+    if (await tx.importedRedirect.findUnique({ where, select: { id: true } })) {
+      continue;
+    }
+    const taken = await tx.portalRedirect.findUnique({ where, select: { id: true } });
+    kept ??= await tx.importedRedirect.count({ where: { projectId: job.projectId } });
+    // As proxy.ts sees it: without a language's prefix, the portal's home, one of its pages or its own addresses.
+    const prefix = /^\/([^/]+)/.exec(from.from)?.[1];
+    const bare = prefix && LANGUAGE_CODES.some((code) => code.toLowerCase() === prefix) ? from.from.slice(prefix.length + 1) || "/" : from.from;
+    // An API operation's page too (/docs/<reference>/<operation>).
+    const reference = /^\/docs\/([^/]+)\/[^/]+$/.exec(bare)?.[1];
+    references ??= reference ? new Set((await tx.apiReference.findMany({ where: { projectId: job.projectId }, select: { slug: true } })).map((row) => row.slug)) : undefined;
+    const operation = !!reference && !!references?.has(decodeURIComponent(reference));
+    if (bare === "/" || portalPage(bare) || reservedPath(bare) || operation) {
+      tally(job.counts, "notRedirected", "taken by the portal's own pages (not redirected)");
+    } else if (taken) {
+      tally(job.counts, "notRedirected", "already part of another redirect (not redirected)");
+    } else if (kept >= MAX_IMPORTED_REDIRECTS) {
+      tally(job.counts, "notRedirected", `past the portal's ${MAX_IMPORTED_REDIRECTS.toLocaleString("en")} imported redirects (not redirected)`);
+    } else {
+      await tx.importedRedirect.create({ data: { projectId: job.projectId, from: from.from, to } });
+      kept++;
+      tally(job.counts, "oldAddresses", null);
+    }
+  }
+}
+
+/** Whether a path decodes (no escape cut off: "/users/50%" doesn't). */
+function decodes(path: string) {
+  try {
+    decodeURIComponent(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Pass 1's articles: every one (drafts too), made empty, a page at a time. */
 async function articlesPage(job: ImportJob, cursor: string | null): Promise<StepPage> {
   const { items, next } = await job.read.articles!(cursor);
@@ -455,35 +512,45 @@ async function saveVersions(
   const published: { id: string; marker: Date }[] = [];
   // The media left out of those brought (counted with the article's).
   const leftOut: LeftOut[] = [];
+  // Each version's public address and its page here: in its language where it came, else the default language's.
+  const addresses: { address: string; to: string }[] = [];
+  const keep = (version: ArticleVersion, to: string) => version.url && addresses.push({ address: version.url, to });
   if (versions.length === 0) {
-    return { published, leftOut };
+    return { published, leftOut, addresses };
   }
   const row = await tx.article.findUniqueOrThrow({ where: { id: article.id }, select: { title: true, description: true, keywords: true, body: true, content: true } });
   const source = translationSource(row);
   const parts = sourceSections(source.text);
   for (const { version, text } of versions) {
     const code = offeredLanguage(version.locale);
+    const inDefault = `/docs/${article.slug}`;
     if (!code) {
       count("translations", `in ${version.locale}, a language Tuti doesn't offer (not brought)`);
+      keep(version, inDefault);
       continue;
     }
     const name = LANGUAGES[code].name;
     if (code === project.language) {
       count("translations", `in ${name}, the portal's default language (not brought)`);
+      keep(version, inDefault);
       continue;
     }
     if (text && "error" in text) {
       count("translations", `${text.error} (not brought)`);
+      keep(version, inDefault);
       continue;
     }
-    if (await tx.articleTranslation.findUnique({ where: { articleId_language: { articleId: article.id, language: code } }, select: { id: true } })) {
+    const there = await tx.articleTranslation.findUnique({ where: { articleId_language: { articleId: article.id, language: code } }, select: { slug: true } });
+    if (there) {
       count("translations", ALREADY_HERE);
+      keep(version, `/${code.toLowerCase()}/docs/${there.slug ?? article.slug}`);
       continue;
     }
     // Not converted: past the plan's limit when the page was read (`limit`, null only were it raised since).
     const limit = text ? await haveLanguage(tx, project.id, project.plan, code) : languageLimit(project.plan);
     if (!text || limit !== null) {
       count("translations", `in ${name}, past the plan's ${limit === null ? "languages" : limit === 1 ? "1 language" : `${limit} languages`} (not brought)`);
+      keep(version, inDefault);
       continue;
     }
     count("translations", null);
@@ -511,12 +578,13 @@ async function saveVersions(
     const wanted = slugOf({ id: article.externalId, slug: version.slug });
     const slug = await freeLanguageSlug(tx, project.id, code, wanted || text.title, { id, articleId: article.id, slug: null }, article.slug);
     await tx.articleTranslation.update({ where: { id }, data: { slug, customSlug: Boolean(wanted) } });
+    keep(version, `/${code.toLowerCase()}/docs/${slug}`);
     if (!article.published) {
       continue;
     }
     published.push({ id, marker });
   }
-  return { published, leftOut };
+  return { published, leftOut, addresses };
 }
 
 /**
@@ -755,6 +823,10 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
         }
         const versions = await saveVersions(tx, { id: job.projectId, plan, language }, { id: local.id, externalId: article.id, slug: local.slug, published: publish, at }, text.versions, count);
         publishedVersions.push(...versions.published);
+        // Its old addresses, in each language, where an API import's article was (a crawled one's: keepOldAddress).
+        if (IMPORT_SOURCES[job.source].credential === "key") {
+          await keepImportedAddresses(tx, job, [...(article.url ? [{ address: article.url, to: `/docs/${local.slug}` }] : []), ...versions.addresses]);
+        }
         // Each image, file or video left out once, its versions' with the article's.
         versions.leftOut.forEach((item) => leftOut.has(item.url) || leftOut.set(item.url, item));
         leftOut.forEach((item) => count(DOCS_MEDIA[item.kind], MEDIA_LEFT_OUT[item.reason]));
