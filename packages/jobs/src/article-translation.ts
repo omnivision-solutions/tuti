@@ -1,6 +1,7 @@
 import { type Doc, fromPlainText, keyed, sections, segmentsOf, termMatcher, toPlainText, translateDoc, untagged } from "@tuti/content";
 import { Prisma, prisma } from "@tuti/db";
 import { aiEnabled, complete, contentHash, embeddingsEnabled, isLanguage, type JobInput, LANGUAGES, log as serverLog } from "@tuti/shared";
+import type { ApiReferenceTranslations } from "@tuti/shared/api-reference";
 
 import { aiFor } from "./ai-usage";
 import { OutOfCredits } from "./credits";
@@ -1040,16 +1041,21 @@ export async function applyGlossaryChanges(tx: Prisma.TransactionClient, plan: G
       }
     }
   }
-  // API references' words that use a changed term: dropped, so the labels job queued after makes them again.
-  const references = await tx.$queryRaw<{ id: string; translations: Record<string, { words: Record<string, string> }> }[]>`
+  // API references' words that use a changed term: made again by the labels job queued after, shown meanwhile (`old`).
+  const references = await tx.$queryRaw<{ id: string; translations: ApiReferenceTranslations }[]>`
     SELECT id, translations FROM api_reference WHERE "projectId" = ${projectId} AND translations ?| ${codes}::text[] ORDER BY id FOR UPDATE`;
   for (const reference of references) {
     const translations = { ...reference.translations };
     let dropped = false;
     for (const code of codes.filter((code) => translations[code])) {
-      const words = Object.fromEntries(Object.entries(translations[code]!.words).filter(([text]) => !matchTerms(text, code)));
-      if (Object.keys(words).length === Object.keys(translations[code]!.words).length) continue;
-      translations[code] = { words, source: null } as (typeof translations)[string];
+      const entries = Object.entries(translations[code]!.words);
+      const again = entries.filter(([text]) => matchTerms(text, code));
+      if (again.length === 0) continue;
+      translations[code] = {
+        words: Object.fromEntries(entries.filter(([text]) => !matchTerms(text, code))),
+        source: null,
+        old: { ...translations[code]!.old, ...Object.fromEntries(again) },
+      };
       dropped = true;
     }
     if (dropped) {

@@ -120,24 +120,57 @@ test("a block that fails its checks waits, the rest kept; the retry job sends on
   expect((await german()).de).toMatchObject({ source: expect.any(String), words: { OK: GERMAN.r3 } });
 });
 
-test("Retranslate makes every word again; a glossary change, those that use its term", async () => {
+test("Retranslate makes every word again, a glossary change those that use its term; the old ones show until replaced", async () => {
   await add();
-  model.reply(reply(GERMAN));
+  // What readers get while the new ones are being made: the old ones, set aside.
+  let meanwhile: unknown;
+  model.reply(reply(GERMAN), async () => (meanwhile = (await german()).de));
   await call(retranslateLanguage, as(), { code: "de" });
   await languageTranslationsDone();
+  expect(meanwhile).toEqual({ words: {}, source: null, old: { "Manage posts.": GERMAN.r0, Posts: GERMAN.r1, "List posts": GERMAN.r2, OK: GERMAN.r3 } });
   expect(model.requests).toHaveLength(2);
   expect(model.requests[1]!.user).toContain("Manage posts.");
+  // Made again: nothing old left.
+  expect((await german()).de).toEqual({ source: expect.any(String), words: { "Manage posts.": GERMAN.r0, Posts: GERMAN.r1, "List posts": GERMAN.r2, OK: GERMAN.r3 } });
 
-  model.reply(reply({ r0: "Posts verwalten.", r1: "Posts", r2: "Posts auflisten" }));
+  model.reply(reply({ r0: "Posts verwalten.", r1: "Posts", r2: "Posts auflisten" }), async () => (meanwhile = (await german()).de));
   await call(updateGlossary, as(), { terms: [{ term: "Posts", translations: { de: "Posts" } }] });
   await languageTranslationsDone();
+  expect(meanwhile).toEqual({ words: { OK: GERMAN.r3 }, source: null, old: { "Manage posts.": GERMAN.r0, Posts: GERMAN.r1, "List posts": GERMAN.r2 } });
   expect(model.requests[2]!.user).not.toContain("OK");
   expect((await german()).de!.words).toEqual({ "Manage posts.": "Posts verwalten.", Posts: "Posts", "List posts": "Posts auflisten", OK: "In Ordnung" });
 });
 
+test("a language switched to Manual loses its words, and a job translating meanwhile writes nothing", async () => {
+  await add();
+  expect(Object.keys((await german()).de!.words)).toHaveLength(4);
+  await call(updateLanguages, as(), { languages: [{ code: "de", newPages: "manual" }] });
+  expect(await german()).toEqual({});
+
+  // Back to Automatic, then Manual while its translation is on its way.
+  await call(updateLanguages, as(), { languages: [{ code: "de", newPages: "automatic" }] });
+  model.reply(reply(GERMAN), () => call(updateLanguages, as(), { languages: [{ code: "de", newPages: "manual" }] }));
+  expect(await queueStaleLabels()).toBe(1);
+  await languageTranslationsDone();
+  expect(await german()).toEqual({});
+});
+
+test("a block that reads like an object's own (constructor, toString) is translated like any other", async () => {
+  await call(updateLanguages, as(), { languages: [{ code: "de" }] });
+  // Its tag first, then its summary and its response.
+  model.reply(reply({ r0: "Dinge", r1: "Konstruktor", r2: "Als Text" }));
+  await call(createApiReference, as(), {
+    name: "API",
+    spec: JSON.stringify({ openapi: "3.1.0", info: { title: "Acme API", version: "1" }, paths: { "/a": { get: { tags: ["Things"], summary: "constructor", responses: { 200: { description: "toString" } } } } } }),
+  });
+  await languageTranslationsDone();
+  expect(model.requests[0]!.user).toContain("constructor");
+  expect((await german()).de).toEqual({ source: expect.any(String), words: { Things: "Dinge", constructor: "Konstruktor", toString: "Als Text" } });
+});
+
 test("a large spec is translated over several runs of at most 40,000 characters, each written as it ends", async () => {
-  // Two paragraphs of 25,000 characters: the second goes in a run of its own.
-  const [alpha, bravo] = ["Alpha ", "Bravo "].map((word) => word.repeat(4_167).trim());
+  // Two paragraphs of 21,000 characters (a description holds 50,000): the second goes in a run of its own.
+  const [alpha, bravo] = ["Alpha ", "Bravo "].map((word) => word.repeat(3_500).trim());
   const large = JSON.stringify({
     openapi: "3.1.0",
     info: { title: "Acme API", version: "1", description: `${alpha}\n\n${bravo}` },

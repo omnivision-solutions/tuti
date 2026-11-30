@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { forgetLabels, lockProject, markProductSettingBehind, queueLabels, queueLanguageTranslations, retranslateLabels } from "@tuti/jobs";
+import { forgetLabels, forgetReferenceWords, lockProject, markProductSettingBehind, queueLabels, queueLanguageTranslations, retranslateLabels } from "@tuti/jobs";
 import { aiEnabled, isLanguage, type Language, LANGUAGE_CODES, LANGUAGES, languageLimit, type PlanKey, planDisplay, upgradeFor } from "@tuti/shared";
 import { z } from "zod";
 
@@ -187,7 +187,7 @@ export async function changeLanguages(projectId: string, change: (current: Langu
     // Its languages' rows before any label's, as a labels job's write takes them (see @tuti/jobs translateLabels): a write
     // under way finishes first, and one after waits for this save. Taken the other way round, the two could deadlock.
     await tx.$queryRaw`SELECT 1 FROM project_language WHERE "projectId" = ${projectId} ORDER BY code FOR UPDATE`;
-    const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true, language: true, languages: { select: { code: true, live: true, productAvailable: true }, orderBy: [{ createdAt: "asc" }, { code: "asc" }] } } });
+    const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true, language: true, languages: { select: { code: true, live: true, productAvailable: true, automatic: true }, orderBy: [{ createdAt: "asc" }, { code: "asc" }] } } });
     const current = project.languages.map(({ code }) => code);
     const parsed = updateInput.safeParse(change(current.filter(isLanguage)));
     if (!parsed.success) {
@@ -238,6 +238,8 @@ export async function changeLanguages(projectId: string, change: (current: Langu
       const data = { ...(newPages && { automatic: newPages === "automatic" }), ...rest, ...(flipped && { productVersion: { increment: 1 } }) };
       await tx.projectLanguage.upsert({ where: { projectId_code: { projectId, code } }, create: { projectId, code, createdAt: new Date(now + index), ...data, productVersion: 0 }, update: data });
       if (!saved) added.push(code);
+      // Switched to Manual: its API references' words go, as nothing keeps them up to date there (docs/plan.md, Languages, L18).
+      if (saved?.automatic && newPages === "manual") await forgetReferenceWords(tx, projectId, code);
       if (flipped) {
         // Versions kept up to date are retranslated once it's saved (below); jobs already running write nothing.
         await markProductSettingBehind(tx, projectId, code);

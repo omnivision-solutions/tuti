@@ -69,13 +69,15 @@ const REFERENCE_ABOUT =
  */
 const STALE_REFERENCE = (language: Prisma.Sql) => Prisma.sql`"publishedAt" IS NOT NULL AND (translations -> ${language} ->> 'source') IS DISTINCT FROM "updatedAt"::text`;
 
-type Reference = { id: string; source: string; doc: ApiDoc; state: ApiReferenceState; words: ApiWords };
+/** `words`: those made under the language's setting; `old`: those being made again, shown meanwhile (never reused). */
+type Reference = { id: string; source: string; doc: ApiDoc; state: ApiReferenceState; words: ApiWords; old: ApiWords };
 
 const referencesToTranslate = async (projectId: string, language: string, automatic: boolean) =>
   !automatic
     ? []
     : prisma.$queryRaw<Reference[]>`
-    SELECT id, "updatedAt"::text AS source, doc, state, coalesce(translations -> ${language} -> 'words', '{}'::jsonb) AS words
+    SELECT id, "updatedAt"::text AS source, doc, state, coalesce(translations -> ${language} -> 'words', '{}'::jsonb) AS words,
+      coalesce(translations -> ${language} -> 'old', '{}'::jsonb) AS old
     FROM api_reference WHERE "projectId" = ${projectId} AND ${STALE_REFERENCE(Prisma.sql`${language}`)} ORDER BY "createdAt", id`;
 
 /** Labels to translate in a language (SQL, for `language` and whether it's Automatic for new pages): new ones, and automatic ones whose text changed. */
@@ -311,24 +313,27 @@ async function writeLabel(label: Label, projectId: string, language: string, sta
 
 /**
  * A reference's words in a language: those it uses (`words`), each its translation as it had it or as just `made`, the rest
- * left out. Written under its row's lock while the language's product setting and Retranslates are the ones the job started
- * under (sameSetting). Marked up to date (`source`) only when none is missing and the reference is still as it was read: one
- * changed meanwhile keeps what was made, and is looked at again.
+ * left out; the old ones still waiting for theirs kept to show meanwhile. Written under its row's lock while the language is
+ * Automatic for new pages and its product setting and Retranslates are the ones the job started under (sameSetting). Marked
+ * up to date (`source`) only when none is missing and the reference is still as it was read: one changed meanwhile keeps
+ * what was made, and is looked at again.
  */
 async function writeReference(reference: Reference, projectId: string, language: string, started: Versions, words: string[], made: ApiWords): Promise<number> {
   const translated = Object.fromEntries(words.flatMap((text) => {
     const out = wordOf(reference.words, text) ?? wordOf(made, text);
     return out === undefined ? [] : [[text, out]];
   }));
+  const waiting = Object.fromEntries(words.flatMap((text) => (wordOf(translated, text) === undefined && wordOf(reference.old, text) !== undefined ? [[text, wordOf(reference.old, text)!]] : [])));
   return prisma.$transaction(async (tx) => {
-    // The language's row first, shared, as writeLabel takes it.
-    await tx.$queryRaw`SELECT 1 FROM project_language WHERE "projectId" = ${projectId} AND code = ${language} FOR SHARE`;
+    // The language's row first, shared, as writeLabel takes it: switched to Manual meanwhile, nothing is written (the switch
+    // took its words away).
+    const [setting] = await tx.$queryRaw<{ automatic: boolean }[]>`SELECT automatic FROM project_language WHERE "projectId" = ${projectId} AND code = ${language} FOR SHARE`;
     const [now] = await tx.$queryRaw<{ source: string }[]>`SELECT "updatedAt"::text AS source FROM api_reference WHERE id = ${reference.id} FOR UPDATE`;
-    if (!now || !(await sameSetting(tx, projectId, language, started))) {
+    if (!now || !setting?.automatic || !(await sameSetting(tx, projectId, language, started))) {
       return 0;
     }
     const whole = now.source === reference.source && Object.keys(translated).length === words.length;
-    const entry: ReferenceTranslation = { words: translated, source: whole ? reference.source : null };
+    const entry: ReferenceTranslation = { words: translated, source: whole ? reference.source : null, ...(Object.keys(waiting).length > 0 && { old: waiting }) };
     // Raw, so its updatedAt stays the team's last change (it's what `source` is checked against).
     await tx.$executeRaw`UPDATE api_reference SET translations = translations || jsonb_build_object(${language}::text, ${JSON.stringify(entry)}::jsonb) WHERE id = ${reference.id}`;
     return 1;
@@ -394,7 +399,19 @@ export async function retranslateLabels(tx: Prisma.TransactionClient | typeof pr
       UPDATE ${table} SET translations = jsonb_set(translations, ${[language, "source"]}::text[], 'null'::jsonb)
       WHERE "projectId" = ${projectId} AND (translations -> ${language} ->> 'auto')::boolean`;
   }
-  // An API reference's words are all made again: none kept from the other setting.
+  // An API reference's words are all made again, none reused from the other setting: shown meanwhile (`old`), as labels are.
+  await tx.$executeRaw`
+    UPDATE api_reference SET translations = jsonb_set(translations, ${[language]}::text[], jsonb_build_object(
+      'words', '{}'::jsonb, 'source', NULL, 'old', coalesce(translations -> ${language} -> 'old', '{}'::jsonb) || coalesce(translations -> ${language} -> 'words', '{}'::jsonb)))
+    WHERE "projectId" = ${projectId} AND translations ? ${language}`;
+}
+
+/**
+ * A language switched to Manual for new pages: its API references' words go (nothing keeps them up to date there, and the
+ * team has no editor for them), so its readers get the spec as written. Run in the languages save's transaction; a job
+ * translating meanwhile writes nothing (writeReference checks the setting).
+ */
+export async function forgetReferenceWords(tx: Prisma.TransactionClient, projectId: string, language: string) {
   await tx.$executeRaw`UPDATE api_reference SET translations = translations - ${language}::text WHERE "projectId" = ${projectId} AND translations ? ${language}`;
 }
 
