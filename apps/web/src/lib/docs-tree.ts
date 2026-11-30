@@ -1,13 +1,16 @@
-import type { DocsArticleLink, DocsCollection, DocsContents, DocsTreeCollection } from "@/server/docs-queries";
+import type { DocsArticleLink, DocsCollection, DocsReferenceLink, DocsTreeCollection } from "@/server/docs-queries";
 
 /** The docs' tree and counts, from what docsContents gave a reader: pure, so pages build them from their read. */
+
+/** What a tab, or the docs without tabs, lists. */
+type Listing = { collections: DocsCollection[]; uncollected: DocsArticleLink[]; references: DocsReferenceLink[] };
 
 /**
  * The Docs layout's tree: tab `tab`'s collections (else the first tab with something to read, or all
  * of the docs without tabs) and its articles in none. `at` is the collection the page is, or the
  * article is in: it and the ones it's in are `open`.
  */
-export function docsTree(docs: DocsContents, tab: string | null, at: string | null) {
+export function docsTree(docs: Listing & { tabs: (Listing & { slug: string })[] }, tab: string | null, at: string | null) {
   const { collections, uncollected, references } = docs.tabs.find((t) => t.slug === tab) ?? docs.tabs[0] ?? docs;
   const branch = ({ slug, name, icon, articles, collections, locked, lang }: DocsCollection): DocsTreeCollection => {
     const inside = collections.map(branch);

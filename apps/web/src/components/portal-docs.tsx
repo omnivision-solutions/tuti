@@ -35,12 +35,12 @@ import { docsTabPath } from "@/lib/docs-level-above";
 import { articleCount, articleHref, docsTree, type DocsTree, everyCollection } from "@/lib/docs-tree";
 import { articleJsonLd, breadcrumbJsonLd } from "@/lib/portal-page-metadata";
 import type { PortalDocsPage, PortalDocsView } from "@/lib/portal-docs-reads";
-import type { DocsArticleLink, DocsCollection, DocsContents, DocsTabView, DocsTreeCollection } from "@/server/docs-queries";
+import type { DocsArticleLink, DocsCollection, DocsTreeCollection } from "@/server/docs-queries";
 import type { DocsSearchResult } from "@/server/docs-search";
 import { PortalMenuPart } from "@/components/portal-menu";
 import { SampleBadge } from "@/components/sample-badge";
 import { MAX_POST_TITLE } from "@/server/operations/create";
-import type { PortalArticle } from "@/server/operations/docs-portal";
+import type { PortalArticle, PortalDocs, PortalTab } from "@/server/operations/docs-portal";
 import { pageTranslator, portalLanguage, portalLinks, teamLanguage } from "@/lib/portal-request";
 
 type View<K extends PortalDocsView["kind"]> = Extract<PortalDocsView, { kind: K }>;
@@ -129,7 +129,7 @@ export async function DocsSearchResults({
  * articles in none.
  * Searching and asking are the header's box.
  */
-async function DocsOverview({ docs, tab, view }: { docs: DocsContents; tab: DocsTabView | null; view: View<"overview"> }) {
+async function DocsOverview({ docs, tab, view }: { docs: PortalDocs; tab: PortalTab | null; view: View<"overview"> }) {
   const at = await portalLinks();
   const { collections, uncollected, references } = tab ?? docs;
   // The docs' home (the first tab's overview, or all of the docs) has the team's heading.
@@ -312,7 +312,7 @@ export function docsPageListing(
     description: article.description,
     article: { publishedTime: article.publishedAt, modifiedTime: article.updatedAt ?? article.publishedAt },
     // Unlisted: for people with the link, not search engines; nor one whose team blocked search indexing, nor sample content.
-    noindex: article.listing === "UNLISTED" || article.noindex || article.sample,
+    noindex: article.noindex || article.sample,
   };
 }
 
@@ -613,7 +613,7 @@ async function ArticleEnd({ end, support, lang }: { end: View<"article">["end"];
 }
 
 /** Docs' row under the header: its tabs with something to read (with two or more), `active` the one this page is in. */
-export async function DocsTabsRow({ docs, active }: { docs: DocsContents; active: string | null }) {
+export async function DocsTabsRow({ docs, active }: { docs: PortalDocs; active: string | null }) {
   const [at, lang] = await Promise.all([portalLinks(), teamLanguage()]);
   // Their names: the team's words, in their own language (translated into the page's, or the default language's).
   const links = docs.tabs.map((tab) => ({ href: at(docsTabPath(docs, tab.slug)), name: tab.name, active: tab.slug === active, locked: tab.locked, lang: tab.lang ?? lang }));

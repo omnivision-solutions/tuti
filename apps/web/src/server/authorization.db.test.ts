@@ -1918,23 +1918,15 @@ const PORTAL_PROCEDURES = {
       expect(shown).toMatchObject({ posts: [], votes: [], boards: false });
     },
   },
-  // Its name, address, live languages and the branding its sign-in page shows (the logo and its link, colours, fonts, the
-  // theme, the team's CSS, header and footer links); never the page it opens on (it names a board), the branding only a
-  // reader's pages use (Docs' sidebar links, home and article actions) or the team's HTML (Custom code).
+  // Its name, address, live languages and the look its sign-in page's search listing and link card show (the colours, fonts,
+  // theme and "Powered by"); never the page it opens on (it names a board), the project's own name, or Docs' home (a reader's).
   "portal.shell": {
     call: (caller: Caller) => caller.portal.shell({}),
     nonReader: (shown: unknown) => {
       const { brand, ...rest } = shown as { brand: Record<string, unknown> };
       expect(rest).toEqual({ name: expect.any(String), projectName: null, address: expect.any(String), languages: { default: "en", live: [] }, home: null });
-      expect(Object.keys(brand).sort()).toEqual(
-        ["color", "colorScheme", "contentActions", "customCss", "customHtml", "docsHome", "favicon", "fonts", "footerLinks", "headerLinks", "logo", "logoDark", "logoLink", "logoText", "poweredBy", "seo", "seoImage", "sidebarLinks", "themeSwitch"],
-      );
-      expect({ contentActions: brand.contentActions, customHtml: brand.customHtml, docsHome: brand.docsHome, sidebarLinks: brand.sidebarLinks }).toEqual({
-        contentActions: null,
-        customHtml: null,
-        docsHome: null,
-        sidebarLinks: null,
-      });
+      expect(Object.keys(brand).sort()).toEqual(["color", "colorScheme", "docsHome", "fonts", "poweredBy", "seo", "seoImage"]);
+      expect(brand.docsHome).toBeNull();
     },
   },
   // Its sign-in page: the project's name, that it's private, no single sign-on here; for someone signed in it refuses, their
