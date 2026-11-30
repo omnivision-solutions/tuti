@@ -7,10 +7,10 @@ import { TRPCError } from "@trpc/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { signValue, verifyValue } from "@/lib/github";
+import { call } from "@/test/call";
 import { actAs, addMember, callerAs, callerNow, createProject, redirectTarget, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 import { publishChangelogEntry } from "@/server/operations/changelog";
-import { call } from "@/server/operations/run";
 import { accountsFromCookie } from "@/server/github-connect";
 
 import { GithubRepositories } from "@/components/github-connection";

@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
 import { emailConfigured } from "@tuti/email";
-import { planIncludes } from "@tuti/shared";
 import { cn } from "cn";
 import { CircleAlertIcon, LockIcon } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -13,12 +11,10 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { safeRedirectPath } from "@/lib/redirects";
 import { splitLanguage } from "@/lib/language-addresses";
-import { canReadPortal, invitedReader } from "@/server/auth/portal-readers";
-import { getSession } from "@/server/session";
-import { portalLinks } from "@/server/portal-base";
-import { PRIVATE_PAGE } from "@/server/portal-metadata";
+import { serverCaller } from "@/server/trpc/server";
+import { pageTranslator, portalLinks } from "@/lib/portal-request";
+import { PRIVATE_PAGE } from "@/lib/portal-page-metadata";
 import { MESSAGES } from "@tuti/shared/messages";
-import { pageTranslator } from "@/server/portal-language";
 
 /** For the reader alone: not for search engines. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -35,28 +31,17 @@ export default async function PortalSignInPage(props: PageProps<"/portal/[projec
   // A board's "Share an idea" posted here before its script ran: the title typed comes along, for the way back.
   const back = typeof next === "string" && typeof title === "string" && title.trim() ? withTitle(next, title.trim().slice(0, 200)) : next;
   const nextPath = typeof back === "string" ? safeRedirectPath(back, "") : "";
-  const [portal, session] = await Promise.all([
-    prisma.project.findUnique({ where: { slug: project }, select: { id: true, name: true, plan: true, portalAccess: true, ssoSecret: true, ssoSignInUrl: true } }),
-    getSession(),
-  ]);
-  const isPrivate = portal?.portalAccess === "PRIVATE";
-  // Signed in with an account that may not read it (e.g. one made by signing up while it was public).
-  const refused = isPrivate && session && !(await canReadPortal({ slug: project }, session.user.id)) ? session.user.email : null;
-  // A reader the team added, whose address isn't verified yet: an emailed sign-in link verifies it.
-  const unverified = refused && portal && (await invitedReader(portal.id, session!.user.id)) === "unverified";
+  // What the page shows anyone on the portal's address (portal.signIn): its name, whether it's private, where single sign-on
+  // sends people, and why a signed-in visitor is refused (their own address; whether the team added it and it isn't verified).
+  const portal = await (await serverCaller()).portal.signIn({});
+  const { private: isPrivate, refused, unverified, signedIn } = portal;
   // With SSO and the project's app's sign-in page, people sign in with their account there: its app signs them in and
   // sends them back through /sso with `redirect`. The page itself, with the button first, for the team (`?with=email`),
-  // on a private portal with readers the team added by email (who sign in by email), on a private portal whose plan no
-  // longer has private portals (the team's only: the app's sign-in would send people back here, round and round), and
-  // to say a sign-in link or handoff failed.
-  const ssoUrl = portal?.ssoSecret && portal.ssoSignInUrl ? URL.parse(portal.ssoSignInUrl) : null;
+  // where the page stays (`keepPage`: readers the team added by email, or a plan without private portals), and to say a
+  // sign-in link or handoff failed.
+  const ssoUrl = portal.sso ? URL.parse(portal.sso) : null;
   ssoUrl?.searchParams.set("redirect", nextPath || "/");
-  const keepPage =
-    !!ssoUrl &&
-    isPrivate &&
-    !!portal &&
-    (!planIncludes(portal.plan, "privatePortal") || !!(await prisma.portalReader.findFirst({ where: { projectId: portal.id }, select: { id: true } })));
-  if (ssoUrl && !keepPage && via !== "email" && handoff !== "failed" && link !== "failed") {
+  if (ssoUrl && !portal.keepPage && via !== "email" && handoff !== "failed" && link !== "failed") {
     redirect(ssoUrl.href);
   }
 
@@ -70,11 +55,11 @@ export default async function PortalSignInPage(props: PageProps<"/portal/[projec
           </AlertDescription>
         </Alert>
       )}
-      {portal && isPrivate && (!session || refused) && (
+      {isPrivate && (!signedIn || refused) && (
         <Alert>
           <LockIcon />
           <AlertDescription className="break-words">
-            {unverified
+            {unverified && refused
               ? t("unverified", { email: refused, name: portal.name })
               : refused
                 ? t("refused", { email: refused, name: portal.name })
@@ -82,7 +67,7 @@ export default async function PortalSignInPage(props: PageProps<"/portal/[projec
           </AlertDescription>
         </Alert>
       )}
-      {portal && ssoUrl && (
+      {ssoUrl && (
         <>
           {/* Names run up to 60 characters: the button grows to wrap them. */}
           <a
@@ -107,12 +92,12 @@ export default async function PortalSignInPage(props: PageProps<"/portal/[projec
           signUp={!isPrivate}
           // With SSO the portal's sign-up sends people to sign in on the team's app: the app's sign-up, and back.
           signUpOnApp={!!ssoUrl}
-          title={portal ? t("signInTo", { name: portal.name }) : undefined}
+          title={t("signInTo", { name: portal.name })}
           description={t("description")}
-          mark={<PortalMark name={portal?.name ?? project} />}
+          mark={<PortalMark name={portal.name} />}
           // Where they were; not a page that would bring them back here (a private portal's, or Account).
           back={
-            isPrivate ? undefined : { name: portal?.name ?? project, href: /^\/account(?:[/?#]|$)/.test(splitLanguage(nextPath)?.path ?? nextPath) ? "/" : nextPath || "/" }
+            isPrivate ? undefined : { name: portal.name, href: /^\/account(?:[/?#]|$)/.test(splitLanguage(nextPath)?.path ?? nextPath) ? "/" : nextPath || "/" }
           }
           teamHref={at(nextPath ? `/continue?${new URLSearchParams({ redirect: nextPath })}` : "/continue")}
         />

@@ -1,9 +1,6 @@
-import { prisma } from "@tuti/db";
-import { planIncludes } from "@tuti/shared";
 import { cn } from "cn";
 import { ClockIcon } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 
 import { AutopilotPanes, ChangeLink } from "@/components/autopilot-list";
 import { CollectionIcon } from "@/components/collection-icon";
@@ -15,8 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { changeRow, updateChips } from "@/lib/autopilot-words";
 import { formatDate, longDuration, shortDuration } from "@/lib/format";
 import { lucideIcon } from "@/lib/lucide-icons";
-import { getMembership } from "@/server/membership";
-import { type AutopilotTarget, autopilotTargets, codeChangeList, type CodeChangeView, waitingUpdates } from "@/server/operations/code-changes";
+import type { AutopilotTarget, CodeChangeView } from "@/server/operations/code-changes";
+import { serverCaller } from "@/server/trpc/server";
 
 /** Autopilot's sections, in their order. */
 const SECTIONS = { feedback: "Feedback", help_center: "Help center" } as const;
@@ -30,24 +27,7 @@ const SECTIONS = { feedback: "Feedback", help_center: "Help center" } as const;
  */
 export default async function AutopilotLayout({ children, params }: LayoutProps<"/app/[project]/autopilot">) {
   const { project: slug } = await params;
-  const membership = await getMembership(slug);
-  if (!membership) {
-    notFound();
-  }
-  const projectId = membership.project.id;
-  // To review in full (it's the team's queue); the rest, the latest.
-  const [targets, decided, toReview, latest, { plan }] = await Promise.all([
-    autopilotTargets(projectId),
-    autopilotTargets(projectId, { decided: true }),
-    codeChangeList(projectId, { toReview: true }),
-    codeChangeList(projectId),
-    prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true } }),
-  ]);
-  // On a plan without Autopilot, those here are kept but can't be analysed (codeChanges.analyse refuses).
-  const included = planIncludes(plan, "codeChanges");
-  const queued = new Set(toReview.map((change) => change.id));
-  const rest = latest.filter((change) => !queued.has(change.id));
-  const waiting = await waitingUpdates(projectId, toReview.filter((change) => change.waiting > 0).map((change) => change.id));
+  const { toReview: targets, reviewed: decided, changes, waiting, included } = await (await serverCaller()).autopilot.list({ project: slug });
   // A post or article, in its board or collection: its title (the whole row opens it; cut to a line, in full on hover)
   // and its badge, and when its updates go out by themselves.
   const targetRow = (target: AutopilotTarget) => ({
@@ -98,7 +78,7 @@ export default async function AutopilotLayout({ children, params }: LayoutProps<
   const row = (change: CodeChangeView) => {
     const { badge, reason, action } = changeRow(change);
     const href = `/app/${slug}/autopilot/activity/${change.id}`;
-    const mine = waiting.get(change.id);
+    const mine = waiting[change.id];
     return {
       id: `activity/${change.id}`,
       title: change.title,
@@ -175,8 +155,7 @@ export default async function AutopilotLayout({ children, params }: LayoutProps<
       ),
     };
   };
-  // Activity: every pull request, those with something for the team first; those with nothing to do folded away.
-  const changes = [...toReview, ...rest].sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
+  // Activity: every pull request (those with nothing to do folded away).
   return (
     <AutopilotPanes
       projectSlug={slug}

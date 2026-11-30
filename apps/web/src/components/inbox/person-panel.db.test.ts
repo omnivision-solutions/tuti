@@ -2,9 +2,9 @@ import { prisma } from "@tuti/db";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 
-import { call } from "@/server/operations/run";
 import { deleteUser, userAccounts } from "@/server/operations/users";
 import { upsertProjectUser } from "@/server/project-users";
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 import { PersonPanel } from "./person-panel";

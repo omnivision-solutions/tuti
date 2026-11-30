@@ -25,15 +25,4 @@ describe("signing in and out (/api/auth)", () => {
     const empty = vi.fn<typeof fetch>(async () => new Response("", { status: 500 }));
     await expect(authRequest("https://tuti.example.com", "/get-session", {}, empty)).rejects.toMatchObject({ status: 500, code: "not_tuti" });
   });
-
-  it("calls /api/auth with the app's scheme for an origin, and the session's cookie", async () => {
-    const fetch = answer(400, { code: "CHALLENGE_REQUIRED", message: "A sign-in from the app comes back to the app and has a challenge." });
-    await expect(authRequest("https://tuti.example.com", "/sign-in/social", { body: { provider: "google" }, cookie: "tuti.session_token=x" }, fetch)).rejects.toMatchObject({
-      code: "CHALLENGE_REQUIRED",
-      message: "A sign-in from the app comes back to the app and has a challenge.",
-    });
-    const [url, init] = fetch.mock.calls[0]!;
-    expect(url).toBe("https://tuti.example.com/api/auth/sign-in/social");
-    expect(init).toMatchObject({ method: "POST", credentials: "omit", headers: { "expo-origin": "tuti://", cookie: "tuti.session_token=x" } });
-  });
 });

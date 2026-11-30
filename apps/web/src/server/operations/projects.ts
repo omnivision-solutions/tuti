@@ -1,12 +1,12 @@
 import { Prisma, prisma } from "@tuti/db";
-import { applyPlanLicense, grantLicenseCredits } from "@tuti/jobs";
+import { applyPlanLicense, giveFreeCreditsIn, grantLicenseCredits } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { z } from "zod";
 
 import { appPortalMount, isAppPortalOwner } from "@/lib/app-portal";
 import { isReservedSlug, SLUG_PATTERN } from "@/lib/project-slugs";
 
-import { addSampleContent as addSample, removeSampleContent as removeSample } from "../sample-content";
+import { addSampleContent as addSample, hasSampleContent, removeSampleContent as removeSample } from "../sample-content";
 import { startTrial } from "../trials";
 import { type Actor, defineOperation, OperationError } from "./define";
 import { person } from "./team";
@@ -57,6 +57,8 @@ export const createProject = defineOperation({
           },
           select: { id: true },
         });
+        // Its free credits (credits.free), from the start: emails past the included ones, and the AI, spend them.
+        await giveFreeCreditsIn(tx, id);
         // A license on the account with no project it could go on (what Licenses' "Create a project" is for: redeemed
         // before there was one) goes on this one, in place of a trial. One unassigned while there's a project to move it
         // to stays put. Locked, so assigning it elsewhere meanwhile waits and then finds it taken.
@@ -85,6 +87,20 @@ export const createProject = defineOperation({
     }
     return { project: slug };
   },
+});
+
+/** Internal: whether the project has sample content: the first run's "What will you use?" offers it once. */
+export const getSampleContent = defineOperation({
+  name: "sampleContent.get",
+  title: "Get the sample content",
+  summary: "Whether the project has sample content.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({ present: z.boolean() }),
+  run: async ({ projectId }) => ({ present: await hasSampleContent(projectId) }),
 });
 
 /** Internal: sample content to try things with, for the project's picks (server/sample-content.ts): its first run, and Home. */

@@ -367,8 +367,6 @@ test.each([
 test.each([
   { meanwhile: "the analysis switch turned off", change: () => prisma.project.update({ where: { id: project.id }, data: { analyseCodeChanges: false } }) },
   { meanwhile: "the credits running out", change: async () => vi.stubEnv("TUTI_CONFIG", creditsOn()) },
-  // Credits turned on with free ones the project hasn't been given yet: checked without giving them, which (a transaction
-  // of its own on the project's row) would wait on the lock the check holds, and time out.
   { meanwhile: "the repository disconnected", change: () => prisma.githubRepository.deleteMany({ where: { connection: { projectId: project.id } } }) },
   { meanwhile: "the article unpublished", change: () => prisma.article.update({ where: { id: article.id }, data: { publishedAt: null } }) },
   {
@@ -384,12 +382,6 @@ test.each([
     meanwhile: "a Verify all started, the article in it",
     change: () => prisma.verifyAll.create({ data: { projectId: project.id, startedById: owner.id, articleIds: [article.id], taken: 0 } }),
   },
-  {
-    meanwhile: "credits turned on, free ones not given yet,",
-    change: async () => {
-      vi.stubEnv("TUTI_CONFIG", creditsOn({ free: 50 }));
-    },
-  },
 ])("$meanwhile while the model decided: no run", async ({ change }) => {
   await landArticleEdit(project.id, article.id, 111, setBlock(2, "Each plan has 8 seats."));
   await landArticleEdit(project.id, article.id, 112, setBlock(4, "Owners, admins or members."));
@@ -401,6 +393,25 @@ test.each([
   }) as typeof prisma.$transaction);
   expect(await decide()).toBe(false);
   expect(await prisma.articleVerification.count({ where: { articleId: article.id, startedReason: { notIn: ["", EARLIER_TRY] } } })).toBe(0);
+});
+
+// Credits turned on with free ones the project hasn't been given yet, while the model decided: given under the check's
+// lock, in its transaction (a transaction of their own on the project's row would wait on that lock), so it isn't out
+// of them, and the run goes ahead.
+test("credits turned on, free ones not given yet, while the model decided: given then, and it runs", async () => {
+  await landArticleEdit(project.id, article.id, 113, setBlock(2, "Each plan has 8 seats."));
+  await landArticleEdit(project.id, article.id, 114, setBlock(4, "Owners, admins or members."));
+  model.decide({ verify: 0.9 });
+  const transaction = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
+  vi.spyOn(prisma, "$transaction").mockImplementationOnce((async (...args: unknown[]) => {
+    vi.stubEnv("TUTI_CONFIG", creditsOn({ free: 50 }));
+    return transaction(...args);
+  }) as typeof prisma.$transaction);
+  model.reply(PICK);
+  model.reply(NOTHING);
+  expect(await decide()).toBe(true);
+  expect(await prisma.creditGrant.count({ where: { projectId: project.id, source: "FREE" } })).toBe(1);
+  expect(await prisma.articleVerification.count({ where: { articleId: article.id, startedReason: { notIn: ["", EARLIER_TRY] } } })).toBe(1);
 });
 
 test("a run that can't be queued ends failed, not running", async () => {

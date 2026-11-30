@@ -32,7 +32,7 @@ export function latestAnnouncement(project: Prisma.ProjectWhereInput, reader: Re
 }
 
 /** When the project's latest announced entry from the last FRESH_DAYS that `reader` may read was published, if there is one. */
-export async function latestAnnouncedAt(project: Prisma.ProjectWhereInput, reader: Reader): Promise<Date | null> {
+async function latestAnnouncedAt(project: Prisma.ProjectWhereInput, reader: Reader): Promise<Date | null> {
   return (await latestAnnouncement(project, reader))?.publishedAt ?? null;
 }
 

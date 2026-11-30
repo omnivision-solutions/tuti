@@ -1,7 +1,5 @@
-import { type Doc, fromPlainText, toPlainText } from "@tuti/content";
-import { htmlToContent } from "@tuti/content/html";
 import { prisma } from "@tuti/db";
-import { type ApiDoc, type ApiReferenceState, onHelpCenter, specHtml } from "@tuti/shared/api-reference";
+import { type ApiDoc, type ApiReferenceState, onHelpCenter } from "@tuti/shared/api-reference";
 import { cache } from "react";
 
 import { locks, readable, restricted } from "@/lib/read-access";
@@ -39,8 +37,12 @@ export const apiReferencePage = cache(async (projectSlug: string, slug: string) 
   if (!row) {
     return null;
   }
-  const doc = row.doc as unknown as ApiDoc;
-  const { groups, operations } = shownInOrder(doc, row.state);
+  const spec = row.doc as unknown as ApiDoc;
+  const { groups, operations, types } = shownInOrder(spec, row.state);
+  // Only what's on the help center: never an operation, group or type the team hid, nor what the reader warned the team of,
+  // nor a signing scheme only hidden operations use (the help center shows the schemes its operations name).
+  const used = new Set(operations.flatMap((operation) => operation.auth.flat()));
+  const doc: ApiDoc = { ...spec, auth: spec.auth.filter((scheme) => used.has(scheme.key)), groups, operations, types, warnings: [] };
   const level = row.tab ?? (await firstTabLevel(row.projectId));
   const isRestricted = restricted([level]);
   const reader = isRestricted ? await currentReader(row.projectId) : null;
@@ -55,7 +57,6 @@ export const apiReferencePage = cache(async (projectSlug: string, slug: string) 
   }
   return {
     kind: "reference" as const,
-    projectId: row.projectId,
     reference: { ...reference, baseUrl: row.baseUrl, treeStyle: row.treeStyle, tryIt: row.tryIt },
     tab,
     doc,
@@ -71,9 +72,9 @@ export const apiReferencePage = cache(async (projectSlug: string, slug: string) 
  * spec's order within one). The first is where the reference's own address goes.
  */
 function shownInOrder(doc: ApiDoc, state: unknown) {
-  const { groups, operations } = onHelpCenter(doc, state as ApiReferenceState);
+  const { groups, operations, types } = onHelpCenter(doc, state as ApiReferenceState);
   const place = new Map(groups.map((group, at) => [group.key, at]));
-  return { groups, operations: operations.toSorted((a, b) => place.get(a.group)! - place.get(b.group)!) };
+  return { groups, operations: operations.toSorted((a, b) => place.get(a.group)! - place.get(b.group)!), types };
 }
 
 /**
@@ -99,26 +100,4 @@ export async function shownOperations(projectSlug: string, slugs: string[]) {
 
 export type ApiReferencePage = NonNullable<Awaited<ReturnType<typeof apiReferencePage>>>;
 
-/** A line with none of Markdown's marks: no address or email Markdown would link, and no two spaces at its end (a line break). */
-const PLAIN = /^(?![ \t]*(?:[-+]|\d+[.)])[ \t]|[ \t]*-{3,}[ \t]*$| {4}|\t|.*(?::\/\/|www\.|@| {2,}\r?$))[^\\`*_[\]<>#|~&=]*$/;
-
-/**
- * A spec's Markdown (a description) as content for RichText. A spec is untrusted: its Markdown becomes
- * HTML, which goes through the converter imports use (scripts, styles and attributes dropped, links kept
- * only when safe, images left out), and RichText renders the result as elements, never as markup.
- */
-export const markdownDoc = cache(async (text: string): Promise<Doc> => {
-  // Most parameters' descriptions are a plain sentence: no parser for those. As Markdown reads them: a blank line
-  // between paragraphs, and a line the spec wrapped is the same paragraph going on.
-  if (text.split("\n").every((line) => PLAIN.test(line))) {
-    const paragraphs = text.split(/\n\s*\n/).map((paragraph) => paragraph.trim().split(/\s*\n\s*/).join(" "));
-    return fromPlainText(paragraphs.join("\n\n"));
-  }
-  const content = await htmlToContent("article", specHtml(text));
-  return "error" in content ? fromPlainText(text) : content.doc;
-});
-
-/** A spec's Markdown as plain words, its first line only: a card's, a search listing's or llms.txt's description. */
-export async function firstLine(text: string | undefined): Promise<string> {
-  return text?.trim() ? (toPlainText(await markdownDoc(text)).split("\n").find((line) => line.trim()) ?? "").trim() : "";
-}
+export { firstLine, markdownDoc } from "@/lib/api-reference-markdown";

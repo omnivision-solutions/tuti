@@ -132,7 +132,8 @@ export const updateEmailPreferences = defineOperation({
       // In the reader's language (docs/plan.md L16): their saved one where it's one of the portal's others (the default's is
       // null); with none of the portal's saved, the page's they turned it on from (`language`), as the subscribe form does.
       const saved = await subscriberLanguage(context.projectId, userId);
-      const language = saved !== undefined ? saved : await pageLanguage(context.projectId, input.language);
+      // The page's: as the call says it (`language`), else as the portal's tRPC client does (Context's pageLanguage, checked).
+      const language = saved !== undefined ? saved : await pageLanguage(context.projectId, input.language ?? context.pageLanguage);
       await prisma.changelogSubscriber.createMany({ data: { ...at, language: language ?? null }, skipDuplicates: true });
       // One not confirmed yet (asked before, an address not proven then) takes that language as it's confirmed here, the
       // default's too; with neither, the one it was asked for in stays (undefined leaves it).

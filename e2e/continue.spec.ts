@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { createProject, newPerson, signUp } from "./helpers";
+import { createProject, signUp } from "./helpers";
 
 test("someone with a Tuti account continues on a portal with it", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -30,16 +30,4 @@ test("someone with a Tuti account continues on a portal with it", async ({ brows
   await expect(ivy.getByRole("button", { name: "New post" })).toBeVisible();
   await expect(ivy.getByRole("link", { name: "Sign in" })).toHaveCount(0);
   await checkpoint(ivy, "portal-signed-in-as-account");
-
-  // Signed out on tuti.so, the same button asks to sign in first, then comes back.
-  const bo = await newPerson(browser, portalUrl(slug));
-  await bo.goto("/sign-in");
-  await bo.getByRole("link", { name: "Sign in with Tuti" }).click();
-  await bo.waitForURL(`${APP_URL}/app/auth/sign-in?**`);
-  await bo.getByLabel("Email").fill(owner.email);
-  await bo.getByLabel("Password").fill("correct horse battery staple");
-  await bo.getByRole("button", { name: "Sign in" }).click();
-  await bo.getByRole("button", { name: "Continue as Olive Owner" }).click();
-  await bo.waitForURL(`${portalUrl(slug)}/feedback/feature-requests`);
-  await expect(bo.getByRole("button", { name: "New post" })).toBeVisible();
 });

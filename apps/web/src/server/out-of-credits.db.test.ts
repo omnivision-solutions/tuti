@@ -9,7 +9,7 @@ import { createChangelogEntry, draftChangelogEntry } from "@/server/operations/c
 import { answerQuestion } from "@/server/operations/docs-ask";
 import { getDocsInsights } from "@/server/operations/docs-insights";
 import { createArticle, publishArticle, unpublishArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** Out of credits (docs/plan.md, AI usage per project): each feature pauses its own way, without asking the AI. */

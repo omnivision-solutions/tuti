@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { timeAgo } from "@/lib/format";
 import { type CommentSort, threads } from "@/lib/comment-threads";
 import { cn } from "@/lib/utils";
-import { displayDoc } from "@/server/content";
+import { displayDoc } from "@/lib/display-doc";
 
 export type CommentView = {
   id: string;

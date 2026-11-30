@@ -3,11 +3,9 @@ import { notFound, permanentRedirect } from "next/navigation";
 
 import { DocsArticle, DocsCollectionPage, docsPageListing, DocsTabPage } from "@/components/portal-docs";
 import { ApiReferenceLanding, referenceListing } from "@/components/portal-api-operation";
-import { apiReferencePage } from "@/server/api-reference-queries";
-import { articleAddresses, articleNamed, docsPage, landingAddresses } from "@/server/docs-queries";
-import { portalLinks } from "@/server/portal-base";
-import { portalPageMetadata } from "@/server/portal-metadata";
-import { pageTranslator } from "@/server/portal-language";
+import { portalDocsPage } from "@/lib/portal-docs-reads";
+import { pageTranslator, portalLinks } from "@/lib/portal-request";
+import { shellPageMetadata } from "@/lib/portal-shell-metadata";
 
 /**
  * Search results show the page's title and its first lines (an article's) or its description (a
@@ -16,62 +14,59 @@ import { pageTranslator } from "@/server/portal-language";
  */
 export async function generateMetadata(props: PageProps<"/portal/[project]/docs/[slug]">): Promise<Metadata> {
   const { project, slug } = await props.params;
-  const page = await docsPage(project, slug);
+  const page = await portalDocsPage(project, slug);
   const path = `/docs/${slug}`;
-  if (!page) {
-    // An API reference's, else none.
-    const listing = await referenceListing(project, slug);
-    return listing ? portalPageMetadata(project, { ...listing, path }) : {};
-  }
-  if (page.kind === "redirect") {
+  if (!page || page.view.kind === "redirect") {
     return {};
   }
+  const { tab, view } = page;
   // "Documentation" in the page's language.
   const docs = (await pageTranslator("header")).t("docs");
-  if (page.kind === "tab") {
-    if (page.tab.locked || page.landing.kind === "overview") {
-      return portalPageMetadata(project, { title: `${page.tab.name} · ${docs}`, path, noindex: page.tab.locked });
-    }
-    if (page.landing.kind === "reference") {
-      return portalPageMetadata(project, { ...((await referenceListing(project, page.landing.slug)) ?? { title: page.landing.name }), path });
+  if (view.kind === "reference") {
+    return shellPageMetadata({ ...(await referenceListing(view.reference)), path });
+  }
+  if (tab) {
+    if (view.kind === "lockedTab" || view.kind === "overview") {
+      return shellPageMetadata({ title: `${tab.name} · ${docs}`, path, noindex: view.kind === "lockedTab" });
     }
     // An article in its place: in each language it's translated into, here.
-    return portalPageMetadata(project, { ...docsPageListing(page.landing, docs), path, ...(page.landing.kind === "article" && { addresses: await landingAddresses(project, page.landing.slug, path) }) });
+    return shellPageMetadata({ ...docsPageListing(view as Parameters<typeof docsPageListing>[0], docs), path, ...(view.kind === "article" && { addresses: view.addresses }) });
+  }
+  if (view.kind === "collection") {
+    return shellPageMetadata({ ...docsPageListing(view, docs), path });
+  }
+  if (view.kind !== "article" && view.kind !== "locked") {
+    return {};
   }
   // An article's page: in each language it's translated into, at its slug there (its canonical there); else in the default
   // language's (canonical there, by its default-language slug), with its line saying so (docs/plan.md, "A page not yet translated").
-  const article = page.kind === "article" || page.kind === "locked" ? await articleNamed(project, slug) : null;
-  return portalPageMetadata(project, {
-    ...docsPageListing(page, docs),
-    path: article ? `/docs/${article.slug}` : path,
-    markdown: page.kind === "article",
-    ...(article && { addresses: await articleAddresses(project, article.slug) }),
-  });
+  return shellPageMetadata({ ...docsPageListing(view, docs), path: `/docs/${view.slug}`, markdown: view.kind === "article", addresses: view.addresses });
 }
 
 /** /docs/<slug>: an article, a tab, a collection or an API reference (one name each), or where one went since. */
 export default async function DocsSlugPage(props: PageProps<"/portal/[project]/docs/[slug]">) {
   const at = await portalLinks();
   const { project, slug } = await props.params;
-  const page = await docsPage(project, slug);
+  const page = await portalDocsPage(project, slug);
   if (!page) {
-    // An API reference's, else a 404.
-    if (!(await apiReferencePage(project, slug))) {
-      notFound();
-    }
-    return <ApiReferenceLanding project={project} slug={slug} />;
+    notFound();
   }
-  if (page.kind === "redirect") {
-    permanentRedirect(at(page.path));
+  const { tab, view } = page;
+  if (view.kind === "redirect") {
+    permanentRedirect(at(view.path));
   }
-  switch (page.kind) {
-    case "tab":
-      return <DocsTabPage project={project} docs={page.docs} tab={page.tab} landing={page.landing} path={`/docs/${slug}`} />;
+  if (tab) {
+    return <DocsTabPage project={project} page={page} path={`/docs/${slug}`} />;
+  }
+  switch (view.kind) {
+    case "reference":
+      return <ApiReferenceLanding page={page} view={view} />;
     case "collection":
-      return <DocsCollectionPage project={project} page={page} />;
+      return <DocsCollectionPage page={page} view={view} />;
     case "article":
     case "locked":
-      // By its default-language slug (its Markdown, the tree's current page), whichever language's address it's at.
-      return <DocsArticle project={project} slug={(await articleNamed(project, slug))?.slug ?? slug} own={slug} article={page.article} />;
+      return <DocsArticle project={project} page={page} view={view} />;
+    default:
+      notFound();
   }
 }

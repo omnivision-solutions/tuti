@@ -6,11 +6,11 @@ import ChangelogEntryEditorPage from "@/app/app/(workspace)/[project]/changelog/
 import { ChangelogForm } from "@/components/changelog";
 import { ChangelogEntryVersionEditor } from "@/components/changelog-languages";
 import { LeftoverScreenshots } from "@/components/screenshot-lines";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createChangelogEntry, publishChangelogEntry } from "./operations/changelog";
 import { updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 
 /** The team's changelog entry editor page (changelog.editor through the caller): what it renders, as returned. */
 

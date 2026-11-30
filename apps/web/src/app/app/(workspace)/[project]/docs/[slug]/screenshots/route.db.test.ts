@@ -3,7 +3,7 @@ import { newestRevision } from "@tuti/jobs";
 import { beforeEach, expect, test } from "vitest";
 
 import { createArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { GET } from "./route";

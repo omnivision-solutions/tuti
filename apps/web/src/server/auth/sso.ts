@@ -13,6 +13,7 @@ import { MAX_READER_GROUPS, readerGroup } from "@/lib/reader-groups";
 import { safeRedirectPath } from "@/lib/redirects";
 import { propertyChanges } from "@tuti/shared/user-properties";
 import { baseFrom, withBase } from "@/lib/portal-base";
+import type { SsoErrorCode } from "@/lib/sso-errors";
 
 /**
  * JWT single sign-on.
@@ -31,15 +32,7 @@ import { baseFrom, withBase } from "@/lib/portal-base";
 const MAX_TOKEN_LIFETIME_SECONDS = 10 * 60;
 const CLOCK_TOLERANCE_SECONDS = 30;
 
-export const SSO_ERROR_CODES = [
-  "sso_not_enabled",
-  "invalid_token",
-  "expired_token",
-  "token_lifetime_too_long",
-  "token_already_used",
-  "invalid_claims",
-] as const;
-export type SsoErrorCode = (typeof SSO_ERROR_CODES)[number];
+export { SSO_ERROR_CODES, type SsoErrorCode } from "@/lib/sso-errors";
 
 const claimsSchema = z.object({
   sub: z.string().min(1).max(255),

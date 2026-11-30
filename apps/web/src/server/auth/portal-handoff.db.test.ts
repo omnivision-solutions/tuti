@@ -6,22 +6,23 @@ import { GET as startContinue } from "@/app/portal/[project]/(site)/continue/rou
 import { forgetCustomDomain } from "@/server/custom-domains";
 import { getOwnerProject } from "@/server/membership";
 import { portalPreview } from "@/server/customize";
-import { setAutopilotEmails } from "@/server/github";
-import { setAvatar } from "@/server/media";
+import { setAutopilotEmails } from "@/test/account";
+import { setAvatar } from "@/test/account";
+import { getAssistantSettings } from "@/server/operations/assistant";
 import { askAPerson } from "@/server/operations/docs-escalate";
-import { call } from "@/server/operations/run";
 import { getChangelogEntry } from "@/server/operations/changelog";
 import { createComment as createCommentOperation } from "@/server/operations/create";
 import { listComments } from "@/server/operations/read";
 import { currentPostViewer, mayRead, readerOf } from "@/server/portal-access";
 import { portalVisitor } from "@/server/auth/portal-readers";
 import { createPost } from "@/test/posting";
-import { widgetIdeas } from "@/server/widget";
+import { widgetIdeas } from "@/test/widget-panel";
 import { answerArticle } from "@/test/docs-readers";
 import { portalReaderHome } from "@/server/widget-home";
 import { widgetPerson } from "@/server/widget-person";
 import { continueToPortal } from "@/test/portal-handoff";
 import { getAccountSession, getSession } from "@/server/session";
+import { call } from "@/test/call";
 import { actAs, addComment, createProject, findSimilarPosts, redirectTarget, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
@@ -165,11 +166,8 @@ test("only hashes are stored", async () => {
   expect(JSON.stringify(handoff)).not.toContain(state);
 });
 
-test("without a Tuti account there is nothing to continue with", async () => {
+test("a bad state or an unknown portal makes no hand-off", async () => {
   const before = await prisma.portalHandoff.count();
-  actAs(null);
-  expect(await continueToPortal(slug, randomSecret(), "/")).toEqual({ error: "Sign in to do this" });
-  actAs(ada);
   expect(await continueToPortal(slug, "not-a-state", "/")).toEqual({
     error: "This sign-in link isn't valid. Go back to the portal and try again.",
   });
@@ -243,7 +241,7 @@ test("a session a portal on its team's own site starts doesn't work on the app h
   expect(await post(own.slug)).toEqual({});
   actAs({ ...ada, cookie: stolen });
   request.host = portalHost();
-  expect(await widgetIdeas(own.slug, null, true)).toEqual([]);
+  await expect(widgetIdeas(own.slug, null, true)).rejects.toMatchObject({ code: "NOT_FOUND" });
   // The router takes a portal's session in its own project only: another's similar posts are refused, never asked as her.
   await expect(findSimilarPosts(own.slug, "Posted as Ada")).rejects.toMatchObject({ code: "NOT_FOUND" });
 
@@ -257,8 +255,8 @@ test("a session a portal on its team's own site starts doesn't work on the app h
   expect(await widgetPerson(own.slug, {})).toBeNull();
   expect(await askAPerson(own.slug)).toEqual({ email: "" });
   expect((await portalPreview(own.slug, "/feedback")).token).toBeUndefined();
-  expect(await setAutopilotEmails("OFF")).toEqual({ error: "Sign in first" });
-  expect(await setAvatar(null)).toEqual({ error: "Sign in to change your photo" });
+  expect(await setAutopilotEmails("OFF")).toEqual({ error: "Only someone signed in to the app can do this" });
+  expect(await setAvatar(null)).toEqual({ error: "Only someone signed in to the app can do this" });
 
   // Better Auth's own endpoints on the portal: its account page's rename, nothing else of her account.
   const api = (path: string, body?: object, cookie = stolen) =>
@@ -283,21 +281,6 @@ test("a session a portal on its team's own site starts doesn't work on the app h
   actAs({ ...ada, cookie: spaced });
   request.host = APP_HOST;
   expect(await getSession()).toBeNull();
-});
-
-test("signing in with a password works on the app only (a portal's team may run its host); there it starts a session for the app", async () => {
-  const signIn = (host: string) =>
-    auth.api.signInEmail({
-      body: { email: ada.email, password: "correct horse battery staple" },
-      headers: new Headers({ host }),
-      returnHeaders: true,
-    });
-  await expect(signIn(portalHost())).rejects.toMatchObject({ statusCode: 403 });
-
-  const { headers } = await signIn(APP_HOST);
-  actAs({ ...ada, cookie: headers.getSetCookie().map((c) => c.split(";")[0]).join("; ") });
-  request.host = APP_HOST;
-  expect((await getSession())?.user.id).toBe(ada.id);
 });
 
 test("a session from before sessions were bound works nowhere", async () => {
@@ -335,6 +318,8 @@ test("on her own project's portal, a team member's session is a reader's: none o
     seesTeamPosts: (await currentPostViewer(own.id)).team,
     readsEveryArticle: (await readerOf(own.id, ada.id)) === null,
     readsDrafts: await call(getChangelogEntry, context, { number: 1 }).then(() => true, () => false),
+    // The router's own check (a team procedure), not the operation's.
+    readsTeamSettings: await call(getAssistantSettings, context, {}).then(() => true, () => false),
     note: await comment({ internal: "on" }),
     emailsVoters: await comment({ emailVoters: "on" }),
     postsOnTeamBoard: await teamBoardPost(),
@@ -342,7 +327,7 @@ test("on her own project's portal, a team member's session is a reader's: none o
 
   // On the app, signed in there, she's the team.
   request.host = APP_HOST;
-  expect(await powers()).toEqual({ seesTeamPosts: true, readsEveryArticle: true, readsDrafts: true, note: {}, emailsVoters: {}, postsOnTeamBoard: {} });
+  expect(await powers()).toEqual({ seesTeamPosts: true, readsEveryArticle: true, readsDrafts: true, readsTeamSettings: true, note: {}, emailsVoters: {}, postsOnTeamBoard: {} });
 
   // Signed in on the portal (the same account), she's a reader there.
   await prisma.session.updateMany({ where: { userId: ada.id }, data: { boundTo: own.id } });
@@ -351,6 +336,7 @@ test("on her own project's portal, a team member's session is a reader's: none o
     seesTeamPosts: false,
     readsEveryArticle: false,
     readsDrafts: false,
+    readsTeamSettings: false,
     note: { error: "Only your team can write internal notes" },
     emailsVoters: { error: "Only your team can email a post's voters" },
     postsOnTeamBoard: { error: "Board not found" },

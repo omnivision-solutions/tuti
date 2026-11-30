@@ -487,13 +487,6 @@ describe("a conversation the AI has", () => {
     focus.mockRestore();
   });
 
-  it("shows the reply box for the team's own, with no Take over", async () => {
-    serve({ ...withAi, handledBy: "team" });
-    await render(<ConversationRoute />);
-    expect(await screen.findByLabelText("Reply")).toBeTruthy();
-    expect(screen.queryByText("The AI has this conversation.")).toBeNull();
-  });
-
   it("puts the reply box back when a teammate elsewhere takes it over, and takes it away when the AI gets one", async () => {
     serve(withAi);
     await render(<ConversationRoute />);
@@ -532,6 +525,17 @@ describe("a conversation the AI has", () => {
     expect(await screen.findByText("Take over first, then Edit.")).toBeTruthy();
     expect(getDraft(key).unsent).toEqual([edit]);
     expect(getDraft(key).reply).toBe("");
+  });
+
+  it("puts no unsent reply back over what's being written: Edit says to send or clear it first", async () => {
+    updateDraft(key, (draft) => ({ ...draft, reply: "Also: the export", unsent: [edit] }));
+    serve({ ...withAi, handledBy: "team" });
+    await render(<ConversationRoute />);
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Edit" }));
+    expect(await screen.findByText("Send or clear what's being written first, then Edit.")).toBeTruthy();
+    expect(getDraft(key).unsent).toEqual([edit]);
+    expect(getDraft(key).reply).toBe("Also: the export");
   });
 
   it("says Priority on its page while it's marked, as the details sheet changes it", async () => {
@@ -576,7 +580,8 @@ describe("a conversation the AI has", () => {
 
     it("reads one kept before the app knew who has it as the team's, and not priority", async () => {
       // As a version of the app from before kept it (or a server from before answered): neither field.
-      keep(conversationKey(mockSession, 12), conversation([message({})]), cacheGeneration(), mockSession.owner);
+      const { handledBy: _handledBy, priority: _priority, ...old } = conversation([message({})]);
+      keep(conversationKey(mockSession, 12), old, cacheGeneration(), mockSession.owner);
       offline();
       await render(<ConversationRoute />);
 

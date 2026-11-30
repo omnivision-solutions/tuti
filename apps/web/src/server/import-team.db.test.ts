@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test, vi } fro
 
 import { importSummary } from "@/lib/import-parts";
 import { getImport, startImport } from "@/server/operations/imports";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, redirectTarget, signUp, type TestUser, withoutEmail } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 

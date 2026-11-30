@@ -28,8 +28,6 @@ export type ExpoPushFake = {
   failSends: Set<number>;
   /** How many /send requests have come in. */
   sends: number;
-  /** The status to answer every request with instead (e.g. 500), or 200. */
-  status: number;
   close(): Promise<void>;
 };
 
@@ -46,15 +44,12 @@ export const deviceNotRegistered = (token: string): Outcome => ({
  */
 export async function startExpoPushFake(): Promise<ExpoPushFake> {
   let tickets = 0;
-  const fake: ExpoPushFake = { env: { EXPO_PUSH_URL: "" }, sent: [], unregistered: new Set(), rateExceeded: new Set(), errors: new Map(), receipts: {}, asked: [], projects: new Map(), failing: new Set(), failSends: new Set(), sends: 0, status: 200, close: async () => {} };
+  const fake: ExpoPushFake = { env: { EXPO_PUSH_URL: "" }, sent: [], unregistered: new Set(), rateExceeded: new Set(), errors: new Map(), receipts: {}, asked: [], projects: new Map(), failing: new Set(), failSends: new Set(), sends: 0, close: async () => {} };
   const server = createServer((req, res) => {
     let raw = "";
     req.on("data", (chunk) => (raw += chunk));
     req.on("end", () => {
       const answer = (status: number, body: unknown) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
-      if (fake.status !== 200) {
-        return answer(fake.status, { errors: [{ code: "INTERNAL_SERVER_ERROR", message: "The fake was told to fail" }] });
-      }
       const body = JSON.parse(raw) as unknown;
       if (req.url === "/send") {
         if (fake.failSends.has(++fake.sends)) {

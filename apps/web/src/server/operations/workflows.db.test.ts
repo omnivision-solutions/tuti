@@ -2,10 +2,10 @@ import { prisma } from "@tuti/db";
 import { expect, test } from "vitest";
 
 import { MAX_WORKFLOWS } from "@/lib/workflows";
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 import { deleteGroup } from "./groups";
-import { call } from "./run";
 import { createWorkflow, deleteWorkflow, getWorkflow, listWorkflows, moveWorkflow, updateWorkflow } from "./workflows";
 
 /** The inbox's workflows over the API (docs/plan.md, Inbox automation, W8): each trigger's ordered list. */

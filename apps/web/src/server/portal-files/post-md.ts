@@ -9,7 +9,7 @@ import { postNumberFromParam, postPath } from "@/lib/post-urls";
 import { displayDoc } from "@/server/content";
 import { portalAddress } from "@/server/custom-domains";
 import { mediaUrls } from "@/server/media-urls";
-import { portalHref } from "@/server/portal-base";
+import { portalHref } from "@/lib/portal-request";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { visibleEntry } from "@/lib/reader-groups";
 import { canSeePost, SIGNED_OUT_VIEWER } from "@/server/post-visibility";

@@ -7,13 +7,13 @@ vi.mock("next/server", async (original) => ({ ...(await original<typeof import("
 // The decision model down: every decision fails, as a timeout or a 5xx does.
 vi.mock("@tuti/shared", async (original) => ({ ...(await original<typeof import("@tuti/shared")>()), decide: () => Promise.reject(new Error("Decision request failed: 503")) }));
 
+import { call } from "@/test/call";
 import { actAs, createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 
 import { runAiTurn } from "./ai-turn";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { createArticle, publishArticle } from "./operations/docs";
-import { call } from "./operations/run";
 
 /** The AI's turn with the decision model failing (docs/plan.md, Inbox automation, W12): the answer model is asked whether the user asks for a person. */
 

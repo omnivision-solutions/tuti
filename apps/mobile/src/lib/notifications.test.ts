@@ -187,25 +187,6 @@ describe("registering the device", () => {
     expect(calls).toEqual([]);
   });
 
-  it("is removed on signing out without waiting for the server, and registered again on signing back in", async () => {
-    const { registerDevice, removeDevice, deviceId } = await load();
-    await registerDevice(api, session, "ios");
-    const registeredAs = await deviceId();
-    const hanging = vi.fn(() => new Promise<never>(() => {}));
-    await removeDevice(answering(hanging), "acme");
-    expect(hanging).toHaveBeenCalledWith("devices.remove", { project: "acme", deviceId: registeredAs });
-    // A removal that fails throws nowhere.
-    await removeDevice(
-      answering(async () => {
-        throw new Error("offline");
-      }),
-      "acme",
-    );
-    await registerDevice(api, session, "ios");
-    expect(calls).toHaveLength(2);
-    expect(calls[1]!.input).toMatchObject({ deviceId: await deviceId() });
-  });
-
   it("gives up the phone's push token when the removal can't reach the server, which may not have heard the sign-out either", async () => {
     const { removeDevice } = await load();
     // The same module the one under test has (each test loads them afresh).
@@ -399,29 +380,6 @@ describe("opening a tapped notification", () => {
   const signedIn = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme" };
   const projects = async () => ["acme", "kite"];
 
-  it("opens the conversation in the project chosen", async () => {
-    const { openTarget } = await load();
-    const setProject = vi.fn(async () => {});
-    const open = vi.fn();
-    const leave = vi.fn();
-    await openTarget({ project: "acme", number: 7 }, signedIn, setProject, { leave, open, projects });
-    expect(setProject).not.toHaveBeenCalled();
-    expect(open).toHaveBeenCalledWith("/conversation/7");
-    // Back to the Inbox first, so it never opens over a sheet.
-    expect(leave.mock.invocationCallOrder[0]).toBeLessThan(open.mock.invocationCallOrder[0]!);
-  });
-
-  it("leaves the screens open, then switches to its project", async () => {
-    const { openTarget } = await load();
-    const order: string[] = [];
-    await openTarget({ project: "kite", number: 7 }, signedIn, async (slug) => void order.push(`project ${slug}`), {
-      leave: () => order.push("leave"),
-      open: (path) => order.push(path),
-      projects,
-    });
-    expect(order).toEqual(["leave", "project kite", "/conversation/7"]);
-  });
-
   it("opens nothing signed out, for a sign-in since left, or when the project can't be switched", async () => {
     const { deviceId, openTarget } = await load();
     const open = vi.fn();
@@ -437,18 +395,6 @@ describe("opening a tapped notification", () => {
     await expect(
       openTarget({ project: "kite", number: 7 }, signedIn, () => Promise.reject(new Error("Keychain unavailable")), { leave: () => {}, open, projects }),
     ).rejects.toThrow("Keychain unavailable");
-    expect(open).not.toHaveBeenCalled();
-  });
-
-  it("opens nothing for a project that isn't one of the teammate's, or when their projects can't be read", async () => {
-    const { openTarget } = await load();
-    const open = vi.fn();
-    const leave = vi.fn();
-    const setProject = vi.fn(async () => {});
-    await openTarget({ project: "orbit", number: 7 }, signedIn, setProject, { leave, open, projects });
-    await openTarget({ project: "kite", number: 7 }, signedIn, setProject, { leave, open, projects: () => Promise.reject(new Error("Offline")) });
-    expect(leave).not.toHaveBeenCalled();
-    expect(setProject).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
   });
 });

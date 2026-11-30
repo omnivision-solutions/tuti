@@ -4,9 +4,9 @@ import { prisma } from "@tuti/db";
 import { isValidElement } from "react";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 import { createApiReference } from "@/server/operations/api-references";
-import { call } from "@/server/operations/run";
 
 import FeedbackPage from "./[project]/feedback/page";
 import AdminSettingsLayout from "./[project]/settings/(admin)/layout";
@@ -177,4 +177,18 @@ test("Settings' layout (settings.access) shows its page to owners and admins, an
   }
   actAs(null);
   await expect(layout()).rejects.toMatchObject({ digest: expect.stringMatching(/^NEXT_REDIRECT;/) });
+});
+
+test("an Autopilot page opened by a mangled, over-long id is not found, not the error page", async () => {
+  actAs(owner);
+  const long = "x".repeat(400);
+  for (const file of ["[project]/autopilot/activity/[id]/page.tsx", "[project]/autopilot/feedback/[id]/page.tsx"]) {
+    const { default: page } = (await import(`./${file}`)) as { default: Page };
+    const thrown = await render(file, (input) => page({ ...(input as object), params: Promise.resolve({ project: project.slug, id: long }) })).then(
+      () => null,
+      (error: { digest?: string }) => error.digest,
+    );
+    // The activity page: not found; a post's review with nothing on it: back to Autopilot's list, saying so.
+    expect(thrown).toMatch(/^NEXT_(HTTP_ERROR_FALLBACK;404|REDIRECT;replace;\/app\/[^/]+\/autopilot\?gone=post)/);
+  }
 });

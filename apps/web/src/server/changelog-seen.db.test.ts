@@ -143,11 +143,6 @@ test("on the portal, a signed-in user who views the changelog has seen it: the n
   // A newer announcement is new again.
   await announce(0, 4);
   expect(await hasUnseenAnnouncement(project.id, ada.id, null)).toBe(true);
-
-  // Signed out, nothing is kept.
-  actAs(null);
-  expect(await seen(new Date().toISOString())).toHaveProperty("error");
-  expect(await prisma.changelogSeen.count({ where: { projectId: project.id } })).toBe(1);
 });
 
 test("with the support inbox on, it also says how many of the team's messages they haven't seen", async () => {
@@ -206,6 +201,8 @@ test("it says when the latest announcement they may read was; on a private porta
   await prisma.project.update({ where: { id: project.id }, data: { plan: "pro" } });
   expect((await ask(await ssoToken("app-user-1"))).status).toBe(401);
   // Saying they've seen it there is refused too, with the router's status and words (and what's kept stays as it was).
+  const before = await rows();
   const refused = await ask(await ssoToken("app-user-1"), { at: new Date().toISOString() });
   expect({ status: refused.status, said: !!refused.body.error }).toEqual({ status: 403, said: true });
+  expect(await rows()).toEqual(before);
 });

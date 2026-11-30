@@ -31,6 +31,8 @@ test("a reader reads a changelog entry in German at its German address, and in F
   await expect(title.locator("span[lang]")).toHaveAttribute("lang", "de");
   await expect(reader.getByText("Wechsle das Design im Profilmenü.")).toBeVisible();
   await expect(reader.locator('link[rel="canonical"]')).toHaveAttribute("href", `${portalUrl(slug)}/de/changelog/${number}`);
+  // Its alternates are the languages it's in: French isn't one.
+  await expect(reader.locator('link[rel="alternate"][hreflang="de"]')).toHaveAttribute("href", `${portalUrl(slug)}/de/changelog/${number}`);
   await expect(reader.locator('link[rel="alternate"][hreflang="fr"]')).toHaveCount(0);
   await checkpoint(reader, "changelog-entry-in-german");
   // The list too.

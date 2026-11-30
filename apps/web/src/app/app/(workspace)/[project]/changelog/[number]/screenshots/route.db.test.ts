@@ -2,7 +2,7 @@ import { prisma } from "@tuti/db";
 import { beforeEach, expect, test } from "vitest";
 
 import { createChangelogEntry } from "@/server/operations/changelog";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { GET } from "./route";

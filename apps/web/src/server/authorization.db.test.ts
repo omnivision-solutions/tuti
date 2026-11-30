@@ -4,16 +4,14 @@ import { imageKey, imageWidths } from "@tuti/content/media";
 import { Prisma, type TeamRole, prisma } from "@tuti/db";
 import { importsSettled, languageTranslationsDone, translationSource } from "@tuti/jobs";
 import { contentHash } from "@tuti/shared";
-import { SignJWT } from "jose";
 import sharp from "sharp";
 import { billingFile, type BrowserUseFake, configFile, startBrowserUseFake, type DnsFake, FAKE_FEATUREBASE_KEY, type FeaturebaseFake, type GithubFake, type ModelFake, type S3Fake, type SiteFake, startDnsFake, startFeaturebaseFake, startGithubFake, startModelFake, startS3Fake, startSiteFake, startStripeFake, startWebhookReceiver, type StripeFake, type WebhookReceiver } from "@tuti/testkit";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { hashInvitationToken } from "@tuti/jobs";
-import { generateSsoSecret } from "@/server/auth/sso";
-import { widgetToken } from "@/server/auth/widget-session";
 import { claimToken } from "@/server/appsumo";
+import { call, call as callOperation } from "@/test/call";
 import { actAs, callerAs, createProject, inGroupNamed, onPortal, signUp, type TestUser } from "@/test/helpers";
 import { testLicensePrivateKey } from "@/test/license";
 import { mailbox } from "@/test/mailbox";
@@ -21,21 +19,9 @@ import { TRPCError } from "@trpc/server";
 import type { OperationName } from "./operations";
 import { request } from "@/test/next-headers";
 
-import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
-import * as appSearch from "./app-search";
-import * as appWidget from "./app-widget";
-import * as github from "./github";
-import * as emailPreferences from "./email-preferences";
-import * as groups from "./groups";
-import * as licenseCheckout from "./license-checkout";
-import * as media from "./media";
-import * as planLicenses from "./plan-licenses";
-import * as readerLanguage from "./reader-language";
-import * as widget from "./widget";
 import { createApiReference } from "./operations/api-references";
 import { createCollection, createTab } from "./operations/docs";
-import { call } from "./operations/run";
 
 /**
  * Every server action, who may call it, and a valid call. The type lists each
@@ -46,18 +32,7 @@ import { call } from "./operations/run";
  * projects' teams, lower roles) without changing anything, and work for the
  * lowest level allowed (so the refusals aren't just bad arguments).
  */
-const modules = {
-  "app-search": appSearch,
-  "app-widget": appWidget,
-  github,
-  "email-preferences": emailPreferences,
-  groups,
-  "license-checkout": licenseCheckout,
-  media,
-  "plan-licenses": planLicenses,
-  "reader-language": readerLanguage,
-  widget,
-};
+const modules = {};
 
 const MATRIX_SPEC = JSON.stringify({ openapi: "3.1.0", info: { title: "Matrix", version: "1" }, paths: { "/posts": { get: { summary: "List posts", responses: { 200: { description: "OK" } } } } } });
 
@@ -76,93 +51,7 @@ type Case = {
 
 type Matrix = { [M in keyof typeof modules]: { [A in keyof (typeof modules)[M]]: Case } };
 
-const form = (fields: Record<string, string>) => {
-  const data = new FormData();
-  for (const [key, value] of Object.entries(fields)) {
-    data.set(key, value);
-  }
-  return data;
-};
-
 const matrix: Matrix = {
-  // A token for the account itself (none while ownPortal.widgetProject has SSO off; see app-widget.db.test.ts).
-  "app-widget": {
-    appWidgetToken: { allowed: "signed in", refusesSsoUsers: true, call: () => appWidget.appWidgetToken() },
-  },
-  "app-search": {
-    searchApp: { allowed: "MEMBER", call: (slug) => appSearch.searchApp(slug, "matrix") },
-  },
-  "email-preferences": {
-    setEmailPreference: { allowed: "signed in", refusesSsoUsers: true, call: (slug) => emailPreferences.setEmailPreference(slug, "followedPosts", false) },
-  },
-  // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
-  "reader-language": {
-    chooseLanguage: { allowed: "public", call: (slug) => readerLanguage.chooseLanguage(slug, "en") },
-  },
-  github: {
-    setAutopilotEmails: { allowed: "signed in", call: () => github.setAutopilotEmails("OFF") },
-  },
-  media: {
-    // Their own avatar, from their own upload.
-    setAvatar: { allowed: "signed in", call: () => media.setAvatar(null) },
-  },
-  groups: {
-    setUserColumns: { allowed: "ADMIN", call: (slug) => groups.setUserColumns(slug, ["company", "mrr"]) },
-  },
-  // Anyone with tuti.so/app/license's link may pay for the licence it names (see license-checkout.db.test.ts).
-  "license-checkout": {
-    buyLicense: {
-      allowed: "public",
-      call: () =>
-        withEnv({ LICENSE_PRIVATE_KEY: testLicensePrivateKey, APP_URL: "https://app.tuti.example" }, () =>
-          licenseCheckout.buyLicense(form({ installation: "matrix-installation", project: "matrix-project" })),
-        ),
-    },
-  },
-  // A license is its holder's: the fixture's admin holds one to assign, and another account one on its own project.
-  "plan-licenses": {
-    assignPlanLicense: { allowed: "ADMIN", takesIds: true, call: (slug, f) => planLicenses.assignPlanLicense(slug, f.planLicenseId) },
-    unassignPlanLicense: { allowed: "signed in", refusesSsoUsers: true, call: (_, f) => planLicenses.unassignPlanLicense(f.assignedPlanLicenseId) },
-    // A claim for an unclaimed license (from AppSumo's sign-in): it redirects to Licenses once claimed.
-    claimPlanLicense: { allowed: "signed in", refusesSsoUsers: true, call: (_, f) => planLicenses.claimPlanLicense(f.planLicenseClaim) },
-  },
-  widget: {
-    widgetSignIn: {
-      allowed: "public",
-      call: async (slug) => {
-        const secret = generateSsoSecret();
-        await prisma.project.update({ where: { slug }, data: { ssoSecret: secret } });
-        const now = Math.floor(Date.now() / 1000);
-        const jwt = await new SignJWT({ sub: "matrix-user", jti: crypto.randomUUID() })
-          .setProtectedHeader({ alg: "HS256" })
-          .setIssuedAt(now)
-          .setExpirationTime(now + 300)
-          .sign(new TextEncoder().encode(secret));
-        return widget.widgetSignIn(slug, jwt);
-      },
-    },
-    // Only clears the caller's own cookie.
-    widgetSignOut: { allowed: "public", call: () => widget.widgetSignOut() },
-    // Only the news of whoever the token is for.
-    widgetIdeaNews: {
-      allowed: "public",
-      call: async (slug) => {
-        const project = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true } });
-        return widget.widgetIdeaNews(slug, widgetToken(project.id, users.MEMBER.id));
-      },
-    },
-    // Reads only what the portal shows whoever's asking.
-    widgetIdeas: { allowed: "public", call: (slug) => widget.widgetIdeas(slug, null) },
-    widgetReacted: { allowed: "public", call: (slug) => widget.widgetReacted(slug, null, 1) },
-    widgetReact: {
-      allowed: "public",
-      call: async (slug) => {
-        const project = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true } });
-        return widget.widgetReact(slug, widgetToken(project.id, users.MEMBER.id), 1, "tada", true);
-      },
-    },
-  },
-
   // The inbox's workflows are settings: owners and admins only, like Settings → Inbox.
 };
 
@@ -696,8 +585,17 @@ const actionIs = (id: string, status: "PENDING" | "SCHEDULED" | "APPLIED") =>
   prisma.codeChangeAction.update({ where: { id }, data: { status, ...(status === "SCHEDULED" && { dueAt: new Date(Date.now() + 86_400_000) }) } });
 
 const procedures: { [N in OperationName]?: ProcedureCase } = {
+  // A claim for an unclaimed license (from AppSumo's sign-in), to the account that makes it.
+  "account.claimLicense": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _, f) => caller.account.claimLicense({ claim: f.planLicenseClaim }) },
+  "account.get": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.get({}) },
+  "account.licenses": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.licenses({}) },
   // The account's own (no project): anyone signed in to the app; never a key, nor a portal's session.
   "account.projects": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.projects({}) },
+  "account.setAutopilotEmails": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.account.setAutopilotEmails({ choice: "OFF" }) },
+  "account.setAvatar": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.account.setAvatar({ media: null }) },
+  "account.shell": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.shell({}) },
+  // The license "signed in" holds, on its own project.
+  "account.unassignLicense": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _, f) => caller.account.unassignLicense({ licenseId: f.assignedPlanLicenseId }) },
   "aiFirst.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiFirst.get({ project: slug }) },
   "aiFirst.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.aiFirst.update({ project: slug, widget: false, email: true, name: "Ada" }) },
   "aiModels.setting": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.aiModels.setting({ project: slug, group: "changelog" }) },
@@ -735,6 +633,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // Try it on the help center (the route sends it): anyone who can read the portal and the reference's tab.
   "apiReferences.tryTarget": { allowed: "public", scope: "read", call: (caller, slug) => caller.apiReferences.tryTarget({ project: slug, reference: "matrix-api", operation: "list-posts" }) },
   "apiReferences.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.apiReferences.update({ project: slug, slug: "matrix-api", hide: ["GET /posts"], published: false }) },
+  // A token for the account itself (none while ownPortal.widgetProject has SSO off; see app-widget.db.test.ts).
+  "appWidget.token": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.appWidget.token({}) },
   // The docs' tree: an article dropped into a collection.
   // The article editor's Save (a new draft, or changes) and its Settings panel, and an article's own actions.
   "articles.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.articles.create({ project: slug, title: "From the matrix", body: "Read me", collection: "basics" }) },
@@ -846,6 +746,12 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   },
   "assistant.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.assistant.get({ project: slug }) },
   "assistant.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.assistant.update({ project: slug, length: "short", instructions: "Say hi", offLimits: ["refund"] }) },
+  // Autopilot's pages: the team's. Another project's ids find nothing here (null), never its data.
+  "autopilot.activity": { allowed: "MEMBER", scope: "read", call: (caller, slug, f) => caller.autopilot.activity({ project: slug, id: f.codeChangeId }) },
+  "autopilot.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.autopilot.list({ project: slug }) },
+  "autopilot.notices": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.autopilot.notices({ project: slug }) },
+  "autopilot.reviewPath": { allowed: "MEMBER", scope: "read", call: (caller, slug, f) => caller.autopilot.reviewPath({ project: slug, change: f.codeChangeId, update: f.linkActionId }) },
+  "autopilot.target": { allowed: "MEMBER", scope: "read", call: (caller, slug, f) => caller.autopilot.target({ project: slug, type: "feedback", id: f.postId }) },
   "autopilot.update": { allowed: "OWNER", scope: "write", call: (caller, slug) => caller.autopilot.update({ project: slug, switches: { complete: true }, tellAdmins: true }) },
   // Feedback → Boards: the team reads it; owners and admins change boards.
   "boards.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.boards.create({ project: slug, name: "Ideas", slug: `ideas-${crypto.randomUUID().slice(0, 8)}` }) },
@@ -905,7 +811,9 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "changelog.editor": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.editor({ project: slug, number: 1 }) },
   // The editor's Link post….
   "changelog.findPosts": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.findPosts({ project: slug, q: "Post" }) },
+  "changelog.myReactions": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.changelog.myReactions({ project: slug, number: 1 }) },
   "changelog.newEntry": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.newEntry({ project: slug }) },
+  "changelog.portalByEmail": { allowed: "public", scope: "read", call: (caller, slug) => caller.changelog.portalByEmail({ project: slug }) },
   // The portal's changelog pages: for whoever may read the portal.
   "changelog.portalEntry": { allowed: "public", scope: "read", call: (caller, slug) => caller.changelog.portalEntry({ project: slug, number: 1 }) },
   "changelog.portalList": { allowed: "public", scope: "read", call: (caller, slug) => caller.changelog.portalList({ project: slug, page: 1 }) },
@@ -962,6 +870,24 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "changelog.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.team({ project: slug }) },
   "changelog.unpublish": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.unpublish({ project: slug, number: 1 }) },
   "changelog.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.changelog.update({ project: slug, number: 1, title: "Renamed by the matrix" }) },
+  // A published entry's comments, through the router: anyone signed in reads and writes them.
+  "changelogComments.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.changelogComments.create({ project: slug, number: 1, body: "Me too" }) },
+  // Its author's own (the fixture's, by the account allowed to act), or any for the team: a portal's reader may delete only
+  // their own. Back for the next caller once one deleted it. (Editing is its author's alone, a key's too: not this table's.)
+  "changelogComments.delete": {
+    allowed: "signed in",
+    refusesSsoUsers: true,
+    uploadersOwn: true,
+    scope: "write",
+    seed: (f) =>
+      prisma.changelogComment.upsert({
+        where: { id: f.entryCommentId },
+        create: { id: f.entryCommentId, entry: { connect: { projectId_number: { projectId: f.projectId, number: 1 } } }, author: { connect: { id: users.outsider.id } }, body: "A comment", content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "A comment" }] }] } },
+        update: {},
+      }),
+    call: (caller, slug, f) => caller.changelogComments.delete({ project: slug, number: 1, id: f.entryCommentId }),
+  },
+  "changelogComments.list": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.changelogComments.list({ project: slug, number: 1 }) },
   // Whose own comments are which, for the widget's Edit and Delete: anyone who may comment.
   "changelogComments.mine": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.changelogComments.mine({ project: slug, number: 1 }) },
   "changelogStyle.cover": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.changelogStyle.cover({ project: slug, design: "title" }) },
@@ -1041,6 +967,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     call: (caller, slug) => caller.collections.updateTranslation({ project: slug, slug: "guides", language: "de", keepUpToDate: false, name: "Anleitungen", description: "" }),
   },
   // A post's comment and its like, from the portal's and the team's post pages: anyone who may act in the project.
+  "commandMenu.search": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.commandMenu.search({ project: slug, q: "matrix" }) },
   "comments.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.comments.create({ project: slug, number: 1, body: "Me too" }) },
   "comments.like": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug, f) => caller.comments.like({ project: slug, number: 1, id: f.commentId, liked: true }) },
   // Its details beside it (who it's with is inbox.conversation's `person`): its Activity, and its posts (Link a post's
@@ -1085,6 +1012,9 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "docs.dismissGap": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.docs.dismissGap({ project: slug, question: "How do I invite?" }) },
   "docs.home": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.home({ project: slug }) },
   "docs.newArticle": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.newArticle({ project: slug }) },
+  "docs.portalOperation": { allowed: "public", scope: "read", call: (caller, slug) => caller.docs.portalOperation({ project: slug, reference: "matrix-api", operation: "list-posts" }) },
+  "docs.portalPage": { allowed: "public", scope: "read", call: (caller, slug) => caller.docs.portalPage({ project: slug, slug: null }) },
+  "docs.portalSearch": { allowed: "public", scope: "read", call: (caller, slug) => caller.docs.portalSearch({ project: slug, q: "invite" }) },
   "docs.tab": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.tab({ project: slug, slug: "docs" }) },
   "docs.tree": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.tree({ project: slug }) },
   "domain.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.domain.get({ project: slug }) },
@@ -1105,10 +1035,16 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     seed: (f) => prisma.duplicateSuggestion.update({ where: { id: f.suggestionId }, data: { status: "PENDING" } }),
     call: (caller, slug, f) => caller.duplicates.dismiss({ project: slug, id: f.suggestionId }),
   },
+  // A portal's Account: the reader's own email settings.
+  "emailPreferences.update": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.emailPreferences.update({ project: slug, followedPosts: false }) },
   // Feedback's list, the team's.
   "feedback.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.feedback.list({ project: slug }) },
   // Feedback's menu, beside its list, the Roadmap, Boards and a post.
   "feedback.menu": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.feedback.menu({ project: slug }) },
+  // The portal's Feedback: for whoever may read the portal.
+  "feedback.portalBoard": { allowed: "public", scope: "read", call: (caller, slug) => caller.feedback.portalBoard({ project: slug, board: "feature-requests" }) },
+  "feedback.portalOverview": { allowed: "public", scope: "read", call: (caller, slug) => caller.feedback.portalOverview({ project: slug }) },
+  "feedback.portalPost": { allowed: "public", scope: "read", call: (caller, slug) => caller.feedback.portalPost({ project: slug, number: 1 }) },
   // Back for the next caller once one disconnected it.
   "github.disconnect": {
     allowed: "ADMIN",
@@ -1145,6 +1081,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "groups.update": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug) => caller.groups.update({ project: slug, group: "beta", name: "Beta testers" }) },
   // The values the project's SSO users have, like the preview.
   "groups.values": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.groups.values({ project: slug, property: "plan" }) },
+  // A project's Home: the team's.
+  "home.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.home.page({ project: slug }) },
   // The editors' Edit with AI on images and the image generator: the model fake makes it; uploads keep it.
   "images.generate": {
     allowed: "MEMBER",
@@ -1235,6 +1173,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     seed: (f) => prisma.project.update({ where: { id: f.projectId }, data: { supportInbox: true } }),
     call: (caller, slug) => caller.live.widget({ project: slug }),
   },
+  // The fixture's admin's own license, onto the project.
+  "planLicenses.assign": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.planLicenses.assign({ project: slug, licenseId: f.planLicenseId }) },
   "planLicenses.unassign": {
     allowed: "ADMIN",
     scope: "write",
@@ -1288,6 +1228,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // A post's page, Feedback's pane and bulk bar, the Roadmap: its status, board, visibility, owner and ETA.
   "posts.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.posts.update({ project: slug, number: 1, eta: "2026-12" }) },
   "project.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.project.get({ project: slug }) },
+  "project.shell": { allowed: "MEMBER", scope: "read", peopleOnly: true, call: (caller, slug) => caller.project.shell({ project: slug }) },
   "project.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.project.update({ project: slug, name: "Renamed by the matrix" }) },
   "projects.create": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller) => caller.projects.create({ name: "New project", slug: `new-${crypto.randomUUID().slice(0, 8)}` }) },
   "propertyFormats.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.propertyFormats.update({ project: slug, formats: { mrr: { label: "MRR", format: "money" } } }) },
@@ -1351,9 +1292,13 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     call: (caller, slug, f) => caller.redirects.delete({ project: slug, id: f.redirectId }),
   },
   "redirects.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.redirects.list({ project: slug }) },
+  // Reporting's pages (a project without Reporting reads made-up numbers).
+  "reports.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.reports.page({ project: slug, report: "docs" }) },
+  "roadmap.portal": { allowed: "public", scope: "read", call: (caller, slug) => caller.roadmap.portal({ project: slug }) },
   // Feedback → Roadmap, the team's.
   "roadmap.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.roadmap.team({ project: slug }) },
   "sampleContent.add": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.sampleContent.add({ project: slug }) },
+  "sampleContent.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.sampleContent.get({ project: slug }) },
   "sampleContent.remove": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.sampleContent.remove({ project: slug }) },
   "screenshotSettings.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.screenshotSettings.get({ project: slug }) },
   // Browser Use (the fake) signs in and takes the screen it lands on, inline; the fixture's project is set up for it.
@@ -1459,6 +1404,9 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "uploads.create": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, scope: "write", call: (caller, slug) => caller.uploads.create({ project: slug, type: "image/png", size: 1000 }) },
   "uploads.finish": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, slug, f) => caller.uploads.finish({ project: slug, mediaId: f.mediaId }) },
   "uploads.status": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller, slug, f) => caller.uploads.status({ project: slug, mediaId: f.mediaId }) },
+  // Users: the page's read beside its lists, and a user's page (another project's user's id finds no one here).
+  "users.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.users.page({ project: slug, view: "people" }) },
+  "users.person": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.users.person({ project: slug, id: "ext-1" }) },
   // Docs' home, when its read says the Verify all is stuck: moves it on.
   "verify.resume": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.verify.resume({ project: slug }) },
   "votes.set": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.votes.set({ project: slug, number: 1, voted: true }) },
@@ -1469,6 +1417,9 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // What's new for the widget's person (/api/widget/seen): anyone who may act in the project.
   "widget.seen": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.widget.seen({ project: slug }) },
   "widget.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.widget.update({ project: slug, label: "Help", color: "#5b21b6", position: "bottom-left" }) },
+  // The widget's Feedback and Home: what the portal shows whoever's asking, and the news of their own ideas.
+  "widgetIdeas.list": { allowed: "public", scope: "read", call: (caller, slug) => caller.widgetIdeas.list({ project: slug }) },
+  "widgetIdeas.news": { allowed: "public", scope: "read", call: (caller, slug) => caller.widgetIdeas.news({ project: slug }) },
   // The widget's Messages: the widget's person, a visitor by their token, or someone signed in who may act here (Messages
   // on); never a key. Their own conversations, and who's refused opening or adding to someone else's: widget-inbox.db.test.ts.
   "widgetMessages.askPerson": {
@@ -1620,7 +1571,11 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule: rule! 
   await onPortal(reader, { id: fixture.projectId, slug: fixture.slug });
   // As the portal left things: a refused call changes nothing of it.
   const asPortal = await snapshot();
+  // Their cookie on the request too, as on /api/trpc (where next/headers is that request): what reads the request's
+  // session (a portal's is a reader's) sees theirs.
+  actAs(reader);
   const asReader = await procedureOutcome(rule.call(await callerAs(reader), fixture.slug, fixture));
+  actAs(null);
   if ((rule.allowed === "signed in" || rule.allowed === "public") && !rule.uploadersOwn) {
     expect(asReader).toBe("ok");
   } else {
@@ -1639,18 +1594,42 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule: rule! 
   expect(await procedureOutcome(rule.call(await callerAs(writeKey), fixture.slug, fixture))).toBe(byKey);
 });
 
+test("Autopilot's pages: another project's team, with its own slug and this project's ids, finds nothing", async () => {
+  const fixture = await createFixture();
+  const caller = await callerAs(users.outsider);
+  const project = otherProject.slug;
+  expect((await caller.autopilot.activity({ project, id: fixture.codeChangeId })).change).toBeNull();
+  expect((await caller.autopilot.reviewPath({ project, change: fixture.codeChangeId, update: fixture.linkActionId })).path).toBeNull();
+  expect((await caller.autopilot.target({ project, type: "feedback", id: fixture.postId })).review).toBeNull();
+  // The same ids find it in its own project, so the nulls above are the project's scoping.
+  const team = await callerAs(users.MEMBER);
+  expect((await team.autopilot.activity({ project: fixture.slug, id: fixture.codeChangeId })).change).not.toBeNull();
+  expect((await team.autopilot.reviewPath({ project: fixture.slug, change: fixture.codeChangeId, update: fixture.linkActionId })).path).not.toBeNull();
+  expect((await team.autopilot.target({ project: fixture.slug, type: "feedback", id: fixture.postId })).review).not.toBeNull();
+});
+
 /**
- * Signing in (`access: "public"`, docs/plan.md "One way in"): anyone, signed out too, on a private portal too, on the
+ * Signing in and buying a licence (`access: "public"`, docs/plan.md "One way in"): anyone, signed out too, on a private portal too, on the
  * portal the request came to (its host, never the input); never an API key, and never from another site's page.
  */
 const PUBLIC_PROCEDURES = {
+  // Anyone with tuti.so/app/license's link may pay for the licence it names (see license-checkout.db.test.ts).
+  "licenseCheckout.start": (caller: Caller) =>
+    withEnv({ LICENSE_PRIVATE_KEY: testLicensePrivateKey, BILLING_CONFIG: billingFile(), APP_URL: "https://app.tuti.example" }, () =>
+      caller.licenseCheckout.start({ installation: "matrix-installation", projectId: `matrix-${crypto.randomUUID()}`, interval: "month" }),
+    ),
   // Asked on the portal (or the app): only the address's owner can use what it sends (see password-reset.db.test.ts).
   "passwordResets.request": (caller: Caller) => caller.passwordResets.request({ email: `e2e-${crypto.randomUUID()}@example.com` }),
   // A dead token, and on a portal's host: back to "Forgot your password?" (passwords are set on the app's host only).
   "passwordResets.complete": (caller: Caller) => caller.passwordResets.complete({ token: "not-a-token", password: "a-new-password", confirm: "a-new-password" }),
+  // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
+  "readerLanguage.choose": (caller: Caller) => caller.readerLanguage.choose({ code: "en" }),
   "signInLinks.send": (caller: Caller) => caller.signInLinks.send({ email: `e2e-${crypto.randomUUID()}@example.com`, next: "/" }),
   // A dead token: back to the sign-in page (the emailed token is the permission; see sign-in-link.db.test.ts).
   "signInLinks.confirm": (caller: Caller) => caller.signInLinks.confirm({ token: "not-a-token", next: "/" }),
+  // A dead token signs nobody in (see widget.db.test.ts); signing out only clears the caller's own cookie.
+  "widgetSession.signIn": (caller: Caller) => caller.widgetSession.signIn({ token: "not-a-jwt" }),
+  "widgetSession.signOut": (caller: Caller) => caller.widgetSession.signOut({}),
 } satisfies Partial<Record<OperationName, (caller: Caller) => Promise<unknown>>>;
 
 test.each(Object.entries(PUBLIC_PROCEDURES).map(([name, call]) => ({ name, call })))("public procedure $name", async ({ name, call }) => {
@@ -1671,4 +1650,94 @@ test.each(Object.entries(PUBLIC_PROCEDURES).map(([name, call]) => ({ name, call 
   if (name === "signInLinks.send") {
     expect(await procedureOutcome(call(await callerAs(null)))).toBe("NOT_FOUND");
   }
+});
+
+/**
+ * What a portal shows anyone on its address (`access: "portal"`): the portal's, from its host (never an input), to anyone,
+ * signed in or not, never a key, never off a portal. On a private portal someone who may not read it gets only what its
+ * sign-in page shows (`nonReader`: nothing that tells its contents).
+ */
+const PORTAL_PROCEDURES = {
+  // The Account page: the signed-in person's own (signed out, no one's), never which boards there are.
+  "account.portal": {
+    call: (caller: Caller) => caller.account.portal({}),
+    nonReader: (shown: unknown) => {
+      expect(Object.keys(shown as object).sort()).toEqual(["boards", "changelog", "name", "posts", "preferences", "sso", "user", "votes", "whyNot"]);
+      expect(shown).toMatchObject({ posts: [], votes: [], boards: false });
+    },
+  },
+  // Its name, address, live languages and the branding its sign-in page shows (the logo and its link, colours, fonts, the
+  // theme, the team's CSS, header and footer links); never the page it opens on (it names a board), the branding only a
+  // reader's pages use (Docs' sidebar links, home and article actions) or the team's HTML (Custom code).
+  "portal.shell": {
+    call: (caller: Caller) => caller.portal.shell({}),
+    nonReader: (shown: unknown) => {
+      const { brand, ...rest } = shown as { brand: Record<string, unknown> };
+      expect(rest).toEqual({ name: expect.any(String), projectName: null, address: expect.any(String), languages: { default: "en", live: [] }, home: null });
+      expect(Object.keys(brand).sort()).toEqual(
+        ["color", "colorScheme", "contentActions", "customCss", "customHtml", "docsHome", "favicon", "fonts", "footerLinks", "headerLinks", "logo", "logoDark", "logoLink", "logoText", "poweredBy", "seo", "seoImage", "sidebarLinks", "themeSwitch"],
+      );
+      expect({ contentActions: brand.contentActions, customHtml: brand.customHtml, docsHome: brand.docsHome, sidebarLinks: brand.sidebarLinks }).toEqual({
+        contentActions: null,
+        customHtml: null,
+        docsHome: null,
+        sidebarLinks: null,
+      });
+    },
+  },
+  // Its sign-in page: the project's name, that it's private, no single sign-on here; for someone signed in it refuses, their
+  // own address. Never the sign-on's secret.
+  "portal.signIn": {
+    call: (caller: Caller) => caller.portal.signIn({}),
+    nonReader: (shown: unknown) => {
+      expect(shown).toEqual({
+        name: expect.any(String),
+        private: true,
+        sso: null,
+        keepPage: false,
+        refused: (shown as { signedIn: boolean }).signedIn ? expect.stringMatching(/@/) : null,
+        unverified: false,
+        signedIn: expect.any(Boolean),
+      });
+    },
+  },
+} satisfies Partial<Record<OperationName, { call: (caller: Caller) => Promise<unknown>; nonReader: (shown: unknown) => void }>>;
+
+test.each(Object.entries(PORTAL_PROCEDURES).map(([name, rule]) => ({ name, rule })))("portal procedure $name", async ({ rule }) => {
+  const fixture = await createFixture("domain");
+  // Its team's HTML and a docs home to keep from them.
+  await prisma.project.update({ where: { id: fixture.projectId }, data: { portalAccess: "PRIVATE", customHtml: "<script>team()</script>", docsTitle: "Acme's docs" } });
+  request.host = `${fixture.slug}.localhost:3100`;
+  // Signed out, and signed in as someone who isn't a reader: what the private portal's sign-in page shows, and only that.
+  rule.nonReader(await rule.call(await callerAs(null)));
+  rule.nonReader(await rule.call(await callerAs(users.outsider)));
+  // Never a key, its own project's portal or not.
+  expect(await procedureOutcome(rule.call(await callerAs({ apiKeyId: fixture.apiKeyId })))).toBe("FORBIDDEN");
+  // Another portal's address: that portal's, never this one's (the portal is never an input).
+  request.host = `${otherProject.slug}.localhost:3100`;
+  expect(await rule.call(await callerAs(null))).toMatchObject({ name: otherProject.name });
+  // A portal's address with no project, or a host Tuti doesn't serve: none. The app's own host: refused.
+  request.host = "no-such-portal.localhost:3100";
+  expect(await procedureOutcome(rule.call(await callerAs(null)))).toBe("NOT_FOUND");
+  request.host = "";
+  expect(await procedureOutcome(rule.call(await callerAs(null)))).toBe("NOT_FOUND");
+  request.host = "tuti.localhost:3100";
+  expect(await procedureOutcome(rule.call(await callerAs(null)))).toBe("FORBIDDEN");
+  request.host = "";
+});
+
+test("the portal's shell names the page it opens on to whoever may read the portal: anyone on a public one, its readers on a private one", async () => {
+  const fixture = await createFixture("domain");
+  request.host = `${fixture.slug}.localhost:3100`;
+  expect(await (await callerAs(null)).portal.shell({})).toMatchObject({ home: expect.stringMatching(/^\//) });
+  // Private: a reader signed in on it (its session, as mayRead reads the request's) gets it; someone who isn't, none.
+  await prisma.project.update({ where: { id: fixture.projectId }, data: { portalAccess: "PRIVATE" } });
+  const reader = await signUp("Reader");
+  await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: true } });
+  await prisma.portalReader.create({ data: { projectId: fixture.projectId, email: reader.email } });
+  await onPortal(reader, { id: fixture.projectId, slug: fixture.slug });
+  actAs(reader);
+  expect(await (await callerAs(reader)).portal.shell({})).toMatchObject({ home: expect.stringMatching(/^\//) });
+  await prisma.portalReader.deleteMany({ where: { projectId: fixture.projectId, email: reader.email } });
+  expect(await (await callerAs(reader)).portal.shell({})).toMatchObject({ home: null });
 });

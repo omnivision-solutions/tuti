@@ -1,12 +1,17 @@
 import { type ChangelogTag, prisma } from "@tuti/db";
+import { emailConfigured } from "@tuti/email";
 import { z } from "zod";
 
+import { displayDoc } from "@/lib/display-doc";
 import { visibleEntry } from "@/lib/reader-groups";
 
 import { changelogContents, changelogDates, currentEntryVersions, entryAddresses, publishedEntries } from "../changelog-queries";
+import { mediaUrls, shareImage } from "../media-urls";
 import { canActIn } from "../membership";
 import { currentReader } from "../portal-access";
+import { getSession } from "../session";
 import { latestAnnouncement } from "./changelog-seen";
+import { accountEmails } from "./email-preferences";
 import { type Context, defineOperation, OperationError } from "./define";
 
 /** The portal's changelog pages: what each reads, for whoever may read the portal, in the page's language where translated (docs/plan.md L17). */
@@ -38,7 +43,7 @@ export const getPortalChangelog = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({ page: z.number().int().min(1).max(10_000), tag: z.enum(TAGS).optional() }),
-  output: parts(["project", "entries", "announced", "dates"]),
+  output: parts(["project", "entries", "announced", "dates", "media", "signedIn"]),
   run: async (context, { page, tag }) => {
     const [{ project, asked }, reader] = await Promise.all([portalOf(context), currentReader(context.projectId)]);
     const userId = userOf(context);
@@ -47,7 +52,9 @@ export const getPortalChangelog = defineOperation({
       userId ? latestAnnouncement({ id: project.id }, reader) : null,
       changelogDates(project.slug, reader),
     ]);
-    return { project, entries, announced, dates };
+    // The list shows every entry's cover (and its text as an excerpt): their images' links.
+    const media = await mediaUrls(...entries.slice(0, PAGE_SIZE).map((entry) => entry.cover));
+    return { project, entries, announced, dates, media, signedIn: !!userId };
   },
 });
 
@@ -83,7 +90,7 @@ export const getPortalChangelogEntry = defineOperation({
   access: "reader",
   errors: [404],
   input: z.object({ number: entryNumber }),
-  output: parts(["project", "entry", "comments", "commenter", "listing"]),
+  output: parts(["project", "entry", "comments", "commenter", "listing", "you", "media"]),
   run: async (context, { number }) => {
     const [{ project, asked }, reader] = await Promise.all([portalOf(context), currentReader(context.projectId)]);
     const userId = userOf(context);
@@ -91,7 +98,7 @@ export const getPortalChangelogEntry = defineOperation({
       publishedEntries(project.slug, reader, { number, take: 1, userId, language: asked }),
       prisma.changelogEntry.findFirst({
         where: { projectId: project.id, number, publishedAt: { not: null }, ...visibleEntry(reader) },
-        select: { id: true, title: true, body: true, content: true, publishedAt: true, sample: true, cover: { select: { id: true, status: true, width: true, height: true } }, groups: { select: { groupId: true }, take: 1 } },
+        select: { id: true, title: true, body: true, content: true, publishedAt: true, sample: true, cover: { select: { id: true, status: true, width: true, height: true } }, _count: { select: { groups: true } } },
       }),
     ]);
     if (!entry || !listed) {
@@ -109,10 +116,69 @@ export const getPortalChangelogEntry = defineOperation({
       asked ? currentEntryVersions([listed], [asked]).then((versions) => versions.get(listed.id)?.[0] ?? null) : null,
       entryAddresses(project.slug, { ...listed, number, projectLanguage: project.language }),
     ]);
-    const listing = { ...listed, ...(version && { title: version.title, body: version.body }), translated: !!version, addresses };
+    // For some groups only (kept from search engines): whether it is, never which groups.
+    const { _count, ...entryListed } = listed;
+    const listing = {
+      ...entryListed,
+      ...(version && { title: version.title, body: version.body }),
+      forGroups: _count.groups > 0,
+      translated: !!version,
+      addresses,
+      // Its featured image, once processed: its link card.
+      shareImage: shareImage(entryListed.cover),
+    };
     // No one's id leaves: whether each is the team's (marked) and the reader's own (they edit and delete it).
     const teamIds = new Set(team.map((member) => member.userId));
     const shown = comments.map(({ author: { id, ...author }, ...comment }) => ({ ...comment, author, team: teamIds.has(id), mine: id === userId }));
-    return { project, entry, comments: shown, commenter, listing };
+    const [session, entryMedia, commentMedia] = await Promise.all([getSession(), mediaUrls(entry.doc, entry.cover), mediaUrls(...comments.map(displayDoc))]);
+    return {
+      project,
+      entry,
+      comments: shown,
+      commenter,
+      listing,
+      // The reader, for the comment box's face: their own name and picture.
+      you: session ? { name: session.user.name, image: session.user.image ?? null } : null,
+      media: { entry: entryMedia, comments: commentMedia },
+    };
+  },
+});
+
+/**
+ * The changelog by email on the portal's pages (changelogByEmail), for whoever may read the portal: whether email is set
+ * up here; for someone signed in whose Account has it (accountEmails), where they stand (`standing`: their address and
+ * how the changelog reaches it), so the pages agree; otherwise the address the form starts with (theirs, unless it's a
+ * stand-in). Nothing of anyone else's.
+ */
+export const getPortalChangelogByEmail = defineOperation({
+  name: "changelog.portalByEmail",
+  title: "Read the changelog by email",
+  summary: "Whether the reader gets the changelog by email and at which address, or the address its form starts with.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "reader",
+  input: z.object({}),
+  output: z.object({
+    configured: z.boolean(),
+    name: z.string(),
+    standing: z.object({ reach: z.string(), email: z.string() }).nullable(),
+    formEmail: z.string().nullable(),
+  }),
+  run: async ({ projectId }) => {
+    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true } });
+    if (!emailConfigured()) {
+      return { configured: false, name: project.name, standing: null, formEmail: null };
+    }
+    const session = await getSession();
+    const emails = session ? await accountEmails(projectId, session.user.id) : null;
+    // Where they stand, as the subscription pages say it: getting it (or will, once paused emails resume), or their own
+    // opt-out (another account's at the address isn't theirs to undo on Account: they get the form).
+    const { email, reach, proven } = emails?.changelog ?? {};
+    const standing =
+      email && reach && (emails?.preferences.changelog || (emails?.preferences.unsubscribed && proven && reach === "opted-out")) ? { reach, email } : null;
+    // Their address filled in, unless it's a stand-in (".invalid": an account without one).
+    const formEmail = session && !session.user.email.endsWith(".invalid") ? session.user.email : null;
+    return { configured: true, name: project.name, standing, formEmail };
   },
 });

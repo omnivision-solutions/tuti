@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import { expect, type Page, test } from "./fixtures";
+import { expect, type Page, type Route, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
 import { APP_URL, portalUrl } from "./env";
-import { backToPortal, createProject, newPerson, signInWithPassword, signUp } from "./helpers";
+import { backToPortal, callsTrpc, createProject, newPerson, signInWithPassword, signUp } from "./helpers";
 import { countEmailsTo, emailsTo, latestEmailTo, linkIn } from "./mail";
 
 const PASSWORD = "correct horse battery staple";
@@ -577,9 +577,11 @@ test("a visitor signs in to a portal with an emailed link and comes back to the 
   await expect(vera.locator('[data-slot="card-footer"]')).toHaveCSS("border-top-width", "0px");
   await checkpoint(vera, "portal-sign-in-link-confirm");
   // Offline when they press it: it says so, and the button stays to try again (the link isn't used up).
-  await vera.route("**/api/trpc/signInLinks.confirm**", (route) => route.abort(), { times: 1 });
+  const offline = (route: Route) => (callsTrpc(route.request(), "signInLinks.confirm") ? route.abort() : route.fallback());
+  await vera.route("**/api/trpc/**", offline);
   await vera.getByRole("main").getByRole("button", { name: "Sign in" }).click();
   await expect(vera.getByRole("main").getByRole("alert")).toHaveText("That sign-in didn't work. Try again.");
+  await vera.unroute("**/api/trpc/**", offline);
   await checkpoint(vera, "portal-sign-in-link-failed", { fullPage: false });
   await vera.getByRole("main").getByRole("button", { name: "Sign in" }).click();
   await vera.waitForURL(/\/feedback\/feature-requests/);
@@ -630,23 +632,25 @@ test("a visitor signs in to a portal with an emailed link and comes back to the 
   await wes.keyboard.press("Tab");
   await expect(wes.getByRole("button", { name: "Send another link" })).toBeFocused();
   // Offline: it says so, and can be tried again.
-  await wes.route("**/api/trpc/signInLinks.send**", (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
+  const sendFails = (route: Route) => (callsTrpc(route.request(), "signInLinks.send") ? route.abort() : route.fallback());
+  await wes.route("**/api/trpc/**", sendFails);
   await wes.getByRole("button", { name: "Send another link" }).click();
   await expect(wes.getByRole("status")).toHaveText("We couldn't send the email. Try again.");
   await expect(wes.getByRole("button", { name: "Send another link" })).toBeVisible();
-  await wes.unroute("**/api/trpc/signInLinks.send**");
+  await wes.unroute("**/api/trpc/**", sendFails);
   // While another link is on its way, "Use a different email" waits: the answer is about this address.
   let release!: () => void;
   const released = new Promise<void>((resolve) => (release = resolve));
   let holding!: () => void;
   const held = new Promise<void>((resolve) => (holding = resolve));
-  await wes.route("**/api/trpc/signInLinks.send**", async (route) => {
-    if (route.request().method() === "POST") {
+  const sendHeld = async (route: Route) => {
+    if (callsTrpc(route.request(), "signInLinks.send")) {
       holding();
       await released;
     }
-    await route.continue();
-  });
+    await route.fallback();
+  };
+  await wes.route("**/api/trpc/**", sendHeld);
   await wes.getByRole("button", { name: "Send another link" }).click();
   await held;
   await expect(wes.getByRole("button", { name: "Use a different email" })).toHaveCSS("opacity", "0.5");
@@ -657,7 +661,7 @@ test("a visitor signs in to a portal with an emailed link and comes back to the 
   release();
   await expect(wes.getByRole("status")).toHaveText("Another link is on its way.");
   await expect.poll(() => countEmailsTo(wesEmail)).toBe(2);
-  await wes.unroute("**/api/trpc/signInLinks.send**");
+  await wes.unroute("**/api/trpc/**", sendHeld);
   // Back where they came from.
   await expect(wes.getByRole("link", { name: "Back to Acme" })).toHaveAttribute("href", "/");
   await checkpoint(wes, "portal-sign-in-link-sent-actions");

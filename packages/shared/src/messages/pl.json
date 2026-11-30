@@ -18,6 +18,7 @@
     "accountSettings": "Ustawienia konta",
     "signOut": "Wyloguj się",
     "signOutFailed": "Nie udało się wylogować. Spróbuj ponownie.",
+    "languageFailed": "Nie udało się zmienić języka. Spróbuj ponownie.",
     "locked": "Zablokowane"
   },
   "helpCenter": {

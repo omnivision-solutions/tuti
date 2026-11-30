@@ -18,6 +18,7 @@
     "accountSettings": "Accountinstellingen",
     "signOut": "Uitloggen",
     "signOutFailed": "Uitloggen is mislukt. Probeer het opnieuw.",
+    "languageFailed": "Taal wijzigen is mislukt. Probeer het opnieuw.",
     "locked": "Vergrendeld"
   },
   "helpCenter": {

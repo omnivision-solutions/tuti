@@ -16,8 +16,8 @@ import {
   askDocs as askOperation,
 } from "@/server/operations/docs-ask";
 import { updateAssistantSettings } from "@/server/operations/assistant";
-import { call } from "@/server/operations/run";
 import { SIGNED_OUT } from "@/lib/read-access";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { askDocs, rateDocsAnswer } from "@/test/ask-ai";

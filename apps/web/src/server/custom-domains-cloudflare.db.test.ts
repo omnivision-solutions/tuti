@@ -2,12 +2,12 @@ import { prisma } from "@tuti/db";
 import { type CloudflareFake, configFile, type DnsFake, FAKE_CLOUDFLARE_ZONE, startCloudflareFake, startDnsFake } from "@tuti/testkit";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { deleteCustomHostname } from "./cloudflare";
 import { requestTarget } from "./custom-domains";
 import { getDomain, removeDomain, setDomain, verifyDomain } from "./operations/domain";
-import { call } from "./operations/run";
 
 /**
  * Custom domains with Cloudflare for SaaS: a verified domain gets a custom hostname there (for its

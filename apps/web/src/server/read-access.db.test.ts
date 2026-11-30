@@ -10,7 +10,7 @@ import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/ro
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
-import { actAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, inGroupNamed, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 
 import { docsContents, docsHome, docsPage, everyCollection, movedArticle, publishedArticle } from "./docs-queries";
 import { answerArticle, countArticleView } from "@/test/docs-readers";
@@ -62,6 +62,7 @@ beforeEach(async () => {
   }
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   actAs(null);
 });
 afterEach(() => {

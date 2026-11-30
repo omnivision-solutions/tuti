@@ -1,16 +1,15 @@
-"use server";
-
 import { prisma } from "@tuti/db";
 import { historySince, visibleConversations } from "@tuti/jobs";
+import { z } from "zod";
 
 import { MAX_QUERY } from "@/lib/command-menu-event";
 
-import { getMembership } from "./membership";
-import { listUsers } from "./operations/users";
-import { call } from "./operations/run";
-import { getSession } from "./session";
+import { type Context, defineOperation, runOperation } from "./define";
+import { listUsers } from "./users";
 
-export type AppSearchResult = { kind: "post" | "conversation" | "article" | "collection" | "user"; title: string; meta: string; href: string };
+const KINDS = ["post", "conversation", "article", "collection", "user"] as const;
+const result = z.object({ kind: z.enum(KINDS), title: z.string(), meta: z.string(), href: z.string() });
+export type AppSearchResult = z.infer<typeof result>;
 
 /** How many of each kind ⌘K lists. */
 const EACH = 5;
@@ -19,18 +18,29 @@ const EACH = 5;
  * ⌘K's search in the app: posts, conversations, articles, docs collections and users whose name has `q`, for the project's
  * team (what each of them may see on those pages). Settings pages and actions are matched in the menu itself.
  */
-export async function searchApp(projectSlug: string, q: string): Promise<{ error?: string; results?: AppSearchResult[] }> {
-  const [session, membership] = await Promise.all([getSession(), getMembership(projectSlug)]);
-  if (!session || !membership) {
-    return { error: "Only the project's team can search it" };
-  }
+export const searchApp = defineOperation({
+  name: "commandMenu.search",
+  title: "Search the project",
+  summary: "The project's posts, conversations, articles, docs collections and users whose name has what's typed in the app's command menu.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "team",
+  // The box takes MAX_QUERY characters.
+  input: z.object({ q: z.string().max(MAX_QUERY) }),
+  output: z.object({ results: z.array(result) }),
+  run: async (context, { q }) => findInApp(context, q),
+});
+
+async function findInApp(context: Context, q: string): Promise<{ results: AppSearchResult[] }> {
   const query = q.trim();
-  // Too short to search, or longer than anything worth searching for (the box takes 200): nothing.
-  if (query.length < 2 || query.length > MAX_QUERY) {
+  // Too short to search: nothing.
+  if (query.length < 2) {
     return { results: [] };
   }
-  const projectId = membership.project.id;
-  const base = `/app/${projectSlug}`;
+  const { projectId } = context;
+  const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
+  const base = `/app/${slug}`;
   // `contains` is a LIKE: its wildcards (and the escape) typed as themselves.
   const has = { contains: query.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const };
   // "#12" or "12": a number as posts and conversations have them (a 32-bit integer).
@@ -68,7 +78,7 @@ export async function searchApp(projectSlug: string, q: string): Promise<{ error
       take: EACH,
       select: { slug: true, name: true, parent: { select: { name: true } }, tab: { select: { name: true } } },
     }),
-    call(listUsers, { actor: { kind: "user", userId: session.user.id }, projectId }, { q: query, limit: EACH }),
+    runOperation(listUsers, context, { q: query, limit: EACH }),
   ]);
   const posts = [numberedPost, ...titled].filter((post) => post !== null).slice(0, EACH);
   const conversations = [numberedConversation, ...subjects].filter((c) => c !== null).slice(0, EACH);

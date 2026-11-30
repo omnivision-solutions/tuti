@@ -1,7 +1,8 @@
 "use client";
 
 import type { MediaUrls } from "@tuti/content";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 
 import { EmptyState } from "@/components/empty-state";
 import { NewPostForm } from "@/components/new-post-form";
@@ -9,7 +10,7 @@ import { usePortalHref } from "@/components/portal-base";
 import { StatusDot } from "@/components/post-status-badge";
 import { pillClass } from "@/components/filter-pills";
 import { Skeleton } from "@/components/ui/skeleton";
-import { errorMessage, useTRPCClient, widgetCall } from "@/components/trpc";
+import { alone, errorMessage, useTRPCClient, widgetCall } from "@/components/trpc";
 import { VoteButton } from "@/components/vote-button";
 import { heardSignOut } from "@/lib/heard-sign-out";
 import { latestOnly } from "@/lib/latest-only";
@@ -17,7 +18,7 @@ import { type KnownVotes, withAnswer } from "@/lib/widget-votes";
 import { WIDGET_LABEL } from "@/lib/portal-look";
 import { postPath } from "@/lib/post-urls";
 import { WIDGET_IDENTIFY_MESSAGE, WIDGET_READY_MESSAGE } from "@/lib/widget-messages";
-import { type WidgetIdea, widgetIdeas, widgetSignIn, widgetSignOut } from "@/server/widget";
+import type { WidgetIdea } from "@/server/operations/widget-panel";
 import { useTranslations } from "next-intl";
 import { useTeamLanguage } from "@/components/portal-look";
 
@@ -29,7 +30,7 @@ type SignInResult = { signedIn: SignedIn } | { error: string } | { signedOut: tr
 /** A sign-in exchange that failed (the network, the server): said in the panel's language where it's shown. */
 const SIGN_IN_FAILED = "sign-in-failed";
 /** Every useWidgetSignIn on the page, told each token's result: one listener trades each token once, as each works only once. */
-const subscribers = new Set<{ projectSlug: string; tell: (result: SignInResult) => void }>();
+const subscribers = new Set<{ projectSlug: string; client: ReturnType<typeof useTRPCClient>; refresh: () => void; tell: (result: SignInResult) => void }>();
 
 // One sign-in exchange at a time, the page's latest identity only: a slower one for someone before
 // can't set its cookie or tell the panel after nobody, or someone else, is signed in.
@@ -38,20 +39,29 @@ const exchange = latestOnly();
 function onIdentify(event: MessageEvent) {
   // Only from the page that embeds us; the token proves who it's for, whatever site that is.
   const data = event.data as { type?: unknown; token?: unknown } | null;
-  const projectSlug = subscribers.values().next().value?.projectSlug;
-  if (event.source !== window.parent || data?.type !== WIDGET_IDENTIFY_MESSAGE || !projectSlug) {
+  const first = subscribers.values().next().value;
+  if (event.source !== window.parent || data?.type !== WIDGET_IDENTIFY_MESSAGE || !first) {
     return;
   }
+  // On the portal the panel is (widgetSession.*: the request's own, never an input).
+  const { client, refresh } = first;
   const tell = (result: SignInResult) => {
     for (const subscriber of subscribers) {
       subscriber.tell(result);
     }
   };
+  // Traded (or cleared): the panel's reader cookie changed, so its pages are read again for whoever's here now (a private
+  // portal shows itself only to its readers), with the news of who that is.
+  const landed = (result: SignInResult) =>
+    startTransition(() => {
+      refresh();
+      tell(result);
+    });
   // The page signs nobody in: whoever was is on their way out (Home stops showing them at once).
   if (data.token === null) {
     tell({ signingOut: true });
     // Signed out here even if clearing the cookie fails (it lasts until the browser closes or the token expires).
-    exchange(() => widgetSignOut().catch(() => {}), () => tell({ signedOut: true }));
+    exchange(() => client.widgetSession.signOut.mutate({}, alone).catch(() => {}), () => landed({ signedOut: true }));
     return;
   }
   if (typeof data.token !== "string") {
@@ -62,8 +72,12 @@ function onIdentify(event: MessageEvent) {
   const token = data.token;
   exchange(
     // A failed exchange (the network, the server) signs nobody in, not whoever was before.
-    () => widgetSignIn(projectSlug, token).catch(() => ({ error: SIGN_IN_FAILED })),
-    (result) => tell("error" in result ? { error: result.error } : { signedIn: result }),
+    () =>
+      client.widgetSession.signIn.mutate({ token }, alone).then(
+        ({ person, refused }) => person ?? { error: refused ?? SIGN_IN_FAILED },
+        () => ({ error: SIGN_IN_FAILED }),
+      ),
+    (result) => landed("error" in result ? { error: result.error } : { signedIn: result }),
   );
 }
 
@@ -76,6 +90,8 @@ export function useWidgetSignIn(projectSlug: string, enabled = true) {
   const [signedIn, setSignedIn] = useState<SignedIn | null>(null);
   const [error, setError] = useState<string>();
   const t = useTranslations("widget");
+  const client = useTRPCClient();
+  const router = useRouter();
   // Whether it's known who's here: the page answered (someone, or nobody), or didn't within 3 seconds
   // (a panel opened on its own, or a page with an older script, which only ever sends tokens).
   const [known, setKnown] = useState(false);
@@ -99,6 +115,8 @@ export function useWidgetSignIn(projectSlug: string, enabled = true) {
     const signedNobodyIn = heardSignOut();
     const subscriber = {
       projectSlug,
+      client,
+      refresh: () => router.refresh(),
       tell: (result: SignInResult) => {
         setNobody(signedNobodyIn(result));
         // Someone's signing in: until it's traded (even after the 3 seconds), they may not be who's shown.
@@ -143,7 +161,7 @@ export function useWidgetSignIn(projectSlug: string, enabled = true) {
         window.removeEventListener("message", onIdentify);
       }
     };
-  }, [projectSlug, enabled]);
+  }, [projectSlug, enabled, client, router]);
 
   return {
     signedIn,
@@ -227,8 +245,8 @@ export function WidgetFeedback({
     const ask = ++latest.current;
     const at = identity;
     const sent = performance.now();
-    widgetIdeas(projectSlug, token, mine).then(
-      (found) => {
+    client.widgetIdeas.list.query({ project: projectSlug, mine }, widgetCall(token)).then(
+      ({ ideas: found }) => {
         if (ask === latest.current) {
           setList({ for: `${token}:${mine}`, ideas: found });
           answered(at, found, sent);

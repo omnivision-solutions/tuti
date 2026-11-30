@@ -55,7 +55,6 @@ import { actingUserId, type Actor, defineOperation, OperationError, runOperation
 import { updatePost } from "./manage";
 import { requirePlan } from "./plan";
 import { postSummarySelect, projectPortal, STATUSES, summary, toApiStatus } from "./read";
-import { call } from "./run";
 
 /**
  * Code changes (docs/plan.md): every merged pull request, analysed into proposed actions the team
@@ -2003,7 +2002,7 @@ export const applyCodeChangeAction = defineOperation({
       const move = async (to: PostStatus, as: typeof context) => {
         shared.status = post.status;
         try {
-          await call(updatePost, as, { number: post.number, status: toApiStatus(to), from: toApiStatus(post.status) });
+          await runOperation(updatePost, as, { number: post.number, status: toApiStatus(to), from: toApiStatus(post.status) });
         } catch (error) {
           if (error instanceof OperationError && error.code === "changed") {
             shared.status = null;
@@ -2139,7 +2138,7 @@ export const applyCodeChangeActions = defineOperation({
     const results: ({ id: string; status: "applied" } | { id: string; status: "failed"; code: string; message: string })[] = [];
     for (const action of input.actions) {
       try {
-        await call(applyCodeChangeAction, context, action);
+        await runOperation(applyCodeChangeAction, context, action);
         results.push({ id: action.id, status: "applied" });
       } catch (error) {
         // Said, and the rest go on, so those already applied (and emailed about) are still reported.
@@ -2199,7 +2198,7 @@ async function putBackPost(
   const now = await prisma.post.findUniqueOrThrow({ where: { id: post.id }, select: { status: true } });
   if (undo.status && now.status === movedTo) {
     // Only while it still has the status this moved it to: one a teammate set since is kept (nothing to put back).
-    await call(updatePost, context, { number: post.number, status: toApiStatus(undo.status as PostStatus), from: toApiStatus(movedTo) }).catch((error: unknown) => {
+    await runOperation(updatePost, context, { number: post.number, status: toApiStatus(undo.status as PostStatus), from: toApiStatus(movedTo) }).catch((error: unknown) => {
       if (!(error instanceof OperationError && error.code === "changed")) {
         throw error;
       }
@@ -2389,7 +2388,7 @@ async function applyDocs(
   try {
     // Where it goes: the team's pick (last there), else its place.
     place = picked !== undefined ? chosen && { ...chosen, created: false, at: null, after: undefined } : await placeFor(context, payload.place);
-    const save = () => call(createArticle, context, { title: payload.title ?? "", content: payload.content, collection: place?.slug ?? null });
+    const save = () => runOperation(createArticle, context, { title: payload.title ?? "", content: payload.content, collection: place?.slug ?? null });
     const created = await save().catch(async (error: unknown) => {
       // Its place's collection deleted or renamed since it was found (a teammate in Docs, another draft's failed
       // approval taking out the one it made): found again (a renamed one by its id; a new one made again; one deleted,
@@ -2411,7 +2410,7 @@ async function applyDocs(
       );
       const position = after === null ? 0 : siblings.findIndex((sibling) => sibling.id === after) + 1;
       if (position > 0 || after === null) {
-        await call(reorderArticle, context, { slug: created.slug, position }).catch((error: unknown) =>
+        await runOperation(reorderArticle, context, { slug: created.slug, position }).catch((error: unknown) =>
           log.error("code change: couldn't place the new article", { actionId: action.id, error: String(error) }),
         );
       }
@@ -2789,7 +2788,7 @@ export const publishCodeChangeActionNow = defineOperation({
       throw new OperationError(409, "not_scheduled", "It isn't scheduled any more: it went out, or someone stopped it");
     }
     try {
-      return await call(applyCodeChangeAction, byItself(context), { id: action.id, ...(whole && { revision: whole.version }) });
+      return await runOperation(applyCodeChangeAction, byItself(context), { id: action.id, ...(whole && { revision: whole.version }) });
     } catch (error) {
       // A post's update that changed as it went (a part landed, or one stopped): back under the schedule's rules, all of
       // it, as the runner does (an analysis meanwhile left it to this claim).
@@ -2985,7 +2984,7 @@ export async function runDueAutopilot(now = new Date()): Promise<{ applied: numb
     }
     try {
       // `quietly`: its progress move emails nobody (posts.update), as nobody on the team approved it.
-      await call(applyCodeChangeAction, { ...byItself({ actor: { kind: "user", userId: owner.userId }, projectId }), quietly: true } as Parameters<typeof byItself>[0], { id: action.id, ...(revision && { revision }) });
+      await runOperation(applyCodeChangeAction, { ...byItself({ actor: { kind: "user", userId: owner.userId }, projectId }), quietly: true } as Parameters<typeof byItself>[0], { id: action.id, ...(revision && { revision }) });
     } catch (error) {
       log.error("Autopilot couldn't apply a due update", { error, actionId: action.id });
       const saved = (error as { saved?: boolean | "unknown" }).saved;

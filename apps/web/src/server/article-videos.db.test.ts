@@ -8,8 +8,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { articleMarkdown } from "@/server/docs-queries";
 import { mediaUrls } from "@/server/media-urls";
 import { createArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
-import { actAs, uploadsAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { call } from "@/test/call";
+import { actAs, createProject, signUp, type TestUser, uploadsAs } from "@/test/helpers";
 
 /** Videos in articles: the team's uploads, by the file attachments' path, checked by content, played in place. */
 

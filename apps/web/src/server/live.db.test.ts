@@ -4,11 +4,11 @@ import { listen, prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 import { type InboxChange, listening, notifyInbox, notifyInboxNow, subscribeInbox } from "./live";
 import { createConversation, replyToConversation, updateConversation } from "./operations/conversations";
-import { call } from "./operations/run";
 import { upsertProjectUser } from "./project-users";
 
 /** Live updates (server/live.ts): changes reach only the streams allowed to see them, once committed. */

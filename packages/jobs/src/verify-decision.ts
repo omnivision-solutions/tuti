@@ -4,7 +4,7 @@ import { type Ai, codeChangesSettings, decide, type DecisionQuestion, log } from
 
 import { editName, editsInChanges, newestRevision, type TaggedEdit } from "./article-layers";
 import { analysisOn } from "./code-changes";
-import { aiPaused, aiPausedIn } from "./credits";
+import { aiPaused, aiPausedIn, giveFreeCreditsIn } from "./credits";
 import { enqueue } from "./index";
 import { lockProject } from "./running-draft";
 import { settleStale, verifyAllRunSelect, verifyAllStuck } from "./verify";
@@ -131,9 +131,14 @@ export async function verifyAfterEdit(projectId: string, articleId: string, use:
     if (!still || (await tx.articleVerification.count({ where: { articleId, state: "RUNNING" } })) > 0 || (await comingInVerifyAll(projectId, articleId, tx))) {
       return null;
     }
-    // Turned off, its repository gone, or out of credits, while the model decided: no run. Read in the transaction:
-    // aiPaused can give free credits, in a transaction of its own that would wait on this one's lock.
-    if (!(await analysisOn(projectId, tx)) || !(await hasRepository(projectId, tx)) || (await aiPausedIn(tx, projectId))) {
+    // Turned off, its repository gone, or out of credits, while the model decided: no run. Read in the transaction, its
+    // free credits given in it first if it hasn't had them (aiPaused would give them in a transaction of its own, which
+    // would wait on this one's lock).
+    if (!(await analysisOn(projectId, tx)) || !(await hasRepository(projectId, tx))) {
+      return null;
+    }
+    await giveFreeCreditsIn(tx, projectId);
+    if (await aiPausedIn(tx, projectId)) {
       return null;
     }
     // Only on the edits it decided on: a run that finished meanwhile (another analysis's) checked some of them, and an

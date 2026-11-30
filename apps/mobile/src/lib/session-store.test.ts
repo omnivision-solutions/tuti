@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { afterChanged, afterEnded, dueForRecheck, forgetSession, keepSession, readSession, RECHECK_MS, recheckOnForeground, sessionHolds, writeSession } from "./session-store";
+import { afterChanged, afterEnded, forgetSession, keepSession, readSession, RECHECK_MS, recheckOnForeground, sessionHolds, writeSession } from "./session-store";
 
 const stored = new Map<string, string>();
 const store = vi.hoisted(() => ({ failReads: false }));
@@ -27,13 +27,6 @@ afterEach(() => {
 });
 
 describe("the stored session", () => {
-  it("is read back as it was written, and is none once deleted", async () => {
-    await writeSession(session);
-    expect(await readSession()).toEqual(session);
-    await writeSession(null);
-    expect(await readSession()).toBeNull();
-  });
-
   it("is none, not an error, when the store can't be read or holds something else", async () => {
     store.failReads = true;
     expect(await readSession()).toBeNull();
@@ -63,16 +56,6 @@ describe("a restored session", () => {
   });
 });
 
-describe("an app left open", () => {
-  it("reads its session again twice a day, so a session in daily use never runs out", () => {
-    const checked = Date.UTC(2026, 10, 25, 8);
-    expect(dueForRecheck(checked, checked + 60_000)).toBe(false);
-    expect(dueForRecheck(checked, checked + RECHECK_MS - 1)).toBe(false);
-    expect(dueForRecheck(checked, checked + RECHECK_MS)).toBe(true);
-    // Better Auth extends a session read a day or more after it was last: twice a day is always in time.
-    expect(RECHECK_MS).toBeLessThan(24 * 60 * 60 * 1000);
-  });
-});
 
 describe("keeping a session", () => {
   it("shows it only once it's stored: a failed write leaves nothing shown", async () => {
@@ -102,10 +85,14 @@ describe("a session found ended", () => {
   });
 
   it("is read again on coming back to the foreground, signed in and due", () => {
-    expect(recheckOnForeground("active", true, 0, RECHECK_MS)).toBe(true);
-    expect(recheckOnForeground("active", true, 0, RECHECK_MS - 1)).toBe(false);
-    expect(recheckOnForeground("background", true, 0, RECHECK_MS)).toBe(false);
-    expect(recheckOnForeground("active", false, 0, RECHECK_MS)).toBe(false);
+    // Timed from the last read, not from 0.
+    const checked = Date.UTC(2026, 10, 25, 8);
+    expect(recheckOnForeground("active", true, checked, checked + RECHECK_MS)).toBe(true);
+    expect(recheckOnForeground("active", true, checked, checked + RECHECK_MS - 1)).toBe(false);
+    expect(recheckOnForeground("background", true, checked, checked + RECHECK_MS)).toBe(false);
+    expect(recheckOnForeground("active", false, checked, checked + RECHECK_MS)).toBe(false);
+    // Better Auth extends a session read a day or more after it was last: twice a day is always in time.
+    expect(RECHECK_MS).toBeLessThan(24 * 60 * 60 * 1000);
   });
 });
 

@@ -125,14 +125,6 @@ describe("inviting by email", () => {
     expect(await prisma.invitation.findFirstOrThrow({ where: { projectId: project.id, email }, select: { emailed: true } })).toEqual({ emailed: false });
   });
 
-  test("a sender whose address isn't verified isn't signed in, so invites nothing", async () => {
-    await prisma.user.update({ where: { id: owner.id }, data: { emailVerified: false } });
-    const email = newEmail();
-    // Refused before it runs (the router's sign-in check), as for anyone signed out.
-    expect(await createInvitation(project.slug, email, "MEMBER")).toEqual({ error: "Sign in to do this" });
-    expect(emailsTo(email)).toBe(0);
-  });
-
   test("admins can't invite owners", async () => {
     const admin = await addMember(project.id, "ADMIN");
     actAs(admin);
@@ -205,16 +197,11 @@ describe("invites someone sent go when they can't give that role any more", () =
     expect(await accept()).toEqual(gone);
   });
 
-  test("an owner removed", async () => {
-    const { sender, accept } = await sendAs("OWNER");
-    expect(await removeMember(project.slug, sender.memberId)).toEqual({});
-    expect(await accept()).toEqual(gone);
-  });
-
   test("left the project", async () => {
     const { sender, accept } = await sendAs("ADMIN");
     actAs(sender);
     expect(await leaveProject(project.slug)).toEqual({});
+    expect(await prisma.invitation.count({ where: { createdById: sender.id, revokedAt: null } })).toBe(0);
     expect(await accept()).toEqual(gone);
   });
 

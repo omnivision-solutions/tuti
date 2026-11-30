@@ -7,7 +7,7 @@ import { auth } from "@/server/auth/auth";
 import { appUrl } from "@/lib/hosts";
 import { createConversation, replyToConversation } from "@/server/operations/conversations";
 import { registerDevice } from "@/server/operations/devices";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
@@ -154,17 +154,6 @@ test("a device is registered with the app's session only", async () => {
   expect(await prisma.device.count()).toBe(0);
 });
 
-test("phones on different Expo projects' builds are all told: Expo takes one project a request, so each goes on its own", async () => {
-  const fork = await addMember(project.id, "MEMBER");
-  await phone(owner, "owner");
-  await phone(fork, "fork");
-  // A fork's own build of the app beside Tuti's: Expo refuses the two in one request.
-  expo.projects.set("ExponentPushToken[fork]", "@a-fork/app");
-  await userWrites();
-  expect(pushedTo()).toEqual(["fork", "owner"]);
-  expect(await prisma.pushTicket.count()).toBe(2);
-});
-
 test("when one Expo project's send fails, the others' pushes stand: kept, and not sent again", async () => {
   const fork = await addMember(project.id, "MEMBER");
   await phone(owner, "owner");
@@ -179,12 +168,15 @@ test("when one Expo project's send fails, the others' pushes stand: kept, and no
   expect(await prisma.device.count({ where: { userId: fork.id } })).toBe(1);
 });
 
-test("when every Expo project's send fails, the job fails, to be tried again", async () => {
+test("phones on different Expo projects' builds are all told, each project on its own; when every project's send fails, the job fails, to be tried again", async () => {
   const fork = await addMember(project.id, "MEMBER");
   await phone(owner, "owner");
   await phone(fork, "fork");
+  // A fork's own build of the app beside Tuti's: Expo refuses the two in one request.
   expo.projects.set("ExponentPushToken[fork]", "@a-fork/app");
   const { number } = await userWrites();
+  expect(pushedTo()).toEqual(["fork", "owner"]);
+  expect(await prisma.pushTicket.count()).toBe(2);
   const message = await prisma.conversationMessage.findFirstOrThrow({ where: { conversation: { projectId: project.id, number } } });
   await prisma.pushTicket.deleteMany();
   expo.failing = new Set(["@tuti/app", "@a-fork/app"]);

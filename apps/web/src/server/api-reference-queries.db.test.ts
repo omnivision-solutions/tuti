@@ -13,13 +13,13 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as shareImage } from "@/app/portal/[project]/(site)/og/[[...path]]/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
-import { actAs, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
+import { call } from "@/test/call";
+import { actAs, createProject, onPortal, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 
 import { apiReferencePage, firstLine, markdownDoc } from "./api-reference-queries";
 import { createApiReference, updateApiReference } from "./operations/api-references";
 import { articleTabs, docsContents } from "./docs-queries";
 import { createArticle, createCollection, createTab, publishArticle } from "./operations/docs";
-import { call } from "./operations/run";
 
 /**
  * The portal's page for an API reference's operation: only what's on the help center has one, for
@@ -129,6 +129,7 @@ const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectI
 beforeEach(async () => {
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   await call(createTab, as(), { name: "Guides" });
   await call(createTab, as(), { name: "API" });
   await call(createCollection, as(), { name: "Basics", tab: "guides" });

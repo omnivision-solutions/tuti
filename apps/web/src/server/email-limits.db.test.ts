@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeEach, expect, onTestFinished, test, vi } fro
 import ResumeEmailPage from "@/app/app/(account-pages)/admin/email/resume/page";
 import { POST as resumeRoute } from "@/app/app/(account-pages)/admin/email/resume/confirm/route";
 import { POST } from "@/app/api/email/events/route";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
@@ -18,7 +19,6 @@ import { emailedOnCompletion } from "./operations/code-changes";
 import { createComment, createPost } from "./operations/create";
 import { updatePost } from "./operations/manage";
 import { setVote } from "./operations/more";
-import { call } from "./operations/run";
 import { resumeEmailSending } from "./email-pause";
 import { votersToEmail } from "./post-lists";
 import { emailSignInLink } from "@/test/sign-in-links";

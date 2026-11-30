@@ -18,6 +18,7 @@
     "accountSettings": "Paramètres du compte",
     "signOut": "Se déconnecter",
     "signOutFailed": "Impossible de vous déconnecter. Réessayez.",
+    "languageFailed": "Impossible de changer de langue. Réessayez.",
     "locked": "Verrouillé"
   },
   "helpCenter": {

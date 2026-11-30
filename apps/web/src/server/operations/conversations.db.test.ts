@@ -4,6 +4,7 @@ import { startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 
+import { call } from "@/test/call";
 import { addMember, actAs, createProject, signUp } from "@/test/helpers";
 
 import { homeOverview } from "../home";
@@ -27,7 +28,6 @@ import { createPost } from "./create";
 import { type Actor, OperationError } from "./define";
 import { mergePost } from "./manage";
 import { setVote } from "./more";
-import { call } from "./run";
 
 async function setup() {
   const owner = await signUp("Olive Owner");

@@ -3,9 +3,13 @@ import { prisma } from "@tuti/db";
 import { isValidElement, type ReactNode } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
 
+import { changelogMetadata } from "@/components/changelog-pages";
 import { ChangelogSeen } from "@/components/changelog-seen";
 import { ChangelogSubscribe } from "@/components/changelog-subscribe";
-import { actAs, asTheApp, createProject, signUp } from "@/test/helpers";
+import { requestContext } from "@/server/trpc/context";
+import { createCaller } from "@/server/trpc/server";
+import { actAs, asTheApp, createProject, onPortalHost, signUp } from "@/test/helpers";
+import { request } from "@/test/next-headers";
 
 import ChangelogPage from "./page";
 import OlderChangelogPage from "./page/[page]/page";
@@ -165,7 +169,9 @@ test("signed in, the first page marks the latest announcement seen; a tag's page
   const fixes = await changelog(undefined, "fixed");
   expect(fixes).toEqual(expect.objectContaining({ entries: "45–45" }));
   expect(fixes).not.toHaveProperty("seen");
-  expect(await changelog("2")).not.toHaveProperty("seen");
+  const older = await changelog("2");
+  expect(older).toEqual(expect.objectContaining({ entries: "26–7" }));
+  expect(older).not.toHaveProperty("seen");
 });
 
 test("the first page marks the latest announcement seen even when quieter entries since push it to page 2", async () => {
@@ -236,18 +242,11 @@ async function emailBox(entry?: number) {
   return box;
 }
 
-test("an entry's own page ends with getting the changelog by email: the form signed out, where a subscriber stands", async () => {
-  expect(await emailBox(1)).toBe("form");
-  const reader = await signUp("Reader");
-  await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: true } });
-  const email = reader.email.toLowerCase();
-  await prisma.changelogSubscriber.create({ data: { projectId: project.id, email, confirmedAt: new Date() } });
-  actAs(reader);
-  expect(await emailBox(1)).toBe(`The changelog entries ${project.name} emails to subscribers go to ${email}. [Manage](/account)`);
-});
-
 test("the email box agrees with the reader's Account: the form signed out or not getting it; once they do, or turned emails off, where they stand", async () => {
+  onPortalHost(project.slug);
   expect(await emailBox()).toBe("form");
+  // An entry's own page ends with the same box.
+  expect(await emailBox(1)).toBe("form");
   const reader = await signUp("Reader");
   await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: true } });
   actAs(reader);
@@ -258,6 +257,7 @@ test("the email box agrees with the reader's Account: the form signed out or not
   expect(await emailBox()).toBe("form");
   await prisma.changelogSubscriber.update({ where: { projectId_email: { projectId: project.id, email } }, data: { confirmedAt: new Date() } });
   expect(await emailBox()).toBe(`The changelog entries ${project.name} emails to subscribers go to ${email}. [Manage](/account)`);
+  expect(await emailBox(1)).toBe(`The changelog entries ${project.name} emails to subscribers go to ${email}. [Manage](/account)`);
   // The project's email paused (where projects are paused at all): it goes once they're resumed, as Account's switch stays on.
   vi.stubEnv("BILLING_CONFIG", billingFile());
   await prisma.project.update({ where: { id: project.id }, data: { emailPausedAt: new Date() } });
@@ -302,4 +302,50 @@ test("an entry's page read (changelog.portalEntry, open to any reader at /api/tr
     { team: true, mine: false },
     { team: false, mine: true },
   ]);
+});
+
+test("the changelog's reads (open to any reader at /api/trpc) give no one's id, no group's, and no entry for a group to whoever isn't in it", async () => {
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  const owner = await signUp("Owner");
+  const own = await createProject(owner);
+  await prisma.project.update({ where: { id: own.id }, data: { plan: "SCALE" } });
+  const [reader, fan] = [await signUp("Reader"), await signUp("Fan")];
+  // A published entry with a reader's comment and someone's reaction; and one for a group of readers only.
+  const entry = await prisma.changelogEntry.create({ data: { projectId: own.id, number: 1, title: "Dark mode", publishedAt: new Date(Date.UTC(2026, 0, 2)) } });
+  await prisma.changelogComment.create({ data: { entryId: entry.id, authorId: reader.id, body: "Love it", content: {} } });
+  await prisma.changelogReaction.create({ data: { entryId: entry.id, userId: fan.id, kind: "TADA" } });
+  const group = await prisma.readerGroup.create({ data: { projectId: own.id, key: "enterprise", name: "Enterprise" } });
+  const forGroup = await prisma.changelogEntry.create({ data: { projectId: own.id, number: 2, title: "Audit log export", publishedAt: new Date(Date.UTC(2026, 0, 3)) } });
+  await prisma.changelogEntryGroup.create({ data: { entryId: forGroup.id, groupId: group.id } });
+  onPortalHost(own.slug);
+
+  const caller = async () => createCaller(await requestContext(new Headers({ host: request.host, ...(request.cookie && { cookie: request.cookie }) })));
+  actAs(null);
+  const signedOut = await caller();
+  const read = JSON.stringify([
+    await signedOut.changelog.portalList({ project: own.slug, page: 1 }),
+    await signedOut.changelog.portalMenu({ project: own.slug }),
+    await signedOut.changelog.portalEntry({ project: own.slug, number: 1 }),
+    await signedOut.changelog.portalByEmail({ project: own.slug }),
+  ]);
+  expect(read).toContain("Dark mode");
+  for (const hidden of [owner.id, reader.id, fan.id, group.id, "Audit log export"]) {
+    expect(read).not.toContain(hidden);
+  }
+  // The team reads the group's entry: it says it's for some groups, never which.
+  actAs(owner);
+  const theirs = await (await caller()).changelog.portalEntry({ project: own.slug, number: 2 });
+  expect(theirs.listing.forGroups).toBe(true);
+  expect(JSON.stringify(theirs)).not.toContain(group.id);
+});
+
+test("the changelog's search description names the project, not the portal's SEO title", async () => {
+  onPortalHost(project.slug);
+  await prisma.project.update({ where: { id: project.id }, data: { seoTitle: "Help Center & Roadmap" } });
+  const shell = await createCaller(await requestContext(new Headers({ host: request.host }))).portal.shell({});
+  // The SEO title is in force: the shell names the portal by it.
+  expect(shell.name).toBe("Help Center & Roadmap");
+  const { description } = await changelogMetadata();
+  expect(description).toContain(project.name);
+  expect(description).not.toContain("Help Center");
 });

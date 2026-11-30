@@ -11,7 +11,7 @@ import { IMPORT_PARTS } from "@/lib/import-parts";
 import { generateInvitationToken, hashInvitationToken } from "@tuti/jobs";
 import { updateConversation } from "@/server/operations/conversations";
 import { getImport, startImport } from "@/server/operations/imports";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, addMember, createProject, redirectTarget, signUp, type TestUser, withoutEmail } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";

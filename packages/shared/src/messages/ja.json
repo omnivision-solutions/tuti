@@ -18,6 +18,7 @@
     "accountSettings": "アカウント設定",
     "signOut": "ログアウト",
     "signOutFailed": "ログアウトできませんでした。もう一度お試しください。",
+    "languageFailed": "言語を変更できませんでした。もう一度お試しください。",
     "locked": "ロック中"
   },
   "helpCenter": {

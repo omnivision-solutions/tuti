@@ -7,7 +7,7 @@ import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
-import { apiFor, createApiKey, createProject, openPersonDetails, newPerson, png, postFeedback, replaceText, signInWithPassword, signUp, trpcRequest } from "./helpers";
+import { apiFor, callsTrpc, createApiKey, createProject, openPersonDetails, newPerson, png, postFeedback, replaceText, signInWithPassword, signUp, trpcRequest } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { latestEmailTo, linkIn } from "./mail";
 import { heldModelReply, modelRequests, nextDecision, nextModelReply, releaseModelReply } from "./model";
@@ -110,13 +110,14 @@ test.beforeAll(async () => {
 test.afterAll(() => site.close());
 const sitePage = (host: string, slug: string) => `http://${host}:${(site.address() as AddressInfo).port}/${slug}`;
 
-type Sent = { method(): string; headers(): Record<string, string>; postData(): string | null };
+type Sent = Parameters<typeof callsTrpc>[0];
 /**
- * The panel trading `token` for a sign-in (a server action carrying it): not its other server actions, such as its
- * lists reloading for whoever's signed in now, which can still be on their way from a step before.
+ * The panel trading `token` for a sign-in (widgetSession.signIn carrying it): not its other calls, such as its lists
+ * reloading for whoever's signed in now, which can still be on their way from a step before.
  */
-const trades = (token: string) => (request: Sent) =>
-  request.method() === "POST" && !!request.headers()["next-action"] && !!request.postData()?.includes(token);
+const trades = (token: string) => (request: Sent) => callsTrpc(request, "widgetSession.signIn") && !!request.postData()?.includes(token);
+/** The panel's calls through the router (/api/trpc, batched or not). */
+const PANEL_CALLS = "**/api/trpc/**";
 
 test("a customer's site shows the widget: feedback and what's new", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
@@ -432,9 +433,9 @@ test("a customer's site signs its users in to the widget with SSO, and they post
   await expect(ideas.getByRole("button", { name: "Remove vote (1 vote)" })).toBeVisible();
   let releaseMine!: () => void;
   const mineHeld = new Promise<void>((resolve) => (releaseMine = resolve));
-  const panelActions = (url: URL) => url.pathname === "/widget";
+  const panelActions = PANEL_CALLS;
   await visitor.route(panelActions, async (route) => {
-    if (route.request().method() === "POST" && route.request().headers()["next-action"]) {
+    if (callsTrpc(route.request(), "widgetIdeas.list")) {
       await mineHeld;
     }
     await route.continue();
@@ -475,10 +476,8 @@ test("a customer's site signs its users in to the widget with SSO, and they post
   await expect(ideas.getByRole("button", { name: "Upvote (2 votes)" })).toBeVisible();
 
   // A list that can't load says so, rather than looking empty.
-  const failing = (url: URL) => url.pathname === "/widget";
-  await visitor.route(failing, (route) =>
-    route.request().method() === "POST" && route.request().headers()["next-action"] ? route.abort() : route.continue(),
-  );
+  const failing = PANEL_CALLS;
+  await visitor.route(failing, (route) => (callsTrpc(route.request(), "widgetIdeas.list") ? route.abort() : route.continue()));
   await widget.getByRole("button", { name: "Mine" }).click();
   await expect(ideas.getByText("Couldn't load the ideas")).toBeVisible();
   await visitor.unroute(failing);
@@ -525,7 +524,7 @@ test("a customer's site signs its users in to the widget with SSO, and they post
   let answered = 0;
   visitor.on("response", (response) => isExchange(response.request()) && (answered += 1));
   await visitor.route(
-    (url) => url.pathname === "/widget",
+    PANEL_CALLS,
     async (route) => {
       if (isSam(route.request())) {
         await samReleased;
@@ -592,7 +591,7 @@ test("a private portal's widget asks visitors to sign in; people the customer's 
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await expect(widget.getByText("Posting as Sam from Acme")).toBeVisible();
   await visitor.route("**/token/**", (route) => route.fulfill({ contentType: "text/plain", body: "not-a-token" }));
-  const asked = visitor.waitForResponse((response) => response.request().method() === "POST" && !!response.request().headers()["next-action"]);
+  const asked = visitor.waitForResponse((response) => callsTrpc(response.request(), "widgetSession.signIn"));
   await visitor.frames().find((frame) => frame.url().includes("/widget"))!.evaluate(() => window.parent.postMessage({ type: "tuti:ready" }, "*"));
   await asked;
   // The panel's pages don't show the private portal to them any more.
@@ -819,7 +818,7 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   await expect(tada).toHaveAccessibleName("React with 🎉 (1)");
   await checkpoint(laptop, "widget-entry-reacted");
   // The page switches to someone else: until their token is traded (held here), nobody's reactions, and none to give.
-  await laptop.route("**/*", (route) => (route.request().headers()["next-action"] ? undefined : route.fallback()));
+  await laptop.route("**/*", (route) => (callsTrpc(route.request(), "widgetSession.signIn") ? undefined : route.fallback()));
   await laptop.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => string): void } }).Tuti.identify(() => "late-token"));
   await expect(tada).toHaveAttribute("aria-pressed", "false");
   await expect(tada).toBeDisabled();
@@ -834,9 +833,9 @@ test("someone a customer's site signs in sees what's new on one device, and it i
   let release!: () => void;
   const released = new Promise<void>((resolve) => (release = resolve));
   let held = false;
-  // The read of which reactions they left: `widgetReacted(slug, token, 1)`.
+  // The read of which reactions they left (changelog.myReactions).
   await tablet.route("**/*", async (route) => {
-    if (route.request().headers()["next-action"] && /^\["[^"]+","[^"]+",1\]$/.test(route.request().postData() ?? "")) {
+    if (callsTrpc(route.request(), "changelog.myReactions")) {
       held = true;
       await released;
     }
@@ -950,16 +949,16 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   let releaseTrade!: () => void;
   const tradeReleased = new Promise<void>((resolve) => (releaseTrade = resolve));
   let trading = false;
-  // The trade: `widgetSignIn(slug, ssoToken)`.
+  // The trade (widgetSession.signIn).
   await sam.route("**/*", async (route) => {
-    if (route.request().headers()["next-action"] && /^\["[^"]+","[^"]+"\]$/.test(route.request().postData() ?? "")) {
+    if (callsTrpc(route.request(), "widgetSession.signIn")) {
       trading = true;
       await tradeReleased;
     }
     await route.fallback();
   });
   const sent: string[] = [];
-  // A server action, or a comment's save through /api/trpc (changelogComments.create, update or delete).
+  // A comment's save through /api/trpc (changelogComments.create, update or delete), or any server action.
   const record = (request: { headers(): Record<string, string>; postData(): string | null; url(): string }) =>
     void ((request.headers()["next-action"] || /\/api\/trpc\/changelogComments\.(create|update|delete)/.test(request.url())) && sent.push(request.postData() ?? request.url()));
   const box = comments.getByRole("textbox", { name: "Comment", exact: true });
@@ -1014,9 +1013,9 @@ test("someone a customer's site signs in comments on an update in the widget, ed
   let releaseSignOut!: () => void;
   const signOutReleased = new Promise<void>((resolve) => (releaseSignOut = resolve));
   let signingOut = false;
-  // `widgetSignOut()`.
+  // widgetSession.signOut.
   await sam.route("**/*", async (route) => {
-    if (route.request().headers()["next-action"] && route.request().postData() === "[]") {
+    if (callsTrpc(route.request(), "widgetSession.signOut")) {
       signingOut = true;
       await signOutReleased;
     }
@@ -1523,8 +1522,11 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   await checkpoint(ada, "widget-whats-new-portal-session");
   // She reacts as herself, and after a reload it's still hers.
   await widget.getByRole("link", { name: "Read more about Calendar sync is here" }).click();
+  // Saved before the reload (changelog.react): the count shows at once, before the server has it.
+  const saved = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.react"));
   await widget.getByRole("button", { name: "React with ❤️" }).click();
   await expect(widget.getByRole("button", { name: "React with ❤️ (1)" })).toHaveAttribute("aria-pressed", "true");
+  expect((await saved).ok()).toBe(true);
   await ada.reload();
   await ada.getByRole("button", { name: /^Feedback/ }).click();
   await widget.getByRole("link", { name: /^What's new/ }).click();
@@ -1844,7 +1846,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   await asked;
   await form.getByLabel("Your email").fill(typed);
   // The panel trades the token (a server action) once the page hands it over.
-  const signedIn = visitor.waitForResponse((response) => response.request().method() === "POST" && !!response.request().headers()["next-action"]);
+  const signedIn = visitor.waitForResponse((response) => callsTrpc(response.request(), "widgetSession.signIn"));
   releaseToken();
   await signedIn;
   await visitor.unroute("**/token/**");
@@ -1905,7 +1907,7 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
     await visitor.getByRole("button", { name: "Feedback" }).click();
     await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Help center" }).click();
     // Opening it asks the site who's signed in, which the panel trades for a widget token.
-    const signedIn = visitor.waitForResponse((response) => response.request().method() === "POST" && !!response.request().headers()["next-action"]);
+    const signedIn = visitor.waitForResponse((response) => callsTrpc(response.request(), "widgetSession.signIn"));
     await widget.getByRole("button", { name: "Ask AI", exact: true }).click();
     await signedIn;
   };
@@ -1940,15 +1942,14 @@ test("a visitor asks the docs' AI in the widget's assistant: an answer with its 
   // Sam's follow-up comes back as no longer theirs (a new reader cookie) and is asked afresh, and
   // the site signs in Kim meanwhile: Kim's conversation doesn't get Sam's question.
   await visitor.context().clearCookies({ name: "tuti_reader" });
-  // A question (readerDocs.ask through /api/trpc) or the panel's sign-in (a server action).
-  const isAction = (request: { method(): string; headers(): Record<string, string>; url(): string }) =>
-    request.method() === "POST" && (!!request.headers()["next-action"] || new URL(request.url()).pathname === "/api/trpc/readerDocs.ask");
+  // A question (readerDocs.ask) or the panel's sign-in (widgetSession.signIn), through /api/trpc.
+  const isAction = (request: Sent) => request.method() === "POST" && (callsTrpc(request, "widgetSession.signIn") || callsTrpc(request, "readerDocs.ask"));
   let answered = 0;
   visitor.on("response", (response) => isAction(response.request()) && (answered += 1));
   let releaseFirst!: () => void;
   const firstReleased = new Promise<void>((resolve) => (releaseFirst = resolve));
   let actions = 0;
-  const widgetPage = (url: URL) => url.pathname === "/widget" || url.pathname === "/api/trpc/readerDocs.ask";
+  const widgetPage = PANEL_CALLS;
   await visitor.route(widgetPage, async (route) => {
     if (isAction(route.request()) && ++actions === 1) {
       await firstReleased;
@@ -2728,10 +2729,8 @@ test("with the support inbox on, someone the page signs in messages the team fro
   // so the clock past the latest one's second first: then the new token is certainly another.
   const tokensBefore = listTokens.size;
   await expect.poll(() => Math.floor(Date.now() / 1000)).toBeGreaterThan(Math.floor(lastTokenAt / 1000));
-  // The trade itself: the panel's sign-in server action, with the project and the page's token.
-  const traded = visitor.waitForResponse(
-    (response) => !!response.request().headers()["next-action"] && /^\["[^"]+","[^"]+"\]$/.test(response.request().postData() ?? ""),
-  );
+  // The trade itself: widgetSession.signIn, with the page's token.
+  const traded = visitor.waitForResponse((response) => callsTrpc(response.request(), "widgetSession.signIn"));
   await panel.evaluate(() => window.parent.postMessage({ type: "tuti:ready" }, "*"));
   await traded;
   await expect.poll(() => listTokens.size).toBeGreaterThan(tokensBefore);
@@ -2880,7 +2879,7 @@ test("with the support inbox on, someone the page signs in messages the team fro
   // signed in, not Sam, whose messages go.
   // Their reply box had the focus: it stays with Messages, not lost to the page.
   await reply.focus();
-  await visitor.route("**/*", (route) => (route.request().headers()["next-action"] ? route.abort() : route.fallback()));
+  await visitor.route("**/*", (route) => (callsTrpc(route.request(), "widgetSession.signIn") ? route.abort() : route.fallback()));
   await visitor.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => string): void } }).Tuti.identify(() => "someone-else"));
   await expect(widget.getByText("Leave your email so the team can get back to you.")).toBeVisible();
   await expect(widget.getByRole("region", { name: "Messages" })).toBeFocused();
@@ -2953,9 +2952,9 @@ test("signed out, a visitor leaves their email to message the team, and their br
   let releaseSignOut!: () => void;
   const released = new Promise<void>((resolve) => (releaseSignOut = resolve));
   await visitor.route(
-    (url) => url.pathname === "/widget",
+    PANEL_CALLS,
     async (route) => {
-      if (route.request().headers()["next-action"] && route.request().postData() === "[]") {
+      if (callsTrpc(route.request(), "widgetSession.signOut")) {
         signOutSent();
         await released;
       }
@@ -3021,7 +3020,7 @@ test("signed out, a visitor leaves their email to message the team, and their br
   await visitor.evaluate(() => document.body.insertAdjacentHTML("afterbegin", '<input aria-label="Site email">'));
   const siteField = visitor.getByRole("textbox", { name: "Site email" });
   await siteField.focus();
-  await visitor.route("**/*", (route) => (route.request().headers()["next-action"] ? undefined : route.fallback()));
+  await visitor.route("**/*", (route) => (callsTrpc(route.request(), "widgetSession.signIn") ? undefined : route.fallback()));
   await visitor.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => string): void } }).Tuti.identify(() => "late-token"));
   await expect(widget.getByText("Signing you in…")).toBeVisible();
   await expect(widget.getByRole("textbox", { name: "Reply" })).toBeDisabled();
@@ -3343,9 +3342,10 @@ test("the widget's Home: help first with suggested articles, a message to the te
   let holding = false;
   const held: (() => void)[] = [];
   await sam.route(
-    (url) => url.pathname === "/widget",
+    PANEL_CALLS,
     async (route) => {
-      if (holding && route.request().method() === "POST" && route.request().headers()["next-action"]) {
+      // The panel's own calls (signing out and in, its lists and news), not Messages'.
+      if (holding && ["widgetSession.signIn", "widgetSession.signOut", "widgetIdeas.list", "widgetIdeas.news"].some((call) => callsTrpc(route.request(), call))) {
         await new Promise<void>((resolve) => held.push(resolve));
       }
       await route.fallback();

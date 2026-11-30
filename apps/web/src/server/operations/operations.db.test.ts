@@ -5,12 +5,14 @@ import { prisma } from "@tuti/db";
 import { billingFile, type BrowserUseFake, configFile, type DnsFake, FAKE_FEATUREBASE_KEY, type FeaturebaseFake, startBrowserUseFake, startFeaturebaseFake, type GithubFake, type ModelFake, type S3Fake, type SiteFake, startDnsFake, startGithubFake, startModelFake, startS3Fake, startSiteFake, startStripeFake, startWebhookReceiver, type StripeFake, type WebhookReceiver } from "@tuti/testkit";
 import { type ApiDoc, readSpec, settle } from "@tuti/shared/api-reference";
 import { type SesFake, startSesFake } from "@tuti/testkit/ses";
-import { hashInvitationToken, importsSettled, languageTranslationsDone, translationSource } from "@tuti/jobs";
+import { hashInvitationToken, importsSettled, languageTranslationsDone, releasePlanLicense, translationSource } from "@tuti/jobs";
 import { contentHash } from "@tuti/shared";
 import { afterAll, afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 
 import { DELETE, GET, PATCH, POST } from "@/app/api/v1/[...path]/route";
 import { createApiKey } from "@/test/developers";
+import { claimToken } from "@/server/appsumo";
+import { testLicensePrivateKey } from "@/test/license";
 import { upsertProjectUser } from "@/server/project-users";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
@@ -35,8 +37,16 @@ type Fixture = Awaited<ReturnType<typeof createFixture>>;
 const MATRIX_SPEC = JSON.stringify({ openapi: "3.1.0", info: { title: "Matrix API", version: "1" }, paths: { "/matrix": { get: { summary: "List matrix" } } } });
 /** A valid call: path values and the rest of the input. */
 const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
+  "account.claimLicense": (f) => ({ claim: f.planLicenseClaim }),
+  "account.get": () => ({}),
+  "account.licenses": () => ({}),
   // The account's own: the owner's projects (no project of its own; the `project` the matrix sends is ignored).
+  "account.portal": () => ({}),
   "account.projects": () => ({}),
+  "account.setAutopilotEmails": () => ({ choice: "DIGEST", timeZone: "Europe/Berlin" }),
+  "account.setAvatar": () => ({ media: null }),
+  "account.shell": () => ({}),
+  "account.unassignLicense": (f) => ({ licenseId: f.planLicenseId }),
   "aiFirst.get": () => ({}),
   // Each changed from the fixture's, so a refused write would show.
   "aiFirst.update": () => ({ widget: false, email: true, name: "Ada" }),
@@ -57,6 +67,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // Try it on the help center: the fixture's published reference, its one operation.
   "apiReferences.tryTarget": () => ({ reference: "matrix-reference", operation: "list-matrix" }),
   "apiReferences.update": () => ({ slug: "matrix-reference", name: "Renamed by the matrix", hide: ["GET /matrix"] }),
+  // Tuti's own widget in the team app: none to give with no ownPortal.widgetProject.
+  "appWidget.token": () => ({}),
   "articles.create": () => ({ title: "From the matrix", body: "Read me", collection: "basics" }),
   "articles.delete": () => ({ slug: "matrix-article" }),
   "articles.discardChanges": () => ({ slug: "matrix-article" }),
@@ -97,6 +109,11 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "assistant.get": () => ({}),
   // Like widget.update: admins only in the app (see the authorization matrix).
   "assistant.update": () => ({ tone: "Plain", length: "short", instructions: "Say hi", offLimits: ["refund"] }),
+  "autopilot.activity": (f) => ({ id: f.codeChangeId }),
+  "autopilot.list": () => ({}),
+  "autopilot.notices": () => ({}),
+  "autopilot.reviewPath": (f) => ({ change: f.codeChangeId, update: f.linkActionId }),
+  "autopilot.target": (f) => ({ type: "feedback", id: f.postId }),
   "autopilot.update": () => ({ switches: { complete: true }, limits: { minSure: 90, maxReach: 30, maxViews: 400, holdHours: 12 } }),
   "boards.create": () => ({ name: "Matrix board", slug: `matrix-${randomUUID().slice(0, 8)}` }),
   "boards.delete": (f) => ({ board: f.emptyBoardId }),
@@ -130,8 +147,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "changelog.getTranslation": () => ({ number: 1, language: "de" }),
   "changelog.list": () => ({}),
   "changelog.missingChanges": () => ({}),
+  "changelog.myReactions": () => ({ number: 1 }),
   // A new entry's editor: what it offers before anything is saved.
   "changelog.newEntry": () => ({}),
+  "changelog.portalByEmail": () => ({}),
   // The portal's changelog pages: an entry's, the list's first page and its menu.
   "changelog.portalEntry": () => ({ number: 1 }),
   "changelog.portalList": () => ({ page: 1 }),
@@ -192,6 +211,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "collections.reorder": () => ({ slug: "guides", parent: "basics", position: 0 }),
   "collections.update": () => ({ slug: "basics", name: "The basics", parent: "guides" }),
   "collections.updateTranslation": () => ({ slug: "guides", language: "de", keepUpToDate: false, name: "Anleitungen" }),
+  // The app's command menu (⌘K), searching for what the fixture names.
+  "commandMenu.search": () => ({ q: "matrix" }),
   "comments.create": () => ({ number: 1, body: "From the matrix" }),
   "comments.like": (f) => ({ number: 1, id: f.commentId, liked: true }),
   "comments.list": () => ({ number: 1 }),
@@ -239,6 +260,9 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "docs.home": () => ({}),
   "docs.insights": () => ({}),
   "docs.newArticle": () => ({}),
+  "docs.portalOperation": () => ({ reference: "matrix-reference", operation: "list-matrix" }),
+  "docs.portalPage": () => ({ slug: null }),
+  "docs.portalSearch": () => ({ q: "invite" }),
   "docs.tab": () => ({ slug: "docs" }),
   "docs.tree": () => ({}),
   "domain.get": () => ({}),
@@ -253,6 +277,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "feedback.list": () => ({ status: "OPEN", board: "feature-requests", group: "beta", q: "matrix", sort: "trending", page: 2 }),
   // Internal (tRPC only): through the caller, below.
   "feedback.menu": () => ({}),
+  // The portal's Feedback: a board's page (searched, Mine), and the boards' overview searched.
+  "feedback.portalBoard": () => ({ board: "feature-requests", q: "matrix", sort: "mine", page: 2 }),
+  "feedback.portalOverview": () => ({ q: "matrix" }),
+  "feedback.portalPost": () => ({ number: 1 }),
   "github.disconnect": () => ({}),
   "github.refreshRepositories": () => ({}),
   // Removing the fixture's repository (adding needs it listed by GitHub: app/api/github/github.db.test.ts).
@@ -270,6 +298,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "groups.preview": () => ({ conditions: [{ property: "plan", op: "is", value: "pro" }] }),
   "groups.update": () => ({ group: "beta", name: "Beta testers", conditions: [{ property: "beta", op: "is", value: "true" }] }),
   "groups.values": () => ({ property: "plan" }),
+  "home.page": () => ({}),
   "images.generate": () => ({ prompt: "A lighthouse", width: 320, height: 200 }),
   "imports.get": () => ({}),
   // People only: every key is refused (below).
@@ -299,6 +328,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "languages.update": () => ({ languages: [{ code: "de", instructions: "Use du." }] }),
   // Like branding.update: admins only in the app (Check now, Customize → Branding → Powered by tuti).
   "license.check": () => ({}),
+  "licenseCheckout.start": () => ({ installation: "matrix-installation", projectId: `matrix-${randomUUID()}`, interval: "month" as const }),
   "links.remove": (f) => ({ number: 1, id: f.linkId }),
   "live.inbox": () => ({}),
   // The widget's Messages stream: Messages on (below), as the owner signed in on the portal's own site.
@@ -315,10 +345,14 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "plan.get": () => ({}),
   "plan.manage": () => ({}),
   "plan.subscribe": () => ({ plan: "pro", interval: "month" }),
+  "planLicenses.assign": (f) => ({ licenseId: f.planLicenseId }),
   "planLicenses.unassign": (f) => ({ licenseId: f.planLicenseId }),
   "portal.access": () => ({}),
   // Like branding.update: admins only in the app. The team's keys keep working on a private portal (portal-access.db.test.ts).
   "portal.get": () => ({}),
+  // What the portal shows anyone on its address (its sign-in page's name, branding and languages).
+  "portal.shell": () => ({}),
+  "portal.signIn": () => ({}),
   "portal.update": () => ({ access: "private", home: "docs" }),
   // What the portal's pages show, as Markdown: the fixture's published article, entry, post (308 to its current path) and reference.
   "portalFiles.article": () => ({ slug: "matrix-article" }),
@@ -347,6 +381,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "posts.team": () => ({ number: 1 }),
   "posts.update": () => ({ number: 1, status: "planned" }),
   "project.get": () => ({}),
+  "project.shell": () => ({}),
   "project.update": () => ({ name: "Renamed by the matrix" }),
   "projects.create": () => ({ name: "Matrix new", slug: `matrix-${crypto.randomUUID().slice(0, 8)}` }),
   "propertyFormats.update": () => ({ formats: { mrr: { label: "MRR", format: "money" } } }),
@@ -358,15 +393,21 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "readerDocs.rate": (f) => ({ questionId: f.ownersQuestionId, helpful: false }),
   "readerDocs.search": () => ({ q: "matr" }),
   "readerDocs.view": () => ({ slug: "matrix-article" }),
+  // The portal's language switcher, to its default.
+  "readerLanguage.choose": () => ({ code: "en" }),
   // Like the rest of Customize: admins only in the app.
   "redirects.create": () => ({ from: "/hc/en-us/articles/1", to: "/docs" }),
   "redirects.delete": (f) => ({ id: f.redirectId }),
   "redirects.list": () => ({}),
   "reports.get": () => ({}),
+  "reports.page": () => ({ report: "docs" }),
   "roadmap.get": () => ({}),
+  // The portal's roadmap, one board's.
+  "roadmap.portal": () => ({ board: "feature-requests" }),
   // Internal (tRPC only): through the caller, below.
   "roadmap.team": () => ({ board: "feature-requests" }),
   "sampleContent.add": () => ({}),
+  "sampleContent.get": () => ({}),
   "sampleContent.remove": () => ({}),
   // Like the rest of Settings: admins only in the app. The agent is Browser Use's fake; the secret never comes back.
   "screenshotSettings.get": () => ({}),
@@ -444,6 +485,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "users.delete": () => ({ user: "matrix-user" }),
   "users.get": () => ({ user: "matrix-user" }),
   "users.list": () => ({}),
+  "users.page": () => ({ view: "people" }),
+  "users.person": () => ({ id: "matrix-user" }),
   // Like groups.create: admins only in the app.
   "users.sync": () => ({ users: [{ id: "matrix-user", properties: { plan: "pro" } }, { id: "matrix-new", email: "e2e-matrix-user@example.com" }] }),
   // Internal (tRPC only): Docs' home asks it when its read says the Verify all is stuck.
@@ -458,6 +501,9 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "widget.seen": () => ({}),
   // Keys act as the team (only owners and admins create them); in the app, widget.update is admins only (see the authorization matrix).
   "widget.update": () => ({ label: "Matrix", color: "#5b21b6", links: [{ label: "Status", url: "https://status.example.com" }] }),
+  // The widget's Feedback (its caller's own) and Home.
+  "widgetIdeas.list": () => ({ mine: true }),
+  "widgetIdeas.news": () => ({}),
   // The widget's Messages, as the owner signed in (their own conversation #3; Messages are on).
   "widgetMessages.askPerson": () => ({ number: 3 }),
   "widgetMessages.get": () => ({ number: 3 }),
@@ -467,6 +513,9 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "widgetMessages.send": () => ({ number: 3, text: "From the matrix" }),
   "widgetMessages.start": () => ({ text: "From the matrix" }),
   "widgetMessages.upload": () => ({ filename: "matrix.png", contentType: "image/png", size: 1000 }),
+  // A token that isn't this project's signs nobody in; signing out clears the cookie.
+  "widgetSession.signIn": () => ({ token: "not-a-jwt" }),
+  "widgetSession.signOut": () => ({}),
   // For a group the fixture has. Owners and admins only in the app (see the authorization matrix).
   "workflows.create": () => ({ name: "Beta first", trigger: "conversation_started", conditions: [{ kind: "in_group", group: "beta" }], actions: [{ kind: "mark_priority" }] }),
   "workflows.delete": (f) => ({ id: f.workflowId }),
@@ -477,6 +526,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
 };
 
 let owner: TestUser;
+/** The fixture's waiting upload (createFixture), replaced by each new one. */
+let fixtureUpload = "";
 /** A member of the team, for Team & roles' changes (team.leave leaves as them: the owner is the only one). */
 let teammate: TestUser;
 let model: ModelFake;
@@ -778,8 +829,11 @@ async function createFixture(own: "domain" | "site" = "domain") {
     create: { projectId: project.id, appUrl: "https://app.example.com" },
     update: { appUrl: "https://app.example.com", signIn: "NONE", username: "", password: null, window: "DESKTOP" },
   });
-  // The owner's upload, waiting to be finished (uploads.finish, uploads.status).
+  // The owner's upload, waiting to be finished (uploads.finish, uploads.status): made afresh each time, the last one gone,
+  // so the fixture's uploads don't add up to the owner's hourly limit (UPLOADS_PER_HOUR_TEAM) as the file runs.
+  await prisma.media.deleteMany({ where: { id: fixtureUpload } });
   const upload = await prisma.media.create({ data: { projectId: project.id, uploaderId: owner.id, size: 4 } });
+  fixtureUpload = upload.id;
   s3.objects.set(originalKey(upload.id), { body: Buffer.from("fake"), contentType: "image/png" });
   const screenshotRun = await prisma.screenshotRun.create({
     data: { projectId: project.id, startedById: owner.id, state: "DONE", screenshots: { create: { projectId: project.id, position: 0, show: marker, failed: "Not reached" } } },
@@ -790,13 +844,16 @@ async function createFixture(own: "domain" | "site" = "domain") {
   await Promise.all([prisma.webhook.deleteMany({ where: { projectId: project.id } }), prisma.apiKey.deleteMany({ where: { projectId: project.id, name: { in: ["Spare", "Zapier"] } } })]);
   const webhook = await prisma.webhook.create({ data: { projectId: project.id, url: receiver.url, secret: "whsec_matrix", events: ["post.created"], createdById: owner.id } });
   const apiKey = await prisma.apiKey.create({ data: { projectId: project.id, name: "Spare", scope: "READ", keyHash: randomUUID(), prefix: "tuti_s", createdById: owner.id } });
-  // The owner's plan license, on no project (planLicenses.unassign puts it on this one first).
+  // The owner's plan license, on no project (planLicenses.unassign and account.unassignLicense put it on this one first).
   const planLicense = await prisma.planLicense.create({ data: { source: "manual", externalKey: randomUUID(), plan: "pro", userId: owner.id } });
+  // One on no account yet, with the claim AppSumo's sign-in gives for it (account.claimLicense).
+  const unclaimed = await prisma.planLicense.create({ data: { source: "appsumo", externalKey: randomUUID(), plan: "pro" } });
   return {
     marker,
     webhookId: webhook.id,
     apiKeyId: apiKey.id,
     planLicenseId: planLicense.id,
+    planLicenseClaim: claimToken("appsumo", unclaimed.externalKey),
     boardId: board.id,
     emptyBoardId: emptyBoard.id,
     // What articles.saveTranslation's `version` is for the German version as it is (articles.getTranslation's).
@@ -948,8 +1005,12 @@ test("every operation is in this matrix", () => {
  */
 test.each(allOperations.filter((operation) => operation.internal).map((operation) => ({ name: operation.name, operation })))("$name (internal)", async ({ operation }) => {
   const fixture = await createFixture("domain");
-  if (operation.name === "planLicenses.unassign") {
+  if (operation.name === "planLicenses.unassign" || operation.name === "account.unassignLicense") {
     await prisma.planLicense.update({ where: { id: fixture.planLicenseId }, data: { projectId: project.id } });
+  }
+  if (operation.name === "planLicenses.assign") {
+    // Off again, so the cases after it find the project on its own plan.
+    onTestFinished(() => prisma.$transaction((tx) => releasePlanLicense(tx, fixture.planLicenseId)));
   }
   // A test email: from the fixture's address, verified, through SES's settings (to the SMTP fake every database test
   // has: test/setup.ts). Set or cleared for every case, as the loops below do, so no case runs with the last one's.
@@ -958,6 +1019,10 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   for (const [key, value] of Object.entries({ ...ses.env, SUPPORT_EMAIL_DOMAIN: "tuti.email" })) {
     vi.stubEnv(key, testEmail ? value : "");
   }
+  // A licence's checkout: Tuti's licence server, selling the add-on's price. Set or cleared for every case, as above.
+  const checkout = operation.name === "licenseCheckout.start";
+  vi.stubEnv("LICENSE_PRIVATE_KEY", checkout ? testLicensePrivateKey : "");
+  vi.stubEnv("BILLING_CONFIG", checkout ? billingFile() : "");
   // Uploads, for the uploads.* procedures and the widget's attachments.
   for (const [key, value] of Object.entries(s3.env)) {
     // The editor's Publish keeps the cover it composes as an upload; a reply's attachment is one too.
@@ -990,8 +1055,8 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
       }
     });
   }
-  // Signing in: on the project's portal, the request's host (the portal is never an input).
-  if (operation.access === "public") {
+  // Signing in, and what a portal shows anyone: on the project's portal, the request's host (the portal is never an input).
+  if (operation.access === "public" || operation.access === "portal") {
     request.host = `${project.slug}.localhost:3100`;
     onTestFinished(() => {
       request.host = "";

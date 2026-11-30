@@ -7,12 +7,13 @@ import { inArticleOrder } from "@/lib/article-order";
 import { ancestry } from "@/lib/collection-tree";
 import { describeAccess, type Level, locks, type NamedLevel, readable, type Reader, restricted } from "@/lib/read-access";
 import { levelSelect, visibleArticle } from "@/lib/reader-groups";
+import { everyCollection } from "@/lib/docs-tree";
 
 import { displayDoc } from "./content";
 import { portalAddress } from "./custom-domains";
 import { mediaUrls } from "./media-urls";
 import { currentReader, readableProject } from "./portal-access";
-import { portalLanguage } from "./portal-base";
+import { portalLanguage } from "@/lib/portal-request";
 import { portalLanguages } from "./portal-language";
 
 /** Reads for the docs pages: the team's editor and the portal. */
@@ -331,30 +332,8 @@ export type DocsTreeCollection = {
   lang?: string;
 };
 
-/**
- * The Docs layout's tree: tab `tab`'s collections (else the first tab with something to read, or all
- * of the docs without tabs) and its articles in none. `at` is the collection the page is, or the
- * article is in: it and the ones it's in are `open`.
- */
-export function docsTree(docs: DocsContents, tab: string | null, at: string | null) {
-  const { collections, uncollected, references } = docs.tabs.find((t) => t.slug === tab) ?? docs.tabs[0] ?? docs;
-  const branch = ({ slug, name, icon, articles, collections, locked, lang }: DocsCollection): DocsTreeCollection => {
-    const inside = collections.map(branch);
-    return { slug, name, icon, articles, collections: inside, open: slug === at || inside.some((c) => c.open), ...(locked && { locked }), ...(lang && { lang }) };
-  };
-  return { collections: collections.map(branch), uncollected, references };
-}
-
-export type DocsTree = ReturnType<typeof docsTree>;
-
+export { articleCount, docsTree, type DocsTree, everyCollection } from "@/lib/docs-tree";
 export { docsTabPath } from "@/lib/docs-level-above";
-
-/** How many articles this reader may open in `collection` and the collections in it (locked ones aren't counted). */
-export const articleCount = (collection: DocsCollection): number =>
-  collection.articles.filter((article) => !article.locked).length + collection.collections.reduce((sum, inside) => sum + articleCount(inside), 0);
-
-/** Every collection in `collections` and the ones in them, in reading order. */
-export const everyCollection = (collections: DocsCollection[]): DocsCollection[] => collections.flatMap((c) => [c, ...everyCollection(c.collections)]);
 
 type PublishedArticle = NonNullable<Awaited<ReturnType<typeof publishedArticle>>>;
 type CollectionPage = { kind: "collection"; docs: DocsContents; tab: DocsTabView | null; parent: DocsCollection | null; collection: DocsCollection };

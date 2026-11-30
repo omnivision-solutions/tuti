@@ -5,6 +5,7 @@ import { prisma } from "@tuti/db";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { POST } from "@/app/api/license/refresh/route";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { issueLicense, testLicensePrivateKey } from "@/test/license";
 
@@ -13,7 +14,6 @@ import { DAY_MS, renewLicense } from "./license-renewal";
 import { signLicense } from "./license-server";
 import { getBranding, updateBranding } from "./operations/branding";
 import { checkLicense } from "./operations/license";
-import { call } from "./operations/run";
 
 vi.mock("@tuti/shared/license-key", async () => (await import("@/test/license")).testLicenseKey);
 
@@ -208,5 +208,8 @@ test("on Tuti's cloud a licence key doesn't hide the badge: only the add-on on a
   await prisma.project.update({ where: { id: project.id }, data: { licenseKey: key, poweredBy: false } });
   expect(await poweredBy()).toBe(true);
   expect((await projectLicense(project.id)).licensedUntil).toBeNull();
-  await expect(call(updateBranding, team(), { poweredBy: false })).rejects.toThrow();
+  await expect(call(updateBranding, team(), { poweredBy: false })).rejects.toMatchObject({
+    status: 400,
+    message: 'Hiding "Powered by tuti" needs its add-on on this project\'s paid plan, in Billing',
+  });
 });

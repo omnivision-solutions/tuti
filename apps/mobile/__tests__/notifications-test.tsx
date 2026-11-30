@@ -186,10 +186,17 @@ describe("a tapped notification", () => {
     expect(mockSetProject.mock.invocationCallOrder[0]).toBeLessThan(mockPush.mock.invocationCallOrder[0]!);
   });
 
-  it("opens nothing for a project that isn't one of the teammate's (a notification left from another account)", async () => {
+  it("opens nothing for a project that isn't one of the teammate's (a notification left from another account), or when their projects can't be read", async () => {
     mockOpen = true;
     await render(<Harness />);
     await act(async () => mockSystem.onTap!(tap({ project: "orbit", conversation: 3 })));
+    mockCall.mockImplementation(async (procedure) => {
+      if (procedure === "account.projects") {
+        throw new Error("Offline");
+      }
+      return {};
+    });
+    await act(async () => mockSystem.onTap!(tap({ project: "kite", conversation: 3 })));
     expect(mockDismissAll).not.toHaveBeenCalled();
     expect(mockSetProject).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
@@ -406,7 +413,7 @@ describe("the notifications' settings", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByRole("switch", { name: "Show message text" })).toHaveProp("value", true));
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-    expect(focus).toHaveBeenCalledWith(expect.objectContaining({ props: expect.anything() }), "focus");
+    expect(focus).toHaveBeenCalledWith(expect.objectContaining({ props: expect.objectContaining({ accessibilityLabel: "Show message text" }) }), "focus");
     expect(focus).toHaveBeenCalledTimes(1);
   });
 

@@ -1,8 +1,8 @@
 import { Prisma, prisma } from "@tuti/db";
 import { emailConfigured, emailLimitEmail, sendEmail } from "@tuti/email";
-import { config, creditsEnabled, creditsPerEmail, emailsSpendCredits, lowCreditsAt, effectivePlan, emailsPerMonth, listedPlans, log, monthlyEmailLimit, planDisplay, type PlanKey, plansEnabled, trialEmailAllowance, trialTerms, upgradeFor } from "@tuti/shared";
+import { config, creditsEnabled, creditsPerEmail, emailsSpendCredits, freeCredits, lowCreditsAt, effectivePlan, emailsPerMonth, listedPlans, log, monthlyEmailLimit, planDisplay, type PlanKey, plansEnabled, trialEmailAllowance, trialTerms, upgradeFor } from "@tuti/shared";
 
-import { balanceIn, chargeCredits, emailIfCreditsLow, giveBackCredits, grantCredits, toCredits } from "./credits";
+import { balanceIn, chargeCredits, emailIfCreditsLow, giveBackCredits, giveFreeCreditsIn, grantCredits, toCredits } from "./credits";
 import { grantLicenseCredits } from "./plan-licenses";
 import { lockProject } from "./running-draft";
 
@@ -66,6 +66,8 @@ async function payForEmail(projectId: string, project: Sender, now: Date): Promi
   const after = await prisma.$transaction(async (tx) => {
     // Under the project's lock (chargeCredits'), so two emails at once can't both spend the last credits.
     await lockProject(tx, projectId);
+    // Its free credits first, if it hasn't had them (the same row, in this transaction).
+    await giveFreeCreditsIn(tx, projectId);
     const balance = await balanceIn(tx, projectId);
     if (balance.lt(credits)) {
       return null;
@@ -98,12 +100,14 @@ async function canPayForEmails(projectIds: string[], now: Date): Promise<Set<str
   if (!creditsEnabled() || projectIds.length === 0) {
     return new Set();
   }
-  // The plan as stored (a raw read: no trial's plan), and the balance as balanceIn reads it.
+  // The plan as stored (a raw read: no trial's plan), and the balance as balanceIn reads it, with the free credits a
+  // project hasn't been given yet: payForEmail gives them before it pays.
   const rows = await prisma.$queryRaw<{ id: string; plan: string | null; balance: number }[]>`
     SELECT p."id", p."planKey" AS "plan",
       (COALESCE((SELECT SUM(g."remaining") FROM "credit_grant" g
         WHERE g."projectId" = p."id" AND g."kind" = 'AI' AND g."remaining" > 0 AND (g."expiresAt" IS NULL OR g."expiresAt" > ${now})), 0)
-        - p."aiCreditDebt")::float8 AS "balance"
+        - p."aiCreditDebt"
+        + CASE WHEN p."freeCreditsGrantedAt" IS NULL THEN ${freeCredits()}::numeric ELSE 0 END)::float8 AS "balance"
     FROM "project" p WHERE p."id" = ANY(${projectIds})`;
   const perEmail = toCredits(creditsPerEmail()).toNumber();
   return new Set(rows.filter((row) => emailsSpendCredits(row.plan) && row.balance >= perEmail).map(({ id }) => id));

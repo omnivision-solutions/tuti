@@ -11,7 +11,7 @@ import { GET as rss } from "@/app/portal/[project]/(site)/changelog/rss.xml/rout
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { postPath } from "@/lib/post-urls";
-import { actAs, asTheApp, createProject, signUp, untilWaitingOnLock } from "@/test/helpers";
+import { actAs, asTheApp, createProject, onPortalHost, signUp, untilWaitingOnLock } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 import { entryTold, publishedEntries } from "./changelog-queries";
@@ -210,6 +210,7 @@ test("a reply in the sample conversation is never emailed: its person isn't real
 test("sample content is kept from search engines and AI tools: out of the sitemap and llms.txt, and noindex on its pages", async () => {
   const { project, team } = await setup();
   await addSampleContent(project.slug);
+  onPortalHost(project.slug);
   const { posts, collections, articles, entries } = await samples(project.id);
   // The team's own, published alongside: still listed and indexed.
   const own = await call(createPost, team, { board: "feature-requests", title: "Single sign-on" });
@@ -246,6 +247,8 @@ test("sample content is kept from search engines and AI tools: out of the sitema
   expect((await docsMetadata(params({ slug: ownArticle.slug }))).robots).toBeUndefined();
   expect((await markdown(request, params({ slug: articles[0]!.slug }))).headers.get("x-robots-tag")).toBe("noindex");
   expect((await markdown(request, params({ slug: ownArticle.slug }))).headers.get("x-robots-tag")).toBeNull();
+  // A post's page on the portal's own address, where its shell is (portal.shell).
+  onPortalHost(project.slug);
   const postParam = (post: { number: number; title: string }) => params({ board: "feature-requests", post: postPath({ ...post, board: { slug: "feature-requests" } }).split("/").at(-1) });
   expect((await postMetadata(postParam(posts[0]!))).robots).toEqual({ index: false });
   expect((await postMetadata(postParam(own))).robots).toBeUndefined();

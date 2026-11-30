@@ -1,11 +1,11 @@
 import { prisma } from "@tuti/db";
 import { expect, test } from "vitest";
 
+import { call } from "@/test/call";
 import { addMember, callerAs, createProject, signUp } from "@/test/helpers";
 
 import { conversationReads } from "./conversation-reads";
 import { addMessage, createConversation, markConversationRead as markRead, replyToConversation } from "./operations/conversations";
-import { call } from "./operations/run";
 
 test("read state belongs to each teammate, ignores team replies and notes, and only advances for customer messages shown", async () => {
   const owner = await signUp("Olive Owner");

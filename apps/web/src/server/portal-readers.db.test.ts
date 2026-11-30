@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@tuti/db";
 import { beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
@@ -18,7 +19,6 @@ import {
   removePortalReader,
   updatePortal,
 } from "./operations/portal";
-import { call } from "./operations/run";
 import { canReadPortal } from "@/server/auth/portal-readers";
 import { confirmSignInLink, emailSignInLink } from "@/test/sign-in-links";
 

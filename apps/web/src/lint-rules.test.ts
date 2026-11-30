@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { ESLint } from "eslint";
@@ -19,8 +22,15 @@ async function warnings(path: string, code: string) {
 
 test('no server actions: no "use server", and no import of a "use server" module or operations/run.ts', { timeout: 60_000 }, async () => {
   expect(await warnings("src/server/example.ts", '"use server";\n\nexport async function save() {}\n')).toEqual(["tuti/no-server-actions"]);
-  // server/groups.ts is a "use server" module (until Users' Columns move, T9b).
-  expect(await warnings("src/server/example.ts", 'import { setUserColumns } from "./groups";\n\nvoid setUserColumns;\n')).toEqual(["tuti/no-server-actions"]);
+  // A "use server" module of its own (the app's go as they move): imported from the file linted.
+  const dir = mkdtempSync(join(tmpdir(), "lint-rules-"));
+  try {
+    writeFileSync(join(dir, "actions.ts"), '"use server";\n\nexport async function save() {}\n');
+    const from = relative(dirname(`${web}src/server/example.ts`), join(dir, "actions"));
+    expect(await warnings("src/server/example.ts", `import { save } from "${from}";\n\nvoid save;\n`)).toEqual(["tuti/no-server-actions"]);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
   expect(await warnings("src/server/example.db.test.ts", 'import { call } from "@/server/operations/run";\n\nvoid call;\n')).toEqual(["tuti/no-server-actions"]);
   expect(await warnings("src/server/example.ts", 'import { runOperation } from "./operations/define";\n\nvoid runOperation;\n')).toEqual([]);
 });
@@ -39,13 +49,22 @@ test("the boundary: pages, components and lib/ take only serverCaller, types and
   // The pages signed email links open read what their token names (docs/plan.md, "Routes that stay routes"), and only that.
   const unsubscribe = "src/app/portal/[project]/(site)/unsubscribe/page.tsx";
   expect(await warnings(unsubscribe, 'import { findOptOut } from "@/server/unsubscribe";\n\nvoid findOptOut;\n')).toEqual([]);
-  expect(await warnings(unsubscribe, 'import { pageTranslator } from "@/server/portal-language";\n\nvoid pageTranslator;\n')).toEqual(["tuti/server-boundary"]);
+  expect(await warnings(unsubscribe, 'import { portalTranslator } from "@/server/portal-language";\n\nvoid portalTranslator;\n')).toEqual(["tuti/server-boundary"]);
   const resume = "src/app/app/(account-pages)/admin/email/resume/page.tsx";
   expect(await warnings(resume, 'import { prisma } from "@tuti/db";\nimport { portalAddress } from "@/server/custom-domains";\n\nvoid prisma;\nvoid portalAddress;\n')).toEqual([]);
   expect(await warnings(resume, 'import { getMembership } from "@/server/membership";\n\nvoid getMembership;\n')).toEqual(["tuti/server-boundary"]);
   const invite = "src/app/app/(account-pages)/auth/invite/[token]/page.tsx";
   expect(await warnings(invite, 'import { getInvitation } from "@/server/invitation-lookup";\nimport { getSession } from "@/server/session";\n\nvoid getInvitation;\nvoid getSession;\n')).toEqual([]);
   expect(await warnings(invite, 'import { prisma } from "@tuti/db";\n\nvoid prisma;\n')).toEqual(["tuti/server-boundary"]);
+  const license = "src/app/app/(account-pages)/license/page.tsx";
+  expect(await warnings(license, 'import { prisma } from "@tuti/db";\nimport { isCloudInstallation } from "@/server/license";\nimport { licensePrice } from "@/server/license-sales";\nimport { licensePrivateKey } from "@/server/license-server";\n\nvoid prisma;\nvoid isCloudInstallation;\nvoid licensePrice;\nvoid licensePrivateKey;\n')).toEqual([]);
+  expect(await warnings(license, 'import { getAccountSession } from "@/server/session";\n\nvoid getAccountSession;\n')).toEqual(["tuti/server-boundary"]);
+  const pitch = "src/app/app/(account-pages)/with-pitch.tsx";
+  expect(await warnings(pitch, 'import { handoffProject } from "@/server/auth/portal-handoff";\n\nvoid handoffProject;\n')).toEqual([]);
+  expect(await warnings(pitch, 'import { prisma } from "@tuti/db";\n\nvoid prisma;\n')).toEqual(["tuti/server-boundary"]);
+  const reset = "src/app/app/(account-pages)/auth/reset-password/page.tsx";
+  expect(await warnings(reset, 'import { pendingPasswordReset } from "@/server/sign-in-link-lookup";\n\nvoid pendingPasswordReset;\n')).toEqual([]);
+  expect(await warnings(reset, 'import { getSession } from "@/server/session";\n\nvoid getSession;\n')).toEqual(["tuti/server-boundary"]);
   const handoff = "src/app/app/(account-pages)/auth/continue/page.tsx";
   expect(await warnings(handoff, 'import { getAccountSession } from "@/server/session";\nimport { portalAddress } from "@/server/custom-domains";\n\nvoid getAccountSession;\nvoid portalAddress;\n')).toEqual([]);
   expect(await warnings(handoff, 'import { prisma } from "@tuti/db";\n\nvoid prisma;\n')).toEqual(["tuti/server-boundary"]);

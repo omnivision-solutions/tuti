@@ -2,9 +2,9 @@ import { prisma } from "@tuti/db";
 import { beforeEach, expect, test } from "vitest";
 import type { z } from "zod";
 
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
-import { call } from "./run";
 import { getWidgetSettings, textColorOn, updateWidgetSettings } from "./widget";
 
 let owner: TestUser;

@@ -20,7 +20,7 @@ import { WidgetReactions } from "@/components/widget-reactions";
 import { WidgetComment, WidgetComments } from "@/components/widget-comments";
 import { CommentList } from "@/components/comments";
 import { COMMENTS_HEADING } from "@/lib/comment-threads";
-import { displayDoc } from "@/server/content";
+import { displayDoc } from "@/lib/display-doc";
 import { mediaStorage } from "@tuti/shared/storage";
 import { WidgetThemeScript } from "@/components/widget-theme-script";
 import { WidgetFeedback } from "@/components/widget-feedback";
@@ -44,13 +44,12 @@ import { brandCss, branding } from "@/server/operations/branding";
 import { MAX_POST_TITLE } from "@/server/operations/create";
 import { askAPerson } from "@/server/operations/docs-escalate";
 import { widgetSettings } from "@/server/operations/widget";
-import { widgetIdeas } from "@/server/widget";
+import { unlessForbidden } from "@/server/trpc/server";
 import { canActIn } from "@/server/membership";
 import { currentReader, mayRead } from "@/server/portal-access";
 import { visibleEntry } from "@/lib/reader-groups";
-import { portalBase, portalHref, portalLanguage, portalLinkBase, portalLinks, teamLanguage } from "@/server/portal-base";
+import { pageTranslator, portalBase, portalHref, portalLanguage, portalLinkBase, portalLinks, teamLanguage } from "@/lib/portal-request";
 import { pageLanguages } from "@/server/language-addresses";
-import { pageTranslator } from "@/server/portal-language";
 import { PortalIntl } from "@/components/portal-language";
 import { withLanguage } from "@/lib/language-addresses";
 import { answersEnabled, DEFAULT_LANGUAGE } from "@tuti/shared";
@@ -128,6 +127,8 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
   if (!(await mayRead(project.id))) {
     return (
       <PortalBaseProvider base={base} slug={slug} prefix={prefix}>
+        {/* Its sign-in (WidgetLocked: widgetSession.signIn) goes through /api/trpc. */}
+        <TrpcProvider base={base}>
         {intl(
         <main {...look} className={cn("flex min-h-dvh flex-col gap-4 bg-card p-4", PORTAL_FONT_CLASSES)}>
           <WidgetThemeScript scheme={brand.colorScheme} />
@@ -136,9 +137,10 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
           <div className="flex justify-end">
             <WidgetClose inline={display === "inline"} />
           </div>
-          <WidgetLocked projectSlug={slug} />
+          <WidgetLocked />
         </main>,
         )}
+        </TrpcProvider>
       </PortalBaseProvider>
     );
   }
@@ -476,7 +478,8 @@ async function Feedback({
       boardSlug={board.slug}
       portalSignedIn={portalSignedIn}
       mediaUrls={portalSignedIn ? await mediaUrls() : null}
-      ideas={await widgetIdeas(slug, null)}
+      // Its person is told on the page (useWidgetSignIn): as the page is read, only the portal's session, if any.
+      ideas={(await unlessForbidden((caller) => caller.widgetIdeas.list({ project: slug })))?.ideas ?? []}
       defaultTitle={title}
       // The board's own words, as on the portal's box.
       {...boardTexts(board, { postButton: t("submitPost"), titlePlaceholder: t("titlePlaceholder"), detailsPlaceholder: t("detailsPlaceholder") })}

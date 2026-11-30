@@ -9,7 +9,7 @@ import { useWidgetSignIn } from "@/components/widget-feedback";
 import { useWidgetLook } from "@/components/widget-look";
 import { timeAgo } from "@/lib/format";
 import { WIDGET_LABEL, WIDGET_ROW } from "@/lib/portal-look";
-import { widgetIdeaNews } from "@/server/widget";
+import { useTRPCClient, widgetCall } from "@/components/trpc";
 import type { IdeaNews } from "@/server/widget-home";
 import { useLocale, useTranslations } from "next-intl";
 import { useTeamLanguage } from "@/components/portal-look";
@@ -34,6 +34,7 @@ export function WidgetHomeVisitor({
   children: ReactNode;
 }) {
   const { signedIn, pending, signingOut, nobody } = useWidgetSignIn(projectSlug, enabled);
+  const client = useTRPCClient();
   // Who was signed in as Home was left: the page may have signed them out, or someone else in, since
   // (another tab heard it), so they're nobody here until the page says who again.
   const [stale, setStale] = useState<typeof signedIn>(null);
@@ -50,15 +51,16 @@ export function WidgetHomeVisitor({
       return;
     }
     let current = true;
-    widgetIdeaNews(projectSlug, token).then(
-      (result) => current && setNews({ token, news: result }),
+    // As the person the token is for (widgetIdeas.news).
+    client.widgetIdeas.news.query({ project: projectSlug }, widgetCall(token)).then(
+      ({ news: result }) => current && setNews({ token, news: result }),
       // No news is fine: Home stays as it is.
       () => {},
     );
     return () => {
       current = false;
     };
-  }, [projectSlug, token]);
+  }, [client, projectSlug, token]);
   // The page's person wins; the portal's only once the page has said it signs nobody in (a page slow to
   // answer, or whose token didn't check out, may be signing someone else in).
   const portal = nobody ? portalReader : null;

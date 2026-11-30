@@ -171,7 +171,7 @@ test("during the trial its team and boards have the trial plan's room, under the
   expect(await setBoardOff(project.slug, board.id, false)).toMatchObject({ error: expect.stringMatching(/to turn it on/) });
   expect(await createInvitation(project.slug, newEmail(), "MEMBER")).toMatchObject({ error: expect.stringMatching(/team members/) });
   actAs(await signUp("Invitee", invites[2]));
-  expect(await acceptInvitation(tokenOf(urls[2]!))).toMatchObject({ error: expect.any(String) });
+  expect(await acceptInvitation(tokenOf(urls[2]!))).toEqual({ error: "This project's team is full on its plan. Ask one of its owners to upgrade it, then try again." });
   expect(await prisma.teamMember.count({ where: { projectId: project.id } })).toBe(3);
 });
 

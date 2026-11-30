@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import { importSummary } from "@/lib/import-parts";
 import { createPost } from "@/server/operations/create";
 import { getImport, startImport } from "@/server/operations/imports";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** Imports from Nolt (docs/plan.md, Import from Nolt), against the Nolt and S3 fakes. */

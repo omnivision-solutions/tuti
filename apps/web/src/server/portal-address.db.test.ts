@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { randomSecret } from "@/server/auth/portal-handoff";
 import { proxy } from "@/proxy";
+import { call } from "@/test/call";
 import { actAs, createProject, redirectTarget, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
@@ -17,7 +18,6 @@ import { updatePost } from "./operations/manage";
 import { escalateDocs } from "./operations/docs-escalate";
 import { addPortalReaders, updatePortal } from "./operations/portal";
 import { createArticle, getArticle, publishArticle } from "./operations/docs";
-import { call } from "./operations/run";
 import { continueToPortal } from "@/test/portal-handoff";
 import { emailSignInLink } from "@/test/sign-in-links";
 

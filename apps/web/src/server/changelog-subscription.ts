@@ -4,7 +4,6 @@ import { type Prisma, prisma } from "@tuti/db";
 import { changelogConfirmEmail, sendEmail } from "@tuti/email";
 import {
   changelogReach,
-  type ChangelogReach,
   emailBrand,
   emailedOf,
   optedOutOf,
@@ -15,23 +14,13 @@ import {
   recordEvent,
 } from "@tuti/jobs";
 import { log } from "@tuti/shared";
-import type { Language } from "@tuti/shared/languages";
-import { MESSAGES } from "@tuti/shared/messages";
-import { createTranslator } from "next-intl";
 
 import { hashSecret } from "@/server/auth/portal-handoff";
 import { portalAddress } from "@/server/custom-domains";
 import { withLockRetries } from "@/server/lock-retries";
 import { portalLanguages } from "@/server/portal-language";
 
-/**
- * Where a subscription stands, as the sender sees it (changelogReach): the one sentence every state of this page says,
- * so it never promises what isn't sent; in `language` (the portal page's).
- */
-export function reachSentence(reach: ChangelogReach, name: string, email: string, language: Language = "en"): string {
-  const t = createTranslator({ locale: language, messages: MESSAGES[language], namespace: "changelog.reach" });
-  return t(reach === "opted-out" ? "optedOut" : reach, { name, email });
-}
+export { reachSentence } from "@/lib/changelog-reach";
 
 /** How long a changelog confirmation link works (each request's own, used once). */
 export const CONFIRM_LINK_HOURS = 24;

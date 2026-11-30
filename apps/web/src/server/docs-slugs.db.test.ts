@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { prisma } from "@tuti/db";
 import { beforeEach, describe, expect, test } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import {
@@ -16,7 +17,6 @@ import {
   updateCollection,
   updateTab,
 } from "./operations/docs";
-import { call } from "./operations/run";
 
 /** One name per page under /docs: a tab, a collection and an article can't share a slug in a project. */
 

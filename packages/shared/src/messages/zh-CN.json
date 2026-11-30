@@ -18,6 +18,7 @@
     "accountSettings": "账户设置",
     "signOut": "退出登录",
     "signOutFailed": "无法退出登录，请重试。",
+    "languageFailed": "无法切换语言，请重试。",
     "locked": "已锁定"
   },
   "helpCenter": {

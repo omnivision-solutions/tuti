@@ -17,9 +17,8 @@ import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
 import { UpgradeDialog } from "@/components/upgrade-dialog";
 import type { UpgradePrompt } from "@/lib/upgrade-prompt";
-import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
+import { errorMessage, refusalOr, useInOrder, useTRPCClient } from "@/components/trpc";
 import { TRPCClientError } from "@trpc/client";
-import { setAutopilotEmails } from "@/server/github";
 
 export type AutopilotSwitchValues = Record<(typeof SWITCHES)[number][0], boolean>;
 
@@ -417,6 +416,8 @@ const EMAILS = [
  */
 export function AutopilotEmailsChoice({ choice, timeZone }: { choice: "AS_THEY_HAPPEN" | "DIGEST" | "OFF"; timeZone: string | null }) {
   const [pending, startTransition] = useTransition();
+  const trpc = useTRPCClient();
+  const router = useRouter();
   const here = useSyncExternalStore(noSubscribe, browserZone, () => null);
   // The digest's time zone as saved: shown, so someone who moved sees it's not where they are now.
   const [zone, setZone] = useState(timeZone);
@@ -451,12 +452,18 @@ export function AutopilotEmailsChoice({ choice, timeZone }: { choice: "AS_THEY_H
       for (let next: typeof choice | null = value; next; next = queued.current) {
         queued.current = null;
         // The digest comes in the morning where they are: the time zone their browser reports.
-        const result = await setAutopilotEmails(next, browserZone()).catch(() => ({ error: "Couldn't reach Tuti. Try again." }));
+        const result: { error?: string } = await trpc.account.setAutopilotEmails
+          .mutate({ choice: next, timeZone: browserZone() })
+          .catch((error: unknown) => ({ error: refusalOr(error, "Couldn't reach Tuti. Try again.") }));
         if (result.error) {
           queued.current = null;
           saving.current = false;
           setPicked(last);
           toast.error(result.error);
+          // An earlier pick in the queue was saved: the page as saved, as below.
+          if (last !== saved) {
+            router.refresh();
+          }
           return;
         }
         last = next;
@@ -466,6 +473,8 @@ export function AutopilotEmailsChoice({ choice, timeZone }: { choice: "AS_THEY_H
         }
       }
       saving.current = false;
+      // The page as saved: a refresh after it compares against this, so a choice saved in another tab shows.
+      router.refresh();
       toast.success("Saved");
     });
   };

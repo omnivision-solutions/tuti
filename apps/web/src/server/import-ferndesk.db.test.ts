@@ -7,7 +7,7 @@ import { importSummary } from "@/lib/import-parts";
 import { publishChangelogEntry, unpublishChangelogEntry } from "@/server/operations/changelog";
 import { getImport, startImport } from "@/server/operations/imports";
 import { syncUsersOperation } from "@/server/operations/users";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 

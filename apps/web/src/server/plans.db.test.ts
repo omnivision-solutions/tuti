@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { portalUrl } from "@/lib/hosts";
 import { getPlan, managePlan, subscribePlan } from "@/server/operations/plan";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** Plans (docs/plan.md, Plans): Stripe Checkout starts one, Stripe's webhook keeps the project's plan in step, and each paid period gives its credits once. */

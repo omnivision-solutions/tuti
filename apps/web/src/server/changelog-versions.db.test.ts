@@ -4,13 +4,27 @@ import { languageTranslationsDone, translationSource } from "@tuti/jobs";
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { POST } from "@/app/api/trpc/[trpc]/route";
+import { appUrl } from "@/lib/hosts";
+import { call } from "@/test/call";
 import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
-/** The editor's Keep up to date and Save on a version, through the router as the request's own session: `{ version }`, or the refusal's message. */
-const keepChangelogVersionUpToDate = (project: string, number: number, language: "de" | "fr", keepUpToDate: boolean, version: string) =>
-  asTheApp((caller) => caller.changelog.saveTranslation({ project, number, language, keepUpToDate, version })).then((answer): { version?: string; error?: string } =>
-    "error" in answer ? answer : { version: answer.version },
+/**
+ * The editor's Keep up to date, as it reaches /api/trpc (as the owner): `{ version }`, or the refusal's message and the
+ * operation's code, which the editor reads ("changed": it reads the page again, or keeps what's typed).
+ */
+async function keepChangelogVersionUpToDate(project: string, number: number, language: "de" | "fr", keepUpToDate: boolean, version: string) {
+  const response = await POST(
+    new Request(`${appUrl().origin}/api/trpc/changelog.saveTranslation`, {
+      method: "POST",
+      headers: { host: appUrl().host, "content-type": "application/json", "sec-fetch-site": "same-origin", cookie: owner.cookie },
+      body: JSON.stringify({ json: { project, number, language, keepUpToDate, version } }),
+    }),
   );
+  const body = (await response.json()) as { result?: { data: { json: { version: string } } }; error?: { json: { message: string; data: { code: string } } } };
+  return body.error ? { error: body.error.json.message, code: body.error.json.data.code } : { version: body.result!.data.json.version };
+}
+/** The editor's Save on a version, through the router as the request's own session. */
 const saveChangelogVersion = (project: string, number: number, language: "de" | "fr", input: { title: string; content: string; version: string }) =>
   asTheApp((caller) => caller.changelog.saveTranslation({ project, number, language, ...input }));
 
@@ -19,7 +33,6 @@ import { createChangelogEntry, publishChangelogEntry, updateChangelogEntry } fro
 import { getChangelogTranslation, saveChangelogTranslation, VERSION_CHANGED } from "./operations/changelog-translations";
 import { OperationError } from "./operations/define";
 import { updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 
 /** An entry's versions in other languages from its editor's language pill (docs/plan.md L16): changelog.getTranslation and .saveTranslation. */
 
@@ -216,7 +229,7 @@ test("Keep up to date from the editor after the English changed: the page's new 
   // The English edited (by a teammate, say) while the version stays open.
   await call(updateChangelogEntry, as(), { number, body: "Switch themes from the menu." });
   actAs(owner);
-  expect(await keepChangelogVersionUpToDate(project.slug, number, "de", true, opened.version)).toEqual({ error: VERSION_CHANGED });
+  expect(await keepChangelogVersionUpToDate(project.slug, number, "de", true, opened.version)).toEqual({ error: VERSION_CHANGED, code: "changed" });
   // The page's next read (the editor reads it again): on, and translated.
   const now = await call(getChangelogTranslation, as(), { number, language: "de" });
   model.reply(reply("de", TITLE, "Switch themes from the menu."));

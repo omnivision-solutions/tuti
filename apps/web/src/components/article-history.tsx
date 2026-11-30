@@ -1,6 +1,6 @@
 import { changedParagraphs } from "@/lib/docs-review";
 import { diffBlocks } from "@tuti/content";
-import { displayDoc } from "@/server/content";
+import { displayDoc } from "@/lib/display-doc";
 import { plural } from "@/lib/autopilot-words";
 import { HistoryIcon } from "lucide-react";
 import Link from "next/link";

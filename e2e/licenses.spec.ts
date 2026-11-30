@@ -310,18 +310,19 @@ test("a license Tuti issues to a project gives its plan, named as Tuti's", async
 
 test("a licensed project whose month's emails are used: Billing says none are left, and a reply waits for the license's next month", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
-  const key = randomUUID();
   const owner = await newPerson(browser, CLOUD_URL);
+  const email = `e2e-${randomUUID()}@example.com`;
   await owner.goto("/app/auth/sign-up");
-  await fillSignUp(owner, "Una Used", `e2e-${randomUUID()}@example.com`);
+  await fillSignUp(owner, "Una Used", email);
   await owner.waitForURL((url) => url.pathname !== "/app/auth/sign-up");
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   await createProject(owner, "Acme", slug, cloudPortalUrl);
-  const { body, headers } = appsumoWebhook({ event: "activate", license_key: key, tier: 1 });
-  await fetch(`${CLOUD_URL}/api/appsumo/webhook`, { method: "POST", body, headers });
-  await owner.goto(`/api/appsumo/redirect?code=${await appsumoCode(key)}`);
-  await owner.getByRole("button", { name: "Add to my account" }).click();
-  await owner.waitForURL("**/app/licenses");
+  // A license on the account (redeeming one is the first journey's); assigned in Licenses, it starts the license's month.
+  const { stdout } = await promisify(execFile)("node", ["scripts/plan-license.mjs", "issue", email, "appsumo-1"], {
+    env: { ...process.env, DATABASE_URL: process.env.E2E_DATABASE_URL, BILLING_CONFIG: cloudEnv.BILLING_CONFIG },
+  });
+  const key = /tuti-[0-9a-f-]+/.exec(stdout)![0];
+  await owner.goto("/app/licenses");
   await owner.getByRole("button", { name: `Assign AppSumo Tier 1 license ${key}`, exact: true }).click();
   await expect(owner.getByText("License assigned")).toBeVisible();
   await owner.goto(`/app/${slug}/settings/support`);

@@ -6,14 +6,14 @@ import { generateMetadata as boardMetadata } from "@/app/portal/[project]/(site)
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
-import { createProject, signUp, type TestUser } from "@/test/helpers";
+import { call } from "@/test/call";
+import { createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { boardNames } from "./portal-labels";
 import { updateLanguages } from "./operations/languages";
 import { boardsWithCounts } from "./post-lists";
 import { SIGNED_OUT_VIEWER } from "./post-visibility";
-import { call } from "./operations/run";
 
 /** Readers see boards' names in their language (docs/plan.md, Languages, L14), as L9 does collections'. */
 
@@ -25,6 +25,7 @@ const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectI
 beforeEach(async () => {
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   request.headers = {};
   await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }] });
   const description = "What we should build.";
@@ -87,4 +88,27 @@ test("similar posts through /api/trpc name their boards in the page's language, 
   };
   expect(await similar("de")).toEqual([{ boardName: "Funktionswünsche", boardLang: "de" }]);
   expect(await similar()).toEqual([{ boardName: "Feature requests", boardLang: "en" }]);
+});
+
+test("a board's reads give its name in the page's language only: never another language's text, nor a draft in one that isn't live", async () => {
+  // Italian is the team's unpublished draft (not live).
+  await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }, { code: "it", newPages: "manual" }] });
+  const board = await prisma.board.findFirstOrThrow({ where: { projectId: project.id }, select: { translations: true } });
+  const description = "Cosa dovremmo costruire.";
+  await prisma.board.updateMany({
+    where: { projectId: project.id },
+    data: { translations: { ...(board.translations as object), it: { name: "Richieste segrete", description, auto: true, source: labelSource("Feature requests", "What we should build.") } } },
+  });
+  // A post on it, whose page names its board too.
+  await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: 1, title: "Dark mode", body: "" } });
+  const caller = createCaller(await requestContext(new Headers({ host: request.host })));
+  const reads = JSON.stringify([
+    await caller.feedback.portalBoard({ project: project.slug, board: "feature-requests" }),
+    await caller.feedback.portalOverview({ project: project.slug }),
+    await caller.feedback.portalPost({ project: project.slug, number: 1 }),
+  ]);
+  expect(reads).toContain("Feature requests");
+  for (const elsewhere of ["Richieste segrete", description, "Funktionswünsche", "Was wir bauen sollten."]) {
+    expect(reads).not.toContain(elsewhere);
+  }
 });

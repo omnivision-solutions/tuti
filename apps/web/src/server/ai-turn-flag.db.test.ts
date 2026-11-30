@@ -7,13 +7,13 @@ vi.mock("next/server", async (original) => ({ ...(await original<typeof import("
 // A server whose provider has no Decisions API.
 vi.mock("@tuti/shared", async (original) => ({ ...(await original<typeof import("@tuti/shared")>()), decisionsAvailable: () => false }));
 
+import { call } from "@/test/call";
 import { actAs, createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 
 import { runAiTurn } from "./ai-turn";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { createArticle, publishArticle } from "./operations/docs";
-import { call } from "./operations/run";
 
 /** The AI's turn on a server without a decision model (docs/plan.md, Inbox automation, W12): the answer model says whether the user asks for a person. */
 
