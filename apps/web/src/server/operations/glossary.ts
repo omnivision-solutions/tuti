@@ -101,7 +101,7 @@ export const updateGlossary = defineOperation({
           credits: z.number().nullable().describe("In credits, where AI is paid with them; else null").meta({ examples: [1.2] }),
         })
         .nullable()
-        .describe("On a dry run, about what translating again costs at most; null when nothing is, or the model's prices aren't known"),
+        .describe("On a dry run, about what translating again costs (an estimate: the sections using a changed term at the model's prices); null when nothing is, or the prices aren't known"),
     })
     .describe("The glossary, and what saving it translates again or marks behind"),
   example: { terms: [{ term: "Acme", keep: true }, { term: "Board", translations: { de: "Board", fr: "Tableau" } }] },
@@ -169,7 +169,7 @@ export const updateGlossary = defineOperation({
   },
 });
 
-/** About what a glossary save's translating again costs at most (its sections' text at the translation model's prices), or null without AI or prices. */
+/** About what a glossary save's translating again costs (its sections' text at the translation model's prices), or null without AI or prices. */
 async function retranslationCost(projectId: string, plan: GlossaryPlan) {
   if (!aiEnabled()) {
     return null;

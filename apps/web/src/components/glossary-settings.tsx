@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { enterSaves } from "@/lib/forms";
+import { translationCostLine } from "@/lib/model-tiers";
 import { useRouter } from "next/navigation";
 
 import { errorMessage, useTRPCClient } from "@/components/trpc";
@@ -22,7 +23,7 @@ type Language = { code: string; native: string };
 /** A save's answer: what it translates again and marks behind, and the new version; or why not, with the glossary as it is now when a teammate saved since. */
 type GlossarySaved = { error?: string; retranslating?: number; behind?: number; cost?: Cost; hash?: string; latest?: { terms: GlossaryTermInput[]; hash: string } };
 type Row = MergeRow;
-/** About what translating again costs at most: in credits where AI is paid with them, else dollars; null when not known. */
+/** About what translating again costs: in credits where AI is paid with them, else dollars; null when not known. */
 type Cost = { dollars: number; credits: number | null } | null;
 
 /** Languages side by side up to this many; with more, each term is a card (as on phones), its languages under it. */
@@ -35,11 +36,6 @@ const COLUMNS = "@min-[44rem]/settings:grid-cols-[minmax(8rem,1.2fr)_repeat(var(
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? `1 ${one}` : `${count.toLocaleString("en")} ${many}`);
 
-/** "Up to about 1.2 credits", or "Up to about $0.012" where AI isn't paid with credits. */
-function costLine({ dollars, credits }: NonNullable<Cost>): string {
-  const round = (n: number) => Number(n.toPrecision(2));
-  return credits === null ? `Up to about $${round(dollars)}` : `Up to about ${round(credits)} ${round(credits) === 1 ? "credit" : "credits"}`;
-}
 
 /**
  * Settings → Languages → Glossary (docs/plan.md, Languages, L12): a row per term, its word in each language ("Model decides"
@@ -269,7 +265,7 @@ function GlossaryEditor({ projectSlug, languages, terms, hash }: { projectSlug: 
               {confirm.cost && (
                 <>
                   <dt className="text-muted-foreground">Cost</dt>
-                  <dd>{costLine(confirm.cost)}</dd>
+                  <dd>{translationCostLine(confirm.cost)}</dd>
                 </>
               )}
             </dl>

@@ -64,3 +64,9 @@ export function translationCost(versions: number, characters: number, model: Lis
   const text = characters / 4;
   return (versions * 1000 + text) * model.input + text * model.output;
 }
+
+/** "About 1.2 credits", or "About $0.012" where AI isn't paid with credits (`credits` null). */
+export function translationCostLine({ dollars, credits }: { dollars: number; credits: number | null }): string {
+  const round = (n: number) => Number(n.toPrecision(2));
+  return credits === null ? `About $${round(dollars)}` : `About ${round(credits)} ${round(credits) === 1 ? "credit" : "credits"}`;
+}
