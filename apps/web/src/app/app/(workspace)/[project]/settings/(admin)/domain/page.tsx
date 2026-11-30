@@ -21,7 +21,7 @@ export default async function DomainSettingsPage(props: PageProps<"/app/[project
   const { project: slug } = await props.params;
   const trpc = await serverCaller();
   // Owners and admins only (settings.domain): anyone else gets a 404.
-  const [{ domain }, { site }, plan, { redirects }] = await Promise.all([
+  const [{ domain }, { site }, plan, { redirects, imported }] = await Promise.all([
     trpc.domain.get({ project: slug }),
     trpc.site.get({ project: slug }),
     trpc.settings.domain({ project: slug }),
@@ -61,7 +61,7 @@ export default async function DomainSettingsPage(props: PageProps<"/app/[project
         protocol={portal.protocol}
         oneClick={oneClick}
       />
-      <RedirectsSettings projectSlug={slug} redirects={redirects} max={MAX_REDIRECTS} />
+      <RedirectsSettings projectSlug={slug} redirects={redirects} max={MAX_REDIRECTS} imported={imported} />
     </SettingsPane>
   );
 }
