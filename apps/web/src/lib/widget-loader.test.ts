@@ -2229,7 +2229,20 @@ test("the script's own words are in the widget's language: the popup's, the laun
   const buttons = all(page.popup!).filter((part) => part.tagName === "button");
   expect(buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["Weiterlesen", "Schließen"]);
   expect(page.button!.getAttribute("aria-label")).toBe("Feedback, Neuigkeiten");
+  // Marked as German for screen readers on a site in another language; the card's text in its own (here the default's).
+  expect(page.popup!.lang).toBe("de");
+  const card = all(page.popup!).filter((part) => part.tagName === "div" && part.textContent);
+  expect(card.map((part) => part.lang)).toEqual([undefined, undefined]);
   expect(page.panel.children.some((child) => child instanceof FakeElement && child.getAttribute("aria-label") === "Schließen")).toBe(true);
+  expect((page.panel.children as FakeElement[]).find((child) => child instanceof FakeElement && child.getAttribute("aria-label") === "Schließen")!.lang).toBe("de");
+  // The card's title and excerpt carry the language the server says they're in.
+  const translated = loadWidget({
+    attributes: { "data-locale": "de" },
+    latest: { ...ANNOUNCED, languages: ["en", "de"], announcement: { ...ANNOUNCED.announcement, lang: "en" } },
+    before: visitedAt("2026-10-17T00:00:00.000Z"),
+  });
+  await settled();
+  expect(all(translated.popup!).filter((part) => part.tagName === "div" && part.textContent).map((part) => part.lang)).toEqual(["en", "en"]);
   // A language the portal doesn't serve: its default's words (here English), as the panel.
   const other = loadWidget({ attributes: { "data-locale": "fr" }, latest: { ...ANNOUNCED, languages: ["en", "de"] }, before: visitedAt("2026-10-17T00:00:00.000Z") });
   await settled();
@@ -2334,16 +2347,21 @@ test("the identify token's locale, where the site sets none: the panel moves to 
   }
 });
 
-test("a panel handed a token stays where it is while its page still loads, when the next token's language differs", async () => {
+test("whether a panel was handed a token doesn't decide whether it moves: one still loading moves when the next token's language differs, and its new page gets that token", async () => {
+  const second = tokenWith({ sub: "u2", locale: "de" });
   const page = loadWidget({ settings: { identify: () => tokenWith({ sub: "u1" }) }, latest: LANGUAGES, browserLanguages: ["en"], before: (page) => void inlineMount(page) });
   await settled();
   page.Tuti.open({ tab: "feedback" });
   for (const ready of [page.frame!, ...page.inlineFrames]) page.message(ready.contentWindow, { type: "tuti:ready" });
   await settled();
-  page.Tuti.identify(() => tokenWith({ sub: "u2", locale: "de" }));
+  page.Tuti.identify(() => second);
   await settled();
-  expect(page.frame!.src).toBe("https://acme.tuti.example/widget?tab=feedback");
-  expect(page.inlineFrames.map((frame) => frame.src)).toEqual(["https://acme.tuti.example/widget?display=inline"]);
+  expect(page.frame!.src).toBe("https://acme.tuti.example/de/widget?tab=feedback");
+  expect(page.inlineFrames.map((frame) => frame.src)).toEqual(["https://acme.tuti.example/de/widget?display=inline"]);
+  const floating = page.frame!.contentWindow as { postMessage: ReturnType<typeof vi.fn> };
+  page.message(floating, { type: "tuti:ready" });
+  await settled();
+  expect(floating.postMessage).toHaveBeenLastCalledWith({ type: "tuti:identify", token: second }, "https://acme.tuti.example");
 });
 
 test("a page that signs nobody in (no identify) doesn't take the last person's language; one that signs them in after it loads does", async () => {
@@ -2507,4 +2525,74 @@ test("a panel told nobody's signed in (no identify) before the portal's language
   await settled();
   await settled();
   expect(inline.src).toBe("https://acme.tuti.example/de/widget?display=inline");
+});
+
+test("a panel asked a question before the portal's languages arrive keeps its page: the answer may be on its way", async () => {
+  let answer = () => {};
+  const page = loadWidget({ attributes: { "data-locale": "de" }, latest: LANGUAGES, latestAfter: new Promise<void>((resolve) => (answer = resolve)) });
+  page.Tuti.open({ ask: "How do I pay?" });
+  const frameWindow = page.frame!.contentWindow as { postMessage: ReturnType<typeof vi.fn> };
+  // Hydrated (its load event still to come, an image slow): it listens, and takes the question.
+  page.message(frameWindow, { type: "tuti:ask-ready", href: "https://acme.tuti.example/widget" });
+  expect(frameWindow.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "tuti:ask", ask: "How do I pay?" }), "https://acme.tuti.example");
+  answer();
+  await settled();
+  await settled();
+  expect(page.frame!.src).toBe("https://acme.tuti.example/widget");
+  // Its next page is in German.
+  page.Tuti.open({ tab: "docs" });
+  expect(page.frame!.src).toBe("https://acme.tuti.example/de/widget?tab=docs");
+});
+
+test("a panel handed a token before the portal's languages arrive, its page still loading, still moves to the widget's language", async () => {
+  let answer = () => {};
+  const signedIn = tokenWith({ sub: "u1" });
+  const page = loadWidget({
+    settings: { identify: () => signedIn },
+    latest: LANGUAGES,
+    latestAfter: new Promise<void>((resolve) => (answer = resolve)),
+    browserLanguages: ["de"],
+    before: (page) => void inlineMount(page),
+  });
+  page.Tuti.open();
+  for (const frame of [page.frame!, ...page.inlineFrames]) page.message(frame.contentWindow, { type: "tuti:ready" });
+  await settled();
+  expect((page.frame!.contentWindow as { postMessage: ReturnType<typeof vi.fn> }).postMessage).toHaveBeenCalledWith({ type: "tuti:identify", token: signedIn }, "https://acme.tuti.example");
+  answer();
+  await settled();
+  await settled();
+  expect(page.frame!.src).toBe("https://acme.tuti.example/de/widget");
+  expect(page.inlineFrames.map((frame) => frame.src)).toEqual(["https://acme.tuti.example/de/widget?display=inline"]);
+});
+
+test("a token asked for by a page the panel has since left isn't handed to the page after it, even at the same address", async () => {
+  const answers: ((token: string) => void)[] = [];
+  const page = loadWidget({ settings: { identify: () => new Promise<string>((resolve) => answers.push(resolve)) }, latest: LANGUAGES, browserLanguages: ["en"] });
+  await settled();
+  page.Tuti.open();
+  const floating = page.frame!.contentWindow as { postMessage: ReturnType<typeof vi.fn> };
+  page.message(floating, { type: "tuti:ready" });
+  await settled();
+  // Away and back (Home again): the same address, another page.
+  page.Tuti.open({ tab: "docs" });
+  page.Tuti.open({ tab: "home" });
+  expect(page.frame!.src).toBe("https://acme.tuti.example/widget");
+  answers[0]!(tokenWith({ sub: "u1", locale: "de" }));
+  await settled();
+  expect(floating.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "tuti:identify" }), expect.anything());
+  // Nor did its language count: the panel's still in English, and this browser keeps nothing.
+  expect(page.stored.has("tuti:locale:acme")).toBe(false);
+});
+
+test("a panel asked a question before its page loaded keeps it when the token's language arrives: it gets the token there", async () => {
+  const german = tokenWith({ sub: "u1", locale: "de" });
+  const page = loadWidget({ settings: { identify: () => german }, latest: LANGUAGES, browserLanguages: ["en"] });
+  await settled();
+  page.Tuti.open({ ask: "How do I pay?" });
+  const floating = page.frame!.contentWindow as { postMessage: ReturnType<typeof vi.fn> };
+  page.message(floating, { type: "tuti:ask-ready", href: "https://acme.tuti.example/widget" });
+  page.message(floating, { type: "tuti:ready" });
+  await settled();
+  expect(page.frame!.src).toBe("https://acme.tuti.example/widget");
+  expect(floating.postMessage).toHaveBeenCalledWith({ type: "tuti:identify", token: german }, "https://acme.tuti.example");
 });
