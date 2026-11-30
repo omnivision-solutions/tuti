@@ -21,7 +21,7 @@ const CALL = /\btrpc\s*\??\.\s*(\w+)\s*\??\.\s*(\w+)\s*\??\.\s*(?:query|mutate)\
 const ANY_CALL = /\.\s*(?:query|mutate)\b/g;
 
 const RULE = [
-  "An operation the mobile app calls changed. Released builds keep calling the server they were built against, so its method (a query or a mutation) and access (whether it takes a project, and who may call it) stay, an input only gains optional fields, an output only gains fields, and an operation leaves this file only once no released build calls it.",
+  "An operation the mobile app calls changed. Released builds keep calling the server they were built against, so its method (a query or a mutation) and access (whether it takes a project, and who may call it) stay, an input only gains optional fields, an output only gains fields, and an operation leaves this file only once no released build calls it (delete its entry by hand: updating keeps it).",
   "A change within that rule: update the pinned file (pnpm vitest run --project unit apps/web/src/server/trpc/mobile-contract.test.ts -u).",
   "One outside it: say in its PR why no released build breaks.",
 ].join("\n");
@@ -38,10 +38,13 @@ test("the operations the mobile app calls keep the methods, inputs and outputs r
   }
   expect(unread, "a call to the router this test can't read: write it as trpc.<group>.<name>.query(…) or .mutate(…), so it's pinned").toEqual([]);
 
+  // With those pinned already: the app's source dropping a call doesn't drop it from released builds. Its entry leaves
+  // the file by hand, once none calls it.
+  const before = Object.keys(JSON.parse(readFileSync(new URL("./mobile-contract.json", import.meta.url), "utf8")) as object);
   const pinned = Object.fromEntries(
-    [...called].sort().map((name) => {
+    [...new Set([...before, ...called])].sort().map((name) => {
       const operation = allOperations.find((candidate) => candidate.name === name);
-      if (!operation) throw new Error(`The app calls ${name}, which the router doesn't have`);
+      if (!operation) throw new Error(`The app calls ${name}, or a released build did, and the router doesn't have it`);
       return [name, { method: operation.method, access: operation.access, input: z.toJSONSchema(operation.input, { io: "input", unrepresentable: "any" }), output: z.toJSONSchema(operation.output, { io: "output", unrepresentable: "any" }) }];
     }),
   );
