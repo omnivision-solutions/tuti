@@ -8,6 +8,7 @@ import { getOwnerProject } from "@/server/membership";
 import { portalPreview } from "@/server/customize";
 import { setAutopilotEmails } from "@/test/account";
 import { setAvatar } from "@/test/account";
+import { getAssistantSettings } from "@/server/operations/assistant";
 import { askAPerson } from "@/server/operations/docs-escalate";
 import { getChangelogEntry } from "@/server/operations/changelog";
 import { createComment as createCommentOperation } from "@/server/operations/create";
@@ -335,6 +336,8 @@ test("on her own project's portal, a team member's session is a reader's: none o
     seesTeamPosts: (await currentPostViewer(own.id)).team,
     readsEveryArticle: (await readerOf(own.id, ada.id)) === null,
     readsDrafts: await call(getChangelogEntry, context, { number: 1 }).then(() => true, () => false),
+    // The router's own check (a team procedure), not the operation's.
+    readsTeamSettings: await call(getAssistantSettings, context, {}).then(() => true, () => false),
     note: await comment({ internal: "on" }),
     emailsVoters: await comment({ emailVoters: "on" }),
     postsOnTeamBoard: await teamBoardPost(),
@@ -342,7 +345,7 @@ test("on her own project's portal, a team member's session is a reader's: none o
 
   // On the app, signed in there, she's the team.
   request.host = APP_HOST;
-  expect(await powers()).toEqual({ seesTeamPosts: true, readsEveryArticle: true, readsDrafts: true, note: {}, emailsVoters: {}, postsOnTeamBoard: {} });
+  expect(await powers()).toEqual({ seesTeamPosts: true, readsEveryArticle: true, readsDrafts: true, readsTeamSettings: true, note: {}, emailsVoters: {}, postsOnTeamBoard: {} });
 
   // Signed in on the portal (the same account), she's a reader there.
   await prisma.session.updateMany({ where: { userId: ada.id }, data: { boundTo: own.id } });
@@ -351,6 +354,7 @@ test("on her own project's portal, a team member's session is a reader's: none o
     seesTeamPosts: false,
     readsEveryArticle: false,
     readsDrafts: false,
+    readsTeamSettings: false,
     note: { error: "Only your team can write internal notes" },
     emailsVoters: { error: "Only your team can email a post's voters" },
     postsOnTeamBoard: { error: "Board not found" },
