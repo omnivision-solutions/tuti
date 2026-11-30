@@ -13,8 +13,9 @@ import {
   undoCodeChangeAction,
 } from "@/server/operations/code-changes";
 import { createComment, createPost, MAX_TEXT_LENGTH } from "@/server/operations/create";
+import { runOperation } from "@/server/operations/define";
 import { updatePost } from "@/server/operations/manage";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, asTheApp, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
@@ -174,8 +175,9 @@ test("the comment a completion or an approved progress update posts reaches the 
 
 test("a progress update going out by itself emails nobody of its move, so its comment reaches the post's author as a comment email", async () => {
   const progress = await part("MOVES_FORWARD", "Weekly repeats are out.");
-  // As the runner applies it (`quietly`: nobody on the team approved it).
-  await call(applyCodeChangeAction, { ...team(), quietly: true } as ReturnType<typeof team>, { id: progress.id, revision: postVersion([progress.id]) });
+  // As the runner applies it, trusted server code past the router (runOperation; `quietly`: nobody on the team approved
+  // it, which no request through the router can say).
+  await runOperation(applyCodeChangeAction, { ...team(), quietly: true } as ReturnType<typeof team>, { id: progress.id, revision: postVersion([progress.id]) });
   expect((await postNow()).status).toBe("IN_PROGRESS");
   await prisma.comment.updateMany({ where: { postId: post.id, authorEmailDueAt: { not: null } }, data: { authorEmailDueAt: new Date(Date.now() - 1000) } });
   await handlers.commentEmailsDue({}, { info: () => {}, warn: () => {} });

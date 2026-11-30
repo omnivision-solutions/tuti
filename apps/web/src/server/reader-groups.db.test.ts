@@ -11,6 +11,7 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { generateSsoSecret, verifySsoToken } from "@/server/auth/sso";
 import { upsertProjectUser } from "@/server/project-users";
+import { call } from "@/test/call";
 import { actAs, createProject, inGroupNamed, onPortal, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 
 import { docsContents, docsTree, everyCollection, publishedArticle } from "./docs-queries";
@@ -18,7 +19,6 @@ import { answerSections, searchDocs } from "./docs-search";
 import { createArticle, createCollection, getArticle, listArticles, listCollections, publishArticle, updateCollection } from "./operations/docs";
 import { createGroup, updateGroup } from "./operations/groups";
 import { listUsers } from "./operations/users";
-import { call } from "./operations/run";
 import { readerOf } from "./portal-access";
 
 /**

@@ -3,11 +3,11 @@ import { articleChunkText } from "@tuti/shared";
 import { creditsOn, type ModelFake, type OpenAIFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 import { createConversation, getConversation, replyToConversation } from "./operations/conversations";
 import { createArticle, publishArticle, unpublishArticle } from "./operations/docs";
-import { call } from "./operations/run";
 import { getSupportSettings, updateSupportSettings } from "./operations/support";
 import { suggestReply, summarizeConversation } from "./operations/support-ai";
 

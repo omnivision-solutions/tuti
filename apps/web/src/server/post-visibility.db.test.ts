@@ -11,6 +11,7 @@ import RoadmapPage from "@/app/portal/[project]/(site)/roadmap/page";
 import WidgetPage from "@/app/portal/[project]/widget/page";
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
+import { call } from "@/test/call";
 import { actAs, createProject, findSimilarPosts, setBoardOff, signUp, type TestUser } from "@/test/helpers";
 
 import { publishedEntries } from "./changelog-queries";
@@ -21,7 +22,6 @@ import type { Actor } from "./operations/define";
 import { updatePost } from "./operations/manage";
 import { setSubscription, setVote } from "./operations/more";
 import { getPost, getRoadmap, listBoards, listComments, listPosts, roadmapColumns } from "./operations/read";
-import { call } from "./operations/run";
 import { firstBoardPath, portalHomePath } from "./portal-home";
 import { addSampleContent } from "./sample-content";
 import { accountPosts, boardStatusCounts, boardsWithCounts, postsLike, recentlyShipped, votersToEmail } from "./post-lists";

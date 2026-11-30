@@ -7,8 +7,8 @@ import { type BrowserUseFake, configFile, creditsOn, type S3Fake, startBrowserUs
 import { openValue } from "@tuti/shared/signed";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { call } from "@/server/operations/run";
 import { getScreenshots, getScreenshotSettings, takeScreenshots, testScreenshotSettings, updateScreenshotSettings } from "@/server/operations/screenshots";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import type { InputOf } from "@/server/operations/define";
 

@@ -7,13 +7,13 @@ import type { z } from "zod";
 import { NEW_BY_EMAIL_PER_HOUR } from "@/lib/spam-reasons";
 import { widgetToken } from "@/server/auth/widget-session";
 import { parseFrom } from "@/lib/email-from";
+import { call } from "@/test/call";
 import { actAs, addMember, callerAs, createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 
 import { mailSubdomain, supportAddress } from "./inbound";
 import { updateConversation } from "./operations/conversations";
 import { OperationError } from "./operations/define";
-import { call } from "./operations/run";
 import { getSpamSettings, trySpamFilter, updateSpamSettings } from "./operations/spam";
 import { upsertProjectUser } from "./project-users";
 import { arrivalOf, lockSpamRules, spamChoices, spamVerdict } from "./spam";
@@ -232,7 +232,8 @@ test("rules through spam.update: added and removed by ID, the same rule once, bl
 
 test("spam.update refuses a rule whose value can't match as asked, a free-mail domain, an entry sent twice, and more than the filter holds", { timeout: 60_000 }, async () => {
   const { update } = await setup();
-  const refused = async (input: Parameters<typeof update>[0], message: string) => expect(update(input), message).rejects.toThrow(new OperationError(400, "invalid_input", message));
+  // The router names the field a bad input is about too (`field`, for a form to show it there): status, code and message are the check.
+  const refused = async (input: Parameters<typeof update>[0], message: string) => expect(update(input), message).rejects.toMatchObject({ status: 400, code: "invalid_input", message });
   await refused({ addRules: [rule("sender_domain", "is", "com")] }, "Enter a domain, like acme.example");
   await refused({ addRules: [rule("sender_domain", "is", "mail.gmail.com")] }, "Anyone can get an address at mail.gmail.com, so it isn't blocked: block its addresses");
   await refused({ addRules: [rule("sender_address", "is", "kim@")] }, "Enter an address, like kim@acme.example");

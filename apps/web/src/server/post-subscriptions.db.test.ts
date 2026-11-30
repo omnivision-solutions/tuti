@@ -5,7 +5,7 @@ import { emailedOnCompletion } from "@/server/operations/code-changes";
 import { createPost } from "@/server/operations/create";
 import { mergePost, updatePost } from "@/server/operations/manage";
 import { setSubscription, setVote } from "@/server/operations/more";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 

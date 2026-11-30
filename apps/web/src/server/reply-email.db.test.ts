@@ -8,8 +8,8 @@ import { createComment, createPost } from "@/server/operations/create";
 import { mergePost } from "@/server/operations/manage";
 import { setVote } from "@/server/operations/more";
 import { OperationError } from "@/server/operations";
-import { call } from "@/server/operations/run";
 import { votersToEmail } from "@/server/post-lists";
+import { call } from "@/test/call";
 import { actAs, addComment, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 

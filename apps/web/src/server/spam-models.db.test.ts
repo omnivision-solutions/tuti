@@ -16,13 +16,13 @@ import { POST as due } from "@/app/api/inbox/due/route";
 import { SpamNotice } from "@/components/inbox/conversation-controls";
 import { SpamSettings } from "@/components/inbox/spam-settings";
 import { tellEvent } from "@/lib/conversation-events";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
 
 import { mailSubdomain, supportAddress } from "./inbound";
 import { listConversations, listInboxViews, replyToConversation, startConversation, updateConversation } from "./operations/conversations";
-import { call } from "./operations/run";
 import { getSpamSettings, trySpamFilter, updateSpamSettings } from "./operations/spam";
 import { createWorkflow, deleteWorkflow } from "./operations/workflows";
 import { runDueInbox, runSpamChecks, SPAM_HOLD_MS, spamSignals } from "./spam-models";

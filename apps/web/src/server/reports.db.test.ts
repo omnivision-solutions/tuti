@@ -12,11 +12,11 @@ import ReportingInboxPage from "@/app/app/(workspace)/[project]/reporting/inbox/
 import ReportingSearchesPage from "@/app/app/(workspace)/[project]/reporting/searches/page";
 import ReportingOverviewPage from "@/app/app/(workspace)/[project]/reporting/page";
 import { type RangeKey, reportRange } from "@/lib/report-range";
+import { call } from "@/test/call";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { getDocsInsights } from "./operations/docs-insights";
 import { aiReport, docsReport, getReports, inboxReport } from "./operations/reports";
-import { call } from "./operations/run";
 import { reportingPage } from "@/lib/reporting-page";
 
 // The pages render here outside Next's router, where the search params a client component reads (FilterPills') are none.

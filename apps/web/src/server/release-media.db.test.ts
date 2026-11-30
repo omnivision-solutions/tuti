@@ -10,7 +10,7 @@ import { createComment, createPost } from "@/server/operations/create";
 import { getChangelogTranslation, saveChangelogTranslation } from "@/server/operations/changelog-translations";
 import { createArticle, deleteArticle, updateArticle } from "@/server/operations/docs";
 import { updateLanguages } from "@/server/operations/languages";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, uploadsAs, createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 
 /** The `release-media` job: uploads no content uses any more are released, then deleted by `cleanup-media`. */

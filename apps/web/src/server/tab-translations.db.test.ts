@@ -3,12 +3,12 @@ import { labelIn, languageTranslationsDone } from "@tuti/jobs";
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createTab, updateTab } from "./operations/docs";
 import { getTabTranslations, updateTabTranslation } from "./operations/label-translations";
 import { updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 
 /** A tab's settings → Translations (docs/plan.md, Languages, L13): its name in each language. */
 

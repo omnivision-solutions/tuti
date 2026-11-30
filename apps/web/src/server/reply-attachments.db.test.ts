@@ -5,6 +5,7 @@ import { TRPCError } from "@trpc/server";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { widgetToken } from "@/server/auth/widget-session";
+import { call } from "@/test/call";
 import { actAs as signIn, addMember, callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
@@ -12,7 +13,6 @@ import { mailbox } from "@/test/mailbox";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { getConversation, replyToConversation } from "./operations/conversations";
 import { OperationError } from "./operations/define";
-import { call } from "./operations/run";
 import { upsertProjectUser } from "./project-users";
 import { widgetConversation, widgetStartConversation } from "@/test/widget-messages";
 

@@ -11,6 +11,7 @@ import { GET as rss } from "@/app/portal/[project]/(site)/changelog/rss.xml/rout
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { postPath } from "@/lib/post-urls";
+import { call } from "@/test/call";
 import { actAs, asTheApp, createProject, onPortalHost, signUp, untilWaitingOnLock } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
@@ -26,7 +27,6 @@ import { createChangelogEntry, publishChangelogEntry, unpublishChangelogEntry, u
 import { createArticle, createCollection, publishArticle, updateArticle, updateCollection } from "./operations/docs";
 import { mergePost, updatePost } from "./operations/manage";
 import { setVote } from "./operations/more";
-import { call } from "./operations/run";
 import { addSampleContent, removeSampleContent, setProjectUses } from "@/test/projects";
 import { lockSampleContent } from "./sample-content";
 import { ideaNews } from "./widget-home";
