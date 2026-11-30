@@ -43,7 +43,7 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
 export async function generateMetadata(props: PageProps<"/portal/[project]/feedback/[board]">): Promise<Metadata> {
   const { project, board: slug } = await props.params;
   // Only a board this reader sees (the page is "not found" otherwise): its name and description in the page's language.
-  const board = (await boardPage(project, slug, {}))?.board;
+  const board = (await boardPage(project, slug, ...listOf((await props.searchParams) ?? {})))?.board;
   if (!board) {
     return {};
   }
@@ -51,23 +51,24 @@ export async function generateMetadata(props: PageProps<"/portal/[project]/feedb
   return shellPageMetadata({ title: board.name, description: board.description || t("description"), path: boardPath({ slug }) });
 }
 
-/**
- * A board's page as the reader sees it (feedback.portalBoard), for its address's list (`?q=`, `?status=`, `?sort=`,
- * `?page=`), once per request (its metadata and the page); null where the reader may not read the portal.
- */
-const boardPage = cache((project: string, board: string, searchParams: Record<string, string | string[] | undefined>) => {
+/** The address's list (`?q=`, `?status=`, `?sort=`, `?page=`), as feedback.portalBoard takes it: plain values, so the cache below matches. */
+function listOf(searchParams: Record<string, string | string[] | undefined>) {
   const page = Number(first(searchParams.page));
-  return unlessForbidden((caller) =>
-    caller.feedback.portalBoard({
-      project,
-      board: board.slice(0, 200),
-      q: first(searchParams.q)?.trim().slice(0, 255) || undefined,
-      status: first(searchParams.status)?.slice(0, 40),
-      sort: first(searchParams.sort)?.slice(0, 40),
-      page: Number.isSafeInteger(page) && page > 1 && page <= 10_000 ? page : undefined,
-    }),
-  );
-});
+  return [
+    first(searchParams.q)?.trim().slice(0, 255) || undefined,
+    first(searchParams.status)?.slice(0, 40),
+    first(searchParams.sort)?.slice(0, 40),
+    Number.isSafeInteger(page) && page > 1 && page <= 10_000 ? page : undefined,
+  ] as const;
+}
+
+/**
+ * A board's page as the reader sees it (feedback.portalBoard), once per request (its metadata and the page read the same
+ * list); null where the reader may not read the portal.
+ */
+const boardPage = cache((project: string, board: string, q?: string, status?: string, sort?: string, page?: number) =>
+  unlessForbidden((caller) => caller.feedback.portalBoard({ project, board: board.slice(0, 200), q, status, sort, page })),
+);
 
 export default async function BoardPage(props: PageProps<"/portal/[project]/feedback/[board]">) {
   const at = await portalLinks();
@@ -80,7 +81,7 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
   const title = typeof searchParams.title === "string" ? searchParams.title : undefined;
   // Everything the page shows, as the reader sees it (feedback.portalBoard). A Team only board, or one turned off, is the
   // team's: not on the portal for anyone else (post-visibility.ts); one that moved, at its new address.
-  const read = await boardPage(projectSlug, boardSlug, searchParams);
+  const read = await boardPage(projectSlug, boardSlug, ...listOf(searchParams));
   if (read?.moved) {
     permanentRedirect(at(boardPath({ slug: read.moved })));
   }

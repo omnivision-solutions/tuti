@@ -66,6 +66,16 @@ test("the overview lists each board's top open ideas, what shipped, and searches
 });
 
 /** A post moved to a board the overview doesn't show, between its search's two reads (the ids, then the posts), isn't in it. */
+test("a ?status= or ?sort= longer than any there is is none: the overview still opens, as with any other it doesn't know", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  await prisma.board.create({ data: { projectId: project.id, slug: "bugs", name: "Bug reports" } });
+  actAs(null);
+  const searchParams = { status: "x".repeat(41), sort: "y".repeat(41) };
+  const html = renderToStaticMarkup(await FeedbackOverview({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve(searchParams) } as never));
+  expect(text(html)).toContain("Bug reports");
+});
+
 test("the overview's search leaves out a post moved off its boards while it reads", async () => {
   const owner = await signUp("Owner");
   const project = await createProject(owner);

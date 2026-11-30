@@ -45,8 +45,9 @@ export default async function FeedbackOverview(props: PageProps<"/portal/[projec
   const { project, boards, results, tops, shipped, you, voter, reach } = await (await serverCaller()).feedback.portalOverview({
     project: slug,
     q,
-    status: first(searchParams.status),
-    sort: first(searchParams.sort),
+    // Past what any of them can be, a value is none (parsePostFilters' fallback), never a refused read.
+    status: first(searchParams.status)?.slice(0, 40),
+    sort: first(searchParams.sort)?.slice(0, 40),
     page: Number.isSafeInteger(page) && page > 1 && page <= 10_000 ? page : undefined,
   });
   const { t, language } = await pageTranslator("feedback");
