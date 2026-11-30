@@ -261,6 +261,8 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
 
 // (Split from the team's journey above: as one they ran past the time a journey gets on a loaded runner.)
 test("people see a published entry on the portal: they react, follow its feed and the idea it shipped", async ({ browser }, testInfo) => {
+  // The limit these steps had in the one journey (three sessions, or AI calls and reloads): past 30 s on a busy machine.
+  test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
@@ -381,6 +383,8 @@ test("people see a published entry on the portal: they react, follow its feed an
 });
 
 test("the changelog's AI settings shape the next draft; the list groups, filters and searches its entries", async ({ browser }, testInfo) => {
+  // The limit these steps had in the one journey (three sessions, or AI calls and reloads): past 30 s on a busy machine.
+  test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
