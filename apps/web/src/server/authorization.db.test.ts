@@ -135,6 +135,18 @@ type Fixture = Awaited<ReturnType<typeof createFixture>>;
 /** Installation ids are unique: one per fixture. */
 let installations = 0;
 
+/**
+ * A new title for a post the matrix creates, with its own vector: unrelated to every other post, so creating it finds no
+ * duplicate to ask the model about (titles without one get a vector from their hash, and two can collide).
+ */
+let ideas = 0;
+function matrixIdea() {
+  const n = ideas++;
+  const title = `Matrix idea ${n}`;
+  model.embeddings.setVector(title, Array.from({ length: n + 1 }, (_, i) => (i === n ? 1 : 0)));
+  return title;
+}
+
 /** A project with one of everything the actions work on. */
 async function createFixture(own: "domain" | "site" = "domain") {
   const project = await createProject(users.OWNER);
@@ -1332,7 +1344,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     call: (caller, slug) => caller.portalReaders.remove({ project: slug, email: "e2e-reader@example.com" }),
   },
   // Posting from the portal's and the widget's form: signed in, never another project's SSO user.
-  "posts.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.posts.create({ project: slug, board: "feature-requests", title: `Matrix idea ${crypto.randomUUID()}` }) },
+  "posts.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.posts.create({ project: slug, board: "feature-requests", title: matrixIdea() }) },
   "posts.get": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.posts.get({ project: slug, number: 1 }) },
   "posts.list": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.posts.list({ project: slug }) },
   // A post's page, its suggestions and Feedback's bulk bar: #2 merged into #1 (unmerged again for the next caller).
