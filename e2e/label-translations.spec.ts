@@ -216,7 +216,7 @@ test("the docs home's settings show its title and subtitle in each language once
   // The portal's own title and subtitle (already in each language): nothing to translate, no Translations.
   await owner.setViewportSize({ width: 1280, height: 800 });
   await owner.goto(`/app/${slug}/settings/docs-home`);
-  await expect(owner.getByRole("textbox", { name: "Title" })).toHaveValue("");
+  await expect(owner.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("");
   await expect(owner.getByRole("list", { name: "Translations" })).toHaveCount(0);
 
   // The team's title and subtitle: German translated in the background.
@@ -236,7 +236,7 @@ test("the docs home's settings show its title and subtitle in each language once
   // French, the team's own: a title only.
   await owner.getByRole("button", { name: "Add Français" }).click();
   const dialog = owner.getByRole("dialog", { name: "In Français" });
-  await dialog.getByRole("textbox", { name: "Title" }).fill("Aide");
+  await dialog.getByRole("textbox", { name: "Title", exact: true }).fill("Aide");
   await expect(dialog.getByRole("textbox", { name: "Subtitle" })).toHaveValue("");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(owner.getByText("Saved the Français title")).toBeVisible();
