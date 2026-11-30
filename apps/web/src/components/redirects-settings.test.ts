@@ -35,4 +35,9 @@ test("a redirect gone from the list moves focus to Old address only where focus 
   oldAddress!.blur();
   await render(1, 0);
   expect(document.activeElement).toBe(oldAddress);
+  // One of the team's deleted while an import adds its own (the total grows): the same.
+  await render(3, 100);
+  oldAddress!.blur();
+  await render(2, 120);
+  expect(document.activeElement).toBe(oldAddress);
 });

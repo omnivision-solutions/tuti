@@ -46,12 +46,13 @@ export function RedirectsSettings({ projectSlug, redirects, max, imported }: { p
   }, {});
   // One deleted: its row, and the ⋯ menu that had focus, is gone (or the imported ones removed, and their row with
   // its button). Focus goes to the form's first field. Only where it was lost: one a teammate deleted leaves focus where it is.
-  const count = useRef(redirects.length + imported);
+  // Each count on its own: one of the team's deleted while an import adds its own still dropped focus.
+  const count = useRef({ own: redirects.length, imported });
   useEffect(() => {
-    if (redirects.length + imported < count.current && document.activeElement === document.body) {
+    if ((redirects.length < count.current.own || imported < count.current.imported) && document.activeElement === document.body) {
       document.getElementById(OLD_ADDRESS)?.focus();
     }
-    count.current = redirects.length + imported;
+    count.current = { own: redirects.length, imported };
   }, [redirects.length, imported]);
   return (
     <SettingsCard
