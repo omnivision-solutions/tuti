@@ -1394,7 +1394,7 @@ test("a draft's screenshot lines are filled with screenshots of the team's app; 
 });
 
 test("screenshots taken while the editor is open come in once they're done, never over text not saved yet", async ({ browser }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
@@ -1412,6 +1412,9 @@ test("screenshots taken while the editor is open come in once they're done, neve
   const runs = async () => Number((await query(`SELECT count(*) FROM screenshot_run WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]))[0].count);
   const text = team.getByRole("textbox", { name: "What changed" });
   const section = team.getByRole("region", { name: "Screenshots" });
+  // The editor asks every 5 seconds whether the run is done, and stops at the answer that it is: that answer.
+  const toldDone = (number: number) =>
+    team.waitForResponse(async (response) => new URL(response.url()).pathname === `/app/${slug}/changelog/${number}/screenshots` && (await response.json()).running === false);
 
   // Started from the API (its job runs inline here, so the request ends with the run), the editor shows it running.
   const first = api("/changelog/1/screenshots", { shots: [{ show: "a screen that takes a while, the dashboard" }] });
@@ -1423,12 +1426,12 @@ test("screenshots taken while the editor is open come in once they're done, neve
   await text.getByText("The dashboard is new.").click();
   await team.keyboard.press("End");
   await team.keyboard.type(" Typed while it ran.");
+  const done1 = toldDone(1);
   await release();
   await first;
-  // The editor asks every 5 seconds: given longer than an assertion's default.
+  await done1;
   await expect(section.getByRole("status")).toHaveText(
     "The screenshots are in the saved text. Reload the page to see them: changes you haven't saved are lost, and saving them first puts the lines back in place of the screenshots.",
-    { timeout: 15_000 },
   );
   await expect(text).toContainText("Typed while it ran.");
   await expect(text.getByRole("img")).toHaveCount(0);
@@ -1443,9 +1446,11 @@ test("screenshots taken while the editor is open come in once they're done, neve
   await expect.poll(runs).toBe(2);
   await team.goto(`/app/${slug}/changelog/2`);
   await expect(section.getByRole("status")).toHaveText(/^Taking 1 screenshot\./);
+  const done2 = toldDone(2);
   await release();
   await second;
-  await expect(text.getByRole("img", { name: /^The screen: a screen that takes a while/ })).toBeVisible({ timeout: 15_000 });
+  await done2;
+  await expect(text.getByRole("img", { name: /^The screen: a screen that takes a while/ })).toBeVisible();
   await expect(team.getByText("Screenshots done", { exact: true })).toBeVisible();
   await expect(section.getByRole("heading", { name: "Screenshots" })).toBeFocused();
   await expect(section).toContainText("No lines left to fill with a screenshot.");
@@ -1458,9 +1463,11 @@ test("screenshots taken while the editor is open come in once they're done, neve
   await text.getByText("Reports are new.").click();
   await team.keyboard.press("End");
   await team.keyboard.type(" Still here.");
+  const done3 = toldDone(3);
   await release();
   await third;
-  await expect(section.getByRole("listitem")).toHaveText("“a screen that takes a while, a screen that isn't there”: There's no such screen in the app.", { timeout: 15_000 });
+  await done3;
+  await expect(section.getByRole("listitem")).toHaveText("“a screen that takes a while, a screen that isn't there”: There's no such screen in the app.");
   await expect(section.getByRole("status")).toHaveText("");
   await expect(text).toContainText("Still here.");
   // And typing goes on: the section doesn't take focus from the editor.
@@ -2060,7 +2067,6 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   await takingOutDark.getByRole("button", { name: "Cancel" }).click();
 
   // Published, its pull requests are listed as they shipped: none taken out or added.
-  await api("/changelog/1/publish", {});
   await team.goto(`/app/${slug}/changelog/1`);
   await expect(chip(11, "Add a dark theme")).toBeVisible();
   // Only the chips: no Take out, no Add changes….

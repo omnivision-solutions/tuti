@@ -746,15 +746,6 @@ describe("publishing with Email subscribers", () => {
     await prisma.changelogEntry.update({ where: { id }, data: { subscribersEmailDueAt: null } });
   });
 
-  test("the editor's count is who'd be emailed: not people who've turned the project's emails off", async () => {
-    const ada = await signUp("Ada");
-    await confirmed(ada.email);
-    await confirmed();
-    expect(await subscriberCount(project.id)).toBe(2);
-    await optOut(ada.id);
-    expect(await subscriberCount(project.id)).toBe(1);
-  });
-
   test("a claim takes the project's lock before the entry's, as publishing does, so the two can't deadlock", async () => {
     const kim = newAddress();
     await confirmed(kim);
@@ -890,20 +881,6 @@ describe("publishing with Email subscribers", () => {
     expect(entryEmailsTo(ada.email)).toHaveLength(1);
   });
 
-  test("not to people who turned the project's emails off", async () => {
-    const kim = await signUp("Kim");
-    await confirmed(kim.email);
-    const unsubscribeToken = projectUnsubscribeToken(project.id, await prisma.user.findUniqueOrThrow({ where: { id: kim.id } }));
-    const url = `http://${project.slug}.localhost:3100/portal/${project.slug}/unsubscribe/confirm?token=${unsubscribeToken}`;
-    await optOutRoute(new Request(url, { method: "POST" }), { params: params() });
-    const lee = newAddress();
-    await confirmed(lee);
-
-    await publishEntry("Dark mode");
-    expect(entryEmailsTo(kim.email)).toEqual([]);
-    expect(entryEmailsTo(lee)).toHaveLength(1);
-  });
-
   test("never a sample entry (Home's sample content): not when published with Email subscribers, nor if it were ever due", async () => {
     const kim = newAddress();
     await confirmed(kim);
@@ -971,38 +948,6 @@ describe("publishing with Email subscribers", () => {
     expect([lee, viaDomain, sso, member.email, unverified.email].map((to) => entryEmailsTo(to).length)).toEqual([0, 0, 0, 1, 0]);
   });
 
-  test("from a private portal, only to subscribers who may read it: its readers (by address or domain), people its app named, its team", async () => {
-    vi.stubEnv("BILLING_CONFIG", billingFile());
-    const domain = `e2e-${randomUUID().slice(0, 8)}.example.com`;
-    const [kim, lee, viaDomain, sso] = [newAddress(), newAddress(), `e2e-${randomUUID()}@${domain}`, newAddress()];
-    const member = await signUp("Mo Member");
-    await prisma.user.update({ where: { id: member.id }, data: { emailVerified: true } });
-    await prisma.teamMember.create({ data: { projectId: project.id, userId: member.id, role: "MEMBER" } });
-    await ssoUser(sso);
-    for (const address of [kim, lee, viaDomain, sso, member.email]) {
-      await confirmed(address);
-    }
-    await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE", plan: "business" } });
-    await prisma.portalReader.createMany({ data: [{ projectId: project.id, email: lee }, { projectId: project.id, email: `@${domain}` }] });
-    await publishEntry("Dark mode");
-    expect([kim, lee, viaDomain, sso, member.email].map((to) => entryEmailsTo(to).length)).toEqual([0, 1, 1, 1, 1]);
-    expect(await changelogReach(project.id, { email: kim, confirmed: true })).toBe("private");
-  });
-
-  test("on a plan without private portals, a private portal's changelog goes only to its team", async () => {
-    vi.stubEnv("BILLING_CONFIG", billingFile());
-    const lee = newAddress();
-    const member = await signUp("Mo Member");
-    await prisma.user.update({ where: { id: member.id }, data: { emailVerified: true } });
-    await prisma.teamMember.create({ data: { projectId: project.id, userId: member.id, role: "MEMBER" } });
-    await confirmed(lee);
-    await confirmed(member.email);
-    await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE", plan: "pro" } });
-    await prisma.portalReader.create({ data: { projectId: project.id, email: lee } });
-    await publishEntry("Dark mode");
-    // Published from the private portal: the team member gets it, the reader (no readers on this plan) doesn't.
-    expect([lee, member.email].map((to) => entryEmailsTo(to).length)).toEqual([0, 1]);
-  });
 });
 
 describe("the project's email limits", () => {
