@@ -397,15 +397,18 @@ test("a save of Advanced tuning that fails while another owner's change lands ke
 });
 
 /**
- * Opens the page with its live stream held: `land()` opens it, and its refresh, rendered with what's stored by then,
- * lands once the page shows it; `fail()` makes its saves fail.
+ * Opens the page with its live stream held: each `land()` opens it once, and its refresh, rendered with what's stored by
+ * then, lands once the page shows it (the stream then closes, and its reconnection waits for the next); `fail()` makes
+ * its saves fail.
  */
 async function heldTuningPage(owner: Page, slug: string, via: "goto" | "link" = "goto") {
   let open!: () => void;
-  const opened = new Promise<void>((resolve) => (open = resolve));
+  let opened = new Promise<void>((resolve) => (open = resolve));
   await owner.route("**/api/live?*", async (route) => {
     await opened;
-    await route.fallback();
+    opened = new Promise<void>((resolve) => (open = resolve));
+    // What the stream says as it opens; `retry` reconnects it at once after it ends.
+    await route.fulfill({ contentType: "text/event-stream", body: "retry: 1\nevent: ready\ndata: {}\n\n" });
   });
   const failSave = (route: Route) => (isSave(route.request()) ? route.abort() : route.fallback());
   if (via === "goto") {
@@ -416,11 +419,11 @@ async function heldTuningPage(owner: Page, slug: string, via: "goto" | "link" = 
     await owner.getByRole("link", { name: "Advanced tuning" }).click();
     await owner.waitForURL(`**/app/${slug}/settings/autopilot/tuning`);
   }
-  await expect(owner.getByRole("spinbutton", { name: "Lookups before writing" })).toHaveValue("10");
+  await expect(owner.getByRole("spinbutton", { name: "Lookups before writing" })).toBeVisible();
   return {
     fail: () => owner.route("**/api/trpc/**", failSave),
     succeed: () => owner.unroute("**/api/trpc/**", failSave),
-    land: open,
+    land: () => open(),
   };
 }
 
@@ -543,6 +546,69 @@ for (const save of ["failed", "still saving"] as const) {
     await expect(owner.getByText("Changed from 50%")).toBeVisible();
   });
 }
+
+// A server without plans: every project's tuning applies.
+test("a page that goes read-only with only the owner's role changed drops a reset not saved, and its cards follow later changes", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await stored(slug, { "propose.edit.maybe": 0.495 });
+  const page = await heldTuningPage(owner, slug);
+  await owner.getByRole("button", { name: "Reset To fix an article" }).click();
+  await expect(owner.getByText("Changed from 50%")).toHaveCount(0);
+  // Made an admin, nothing stored changed: the cards show what's stored, the reset not saved gone.
+  await query(`UPDATE team_member SET role = 'ADMIN' WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  page.land();
+  await expect(owner.getByRole("spinbutton", { name: "To fix an article" })).toBeDisabled();
+  await expect(owner.getByText("Changed from 50%")).toBeVisible();
+  // Another owner's change, in a later refresh: every card shows it, Thinking too.
+  await stored(slug, { "write.rounds": 3, "decide.reasoning": "low" });
+  page.land();
+  await expect(owner.getByRole("spinbutton", { name: "Lookups before writing" })).toHaveValue("3");
+  await expect(owner.getByRole("radiogroup", { name: "Thinking" }).getByRole("radio", { name: "Low" })).toBeChecked();
+});
+
+// A server without plans: every project's tuning applies.
+test("a failed save of Advanced tuning loses its error once there's nothing left to save: another owner saved the same, or left nothing saved", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const deciding = owner.getByRole("spinbutton", { name: "Lookups before deciding" });
+  const writing = owner.getByRole("spinbutton", { name: "Lookups before writing" });
+  const save = owner.getByRole("button", { name: "Save changes" });
+  const resetAll = owner.getByRole("button", { name: "Reset to defaults" });
+  const failure = owner.getByText("Something went wrong. Try again.");
+  await stored(slug, { "write.rounds": 4 });
+  const page = await heldTuningPage(owner, slug);
+  await expect(writing).toHaveValue("4");
+  // A saved value reset and another typed; the save fails, and another owner then clears every value.
+  await owner.getByRole("button", { name: "Reset Lookups before writing" }).click();
+  await deciding.fill("11");
+  await page.fail();
+  await save.click();
+  await expect(failure).toBeVisible();
+  await query(`UPDATE project SET "codeChangesTuning" = '{}'::jsonb WHERE slug = $1`, [slug]);
+  page.land();
+  await expect(writing).toHaveValue("10");
+  await expect(deciding).toHaveValue("11");
+  await expect(failure).toBeVisible();
+  // "Reset to defaults" puts back what was typed; with nothing saved, there's nothing left to save or reset, nor an error.
+  await expect(resetAll).toBeEnabled();
+  await resetAll.click();
+  await expect(deciding).toHaveValue("12");
+  await expect(save).toBeDisabled();
+  await expect(resetAll).toBeDisabled();
+  await expect(failure).toHaveCount(0);
+  // Typed again and failing again, then saved by another owner with the same value: no error, nothing to save.
+  await deciding.fill("9");
+  await save.click();
+  await expect(failure).toBeVisible();
+  await stored(slug, { "decide.rounds": 9 });
+  page.land();
+  await expect(owner.getByText("Changed from 12")).toBeVisible();
+  await expect(failure).toHaveCount(0);
+  await expect(save).toBeDisabled();
+});
 
 // A server without plans: every project's tuning applies.
 test("an analysis that ran with the project's tuning says so on its activity page: a link to it for the owner, the words for a member", async ({ browser }) => {

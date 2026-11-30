@@ -114,7 +114,8 @@ export function CodeChangesTuningSettings({
   }
   // The values reset since the form started: Save sends "" for those, so they follow the server again.
   const [reset, setReset] = useState<{ formKey: string; keys: Key[] }>({ formKey, keys: [] });
-  const resets = reset.formKey === formKey ? reset.keys : [];
+  // A value no longer saved (another owner's change) has nothing left to reset.
+  const resets = reset.formKey === formKey ? reset.keys.filter((key) => tuning.values[key].saved !== null) : [];
   const setResets = (keys: Key[]) => setReset({ formKey, keys });
   /** Puts the server's value back in each field, for Save. */
   const putBack = (keys: Key[], row = false) => {
@@ -184,7 +185,9 @@ export function CodeChangesTuningSettings({
         {editable ? (
           <TuningForm key={formKey} {...props} resets={resets} setResets={setResets} onReset={(key) => putBack([key], true)} onPending={setSaving} onFailed={setFailed} />
         ) : (
-          <TuningCards tuning={tuning} labels={labels} resets={resets} />
+          // Read-only, it shows what's stored: no reset made before, and new fields with each change (as a form's, a
+          // field doesn't follow its default once mounted).
+          <TuningCards key={storedNow} tuning={tuning} labels={labels} resets={[]} />
         )}
       </div>
       {lastChanged && <p className="-mt-3 text-xs text-muted-foreground">Last changed {lastChanged}</p>}
@@ -213,7 +216,7 @@ function TuningForm({
 }) {
   const trpc = useTRPCClient();
   const router = useRouter();
-  const { state, pending, form } = useCustomizeForm({
+  const { state, pending, dirty, form } = useCustomizeForm({
     // What "Save changes" compares with: what's stored, which a kept form follows, in the fields' order; nothing reset.
     saved: [["resets", ""], ...cardsOf(tuning).flat().map((key): [string, string] => [key, stored(tuning.values[key])])],
     save: async (_prev, formData) => {
@@ -254,7 +257,14 @@ function TuningForm({
   // 50%) is still a change to save, and "Save changes" hears of each reset, which no one typed.
   // Each says false as the form goes (a project no longer editable), or the page would stop following what's stored.
   useEffect(() => onPending(pending), [onPending, pending]);
-  useEffect(() => onFailed(!!state.error), [onFailed, state.error]);
+  // A save's error goes once there's nothing left to save (another owner saved the same), and the form then follows
+  // what's stored again.
+  const [settled, setSettled] = useState<typeof state | null>(null);
+  if (state.error && !dirty && !pending && settled !== state) {
+    setSettled(state);
+  }
+  const error = settled === state ? undefined : state.error;
+  useEffect(() => onFailed(!!error), [onFailed, error]);
   useEffect(
     () => () => {
       onPending(false);
@@ -303,7 +313,7 @@ function TuningForm({
     >
       <input ref={reset} type="hidden" name="resets" value={resets.join()} />
       <TuningCards tuning={tuning} labels={labels} resets={resets} onReset={onReset} />
-      {state.error && <FieldError className="-mt-3">{state.error}</FieldError>}
+      {error && <FieldError className="-mt-3">{error}</FieldError>}
     </form>
   );
 }
