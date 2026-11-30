@@ -2295,6 +2295,25 @@ test("the identify token's locale, where the site sets none: the panel moves to 
   expect(frameWindow.postMessage).toHaveBeenCalledWith({ type: "tuti:identify", token: signedIn }, "https://acme.tuti.example");
   expect(page.frame!.src).toBe("https://acme.tuti.example/de/widget");
   expect(page.stored.get("tuti:locale:acme")).toBe("de-DE");
+  // The script's own words follow: the phone's Close.
+  expect(page.panel.children.some((child) => child instanceof FakeElement && child.getAttribute("aria-label") === "Schließen")).toBe(true);
+
+  // A panel in use (handed a token already) stays where it is when someone else signs in on the site; its next page is in
+  // their language.
+  const inUse = loadWidget({ settings: { identify: () => tokenWith({ sub: "u1" }) }, latest: LANGUAGES, browserLanguages: ["en"] });
+  await settled();
+  inUse.Tuti.open({ tab: "feedback" });
+  loaded(inUse);
+  inUse.message(inUse.frame!.contentWindow, { type: "tuti:ready" });
+  await settled();
+  const brazilian = tokenWith({ sub: "u2", locale: "pt-BR" });
+  inUse.Tuti.identify(() => brazilian);
+  await settled();
+  expect(inUse.frame!.src).toBe("https://acme.tuti.example/widget?tab=feedback");
+  expect(inUse.frame!.contentWindow).toMatchObject({ postMessage: expect.any(Function) });
+  expect((inUse.frame!.contentWindow as { postMessage: ReturnType<typeof vi.fn> }).postMessage).toHaveBeenLastCalledWith({ type: "tuti:identify", token: brazilian }, "https://acme.tuti.example");
+  inUse.Tuti.open({ tab: "docs" });
+  expect(inUse.frame!.src).toBe("https://acme.tuti.example/pt-br/widget?tab=docs");
 
   // The next page view: German from the start (the browser says English).
   const next = loadWidget({ latest: LANGUAGES, browserLanguages: ["en"], before: (later) => later.stored.set("tuti:locale:acme", "de-DE") });

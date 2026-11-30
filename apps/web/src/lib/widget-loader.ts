@@ -913,6 +913,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     // What it was given, as given (a browser's src may be written otherwise): it's in another language when that changes.
     element.__tutiPath = path;
     element.__tutiAt = element.src = address(path);
+    // Not handed a token yet: its page has only just started, so it can still move to another language (sendToken).
+    element.__tutiTold = false;
     element.addEventListener("load", function () { element.__tutiLoaded = true; });
     element.title = label;
     css(element, { width: "100%", height: "100%", border: "0", display: "block" });
@@ -997,6 +999,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     listening = false;
     frame.__tutiPath = path;
     loading = frame.__tutiAt = address(path);
+    frame.__tutiTold = false;
     settled = false;
     frame.src = loading;
     showStandIn();
@@ -1008,8 +1011,12 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     var mounts = document.querySelectorAll("[data-tuti-inline]");
     for (var i = 0; i < mounts.length; i++) {
       var inline = mounts[i].__tutiFrame;
-      if (inline && !inline.__tutiLoaded && inline.__tutiAt !== address(inline.__tutiPath)) inline.__tutiAt = inline.src = address(inline.__tutiPath);
+      if (inline && !inline.__tutiLoaded && inline.__tutiAt !== address(inline.__tutiPath)) moveInline(inline);
     }
+  }
+  function moveInline(inline) {
+    inline.__tutiAt = inline.src = address(inline.__tutiPath);
+    inline.__tutiTold = false;
   }
   // The script's own words, in the panel's language now; its panels at its address.
   function relabel() {
@@ -1177,7 +1184,10 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // knows not to wait for one before someone writes as a visitor.
   function sendToken(to) {
     var target = to.contentWindow;
-    var tell = function (token) { target.postMessage({ type: ${JSON.stringify(WIDGET_IDENTIFY_MESSAGE)}, token: token }, origin); };
+    var tell = function (token) {
+      to.__tutiTold = true;
+      target.postMessage({ type: ${JSON.stringify(WIDGET_IDENTIFY_MESSAGE)}, token: token }, origin);
+    };
     if (!getToken) return tell(null);
     var asked = (to.__tutiAsked = (to.__tutiAsked || 0) + 1);
     Promise.resolve()
@@ -1186,10 +1196,17 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
         function (token) {
           if (asked !== to.__tutiAsked) return;
           var given = typeof token === "string" && token ? token : null;
+          var at = to.__tutiAt;
+          var fresh = !to.__tutiTold;
           learnLocale(given);
-          // In another language now: the panel's page in it, which asks for a token of its own once it's ready.
-          if (to.__tutiAt !== address(to.__tutiPath)) {
-            if (to === frame) go(frame.__tutiPath); else to.__tutiAt = to.src = address(to.__tutiPath);
+          // In another language now, a page that has only just started (never handed a token): the panel's page in it, which
+          // asks for a token of its own once it's ready. One in use (someone signing in on the site meanwhile) stays, its next
+          // page in the language.
+          if (fresh && at !== address(to.__tutiPath)) {
+            // Unless learning the language moved it already (relabel).
+            if (to.__tutiAt === at) {
+              if (to === frame) go(frame.__tutiPath); else moveInline(to);
+            }
             return;
           }
           tell(given);
@@ -1213,7 +1230,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     } catch (error) {
       claimed = null;
     }
+    if (claimed === personLocale) return;
     personLocale = claimed;
+    relabel();
     storage(function (s) { if (claimed) s.setItem(personKey, claimed); else s.removeItem(personKey); });
   }
 
