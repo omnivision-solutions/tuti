@@ -135,7 +135,7 @@ function TranslationDialog({ projectSlug, row, ai, open, onOpenChange }: { proje
                   Keep up to date
                 </label>
                 <p id={`${id}-keep-description`} className="text-sm text-muted-foreground">
-                  AI translates new labels. Editing turns this off.
+                  AI translates them again when they change. Editing turns this off.
                 </p>
               </div>
               <Switch id={`${id}-keep`} checked={keep} onChange={(event) => setKeep(event.target.checked)} aria-describedby={`${id}-keep-description`} />

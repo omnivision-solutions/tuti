@@ -931,7 +931,7 @@ const snapshot = () =>
     prisma.postLink.findMany({ where: { projectId: project.id } }),
     prisma.vote.findMany({ where: { projectId: project.id } }),
     prisma.duplicateSuggestion.findMany({ where: { projectId: project.id } }),
-    prisma.changelogEntry.findMany({ where: { projectId: project.id }, include: { posts: true, reactions: true, comments: true } }),
+    prisma.changelogEntry.findMany({ where: { projectId: project.id }, include: { posts: true, reactions: true, comments: true }, orderBy: { number: "asc" } }),
     prisma.project.findUnique({
       where: { id: project.id },
       select: {
