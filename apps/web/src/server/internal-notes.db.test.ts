@@ -27,7 +27,7 @@ test("internal notes: the team's only to write and to read, and never counted on
   // Refused before anything is written: no user of the project is made for it.
   expect(await prisma.ssoIdentity.count({ where: { projectId: project.id, externalId: "user-1" } })).toBe(0);
   // The team's key writes one, as its creator (the team's). A key whose creator has left the team doesn't work at all: the
-  // API and the router refuse it (authorization.db.test.ts).
+  // API and the router refuse it (api-key-creator.db.test.ts).
   expect(await call(createComment, key, { number: post.number, body: "From our tooling.", internal: true })).toMatchObject({ internal: true, author: { team: true } });
 
   // Read: the team (a member, its key) sees it, marked; anyone else doesn't.
