@@ -95,7 +95,7 @@ export const getAutopilotReviewPath = defineOperation({
   internal: true,
   scope: "read",
   access: "team",
-  input: z.object({ change: z.string().max(100), update: z.string().max(100) }),
+  input: z.object({ change: z.string(), update: z.string() }),
   output: z.object({ path: z.string().nullable() }),
   run: async ({ projectId }, { change, update }) => {
     const action = await prisma.codeChangeAction.findFirst({
@@ -114,7 +114,7 @@ export const getAutopilotActivity = defineOperation({
   internal: true,
   scope: "read",
   access: "team",
-  input: z.object({ id: z.string().max(100) }),
+  input: z.object({ id: z.string() }),
   output: z.object({
     change: z.unknown(),
     role,
@@ -173,7 +173,7 @@ export const getAutopilotTarget = defineOperation({
   internal: true,
   scope: "read",
   access: "team",
-  input: z.object({ type: z.enum(["feedback", "articles"]), id: z.string().max(100) }),
+  input: z.object({ type: z.enum(["feedback", "articles"]), id: z.string() }),
   output: z.object({
     /** Null: nothing from Autopilot on it any more. */
     review: z.unknown(),
