@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { actAs, createProject, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
 import { updateAutopilotSettings } from "@/server/operations/autopilot";
 import { addChangelogPullRequests, addedPullRequestsAnalysed, removeChangelogPullRequest } from "@/server/operations/changelog";
-import { analyseCodeChange, codeChangeDetail, codeChangeList, getCodeChangeTarget, resumeCodeChanges } from "@/server/operations/code-changes";
+import { analyseCodeChange, codeChangeDetail, codeChangeList, dismissCodeChangeAction, getCodeChangeTarget, resumeCodeChanges } from "@/server/operations/code-changes";
 import { call } from "@/server/operations/run";
 
 import { POST as webhook } from "./webhook/route";
@@ -1199,6 +1199,15 @@ describe("deciding", () => {
     // It replaces the other pull request's part only (not its own earlier one, gone now): nothing holds it as outdated.
     const rewritten = await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: after.parts.find((part) => part !== second)! }, select: { payload: true } });
     expect(rewritten.payload).toMatchObject({ replaces: [second] });
+
+    // The part it was written over dismissed, the next one written from its words carries that on: it lists the
+    // dismissed one too, so the update still waits for the team to check it.
+    await call(dismissCodeChangeAction, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { id: second! });
+    github.pullRequest(repo, pullRequest(32));
+    script("Dark and high contrast are out; a sepia theme is next.");
+    expect(await merge(32)).toBe(200);
+    const third = await prisma.codeChangeAction.findFirstOrThrow({ where: { codeChange: { number: 32 }, kind: "MOVES_FORWARD" }, select: { payload: true } });
+    expect((third.payload as { replaces: string[] }).replaces.toSorted()).toEqual([second!, after.parts.find((part) => part !== second)!].toSorted());
   });
 
   test("a post's part that held the rest of its update back, gone when its pull request is analysed again: the rest goes out by itself", async () => {

@@ -837,7 +837,13 @@ async function writeProposals(
     });
     // Only progress updates with a comment: a completion has none to replace, so its going later changes nothing written.
     const commented = parts.filter((part) => part.kind === "MOVES_FORWARD" && ((part.payload ?? {}) as { comment?: string }).comment?.trim());
-    return { text: composeComment(parts), replaces: commented.map((part) => part.id) };
+    // And what those were written over that's gone since (dismissed): their words may carry it on, so this one is
+    // checked by the team too (commentOutdated).
+    // (Not this pull request's own earlier part: it's this one's to replace, not gone.)
+    const own = await prisma.codeChangeAction.findMany({ where: { postId: proposal.postId, codeChangeId }, select: { id: true } });
+    const known = new Set([...parts, ...own].map((part) => part.id));
+    const gone = commented.flatMap((part) => (((part.payload ?? {}) as { replaces?: string[] }).replaces ?? []).filter((id) => !known.has(id)));
+    return { text: composeComment(parts), replaces: [...new Set([...commented.map((part) => part.id), ...gone])] };
   };
   const keyed = await Promise.all(
     proposals
