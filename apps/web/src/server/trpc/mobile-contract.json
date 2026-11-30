@@ -1,0 +1,3024 @@
+{
+  "account.projects": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {}
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "OWNER",
+                  "ADMIN",
+                  "MEMBER"
+                ]
+              },
+              "openConversations": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "slug",
+              "name",
+              "role",
+              "openConversations"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "projects"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "conversations.activity": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The conversation's number in the project",
+          "examples": [
+            12
+          ]
+        },
+        "filter": {
+          "default": "all",
+          "description": "all; workflows: what the workflows, the spam filter, the AI and Tuti did; people: what teammates, API keys and the conversation's person did",
+          "examples": [
+            "all"
+          ],
+          "type": "string",
+          "enum": [
+            "all",
+            "workflows",
+            "people"
+          ]
+        },
+        "before": {
+          "description": "The `next` of the page before: the events earlier than it",
+          "examples": [
+            "cm3k9x2ab0005qz8h1a2b3c4d"
+          ],
+          "type": "string",
+          "maxLength": 100
+        },
+        "limit": {
+          "default": 20,
+          "description": "How many, up to 100",
+          "examples": [
+            20
+          ],
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "number"
+      ]
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationEvent"
+          },
+          "description": "Newest first"
+        },
+        "next": {
+          "description": "`before` for the earlier ones; null when there are none",
+          "examples": [
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "events",
+        "next"
+      ],
+      "additionalProperties": false,
+      "description": "The conversation's Activity",
+      "$defs": {
+        "ConversationEvent": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The event's id: `before` for the page after it",
+              "examples": [
+                "cm3k9x2ab0005qz8h1a2b3c4d"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "description": "What happened: workflows_ran, spam_filter, status, snooze, assignee, priority, spam, handled_by or handed_over; more kinds come",
+              "examples": [
+                "workflows_ran"
+              ]
+            },
+            "actor": {
+              "type": "string",
+              "enum": [
+                "teammate",
+                "api_key",
+                "user",
+                "workflow",
+                "spam_filter",
+                "ai",
+                "tuti"
+              ],
+              "description": "Who did it: a teammate, an API key, the conversation's person (user), the workflows, the spam filter, the AI or Tuti",
+              "examples": [
+                "workflow"
+              ]
+            },
+            "who": {
+              "description": "The teammate (\"A former teammate\" once their account is gone), the API key, the conversation's person, the trigger that ran, or the built-in step; the start of the sentence",
+              "examples": [
+                "A conversation starts"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "text": {
+              "type": "string",
+              "description": "What they did, after `who`",
+              "examples": [
+                "ran"
+              ]
+            },
+            "detail": {
+              "description": "A short detail: why, or how",
+              "examples": [
+                "2 workflows checked"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "workflows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The workflow's name then",
+                    "examples": [
+                      "Priority for paying plans"
+                    ]
+                  },
+                  "what": {
+                    "type": "string",
+                    "description": "What it did, or why it didn't match",
+                    "examples": [
+                      "marked this priority"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "what"
+                ],
+                "additionalProperties": false
+              },
+              "description": "For a trigger's run: each workflow it checked, in order; empty otherwise"
+            },
+            "createdAt": {
+              "type": "string",
+              "description": "When it happened (ISO 8601)",
+              "examples": [
+                "2026-11-26T10:02:00.000Z"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "actor",
+            "who",
+            "text",
+            "detail",
+            "workflows",
+            "createdAt"
+          ],
+          "additionalProperties": false,
+          "description": "Something that happened to a conversation, as its Activity says it"
+        }
+      }
+    }
+  },
+  "conversations.assignees": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {}
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "assignees": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Assignee"
+          },
+          "description": "The team, in the order they joined"
+        }
+      },
+      "required": [
+        "assignees"
+      ],
+      "additionalProperties": false,
+      "description": "Who conversations can be assigned to",
+      "$defs": {
+        "Assignee": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Their name in Tuti",
+              "examples": [
+                "Olive Owner"
+              ]
+            },
+            "email": {
+              "type": "string",
+              "description": "Their email address: conversations.update's `assignee`",
+              "examples": [
+                "olive@example.com"
+              ]
+            },
+            "image": {
+              "description": "A link to their picture; null when they have none (the app shows their initial)",
+              "examples": [
+                "https://tuti.example.com/api/media/abc/64.webp?s=x"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "you": {
+              "type": "boolean",
+              "description": "Whether it's the signed-in teammate; for an API key, the teammate who created it",
+              "examples": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "email",
+            "image",
+            "you"
+          ],
+          "additionalProperties": false,
+          "description": "A teammate a conversation can be assigned to"
+        }
+      }
+    }
+  },
+  "conversations.get": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The conversation's number in the project",
+          "examples": [
+            12
+          ]
+        }
+      },
+      "required": [
+        "number"
+      ]
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "The conversation's number in the project",
+          "examples": [
+            12
+          ]
+        },
+        "subject": {
+          "type": "string",
+          "description": "Its subject: the one it was started with, or the start of its first message",
+          "examples": [
+            "Can't export to CSV"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "waiting",
+            "closed"
+          ],
+          "description": "open: waiting on the team; waiting: on the user (the team's reply is its latest message); closed: done with",
+          "examples": [
+            "open"
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "widget",
+            "email",
+            "escalation",
+            "api"
+          ],
+          "description": "Where it started: the widget, an email, an AI answer passed to a person (escalation), or the API",
+          "examples": [
+            "widget"
+          ]
+        },
+        "user": {
+          "$ref": "#/$defs/ConversationUser"
+        },
+        "assignee": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Their name in Tuti",
+                  "examples": [
+                    "Olive Owner"
+                  ]
+                },
+                "email": {
+                  "type": "string",
+                  "description": "Their email address",
+                  "examples": [
+                    "olive@example.com"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "email"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The team member it's assigned to; null when unassigned"
+        },
+        "spam": {
+          "type": "boolean",
+          "description": "Marked as spam: lists leave it out unless asked for",
+          "examples": [
+            false
+          ]
+        },
+        "spamReason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "blocked_address",
+                "marked_sender",
+                "blocked_domain",
+                "dmarc_failed",
+                "flood",
+                "phrase",
+                "rule",
+                "model"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the spam filter filed it: blocked_address or blocked_domain (on the team's blocked list), marked_sender (an earlier conversation from this sender was marked as spam), dmarc_failed (its email failed DMARC), flood (too many new conversations by email from this address in an hour), rule (another of the team's block rules matched), phrase (one of the team's phrases, before the block rules) or model (the AI check judged it spam). Null when it isn't spam, when a teammate marked it, and while the spam filter is still checking it",
+          "examples": [
+            null
+          ]
+        },
+        "handledBy": {
+          "type": "string",
+          "enum": [
+            "ai",
+            "team"
+          ],
+          "description": "Who has it: team, or ai. The AI's are in the Inbox's With AI view and out of its others, and the team isn't emailed or notified about them; a teammate's reply (not a note) takes one over. The AI answers its user's messages from the docs, and hands it to the team (emailed, `conversation.handed_over`) when they ask for a person or it can't answer, unless an `about_to_hand_over` workflow keeps it with the AI. Where the AI is off or unavailable (no AI on the server, no published articles, out of credits), each message from its user is about to go to a person the same way",
+          "examples": [
+            "team"
+          ]
+        },
+        "priority": {
+          "type": "boolean",
+          "description": "Marked priority: the Inbox's list says so on its row",
+          "examples": [
+            false
+          ]
+        },
+        "lastMessageAt": {
+          "type": "string",
+          "description": "When its latest message was written; notes don't move it (ISO 8601)",
+          "examples": [
+            "2026-11-18T09:30:00.000Z"
+          ]
+        },
+        "waitingSince": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Since when the user has waited on the team: their oldest unanswered message; null when they aren't waiting (ISO 8601)",
+              "examples": [
+                "2026-11-18T09:30:00.000Z"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "snoozedUntil": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Out of the inbox's views till then, or till the user writes (one the AI has stays in With AI); null when not snoozed (closed and spam ones never are) (ISO 8601)",
+              "examples": [
+                "2026-11-18T09:30:00.000Z"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            null
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "When it started (ISO 8601)",
+          "examples": [
+            "2026-11-18T09:30:00.000Z"
+          ]
+        },
+        "url": {
+          "type": "string",
+          "description": "Its page in Tuti's inbox",
+          "examples": [
+            "https://tuti.example.com/app/acme/inbox/12"
+          ]
+        },
+        "company": {
+          "description": "The company they're at, as your app says (their `company` property; for someone known by a verified address, that of your user with it); null when it says none",
+          "examples": [
+            "Acme"
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unread": {
+          "type": "boolean",
+          "description": "Whether the user has written since the teammate asking last read it (conversations.markRead); for an API key, the teammate who created it",
+          "examples": [
+            true
+          ]
+        },
+        "onlineUntil": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Till when they count as online: they have the widget's Messages open, or had in the last 2 minutes; null when they aren't (ISO 8601)",
+              "examples": [
+                "2026-11-18T09:30:00.000Z"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "handBack": {
+          "type": "boolean",
+          "description": "Whether Hand back to the AI is offered: the team has it, nobody waits on the team, and the AI would answer its user's next message (it can answer here, and its answer reaches them). Send conversations.update with `handledBy: ai` and `ifNobodyWaits: true`",
+          "examples": [
+            false
+          ]
+        },
+        "posts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationPost"
+          },
+          "description": "The posts it's linked to, the first linked first"
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The message's id",
+                "examples": [
+                  "cm3k9x2ab0002qz8h9c4b7a3d"
+                ]
+              },
+              "author": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "team",
+                  "ai",
+                  "tuti"
+                ],
+                "description": "Who wrote it: the user, the team, the AI, or Tuti itself (a notice)",
+                "examples": [
+                  "user"
+                ]
+              },
+              "name": {
+                "description": "The name of whoever wrote it, when they have an account (a teammate, someone from your app); null otherwise",
+                "examples": [
+                  "Sam Lee"
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "channel": {
+                "type": "string",
+                "enum": [
+                  "widget",
+                  "email",
+                  "api",
+                  "app"
+                ],
+                "description": "How it came: the widget, email, the API or Tuti's app",
+                "examples": [
+                  "widget"
+                ]
+              },
+              "body": {
+                "type": "string",
+                "description": "What it says, plain text",
+                "examples": [
+                  "The export button does nothing on the reports page."
+                ]
+              },
+              "note": {
+                "type": "boolean",
+                "description": "An internal note: only the team sees it, never sent",
+                "examples": [
+                  false
+                ]
+              },
+              "attachments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ConversationAttachment"
+                },
+                "description": "The files it came with"
+              },
+              "attachmentsDropped": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "How many files it came with couldn't be kept (no media storage, or an import couldn't copy them)",
+                "examples": [
+                  0
+                ]
+              },
+              "teamText": {
+                "description": "Translated (Translate conversations): the text in the team's language, the user's message translated or the team's reply as it was written; `body` is then the user's side (what they wrote, or the translation they got). Null when it wasn't translated",
+                "examples": [
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "language": {
+                "description": "The language `body` is in (a BCP 47 code), where it was translated or the user's message was checked for it; null otherwise",
+                "examples": [
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "translationError": {
+                "description": "Why the user's message couldn't be translated (it shows as they wrote it); null otherwise",
+                "examples": [
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "createdAt": {
+                "type": "string",
+                "description": "When it was written (ISO 8601)",
+                "examples": [
+                  "2026-11-18T09:30:00.000Z"
+                ]
+              },
+              "fromYou": {
+                "type": "boolean",
+                "description": "Whether the teammate asking wrote it; for an API key, the teammate who created it",
+                "examples": [
+                  false
+                ]
+              },
+              "requestId": {
+                "description": "The `requestId` conversations.reply was sent with, on your own messages only (`fromYou`): after a lost answer, it says your reply arrived. Null on everyone else's, and when it had none",
+                "examples": [
+                  "3f1c9b2e-7a4d-4e8f-9c21-5b6d8e0f1a23"
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "fromAddress": {
+                "description": "Someone else on the email thread (a Cc'd colleague, say) wrote it: the address they wrote from, or `Deleted user` once they're erased. Null for the conversation's own person, and for messages that didn't come by email",
+                "examples": [
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "seenAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "description": "When the user saw it in the widget; null when they haven't, and for what isn't a reply to them (ISO 8601)",
+                    "examples": [
+                      "2026-11-18T09:30:00.000Z"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "emailStatus": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "sent",
+                      "delivered",
+                      "bounced",
+                      "complained",
+                      "failed"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How emailing the team's reply went: sent, delivered, bounced, complained (they marked it as spam) or failed; null when it wasn't emailed, or not yet",
+                "examples": [
+                  "delivered"
+                ]
+              },
+              "emailError": {
+                "description": "Why it bounced or failed, when the mail server said; null otherwise",
+                "examples": [
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "author",
+              "name",
+              "channel",
+              "body",
+              "note",
+              "attachments",
+              "attachmentsDropped",
+              "teamText",
+              "language",
+              "translationError",
+              "createdAt",
+              "fromYou",
+              "requestId",
+              "fromAddress",
+              "seenAt",
+              "emailStatus",
+              "emailError"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Its messages and notes, oldest first"
+        }
+      },
+      "required": [
+        "number",
+        "subject",
+        "status",
+        "origin",
+        "user",
+        "assignee",
+        "spam",
+        "spamReason",
+        "handledBy",
+        "priority",
+        "lastMessageAt",
+        "waitingSince",
+        "snoozedUntil",
+        "createdAt",
+        "url",
+        "company",
+        "unread",
+        "onlineUntil",
+        "handBack",
+        "posts",
+        "messages"
+      ],
+      "additionalProperties": false,
+      "description": "The conversation",
+      "$defs": {
+        "ConversationUser": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "Their id in your app, when they came through SSO or the API; null otherwise (an email, a portal account, a signed-out visitor)",
+              "examples": [
+                "user-42"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "description": "Their name: for someone known by email only, the name their email came from, once its address is verified",
+              "examples": [
+                "Sam Lee"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "email": {
+              "description": "Their email address; null for a signed-out visitor, or someone from your app who hasn't given one",
+              "examples": [
+                "sam@example.com"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "verified": {
+              "type": "boolean",
+              "description": "Whether the address is known to be theirs: always for someone from your app",
+              "examples": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "email",
+            "verified"
+          ],
+          "additionalProperties": false,
+          "description": "Who a conversation is with: someone from your app or with a portal account, an email address, or a signed-out visitor"
+        },
+        "ConversationPost": {
+          "type": "object",
+          "properties": {
+            "number": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "The post's number",
+              "examples": [
+                7
+              ]
+            },
+            "title": {
+              "type": "string",
+              "description": "Its title",
+              "examples": [
+                "Export to CSV"
+              ]
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "under_review",
+                "planned",
+                "in_progress",
+                "completed",
+                "closed"
+              ],
+              "description": "Where it is on the roadmap",
+              "examples": [
+                "planned"
+              ]
+            }
+          },
+          "required": [
+            "number",
+            "title",
+            "status"
+          ],
+          "additionalProperties": false,
+          "description": "A post a conversation is linked to"
+        },
+        "ConversationAttachment": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The file's id",
+              "examples": [
+                "cm3k9x2ab0001qz8h4f7d2e1c"
+              ]
+            },
+            "filename": {
+              "type": "string",
+              "description": "Its name",
+              "examples": [
+                "screenshot.png"
+              ]
+            },
+            "contentType": {
+              "type": "string",
+              "description": "Its type",
+              "examples": [
+                "image/png"
+              ]
+            },
+            "size": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "Its size in bytes",
+              "examples": [
+                48213
+              ]
+            },
+            "url": {
+              "description": "In conversations.get: a link to it, signed for a while (images to show, other files saved under their name); null without media storage",
+              "examples": [
+                "https://media.example.com/attachments/screenshot.png?signature=abc"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "filename",
+            "contentType",
+            "size"
+          ],
+          "additionalProperties": false,
+          "description": "A file a message came with, kept in the media storage"
+        }
+      }
+    }
+  },
+  "conversations.list": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "q": {
+          "description": "Only those with this text, whatever the case, in their subject, their person's name, email or company, or a message or note; a number (`12` or `#12`) finds that conversation too. With the other filters: every status unless `status` says one",
+          "examples": [
+            "refund"
+          ],
+          "type": "string",
+          "maxLength": 200
+        },
+        "view": {
+          "description": "Only those in this view of the Inbox, as conversations.views counts them: open (needs a reply), mine (assigned to the signed-in teammate, or to whoever created the API key; not closed), unassigned (and open), waiting (on the user), ai (those the AI has, till they're closed or spam: they're in none of the others before), snoozed, closed or spam. The team's snoozed ones are only in snoozed; the AI's stay in ai. It decides spam: `spam` isn't read with it",
+          "examples": [
+            "open"
+          ],
+          "type": "string",
+          "enum": [
+            "open",
+            "mine",
+            "unassigned",
+            "waiting",
+            "ai",
+            "snoozed",
+            "closed",
+            "spam"
+          ]
+        },
+        "status": {
+          "description": "Only those with this status",
+          "examples": [
+            "open"
+          ],
+          "type": "string",
+          "enum": [
+            "open",
+            "waiting",
+            "closed"
+          ]
+        },
+        "assignee": {
+          "description": "Only those assigned to this team member, by their email, or \"none\" for unassigned ones",
+          "examples": [
+            "olive@example.com"
+          ],
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "none"
+            },
+            {
+              "type": "string",
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            }
+          ]
+        },
+        "user": {
+          "description": "Only those with this person from your app, by their id there",
+          "examples": [
+            "user-42"
+          ],
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "spam": {
+          "description": "true lists spam only",
+          "type": "string"
+        },
+        "snoozed": {
+          "description": "true lists only those snoozed now, false leaves them out; either when not given",
+          "type": "string"
+        },
+        "limit": {
+          "default": 25,
+          "description": "How many to return, 1 to 100",
+          "examples": [
+            25
+          ],
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": {
+          "default": 0,
+          "description": "Where to start: the previous page's `nextCursor`",
+          "examples": [
+            25
+          ],
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "conversations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Conversation"
+          },
+          "description": "The conversations, latest message first"
+        },
+        "nextCursor": {
+          "description": "The next page's `cursor`; null on the last page",
+          "examples": [
+            "25"
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "total": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "How many conversations the filters find in all, on every page",
+          "examples": [
+            42
+          ]
+        }
+      },
+      "required": [
+        "conversations",
+        "nextCursor",
+        "total"
+      ],
+      "additionalProperties": false,
+      "description": "A page of conversations",
+      "$defs": {
+        "Conversation": {
+          "type": "object",
+          "properties": {
+            "number": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "The conversation's number in the project",
+              "examples": [
+                12
+              ]
+            },
+            "subject": {
+              "type": "string",
+              "description": "Its subject: the one it was started with, or the start of its first message",
+              "examples": [
+                "Can't export to CSV"
+              ]
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "open",
+                "waiting",
+                "closed"
+              ],
+              "description": "open: waiting on the team; waiting: on the user (the team's reply is its latest message); closed: done with",
+              "examples": [
+                "open"
+              ]
+            },
+            "origin": {
+              "type": "string",
+              "enum": [
+                "widget",
+                "email",
+                "escalation",
+                "api"
+              ],
+              "description": "Where it started: the widget, an email, an AI answer passed to a person (escalation), or the API",
+              "examples": [
+                "widget"
+              ]
+            },
+            "user": {
+              "$ref": "#/$defs/ConversationUser"
+            },
+            "assignee": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Their name in Tuti",
+                      "examples": [
+                        "Olive Owner"
+                      ]
+                    },
+                    "email": {
+                      "type": "string",
+                      "description": "Their email address",
+                      "examples": [
+                        "olive@example.com"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "email"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The team member it's assigned to; null when unassigned"
+            },
+            "spam": {
+              "type": "boolean",
+              "description": "Marked as spam: lists leave it out unless asked for",
+              "examples": [
+                false
+              ]
+            },
+            "spamReason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "blocked_address",
+                    "marked_sender",
+                    "blocked_domain",
+                    "dmarc_failed",
+                    "flood",
+                    "phrase",
+                    "rule",
+                    "model"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the spam filter filed it: blocked_address or blocked_domain (on the team's blocked list), marked_sender (an earlier conversation from this sender was marked as spam), dmarc_failed (its email failed DMARC), flood (too many new conversations by email from this address in an hour), rule (another of the team's block rules matched), phrase (one of the team's phrases, before the block rules) or model (the AI check judged it spam). Null when it isn't spam, when a teammate marked it, and while the spam filter is still checking it",
+              "examples": [
+                null
+              ]
+            },
+            "handledBy": {
+              "type": "string",
+              "enum": [
+                "ai",
+                "team"
+              ],
+              "description": "Who has it: team, or ai. The AI's are in the Inbox's With AI view and out of its others, and the team isn't emailed or notified about them; a teammate's reply (not a note) takes one over. The AI answers its user's messages from the docs, and hands it to the team (emailed, `conversation.handed_over`) when they ask for a person or it can't answer, unless an `about_to_hand_over` workflow keeps it with the AI. Where the AI is off or unavailable (no AI on the server, no published articles, out of credits), each message from its user is about to go to a person the same way",
+              "examples": [
+                "team"
+              ]
+            },
+            "priority": {
+              "type": "boolean",
+              "description": "Marked priority: the Inbox's list says so on its row",
+              "examples": [
+                false
+              ]
+            },
+            "lastMessageAt": {
+              "type": "string",
+              "description": "When its latest message was written; notes don't move it (ISO 8601)",
+              "examples": [
+                "2026-11-18T09:30:00.000Z"
+              ]
+            },
+            "waitingSince": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "description": "Since when the user has waited on the team: their oldest unanswered message; null when they aren't waiting (ISO 8601)",
+                  "examples": [
+                    "2026-11-18T09:30:00.000Z"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "snoozedUntil": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "description": "Out of the inbox's views till then, or till the user writes (one the AI has stays in With AI); null when not snoozed (closed and spam ones never are) (ISO 8601)",
+                  "examples": [
+                    "2026-11-18T09:30:00.000Z"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "examples": [
+                null
+              ]
+            },
+            "createdAt": {
+              "type": "string",
+              "description": "When it started (ISO 8601)",
+              "examples": [
+                "2026-11-18T09:30:00.000Z"
+              ]
+            },
+            "url": {
+              "type": "string",
+              "description": "Its page in Tuti's inbox",
+              "examples": [
+                "https://tuti.example.com/app/acme/inbox/12"
+              ]
+            },
+            "company": {
+              "description": "The company they're at, as your app says (their `company` property; for someone known by a verified address, that of your user with it); null when it says none",
+              "examples": [
+                "Acme"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "unread": {
+              "type": "boolean",
+              "description": "Whether the user has written since the teammate asking last read it (conversations.markRead); for an API key, the teammate who created it",
+              "examples": [
+                true
+              ]
+            },
+            "latestMessage": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ConversationLatestMessage"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its latest message, as the Inbox's list shows it; null when it has none but notes"
+            },
+            "match": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ConversationMatch"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "With `q`: the newest message or note with the text; null when none has it (its number, subject or person does), and without `q`"
+            }
+          },
+          "required": [
+            "number",
+            "subject",
+            "status",
+            "origin",
+            "user",
+            "assignee",
+            "spam",
+            "spamReason",
+            "handledBy",
+            "priority",
+            "lastMessageAt",
+            "waitingSince",
+            "snoozedUntil",
+            "createdAt",
+            "url",
+            "company",
+            "unread",
+            "latestMessage",
+            "match"
+          ],
+          "additionalProperties": false,
+          "description": "A conversation between someone and the team; in a search, with the message it was found by"
+        },
+        "ConversationUser": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "Their id in your app, when they came through SSO or the API; null otherwise (an email, a portal account, a signed-out visitor)",
+              "examples": [
+                "user-42"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "description": "Their name: for someone known by email only, the name their email came from, once its address is verified",
+              "examples": [
+                "Sam Lee"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "email": {
+              "description": "Their email address; null for a signed-out visitor, or someone from your app who hasn't given one",
+              "examples": [
+                "sam@example.com"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "verified": {
+              "type": "boolean",
+              "description": "Whether the address is known to be theirs: always for someone from your app",
+              "examples": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "email",
+            "verified"
+          ],
+          "additionalProperties": false,
+          "description": "Who a conversation is with: someone from your app or with a portal account, an email address, or a signed-out visitor"
+        },
+        "ConversationLatestMessage": {
+          "type": "object",
+          "properties": {
+            "author": {
+              "type": "string",
+              "enum": [
+                "user",
+                "team",
+                "ai",
+                "tuti"
+              ],
+              "description": "Who wrote it",
+              "examples": [
+                "user"
+              ]
+            },
+            "name": {
+              "description": "The teammate who wrote it; null for anyone else's",
+              "examples": [
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fromYou": {
+              "type": "boolean",
+              "description": "Whether the teammate asking wrote it; for an API key, the teammate who created it",
+              "examples": [
+                false
+              ]
+            },
+            "fromAddress": {
+              "description": "Someone else on the email thread (a Cc'd colleague, say) wrote it: the address they wrote from, or `Deleted user` once they're erased. Null for the conversation's own person, and for messages that didn't come by email",
+              "examples": [
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "line": {
+              "description": "Its first line, up to 140 characters, as the Inbox's list shows it under the subject; null when it only says what the subject does",
+              "examples": [
+                "The export button does nothing on the reports page."
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "author",
+            "name",
+            "fromYou",
+            "fromAddress",
+            "line"
+          ],
+          "additionalProperties": false,
+          "description": "A conversation's latest message (never a note), as the Inbox's list shows it"
+        },
+        "ConversationMatch": {
+          "type": "object",
+          "properties": {
+            "messageId": {
+              "type": "string",
+              "description": "The message's id, as conversations.get lists it",
+              "examples": [
+                "cm3k9x2ab0002qz8h9c4b7a3d"
+              ]
+            },
+            "author": {
+              "type": "string",
+              "enum": [
+                "user",
+                "team",
+                "ai",
+                "tuti"
+              ],
+              "description": "Who wrote it",
+              "examples": [
+                "user"
+              ]
+            },
+            "note": {
+              "type": "boolean",
+              "description": "Whether it's an internal note",
+              "examples": [
+                false
+              ]
+            },
+            "snippet": {
+              "type": "string",
+              "description": "Its text around the first place it has the search text, on one line, up to 160 characters, cut between words; … where it's cut",
+              "examples": [
+                "…tried twice and the export button does nothing on the reports page. Chrome on a Mac, if that…"
+              ]
+            },
+            "createdAt": {
+              "type": "string",
+              "description": "When it was written (ISO 8601)",
+              "examples": [
+                "2026-11-18T09:30:00.000Z"
+              ]
+            }
+          },
+          "required": [
+            "messageId",
+            "author",
+            "note",
+            "snippet",
+            "createdAt"
+          ],
+          "additionalProperties": false,
+          "description": "The message a search found a conversation by"
+        }
+      }
+    }
+  },
+  "conversations.markRead": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The conversation's number in the project",
+          "examples": [
+            12
+          ]
+        },
+        "seen": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the latest message the page showed was written: the user's messages up to then are read, never a newer one; null marks none",
+          "examples": [
+            "2026-11-18T09:30:00.000Z"
+          ]
+        }
+      },
+      "required": [
+        "number",
+        "seen"
+      ]
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "description": "Nothing: it's marked read",
+      "examples": [
+        {}
+      ]
+    }
+  },
+  "conversations.person": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The conversation's number in the project",
+          "examples": [
+            12
+          ]
+        }
+      },
+      "required": [
+        "number"
+      ]
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Their id in your app, when they came through SSO or the API; null otherwise",
+          "examples": [
+            "user-42"
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Their name; for someone known by email only, the name their email came from, once its address is verified. Null when there's none: show their email",
+          "examples": [
+            "Sam Lee"
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "email": {
+          "description": "Their email address; null for a deleted user, or someone from your app who hasn't given one",
+          "examples": [
+            "sam@example.com"
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "Whether the address is known to be theirs; else the app says it's not verified",
+          "examples": [
+            true
+          ]
+        },
+        "account": {
+          "type": "boolean",
+          "description": "Whether they have an account here (from your app, or the portal); false: known only by this address, and they have no posts or votes",
+          "examples": [
+            true
+          ]
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "They marked your email as spam, so replies aren't emailed to them any more",
+          "examples": [
+            false
+          ]
+        },
+        "maybe": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Their name",
+                  "examples": [
+                    "Sam Lee"
+                  ]
+                },
+                "id": {
+                  "description": "Their id in your app; null for a portal account",
+                  "examples": [
+                    "user-42"
+                  ],
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Someone writing without an account: one of your users with this address, who they may be (not signed in, so never theirs to see)"
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "The property's name, as your app sends it",
+                "examples": [
+                  "mrr"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "description": "Its name as the team calls it (project.update's `propertyFormats`), else its key in words",
+                "examples": [
+                  "MRR"
+                ]
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ],
+                "description": "Its value, as your app sent it",
+                "examples": [
+                  1200
+                ]
+              },
+              "text": {
+                "type": "string",
+                "description": "Its value as the team formats it: numbers, money and dates, as Tuti's app shows it",
+                "examples": [
+                  "$1,200"
+                ]
+              }
+            },
+            "required": [
+              "key",
+              "label",
+              "value",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "description": "What your app tells Tuti about them, in the order it's stored; empty without SSO"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "The reader group's key",
+                "examples": [
+                  "enterprise"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "description": "Its name",
+                "examples": [
+                  "Enterprise"
+                ]
+              }
+            },
+            "required": [
+              "key",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The reader groups they're in now"
+        },
+        "posts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "number": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "The post's number",
+                "examples": [
+                  7
+                ]
+              },
+              "title": {
+                "type": "string",
+                "description": "Its title",
+                "examples": [
+                  "Export to CSV"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "under_review",
+                  "planned",
+                  "in_progress",
+                  "completed",
+                  "closed"
+                ],
+                "description": "Where it is on the roadmap",
+                "examples": [
+                  "planned"
+                ]
+              }
+            },
+            "required": [
+              "number",
+              "title",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Their latest 5 posts, newest first (merged ones left out)"
+        },
+        "postCount": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "How many posts they have",
+          "examples": [
+            3
+          ]
+        },
+        "votes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "number": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "The post's number",
+                "examples": [
+                  7
+                ]
+              },
+              "title": {
+                "type": "string",
+                "description": "Its title",
+                "examples": [
+                  "Export to CSV"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "under_review",
+                  "planned",
+                  "in_progress",
+                  "completed",
+                  "closed"
+                ],
+                "description": "Where it is on the roadmap",
+                "examples": [
+                  "planned"
+                ]
+              }
+            },
+            "required": [
+              "number",
+              "title",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The latest 5 posts they voted on, newest vote first; never their own"
+        },
+        "voteCount": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "How many others' posts they voted on",
+          "examples": [
+            8
+          ]
+        },
+        "conversations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "number": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "The conversation's number",
+                "examples": [
+                  9
+                ]
+              },
+              "subject": {
+                "type": "string",
+                "description": "Its subject",
+                "examples": [
+                  "Invoices"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "waiting",
+                  "closed"
+                ],
+                "description": "open, waiting or closed",
+                "examples": [
+                  "closed"
+                ]
+              },
+              "lastMessageAt": {
+                "type": "string",
+                "description": "When its latest message was written (ISO 8601)",
+                "examples": [
+                  "2026-11-18T09:30:00.000Z"
+                ]
+              },
+              "line": {
+                "description": "Its latest message's first line (never a note), up to 140 characters",
+                "examples": [
+                  "Where do I find last month's invoice?"
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "number",
+              "subject",
+              "status",
+              "lastMessageAt",
+              "line"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Their latest 5 other conversations, newest first: not this one, nor spam"
+        },
+        "conversationCount": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "How many other conversations they have",
+          "examples": [
+            2
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "email",
+        "verified",
+        "account",
+        "blocked",
+        "maybe",
+        "properties",
+        "groups",
+        "posts",
+        "postCount",
+        "votes",
+        "voteCount",
+        "conversations",
+        "conversationCount"
+      ],
+      "additionalProperties": false,
+      "description": "Who the conversation is with"
+    }
+  },
+  "conversations.reply": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The conversation's number in the project",
+          "examples": [
+            12
+          ]
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10000,
+          "description": "The message: plain text, up to 10,000 characters",
+          "examples": [
+            "The export button does nothing on the reports page."
+          ]
+        },
+        "translation": {
+          "description": "Where the conversation is translated: the translation of `body` the team saw (conversations.translateReply), sent to the user as it is, with its `language`. Without it, the reply is translated as it's sent",
+          "examples": [
+            "Danke, Sam! Eine Lösung ist unterwegs."
+          ],
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "language": {
+          "description": "With `translation`: the language it's in (conversations.translateReply's `language`). The user's language having changed since, it isn't sent (409 translation_outdated): preview it again",
+          "examples": [
+            "de"
+          ],
+          "type": "string",
+          "maxLength": 35
+        },
+        "untranslated": {
+          "description": "Where the conversation is translated and the translation failed: send `body` as written. Without it, a reply that can't be translated isn't sent (502)",
+          "examples": [
+            false
+          ],
+          "type": "boolean"
+        },
+        "requestId": {
+          "description": "An id your client makes for this message (up to 100 letters, digits, `.`, `_`, `:` or `-`; a UUID will do). Send the same id again (a retry after a lost answer) and you get the reply already sent, not a second one; the same id with a different message is refused (409). Ids are per conversation and writer",
+          "examples": [
+            "3f1c9b2e-7a4d-4e8f-9c21-5b6d8e0f1a23"
+          ],
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        },
+        "author": {
+          "description": "Write as the conversation's user, by their id in your app (API keys only; not with `note` or `close`)",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "Their id in your app",
+              "examples": [
+                "user-42"
+              ]
+            }
+          },
+          "required": [
+            "id"
+          ]
+        },
+        "note": {
+          "description": "An internal note: only the team sees it; it's never sent and doesn't change the status",
+          "examples": [
+            false
+          ],
+          "type": "boolean"
+        },
+        "close": {
+          "description": "The team's reply closes the conversation (Send and close), rather than leaving it waiting on the user",
+          "examples": [
+            true
+          ],
+          "type": "boolean"
+        },
+        "seen": {
+          "description": "When the latest message the team saw was written: one from the user after it keeps the conversation open and waiting on the team (without it, the latest as the reply is asked for)",
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "attachments": {
+          "description": "Files uploaded for it in the app (their ids), sent with it: 10 MB each, 25 MB together",
+          "examples": [
+            [
+              "cm3k9x2ab0001qz8h4f7d2e1c"
+            ]
+          ],
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "number",
+        "body"
+      ]
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The message's id",
+          "examples": [
+            "cm3k9x2ab0002qz8h9c4b7a3d"
+          ]
+        },
+        "author": {
+          "type": "string",
+          "enum": [
+            "user",
+            "team",
+            "ai",
+            "tuti"
+          ],
+          "description": "Who wrote it: the user, the team, the AI, or Tuti itself (a notice)",
+          "examples": [
+            "user"
+          ]
+        },
+        "name": {
+          "description": "The name of whoever wrote it, when they have an account (a teammate, someone from your app); null otherwise",
+          "examples": [
+            "Sam Lee"
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "channel": {
+          "type": "string",
+          "enum": [
+            "widget",
+            "email",
+            "api",
+            "app"
+          ],
+          "description": "How it came: the widget, email, the API or Tuti's app",
+          "examples": [
+            "widget"
+          ]
+        },
+        "body": {
+          "type": "string",
+          "description": "What it says, plain text",
+          "examples": [
+            "The export button does nothing on the reports page."
+          ]
+        },
+        "note": {
+          "type": "boolean",
+          "description": "An internal note: only the team sees it, never sent",
+          "examples": [
+            false
+          ]
+        },
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationAttachment"
+          },
+          "description": "The files it came with"
+        },
+        "attachmentsDropped": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "How many files it came with couldn't be kept (no media storage, or an import couldn't copy them)",
+          "examples": [
+            0
+          ]
+        },
+        "teamText": {
+          "description": "Translated (Translate conversations): the text in the team's language, the user's message translated or the team's reply as it was written; `body` is then the user's side (what they wrote, or the translation they got). Null when it wasn't translated",
+          "examples": [
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "language": {
+          "description": "The language `body` is in (a BCP 47 code), where it was translated or the user's message was checked for it; null otherwise",
+          "examples": [
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "translationError": {
+          "description": "Why the user's message couldn't be translated (it shows as they wrote it); null otherwise",
+          "examples": [
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "When it was written (ISO 8601)",
+          "examples": [
+            "2026-11-18T09:30:00.000Z"
+          ]
+        },
+        "keptOpen": {
+          "description": "A reply's (not a note's or the user's): whether it stays open and waiting on the team, as the user wrote after what the team saw (`seen`), unanswered. Not given for a `requestId` already sent",
+          "examples": [
+            false
+          ],
+          "type": "boolean"
+        },
+        "closed": {
+          "description": "With `close`: whether it closed the conversation (not when it was kept open). Not given for a `requestId` already sent",
+          "examples": [
+            true
+          ],
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "author",
+        "name",
+        "channel",
+        "body",
+        "note",
+        "attachments",
+        "attachmentsDropped",
+        "teamText",
+        "language",
+        "translationError",
+        "createdAt"
+      ],
+      "additionalProperties": false,
+      "description": "The message written",
+      "$defs": {
+        "ConversationAttachment": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The file's id",
+              "examples": [
+                "cm3k9x2ab0001qz8h4f7d2e1c"
+              ]
+            },
+            "filename": {
+              "type": "string",
+              "description": "Its name",
+              "examples": [
+                "screenshot.png"
+              ]
+            },
+            "contentType": {
+              "type": "string",
+              "description": "Its type",
+              "examples": [
+                "image/png"
+              ]
+            },
+            "size": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "Its size in bytes",
+              "examples": [
+                48213
+              ]
+            },
+            "url": {
+              "description": "In conversations.get: a link to it, signed for a while (images to show, other files saved under their name); null without media storage",
+              "examples": [
+                "https://media.example.com/attachments/screenshot.png?signature=abc"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "filename",
+            "contentType",
+            "size"
+          ],
+          "additionalProperties": false,
+          "description": "A file a message came with, kept in the media storage"
+        }
+      }
+    }
+  },
+  "conversations.suggestReply": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The conversation's number in the project",
+          "examples": [
+            12
+          ]
+        }
+      },
+      "required": [
+        "number"
+      ]
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "suggested",
+            "no_answer",
+            "unavailable",
+            "failed"
+          ],
+          "description": "suggested: `draft` has it; no_answer: the docs don't cover what they asked; unavailable: the project is out of credits; failed: the AI didn't answer, try again",
+          "examples": [
+            "suggested"
+          ]
+        },
+        "draft": {
+          "description": "The reply, then each article it used, with a link to its page (an AI-only article: its title only); null unless suggested",
+          "examples": [
+            "Use Export on the reports page.\n\n- Exporting reports: https://acme.example.com/docs/exporting-reports"
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "draft"
+      ],
+      "additionalProperties": false,
+      "description": "The drafted reply, or why there isn't one"
+    }
+  },
+  "conversations.update": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The conversation's number in the project",
+          "examples": [
+            12
+          ]
+        },
+        "status": {
+          "description": "Its new status: waiting (on the user) only once the team's reply is its latest message (replying sets it)",
+          "examples": [
+            "closed"
+          ],
+          "type": "string",
+          "enum": [
+            "open",
+            "waiting",
+            "closed"
+          ]
+        },
+        "assignee": {
+          "description": "Assign it to a team member, by their email; null to unassign",
+          "examples": [
+            "olive@example.com"
+          ],
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "spam": {
+          "description": "Mark it as spam, or not. Where its sender's address is proven (not mail that failed DMARC, nor an address a signed-out visitor typed or the API gave), their next conversation is filed the same way. false on one the spam filter filed (`spamReason`) tells the team and webhooks (`conversation.created`), as a new conversation",
+          "examples": [
+            true
+          ],
+          "type": "boolean"
+        },
+        "blockSender": {
+          "description": "With `spam: true`: also block the sender's address (a block rule, marked as from a report), so new conversations from it go to Spam. Owners and admins only (403). Refused (409 `no_sender`) where the sender's address isn't proven (an address a signed-out visitor typed or the API gave, mail that failed DMARC), (409 `allowed`) where the address is on the allowed list, (409 `already_spam`) on one already in Spam, and (409 `too_many`) once the filter holds its 500 rules, the mark with it",
+          "examples": [
+            false
+          ],
+          "type": "boolean"
+        },
+        "blockDomain": {
+          "description": "With `spam: true`: also block the sender's domain (their organisation's, its subdomains too), so new conversations from it go to Spam, but for senders an owner or admin marked not spam. Owners and admins only (403). Refused (409 `no_domain`) for a domain anyone can get an address at (gmail.com), and where the sender's address isn't proven, (409 `allowed`) where the domain is on the allowed list, (409 `already_spam`) on one already in Spam, and (409 `too_many`) once the filter holds its 500 rules, the mark with it",
+          "examples": [
+            false
+          ],
+          "type": "boolean"
+        },
+        "removeRule": {
+          "description": "With `spam: false` on one a block rule filed: also remove that rule, so it files nobody's from now on. Owners and admins only (403); 409 `no_rule` once the rule is gone or the conversation is out of Spam",
+          "examples": [
+            false
+          ],
+          "type": "boolean"
+        },
+        "handledBy": {
+          "description": "Who has it: team takes it over from the AI (Take over; a teammate's reply does too), ai hands it back to the AI, out of the team's views, emails and notifications, which answers its user's next message from the docs (or, where the AI is off or unavailable, hands it to the team unless an `about_to_hand_over` workflow keeps it). Closing and reopening leave it",
+          "examples": [
+            "team"
+          ],
+          "type": "string",
+          "enum": [
+            "ai",
+            "team"
+          ]
+        },
+        "ifNobodyWaits": {
+          "description": "With `handledBy: ai`, on one the team has: refused (409 `waiting`) while its user waits on the team (their latest message unanswered, or handed to the team with no teammate's reply since), as the app's Hand back to the AI is, so their message isn't left unanswered; and (409 `spam`) in Spam, or while the spam filter holds it",
+          "examples": [
+            true
+          ],
+          "type": "boolean"
+        },
+        "priority": {
+          "description": "Mark it priority, or not",
+          "examples": [
+            true
+          ],
+          "type": "boolean"
+        },
+        "snoozedUntil": {
+          "description": "Snooze it till a time to come, up to a year; null wakes it",
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "number"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "status"
+          ]
+        },
+        {
+          "required": [
+            "assignee"
+          ]
+        },
+        {
+          "required": [
+            "spam"
+          ]
+        },
+        {
+          "required": [
+            "handledBy"
+          ]
+        },
+        {
+          "required": [
+            "priority"
+          ]
+        },
+        {
+          "required": [
+            "snoozedUntil"
+          ]
+        }
+      ]
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "The conversation's number in the project",
+          "examples": [
+            12
+          ]
+        },
+        "subject": {
+          "type": "string",
+          "description": "Its subject: the one it was started with, or the start of its first message",
+          "examples": [
+            "Can't export to CSV"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "waiting",
+            "closed"
+          ],
+          "description": "open: waiting on the team; waiting: on the user (the team's reply is its latest message); closed: done with",
+          "examples": [
+            "open"
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "widget",
+            "email",
+            "escalation",
+            "api"
+          ],
+          "description": "Where it started: the widget, an email, an AI answer passed to a person (escalation), or the API",
+          "examples": [
+            "widget"
+          ]
+        },
+        "user": {
+          "$ref": "#/$defs/ConversationUser"
+        },
+        "assignee": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Their name in Tuti",
+                  "examples": [
+                    "Olive Owner"
+                  ]
+                },
+                "email": {
+                  "type": "string",
+                  "description": "Their email address",
+                  "examples": [
+                    "olive@example.com"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "email"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The team member it's assigned to; null when unassigned"
+        },
+        "spam": {
+          "type": "boolean",
+          "description": "Marked as spam: lists leave it out unless asked for",
+          "examples": [
+            false
+          ]
+        },
+        "spamReason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "blocked_address",
+                "marked_sender",
+                "blocked_domain",
+                "dmarc_failed",
+                "flood",
+                "phrase",
+                "rule",
+                "model"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the spam filter filed it: blocked_address or blocked_domain (on the team's blocked list), marked_sender (an earlier conversation from this sender was marked as spam), dmarc_failed (its email failed DMARC), flood (too many new conversations by email from this address in an hour), rule (another of the team's block rules matched), phrase (one of the team's phrases, before the block rules) or model (the AI check judged it spam). Null when it isn't spam, when a teammate marked it, and while the spam filter is still checking it",
+          "examples": [
+            null
+          ]
+        },
+        "handledBy": {
+          "type": "string",
+          "enum": [
+            "ai",
+            "team"
+          ],
+          "description": "Who has it: team, or ai. The AI's are in the Inbox's With AI view and out of its others, and the team isn't emailed or notified about them; a teammate's reply (not a note) takes one over. The AI answers its user's messages from the docs, and hands it to the team (emailed, `conversation.handed_over`) when they ask for a person or it can't answer, unless an `about_to_hand_over` workflow keeps it with the AI. Where the AI is off or unavailable (no AI on the server, no published articles, out of credits), each message from its user is about to go to a person the same way",
+          "examples": [
+            "team"
+          ]
+        },
+        "priority": {
+          "type": "boolean",
+          "description": "Marked priority: the Inbox's list says so on its row",
+          "examples": [
+            false
+          ]
+        },
+        "lastMessageAt": {
+          "type": "string",
+          "description": "When its latest message was written; notes don't move it (ISO 8601)",
+          "examples": [
+            "2026-11-18T09:30:00.000Z"
+          ]
+        },
+        "waitingSince": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Since when the user has waited on the team: their oldest unanswered message; null when they aren't waiting (ISO 8601)",
+              "examples": [
+                "2026-11-18T09:30:00.000Z"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "snoozedUntil": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "Out of the inbox's views till then, or till the user writes (one the AI has stays in With AI); null when not snoozed (closed and spam ones never are) (ISO 8601)",
+              "examples": [
+                "2026-11-18T09:30:00.000Z"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "examples": [
+            null
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "When it started (ISO 8601)",
+          "examples": [
+            "2026-11-18T09:30:00.000Z"
+          ]
+        },
+        "url": {
+          "type": "string",
+          "description": "Its page in Tuti's inbox",
+          "examples": [
+            "https://tuti.example.com/app/acme/inbox/12"
+          ]
+        },
+        "notice": {
+          "description": "With `spam: false`: what it leaves in place, when something stays that would file this sender again (a blocked address or domain and who can change it, the hourly limit, DMARC), or what it undid (a blocked address an owner or admin took off the list)",
+          "examples": [
+            "spam.example stays blocked. e2e-kim@spam.example is let through from now on."
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "subject",
+        "status",
+        "origin",
+        "user",
+        "assignee",
+        "spam",
+        "spamReason",
+        "handledBy",
+        "priority",
+        "lastMessageAt",
+        "waitingSince",
+        "snoozedUntil",
+        "createdAt",
+        "url"
+      ],
+      "additionalProperties": false,
+      "description": "The conversation as it is now",
+      "$defs": {
+        "ConversationUser": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "Their id in your app, when they came through SSO or the API; null otherwise (an email, a portal account, a signed-out visitor)",
+              "examples": [
+                "user-42"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "description": "Their name: for someone known by email only, the name their email came from, once its address is verified",
+              "examples": [
+                "Sam Lee"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "email": {
+              "description": "Their email address; null for a signed-out visitor, or someone from your app who hasn't given one",
+              "examples": [
+                "sam@example.com"
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "verified": {
+              "type": "boolean",
+              "description": "Whether the address is known to be theirs: always for someone from your app",
+              "examples": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "email",
+            "verified"
+          ],
+          "additionalProperties": false,
+          "description": "Who a conversation is with: someone from your app or with a portal account, an email address, or a signed-out visitor"
+        }
+      }
+    }
+  },
+  "conversations.upload": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "filename": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "The file's name",
+          "examples": [
+            "invoice.pdf"
+          ]
+        },
+        "contentType": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Its type; anything but a plain `type/subtype` is stored as application/octet-stream",
+          "examples": [
+            "application/pdf"
+          ]
+        },
+        "size": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "Its size in bytes: up to 10 MB (a reply's files, 25 MB together)",
+          "examples": [
+            48213
+          ]
+        }
+      },
+      "required": [
+        "filename",
+        "contentType",
+        "size"
+      ]
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The upload's id, for conversations.reply's `attachments`",
+          "examples": [
+            "cm3k9x2ab0001qz8h4f7d2e1c"
+          ]
+        },
+        "contentType": {
+          "type": "string",
+          "description": "The Content-Type to PUT it with: the one signed",
+          "examples": [
+            "application/pdf"
+          ]
+        },
+        "uploadUrl": {
+          "type": "string",
+          "description": "Where to PUT exactly this file, signed for a while",
+          "examples": [
+            "https://media.example.com/attachments/abc?signature=xyz"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "contentType",
+        "uploadUrl"
+      ],
+      "additionalProperties": false,
+      "description": "Where to upload the file, and its id"
+    }
+  },
+  "conversations.views": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {}
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "views": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InboxView"
+          },
+          "description": "The views, in the Inbox's order: what needs a reply first"
+        }
+      },
+      "required": [
+        "views"
+      ],
+      "additionalProperties": false,
+      "description": "The Inbox's views and their counts",
+      "$defs": {
+        "InboxView": {
+          "type": "object",
+          "properties": {
+            "view": {
+              "type": "string",
+              "enum": [
+                "open",
+                "mine",
+                "unassigned",
+                "waiting",
+                "ai",
+                "snoozed",
+                "closed",
+                "spam"
+              ],
+              "description": "The view, as conversations.list's `view` takes it",
+              "examples": [
+                "open"
+              ]
+            },
+            "title": {
+              "type": "string",
+              "description": "Its name in Tuti's app",
+              "examples": [
+                "Needs reply"
+              ]
+            },
+            "count": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "How many conversations are in it now",
+              "examples": [
+                4
+              ]
+            }
+          },
+          "required": [
+            "view",
+            "title",
+            "count"
+          ],
+          "additionalProperties": false,
+          "description": "One of the Inbox's views, with how many conversations it has"
+        }
+      }
+    }
+  },
+  "devices.register": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "An id the app made up for this install and keeps, so registering again replaces rather than adds",
+          "examples": [
+            "3f1c9a7e-2b4d-4e8a-9c61-5d0f7b2a8e34"
+          ]
+        },
+        "token": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^Expo(nent)?PushToken\\[[^\\]\\s]+\\]$",
+          "description": "The device's Expo push token",
+          "examples": [
+            "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]"
+          ]
+        },
+        "platform": {
+          "type": "string",
+          "enum": [
+            "ios",
+            "android"
+          ],
+          "description": "The device's platform"
+        }
+      },
+      "required": [
+        "deviceId",
+        "token",
+        "platform"
+      ]
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "description": "The device's id, as sent",
+          "examples": [
+            "3f1c9a7e-2b4d-4e8a-9c61-5d0f7b2a8e34"
+          ]
+        }
+      },
+      "required": [
+        "deviceId"
+      ],
+      "additionalProperties": false,
+      "description": "The device registered"
+    }
+  },
+  "devices.remove": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The id the app registered the device with",
+          "examples": [
+            "3f1c9a7e-2b4d-4e8a-9c61-5d0f7b2a8e34"
+          ]
+        }
+      },
+      "required": [
+        "deviceId"
+      ]
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "removed": {
+          "type": "boolean",
+          "description": "Whether there was such a device of yours",
+          "examples": [
+            true
+          ]
+        }
+      },
+      "required": [
+        "removed"
+      ],
+      "additionalProperties": false,
+      "description": "The device removed"
+    }
+  },
+  "notifications.get": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {}
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "showMessageText": {
+          "type": "boolean",
+          "description": "Whether a notification shows the message's text; off, it says who wrote and in which project, not what",
+          "examples": [
+            true
+          ]
+        }
+      },
+      "required": [
+        "showMessageText"
+      ],
+      "additionalProperties": false,
+      "description": "Your phone notifications' settings, for all your projects"
+    }
+  },
+  "notifications.update": {
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "showMessageText": {
+          "type": "boolean",
+          "description": "Whether a notification shows the message's text; off, it says who wrote and in which project, not what",
+          "examples": [
+            true
+          ]
+        }
+      }
+    },
+    "output": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "showMessageText": {
+          "type": "boolean",
+          "description": "Whether a notification shows the message's text; off, it says who wrote and in which project, not what",
+          "examples": [
+            true
+          ]
+        }
+      },
+      "required": [
+        "showMessageText"
+      ],
+      "additionalProperties": false,
+      "description": "Your phone notifications' settings, for all your projects"
+    }
+  }
+}
