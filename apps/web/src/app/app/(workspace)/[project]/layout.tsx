@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import { AiPaused } from "@/components/ai-paused";
 import { type CommandItem, CommandMenu } from "@/components/command-menu";
@@ -7,12 +9,18 @@ import { TrialNotice } from "@/components/trial-notice";
 import { pageTitle, templateText } from "@/lib/page-title";
 import { settingsGroups } from "@/lib/settings-pages";
 import { isAdminRole } from "@/lib/roles";
-import { serverCaller, unlessForbidden } from "@/server/trpc/server";
+import { unlessForbidden } from "@/server/trpc/server";
+
+/**
+ * The project's frame (project.shell), read once a request: the tab's title and the layout share it. Off the team, null
+ * (signed out: the sign-in page).
+ */
+const projectShell = cache((project: string) => unlessForbidden((caller) => caller.project.shell({ project })));
 
 /** Tabs say the page, then the project ("Inbox · Acme"); nothing for someone off its team, whose page is a 404. */
 export async function generateMetadata({ params }: LayoutProps<"/app/[project]">): Promise<Metadata> {
   const { project } = await params;
-  const shell = await unlessForbidden((caller) => caller.project.shell({ project }));
+  const shell = await projectShell(project);
   return shell ? { title: { template: `%s · ${templateText(shell.name)}`, default: pageTitle(shell.name) } } : {};
 }
 
@@ -20,7 +28,11 @@ export async function generateMetadata({ params }: LayoutProps<"/app/[project]">
 export default async function ProjectLayout({ children, params }: LayoutProps<"/app/[project]">) {
   const { project } = await params;
   // Off the team: not found (signed out: the sign-in page).
-  const { role, portalUrl, trial, paused } = await (await serverCaller()).project.shell({ project });
+  const shell = await projectShell(project);
+  if (!shell) {
+    notFound();
+  }
+  const { role, portalUrl, trial, paused } = shell;
   const admin = isAdminRole(role);
   const base = `/app/${project}`;
   // What ⌘K offers besides what it searches, in this order: the actions, this person's pages and settings.

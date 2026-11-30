@@ -64,6 +64,25 @@ async function setup(plan: string | null, credits: number) {
   return { owner, project };
 }
 
+// A new project has its free credits (credits.free) from creation (projects.create), not from a first look at its
+// balance: its first email past the included ones is paid from them, before anyone opens anything.
+test("a project made with Create project has its free credits at once: its emails past the included ones spend them", async () => {
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ free: 5 }));
+  const owner = await signUp("Olive Owner");
+  await prisma.user.update({ where: { id: owner.id }, data: { emailVerified: true } });
+  const slug = `free-${crypto.randomUUID().slice(0, 8)}`;
+  await (await callerAs(owner)).projects.create({ name: "Free credits", slug });
+  const project = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true, freeCreditsGrantedAt: true } });
+  expect(project.freeCreditsGrantedAt).not.toBeNull();
+  const free = () => prisma.creditGrant.findMany({ where: { projectId: project.id, source: "FREE" }, select: { credits: true, remaining: true } });
+  expect((await free()).map(({ credits, remaining }) => [credits.toNumber(), remaining.toNumber()])).toEqual([[5, 5]]);
+  // On a paid plan past its first week (the new project's daily cap aside): the included email, then one paid.
+  await prisma.project.update({ where: { id: project.id }, data: { plan: "pro", trialEndsAt: null, createdAt: new Date(Date.now() - 8 * 24 * 60 * 60_000) } });
+  expect(await claimProjectEmail(project.id)).toEqual(included());
+  expect(await claimProjectEmail(project.id)).toEqual(paid(0.2));
+  expect((await free())[0]!.remaining.toNumber()).toBeCloseTo(4.8);
+});
+
 test("past a paid plan's included emails, each spends credits.perEmail (0.2) and goes; Usage lists them", async () => {
   const { owner, project } = await setup("pro", 1);
   expect(await claimProjectEmail(project.id)).toBeTruthy();

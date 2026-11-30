@@ -107,18 +107,27 @@ export async function takeBackCredits(grantId: string, share: number): Promise<n
   });
 }
 
-/** credits.free (the config file), once per project: claimed with the grant, so two first looks can't both give it. */
-async function giveFreeCredits(projectId: string) {
+/**
+ * credits.free (the config file), once per project, in `tx`: claimed with the grant, so two can't both give it. A new
+ * project gets them as it's created (projects.create); creditBalance still gives them to one that hasn't had them.
+ */
+export async function giveFreeCreditsIn(tx: Prisma.TransactionClient, projectId: string) {
   const credits = freeCredits();
   if (credits === 0) {
     return;
   }
-  await prisma.$transaction(async (tx) => {
-    const { count } = await tx.project.updateMany({ where: { id: projectId, freeCreditsGrantedAt: null }, data: { freeCreditsGrantedAt: new Date() } });
-    if (count === 1) {
-      await grantCredits(projectId, "FREE", credits, { days: topupExpiryDays() }, tx);
-    }
-  });
+  const { count } = await tx.project.updateMany({ where: { id: projectId, freeCreditsGrantedAt: null }, data: { freeCreditsGrantedAt: new Date() } });
+  if (count === 1) {
+    await grantCredits(projectId, "FREE", credits, { days: topupExpiryDays() }, tx);
+  }
+}
+
+/** giveFreeCreditsIn, in its own transaction. */
+async function giveFreeCredits(projectId: string) {
+  if (freeCredits() === 0) {
+    return;
+  }
+  await prisma.$transaction((tx) => giveFreeCreditsIn(tx, projectId));
 }
 
 export type CreditGrant = { id: string; source: CreditSource; credits: number; remaining: number; expiresAt: Date | null; createdAt: Date };
