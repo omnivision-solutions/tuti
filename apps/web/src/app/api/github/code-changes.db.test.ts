@@ -1199,7 +1199,7 @@ describe("deciding", () => {
     // It replaces the other pull request (`replaces`: pull requests), never its own: nothing holds it as outdated.
     const pr = async (number: number) => (await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id, number } })).id;
     const replacesOf = async (number: number) =>
-      ((await prisma.codeChangeAction.findFirstOrThrow({ where: { codeChange: { number }, kind: "MOVES_FORWARD" }, select: { payload: true } })).payload as { replaces: string[] }).replaces.toSorted();
+      Object.keys(((await prisma.codeChangeAction.findFirstOrThrow({ where: { codeChange: { number }, kind: "MOVES_FORWARD" }, select: { payload: true } })).payload as { replaces: object }).replaces).toSorted();
     const outdated = async () => (await postUpdate(posts.themes!.id)).outdated;
     expect(await replacesOf(30)).toEqual([await pr(31)]);
     expect(await outdated()).toBe(false);

@@ -829,7 +829,7 @@ async function writeProposals(
   // pull requests, `replaces`; composeComment). One saved meanwhile (another analysis at once) isn't among them: joined.
   const waiting = async (proposal: Proposal) => {
     if (proposal.kind !== "MOVES_FORWARD" || !proposal.postId) {
-      return { text: "", replaces: [] };
+      return { text: "", replaces: {} };
     }
     const parts = await prisma.codeChangeAction.findMany({
       where: { postId: proposal.postId, kind: { in: POST_UPDATE }, status: { in: ["PENDING", "SCHEDULED"] }, codeChangeId: { not: codeChangeId } },
@@ -842,8 +842,9 @@ async function writeProposals(
     // (Not this pull request: its own earlier part is this one's to replace, not gone.)
     const known = new Set([codeChangeId, ...parts.map((part) => part.codeChangeId)]);
     // (From the comments it was shown only.)
-    const gone = commentParts(parts).flatMap((part) => replacesOf(part).filter((id) => !known.has(id)));
-    return { text: composeComment(parts), replaces: [...new Set([...commented.flatMap((part) => (part.codeChangeId ? [part.codeChangeId] : [])), ...gone])] };
+    const gone = commentParts(parts).flatMap((part) => Object.entries(replacesOf(part)).filter(([id]) => !known.has(id)));
+    const seen = commented.flatMap((part) => (part.codeChangeId ? [[part.codeChangeId, part.createdAt.toISOString()] as const] : []));
+    return { text: composeComment(parts), replaces: Object.fromEntries([...gone, ...seen]) };
   };
   const keyed = await Promise.all(
     proposals
@@ -866,7 +867,7 @@ async function writeProposals(
 }
 
 /** One request for `keyed`'s reasons and comments (set on the proposals), with why and the changelog line. */
-async function writeFor(pr: PullRequestRead, summary: string, keyed: { key: string; proposal: Proposal; post: PostCandidate; waiting: { text: string; replaces: string[] } }[], use: Ai) {
+async function writeFor(pr: PullRequestRead, summary: string, keyed: { key: string; proposal: Proposal; post: PostCandidate; waiting: { text: string; replaces: Record<string, string> } }[], use: Ai) {
   const user = JSON.stringify(
     {
       pull_request: pullRequestState(pr),
@@ -887,7 +888,7 @@ async function writeFor(pr: PullRequestRead, summary: string, keyed: { key: stri
     const written = parsed.proposals[key];
     proposal.reason = (written?.reason ?? "").trim().slice(0, 500);
     if (proposal.kind === "MOVES_FORWARD") {
-      proposal.payload = { comment: (written?.comment ?? "").trim().slice(0, 2_000), ...(waiting.replaces.length > 0 && { replaces: waiting.replaces }) };
+      proposal.payload = { comment: (written?.comment ?? "").trim().slice(0, 2_000), ...(Object.keys(waiting.replaces).length > 0 && { replaces: waiting.replaces }) };
     }
   }
   return { why: parsed.why.trim(), changelog: parsed.changelog };
