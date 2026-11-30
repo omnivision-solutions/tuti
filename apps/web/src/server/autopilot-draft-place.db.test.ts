@@ -93,6 +93,33 @@ test("approved and published at once (publishDraft); refused by the plan's artic
   // Written, as a draft, and applied.
   expect(await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: full.id }, select: { status: true } })).toEqual({ status: "APPLIED" });
   expect(await prisma.article.count({ where: { projectId: project.id, title: "Export your data", publishedAt: null } })).toBe(1);
+  // Publishing failing otherwise (the database, say): still applied, a draft, saying to publish it from Docs.
+  vi.unstubAllEnvs();
+  // (Publishing's write fails; the draft's own writes don't use it.)
+  const transaction = prisma.$transaction.bind(prisma) as (run: (tx: unknown) => Promise<unknown>, options?: object) => Promise<unknown>;
+  vi.spyOn(prisma, "$transaction").mockImplementation(((run: unknown, options?: object) =>
+    typeof run !== "function"
+      ? transaction(run as never, options)
+      : transaction(
+          (tx) =>
+            (run as (tx: unknown) => Promise<unknown>)(
+              new Proxy(tx as object, {
+                get: (target, key) =>
+                  key === "article"
+                    ? new Proxy((target as { article: object }).article, {
+                        get: (article, method) => (method === "updateMany" ? () => Promise.reject(new Error("connection lost")) : Reflect.get(article, method)),
+                      })
+                    : Reflect.get(target, key),
+              }),
+            ),
+          options,
+        )) as never);
+  const failing = await draft();
+  expect(await call(applyCodeChangeAction, team(), { id: failing.id, publishDraft: true })).toMatchObject({
+    status: "applied",
+    published: false,
+    notPublished: "Something went wrong publishing it: publish it from Docs.",
+  });
 });
 
 test("first in a collection (after: null)", async () => {

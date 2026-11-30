@@ -1784,18 +1784,27 @@ export const applyCodeChangeAction = defineOperation({
       if (!input.publishDraft) {
         return applied;
       }
-      // Written first: a publish refused (the plan's article limit) leaves it a draft, applied, saying why.
+      // Written first, so from here it's applied whatever happens: a publish refused (the plan's article limit) or
+      // failing leaves it a draft, saying why. (Failing after it went live: published after all.)
       try {
         await runOperation(publishArticle, context, { slug: applied.article });
       } catch (error) {
-        if (error instanceof OperationError) {
-          return { ...applied, notPublished: error.message };
+        const live = await prisma.article
+          .findFirst({ where: { projectId, slug: applied.article, publishedAt: { not: null } }, select: { id: true } })
+          .catch(() => null);
+        if (!live) {
+          if (!(error instanceof OperationError)) {
+            log.error("code change: couldn't publish the new article", { actionId: action.id, error: String(error) });
+          }
+          return { ...applied, notPublished: error instanceof OperationError ? error.message : "Something went wrong publishing it: publish it from Docs." };
         }
-        throw error;
       }
-      // Said as published, not drafted; and no Undo (it deletes a draft, never a published article).
-      const { payload } = await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: action.id }, select: { payload: true } });
-      await prisma.codeChangeAction.update({ where: { id: action.id }, data: { payload: { ...(payload as object), published: true } } });
+      // Said as published, not drafted; and no Undo (it deletes a draft, never a published article). Not recorded, it
+      // only says Drafted (Undo is refused on a published article anyway).
+      await prisma.codeChangeAction
+        .findUniqueOrThrow({ where: { id: action.id }, select: { payload: true } })
+        .then(({ payload }) => prisma.codeChangeAction.update({ where: { id: action.id }, data: { payload: { ...(payload as object), published: true } } }))
+        .catch((error: unknown) => log.error("code change: couldn't record the new article as published", { actionId: action.id, error: String(error) }));
       return { ...applied, published: true };
     }
     // Only an article edit can be a Verify fix (no pull request): what's below is a pull request's.
