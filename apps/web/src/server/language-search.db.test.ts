@@ -17,8 +17,8 @@ import { searchDocsAsTyped } from "@/test/docs-readers";
 import { askDocs } from "@/test/ask-ai";
 import { searchesLogged, searchForReader } from "./docs-search";
 import { articleChanged, fillSourceHashes, purgeArticles, translationSource } from "@tuti/jobs";
-import { answerQuestion } from "./operations/docs-ask";
-import { createArticle, publishArticle } from "./operations/docs";
+import { answerQuestion, askDocs as askDocsOperation } from "./operations/docs-ask";
+import { createArticle, publishArticle, searchArticles } from "./operations/docs";
 import { updateLanguages } from "./operations/languages";
 
 /** Search and AI answers in the reader's language, citing its articles (docs/plan.md L10). */
@@ -127,6 +127,53 @@ test("an AI answer at a language's address answers from the articles translated 
     { slug: "abrechnung", title: "Abrechnung", url: `${portal}/de/docs/abrechnung`, language: "de" },
     { slug: "setup", title: "Setup", url: `${portal}/de/docs/setup` },
   ]);
+});
+
+test("the API's search (articles.search) with a `language`: its translations there, marked with it, and every result at its page there; without one, the default language's", async () => {
+  await article("Billing", "Pay by card.", { title: "Abrechnung", slug: "abrechnung", body: "Mit Karte zahlen." });
+  await article("Setup", "Install the app.");
+  const portal = await portalAddress(project.slug);
+  expect((await call(searchArticles, as(), { q: "Karte", language: "de" })).results).toEqual([
+    { slug: "abrechnung", title: "Abrechnung", snippet: "Mit Karte zahlen.", url: `${portal}/de/docs/abrechnung`, language: "de" },
+  ]);
+  // Found by its English though translated there: its own slug (no `language`), at its page there.
+  expect((await call(searchArticles, as(), { q: "card", language: "de" })).results).toEqual([
+    { slug: "billing", title: "Billing", snippet: "Pay by card.", url: `${portal}/de/docs/billing` },
+  ]);
+  expect((await call(searchArticles, as(), { q: "install", language: "de" })).results).toEqual([
+    { slug: "setup", title: "Setup", snippet: "Install the app.", url: `${portal}/de/docs/setup` },
+  ]);
+  // The default language's, named or not.
+  for (const language of ["en", undefined]) {
+    expect((await call(searchArticles, as(), { q: "card", language })).results).toEqual([{ slug: "billing", title: "Billing", snippet: "Pay by card.", url: `${portal}/docs/billing` }]);
+  }
+  // A language the portal doesn't serve.
+  // Refused before it's searched: not counted in the team's insights either.
+  await searchesLogged();
+  const searches = async () => (await prisma.docsSearchDay.aggregate({ where: { projectId: project.id }, _sum: { searches: true } }))._sum.searches;
+  const before = await searches();
+  await expect(call(searchArticles, as(), { q: "card", language: "fr" })).rejects.toMatchObject({ status: 400, code: "invalid_input" });
+  await searchesLogged();
+  expect(await searches()).toBe(before);
+});
+
+test("the API's answers (docs.ask) with a `language`: from the articles' translations there, citing their pages there", async () => {
+  withAi();
+  model.embeddings.setVector("Wie zahle ich?", along(1));
+  model.embeddings.setVector(articleChunkText("Abrechnung", { heading: "", text: "Mit Karte zahlen." }, []), along(0.9));
+  const billing = await article("Billing", "Pay by card.", { title: "Abrechnung", slug: "abrechnung", body: "Mit Karte zahlen." });
+  await embedTranslation(billing.versionId!, log);
+  model.reply(JSON.stringify({ answer: "Mit Karte.", sources: ["s1"] }));
+  expect(await call(askDocsOperation, as(), { q: "Wie zahle ich?", language: "de" })).toMatchObject({
+    status: "answered",
+    sources: [{ slug: "abrechnung", title: "Abrechnung", url: `${await portalAddress(project.slug)}/de/docs/abrechnung`, language: "de" }],
+  });
+  expect(JSON.stringify(model.requests.at(-1)!.messages)).toContain("Mit Karte zahlen.");
+  // Refused before anything else: no question counted (in the hourly limits and the team's insights), the model not asked.
+  const [questions, requests] = [await prisma.docsQuestion.count({ where: { projectId: project.id } }), model.requests.length];
+  await expect(call(askDocsOperation, as(), { q: "Wie zahle ich?", language: "fr" })).rejects.toMatchObject({ status: 400, code: "invalid_input" });
+  expect(await prisma.docsQuestion.count({ where: { projectId: project.id } })).toBe(questions);
+  expect(model.requests.length).toBe(requests);
 });
 
 /** The model and embeddings fakes, for AI answers. */

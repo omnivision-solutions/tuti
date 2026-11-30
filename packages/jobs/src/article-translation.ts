@@ -10,6 +10,7 @@ import { behindKey, behindSections, docOfSections, metaOf, ownedByTeam, type Sec
 import { enqueue, type JobLogger, type JobResult, type JobRun } from "./index";
 import { embedTranslation } from "./articles";
 import { lockProject } from "./running-draft";
+import { navigationTexts } from "./text-translation";
 
 /**
  * Translations (docs/plan.md, Languages): a published article (L6) or changelog entry (L16) into each of the project's
@@ -850,8 +851,14 @@ export async function queueLanguageTranslations(
 /** What a glossary save touches (applyGlossaryChanges): versions kept up to date retranslated, versions the team writes marked behind. */
 export type GlossaryChanges = { retranslated: number; behind: number; queue: () => Promise<void> };
 
+/** A glossary plan's versions translated again (kept up to date), and at most how many characters of their sections are sent. */
+export function glossaryRetranslation(plan: GlossaryPlan): { versions: number; characters: number } {
+  const automatic = plan.touched.filter((version) => version.automatic);
+  return { versions: automatic.length, characters: automatic.reduce((sum, version) => sum + version.characters, 0) };
+}
+
 /** A version a glossary save touches: its source, and for one the team writes, its sections' reasons to be behind. */
-type TouchedVersion = { kind: Kind; sourceId: string; id: string; language: string; automatic: boolean; reasons: Record<string, string> };
+type TouchedVersion = { kind: Kind; sourceId: string; id: string; language: string; automatic: boolean; reasons: Record<string, string>; characters: number };
 
 /**
  * What saving a glossary would change (docs/plan.md L12: "Changing a term retranslates only the sections that use it"), worked
@@ -882,7 +889,9 @@ async function glossaryPlanState(db: Prisma.TransactionClient | typeof prisma, p
         FROM changelog_entry e WHERE e."projectId" = ${projectId} AND e."publishedAt" IS NOT NULL AND NOT e.sample) AS entries,
       (SELECT md5(string_agg(c.id || ':' || md5(concat_ws(chr(31), c.name, c.description)), ',' ORDER BY c.id)) FROM collection c WHERE c."projectId" = ${projectId}) AS collections,
       (SELECT md5(string_agg(d.id || ':' || md5(d.name), ',' ORDER BY d.id)) FROM docs_tab d WHERE d."projectId" = ${projectId}) AS tabs,
-      (SELECT md5(string_agg(b.id || ':' || md5(concat_ws(chr(31), b.name, b.description)), ',' ORDER BY b.id)) FROM board b WHERE b."projectId" = ${projectId}) AS boards`;
+      (SELECT md5(string_agg(b.id || ':' || md5(concat_ws(chr(31), b.name, b.description)), ',' ORDER BY b.id)) FROM board b WHERE b."projectId" = ${projectId}) AS boards,
+      (SELECT md5(concat_ws(chr(31), p."docsTitle", p."docsSubtitle")) FROM project p WHERE p.id = ${projectId}) AS "docsHome",
+      (SELECT md5(concat_ws(chr(31), p."headerLinks"::text, p."footerLinks"::text, p."sidebarLinks"::text)) FROM project p WHERE p.id = ${projectId}) AS navigation`;
   return JSON.stringify(row);
 }
 
@@ -895,7 +904,8 @@ export async function planGlossaryChanges(projectId: string, before: Glossary, a
   const match = termMatcher(union);
   const keys = (text: string) => match(text).map(({ term }) => term.toLowerCase());
   const touched: TouchedVersion[] = [];
-  const labels: { table: "collection" | "docs_tab" | "board"; id: string; languages: string[] }[] = [];
+  // (The navigation's: a link text each, its `id`.)
+  const labels: { table: "collection" | "docs_tab" | "board" | "docs_home" | "navigation"; id: string; languages: string[] }[] = [];
   if (changed.size === 0) {
     return { projectId, state, codes: [], touched, labels, matchTerms: (_: string, __: string) => false };
   }
@@ -915,7 +925,10 @@ export async function planGlossaryChanges(projectId: string, before: Glossary, a
     if (used.size === 0) continue;
     // Its sections that use one, each with the terms it uses (in order): read once, whatever the languages. A version the team
     // writes gets them marked behind; one kept up to date, asked for (its team's edits there replaced, the others' kept).
-    const sectionTerms = sourceSections(source.text).map(({ key, blocks }) => ({ key, terms: keys(toPlainText({ type: "doc", content: blocks })) }));
+    const sectionTerms = sourceSections(source.text).map(({ key, blocks }) => {
+      const text = toPlainText({ type: "doc", content: blocks });
+      return { key, terms: keys(text), characters: text.length };
+    });
     for (const version of row.translations) {
       const terms = changed.get(version.language)!;
       if (![...used].some((term) => terms.has(term))) continue;
@@ -925,7 +938,9 @@ export async function planGlossaryChanges(projectId: string, before: Glossary, a
           return term ? [[key, glossaryChangedFor(union.find((entry) => entry.term.toLowerCase() === term)!.term)]] : [];
         }),
       );
-      touched.push({ kind, sourceId: row.id, id: version.id, language: version.language, automatic: version.automatic, reasons });
+      // The text of those sections: at most what translating it again sends (only their segments using a changed term are).
+      const characters = sectionTerms.filter(({ key }) => key in reasons).reduce((sum, section) => sum + section.characters, 0);
+      touched.push({ kind, sourceId: row.id, id: version.id, language: version.language, automatic: version.automatic, reasons, characters });
     }
   }
   // Labels (kept up to date ones are made again).
@@ -933,6 +948,10 @@ export async function planGlossaryChanges(projectId: string, before: Glossary, a
     ["collection", await prisma.collection.findMany({ where: { projectId }, select: { id: true, name: true, description: true } })],
     ["docs_tab", await prisma.docsTab.findMany({ where: { projectId }, select: { id: true, name: true } })],
     ["board", (await prisma.board.findMany({ where: { projectId }, select: { id: true, name: true, description: true } })).map((board) => ({ ...board, description: board.description ?? "" }))],
+    // The docs home's title and subtitle (L15), the project's own row.
+    ["docs_home", (await prisma.project.findMany({ where: { id: projectId }, select: { id: true, docsTitle: true, docsSubtitle: true } })).map((home) => ({ id: home.id, name: home.docsTitle, description: home.docsSubtitle }))],
+    // The navigation's link texts (L15), each its own.
+    ["navigation", navigationTexts(await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { headerLinks: true, footerLinks: true, sidebarLinks: true } })).map((text) => ({ id: text, name: text, description: "" }))],
   ] as const) {
     for (const label of rows) {
       const used = keys(`${label.name}\n${"description" in label ? label.description : ""}`);
@@ -1038,6 +1057,16 @@ export async function applyGlossaryChanges(tx: Prisma.TransactionClient, plan: G
         await tx.$executeRaw`UPDATE ${Prisma.raw(table)} SET translations = jsonb_set(translations, ${[code, "source"]}::text[], 'null'::jsonb)
           WHERE id = ANY(${ids}::text[]) AND (translations -> ${code} ->> 'auto')::boolean`;
       }
+    }
+    // The navigation's texts kept up to date that use one: made again (gone from its translations, so they're found missing).
+    const texts = labels.filter((label) => label.table === "navigation" && label.languages.includes(code)).map(({ id }) => id);
+    if (texts.length > 0) {
+      await tx.$executeRaw`UPDATE project SET "navigationTranslations" = jsonb_set("navigationTranslations", ${[code, "texts"]}::text[], coalesce("navigationTranslations" -> ${code} -> 'texts', '{}'::jsonb) - ${texts}::text[])
+        WHERE id = ${projectId} AND ("navigationTranslations" -> ${code} ->> 'auto')::boolean`;
+    }
+    if (labels.some((label) => label.table === "docs_home" && label.languages.includes(code))) {
+      await tx.$executeRaw`UPDATE project SET "docsHomeTranslations" = jsonb_set("docsHomeTranslations", ${[code, "source"]}::text[], 'null'::jsonb)
+        WHERE id = ${projectId} AND ("docsHomeTranslations" -> ${code} ->> 'auto')::boolean`;
     }
   }
   return {

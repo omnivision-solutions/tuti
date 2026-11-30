@@ -8,7 +8,7 @@ import { portalBase } from "@/lib/portal-request";
 import { portalAddress, requestTarget, siteMount } from "../custom-domains";
 import { pageLanguages } from "../language-addresses";
 import { currentReader, mayRead } from "../portal-access";
-import { boardNames } from "../portal-labels";
+import { boardNames, docsHomeIn, linksIn } from "../portal-labels";
 import { PORTAL_BOARDS } from "../post-visibility";
 import { getSession } from "../session";
 import { branding } from "./branding";
@@ -67,6 +67,8 @@ export const getPortalFrame = defineOperation({
         language: true,
         portalAccess: true,
         widgetOnPortal: true,
+        docsHomeTranslations: true,
+        navigationTranslations: true,
         boards: { where: PORTAL_BOARDS, orderBy: { createdAt: "asc" }, select: { slug: true, name: true, description: true, translations: true } },
       },
     });
@@ -90,6 +92,12 @@ export const getPortalFrame = defineOperation({
       brand: brand && {
         ...brand,
         // Docs' own (its sidebar links, home and article actions), which a private portal's sign-in page doesn't show: empty.
+        // The docs home's words in the page's language where they're translated (docs/plan.md L15).
+        docsHome: docsHomeIn(brand.docsHome, project.docsHomeTranslations, pageLanguage),
+        // The team's links' labels too (L15).
+        headerLinks: linksIn(brand.headerLinks, project.navigationTranslations, pageLanguage),
+        footerLinks: linksIn(brand.footerLinks, project.navigationTranslations, pageLanguage),
+        sidebarLinks: linksIn(brand.sidebarLinks, project.navigationTranslations, pageLanguage),
         ...(!readable && { contentActions: NO_CONTENT_ACTIONS, docsHome: { title: "", subtitle: "", popular: false }, sidebarLinks: [] }),
         customHtml: ownOrigin ? brand.customHtml : "",
       },

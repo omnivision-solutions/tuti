@@ -294,6 +294,9 @@ model Project {
   brandColor                     String?
   headerLinks                    Json         @default("[]")
   footerLinks                    Json         @default("[]")
+  /// The header's, footer's and docs sidebar's link labels in the project's other languages (docs/plan.md, Languages, L15):
+  /// `{ de: { auto, texts: { "Pricing": "Preise" } } }`, each text by its own words (text-translation.ts).
+  navigationTranslations         Json         @default("{}")
   poweredBy                      Boolean      @default(true)
   /// What readers can do with an article (Customize → Content actions): the menu at all, and in it
   /// copying it as Markdown and opening it in ChatGPT or Claude; and whether its page says when it
@@ -307,6 +310,9 @@ model Project {
   /// the default line), and whether it lists the most-read articles (new projects do).
   docsTitle                      String       @default("")
   docsSubtitle                   String       @default("")
+  /// The title and subtitle in the project's other languages (docs/plan.md, Languages, L15), as a label's:
+  /// `{ de: { name: title, description: subtitle, auto, source } }`.
+  docsHomeTranslations           Json         @default("{}")
   docsPopular                    Boolean      @default(true)
   /// The portal's own search listing (Customize → SEO): its title (empty: the project's name), its
   /// description, and the image a link to it shows (an upload, like the logos).
@@ -1622,6 +1628,9 @@ model ConversationMessage {
   language           String?
   /// Why a customer's message couldn't be translated (the checks failed, the provider didn't answer, no credits).
   translationError   String?
+  /// A widget message: the language of the page it was written on (its address's, `/de/widget`, else the project's
+  /// default). A message too short to tell its language takes it when the conversation's isn't known yet (L22).
+  pageLanguage       String?
   /// A user's message: when its trigger's workflows ran for it (server/inbox-path.ts), written with what they changed, so
   /// they never run for it twice. Null until then, and on every message from before workflows.
   workflowsRanAt     DateTime?
@@ -2507,6 +2516,9 @@ model ApiReference {
   /// When its source was last read, whether that worked or not: a URL is read again 6 hours after (the
   /// `sync-api-references` job). `syncedAt` is the last read that worked.
   syncTriedAt    DateTime              @default(now())
+  /// Its words in the project's other languages (docs/plan.md, Languages, L18; @tuti/shared/api-reference ApiReferenceTranslations):
+  /// `{ de: { words, source } }`, each block of the spec's words by its text, made by the labels job. Only a published one is translated.
+  translations   Json                  @default("{}")
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt
 
