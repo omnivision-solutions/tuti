@@ -56,15 +56,14 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   await owner.getByRole("menuitem", { name: "Mark priority" }).click();
   await expect(main.getByText("Add an action: a workflow needs one")).toHaveCount(0);
   await expect(sentence).toHaveText("When a conversation starts, if the person is in Enterprise: mark priority.");
-  // An action is added once.
+  // An action is added once. The menu opens a frame after the press, while the one just closed can still be fading out
+  // (its item disabled too): it's open once the button says so.
   await owner.getByRole("button", { name: "Add an action" }).click();
+  await expect(owner.getByRole("button", { name: "Add an action" })).toHaveAttribute("aria-expanded", "true");
   await expect(owner.getByRole("menuitem", { name: "Mark priority" })).toBeDisabled();
-  // Closed before going on (else its items cover the row's buttons): an Escape pressed as it opens, before it has the
-  // focus, is pressed again.
-  await expect(async () => {
-    await owner.keyboard.press("Escape");
-    await expect(owner.getByRole("menu")).toBeHidden({ timeout: 1000 });
-  }).toPass();
+  // Closed before going on (else its items cover the row's buttons).
+  await owner.keyboard.press("Escape");
+  await expect(owner.getByRole("menu")).toBeHidden();
   // Removed: the focus goes to Add an action, as its row is gone.
   await owner.getByRole("button", { name: "Remove Mark priority" }).click();
   await expect(owner.getByRole("button", { name: "Add an action" })).toBeFocused();
