@@ -140,7 +140,8 @@ export async function escalateQuestion(
   askerId: string,
   input: z.infer<typeof escalateFields>,
   requestHeaders: Headers,
-  who: { person: WidgetPerson | null } | { userId: string | null },
+  /** `pageLanguage`: the widget's or portal's page language (ConversationMessage's `pageLanguage`). */
+  who: { person: WidgetPerson | null; pageLanguage?: string } | { userId: string | null },
 ) {
   const settings = await prisma.project.findUniqueOrThrow({
     where: { id: projectId },
@@ -233,7 +234,7 @@ async function toConversation(
   askerId: string,
   question: Escalated & { escalatedAt: Date | null },
   input: z.infer<typeof escalateFields>,
-  from: { person: WidgetPerson | null } | { userId: string | null },
+  from: { person: WidgetPerson | null; pageLanguage?: string } | { userId: string | null },
 ) {
   const here = "person" in from ? from.person : { userId: from.userId, visitorHash: null };
   const fresh = here ? null : newWidgetVisitor(projectId);
@@ -260,6 +261,7 @@ async function toConversation(
       origin: "ESCALATION",
       // The portal's Messages are the widget's.
       channel: "person" in from ? "WIDGET" : "API",
+      ...("person" in from && { pageLanguage: from.pageLanguage }),
       // The spam filter, as in Messages: by who's signed in, never by an address typed or given.
       filter: async (tx, first) => spamVerdict(tx, { ...(await arrivalOf(tx, projectId, who.userId)), ...first }),
       then: [
