@@ -18,7 +18,7 @@ import { askDocs } from "@/test/ask-ai";
 import { searchesLogged, searchForReader } from "./docs-search";
 import { articleChanged, fillSourceHashes, purgeArticles, translationSource } from "@tuti/jobs";
 import { answerQuestion, askDocs as askDocsOperation } from "./operations/docs-ask";
-import { createArticle, deleteArticle, getArticle, publishArticle, restoreArticle, searchArticles, updateArticle } from "./operations/docs";
+import { createArticle, deleteArticle, getArticle, listRevisions, publishArticle, restoreArticle, searchArticles, updateArticle } from "./operations/docs";
 import { listVerifications } from "./operations/verify";
 import { updateLanguages } from "./operations/languages";
 
@@ -239,6 +239,10 @@ test("the API's article (articles.get) with a `language`: its translation there,
   expect(deleted).toBe("billing");
   await call(restoreArticle, as(), { slug: deleted });
   expect(await call(getArticle, as(), { slug: "billing" })).toMatchObject({ id });
+  // A version of a live article brought back by its ID, as articles.revisions lists them by it.
+  const { revisions } = await call(listRevisions, as(), { slug: id });
+  const first = revisions.at(-1)!;
+  expect(await call(restoreArticle, as(), { slug: id, revision: first.id })).toMatchObject({ id, slug: "billing" });
   // A hidden article is missing to a reader in any language.
   await call(updateArticle, as(), { slug: "setup", listing: "hidden" });
   await expect(call(getArticle, reader, { slug: "setup", language: "de" })).rejects.toMatchObject({ status: 404 });

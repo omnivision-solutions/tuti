@@ -181,7 +181,7 @@ const articleOutput = z
   .object({
     id: z
       .string()
-      .describe("Its ID: made once and never changed, so embeds and `articles.get` can refer to it whatever its slug becomes (the team's operations on a live article take it in place of its default-language slug; articles.restore, for a deleted one, takes the slug)")
+      .describe("Its ID: made once and never changed, so embeds and `articles.get` can refer to it whatever its slug becomes (the team's operations on an article, articles.restore too, take it in place of its default-language slug)")
       .meta({ examples: ["a_7k2m9x4p"] }),
     slug: z
       .string()
@@ -1421,7 +1421,7 @@ export const restoreArticle = defineOperation({
   access: "team",
   errors: [409],
   input: z.object({
-    slug: articleSlug,
+    slug: articleRef,
     revision: z
       .string()
       .trim()
@@ -1445,7 +1445,9 @@ export const restoreArticle = defineOperation({
   run: async ({ actor, projectId }, input) => {
     // Looked up before writing, like articles.create.
     const portal = await portalOf(projectId);
-    const restorable = { projectId, slug: input.slug, OR: [{ deletedAt: null }, { deletedAt: { gte: restorableSince() } }] };
+    // By its slug, or by its ID (an article keeps it, deleted too).
+    const named = ARTICLE_ID.test(input.slug) ? { publicId: input.slug } : { slug: input.slug };
+    const restorable = { projectId, ...named, OR: [{ deletedAt: null }, { deletedAt: { gte: restorableSince() } }] };
     let article: { id: string; slug: string; deletedAt: Date | null } | null;
     let version: (Prisma.ArticleRevisionGetPayload<{ select: typeof versionSelect }> & { text: ArticleText }) | undefined;
     if (input.revision !== undefined) {
@@ -1461,7 +1463,7 @@ export const restoreArticle = defineOperation({
       // Checked like any save: it must still fit the article profile, and its images must still be there.
       version = { ...revision, text: await articleText({ content: revision.content ?? undefined, body: revision.body }, projectId) };
     } else {
-      if (await findArticle(projectId, input.slug)) {
+      if (await prisma.article.findFirst({ where: { projectId, ...named, deletedAt: null }, select: { id: true } })) {
         throw new OperationError(400, "invalid_input", `“${input.slug}” isn't deleted; say which \`revision\` to restore`);
       }
       article = await prisma.article.findFirst({
