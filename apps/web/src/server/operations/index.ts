@@ -365,7 +365,10 @@ import {
   removePortalReader,
   updatePortal,
 } from "./portal";
-import { getPortalBoard, getPortalFeedback } from "./portal-feedback";
+import {
+  getPortalBoard,
+  getPortalFeedback,
+} from "./portal-feedback";
 import {
   getArticleFile,
   getCardFile,
