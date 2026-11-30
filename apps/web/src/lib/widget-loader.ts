@@ -135,20 +135,30 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     return false;
   }
   // The panel's language (docs/plan.md L20): \`data-locale\` (or \`TutiSettings.locale\`), a language tag (de, or de-AT: de), else
-  // the browser's languages; on the portal, its page's (its address's). Matched to the portal's own languages, its default
+  // the identify token's \`locale\` (the person's, in the site's app), else the browser's languages; on the portal, its page's (its address's). Matched to the portal's own languages, its default
   // first, once /api/widget/latest says them (\`offered\`); till then the panel opens at the default language's address,
   // and moves to its language's once they're known (repoint).
   var WORDS = ${JSON.stringify(words)};
+  var TAG = /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{1,8})*$/;
   var locale = onPortal ? null : script.getAttribute("data-locale") || settings.locale || null;
-  if (locale !== null && (typeof locale !== "string" || !/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{1,8})*$/.test(locale))) {
+  if (locale !== null && (typeof locale !== "string" || !TAG.test(locale))) {
     console.error("Tuti widget: locale is a language tag, e.g. \\"de\\" or \\"pt-BR\\"");
     locale = null;
   }
   var offered = null;
+  // The token's, kept in this browser so the next page view's panels open in it (from the last token: one without a locale,
+  // or nobody signed in, forgets it).
+  var personKey = "tuti:locale:" + slug;
+  var personLocale = onPortal || locale ? null : storage(function (s) { return s.getItem(personKey); });
+  if (personLocale !== null && !TAG.test(personLocale)) personLocale = null;
   function wanted() {
     if (locale) return [locale];
     var browser = window.navigator || {};
-    return browser.languages && browser.languages.length ? browser.languages : browser.language ? [browser.language] : [];
+    var languages = browser.languages && browser.languages.length ? browser.languages : browser.language ? [browser.language] : [];
+    // The person's first, then the browser's (one the portal doesn't serve falls through to them). Only where the page signs
+    // people in: its logged-out pages (no identify) aren't that person's.
+    if (personLocale && (getToken || typeof settings.identify === "function")) return [personLocale].concat(Array.prototype.slice.call(languages));
+    return languages;
   }
   // The first of \`tags\` one of \`codes\` matches: whole (pt-br), else by its first part (de-AT: de; pt: pt-BR).
   function pick(tags, codes) {
@@ -347,6 +357,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   var popup = null;
   var popupMore = null;
   var popupExcerpt = null;
+  var popupClose = null;
   // Lookups of what the person the page signs in has seen elsewhere, under way: no popup till they're back.
   var checking = 0;
   // On the portal's changelog, the announcement is on the page already (checked each time: the portal changes pages without
@@ -445,6 +456,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     var x = document.createElement("button");
     x.type = "button";
     x.setAttribute("aria-label", say("close"));
+    popupClose = x;
     css(x, {
       position: "absolute", top: "8px", right: "8px", width: "28px", height: "28px", padding: "0", border: "0", borderRadius: "999px",
       cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0, 0, 0, 0.55)", color: "#fff"
@@ -916,6 +928,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     // What it was given, as given (a browser's src may be written otherwise): it's in another language when that changes.
     element.__tutiPath = path;
     element.__tutiAt = element.src = address(path);
+    // Each page it's given counts (sendToken drops an answer asked for by one before).
+    element.__tutiVisit = 1;
     element.addEventListener("load", function () { element.__tutiLoaded = true; });
     element.title = label;
     css(element, { width: "100%", height: "100%", border: "0", display: "block" });
@@ -1001,26 +1015,43 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     listening = false;
     frame.__tutiPath = path;
     loading = frame.__tutiAt = address(path);
+    frame.__tutiVisit++;
     frame.__tutiBusy = false;
     settled = false;
     frame.src = loading;
     showStandIn();
   }
-  // Panels given a page before the widget's language was known, to that page in it, while it's still loading and hasn't
-  // been asked a question: one that has loaded, or is answering one, may be in use (an idea half typed, an answer coming),
-  // so it stays, and its next page is in the language.
+  // Whether a panel may move to its page in another language: only while that page is still loading and hasn't been asked
+  // a question. One that has loaded, or is answering one, may be in use (an idea half typed, an answer coming), so it
+  // stays, and its next page is in the language. Being handed a token doesn't matter: the moved page asks for its own.
+  function movable(to) {
+    return to === frame ? !settled && !frame.__tutiBusy : !to.__tutiLoaded;
+  }
+  // Panels in another language than the widget's now (given a page before it was known, or before the token said it), to
+  // that page in it, where they may move.
   function repoint() {
-    if (frame && !settled && !frame.__tutiBusy && frame.__tutiAt !== address(frame.__tutiPath)) go(frame.__tutiPath);
+    if (frame && movable(frame) && frame.__tutiAt !== address(frame.__tutiPath)) go(frame.__tutiPath);
     var mounts = document.querySelectorAll("[data-tuti-inline]");
     for (var i = 0; i < mounts.length; i++) {
       var inline = mounts[i].__tutiFrame;
-      if (inline && !inline.__tutiLoaded && inline.__tutiAt !== address(inline.__tutiPath)) inline.__tutiAt = inline.src = address(inline.__tutiPath);
+      if (inline && movable(inline) && inline.__tutiAt !== address(inline.__tutiPath)) moveInline(inline);
     }
+  }
+  function moveInline(inline) {
+    inline.__tutiAt = inline.src = address(inline.__tutiPath);
+    inline.__tutiVisit++;
+    inline.__tutiLoaded = false;
   }
   // The script's own words, in the panel's language now; its panels at its address.
   function relabel() {
     standIn.setAttribute("aria-label", say("close"));
     standIn.lang = spoken();
+    if (popup) {
+      popup.lang = spoken();
+      popup.setAttribute("aria-label", say("whatsNew"));
+      popupMore.textContent = say("readMore");
+      popupClose.setAttribute("aria-label", say("close"));
+    }
     if (known) setUnseen(unseen);
     repoint();
   }
@@ -1115,6 +1146,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
         return;
       }
       getToken = fn;
+      // The last person's language counts on a page that signs people in (wanted): the script's words in it.
+      relabel();
       // Read before it's reset below: a count from a panel means the team writes to people here, even
       // if the inbox flag the script read is from before it was turned on.
       var check = unseen || inbox || privatePortal || forGroups;
@@ -1186,21 +1219,58 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // knows not to wait for one before someone writes as a visitor.
   function sendToken(to) {
     var target = to.contentWindow;
-    var tell = function (token) { target.postMessage({ type: ${JSON.stringify(WIDGET_IDENTIFY_MESSAGE)}, token: token }, origin); };
+    var tell = function (token) {
+      target.postMessage({ type: ${JSON.stringify(WIDGET_IDENTIFY_MESSAGE)}, token: token }, origin);
+    };
     if (!getToken) return tell(null);
     var asked = (to.__tutiAsked = (to.__tutiAsked || 0) + 1);
+    // The page that asked: given another since (moved, even back to the same address), that one asks for its own.
+    var visit = to.__tutiVisit;
+    // Or taken out of the page meanwhile (an inline mount removed): its answer counts for nothing.
+    var gone = function () { return asked !== to.__tutiAsked || to.__tutiVisit !== visit || frameOf(target) !== to; };
     Promise.resolve()
       .then(function () { return getToken(); })
       .then(
         function (token) {
-          if (asked !== to.__tutiAsked) return;
-          tell(typeof token === "string" && token ? token : null);
+          if (gone()) return;
+          var given = typeof token === "string" && token ? token : null;
+          learnLocale(given);
+          // Learning the language moved it (relabel): its new page asks.
+          if (gone()) return;
+          // In another language now, where it may move (movable): the panel's page in it, which asks for a token of its own
+          // once it's ready. One in use gets the token where it is, its next page in the language.
+          if (movable(to) && to.__tutiAt !== address(to.__tutiPath)) {
+            if (to === frame) go(frame.__tutiPath); else moveInline(to);
+            return;
+          }
+          tell(given);
         },
         function (error) {
           console.error("Tuti widget: identify failed", error);
-          if (asked === to.__tutiAsked) tell(null);
+          if (!gone()) tell(null);
         }
       );
+  }
+
+  // The person's language from their token's \`locale\` claim (read, not checked: it only picks the panel's language; Tuti
+  // checks the token itself), where the site sets none. Null: nobody's signed in.
+  function learnLocale(token) {
+    if (onPortal || locale) return;
+    var claimed = null;
+    try {
+      // A whole compact JWT only (header, claims, signature): anything else carries no locale.
+      var parts = token.split(".");
+      if (parts.length !== 3) throw new Error("not a token");
+      var part = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+      var claims = JSON.parse(atob(part + "===".slice((part.length + 3) % 4)));
+      if (claims && typeof claims.locale === "string" && TAG.test(claims.locale)) claimed = claims.locale;
+    } catch (error) {
+      claimed = null;
+    }
+    if (claimed === personLocale) return;
+    personLocale = claimed;
+    relabel();
+    storage(function (s) { if (claimed) s.setItem(personKey, claimed); else s.removeItem(personKey); });
   }
 
   // From a panel (another origin): close (the close button, Escape), ready-for-a-token and seen.

@@ -33,6 +33,7 @@ The token is a JWT signed with **HS256** using the secret.
 | `email` | no | Stored for notifications. Not used to sign anyone in; someone who signs in to your portal another way with this address, once it's verified, gets this user's groups (see [Properties](#properties)). In the widget's Messages, they also see the conversations emailed to your support address from it, so send only an address your app has verified. |
 | `name` | no | Shown on posts and comments. Defaults to the part of the email before `@`. |
 | `avatar` | no | `https` URL of the user's picture. |
+| `locale` | no | The user's language in your app, a language tag such as `de` or `pt-BR`: the widget's panel opens in it where your portal serves it, unless your page sets `data-locale` (see [widget.md](widget.md#language)). |
 | `groups` | no | The user's groups in your app, e.g. `["enterprise"]`, kept as their `groups` property for [reader groups](#reader-groups) to match (`groups` is `enterprise`). Lowercase letters, digits and `- _ . :`, up to 20. A token with `groups` replaces them; `[]` removes them. |
 | `properties` | no | What you know about the user, e.g. `{ "plan": "pro", "seats": 12 }`, for groups' conditions to match (see [Properties](#properties)). Strings, numbers, booleans and lists of strings, up to 50. Each sign-in sets the ones it names; `null` removes one. (`attributes`, their old name, still works.) |
 
