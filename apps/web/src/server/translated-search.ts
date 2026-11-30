@@ -8,7 +8,15 @@ import { visibleArticleSql } from "@/lib/reader-groups";
 import { type DocsSearchResult, queryVector, snippet } from "./docs-search";
 
 /**
- * Search in one of the project's languages (docs/plan.md L7, "Search in every language"): its published translations of
+ * A version `t` of article `a` that's current: the team's own (current once published), or one kept up to date made from
+ * the English as it is (its hash, stored on the article: docs/plan.md L10). One whose article's hash isn't stored yet
+ * isn't (its text just changed).
+ */
+export const currentVersionSql = Prisma.sql`(NOT t.automatic OR t."sourceHash" = a."sourceHash")`;
+
+/**
+ * Search in one of the project's languages (docs/plan.md L7, "Search in every language"): its current published
+ * translations (currentVersionSql: never one made from an older English text) of
  * listed, published articles `reader` may read, best first, each with a snippet. Words through the language's Postgres
  * stemmer ("Rechnung" finds "Rechnungen"), or, for Japanese, Korean and Chinese (no spaces between words), inside words
  * (`pg_trgm`'s index, as the Inbox's search); with embeddings set up, the translations' sections that mean the same
@@ -28,7 +36,7 @@ export async function searchTranslatedDocs(
   }: { meaning?: boolean; unlisted?: boolean; /** The query's vector, already being embedded (docs-search's SearchOptions). */ vector?: Promise<string> } = {},
 ): Promise<DocsSearchResult[]> {
   const found = Prisma.sql`t."projectId" = ${projectId} AND t.language = ${language} AND t."publishedAt" IS NOT NULL
-    AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL AND a.sample = false
+    AND a."publishedAt" IS NOT NULL AND a."deletedAt" IS NULL AND a.sample = false AND ${currentVersionSql}
     AND ${unlisted ? Prisma.sql`a.listing IN ('EVERYWHERE', 'UNLISTED')` : Prisma.sql`a.listing = 'EVERYWHERE'`} AND ${visibleArticleSql(reader)}`;
   const [byMeaning, byWords] = await Promise.all([
     meaning && embeddingsEnabled() ? meaningMatches(projectId, language, query, limit, vector ?? queryVector(query), found) : [],

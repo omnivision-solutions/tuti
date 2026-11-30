@@ -202,8 +202,6 @@ export const searchReaderDocs = defineOperation({
     const results = await searchForReader(context.projectId, await slugOf(context.projectId), q, AS_TYPED_RESULTS, {
       log: false,
       meaning: q.length >= AS_TYPED_MEANING_FROM,
-      // No article's English read per keystroke (the results page checks a translation is current).
-      fresh: false,
       operations: operations === true,
       // The page's, as its call says (its own address isn't the page's).
       page: pageLanguage ? { language: pageLanguage.code, prefix: pageLanguage.prefix } : { language: null, prefix: "" },
