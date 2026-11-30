@@ -87,7 +87,7 @@ export default async function RoadmapPage(props: PageProps<"/portal/[project]/ro
               label={f("board")}
               current={boardHref(board?.slug)}
               items={[
-                { title: f("allBoards"), href: boardHref(), count: [...counts.values()].reduce((sum, n) => sum + n, 0).toLocaleString(language) },
+                { title: f("allBoards"), href: boardHref(), count: read.counts.all.toLocaleString(language) },
                 ...project.boards.map((b) => ({ title: <span lang={b.lang}>{b.name}</span>, href: boardHref(b.slug), count: (counts.get(b.id) ?? 0).toLocaleString(language) })),
               ]}
             />

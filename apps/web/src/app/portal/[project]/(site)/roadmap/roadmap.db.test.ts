@@ -35,4 +35,6 @@ test("the roadmap's read (open to any reader at /api/trpc) gives no one's id, no
   expect(Object.keys(card).sort()).toEqual(["author", "board", "body", "commentCount", "eta", "id", "number", "status", "title", "visibility", "voteCount"]);
   expect(Object.keys(card.board)).toEqual(["slug"]);
   expect((roadmap.boards as { slug: string }[]).map(({ slug }) => slug)).toEqual([board.slug]);
+  // All boards counts every card, the Team only board's public idea too; each listed board its own, and only those.
+  expect(roadmap.counts).toEqual({ all: 3, boards: { [board.id]: 2 } });
 });
