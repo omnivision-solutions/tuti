@@ -20,7 +20,8 @@ export type LookLink = { label: string; url: string };
 export type ContentActions = { menu: boolean; copyMarkdown: boolean; chatGpt: boolean; claude: boolean; updatedDate: boolean };
 
 /** The docs' home: a title and subtitle at its top (empty: "Docs" and the default line), and its most-read articles (shown unless the team turns them off). */
-export type DocsHome = { title: string; subtitle: string; popular: boolean };
+/** `lang`: the language its title and subtitle are in, where they're a translation (else the team's). */
+export type DocsHome = { title: string; subtitle: string; popular: boolean; lang?: string };
 
 /** Light or dark mode for readers who haven't picked one; "system" is their device's. */
 export const COLOR_SCHEMES = ["system", "light", "dark"] as const;

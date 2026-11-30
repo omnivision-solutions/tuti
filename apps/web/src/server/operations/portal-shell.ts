@@ -5,6 +5,7 @@ import { portalAddress } from "../custom-domains";
 import { pageLanguages } from "../language-addresses";
 import { mayRead } from "../portal-access";
 import { portalHomePath } from "../portal-home";
+import { docsHomeIn } from "../portal-labels";
 import { branding } from "./branding";
 import { defineOperation } from "./define";
 
@@ -32,8 +33,8 @@ export const getPortalShell = defineOperation({
     languages: z.object({ default: z.string(), live: z.array(z.string()) }),
     home: z.string().nullable(),
   }),
-  run: async ({ projectId }) => {
-    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, name: true, portalAccess: true } });
+  run: async ({ projectId, pageLanguage }) => {
+    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, name: true, portalAccess: true, docsHomeTranslations: true } });
     const [brand, address, languages, readable] = await Promise.all([
       branding({ id: projectId }),
       portalAddress(project.slug),
@@ -48,7 +49,8 @@ export const getPortalShell = defineOperation({
       projectName: readable ? project.name : null,
       // Not what a private portal's sign-in page doesn't show: the docs' sidebar links, home and article actions (Docs is a
       // reader's), and the team's HTML (Custom code), which never goes to someone who may not read the portal.
-      brand: brand && (readable ? brand : { ...brand, contentActions: null, customHtml: null, docsHome: null, sidebarLinks: null }),
+      // The docs home's words in the page's language where they're translated (docs/plan.md L15).
+      brand: brand && (readable ? { ...brand, docsHome: docsHomeIn(brand.docsHome, project.docsHomeTranslations, pageLanguage) } : { ...brand, contentActions: null, customHtml: null, docsHome: null, sidebarLinks: null }),
       address,
       // Live ones only: one being prepared is the team's preview.
       languages: { default: languages!.default, live: languages!.live },

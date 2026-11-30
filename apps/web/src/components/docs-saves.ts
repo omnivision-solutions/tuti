@@ -39,14 +39,16 @@ export function useDocsSaves(projectSlug: string) {
     deleteTab: (slug: string) => save(() => client.tabs.delete.mutate({ project, slug })),
     /** Like moveCollection, for article `slug`: into `collection` (null: none; undefined: where it is) at `position`. */
     moveArticle: (slug: string, collection: string | null | undefined, position?: number) => save(() => client.articles.reorder.mutate({ project, slug, collection, position })),
-    /** A collection's, a tab's or a board's name (and description) in `language`: the team's own, or kept up to date. */
-    saveTranslation: (kind: "collection" | "tab" | "board", slug: string, language: string, input: LabelTranslationInput) => {
+    /** A collection's, a tab's or a board's name (and description), or the docs home's title and subtitle (`slug` unused), in `language`: the team's own, or kept up to date. */
+    saveTranslation: (kind: "collection" | "tab" | "board" | "docsHome", slug: string, language: string, input: LabelTranslationInput) => {
       const own = !input.keepUpToDate;
       const sent = { project, slug, language: language as Language, keepUpToDate: input.keepUpToDate };
       return save(() =>
-        kind === "tab"
-          ? client.tabs.updateTranslation.mutate({ ...sent, ...(own && { name: input.name }) })
-          : (kind === "collection" ? client.collections.updateTranslation : client.boards.updateTranslation).mutate({ ...sent, ...(own && { name: input.name, description: input.description }) }),
+        kind === "docsHome"
+          ? client.docsHome.updateTranslation.mutate({ project, language: language as Language, keepUpToDate: input.keepUpToDate, ...(own && { title: input.name, subtitle: input.description }) })
+          : kind === "tab"
+            ? client.tabs.updateTranslation.mutate({ ...sent, ...(own && { name: input.name }) })
+            : (kind === "collection" ? client.collections.updateTranslation : client.boards.updateTranslation).mutate({ ...sent, ...(own && { name: input.name, description: input.description }) }),
       );
     },
   };

@@ -882,7 +882,8 @@ async function glossaryPlanState(db: Prisma.TransactionClient | typeof prisma, p
         FROM changelog_entry e WHERE e."projectId" = ${projectId} AND e."publishedAt" IS NOT NULL AND NOT e.sample) AS entries,
       (SELECT md5(string_agg(c.id || ':' || md5(concat_ws(chr(31), c.name, c.description)), ',' ORDER BY c.id)) FROM collection c WHERE c."projectId" = ${projectId}) AS collections,
       (SELECT md5(string_agg(d.id || ':' || md5(d.name), ',' ORDER BY d.id)) FROM docs_tab d WHERE d."projectId" = ${projectId}) AS tabs,
-      (SELECT md5(string_agg(b.id || ':' || md5(concat_ws(chr(31), b.name, b.description)), ',' ORDER BY b.id)) FROM board b WHERE b."projectId" = ${projectId}) AS boards`;
+      (SELECT md5(string_agg(b.id || ':' || md5(concat_ws(chr(31), b.name, b.description)), ',' ORDER BY b.id)) FROM board b WHERE b."projectId" = ${projectId}) AS boards,
+      (SELECT md5(concat_ws(chr(31), p."docsTitle", p."docsSubtitle")) FROM project p WHERE p.id = ${projectId}) AS "docsHome"`;
   return JSON.stringify(row);
 }
 
@@ -895,7 +896,7 @@ export async function planGlossaryChanges(projectId: string, before: Glossary, a
   const match = termMatcher(union);
   const keys = (text: string) => match(text).map(({ term }) => term.toLowerCase());
   const touched: TouchedVersion[] = [];
-  const labels: { table: "collection" | "docs_tab" | "board"; id: string; languages: string[] }[] = [];
+  const labels: { table: "collection" | "docs_tab" | "board" | "docs_home"; id: string; languages: string[] }[] = [];
   if (changed.size === 0) {
     return { projectId, state, codes: [], touched, labels, matchTerms: (_: string, __: string) => false };
   }
@@ -933,6 +934,8 @@ export async function planGlossaryChanges(projectId: string, before: Glossary, a
     ["collection", await prisma.collection.findMany({ where: { projectId }, select: { id: true, name: true, description: true } })],
     ["docs_tab", await prisma.docsTab.findMany({ where: { projectId }, select: { id: true, name: true } })],
     ["board", (await prisma.board.findMany({ where: { projectId }, select: { id: true, name: true, description: true } })).map((board) => ({ ...board, description: board.description ?? "" }))],
+    // The docs home's title and subtitle (L15), the project's own row.
+    ["docs_home", (await prisma.project.findMany({ where: { id: projectId }, select: { id: true, docsTitle: true, docsSubtitle: true } })).map((home) => ({ id: home.id, name: home.docsTitle, description: home.docsSubtitle }))],
   ] as const) {
     for (const label of rows) {
       const used = keys(`${label.name}\n${"description" in label ? label.description : ""}`);
@@ -1038,6 +1041,10 @@ export async function applyGlossaryChanges(tx: Prisma.TransactionClient, plan: G
         await tx.$executeRaw`UPDATE ${Prisma.raw(table)} SET translations = jsonb_set(translations, ${[code, "source"]}::text[], 'null'::jsonb)
           WHERE id = ANY(${ids}::text[]) AND (translations -> ${code} ->> 'auto')::boolean`;
       }
+    }
+    if (labels.some((label) => label.table === "docs_home" && label.languages.includes(code))) {
+      await tx.$executeRaw`UPDATE project SET "docsHomeTranslations" = jsonb_set("docsHomeTranslations", ${[code, "source"]}::text[], 'null'::jsonb)
+        WHERE id = ${projectId} AND ("docsHomeTranslations" -> ${code} ->> 'auto')::boolean`;
     }
   }
   return {

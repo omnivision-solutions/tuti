@@ -114,6 +114,8 @@
   "docs.dismissGap": ["asked","back","case","counted","dismiss","docs","found","gaps","groups","insights","later","like","list","matched","matter","next","nothing","question","search","searches","spacing"],
   "docs.escalate": ["acting","address","answer","articles","asked","caller","characters","cited","conversation","couldn","docs","email","emailed","help","hidden","hour","inbox","last","marked","messages","note","pass","person","plain","project","question","refused","replies","send","server","short","someone","spam","starts","summary","support","team","text","user","widget"],
   "docs.insights": ["answer","articles","case","comments","couldn","days","docs","down","escalate","found","gaps","grouped","helpful","last","latest","many","matter","nothing","otherwise","passed","plan","plans","questions","readers","reporting","searches","sold","spacing","team","thumbs","time","views","whose"],
+  "docsHome.getTranslations": ["date","docs","home","kept","languages","project","readers","subtitle","title","translation","whether"],
+  "docsHome.updateTranslation": ["background","costs","credits","date","docs","home","keepuptodate","kept","languages","never","project","replaced","subtitle","team","title","translated"],
   "domain.get": ["cname","custom","domain","hostname","none","null","pointing","portal","proves","record","records","tuti","verified","whether","yours"],
   "domain.remove": ["address","answers","custom","domain","portal","stop","tuti","using"],
   "domain.set": ["address","custom","docs","domain","example","first","help","lower","otherwise","path","plan","plans","portal","project","records","remove","replacing","returns","served","site","sold","stays","tuti","under","verify"],

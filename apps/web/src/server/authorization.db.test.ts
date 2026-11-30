@@ -1121,6 +1121,12 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "docs.portalSearch": { allowed: "public", scope: "read", call: (caller, slug) => caller.docs.portalSearch({ project: slug, q: "invite" }) },
   "docs.tab": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.tab({ project: slug, slug: "docs" }) },
   "docs.tree": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.tree({ project: slug }) },
+  "docsHome.getTranslations": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docsHome.getTranslations({ project: slug }) },
+  "docsHome.updateTranslation": {
+    allowed: "ADMIN",
+    scope: "write",
+    call: (caller, slug) => caller.docsHome.updateTranslation({ project: slug, language: "de", keepUpToDate: false, title: "Hilfe", subtitle: "" }),
+  },
   "domain.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.domain.get({ project: slug }) },
   // Back for the next caller once one removed it.
   "domain.remove": {

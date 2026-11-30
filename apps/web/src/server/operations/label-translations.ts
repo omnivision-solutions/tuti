@@ -3,6 +3,8 @@ import { type LabelTranslation, type LabelTranslations, labelSource, queueLabels
 import { aiEnabled, collectionName, LANGUAGE_CODES, LANGUAGES } from "@tuti/shared";
 import { z } from "zod";
 
+import { DOCS_SUBTITLE_MAX, DOCS_TITLE_MAX } from "@/lib/portal-look";
+
 import { defineOperation, OperationError } from "./define";
 
 /**
@@ -268,4 +270,96 @@ export const updateBoardTranslation = defineOperation({
   output: boardTranslation,
   example: { keepUpToDate: false, name: "Funktionswünsche", description: "Was wir als Nächstes bauen sollen." },
   run: ({ projectId }, input) => saveTranslation(BOARD, projectId, input),
+});
+
+/**
+ * The docs home's title and subtitle in each language (docs/plan.md, Languages, L15), as a label's name and description
+ * (`project.docsHomeTranslations`). Only one with words of the team's is translated: else readers see the portal's own,
+ * already in their language (as `sample`, so nothing says it's being translated).
+ */
+const docsHomeTranslation = z
+  .object({
+    language: z.string().describe("The language's code").meta({ examples: ["de"] }),
+    title: z.string().nullable().describe("Its title there (empty: the portal's own; null: none yet, readers see the default language's)").meta({ examples: ["Wie können wir helfen?"] }),
+    subtitle: z.string().nullable().describe("Its subtitle there (as for title)").meta({ examples: ["Anleitungen und Antworten."] }),
+    keepUpToDate: keepUpToDateOutput,
+  })
+  .describe("The docs home's title and subtitle in one of the project's languages");
+
+async function docsHomeLabel(db: Prisma.TransactionClient | typeof prisma, projectId: string, lock = false): Promise<Label> {
+  const forUpdate = lock ? Prisma.sql`FOR NO KEY UPDATE` : Prisma.empty;
+  const [row] = await db.$queryRaw<{ name: string; description: string; translations: unknown }[]>`
+    SELECT "docsTitle" AS name, "docsSubtitle" AS description, "docsHomeTranslations" AS translations FROM project WHERE id = ${projectId} ${forUpdate}`;
+  return { ...row!, sample: !row!.name && !row!.description };
+}
+
+const asDocsHome = ({ language, name, description, keepUpToDate }: ReturnType<typeof translationIn>) => ({ language, title: name, subtitle: description, keepUpToDate });
+
+/** The docs home's translations, as docsHome.getTranslations answers. */
+export async function docsHomeTranslations(projectId: string) {
+  const [label, languages] = await Promise.all([docsHomeLabel(prisma, projectId), translationLanguages(projectId)]);
+  return languages.map(({ code, automatic }) => asDocsHome(translationIn(label, code, automatic)));
+}
+
+export const getDocsHomeTranslations = defineOperation({
+  name: "docsHome.getTranslations",
+  title: "Get docs home translations",
+  summary: "The docs home's title and subtitle in each of the project's languages: the translation readers see, and whether it's kept up to date.",
+  method: "GET",
+  path: "/docs-home/translations",
+  scope: "read",
+  access: "team",
+  input: z.object({}),
+  output: z.object({ translations: z.array(docsHomeTranslation).describe("One per language, in the project's order") }).describe("The docs home's translations"),
+  run: async ({ projectId }) => ({ translations: await docsHomeTranslations(projectId) }),
+});
+
+export const updateDocsHomeTranslation = defineOperation({
+  name: "docsHome.updateTranslation",
+  title: "Update docs home translation",
+  summary:
+    "Set the docs home's title and subtitle in one of the project's languages: the team's own (never replaced), or kept up to date (`keepUpToDate`), translated again in the background from its title and subtitle (costs credits where they're on).",
+  method: "PATCH",
+  path: "/docs-home/translations/{language}",
+  scope: "write",
+  access: "admin",
+  errors: [409],
+  input: z.object({
+    language,
+    keepUpToDate: z.boolean().describe("Kept up to date by AI (not with AI off); the title and subtitle sent are then left out").meta({ examples: [false] }),
+    title: z.string().trim().max(DOCS_TITLE_MAX).optional().describe(`Its title there, up to ${DOCS_TITLE_MAX} characters; left out, it stays as it was there`).meta({ examples: ["Wie können wir helfen?"] }),
+    subtitle: z.string().trim().max(DOCS_SUBTITLE_MAX).optional().describe(`Its subtitle there, up to ${DOCS_SUBTITLE_MAX} characters; left out, it stays as it was there`).meta({ examples: ["Anleitungen und Antworten."] }),
+  }),
+  output: docsHomeTranslation,
+  example: { keepUpToDate: false, title: "Wie können wir helfen?", subtitle: "Anleitungen und Antworten." },
+  run: async ({ projectId }, input) => {
+    if (input.keepUpToDate && !aiEnabled()) {
+      throw new OperationError(409, "ai_off", "Translating needs AI, and it's off on this server");
+    }
+    const saved = await prisma.$transaction(async (tx) => {
+      // The project's row (the docs home's) before the language's, as every languages save and the labels job's write lock them.
+      const label = await docsHomeLabel(tx, projectId, true);
+      const [found] = await tx.$queryRaw<{ automatic: boolean }[]>`SELECT automatic FROM project_language WHERE "projectId" = ${projectId} AND code = ${input.language} FOR SHARE`;
+      if (!found) {
+        throw new OperationError(400, "invalid_input", `${LANGUAGES[input.language].name} isn't one of your languages`);
+      }
+      const was = (label.translations as LabelTranslations)[input.language];
+      const source = labelSource(label.name, label.description);
+      // As a label's (saveTranslation): one made from text since changed is never kept as the team's.
+      const current = !!was && (!was.auto || was.source === source);
+      const entry: LabelTranslation = input.keepUpToDate
+        ? { name: was?.name ?? "", description: was?.description ?? "", auto: true, source: was?.auto && was.source === source ? was.source : null }
+        : { name: input.title ?? (current ? was.name : ""), description: input.subtitle ?? (current ? (was.description ?? "") : ""), auto: false, source };
+      if (!input.keepUpToDate && !entry.name && !entry.description) {
+        throw new OperationError(400, "invalid_input", "Give it a title or a subtitle");
+      }
+      const translations = { ...(label.translations as LabelTranslations), [input.language]: entry };
+      await tx.$executeRaw`UPDATE project SET "docsHomeTranslations" = ${JSON.stringify(translations)}::jsonb WHERE id = ${projectId}`;
+      return { label: { ...label, translations }, automatic: found.automatic };
+    });
+    if (input.keepUpToDate) {
+      await queueLabels(projectId, [input.language]);
+    }
+    return asDocsHome(translationIn(saved.label, input.language, saved.automatic));
+  },
 });

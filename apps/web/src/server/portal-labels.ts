@@ -1,5 +1,6 @@
 import { labelIn } from "@tuti/jobs";
 
+import type { DocsHome } from "@/lib/portal-look";
 import { portalLanguage } from "@/lib/portal-request";
 
 /**
@@ -20,4 +21,13 @@ export async function boardNames(languages?: { language: string | null; defaultL
     }
     return { ...board, lang: defaultLanguage ?? undefined };
   };
+}
+
+/**
+ * The docs home's title and subtitle in `language` where they're translated and current (docs/plan.md, Languages, L15),
+ * with that language as its `lang`; else the team's, as they are (marked with the team's language by the page).
+ */
+export function docsHomeIn(home: DocsHome, translations: unknown, language: string | null | undefined): DocsHome {
+  const translated = labelIn({ name: home.title, description: home.subtitle, translations }, language);
+  return translated ? { ...home, title: translated.name, subtitle: translated.description, lang: language! } : home;
 }

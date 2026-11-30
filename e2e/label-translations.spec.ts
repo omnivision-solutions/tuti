@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 
 import { checkpoints } from "./checkpoint";
 import { query } from "./db";
-import { APP_URL } from "./env";
+import { APP_URL, portalUrl } from "./env";
 import { expect, test } from "./fixtures";
 import { apiFor, createProject, signUp } from "./helpers";
 import { nextModelReply } from "./model";
 
-/** Labels' translations (docs/plan.md, Languages, L13): a collection's name and description in the project's languages. */
+/** Labels' translations (docs/plan.md, Languages, L13 and L15): a collection's name and description, a tab's and the docs home's, in the project's languages. */
 
 test("a collection's settings show its name in each language: German kept up to date, French added by the team, then edited and kept up to date again; on a phone too", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
@@ -200,4 +200,62 @@ test("a board's settings show its name in each language, after its details: Germ
   await expect(german.getByRole("switch", { name: "Keep up to date" })).toHaveCount(0);
   await german.getByRole("button", { name: "Cancel" }).click();
   await expect(german).toBeHidden();
+});
+
+test("the docs home's settings show its title and subtitle in each language once the team writes one: German kept up to date, French the team's; readers see them at its address", async ({ browser }, testInfo) => {
+  test.setTimeout(90_000);
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  // In its title, so this journey's requests to the model are told apart from others running alongside.
+  const token = randomUUID().slice(0, 8);
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/languages", { languages: [{ code: "de", live: true }, { code: "fr", newPages: "manual" }] }, "PATCH");
+
+  // The portal's own title and subtitle (already in each language): nothing to translate, no Translations.
+  await owner.setViewportSize({ width: 1280, height: 800 });
+  await owner.goto(`/app/${slug}/settings/docs-home`);
+  await expect(owner.getByRole("textbox", { name: "Title" })).toHaveValue("");
+  await expect(owner.getByRole("list", { name: "Translations" })).toHaveCount(0);
+
+  // The team's title and subtitle: German translated in the background.
+  await nextModelReply(JSON.stringify({ segments: { "0.n": `Hilfe ${token}`, "0.d": "Anleitungen und Antworten." } }), token);
+  await api("/branding", { docsHome: { title: `Help ${token}`, subtitle: "Guides and answers." } }, "PATCH");
+  const card = owner.getByRole("list", { name: "Translations" });
+  const row = (code: string) => card.getByRole("listitem").filter({ has: owner.getByText(code, { exact: true }) });
+  await expect(async () => {
+    await owner.reload();
+    await expect(row("de")).toContainText(`Hilfe ${token}`, { timeout: 1000 });
+  }).toPass();
+  await expect(row("de")).toContainText("Anleitungen und Antworten.");
+  await expect(row("de")).toContainText("Automatic");
+  await expect(row("fr")).toContainText("Not translated: readers see the English title");
+  await checkpoint(owner, "docs-home-translations", { fullPage: false });
+
+  // French, the team's own: a title only.
+  await owner.getByRole("button", { name: "Add Français" }).click();
+  const dialog = owner.getByRole("dialog", { name: "In Français" });
+  await dialog.getByRole("textbox", { name: "Title" }).fill("Aide");
+  await expect(dialog.getByRole("textbox", { name: "Subtitle" })).toHaveValue("");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByText("Saved the Français title")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(row("fr")).toContainText("Aide");
+  await expect(row("fr")).toContainText("Edited");
+
+  // Readers at German's address see its title and subtitle, marked as German; at the default address, the team's.
+  const reader = await (await browser.newContext({ baseURL: portalUrl(slug) })).newPage();
+  await reader.goto("/de/docs");
+  await expect(reader.getByRole("heading", { level: 1 })).toHaveText(`Hilfe ${token}`);
+  await expect(reader.getByRole("heading", { level: 1 })).toHaveAttribute("lang", "de");
+  await expect(reader.getByText("Anleitungen und Antworten.")).toBeVisible();
+  await reader.goto("/docs");
+  await expect(reader.getByRole("heading", { level: 1 })).toHaveText(`Help ${token}`);
+
+  // On a phone: the rows fit.
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await row("fr").scrollIntoViewIfNeeded();
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await checkpoint(owner, "docs-home-translations-phone", { fullPage: false });
 });
