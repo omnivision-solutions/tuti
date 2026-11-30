@@ -382,6 +382,7 @@ import {
   getSitemapFile,
 } from "./portal-files";
 import { continueToPortal } from "./portal-handoff";
+import { getPortalPost } from "./portal-post";
 import { getPortalRoadmap } from "./portal-roadmap";
 import { getPortalShell } from "./portal-shell";
 import {
@@ -601,6 +602,7 @@ export const all = [
   continueToPortal,
   getPortalFeedback,
   getPortalBoard,
+  getPortalPost,
   getPortalShell,
   listInboxViews,
   getInboxList,
