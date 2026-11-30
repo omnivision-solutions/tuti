@@ -1114,6 +1114,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
         return;
       }
       getToken = fn;
+      // The last person's language counts on a page that signs people in (wanted): the script's words in it.
+      relabel();
       // Read before it's reset below: a count from a panel means the team writes to people here, even
       // if the inbox flag the script read is from before it was turned on.
       var check = unseen || inbox || privatePortal || forGroups;
@@ -1189,11 +1191,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       to.__tutiTold = true;
       target.postMessage({ type: ${JSON.stringify(WIDGET_IDENTIFY_MESSAGE)}, token: token }, origin);
     };
-    if (!getToken) {
-      // Nobody's signed in on this page: the last person's language is forgotten.
-      learnLocale(null);
-      return tell(null);
-    }
+    if (!getToken) return tell(null);
     var asked = (to.__tutiAsked = (to.__tutiAsked || 0) + 1);
     Promise.resolve()
       .then(function () { return getToken(); })

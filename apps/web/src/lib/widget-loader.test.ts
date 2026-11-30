@@ -2346,15 +2346,22 @@ test("a panel handed a token stays where it is while its page still loads, when 
   expect(page.inlineFrames.map((frame) => frame.src)).toEqual(["https://acme.tuti.example/widget?display=inline"]);
 });
 
-test("a page that signs nobody in (no identify) doesn't take the last person's language, and forgets it", async () => {
+test("a page that signs nobody in (no identify) doesn't take the last person's language; one that signs them in after it loads does", async () => {
   const page = loadWidget({ latest: LANGUAGES, browserLanguages: ["en"], before: (page) => page.stored.set("tuti:locale:acme", "de") });
   await settled();
   page.Tuti.open();
   expect(page.frame!.src).toBe("https://acme.tuti.example/widget");
   page.message(page.frame!.contentWindow, { type: "tuti:ready" });
   await settled();
-  expect(page.stored.has("tuti:locale:acme")).toBe(false);
   expect(page.frame!.src).toBe("https://acme.tuti.example/widget");
+  // Kept for the pages that sign people in: one that calls Tuti.identify late (after its own sign-in check) has it then.
+  expect(page.stored.get("tuti:locale:acme")).toBe("de");
+  const late = loadWidget({ latest: LANGUAGES, browserLanguages: ["en"], narrow: true, before: (page) => page.stored.set("tuti:locale:acme", "de") });
+  await settled();
+  late.Tuti.identify(() => tokenWith({ sub: "u1", locale: "de" }));
+  expect(late.panel.children.some((child) => child instanceof FakeElement && child.getAttribute("aria-label") === "Schließen")).toBe(true);
+  late.Tuti.open();
+  expect(late.frame!.src).toBe("https://acme.tuti.example/de/widget");
 });
 
 test("the site's locale wins over the identify token's", async () => {
