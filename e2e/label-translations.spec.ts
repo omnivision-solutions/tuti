@@ -297,7 +297,7 @@ test("the navigation's settings show its links' labels in each language: German 
   await expect(owner.getByText("Saved the Français labels")).toBeVisible();
   await expect(dialog).toBeHidden();
   await expect(row("fr")).toContainText("Tarifs");
-  await expect(row("fr")).toContainText("1 of 2 as written");
+  await expect(row("fr")).toContainText("2 of 3 as written");
   await expect(row("fr")).toContainText("Edited");
 
   // Readers at German's address see its labels, marked as German; at the default address, the team's.
@@ -342,14 +342,14 @@ test("the widget's settings show its panel's words in each language: German kept
   await expect(owner.getByRole("heading", { name: "Install" })).toBeVisible();
   await expect(owner.getByRole("list", { name: "Translations" })).toHaveCount(0);
 
-  // Home's heading and a quick link: German translated in the background.
-  await nextModelReply(JSON.stringify({ segments: { "0.n": `Hilfe ${token}`, "1.n": "Statusseite" } }), token);
-  await api("/widget", { title: `Help ${token}`, links: [{ label: "Status", url: "https://status.example.com" }] }, "PATCH");
+  // Home's heading, greeting and a quick link: German translated in the background.
+  await nextModelReply(JSON.stringify({ segments: { "0.n": `Hilfe ${token}`, "1.n": "Hallo!", "2.n": "Statusseite" } }), token);
+  await api("/widget", { title: `Help ${token}`, greeting: "Hi!", links: [{ label: "Status", url: "https://status.example.com" }] }, "PATCH");
   const card = owner.getByRole("list", { name: "Translations" });
   const row = (code: string) => card.getByRole("listitem").filter({ has: owner.getByText(code, { exact: true }) });
   await expect(async () => {
     await owner.reload();
-    await expect(row("de")).toContainText(`Hilfe ${token} · Statusseite`, { timeout: 1000 });
+    await expect(row("de")).toContainText(`Hilfe ${token} · Hallo! · Statusseite`, { timeout: 1000 });
   }).toPass();
   await expect(row("de")).toContainText("Automatic");
   await expect(row("fr")).toContainText("Not translated: readers see the English words");
@@ -370,7 +370,8 @@ test("the widget's settings show its panel's words in each language: German kept
   const reader = await (await browser.newContext({ baseURL: portalUrl(slug) })).newPage();
   await reader.goto("/de/widget");
   await expect(reader.getByText(`Hilfe ${token}`)).toHaveAttribute("lang", "de");
-  await expect(reader.getByRole("link", { name: "Statusseite" })).toBeVisible();
+  await expect(reader.getByText("Hallo!")).toHaveAttribute("lang", "de");
+  await expect(reader.getByRole("link", { name: "Statusseite" }).getByText("Statusseite")).toHaveAttribute("lang", "de");
   await reader.goto("/widget");
   await expect(reader.getByText(`Help ${token}`)).toBeVisible();
 });
