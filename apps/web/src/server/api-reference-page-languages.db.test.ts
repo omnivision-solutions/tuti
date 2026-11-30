@@ -184,3 +184,30 @@ test("a group's card shows its description's first line, with that line's langua
   expect(card.length).toBeGreaterThan(0);
   expect([...new Set(card.map(([lang]) => lang))]).toEqual(["de"]);
 });
+
+/** The Markdown address an operation's page links to (Copy page's menu, and the prompt it gives AI tools). */
+function markdownUrls(node: unknown, out: string[] = []): string[] {
+  if (Array.isArray(node)) {
+    for (const child of node) markdownUrls(child, out);
+  } else if (node && typeof node === "object" && "props" in node) {
+    const props = (node as { props: Record<string, unknown> }).props;
+    if (typeof props.markdownUrl === "string") out.push(props.markdownUrl);
+    markdownUrls(props.children, out);
+  }
+  return out;
+}
+
+test("an operation's page at a language's address links to its Markdown there, in the words it shows", async () => {
+  const page = async () => markdownUrls(await rendered(await DocsOperationPage({ params: Promise.resolve({ project: project.slug, slug: "api", operation: "list-posts" }) } as never)));
+  at("de");
+  const german = await page();
+  expect(german.length).toBeGreaterThan(0);
+  for (const url of german) expect(url).toMatch(/\/de\/docs\/api\/list-posts\.md$/);
+  at(null);
+  const english = await page();
+  expect(english.length).toBeGreaterThan(0);
+  for (const url of english) {
+    expect(url).toMatch(/\/docs\/api\/list-posts\.md$/);
+    expect(url).not.toContain("/de/");
+  }
+});

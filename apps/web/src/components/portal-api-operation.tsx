@@ -32,7 +32,7 @@ import { docsTree, type DocsTree } from "@/lib/docs-tree";
 import type { PortalDocsPage } from "@/lib/portal-docs-reads";
 import type { ApiReferencePage } from "@/server/api-reference-queries";
 import type { DocsContents } from "@/server/docs-queries";
-import { pageTranslator, portalLinks, teamLanguage } from "@/lib/portal-request";
+import { pageTranslator, portalLanguage, portalLinks, teamLanguage } from "@/lib/portal-request";
 
 /** The page's own words (the spec's text is the team's). */
 type Translate = Awaited<ReturnType<typeof pageTranslator<"apiReference">>>["t"];
@@ -501,6 +501,8 @@ function tabTree(docs: DocsContents, page: Reference) {
  */
 export async function ApiOperationPage({ docs, site, page, operation }: { docs: DocsContents; site: { address: string }; page: Reference; operation: ApiOperation }) {
   const at = await portalLinks();
+  // Its Markdown at the page's own address (/de/docs/…/<operation>.md, in the words it shows), as an article's is.
+  const { prefix } = await portalLanguage();
   const { t } = await pageTranslator("apiReference");
   const team = await teamLanguage();
   const tree = tabTree(docs, page);
@@ -512,7 +514,7 @@ export async function ApiOperationPage({ docs, site, page, operation }: { docs: 
   const actions = (
     <ArticleActions
       markdown={operationMarkdown(page.doc, operation, { base: page.reference.baseUrl ?? undefined })}
-      markdownUrl={`${site.address}/docs/${page.reference.slug}/${operation.slug}.md`}
+      markdownUrl={`${site.address}${prefix}/docs/${page.reference.slug}/${operation.slug}.md`}
     />
   );
   return (
