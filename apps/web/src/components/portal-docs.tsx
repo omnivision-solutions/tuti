@@ -627,7 +627,7 @@ export async function DocsTabsRow({ docs, active }: { docs: PortalDocs; active: 
  * (`<details>`, so it works without JavaScript), then the articles in none under "More".
  * `current` is the page's slug (one name per page under /docs), marked as the current page.
  */
-async function DocsTree({ tree, current, extra }: { tree: DocsTree; current: string | null; extra?: React.ReactNode }) {
+async function DocsTree({ tree, current, extra, where }: { tree: DocsTree; current: string | null; extra?: React.ReactNode; where: "side" | "menu" }) {
   const at = await portalLinks();
   // The team's names and titles: in the default language under another's address (teamLanguage).
   const lang = await teamLanguage();
@@ -694,9 +694,9 @@ async function DocsTree({ tree, current, extra }: { tree: DocsTree; current: str
       {tree.collections.length > 0 && (
         <div className="flex flex-col gap-5">
           {tree.collections.map((collection) => (
-            // Named by its heading's name, read in that name's language (the copies in the sidebar and the phone menu say the same).
-            <div key={collection.slug} role="group" aria-labelledby={`docs-section-${collection.slug}`}>
-              {link(collection.slug, collection.name, locked(collection.name, collection.locked, collection.lang, `docs-section-${collection.slug}`), "gap-2 py-1 text-[0.8125rem] font-semibold text-foreground aria-[current=page]:font-semibold")}
+            // Named by its heading's name, read in that name's language; `where` keeps the sidebar's and the phone menu's ids apart.
+            <div key={collection.slug} role="group" aria-labelledby={`docs-${where}-section-${collection.slug}`}>
+              {link(collection.slug, collection.name, locked(collection.name, collection.locked, collection.lang, `docs-${where}-section-${collection.slug}`), "gap-2 py-1 text-[0.8125rem] font-semibold text-foreground aria-[current=page]:font-semibold")}
               {contents(collection)}
             </div>
           ))}
@@ -751,7 +751,8 @@ export async function DocsLayout({
 }) {
   const shown = tree && (tree.collections.length > 0 || tree.uncollected.length > 0 || tree.references.length > 0 || extra) ? tree : null;
   // Without a tree (a tab's overview), the team's sidebar links alone, where it has some.
-  const nav = shown ? <DocsTree tree={shown} current={current} extra={extra} /> : <DocsSidebarLinks />;
+  // Drawn in the sidebar and in the phone menu (or, without JavaScript, above the page: never beside the menu's).
+  const nav = (where: "side" | "menu") => (shown ? <DocsTree tree={shown} current={current} extra={extra} where={where} /> : <DocsSidebarLinks />);
   const column = (node: React.ReactNode) => (shown ? node : <IfSidebarLinks>{node}</IfSidebarLinks>);
   // Keep the desktop columns (and header) in place when moving between articles. Short articles keep the same 40.5rem
   // measure and left edge, with empty space where its outline would be.
@@ -766,7 +767,7 @@ export async function DocsLayout({
       {column(
         <aside className={cn("-my-10 hidden w-64 shrink-0 md:block", reading && READING_HIDES)}>
           <div className="sticky top-[var(--portal-header-height,0px)] max-h-[calc(100dvh-var(--portal-header-height,0px))] overflow-y-auto py-8 pr-4 [scrollbar-width:thin]">
-            {nav}
+            {nav("side")}
           </div>
         </aside>
       )}
@@ -791,11 +792,11 @@ export async function DocsLayout({
         {column(
           <>
             {/* On phones and tablets the tree is in the header's menu; without JavaScript (no menu), above the page. */}
-            <PortalMenuPart>{nav}</PortalMenuPart>
+            <PortalMenuPart>{nav("menu")}</PortalMenuPart>
             <noscript>
               <details className="rounded-xl border md:hidden">
                 <summary className="cursor-pointer px-4 py-2 text-sm font-medium">{browse}</summary>
-                <div className="border-t p-2">{nav}</div>
+                <div className="border-t p-2">{nav("menu")}</div>
               </details>
             </noscript>
           </>

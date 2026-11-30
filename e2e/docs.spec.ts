@@ -961,6 +961,13 @@ test("the team arranges the docs: collections three levels deep, moves with the 
   const lastRow = tree.getByRole("link", { name: "Inviting your team" });
   await expect(lastRow).toHaveAttribute("aria-current", "page");
   await expect(lastRow).toBeInViewport({ ratio: 1 });
+  // And after moving between pages without a reload (here Back, from the tree's first page): in view again.
+  await tree.getByRole("link", { name: "Billing", exact: true }).click();
+  await expect(visitor).toHaveURL(/\/docs\/billing$/);
+  await expect(lastRow).not.toBeInViewport();
+  await visitor.goBack();
+  await expect(lastRow).toHaveAttribute("aria-current", "page");
+  await expect(lastRow).toBeInViewport({ ratio: 1 });
   await visitor.setViewportSize({ width: 1280, height: 720 });
 
   // The widget's Docs tab goes a level at a time: a collection opens its own list, with a way back.
