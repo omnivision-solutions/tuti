@@ -486,8 +486,7 @@ the list picks none to approve at once.
     Tuti's own tints' lightness in each mode, in the accent's hue) on the portal's pages and the widget's panel. Used
     sparingly: the accent is only the letter mark, the page's one filled primary, links, focus rings, toggles that are
     on, a vote cast (its soft tint and a thin inset ring in it, the chevron in the accent: never a fill alone, as a grey or
-    black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the team's replies (a soft tint),
-    the docs tree's current page (its text, a little heavier, no fill),
+    black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the docs "On this page" section being read (its name and dot), the docs tree's current page (its text, a little heavier, no fill), the team's replies (a soft tint),
     the widget's header and launcher (unless Settings → Widget gives it a colour of its own, or the accent wouldn't stand
     out on a light page and a dark one: the launcher is one colour on any site, so it's the brand green then). Every
     other selected state is neutral (`bg-accent text-foreground`): the open board in a rail, the picked pill, the open
@@ -661,7 +660,7 @@ the list picks none to approve at once.
     screen a thin bar under it). At its end: "Was this helpful?" (Yes and No with thumbs, no rule above), Previous and Next
     cards, Related articles, and "Still stuck?" (Ask AI
     and Contact us as quiet buttons) on a soft grey fill. With two or more
-    sections, "On this page" on the right from 1280px (13rem, flush with its label, no rule; the section being read in the text colour). Every docs page uses
+    sections, "On this page" on the right from 1280px (13rem, after a list icon, no rule; the section being read in the accent, a dot sliding beside it). Every docs page uses
     the same desktop container (79rem, the header 82rem; from 1536px 97rem and 100rem) so navigation keeps the logo, tree and article's left edge in place.
     The text keeps 65–70 characters a line between the two (a 46rem column; 64ch
     at 1280px); below 1280px "On this page" is a compact menu under the title. Without sections the text is a 43rem

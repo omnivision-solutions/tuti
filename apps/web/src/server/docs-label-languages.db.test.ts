@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { labelSource } from "@tuti/jobs";
+import { labelSource, translationSource } from "@tuti/jobs";
 import { beforeEach, expect, test } from "vitest";
 
 import { call } from "@/test/call";
@@ -11,7 +11,7 @@ import { docsContents, docsTree } from "./docs-queries";
 import { createArticle, createCollection, createTab, publishArticle } from "./operations/docs";
 import { updateLanguages } from "./operations/languages";
 
-/** The docs' collection and tab names in the page's language (docs/plan.md L9). */
+/** The docs' collection and tab names, and its articles' titles, in the page's language (docs/plan.md L9, L8). */
 
 let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;
@@ -74,4 +74,42 @@ test("locked for this reader, a tab and its collections still show their names i
   const docs = await docsContents(project.slug, { reader: SIGNED_OUT });
   expect(docs.tabs[0]).toMatchObject({ name: "Anleitungen", lang: "de", locked: true });
   expect(docs.collections[0]).toMatchObject({ name: "Abrechnung", lang: "de", locked: true });
+});
+
+/** Paying by card's German version: published, kept up to date (`automatic`) from the article titled `from`, or the team's. */
+async function germanVersion({ automatic = false, from = "Paying by card" } = {}) {
+  const article = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug: "paying-by-card" } });
+  const sourceHash = translationSource({ ...article, title: from }).hash;
+  await prisma.articleTranslation.create({
+    data: { articleId: article.id, projectId: project.id, language: "de", automatic, sourceHash, title: "Mit Karte zahlen", slug: "mit-karte-zahlen", body: "Mit Karte zahlen.", publishedAt: new Date() },
+  });
+}
+
+test("at a language's address, an article with a version there the team wrote is listed by its title and slug there, marked as in it", async () => {
+  await germanVersion();
+  at("de");
+  const docs = await docsContents(project.slug);
+  const listed = { slug: "paying-by-card", title: "Mit Karte zahlen", lang: "de", own: "mit-karte-zahlen" };
+  expect(docs.collections[0]!.articles).toEqual([listed]);
+  // The tree beside every docs page too.
+  expect(docsTree(docs, null, null).collections[0]!.articles).toEqual([listed]);
+  // Locked for this reader, still by its title there.
+  await prisma.article.updateMany({ where: { projectId: project.id }, data: { access: "SIGNED_IN", noAccess: "LOCK" } });
+  expect((await docsContents(project.slug, { reader: SIGNED_OUT })).collections[0]!.articles).toEqual([{ ...listed, locked: true }]);
+});
+
+test("an article's version kept up to date is listed while it's made from the article's text as it is", async () => {
+  await germanVersion({ automatic: true });
+  at("de");
+  expect((await docsContents(project.slug)).collections[0]!.articles).toEqual([{ slug: "paying-by-card", title: "Mit Karte zahlen", lang: "de", own: "mit-karte-zahlen" }]);
+});
+
+test("an article without a current version at the address (made from an older text, or none) keeps the team's title and slug", async () => {
+  await germanVersion({ automatic: true, from: "Paying by cheque" });
+  at("de");
+  expect((await docsContents(project.slug)).collections[0]!.articles).toEqual([{ slug: "paying-by-card", title: "Paying by card" }]);
+  at("fr");
+  expect((await docsContents(project.slug)).collections[0]!.articles).toEqual([{ slug: "paying-by-card", title: "Paying by card" }]);
+  at(null);
+  expect((await docsContents(project.slug)).collections[0]!.articles).toEqual([{ slug: "paying-by-card", title: "Paying by card" }]);
 });

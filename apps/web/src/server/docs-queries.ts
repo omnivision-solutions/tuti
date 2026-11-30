@@ -127,8 +127,12 @@ export const answerableArticle = { ...published, listing: { not: "HIDDEN" }, sam
 /** Readable at its link (its page and .md): listed everywhere, or unlisted. Hidden and AI-only articles have no page. */
 export const servedArticle = { ...published, listing: { in: ["EVERYWHERE", "UNLISTED"] } } satisfies Prisma.ArticleWhereInput;
 
-/** An article in a list: `locked` when this reader may not read it but sees its title with a lock. */
-export type DocsArticleLink = { slug: string; title: string; locked?: true };
+/**
+ * An article in a list, by its default-language `slug`: `locked` when this reader may not read it but sees its title with
+ * a lock. At another language's address, where it has a current version there (the one its page shows), its `title` is
+ * that version's, `lang` its language and `own` its slug there (docs/plan.md, Languages); else the default language's.
+ */
+export type DocsArticleLink = { slug: string; title: string; locked?: true; lang?: string; own?: string };
 
 /** A published API reference with something on the help center, as the tree and a tab's landing list it. */
 export type DocsReferenceLink = { slug: string; name: string };
@@ -196,7 +200,7 @@ export const articleTabs = (docs: DocsContents) =>
 export const docsContents = cache(async (projectSlug: string, options: { reader?: Reader; indexable?: boolean; locks?: boolean } = {}) => {
   const listed = { ...listedArticle, ...(options.indexable && { noindex: false, sample: false }) };
   // Sorted here (inArticleOrder), not by the database: its title order puts "Step 10" before "Step 2".
-  const articleSelect = { where: listed, select: { projectId: true, slug: true, title: true, order: true, ...levelSelect } } as const;
+  const articleSelect = { where: listed, select: { id: true, projectId: true, slug: true, title: true, order: true, ...levelSelect } } as const;
   const [rows, uncollected, tabRows, referenceRows] = await Promise.all([
     prisma.collection.findMany({
       where: { project: { slug: projectSlug } },
@@ -241,7 +245,14 @@ export const docsContents = cache(async (projectSlug: string, options: { reader?
   ]);
   type Row = (typeof rows)[number];
   // Names and descriptions in the page's language where they're translated (docs/plan.md L9), else the team's.
-  const { language } = await portalLanguage();
+  const { language, defaultLanguage } = await portalLanguage();
+  // Articles' titles and slugs in it, where they have a current version there (docs/plan.md, Languages): one read for all.
+  const other = language && defaultLanguage && language !== defaultLanguage ? language : null;
+  const versions = other ? await translatedInto([...rows.flatMap((row) => row.articles), ...uncollected], [other]) : null;
+  const titled = ({ id, slug, title }: { id: string; slug: string; title: string }) => {
+    const version = versions?.get(id)?.[0];
+    return version ? { slug, title: version.title, lang: version.language, ...(version.slug !== slug && { own: version.slug }) } : { slug, title };
+  };
   const named = (row: { name: string; description?: string; translations: unknown }) => {
     const translated = labelIn(row, language);
     return translated ? { name: translated.name, description: translated.description, lang: language! } : { name: row.name, description: row.description ?? "" };
@@ -264,8 +275,8 @@ export const docsContents = cache(async (projectSlug: string, options: { reader?
   const allowed = (row: Row) => readable(reader, row, row.parentId === null && row.tabId ? tabOf.get(row.tabId) : null);
   // In a collection (or tab) this reader may read (`above`: its levels): the articles they may, and the locked ones by title.
   const articlesFor = (articles: Row["articles"], above: Parameters<typeof locks>): DocsArticleLink[] =>
-    inArticleOrder(articles).flatMap(({ slug, title, ...level }) =>
-      readable(reader, level) ? [{ slug, title }] : withLocks && locks(...above, level) ? [{ slug, title, locked: true as const }] : [],
+    inArticleOrder(articles).flatMap((article) =>
+      readable(reader, article) ? [titled(article)] : withLocks && locks(...above, article) ? [{ ...titled(article), locked: true as const }] : [],
     );
   // Left out (null) when there's nothing in it for this reader.
   const view = (row: Row): DocsCollection | null => {
@@ -332,7 +343,7 @@ export type DocsTreeCollection = {
   lang?: string;
 };
 
-export { articleCount, docsTree, type DocsTree, everyCollection, findCollection } from "@/lib/docs-tree";
+export { articleCount, articleHref, docsTree, type DocsTree, everyCollection, findCollection } from "@/lib/docs-tree";
 export { docsTabPath } from "@/lib/docs-level-above";
 
 type PublishedArticle = NonNullable<Awaited<ReturnType<typeof publishedArticle>>>;
@@ -475,28 +486,34 @@ export async function currentVersions(articles: SourceText[], languages: string[
 }
 
 /**
- * The languages `articles` are translated into (current versions in `languages`, in their order), at each one's slug there,
- * without reading any version's text: only what says it's current, and each article's English (hashed once) where a version
- * kept up to date has to be compared with it. For lists of many (the sitemap).
- * ponytail: the English's hash worked out from its text each time; storing it on the article is the upgrade if this grows.
+ * The languages `articles` are translated into (current versions in `languages`, in their order), at each one's slug and
+ * title there, without reading any version's text: only what says it's current, compared, where a version is kept up to
+ * date, with the hash of the article's text as it is: the one stored on it (storeSourceHash; a change to its text clears
+ * it), else worked out from its text. For lists of many (the docs' tree, the sitemap).
  */
-export async function translatedInto(articles: { id: string; slug: string }[], languages: string[]): Promise<Map<string, { language: string; slug: string }[]>> {
-  const out = new Map<string, { language: string; slug: string }[]>();
+export async function translatedInto(articles: { id: string; slug: string }[], languages: string[]): Promise<Map<string, { language: string; slug: string; title: string }[]>> {
+  const out = new Map<string, { language: string; slug: string; title: string }[]>();
   if (articles.length === 0 || languages.length === 0) {
     return out;
   }
   const slugs = new Map(articles.map((article) => [article.id, article.slug]));
   const versions = await prisma.articleTranslation.findMany({
     where: { articleId: { in: [...slugs.keys()] }, language: { in: languages }, publishedAt: { not: null } },
-    select: { articleId: true, language: true, slug: true, automatic: true, sourceHash: true },
+    select: { articleId: true, language: true, slug: true, title: true, automatic: true, sourceHash: true },
   });
   const compared = [...new Set(versions.filter((version) => version.automatic).map((version) => version.articleId))];
+  const stored = compared.length > 0 ? await prisma.article.findMany({ where: { id: { in: compared } }, select: { id: true, sourceHash: true } }) : [];
+  // Only an article without one stored yet has its text read and hashed.
+  const unstored = stored.filter((article) => !article.sourceHash).map((article) => article.id);
   const sources =
-    compared.length > 0 ? await prisma.article.findMany({ where: { id: { in: compared } }, select: { id: true, title: true, description: true, keywords: true, body: true, content: true } }) : [];
-  const hashes = new Map(sources.map((article) => [article.id, translationSource(article).hash]));
+    unstored.length > 0 ? await prisma.article.findMany({ where: { id: { in: unstored } }, select: { id: true, title: true, description: true, keywords: true, body: true, content: true } }) : [];
+  const hashes = new Map([
+    ...stored.flatMap((article) => (article.sourceHash ? [[article.id, article.sourceHash] as const] : [])),
+    ...sources.map((article) => [article.id, translationSource(article).hash] as const),
+  ]);
   for (const version of versions.sort((a, b) => languages.indexOf(a.language) - languages.indexOf(b.language))) {
     if (!version.automatic || version.sourceHash === hashes.get(version.articleId)) {
-      out.set(version.articleId, [...(out.get(version.articleId) ?? []), { language: version.language, slug: version.slug ?? slugs.get(version.articleId)! }]);
+      out.set(version.articleId, [...(out.get(version.articleId) ?? []), { language: version.language, slug: version.slug ?? slugs.get(version.articleId)!, title: version.title }]);
     }
   }
   return out;

@@ -9,6 +9,7 @@ import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/ro
 import DocsSlugPage, { generateMetadata } from "@/app/portal/[project]/(site)/docs/[slug]/page";
 import { generateMetadata as docsHomeMetadata } from "@/app/portal/[project]/(site)/docs/page";
 import { GET as llmsFull } from "@/app/portal/[project]/(site)/llms-full.txt/route";
+import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as shareImage } from "@/app/portal/[project]/(site)/og/[[...path]]/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { OnThisPage } from "@/components/on-this-page";
@@ -19,6 +20,8 @@ import { previewToken } from "@/server/auth/preview-session";
 import { call } from "@/test/call";
 import { createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
+import { requestContext } from "@/server/trpc/context";
+import { createCaller } from "@/server/trpc/server";
 
 import { portalAddress } from "./custom-domains";
 import { shareCard } from "./share-card";
@@ -399,3 +402,17 @@ test("the docs pages' titles (and the home's default description) are in the pag
   expect((await generateMetadata(params(collection.slug))).title).toBe("Payments · Documentation");
 });
 
+
+test("llms.txt and the widget's lists name it by its German title at the German address, llms.txt linking its German Markdown", async () => {
+  at("de");
+  const index = await (await llms(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text();
+  expect(index).toContain(`[Abrechnung](${portal}/de/docs/abrechnung.md)`);
+  // The widget's Help center and Home's suggested articles (read once, so it's suggested), marked as German.
+  await prisma.articleViewDay.create({ data: { articleId, day: new Date(), views: 1 } });
+  const reader = createCaller(await requestContext(new Headers({ host: request.host })));
+  const [docs, home] = await Promise.all([reader.widget.docs({ project: project.slug }), reader.widget.home({ project: project.slug, docs: true })]);
+  expect((docs.view as { docs: { uncollected: unknown[] } }).docs.uncollected).toEqual([{ slug: "billing", title: "Abrechnung", lang: "de", own: "abrechnung" }]);
+  expect(home.suggested).toEqual([{ slug: "billing", title: "Abrechnung", lang: "de" }]);
+  at("fr");
+  expect(await (await llms(new Request("http://x"), { params: Promise.resolve({ project: project.slug }) })).text()).toContain(`[Billing](${portal}/fr/docs/billing.md)`);
+});
