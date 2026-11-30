@@ -16,7 +16,7 @@ import { portalAddress } from "./custom-domains";
 import { searchDocsAsTyped } from "@/test/docs-readers";
 import { askDocs } from "@/test/ask-ai";
 import { searchesLogged, searchForReader } from "./docs-search";
-import { fillSourceHashes, purgeArticles, translationSource } from "@tuti/jobs";
+import { articleChanged, fillSourceHashes, purgeArticles, translationSource } from "@tuti/jobs";
 import { answerQuestion } from "./operations/docs-ask";
 import { createArticle, publishArticle } from "./operations/docs";
 import { updateLanguages } from "./operations/languages";
@@ -263,7 +263,8 @@ test("however many outdated translations are closer than a current one kept up t
   const sent = JSON.stringify(model.requests.at(-1)!.messages);
   expect(sent).toContain("Mit Karte zahlen.");
   expect(sent).not.toContain("Alte Preise");
-});
+  // 49 articles, each embedded: more than the default 5 s on a loaded machine.
+}, 30_000);
 
 test("the search box as the reader types at a language's address: current translations (the team's, and ones kept up to date from the English as it is) at their slug there; one made from an older English by its English", async () => {
   await article("Billing", "Pay by card.", { title: "Abrechnung", slug: "abrechnung", body: "Mit Karte zahlen." });
@@ -306,6 +307,39 @@ test("outdated translations matching a search can't fill the translations looked
   await article("Payments", "How to pay.", { title: "Zahlung", slug: "zahlung", body: "Unsere Preise." });
   at("de");
   expect(await search("Preise")).toEqual([{ slug: "zahlung", title: "Zahlung", snippet: "Unsere Preise.", lang: "de" }]);
+});
+
+test("a translation whose English changes while a search runs, after it was found by it: left out, never shown at the English's slug as if current", async () => {
+  await article("Shipping", "We ship worldwide.", { title: "Versand", slug: "versand", body: "Versand mit Karte.", kept: true });
+  at("de");
+  // Between finding it and looking up its slug there: an edit to its English (clearing the hash).
+  const query = prisma.$queryRaw.bind(prisma);
+  const spy = vi.spyOn(prisma, "$queryRaw").mockImplementation(((sql: TemplateStringsArray, ...values: unknown[]) => {
+    const edited = Array.isArray(sql) && sql.join("").includes("AS there")
+      ? prisma.$executeRaw`UPDATE article SET title = 'Shipping to Europe' WHERE "projectId" = ${project.id} AND slug = 'shipping'`
+      : Promise.resolve(0);
+    return edited.then(() => query(sql, ...values));
+  }) as typeof prisma.$queryRaw);
+  try {
+    expect(await search("Karte")).toEqual([]);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test("storing an article's hash failing holds up nothing else its job does: its sections are still embedded", async () => {
+  withAi();
+  const { slug } = await article("Shipping", "We ship worldwide.");
+  const { id: articleId } = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug } });
+  await prisma.articleChunk.deleteMany({ where: { articleId } });
+  // The hash's transaction, the job's first: as when the article's lock is waited on past its timeout.
+  const spy = vi.spyOn(prisma, "$transaction").mockRejectedValueOnce(new Error("Transaction already closed"));
+  try {
+    await articleChanged({ articleId }, log);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(await prisma.articleChunk.count({ where: { articleId } })).toBeGreaterThan(0);
 });
 
 test("an article without its hash stored (as after the migration): its translation kept up to date is back once the hashes are filled, as the server does when it starts", async () => {

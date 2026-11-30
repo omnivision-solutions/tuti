@@ -27,7 +27,9 @@ function chunksOf(article: ArticleText | null) {
  * order: chunks are only written while the article still has the text they came from.
  */
 export async function articleChanged({ articleId }: JobInput<"articleChanged">, log: JobLogger): Promise<JobResult> {
-  await storeSourceHash(articleId);
+  // A failure here (its lock waited on past the transaction's timeout) holds up nothing else: the startup and hourly fill
+  // (fillSourceHashes) stores it, and until then its versions kept up to date just aren't counted current.
+  await storeSourceHash(articleId).catch((error: unknown) => log.warn(`Storing article ${articleId}'s hash failed: ${String(error)}`));
   // Its languages kept up to date follow (each its own job: a failure there never holds up search).
   await queueArticleTranslations(articleId).catch((error: unknown) => log.warn(`Queuing article ${articleId}'s translations failed: ${String(error)}`));
   if (!embeddingsEnabled()) {

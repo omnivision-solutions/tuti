@@ -165,11 +165,13 @@ async function searchFor(projectId: string, query: string, limit: number, reader
     searchDocs(projectId, query, limit * 2, reader, { ...options, log: false, vector }),
   ]);
   const slugs = [...new Set([...translated, ...inDefault].filter((result) => !result.method).map((result) => result.slug))];
-  // The article's slug → its current version's there (every translated result has one: searchTranslatedDocs finds current ones).
+  // The article's slug → its current version's there. A translated result without one any more (its English changed since
+  // it was found) is left out: found by its English instead, where that matches.
   const there = await currentSlugs(projectId, slugs, language);
-  const found = new Set(translated.map((result) => result.slug));
+  const byTranslation = translated.filter((result) => there.has(result.slug));
+  const found = new Set(byTranslation.map((result) => result.slug));
   const results = [
-    ...translated.map((result) => ({ ...result, slug: there.get(result.slug) ?? result.slug, lang: language })),
+    ...byTranslation.map((result) => ({ ...result, slug: there.get(result.slug)!, lang: language })),
     ...inDefault
       .filter((result) => result.method || !found.has(result.slug))
       .map((result) => (!result.method && there.has(result.slug) ? { ...result, slug: there.get(result.slug)! } : result)),
