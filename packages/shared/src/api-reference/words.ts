@@ -119,10 +119,12 @@ export function apiWords(doc: ApiDoc, state: ApiReferenceState): string[] {
  */
 export function apiDocIn(doc: ApiDoc, words: ApiWords): { doc: ApiDoc; whole: Set<string> } {
   const whole = new Set<string>();
+  // Its own keys only: a block that reads "toString" isn't the object's method.
+  const of = (block: string) => (Object.hasOwn(words, block) ? words[block] : undefined);
   const translated = mapWords(doc, (text) => {
     const blocks = wordBlocks(text);
-    const out = blocks.map((block) => (block.words ? (words[block.text] ?? block.text) : block.text)).join("");
-    if (blocks.some((block) => block.words) && blocks.every((block) => !block.words || words[block.text] !== undefined)) whole.add(out);
+    const out = blocks.map((block) => (block.words ? (of(block.text) ?? block.text) : block.text)).join("");
+    if (blocks.some((block) => block.words) && blocks.every((block) => !block.words || of(block.text) !== undefined)) whole.add(out);
     return out;
   });
   return { doc: translated, whole };

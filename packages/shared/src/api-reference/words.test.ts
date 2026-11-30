@@ -94,6 +94,14 @@ describe("apiWords and apiDocIn", () => {
     expect(german.operations.find((operation) => operation.key === "DELETE /posts")!.title).toBe("DELETE /posts");
   });
 
+  it("reads a translation only from its own keys: a summary that reads toString stays as written", () => {
+    const result = readSpec('{"openapi":"3.1.0","info":{"title":"A","version":"1"},"paths":{"/a":{"get":{"summary":"toString","responses":{"200":{"description":"OK"}}}}}}');
+    if ("error" in result) throw new Error(result.error);
+    const { doc: german, whole } = apiDocIn(result.doc, JSON.parse('{"OK":"In Ordnung"}'));
+    expect(german.operations[0]!.title).toBe("toString");
+    expect([...whole]).toEqual(["In Ordnung"]);
+  });
+
   it("leaves what's off the help center out", () => {
     const { doc, state } = read();
     const words = apiWords(doc, { ...state, hiddenGroups: ["Admin"] });
