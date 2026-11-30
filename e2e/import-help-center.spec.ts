@@ -57,7 +57,7 @@ test("in the first run the team brings its help center across by its address: it
     await fetch(`${fake}/_fake/release`, { method: "POST" });
   }
   const status = owner.getByRole("status").filter({ hasText: "your help center" });
-  await expect(status).toContainText("Imported from your help center. 2 collections, 5 articles, 4 old addresses redirected brought across.", { timeout: 30_000 });
+  await expect(status).toContainText("Imported from your help center. 2 collections, 5 articles brought across; 4 old addresses redirected.", { timeout: 30_000 });
   await checkpoint(owner, "setup-help-center-imported");
 
   // The articles wait as drafts, in collections named as the site's links name them.

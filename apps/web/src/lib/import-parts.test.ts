@@ -30,6 +30,10 @@ test("an import's summary: what came across, what was left out and why, and why 
   const run = { state: "done", counts: { contacts: { imported: 3, leftOut: {} } }, error: null } as never;
   expect(importSummary(run)).toBe("3 contacts brought across.");
   expect(importSummary({ state: "running", counts: {}, error: null } as never)).toBe("Starting…");
+  // Old addresses redirected aren't brought across: said apart.
+  const redirected = { articles: { imported: 4, leftOut: {} }, oldAddresses: { imported: 4, leftOut: {} } };
+  expect(importSummary({ state: "done", counts: redirected, error: null } as never)).toBe("4 articles brought across; 4 old addresses redirected.");
+  expect(importSummary({ state: "running", counts: redirected, error: null } as never)).toBe("4 articles so far; 4 old addresses redirected.");
   // In the kinds' order, however the database ordered them.
   const counts = { contacts: { imported: 3, leftOut: {} }, attachments: { imported: 1, leftOut: {} }, conversations: { imported: 4, leftOut: {} } };
   expect(importSummary({ state: "done", counts, error: null } as never)).toBe("3 contacts, 4 conversations, 1 attachment brought across.");

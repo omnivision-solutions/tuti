@@ -82,7 +82,7 @@ test("a help center's pages come across as drafts, in collections from its folde
 
   expect(done.state).toBe("done");
   expect(importSummary(done)).toBe(
-    "2 collections, 5 articles, 4 old addresses redirected brought across. Left out: 1 article gone from your help center (left as empty drafts); 1 old address taken by the portal's own pages (not redirected).",
+    "2 collections, 5 articles brought across; 4 old addresses redirected. Left out: 1 article gone from your help center (left as empty drafts); 1 old address taken by the portal's own pages (not redirected).",
   );
   // Named as the start page's links name them.
   expect(await prisma.collection.findMany({ where: { projectId: project.id }, orderBy: { order: "asc" }, select: { name: true, slug: true, parentId: true } })).toEqual([
