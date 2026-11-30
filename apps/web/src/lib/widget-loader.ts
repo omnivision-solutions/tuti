@@ -948,7 +948,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       });
     } else if (query !== null) {
       go(path);
-    } else if (frame.__tutiAt !== address(frame.__tutiPath)) {
+    } else if (onPortal && frame.__tutiAt !== address(frame.__tutiPath)) {
       // On the portal, a page in another language since: the panel in it.
       go(frame.__tutiPath);
     }

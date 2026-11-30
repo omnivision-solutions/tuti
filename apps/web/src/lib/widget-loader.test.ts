@@ -2198,6 +2198,11 @@ test("panels opened before the portal's languages are known move to the widget's
   await settled();
   expect(loaded.frame!.src).toBe("https://acme.tuti.example/widget?tab=feedback");
   expect(loaded.inlineFrames.map((frame) => frame.src)).toEqual(["https://acme.tuti.example/widget?display=inline"]);
+  // Opened again, or asked a question, it's as it was.
+  loaded.Tuti.close();
+  loaded.Tuti.open();
+  loaded.Tuti.open({ ask: "Wie zahle ich?" });
+  expect(loaded.frame!.src).toBe("https://acme.tuti.example/widget?tab=feedback");
   loaded.Tuti.open({ tab: "docs" });
   expect(loaded.frame!.src).toBe("https://acme.tuti.example/de/widget?tab=docs");
   // Opened again, or by an article's element, it stays in German.
