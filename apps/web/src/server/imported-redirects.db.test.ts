@@ -188,3 +188,13 @@ test("a portal without imported redirects never looks one up: whether it has any
   expect(lookups()).toBeGreaterThan(0);
   spies.forEach((spy) => spy.mockRestore());
 });
+
+test("on a portal with imported redirects, an API operation's page reads no references unless a rule would take it", async () => {
+  const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "guides", name: "Guides" } });
+  await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {} } });
+  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/old/help", to: "/docs" } });
+  const references = vi.spyOn(prisma.apiReference, "findMany");
+  expect(await where("/docs/api/create-user")).toBe("served");
+  expect(references).not.toHaveBeenCalled();
+  references.mockRestore();
+});
