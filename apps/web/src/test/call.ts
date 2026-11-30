@@ -12,7 +12,9 @@ import { callerAs } from "./helpers";
 /** The router's own refusals, as an operation's (status and code) were before the router checked them first. */
 const REFUSALS: Record<string, [401 | 403 | 400, string]> = {
   NOT_FOUND: [403, "forbidden"],
-  FORBIDDEN: [403, "forbidden"],
+  // The router's FORBIDDEN is only for who may never call it: a key, or a session not the app's, on the account's own
+  // operations or signing in (as authorize refuses them, people_only).
+  FORBIDDEN: [403, "people_only"],
   UNAUTHORIZED: [401, "unauthorized"],
   BAD_REQUEST: [400, "invalid_input"],
 };

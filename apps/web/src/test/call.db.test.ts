@@ -39,9 +39,9 @@ test("the router's refusals keep the operation's status and code: off the team, 
   expect(await refusal({ kind: "user", userId: outsider.id })).toEqual({ status: 403, code: "forbidden" });
   expect(await refusal({ kind: "apiKey", keyId: key.id, projectId: theirs.id, scope: "write", createdById: outsider.id })).toEqual({ status: 403, code: "forbidden" });
   expect(await refusal({ kind: "visitor", visitorHash: null })).toEqual({ status: 401, code: "unauthorized" });
-  // A key on the account's own operations (they're a person's): refused, 403. A project that isn't there: 400.
+  // A key on the account's own operations (they're a person's): refused as they refused it, 403 people_only. A project that isn't there: 400.
   const ownKey = await prisma.apiKey.create({ data: { projectId: project.id, name: "Ours", scope: "WRITE", keyHash: crypto.randomUUID(), prefix: "tuti_k", createdById: owner.id } });
   const keyActor: Actor = { kind: "apiKey", keyId: ownKey.id, projectId: project.id, scope: "write", createdById: owner.id };
-  expect(await call(getAccount, { actor: keyActor, projectId: project.id }, {}).then(() => "ran", (error: OperationError) => ({ status: error.status, code: error.code }))).toEqual({ status: 403, code: "forbidden" });
+  expect(await call(getAccount, { actor: keyActor, projectId: project.id }, {}).then(() => "ran", (error: OperationError) => ({ status: error.status, code: error.code }))).toEqual({ status: 403, code: "people_only" });
   expect(await call(getAiFirst, { actor: { kind: "user", userId: owner.id }, projectId: "no-such-project" }, {}).then(() => "ran", (error: OperationError) => ({ status: error.status, code: error.code }))).toEqual({ status: 400, code: "invalid_input" });
 });
