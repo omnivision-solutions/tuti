@@ -378,34 +378,48 @@ const findArticle = (projectId: string, slug: string) =>
  * A live article by its ID or slug: an ID (a shape no slug has) by its ID; a slug as the current one,
  * else the article that had it before (its redirect).
  */
+/** What picks an article among those a ref names: whether it has a page. */
+const candidateSelect = { id: true, listing: true, publishedAt: true } as const;
+type Candidate = Prisma.ArticleGetPayload<{ select: typeof candidateSelect }>;
+
 /**
- * The live articles `ref` may name, in order: by ID; else its slug, then an old one. In `language`, as its page there
- * (/de/docs/<ref>) finds it (articleNamed): its slug there, its default-language slug, an old slug there, an old
- * default-language one, then another language's slug (in Settings order) and another language's old slug (newest first).
+ * The first live article `ref` names that `accept` takes, looked up in order, each step only if the ones before found
+ * none: by ID; else its slug, then an old one. In `language`, as its page there (/de/docs/<ref>) finds it (articleNamed):
+ * its slug there, its default-language slug, an old slug there, an old default-language one, then another language's slug
+ * (in Settings order) and another language's old slug (newest first).
  */
-async function articlesByRef(projectId: string, ref: string, language?: string): Promise<ArticleRow[]> {
+async function articleByRef(projectId: string, ref: string, language: string | undefined, accept: (candidate: Candidate) => boolean): Promise<ArticleRow | null> {
   const live = { projectId, deletedAt: null } as const;
-  if (ARTICLE_ID.test(ref)) {
-    return prisma.article.findMany({ where: { ...live, publicId: ref }, select: articleSelect });
+  const where = (filter: Prisma.ArticleWhereInput) => () => prisma.article.findMany({ where: { ...live, ...filter }, select: candidateSelect });
+  // ponytail: up to this many articles share a slug across the other languages, as articleNamed's.
+  const take = 20;
+  const lookups: (() => Promise<Candidate[]>)[] = ARTICLE_ID.test(ref)
+    ? [where({ publicId: ref })]
+    : [
+        ...(language ? [where({ translations: { some: { language, slug: ref } } })] : []),
+        where({ slug: ref }),
+        ...(language ? [where({ oldSlugs: { some: { language, slug: ref } } })] : []),
+        where({ redirects: { some: { projectId, slug: ref } } }),
+        ...(language
+          ? [
+              () =>
+                prisma.articleTranslation
+                  .findMany({ where: { projectId, slug: ref, article: live }, orderBy: [{ projectLanguage: { createdAt: "asc" } }, { id: "asc" }], take, select: { article: { select: candidateSelect } } })
+                  .then((rows) => rows.map((row) => row.article)),
+              () =>
+                prisma.articleOldSlug
+                  .findMany({ where: { projectId, slug: ref, article: live }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take, select: { article: { select: candidateSelect } } })
+                  .then((rows) => rows.flatMap((row) => (row.article ? [row.article] : []))),
+            ]
+          : []),
+      ];
+  for (const lookup of lookups) {
+    const found = (await lookup()).find(accept);
+    if (found) {
+      return prisma.article.findFirst({ where: { ...live, id: found.id }, select: articleSelect });
+    }
   }
-  const found = await Promise.all([
-    language ? prisma.article.findMany({ where: { ...live, translations: { some: { language, slug: ref } } }, select: articleSelect }) : [],
-    prisma.article.findMany({ where: { ...live, slug: ref }, select: articleSelect }),
-    language ? prisma.article.findMany({ where: { ...live, oldSlugs: { some: { language, slug: ref } } }, select: articleSelect }) : [],
-    prisma.article.findMany({ where: { ...live, redirects: { some: { projectId, slug: ref } } }, select: articleSelect }),
-    ...(language
-      ? [
-          // ponytail: up to this many articles share a slug across the other languages, as articleNamed's.
-          prisma.articleTranslation
-            .findMany({ where: { projectId, slug: ref, article: live }, orderBy: [{ projectLanguage: { createdAt: "asc" } }, { id: "asc" }], take: 20, select: { article: { select: articleSelect } } })
-            .then((rows) => rows.map((row) => row.article)),
-          prisma.articleOldSlug
-            .findMany({ where: { projectId, slug: ref, article: live }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 20, select: { article: { select: articleSelect } } })
-            .then((rows) => rows.flatMap((row) => (row.article ? [row.article] : []))),
-        ]
-      : []),
-  ]);
-  return [...new Map(found.flat().map((article) => [article.id, article])).values()];
+  return null;
 }
 
 export async function teamArticle(projectId: string, slug: string) {
@@ -1029,11 +1043,11 @@ export const getArticle = defineOperation({
   run: async ({ actor, projectId }, input) => {
     // Checked first: a language the portal doesn't serve is refused whatever the slug.
     const language = await apiLanguage(projectId, input.language);
-    const [candidates, team] = await Promise.all([articlesByRef(projectId, input.slug, language?.code), isTeam(actor, projectId)]);
+    const team = await isTeam(actor, projectId);
     // An article without a page (a draft, hidden or AI only) is as good as missing to everyone but the team: the first
     // candidate with one. Nor one that isn't for them (see articles.list): missing then, never another the slug names
     // (its page may show it to them with a lock).
-    const article = team ? candidates[0] : candidates.find((candidate) => candidate.publishedAt && SERVED.includes(candidate.listing));
+    const article = await articleByRef(projectId, input.slug, language?.code, (candidate) => team || (!!candidate.publishedAt && SERVED.includes(candidate.listing)));
     const visible = async (id: string) =>
       (await prisma.article.count({ where: { id, ...(await readableArticle(projectId, await actorReader(actor, projectId))) } })) > 0;
     if (!article || (!team && !(await visible(article.id)))) {
