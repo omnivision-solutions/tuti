@@ -226,7 +226,7 @@ describe("each level restricts what's under it", () => {
     const stranger = await signUp("Stranger");
     expect(await seen(stranger)).toEqual(everyWay(ALL));
     expect(await seen(await ssoReader([]))).toEqual(everyWay(ALL));
-    // (The team reads everything: the tests for groups below.)
+    expect(await seen(owner)).toEqual(everyWay(ALL));
     // Its tab and collection pages too.
     actAs(null);
     expect(await docsPage(project.slug, "api")).toBeNull();
