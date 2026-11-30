@@ -48,10 +48,17 @@ const ABOUT_REPLY = "a support team's reply to a customer";
  */
 export const translationTimeout = (user: string) => Math.min(30_000 + user.length * 20, 300_000);
 
-/** The model, for translateText: one request in the `translation` role. */
-async function asker(projectId: string) {
+/**
+ * A reply's translation runs inside the team's request (its preview, or on send), which the proxy in front of the app
+ * ends after about 100 seconds: it gets at most 90, and says the provider didn't answer rather than hanging.
+ * ponytail: a reply that long and failing its checks (asked twice) can still pass 100 seconds; translate replies in a job if that shows up.
+ */
+const REPLY_TIMEOUT_MS = 90_000;
+
+/** The model, for translateText: one request in the `translation` role, given up to `maxMs`. */
+async function asker(projectId: string, maxMs = Infinity) {
   const ai = await aiFor(projectId, "translation");
-  return (system: string, user: string) => complete({ system, user, timeoutMs: translationTimeout(user), ...ai });
+  return (system: string, user: string) => complete({ system, user, timeoutMs: Math.min(translationTimeout(user), maxMs), ...ai });
 }
 
 /**
@@ -320,7 +327,7 @@ export async function replyTranslation(
   }
   let ask;
   try {
-    ask = await asker(projectId);
+    ask = await asker(projectId, REPLY_TIMEOUT_MS);
   } catch (error) {
     if (error instanceof OutOfCredits) {
       return { error: "The project is out of credits", language };
