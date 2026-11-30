@@ -184,10 +184,12 @@ test("an address with a stray % neither breaks the import nor the team's rules",
 });
 
 test("a portal without imported redirects never looks one up: whether it has any is cached with its team rules", async () => {
-  const spies = [vi.spyOn(prisma.importedRedirect, "findUnique"), vi.spyOn(prisma.importedRedirect, "findFirst")];
+  // Nor the API references' read (is it an operation's page?) that comes before one.
+  const spies = [vi.spyOn(prisma.importedRedirect, "findUnique"), vi.spyOn(prisma.importedRedirect, "findFirst"), vi.spyOn(prisma.apiReference, "findMany")];
   const lookups = () => spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0);
   expect(await where("/wp-login.php")).toBe("served");
   expect(await where("/old/help")).toBe("served");
+  expect(await where("/docs/old/help")).toBe("served");
   expect(lookups()).toBe(0);
   // One added (as an import's page saves it): asked for once the portal's redirects are read again.
   await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/old/help", to: "/docs" } });

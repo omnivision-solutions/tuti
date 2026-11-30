@@ -11,7 +11,7 @@ const portal = vi.hoisted(() => ({ rules: new Map<string, string>(), languages: 
 vi.mock("@/server/portal-redirects", async () => {
   const { redirectKey } = await import("@/lib/portal-redirects");
   // An import's (imported-redirects.db.test.ts): none here.
-  return { redirectFor: async (_slug: string, path: string) => portal.rules.get(redirectKey(path)) ?? null, importedRedirect: async () => null };
+  return { redirectFor: async (_slug: string, path: string) => portal.rules.get(redirectKey(path)) ?? null, importedRedirect: async () => null, hasImportedRedirects: async () => false };
 });
 // /docs/api/<operation> is an API operation's page (with the database: language-addresses.db.test.ts).
 // An offline language's article found by its own slug: with the database (language-addresses.db.test.ts); here, the same path.
