@@ -115,10 +115,14 @@ export async function GET(request: Request) {
   const wanted = asked ? preferredLanguage(asked, languages) : null;
   const language = wanted && wanted !== languages?.[0] ? wanted : null;
   const [shown] = card ? await inLanguage([card], language) : [];
-  // The launcher's label in that language too, where the team's is translated there (docs/plan.md L15), with its `lang` (a
-  // screen reader reads the button in it); else as written.
+  // The launcher's label in that language too, where the team's is translated there (docs/plan.md L15), else as written.
+  // `lang`, as the card's: the language it's in, when one was asked for (a screen reader reads the button in it).
   const translatedLabel = launcher && project ? textIn(project.widgetTranslations, language, launcher.label) : null;
-  const shownLauncher = launcher && (translatedLabel ? { ...launcher, label: translatedLabel, lang: language! } : launcher);
+  const shownLauncher = launcher && {
+    ...launcher,
+    ...(translatedLabel && { label: translatedLabel }),
+    ...(asked && languages && { lang: translatedLabel ? language! : languages[0]! }),
+  };
   const announcement = shown
     ? {
         number: shown.number,

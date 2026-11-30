@@ -273,8 +273,8 @@ test("the launcher's label in the language the script asks for, where the team's
   // With its language, for screen readers.
   expect(await launcher("&language=de")).toMatchObject({ label: "Hilfe & Ideen", lang: "de" });
   expect(await label(`&language=${encodeURIComponent("de-AT,en;q=0.8")}`)).toBe("Hilfe & Ideen");
-  // None asked, or a language that isn't live: the team's as written, with no language of its own.
+  // A language that isn't live: the team's as written, saying it's in the default language. None asked: no language said.
+  expect(await launcher("&language=es")).toMatchObject({ label: "Help & ideas", lang: "en" });
   expect((await launcher()).lang).toBeUndefined();
   expect(await label()).toBe("Help & ideas");
-  expect(await label("&language=es")).toBe("Help & ideas");
 });
