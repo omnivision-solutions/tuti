@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { hashInvitationToken } from "@tuti/jobs";
 import { claimToken } from "@/server/appsumo";
+import { call, call as callOperation } from "@/test/call";
 import { actAs, callerAs, createProject, inGroupNamed, onPortal, signUp, type TestUser } from "@/test/helpers";
 import { testLicensePrivateKey } from "@/test/license";
 import { mailbox } from "@/test/mailbox";
@@ -18,11 +19,9 @@ import { TRPCError } from "@trpc/server";
 import type { OperationName } from "./operations";
 import { request } from "@/test/next-headers";
 
-import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
 import { createApiReference } from "./operations/api-references";
 import { createCollection, createTab } from "./operations/docs";
-import { call } from "./operations/run";
 
 /**
  * Every server action, who may call it, and a valid call. The type lists each

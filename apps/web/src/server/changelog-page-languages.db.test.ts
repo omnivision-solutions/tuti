@@ -9,6 +9,7 @@ import ChangelogEntryPage, { generateMetadata } from "@/app/portal/[project]/(si
 import { GET as shareImage } from "@/app/portal/[project]/(site)/og/[[...path]]/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { ChangelogMenu, changelogPage } from "@/components/changelog-pages";
+import { call } from "@/test/call";
 import { createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
@@ -16,7 +17,6 @@ import { portalAddress } from "./custom-domains";
 import { shareCard } from "./share-card";
 import { createChangelogEntry, publishChangelogEntry } from "./operations/changelog";
 import { updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 
 // The share card's drawing is watched (what it's asked to draw), as article-page-languages.db.test.ts does.
 vi.mock("@/server/share-card", async (original) => {

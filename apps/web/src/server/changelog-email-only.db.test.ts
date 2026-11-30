@@ -8,6 +8,7 @@ import { GET as entryMarkdown } from "@/app/portal/[project]/(site)/changelog/[n
 import { GET as rss } from "@/app/portal/[project]/(site)/changelog/rss.xml/route";
 import { GET as widgetLatest } from "@/app/api/widget/latest/route";
 import { SIGNED_OUT } from "@/lib/read-access";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
@@ -16,7 +17,6 @@ import { createChangelogEntry, getChangelogEntry, listChangelog, publishChangelo
 import { addChangelogSubscribers } from "./operations/changelog-subscribers";
 import { listChangelogComments } from "./operations/changelog-comments";
 import { latestAnnouncement } from "./operations/changelog-seen";
-import { call } from "./operations/run";
 import { readerOf } from "./portal-access";
 
 /**

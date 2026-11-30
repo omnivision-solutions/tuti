@@ -6,12 +6,12 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { auth } from "@/server/auth/auth";
 import { appUrl } from "@/lib/hosts";
 import { proxy } from "@/proxy";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { requestTarget, sessionBinding } from "./custom-domains";
 import { getDomain, removeDomain, setDomain, verifyDomain } from "./operations/domain";
 import { updatePortal } from "./operations/portal";
-import { call } from "./operations/run";
 
 /**
  * A portal on its own domain: the team adds it and a TXT record that proves it's theirs; once

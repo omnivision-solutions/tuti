@@ -18,6 +18,7 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { generateSsoSecret } from "@/server/auth/sso";
+import { call } from "@/test/call";
 import { actAs, createProject, inGroupNamed, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
@@ -28,7 +29,6 @@ import { listChangelogComments } from "./operations/changelog-comments";
 import { addChangelogSubscribers } from "./operations/changelog-subscribers";
 import { hasUnseenAnnouncement, latestAnnouncement } from "./operations/changelog-seen";
 import { deleteGroup } from "./operations/groups";
-import { call } from "./operations/run";
 import { readerOf } from "./portal-access";
 import { whatsNewSeen } from "./widget-home";
 

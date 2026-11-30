@@ -13,6 +13,7 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
 import { SIGNED_OUT } from "@/lib/read-access";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { docsContents, publishedArticle } from "./docs-queries";
 import { answerSections, searchDocs } from "./docs-search";
@@ -29,7 +30,6 @@ import {
   unpublishArticle,
   updateArticle,
 } from "./operations/docs";
-import { call } from "./operations/run";
 
 /**
  * Saving a published article keeps its title, text and collection as unpublished changes: every

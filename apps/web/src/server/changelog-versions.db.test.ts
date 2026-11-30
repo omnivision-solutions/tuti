@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { POST } from "@/app/api/trpc/[trpc]/route";
 import { appUrl } from "@/lib/hosts";
+import { call } from "@/test/call";
 import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
 /**
@@ -32,7 +33,6 @@ import { createChangelogEntry, publishChangelogEntry, updateChangelogEntry } fro
 import { getChangelogTranslation, saveChangelogTranslation, VERSION_CHANGED } from "./operations/changelog-translations";
 import { OperationError } from "./operations/define";
 import { updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 
 /** An entry's versions in other languages from its editor's language pill (docs/plan.md L16): changelog.getTranslation and .saveTranslation. */
 
