@@ -1,8 +1,9 @@
-import { type ChangelogTag, prisma } from "@tuti/db";
+import { ChangelogTag, PortalAccess, prisma } from "@tuti/db";
 import { emailConfigured } from "@tuti/email";
 import { z } from "zod";
 
 import { displayDoc } from "@/lib/display-doc";
+import { REACTIONS } from "@/lib/reactions";
 import { visibleEntry } from "@/lib/reader-groups";
 
 import { changelogContents, changelogDates, currentEntryVersions, entryAddresses, publishedEntries } from "../changelog-queries";
@@ -19,9 +20,6 @@ import { type Context, defineOperation, OperationError } from "./define";
 /** Entries on a page of the portal's changelog. */
 export const PAGE_SIZE = 20;
 
-/** A page's own parts, by name, as it shows them: an internal read, in no spec and no MCP tool, so each is the page's type. */
-const parts = (keys: string[]) => z.object(Object.fromEntries(keys.map((key) => [key, z.unknown()])));
-
 const TAGS = ["NEW", "IMPROVED", "FIXED", "BREAKING"] as const satisfies readonly ChangelogTag[];
 const entryNumber = z.number().int().min(1).max(2_147_483_647);
 
@@ -30,6 +28,33 @@ async function portalOf({ projectId, pageLanguage }: Context) {
   const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { id: true, name: true, slug: true, portalAccess: true, language: true } });
   return { project, asked: pageLanguage && pageLanguage !== project.language ? pageLanguage : null };
 }
+
+/** The editor's JSON document (an entry's text, a comment's). */
+const doc = z.record(z.string(), z.unknown());
+/** Signed links to the images and files shown, by their storage key (mediaUrls); null where the server has no uploads. */
+const media = z.record(z.string(), z.string()).nullable();
+
+/** A published entry as the list and its page show it (publishedEntries), without its id. */
+const entryCard = z.object({
+  number: z.number().int(),
+  title: z.string(),
+  tags: z.array(z.enum(ChangelogTag)),
+  publishedAt: z.iso.datetime(),
+  doc,
+  // Its cover image, as a document of that one image.
+  cover: z
+    .object({
+      type: z.literal("doc"),
+      content: z.array(z.object({ type: z.literal("image"), attrs: z.object({ mediaId: z.string(), w: z.number(), h: z.number(), alt: z.string() }) })),
+    })
+    .nullable(),
+  posts: z.array(z.object({ number: z.number().int(), title: z.string(), voteCount: z.number().int(), board: z.object({ slug: z.string() }) })),
+  reactions: z.record(z.enum(REACTIONS), z.number().int()),
+  reacted: z.array(z.enum(REACTIONS)),
+  sample: z.boolean(),
+  lang: z.string().optional(),
+  untranslated: z.literal(true).optional(),
+});
 
 const userOf = ({ actor }: Context) => (actor.kind === "user" ? actor.userId : undefined);
 
@@ -43,7 +68,15 @@ export const getPortalChangelog = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({ page: z.number().int().min(1).max(10_000), tag: z.enum(TAGS).optional() }),
-  output: parts(["project", "entries", "announced", "dates", "media", "signedIn"]),
+  output: z.object({
+    project: z.object({ name: z.string() }),
+    entries: z.array(entryCard),
+    // The latest announcement, for a signed-in reader: the page marks it seen where it shows it.
+    announced: z.object({ number: z.number().int(), publishedAt: z.iso.datetime() }).nullable(),
+    dates: z.array(z.object({ tags: z.array(z.enum(ChangelogTag)), publishedAt: z.iso.datetime() })),
+    media,
+    signedIn: z.boolean(),
+  }),
   run: async (context, { page, tag }) => {
     const [{ project, asked }, reader] = await Promise.all([portalOf(context), currentReader(context.projectId)]);
     const userId = userOf(context);
@@ -54,7 +87,15 @@ export const getPortalChangelog = defineOperation({
     ]);
     // The list shows every entry's cover (and its text as an excerpt): their images' links.
     const media = await mediaUrls(...entries.slice(0, PAGE_SIZE).map((entry) => entry.cover));
-    return { project, entries, announced, dates, media, signedIn: !!userId };
+    return {
+      project: { name: project.name },
+      // No entry's id: the page finds the latest announcement among them by its number.
+      entries: entries.map(({ id: _, ...entry }) => entry),
+      announced: announced && { number: announced.number, publishedAt: announced.publishedAt! },
+      dates: dates.map(({ tags, publishedAt }) => ({ tags, publishedAt })),
+      media,
+      signedIn: !!userId,
+    };
   },
 });
 
@@ -68,7 +109,7 @@ export const getPortalChangelogMenu = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({}),
-  output: parts(["entries"]),
+  output: z.object({ entries: z.array(z.object({ number: z.number().int(), title: z.string(), publishedAt: z.iso.datetime(), lang: z.string().optional() })) }),
   run: async (context) => {
     const [{ project, asked }, reader] = await Promise.all([portalOf(context), currentReader(context.projectId)]);
     return { entries: await changelogContents(project.slug, reader, { language: asked }) };
@@ -90,7 +131,35 @@ export const getPortalChangelogEntry = defineOperation({
   access: "reader",
   errors: [404],
   input: z.object({ number: entryNumber }),
-  output: parts(["project", "entry", "comments", "commenter", "listing", "you", "media"]),
+  output: z.object({
+    project: z.object({ portalAccess: z.enum(PortalAccess) }),
+    // Its id keys the comment box's saved draft.
+    entry: entryCard.extend({ id: z.string() }),
+    comments: z.array(
+      z.object({
+        id: z.string(),
+        body: z.string(),
+        content: doc,
+        createdAt: z.iso.datetime(),
+        author: z.object({ name: z.string(), image: z.string().nullable() }),
+        team: z.boolean(),
+        mine: z.boolean(),
+      }),
+    ),
+    commenter: z.boolean(),
+    listing: z.object({
+      title: z.string(),
+      body: z.string(),
+      publishedAt: z.iso.datetime(),
+      sample: z.boolean(),
+      forGroups: z.boolean(),
+      translated: z.boolean(),
+      addresses: z.record(z.string(), z.string()),
+      shareImage: z.object({ url: z.string(), width: z.number(), height: z.number() }).nullable(),
+    }),
+    you: z.object({ name: z.string(), image: z.string().nullable() }).nullable(),
+    media: z.object({ entry: media, comments: media }),
+  }),
   run: async (context, { number }) => {
     const [{ project, asked }, reader] = await Promise.all([portalOf(context), currentReader(context.projectId)]);
     const userId = userOf(context);
@@ -116,23 +185,26 @@ export const getPortalChangelogEntry = defineOperation({
       asked ? currentEntryVersions([listed], [asked]).then((versions) => versions.get(listed.id)?.[0] ?? null) : null,
       entryAddresses(project.slug, { ...listed, number, projectLanguage: project.language }),
     ]);
-    // For some groups only (kept from search engines): whether it is, never which groups.
-    const { _count, ...entryListed } = listed;
+    // Its featured image, once processed: its link card.
+    const image = shareImage(listed.cover);
     const listing = {
-      ...entryListed,
-      ...(version && { title: version.title, body: version.body }),
-      forGroups: _count.groups > 0,
+      title: version?.title ?? listed.title,
+      body: version?.body ?? listed.body,
+      publishedAt: listed.publishedAt!,
+      sample: listed.sample,
+      // For some groups only (kept from search engines): whether it is, never which groups.
+      forGroups: listed._count.groups > 0,
       translated: !!version,
       addresses,
-      // Its featured image, once processed: its link card.
-      shareImage: shareImage(entryListed.cover),
+      shareImage: image && { url: image.url, width: image.width, height: image.height },
     };
-    // No one's id leaves: whether each is the team's (marked) and the reader's own (they edit and delete it).
+    // No one's id leaves: whether each is the team's (marked) and the reader's own (they edit and delete it). One the team
+    // wrote as a reader (asReader) is a reader's, and doesn't say its author is on the team.
     const teamIds = new Set(team.map((member) => member.userId));
-    const shown = comments.map(({ author: { id, ...author }, ...comment }) => ({ ...comment, author, team: teamIds.has(id), mine: id === userId }));
+    const shown = comments.map(({ author: { id, ...author }, asReader, ...comment }) => ({ ...comment, author, team: teamIds.has(id) && !asReader, mine: id === userId }));
     const [session, entryMedia, commentMedia] = await Promise.all([getSession(), mediaUrls(entry.doc, entry.cover), mediaUrls(...comments.map(displayDoc))]);
     return {
-      project,
+      project: { portalAccess: project.portalAccess },
       entry,
       comments: shown,
       commenter,

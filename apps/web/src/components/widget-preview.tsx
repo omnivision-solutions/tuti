@@ -64,7 +64,8 @@ export function WidgetPreview({
   // Open from the start, focus stays where it is: only the launcher's click puts it in the panel.
   const clicked = useRef(false);
   // The panel only once this page has hydrated: on a slow machine one in the server's HTML can say it's up before
-  // anything here listens, and then never takes the settings as they're set.
+  // anything here listens, and then never takes the settings as they're set. The launcher shows off till then too
+  // (as the comments' Reply and Like): a click before then does nothing.
   const hydrated = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -148,12 +149,13 @@ export function WidgetPreview({
           aria-label={`Launcher: ${label}`}
           aria-expanded={open}
           aria-controls={open && hydrated ? panelId : undefined}
+          aria-disabled={!hydrated || undefined}
           title={label}
           onClick={() => {
             clicked.current = true;
             setOpen((was) => !was);
           }}
-          className="flex size-14 shrink-0 cursor-pointer items-center justify-center rounded-full shadow-md"
+          className={cn("flex size-14 shrink-0 cursor-pointer items-center justify-center rounded-full shadow-md", !hydrated && "opacity-50")}
           style={{ background: color, color: textColorOn(color) }}
         >
           {icon === "image" && iconUrl ? (

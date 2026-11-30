@@ -59,7 +59,7 @@ export function ChangelogEntryView({
   excerpt = false,
   eager = false,
 }: {
-  entry: PublishedEntry;
+  entry: Omit<PublishedEntry, "id">;
   mediaUrls: MediaUrls | null;
   heading?: "h1" | "h2";
   /** "_blank" in the widget: links open on the portal, not in the panel. */

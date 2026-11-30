@@ -339,6 +339,46 @@ test("the changelog's reads (open to any reader at /api/trpc) give no one's id, 
   expect(JSON.stringify(theirs)).not.toContain(group.id);
 });
 
+test("each read returns what its output says in every shape it has (checked fails one that doesn't): a signed-in reader, an entry with everything", async () => {
+  const owner = await signUp("Owner");
+  const own = await createProject(owner);
+  const reader = await signUp("Reader");
+  // An announced entry with a cover, a tag, a linked idea, a reaction of the reader's, and comments: the reader's, and one
+  // the owner wrote on the portal as a reader (asReader), which isn't marked the team's.
+  const cover = await prisma.media.create({ data: { projectId: own.id, uploaderId: owner.id, size: 10, status: "READY", width: 1200, height: 600 } });
+  const entry = await prisma.changelogEntry.create({
+    data: { projectId: own.id, number: 1, title: "Dark mode", tags: ["NEW"], announced: true, coverId: cover.id, publishedAt: new Date() },
+  });
+  const board = await prisma.board.findFirstOrThrow({ where: { projectId: own.id } });
+  const idea = await prisma.post.create({ data: { projectId: own.id, boardId: board.id, authorId: reader.id, number: 1, title: "Night theme", status: "COMPLETED" } });
+  await prisma.changelogEntryPost.create({ data: { entryId: entry.id, postId: idea.id } });
+  await prisma.changelogReaction.create({ data: { entryId: entry.id, userId: reader.id, kind: "HEART" } });
+  await prisma.changelogComment.create({ data: { entryId: entry.id, authorId: owner.id, body: "Thanks", content: {}, asReader: true } });
+  await prisma.changelogComment.create({ data: { entryId: entry.id, authorId: reader.id, body: "Love it", content: {} } });
+  // Uploads on (placeholders: nothing here reaches them).
+  for (const name of ["MEDIA_S3_ENDPOINT", "MEDIA_S3_BUCKET", "MEDIA_S3_ACCESS_KEY_ID", "MEDIA_S3_SECRET_ACCESS_KEY"]) {
+    vi.stubEnv(name, name === "MEDIA_S3_ENDPOINT" ? "http://127.0.0.1:9" : "placeholder");
+  }
+  onPortalHost(own.slug);
+  actAs(reader);
+  const caller = createCaller(await requestContext(new Headers({ host: request.host, cookie: request.cookie })));
+  const [list, menu, page] = await Promise.all([
+    caller.changelog.portalList({ project: own.slug, page: 1 }),
+    caller.changelog.portalMenu({ project: own.slug }),
+    caller.changelog.portalEntry({ project: own.slug, number: 1 }),
+  ]);
+  // Each shape is there to be checked.
+  expect(list).toMatchObject({ announced: { number: 1 }, signedIn: true, dates: [{ tags: ["NEW"] }] });
+  expect(list.entries[0]).toMatchObject({ cover: { type: "doc" }, posts: [{ title: "Night theme" }], reacted: ["heart"] });
+  expect(Object.keys(list.media ?? {})).not.toHaveLength(0);
+  expect(menu.entries).toMatchObject([{ number: 1, title: "Dark mode" }]);
+  expect(page).toMatchObject({ commenter: true, you: { name: "Reader" }, listing: { shareImage: { width: 1200 } } });
+  expect(page.comments.map(({ team, mine }) => ({ team, mine }))).toEqual([
+    { team: false, mine: false },
+    { team: false, mine: true },
+  ]);
+});
+
 test("the changelog's search description names the project, not the portal's SEO title", async () => {
   onPortalHost(project.slug);
   await prisma.project.update({ where: { id: project.id }, data: { seoTitle: "Help Center & Roadmap" } });

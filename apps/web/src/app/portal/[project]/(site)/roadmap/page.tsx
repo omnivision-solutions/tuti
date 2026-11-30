@@ -88,7 +88,7 @@ export default async function RoadmapPage(props: PageProps<"/portal/[project]/ro
               current={boardHref(board?.slug)}
               items={[
                 { title: f("allBoards"), href: boardHref(), count: read.counts.all.toLocaleString(language) },
-                ...project.boards.map((b) => ({ title: <span lang={b.lang}>{b.name}</span>, href: boardHref(b.slug), count: (counts.get(b.id) ?? 0).toLocaleString(language) })),
+                ...project.boards.map((b) => ({ title: <span lang={b.lang}>{b.name}</span>, href: boardHref(b.slug), count: (counts.get(b.slug) ?? 0).toLocaleString(language) })),
               ]}
             />
           )
@@ -150,7 +150,7 @@ export default async function RoadmapPage(props: PageProps<"/portal/[project]/ro
               ) : (
                 <ul className="flex flex-col gap-2.5">
                   {posts.map((post) => {
-                    const entry = entries.get(post.id);
+                    const entry = entries.get(String(post.number));
                     const eta = post.eta && etaOnPortal(post.eta, post.status, now) ? post.eta : null;
                     return (
                       <li key={post.number} className="flex flex-col rounded-xl bg-card p-4 shadow-card ring-1 ring-card-edge sm:px-5">
@@ -187,7 +187,7 @@ export default async function RoadmapPage(props: PageProps<"/portal/[project]/ro
                           {status === "COMPLETED" ? (
                             <VoteCount count={post.voteCount} shape="chip" />
                           ) : (
-                            <VoteButton shape="chip" project={slug} number={post.number} count={post.voteCount} voted={voted.has(post.id)} disabled={!voter} signedOut={!read.signedIn} />
+                            <VoteButton shape="chip" project={slug} number={post.number} count={post.voteCount} voted={voted.has(post.number)} disabled={!voter} signedOut={!read.signedIn} />
                           )}
                         </div>
                         {entry && (
