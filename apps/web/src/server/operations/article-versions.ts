@@ -1,4 +1,4 @@
-import type { Doc } from "@tuti/content";
+import { docHeadings, type Doc } from "@tuti/content";
 import { prisma } from "@tuti/db";
 import { aiEnabled, LANGUAGE_CODES } from "@tuti/shared";
 import { z } from "zod";
@@ -51,6 +51,8 @@ export const getArticleLanguageVersion = defineOperation({
         mediaUrls: z.record(z.string(), z.string()).nullable(),
         /** Update those sections is offered (AI on). */
         ai: z.boolean(),
+        /** The text column's width, the default language's editor's (its text has two or more headings): the same in every language. */
+        wide: z.boolean(),
       })
       .nullable(),
   }),
@@ -58,7 +60,7 @@ export const getArticleLanguageVersion = defineOperation({
     const [article, project, member] = await Promise.all([
       prisma.article.findFirst({
         where: { projectId, slug: input.slug, deletedAt: null },
-        select: { slug: true, title: true, body: true, content: true, publishedAt: true, sample: true, listing: true, collection: { select: { slug: true, name: true } }, changes: { select: { collection: { select: { slug: true, name: true } } } } },
+        select: { slug: true, title: true, body: true, content: true, publishedAt: true, sample: true, listing: true, collection: { select: { slug: true, name: true } }, changes: { select: { content: true, body: true, collection: { select: { slug: true, name: true } } } } },
       }),
       prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } }),
       prisma.teamMember.findUnique({ where: { projectId_userId: { projectId, userId: actingUserId(actor) } }, select: { role: true } }),
@@ -91,7 +93,8 @@ export const getArticleLanguageVersion = defineOperation({
     // Its media: the version's text, and what changed in the default language's since (its diffs).
     const media = await mediaUrls(version.content, ...changes.flatMap((change) => [change.before, change.after].filter((doc) => doc !== null)));
     // The way back: the English editor's, from its unpublished changes' collection if it has some (docs.article's `edited`).
-    const { collection } = article.changes ?? article;
+    const edited = article.changes ?? article;
+    const { collection } = edited;
     return {
       view: {
         version,
@@ -106,6 +109,7 @@ export const getArticleLanguageVersion = defineOperation({
         changes,
         mediaUrls: media,
         ai: aiEnabled(),
+        wide: docHeadings(displayDoc(edited)).length >= 2,
         canManageLanguages: member?.role === "OWNER" || member?.role === "ADMIN",
       },
     };

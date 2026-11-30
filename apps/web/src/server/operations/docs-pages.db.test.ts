@@ -108,6 +108,12 @@ test("an article's version's read: the way back is the article's own (its collec
   await caller.collections.create({ project: project.slug, name: "Money" });
   await caller.articles.update({ project: project.slug, slug: "billing", title: "Billing", collection: "money" });
   expect((await read()).back).toEqual({ href: `/app/${project.slug}/docs/collections/money`, label: "Money" });
+  // Its text column is the default language's: wide once its English (here, unsaved changes) has two headings, though
+  // this version has none.
+  expect((await read()).wide).toBe(false);
+  const heading = (text: string) => ({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text }] });
+  await caller.articles.update({ project: project.slug, slug: "billing", title: "Billing", content: { type: "doc", content: [heading("Cards"), heading("Invoices")] } });
+  expect((await read()).wide).toBe(true);
 
   // In no collection: back to Docs.
   await caller.articles.create({ project: project.slug, title: "Refunds", body: "A week." });

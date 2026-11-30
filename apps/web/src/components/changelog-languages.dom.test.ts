@@ -165,6 +165,21 @@ test("a plain Save goes on from the saved version at once: typed before its refr
   await act(async () => held.refreshed());
 });
 
+test("an article's version's title grows with its lines by its scroll height where the browser lacks field-sizing (Firefox)", async () => {
+  vi.stubGlobal("CSS", { supports: () => false });
+  const tall = vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockReturnValue(72);
+  try {
+    await form({}, { kind: "article" });
+    expect(title().style.height).toBe("72px");
+    tall.mockReturnValue(108);
+    type(title(), "Dunkler Modus für alle, auch auf schmalen Bildschirmen");
+    expect(title().style.height).toBe("108px");
+  } finally {
+    tall.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
 test("an article's version keeps its place in the text when a save's new read mounts its form afresh: the scroller is the editor's, not the form's", async () => {
   saveTranslation.mockResolvedValue({ version: "v2" });
   const { render } = await form({}, { kind: "article" });

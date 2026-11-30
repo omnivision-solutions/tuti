@@ -1,4 +1,4 @@
-import { docHeadings, type Doc } from "@tuti/content";
+import type { Doc } from "@tuti/content";
 import { ExternalLinkIcon, LanguagesIcon } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps } from "react";
@@ -116,7 +116,7 @@ export async function ArticleLanguageVersion({ slug, articleSlug, language }: { 
             mediaUrls={view.mediaUrls}
             languages={languages}
             manageLanguages={view.canManageLanguages}
-            wide={docHeadings(version.content).length >= 2}
+            wide={view.wide}
             behind={{ count: behind.sections.length, removes: behind.gone.length > 0 }}
           />
         </section>

@@ -363,6 +363,25 @@ export function ChangelogVersionForm({
   const edits = useRef(start ? 1 : 0);
   const titleField = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const editor = useRef<Editor | null>(null);
+  // The title field grows with its lines (`field-sizing`); where a browser lacks that (Firefox), by its scroll height, as
+  // the default language's title does.
+  useLayoutEffect(() => {
+    const field = titleField.current;
+    if (!field || CSS.supports("field-sizing", "content")) {
+      return;
+    }
+    const fit = () => {
+      field.style.height = "auto";
+      field.style.height = `${field.scrollHeight}px`;
+    };
+    fit();
+    field.addEventListener("input", fit);
+    window.addEventListener("resize", fit);
+    return () => {
+      field.removeEventListener("input", fit);
+      window.removeEventListener("resize", fit);
+    };
+  }, []);
   // The addresses of media added in this form (and carried in): the page's next read has only its own text's, so the draft
   // carries them, with this read's own (`mediaUrls`: an image in it the next read drops is still in the draft).
   const added = useRef<MediaUrls>(start?.mediaUrls ?? {});
