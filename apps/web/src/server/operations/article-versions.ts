@@ -58,7 +58,7 @@ export const getArticleLanguageVersion = defineOperation({
     const [article, project, member] = await Promise.all([
       prisma.article.findFirst({
         where: { projectId, slug: input.slug, deletedAt: null },
-        select: { slug: true, title: true, body: true, content: true, publishedAt: true, sample: true, listing: true, collection: { select: { slug: true, name: true } } },
+        select: { slug: true, title: true, body: true, content: true, publishedAt: true, sample: true, listing: true, collection: { select: { slug: true, name: true } }, changes: { select: { collection: { select: { slug: true, name: true } } } } },
       }),
       prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } }),
       prisma.teamMember.findUnique({ where: { projectId_userId: { projectId, userId: actingUserId(actor) } }, select: { role: true } }),
@@ -90,13 +90,15 @@ export const getArticleLanguageVersion = defineOperation({
     const changes = behind.sections.length > 0 ? await behindChanges(projectId, article.slug, code) : [];
     // Its media: the version's text, and what changed in the default language's since (its diffs).
     const media = await mediaUrls(version.content, ...changes.flatMap((change) => [change.before, change.after].filter((doc) => doc !== null)));
+    // The way back: the English editor's, from its unpublished changes' collection if it has some (docs.article's `edited`).
+    const { collection } = article.changes ?? article;
     return {
       view: {
         version,
         languages,
         defaultName: languages[0]!.name,
-        back: article.collection
-          ? { href: `/app/${project.slug}/docs/collections/${article.collection.slug}`, label: article.collection.name }
+        back: collection
+          ? { href: `/app/${project.slug}/docs/collections/${collection.slug}`, label: collection.name }
           : { href: `/app/${project.slug}/docs`, label: "Docs" },
         // Its English address, which the help center sends on to the version's own.
         url: version.published && article.listing !== "HIDDEN" && article.listing !== "AI_ONLY" ? `${await portalAddress(project.slug)}${languagePrefix(code)}/docs/${article.slug}` : null,

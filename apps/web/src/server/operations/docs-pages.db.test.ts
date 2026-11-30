@@ -104,6 +104,11 @@ test("an article's version's read: the way back is the article's own (its collec
     expect((await read()).url).toBeNull();
   }
 
+  // Unpublished changes moving it to another collection: back to that one, as the English editor's is.
+  await caller.collections.create({ project: project.slug, name: "Money" });
+  await caller.articles.update({ project: project.slug, slug: "billing", title: "Billing", collection: "money" });
+  expect((await read()).back).toEqual({ href: `/app/${project.slug}/docs/collections/money`, label: "Money" });
+
   // In no collection: back to Docs.
   await caller.articles.create({ project: project.slug, title: "Refunds", body: "A week." });
   await caller.articles.publish({ project: project.slug, slug: "refunds" });

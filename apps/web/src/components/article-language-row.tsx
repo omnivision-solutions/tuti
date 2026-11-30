@@ -70,7 +70,7 @@ function LanguagePicker({ languages, current, manage }: { languages: Language[];
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`Language: ${shown.name}`}
-        className="flex h-6.5 w-30 shrink-0 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex h-8 w-30 shrink-0 items-center gap-1.5 rounded-lg border border-input px-2 text-xs text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <LanguageDot state={shown.state} />
         <span className="min-w-0 flex-1 truncate text-left">{shown.name}</span>
