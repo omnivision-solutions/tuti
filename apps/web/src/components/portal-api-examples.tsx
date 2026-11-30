@@ -22,7 +22,7 @@ export function ApiExampleCard({ label, title, examples }: { label: string; titl
     <section
       aria-label={label}
       className={cn(
-        "flex min-h-36 min-w-0 flex-col overflow-hidden rounded-2xl border bg-secondary",
+        "flex min-h-36 min-w-0 flex-col overflow-hidden rounded-xl border bg-secondary",
         // The request (the titled card) keeps its height up to half the sticky column, so a long response can't squeeze it.
         title && "shrink-0 xl:max-h-[calc((100dvh-var(--portal-header-height,0px)-3rem)/2)]",
       )}
@@ -74,7 +74,7 @@ export function ApiExampleCard({ label, title, examples }: { label: string; titl
           <CopyIcon aria-hidden className="size-3.5" />
         </button>
       </div>
-      <pre className="mx-1 mb-1 min-h-0 overflow-x-auto overflow-y-auto rounded-xl border bg-card px-4 py-3.5 font-mono text-[0.78125rem] leading-[1.3125rem] text-foreground xl:overflow-x-hidden">
+      <pre className="mx-1 mb-1 min-h-0 overflow-x-auto overflow-y-auto rounded-lg border bg-card px-4 py-3.5 font-mono text-[0.78125rem] leading-[1.3125rem] text-foreground xl:overflow-x-hidden">
         <code>{shown.code}</code>
       </pre>
     </section>

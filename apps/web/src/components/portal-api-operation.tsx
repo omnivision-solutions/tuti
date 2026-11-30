@@ -583,8 +583,9 @@ export async function ApiOperationPage({ docs, site, page, operation }: { docs: 
             </Section>
           )}
         </article>
-        {/* Two cards that stay in view from 1280px; a card taller than the room left scrolls its code, never the column. */}
-        <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-[calc(var(--portal-header-height,0px)+1.5rem)] xl:max-h-[calc(100dvh-var(--portal-header-height,0px)-3rem)]">
+        {/* Two cards that stay in view from 1280px; a card taller than the room left scrolls its code, never the column,
+            unless the window is too short for both cards' smallest heights: then the column scrolls, so nothing is out of reach. */}
+        <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-[calc(var(--portal-header-height,0px)+1.5rem)] xl:max-h-[calc(100dvh-var(--portal-header-height,0px)-3rem)] xl:overflow-y-auto">
           <Examples page={page} operation={operation} />
         </div>
       </div>
