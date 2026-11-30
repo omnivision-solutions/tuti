@@ -161,17 +161,18 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   await expect(inner).toHaveText(/^Hide\s+1 property/, { useInnerText: true });
   await expect(responses.getByText("The team's name.")).toBeVisible();
 
-  // Beside it: the request as cURL, then Python; Copy copies the one shown.
+  // Beside it, a card headed by the operation's name: the request as cURL, then Python from its dropdown; Copy copies the one shown.
   const request = reader.getByRole("region", { name: "Request example" });
-  await expect(request.getByRole("radio", { name: "cURL", exact: true })).toBeChecked();
+  const language = request.getByRole("combobox", { name: "Request example" });
+  await expect(request.getByText("Create a post", { exact: true })).toBeVisible();
+  await expect(language.locator("option:checked")).toHaveText("cURL");
   await expect(request.getByText("curl 'https://api.acme.example/v1/posts'")).toBeVisible();
   await expect(request.getByText("Authorization: Bearer YOUR_API_KEY")).toBeVisible();
   expect((await request.boundingBox())!.x).toBeGreaterThan((await page.boundingBox())!.x + (await page.boundingBox())!.width);
   // From the top, for the picture.
   await reader.evaluate(() => window.scrollTo(0, 0));
   await checkpoint(reader, "operation-desktop", { fullPage: false });
-  await request.getByText("Python", { exact: true }).click();
-  await expect(request.getByRole("radio", { name: "Python", exact: true })).toBeChecked();
+  await language.selectOption("Python");
   await expect(request.getByText("response = requests.post(")).toBeVisible();
   await expect(request.getByText("curl 'https://api.acme.example/v1/posts'")).toBeHidden();
   await reader.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -184,6 +185,15 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   await expect(response.getByText('"error": "Title is required"')).toBeVisible();
   await expect(response.getByText('"number": 128')).toBeHidden();
   await checkpoint(reader, "operation-python-and-400", { fullPage: false });
+  // The cards stay in view as the page scrolls past its top.
+  await reader.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect.poll(async () => (await page.getByRole("heading", { name: "Create a post", level: 1 }).boundingBox())!.y).toBeLessThan(0);
+  for (const card of [request, response]) {
+    const box = (await card.boundingBox())!;
+    expect(box.y).toBeGreaterThan(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(900);
+  }
+  await reader.evaluate(() => window.scrollTo(0, 0));
   // On a big screen both columns get the extra room: the examples wider than their 26rem, the page wider than at 1440px.
   const narrow = (await page.boundingBox())!.width;
   await reader.setViewportSize({ width: 1728, height: 900 });
