@@ -106,7 +106,8 @@ export const WIDGET_ROW = "-mx-2 flex items-center gap-3 rounded-[0.625rem] px-2
 export const WIDGET_LABEL = "text-[0.8125rem] font-medium text-muted-foreground";
 export const WIDGET_TILE = "grid size-9 shrink-0 place-items-center rounded-[0.625rem] bg-secondary text-foreground [&_svg]:size-[1.0625rem]";
 
-export type WidgetLook = { links: LookLink[]; title: string; greeting: string; hidden: WidgetPart[] };
+/** `titleLang`, `greetingLang`: their language where they're a translation (else the team's). */
+export type WidgetLook = { links: LookLink[]; title: string; greeting: string; titleLang?: string; greetingLang?: string; hidden: WidgetPart[] };
 
 /**
  * The app → the frame: a change not saved yet (`look`, merged over what's saved; `widget`, the widget's

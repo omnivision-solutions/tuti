@@ -78,12 +78,12 @@ export function WidgetHomeVisitor({
 /** Home's greeting: the team's (Customize → Widget), or "Hi Sam 👋" once the page (or the portal's sign-in) says who's here, else "Hi there 👋". */
 export function WidgetGreeting() {
   const { name } = use(Visitor);
-  const { greeting } = useWidgetLook();
+  const { greeting, greetingLang } = useWidgetLook();
   const t = useTranslations("widget");
   const team = useTeamLanguage();
   // The team's own greeting is their words (its `lang`); the default, the widget's.
   return greeting ? (
-    <p lang={team} className="text-lg break-words opacity-90">
+    <p lang={greetingLang ?? team} className="text-lg break-words opacity-90">
       {greeting}
     </p>
   ) : (

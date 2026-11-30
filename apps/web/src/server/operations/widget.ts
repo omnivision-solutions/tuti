@@ -1,4 +1,5 @@
 import { prisma } from "@tuti/db";
+import { queueLabels } from "@tuti/jobs";
 import { planIncludes } from "@tuti/shared";
 import { z } from "zod";
 
@@ -323,6 +324,10 @@ export const updateWidgetSettings = defineOperation({
         });
       }),
     );
+    // The launcher's label, Home's heading, greeting or quick links changed: their translations made (docs/plan.md L15), in the background.
+    if (input.label !== undefined || input.title !== undefined || input.greeting !== undefined || input.links !== undefined) {
+      await queueLabels(projectId);
+    }
     return (await widgetSettings({ id: projectId }))!;
   },
 });

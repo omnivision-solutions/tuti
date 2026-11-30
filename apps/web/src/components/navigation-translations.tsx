@@ -18,23 +18,27 @@ export type NavigationTranslationRow = { language: string; native: string; texts
 /** A translation's length, as navigation.updateTranslation takes it (roomier than a link's label: languages run longer). */
 const TEXT_MAX = 100;
 
+/** Whose texts: the navigation's link labels, or the widget panel's words (heading, greeting, quick links). */
+type TextSet = "navigation" | "widget";
+const NOUN: Record<TextSet, string> = { navigation: "labels", widget: "words" };
+
 /**
- * Settings → Navigation → Translations (docs/plan.md, Languages, L15): a row per language with the links' labels there,
- * Automatic or Edited, and Edit; none translated yet, "readers see the <default> labels" and Add.
+ * Settings → Navigation's and Settings → Widget's Translations (docs/plan.md, Languages, L15): a row per language with the
+ * texts there, Automatic or Edited, and Edit; none translated yet, "readers see the <default> labels" and Add.
  */
-export function NavigationTranslations({ projectSlug, defaultName, translations, ai }: { projectSlug: string; defaultName: string; translations: NavigationTranslationRow[]; ai: boolean }) {
+export function NavigationTranslations({ set = "navigation", projectSlug, defaultName, translations, ai }: { set?: TextSet; projectSlug: string; defaultName: string; translations: NavigationTranslationRow[]; ai: boolean }) {
   return (
     <SettingsCard title="Translations">
       <ul aria-label="Translations" className="flex flex-col divide-y">
         {translations.map((row) => (
-          <TranslationRow key={row.language} projectSlug={projectSlug} defaultName={defaultName} row={row} ai={ai} />
+          <TranslationRow key={row.language} set={set} projectSlug={projectSlug} defaultName={defaultName} row={row} ai={ai} />
         ))}
       </ul>
     </SettingsCard>
   );
 }
 
-function TranslationRow({ projectSlug, defaultName, row, ai }: { projectSlug: string; defaultName: string; row: NavigationTranslationRow; ai: boolean }) {
+function TranslationRow({ set, projectSlug, defaultName, row, ai }: { set: TextSet; projectSlug: string; defaultName: string; row: NavigationTranslationRow; ai: boolean }) {
   const [open, setOpen] = useState(false);
   const translated = row.texts.filter(({ translation }) => translation);
   const badge = (
@@ -65,20 +69,20 @@ function TranslationRow({ projectSlug, defaultName, row, ai }: { projectSlug: st
             <span className="mt-1 self-start @min-[28rem]/settings:hidden">{badge}</span>
           </>
         ) : (
-          <span className="text-sm text-muted-foreground">{row.keepUpToDate && ai ? `Being translated: readers see the ${defaultName} labels` : `Not translated: readers see the ${defaultName} labels`}</span>
+          <span className="text-sm text-muted-foreground">{row.keepUpToDate && ai ? `Being translated: readers see the ${defaultName} ${NOUN[set]}` : `Not translated: readers see the ${defaultName} ${NOUN[set]}`}</span>
         )}
       </div>
       {translated.length > 0 && <span className="hidden @min-[28rem]/settings:inline-flex">{badge}</span>}
       <Button variant="outline" size="sm" aria-label={`${translated.length > 0 ? "Edit" : "Add"} ${row.native}`} onClick={() => setOpen(true)}>
         {translated.length > 0 ? "Edit" : "Add"}
       </Button>
-      <TranslationDialog projectSlug={projectSlug} row={row} ai={ai} open={open} onOpenChange={setOpen} />
+      <TranslationDialog set={set} projectSlug={projectSlug} row={row} ai={ai} open={open} onOpenChange={setOpen} />
     </li>
   );
 }
 
 /** A language's link labels, the team's own or kept up to date (typing turns that off, as on an article's version). */
-function TranslationDialog({ projectSlug, row, ai, open, onOpenChange }: { projectSlug: string; row: NavigationTranslationRow; ai: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
+function TranslationDialog({ set, projectSlug, row, ai, open, onOpenChange }: { set: TextSet; projectSlug: string; row: NavigationTranslationRow; ai: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
   const [pending, startTransition] = useTransition();
   const { client, save } = useRefreshingSave();
   const [error, setError] = useState<string | null>(null);
@@ -96,7 +100,7 @@ function TranslationDialog({ projectSlug, row, ai, open, onOpenChange }: { proje
       setOpened(row.texts);
     }
   }
-  const id = `navigation-translation-${row.language}`;
+  const id = `${set}-translation-${row.language}`;
   return (
     <Dialog open={open} onOpenChange={(next) => (next || !pending) && onOpenChange(next)}>
       {/* A field per text (up to 15 links): it scrolls inside the window rather than running off it. */}
@@ -114,7 +118,7 @@ function TranslationDialog({ projectSlug, row, ai, open, onOpenChange }: { proje
             );
             startTransition(async () => {
               const result = await save(() =>
-                client.navigation.updateTranslation.mutate({ project: projectSlug, language: row.language as Language, keepUpToDate: keep, ...(!keep && { texts }) }),
+                client[set].updateTranslation.mutate({ project: projectSlug, language: row.language as Language, keepUpToDate: keep, ...(!keep && { texts }) }),
               );
               if (result.error) {
                 setError(result.error);
@@ -122,7 +126,7 @@ function TranslationDialog({ projectSlug, row, ai, open, onOpenChange }: { proje
               }
               // Closed in the save's transition, so it commits with the save's refresh.
               startTransition(() => onOpenChange(false));
-              toast.success(`Saved the ${row.native} labels`);
+              toast.success(`Saved the ${row.native} ${NOUN[set]}`);
             });
           }}
         >

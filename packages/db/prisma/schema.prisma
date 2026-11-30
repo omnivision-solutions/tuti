@@ -272,6 +272,9 @@ model Project {
   /// team turned off ("docs", "messages", "feedback", "whatsNew": gone from Home and the tabs).
   widgetTitle                    String       @default("")
   widgetGreeting                 String       @default("")
+  /// Home's heading and greeting and the quick links' labels in the project's other languages (docs/plan.md, Languages,
+  /// L15): `{ de: { auto, texts: { "Status": "Status" } } }`, each text by its own words (text-translation.ts).
+  widgetTranslations             Json         @default("{}")
   widgetHidden                   String[]     @default([])
   /// The launcher on the project's own portal too, for its Messages, Feedback and What's new.
   widgetOnPortal                 Boolean      @default(true)

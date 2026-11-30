@@ -1623,10 +1623,16 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "widget.docs": { allowed: "public", scope: "read", call: (caller, slug) => caller.widget.docs({ project: slug }) },
   "widget.frame": { allowed: "public", scope: "read", call: (caller, slug) => caller.widget.frame({ project: slug }) },
   "widget.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.widget.get({ project: slug }) },
+  "widget.getTranslations": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.widget.getTranslations({ project: slug }) },
   "widget.home": { allowed: "public", scope: "read", call: (caller, slug) => caller.widget.home({ project: slug, docs: true }) },
   // What's new for the widget's person (/api/widget/seen): anyone who may act in the project.
   "widget.seen": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.widget.seen({ project: slug }) },
   "widget.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.widget.update({ project: slug, label: "Help", color: "#5b21b6", position: "bottom-left" }) },
+  "widget.updateTranslation": {
+    allowed: "ADMIN",
+    scope: "write",
+    call: (caller, slug) => caller.widget.updateTranslation({ project: slug, language: "de", keepUpToDate: false, texts: {} }),
+  },
   "widget.whatsNew": { allowed: "public", scope: "read", call: (caller, slug) => caller.widget.whatsNew({ project: slug }) },
   // The widget's Feedback and Home: what the portal shows whoever's asking, and the news of their own ideas.
   "widgetIdeas.list": { allowed: "public", scope: "read", call: (caller, slug) => caller.widgetIdeas.list({ project: slug }) },

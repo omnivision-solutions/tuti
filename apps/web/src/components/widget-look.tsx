@@ -67,12 +67,12 @@ export function WidgetPart({ part, children }: { part: WidgetPart; children: Rea
 
 /** Home's heading: the team's, or "How can we help?". */
 export function WidgetTitle() {
-  const { title } = useWidgetLook();
+  const { title, titleLang } = useWidgetLook();
   const t = useTranslations("widget");
   const team = useTeamLanguage();
   // The team's own heading is their words (its `lang`); the default, the widget's.
   return (
-    <p lang={title ? team : undefined} className="font-heading text-2xl font-bold break-words">
+    <p lang={title ? (titleLang ?? team) : undefined} className="font-heading text-2xl font-bold break-words">
       {title || t("howCanWeHelp")}
     </p>
   );
@@ -96,7 +96,7 @@ export function WidgetQuickLinks() {
               <span className={WIDGET_TILE}>
                 <ExternalLinkIcon aria-hidden />
               </span>
-              <span lang={team} className="min-w-0 flex-1 font-medium">
+              <span lang={link.lang ?? team} className="min-w-0 flex-1 font-medium">
                 {link.label}
               </span>
               <ExternalLinkIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />

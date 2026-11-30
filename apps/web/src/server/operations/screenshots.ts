@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { HIDDEN_CHARACTERS, hasHiddenCharacters } from "@/lib/hidden-characters";
 
+import { ARTICLE_ID, ARTICLE_REF } from "../docs-queries";
 import { displayDoc } from "../content";
 import { NO_CREDITS } from "./credits";
 import { actingUserId, type Actor, defineOperation, OperationError } from "./define";
@@ -609,14 +610,14 @@ export const takeArticleScreenshots = defineOperation({
   access: "admin",
   errors: [402, 404, 409, 503],
   input: z.object({
-    slug: z.string().trim().min(1).max(200).describe("The article's slug").meta({ examples: ["invite-your-team"] }),
+    slug: z.string().trim().min(1).max(200).describe(ARTICLE_REF).meta({ examples: ["invite-your-team"] }),
     shots: linesInput("article"),
   }),
   output: runOutput.describe("The run, running"),
   example: { shots: [{ show: "Settings → Team with the Invite dialog open" }] },
   run: async ({ actor, projectId }, { slug, shots }) => {
     const article = await prisma.article.findFirst({
-      where: { projectId, slug, deletedAt: null },
+      where: { projectId, ...(ARTICLE_ID.test(slug) ? { publicId: slug } : { slug }), deletedAt: null },
       select: { id: true, body: true, content: true, changes: { select: { body: true, content: true } } },
     });
     if (!article) {

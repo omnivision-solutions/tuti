@@ -44,7 +44,7 @@ import { type Access, ACCESSES, fromNoAccess, fromReadAccess, type Level, NO_ACC
 import { claimsOf, levelSelect, MAX_READER_GROUPS, readerGroup } from "@/lib/reader-groups";
 
 import { attachMedia, displayDoc, readContent } from "../content";
-import { ARTICLE_ID, inTreeOrder, listedArticle, readableArticle, readingOrder } from "../docs-queries";
+import { ARTICLE_ID, ARTICLE_REF, articleSeenAs, currentVersions, inTreeOrder, listedArticle, readableArticle, readingOrder } from "../docs-queries";
 import { searchFor } from "../docs-search";
 import { apiLanguage, languageField } from "./docs-ask";
 import { actorReader } from "../portal-access";
@@ -75,6 +75,13 @@ const SERVED: ArticleListing[] = ["EVERYWHERE", "UNLISTED"];
 const slug = z.string().trim().min(1).max(80);
 /** An article's slug, as an operation's path names it. */
 const articleSlug = slug.describe("The article's slug: the end of its address, /docs/<slug>").meta({ examples: ["getting-started"] });
+/**
+ * An article as the team's operations on a live one name it: its default-language slug, or its ID, which stays the same
+ * whatever its slug in any language (articles.get with a `language` gives the translation's slug, which these don't take).
+ */
+const articleRef = slug
+  .describe(ARTICLE_REF)
+  .meta({ examples: ["getting-started", "a_7k2m9x4p"] });
 const collectionSlug = slug.describe("The collection's slug").meta({ examples: ["basics"] });
 const tabSlug = slug.describe("The tab's slug: the end of its address, /docs/<slug>").meta({ examples: ["guides"] });
 /** Rich content: the editor's JSON document. */
@@ -174,7 +181,7 @@ const articleOutput = z
   .object({
     id: z
       .string()
-      .describe("Its ID: made once and never changed, so embeds and `articles.get` can refer to it whatever its slug becomes (other operations take its slug)")
+      .describe("Its ID: made once and never changed, so embeds and `articles.get` can refer to it whatever its slug becomes (the team's operations on an article, articles.restore too, take it in place of its default-language slug)")
       .meta({ examples: ["a_7k2m9x4p"] }),
     slug: z
       .string()
@@ -193,7 +200,12 @@ const articleOutput = z
     order: z.number().int().describe("Its place among the articles in its collection (or in none), 0 first: readers list them by this, then by title").meta({ examples: [0] }),
     body: z.string().describe("Its text as plain text").meta({ examples: ["Create a board, then share your portal."] }),
     content: z.record(z.string(), z.unknown()).describe("Its text as rich content: the editor's JSON document").meta({ examples: [docExample] }),
-    url: z.string().describe("Its page on the portal").meta({ examples: ["https://help.example.com/docs/getting-started"] }),
+    url: z.string().describe("Its page on the portal (in `language`, where articles.get was asked for one)").meta({ examples: ["https://help.example.com/docs/getting-started"] }),
+    language: z
+      .string()
+      .optional()
+      .describe("Only from articles.get with a `language`: that language, where it's translated into it (current), and then its `title`, `body`, `content` and `slug` are its translation's")
+      .meta({ examples: ["de"] }),
     access: accessOutput.access.optional().describe("Only for the team: who may read it (changes at once, like the listing): `inherit`, `signed_in` or `groups`"),
     groups: accessOutput.groups.optional().describe("Only for the team: with `groups` access, the keys of the reader groups that may read it"),
     noAccess: accessOutput.noAccess.optional().describe("Only for the team: what people it isn't for see of it: `inherit`, `lock` or `hide`"),
@@ -373,18 +385,63 @@ const findArticle = (projectId: string, slug: string) =>
  * A live article by its ID or slug: an ID (a shape no slug has) by its ID; a slug as the current one,
  * else the article that had it before (its redirect).
  */
-async function articleByRef(projectId: string, ref: string) {
-  if (ARTICLE_ID.test(ref)) {
-    return prisma.article.findFirst({ where: { projectId, publicId: ref, deletedAt: null }, select: articleSelect });
+/** What picks an article among those a ref names: whether it has a page. */
+const candidateSelect = { id: true, listing: true, publishedAt: true } as const;
+type Candidate = Prisma.ArticleGetPayload<{ select: typeof candidateSelect }>;
+
+/**
+ * The first live article `ref` names that `accept` takes, looked up in order, each step only if the ones before found
+ * none: by ID; else its slug, then an old one. In `language`, in its page's order there (/de/docs/<ref>, articleNamed):
+ * its slug there, its default-language slug, an old slug there, another language's slug (in Settings order), another
+ * language's old slug (newest first), and last an old default-language one (which the page reaches after those, movedPage).
+ */
+async function articleByRef(
+  projectId: string,
+  ref: string,
+  language: string | undefined,
+  accept: (candidate: Candidate) => boolean | Promise<boolean>,
+  still: Prisma.ArticleWhereInput = {},
+): Promise<ArticleRow | null> {
+  const live = { projectId, deletedAt: null } as const;
+  const where = (filter: Prisma.ArticleWhereInput) => () => prisma.article.findMany({ where: { ...live, ...filter }, select: candidateSelect });
+  // ponytail: up to this many articles share a slug across the other languages, as articleNamed's.
+  const take = 20;
+  const lookups: (() => Promise<Candidate[]>)[] = ARTICLE_ID.test(ref)
+    ? [where({ publicId: ref })]
+    : [
+        ...(language ? [where({ translations: { some: { language, slug: ref } } })] : []),
+        where({ slug: ref }),
+        ...(language ? [where({ oldSlugs: { some: { language, slug: ref } } })] : []),
+        ...(language
+          ? [
+              () =>
+                prisma.articleTranslation
+                  .findMany({ where: { projectId, slug: ref, article: live }, orderBy: [{ projectLanguage: { createdAt: "asc" } }, { id: "asc" }], take, select: { article: { select: candidateSelect } } })
+                  .then((rows) => rows.map((row) => row.article)),
+              () =>
+                prisma.articleOldSlug
+                  .findMany({ where: { projectId, slug: ref, article: live }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take, select: { article: { select: candidateSelect } } })
+                  .then((rows) => rows.flatMap((row) => (row.article ? [row.article] : []))),
+            ]
+          : []),
+        where({ redirects: { some: { projectId, slug: ref } } }),
+      ];
+  for (const lookup of lookups) {
+    for (const found of await lookup()) {
+      if (await accept(found)) {
+        // Read again with what made it acceptable (`still`): changed between the two reads, it's missing.
+        return prisma.article.findFirst({ where: { ...live, ...still, id: found.id }, select: articleSelect });
+      }
+    }
   }
-  return (
-    (await findArticle(projectId, ref)) ??
-    prisma.article.findFirst({ where: { projectId, deletedAt: null, redirects: { some: { projectId, slug: ref } } }, select: articleSelect })
-  );
+  return null;
 }
 
+/** A live article the team names by its default-language slug or its ID (articleRef). */
 export async function teamArticle(projectId: string, slug: string) {
-  const article = await findArticle(projectId, slug);
+  const article = ARTICLE_ID.test(slug)
+    ? await prisma.article.findFirst({ where: { projectId, publicId: slug, deletedAt: null }, select: articleSelect })
+    : await findArticle(projectId, slug);
   if (!article) {
     throw new OperationError(404, "not_found", `There's no article “${slug}”`);
   }
@@ -994,21 +1051,57 @@ export const getArticle = defineOperation({
   access: "anyone",
   input: z.object({
     slug: slug
-      .describe("The article's ID (`a_…`, from its `id`), or its slug: the end of its address, /docs/<slug>, or one it had before")
+      .describe("The article's ID (`a_…`, from its `id`), or its slug: the end of its address, /docs/<slug>, or one it had before; with `language`, its slug in that language too")
       .meta({ examples: ["a_7k2m9x4p", "getting-started"] }),
+    language: languageField.describe(
+      "One of the portal's languages (its code): the article in it where it's translated (its current version there, marked with `language`), else the default language's; its `url` at its page there either way. Without it, the default language's",
+    ),
   }),
   output: articleOutput.describe("The article"),
   run: async ({ actor, projectId }, input) => {
-    const [article, team] = await Promise.all([articleByRef(projectId, input.slug), isTeam(actor, projectId)]);
-    // An article without a page (a draft, hidden or AI only) is as good as missing to everyone but the team.
-    const served = article?.publishedAt && SERVED.includes(article.listing);
-    // Nor one that isn't for them (see articles.list).
-    const visible = async (id: string) =>
-      (await prisma.article.count({ where: { id, ...(await readableArticle(projectId, await actorReader(actor, projectId))) } })) > 0;
-    if (!article || (!team && (!served || !(await visible(article.id))))) {
+    // Checked first: a language the portal doesn't serve is refused whatever the slug.
+    const language = await apiLanguage(projectId, input.language);
+    const team = await isTeam(actor, projectId);
+    // As its page decides (articleNamed): the first candidate with a page (not a draft, hidden or AI only) that the reader
+    // reads or is shown with a lock; one hidden from them is passed over, as if it weren't there (the page shows the next).
+    // A locked one is missing here: the API gives no locked view.
+    const reader = team ? null : await actorReader(actor, projectId);
+    const seen = new Map<string, "read" | "locked" | null>();
+    // Still served as it's read in full: unpublished or hidden meanwhile, it's missing, never its draft text to a reader.
+    const stillServed: Prisma.ArticleWhereInput = team ? {} : { publishedAt: { not: null }, listing: { in: SERVED } };
+    const article = await articleByRef(projectId, input.slug, language?.code, async (candidate) => {
+      if (team) {
+        return true;
+      }
+      if (!candidate.publishedAt || !SERVED.includes(candidate.listing)) {
+        return false;
+      }
+      seen.set(candidate.id, await articleSeenAs(projectId, candidate.id, reader));
+      return seen.get(candidate.id) !== null;
+    }, stillServed);
+    if (!article || (!team && seen.get(article.id) !== "read")) {
       throw new OperationError(404, "not_found", `There's no article “${input.slug}”`);
     }
-    return articleView(article, await portalOf(projectId), team);
+    const portal = await portalOf(projectId);
+    const view = articleView(article, portal, team);
+    if (!language) {
+      return view;
+    }
+    // Its version there while it's current (as its page there reads); else the default language's, at its page there.
+    const version = (await currentVersions([article], [language.code])).get(article.id)?.[0];
+    // A version not named yet is served at the default language's slug.
+    const own = version?.slug ?? article.slug;
+    return version
+      ? {
+          ...view,
+          slug: own,
+          title: version.title,
+          body: version.body,
+          content: displayDoc(version),
+          url: `${portal}${language.prefix}/docs/${own}`,
+          language: version.language,
+        }
+      : { ...view, url: `${portal}${language.prefix}/docs/${article.slug}` };
   },
 });
 
@@ -1118,7 +1211,7 @@ export const createArticle = defineOperation({
 });
 
 const updateInput = z.object({
-  slug: articleSlug,
+  slug: articleRef,
   ...articleFields,
   ...accessFields,
   title: articleFields.title.optional(),
@@ -1278,7 +1371,7 @@ export const listRevisions = defineOperation({
   path: "/articles/{slug}/revisions",
   scope: "read",
   access: "team",
-  input: z.object({ slug: articleSlug }),
+  input: z.object({ slug: articleRef }),
   output: z
     .object({
       revisions: z
@@ -1328,7 +1421,7 @@ export const restoreArticle = defineOperation({
   access: "team",
   errors: [409],
   input: z.object({
-    slug: articleSlug,
+    slug: articleRef,
     revision: z
       .string()
       .trim()
@@ -1352,7 +1445,9 @@ export const restoreArticle = defineOperation({
   run: async ({ actor, projectId }, input) => {
     // Looked up before writing, like articles.create.
     const portal = await portalOf(projectId);
-    const restorable = { projectId, slug: input.slug, OR: [{ deletedAt: null }, { deletedAt: { gte: restorableSince() } }] };
+    // By its slug, or by its ID (an article keeps it, deleted too).
+    const named = ARTICLE_ID.test(input.slug) ? { publicId: input.slug } : { slug: input.slug };
+    const restorable = { projectId, ...named, OR: [{ deletedAt: null }, { deletedAt: { gte: restorableSince() } }] };
     let article: { id: string; slug: string; deletedAt: Date | null } | null;
     let version: (Prisma.ArticleRevisionGetPayload<{ select: typeof versionSelect }> & { text: ArticleText }) | undefined;
     if (input.revision !== undefined) {
@@ -1368,7 +1463,7 @@ export const restoreArticle = defineOperation({
       // Checked like any save: it must still fit the article profile, and its images must still be there.
       version = { ...revision, text: await articleText({ content: revision.content ?? undefined, body: revision.body }, projectId) };
     } else {
-      if (await findArticle(projectId, input.slug)) {
+      if (await prisma.article.findFirst({ where: { projectId, ...named, deletedAt: null }, select: { id: true } })) {
         throw new OperationError(400, "invalid_input", `“${input.slug}” isn't deleted; say which \`revision\` to restore`);
       }
       article = await prisma.article.findFirst({
@@ -1458,7 +1553,7 @@ export const publishArticle = defineOperation({
   access: "team",
   errors: [402, 409],
   input: z.object({
-    slug: articleSlug,
+    slug: articleRef,
     edits: z
       .array(z.string().min(1).max(100))
       .max(500)
@@ -1521,7 +1616,7 @@ export const publishArticle = defineOperation({
 });
 
 const changesInput = z.object({
-  slug: articleSlug,
+  slug: articleRef,
   savedAt: z.iso
     .datetime()
     .optional()
@@ -1642,7 +1737,7 @@ export const unpublishArticle = defineOperation({
   path: "/articles/{slug}/unpublish",
   scope: "write",
   access: "team",
-  input: z.object({ slug: articleSlug }),
+  input: z.object({ slug: articleRef }),
   output: articleOutput.describe("The article, now a draft"),
   run: async ({ projectId }, input) => {
     // Looked up before writing, like articles.create.
@@ -1669,7 +1764,7 @@ export const deleteArticle = defineOperation({
   path: "/articles/{slug}",
   scope: "write",
   access: "team",
-  input: z.object({ slug: articleSlug }),
+  input: z.object({ slug: articleRef }),
   output: z.object({ deleted: z.string().describe("The deleted article's slug").meta({ examples: ["getting-started"] }) }).describe("The article deleted"),
   run: async ({ projectId }, input) => {
     const article = await teamArticle(projectId, input.slug);
@@ -1682,7 +1777,7 @@ export const deleteArticle = defineOperation({
       await tx.article.updateMany({ where: { id: article.id, deletedAt: null }, data: { deletedAt: new Date(), publishedAt: null } });
       await tx.articleChunk.deleteMany({ where: { articleId: article.id } });
     });
-    return { deleted: input.slug };
+    return { deleted: article.slug };
   },
 });
 
@@ -1698,7 +1793,7 @@ export const reorderArticle = defineOperation({
   scope: "write",
   access: "team",
   input: z.object({
-    slug: articleSlug,
+    slug: articleRef,
     collection: slug
       .nullable()
       .optional()
@@ -2461,7 +2556,7 @@ export const setArticleLanguageSlug = defineOperation({
   access: "team",
   errors: [409],
   input: z.object({
-    slug: articleSlug,
+    slug: articleRef,
     language: z.enum(LANGUAGE_CODES).describe("The language's code").meta({ examples: ["de"] }),
     newSlug: customSlug.describe("Its slug in that language: lowercase letters, digits and hyphens").meta({ examples: ["abrechnung"] }),
   }),

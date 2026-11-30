@@ -149,7 +149,7 @@ export default async function WidgetPage(props: PageProps<"/portal/[project]/wid
       {intl(
       <WithAssistant assistant={assistant}>
       <WidgetHomeVisitor projectSlug={slug} enabled={tab === "home" && !whatsNew} portalReader={home?.portalReader ?? null}>
-      <WidgetLookProvider saved={{ links: settings.links, title: settings.title, greeting: settings.greeting, hidden: settings.hidden }} appOrigin={appUrl().origin}>
+      <WidgetLookProvider saved={settings} appOrigin={appUrl().origin}>
     <main {...look} className={cn("flex h-dvh flex-col bg-card", PORTAL_FONT_CLASSES)}>
       {/* First, before anything shows. */}
       <WidgetThemeScript scheme={brand.colorScheme} />
