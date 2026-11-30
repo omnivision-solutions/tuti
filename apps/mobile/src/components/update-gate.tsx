@@ -8,27 +8,33 @@ import { useColors } from "~/lib/theme";
 /** How long the check and download may hold the app: past it, the app goes on with what it runs, and tries again next open. */
 export const GATE_LIMIT_MS = 10_000;
 
-// Notification taps being opened since the app came to the front: a restart would leave their conversation for the Inbox.
-const holds = new Set<object>();
+// Notification taps still being opened, and whether one opened its conversation since the app came to the front: a
+// restart would leave it for the Inbox.
+const pending = new Set<object>();
+let kept = false;
 /**
- * No restart till the app has been in the background, or till the returned release (a tap that turned out to open
- * nothing): the update downloaded meanwhile applies on the next launch. Releasing touches only this hold.
+ * No restart while a tap is being opened. It decides: `keep` (its conversation opened) holds the restart till the app
+ * has been in the background, and the update downloaded meanwhile applies on the next launch; `release` (it opened
+ * nothing) touches only this hold.
  */
 export function holdUpdates() {
   const hold = {};
-  holds.add(hold);
-  return () => {
-    holds.delete(hold);
-    if (holds.size === 0) {
-      tell(true);
+  pending.add(hold);
+  const decide = (keep: boolean) => {
+    if (pending.delete(hold)) {
+      kept ||= keep;
+      if (pending.size === 0) {
+        tell(true);
+      }
     }
   };
+  return { keep: () => decide(true), release: () => decide(false) };
 }
-// Rounds waiting for the taps being opened (`holdsSettled`): told true once none are, false once the app's gone to the
-// background (no gate then).
+// Rounds waiting for the taps being opened to decide (`holdsSettled`): told true once none are left, false once the
+// app's gone to the background (no gate then).
 const waiting: ((settled: boolean) => void)[] = [];
 const tell = (settled: boolean) => waiting.splice(0).forEach((done) => done(settled));
-const holdsSettled = () => new Promise<boolean>((resolve) => (holds.size ? waiting.push(resolve) : resolve(true)));
+const holdsSettled = () => new Promise<boolean>((resolve) => (pending.size ? waiting.push(resolve) : resolve(true)));
 
 const UPDATING = "Updating Tuti…";
 
@@ -49,7 +55,7 @@ export function UpdateGate({ children }: { children: ReactNode }) {
     if (__DEV__ || !Updates.isEnabled) {
       return;
     }
-    const restartOff = () => isBusy() || holds.size > 0;
+    const restartOff = () => isBusy() || kept || pending.size > 0;
     // `open`: a launch or a long return, where the gate may restart the app.
     const round = async (open: boolean) => {
       if (running.current) {
@@ -104,7 +110,8 @@ export function UpdateGate({ children }: { children: ReactNode }) {
     let leftAt: number | null = null;
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "background") {
-        holds.clear();
+        pending.clear();
+        kept = false;
         tell(false);
         leftAt = Date.now();
       } else if (state === "active" && !launched) {

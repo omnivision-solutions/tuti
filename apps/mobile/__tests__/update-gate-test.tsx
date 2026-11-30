@@ -216,17 +216,14 @@ describe("the update gate", () => {
   });
 
   it("raises no gate over a notification's conversation just opened: it only downloads", async () => {
-    jest.useFakeTimers();
     let answer!: (result: { isAvailable: boolean }) => void;
     mockUpdates.checkForUpdateAsync.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     let finish!: (result: { isNew: boolean }) => void;
     mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     await app();
-    holdUpdates();
+    holdUpdates().keep();
     await act(async () => answer({ isAvailable: true }));
     expect(mockUpdates.fetchUpdateAsync).toHaveBeenCalledTimes(1);
-    // Past the wait for the tap: the round's decided.
-    await act(() => jest.advanceTimersByTimeAsync(GATE_LIMIT_MS));
     expect(screen.queryByText("Updating Tuti…")).toBeNull();
     await act(async () => finish({ isNew: true }));
     expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
@@ -239,7 +236,7 @@ describe("the update gate", () => {
     let finish!: (result: { isNew: boolean }) => void;
     mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     await app();
-    const release = holdUpdates();
+    const { release } = holdUpdates();
     await act(async () => answer({ isAvailable: true }));
     await act(() => jest.advanceTimersByTimeAsync(GATE_LIMIT_MS));
     await act(async () => release());
@@ -289,9 +286,11 @@ describe("the update gate", () => {
     await app();
     await settle();
     // The tap's conversation opens while the update downloads.
-    holdUpdates();
+    holdUpdates().keep();
     await act(async () => finish({ isNew: true }));
     expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+    // The gate goes as the download's done, not over the conversation till the limit.
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
     // Back from the background, the next round restarts on it.
     mockUpdates.fetchUpdateAsync.mockResolvedValue({ isNew: true });
     await comeBack();
@@ -303,7 +302,7 @@ describe("the update gate", () => {
     mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     await app();
     await settle();
-    const release = holdUpdates();
+    const { release } = holdUpdates();
     release();
     await act(async () => finish({ isNew: true }));
     expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
@@ -316,7 +315,7 @@ describe("the update gate", () => {
     mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     await app();
     // A launch by a tap: its project still being checked as the check answers.
-    const release = holdUpdates();
+    const { release } = holdUpdates();
     await act(async () => answer({ isAvailable: true }));
     expect(screen.queryByText("Updating Tuti…")).toBeNull();
     await act(async () => release());
@@ -331,7 +330,7 @@ describe("the update gate", () => {
     await app();
     await settle();
     expect(screen.getByText("Updating Tuti…")).toBeTruthy();
-    const release = holdUpdates();
+    const { release } = holdUpdates();
     await act(async () => finish({ isNew: true }));
     expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
     await act(async () => release());
@@ -346,7 +345,7 @@ describe("the update gate", () => {
     // Two taps while the update downloads: one opens nothing, the other's still being opened.
     const nothing = holdUpdates();
     holdUpdates();
-    nothing();
+    nothing.release();
     await act(async () => finish({ isNew: true }));
     expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
   });

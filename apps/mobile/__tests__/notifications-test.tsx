@@ -80,10 +80,11 @@ jest.mock("expo-router", () => ({
   router: { push: (path: string) => mockPush(path), canDismiss: () => mockOpen, dismissAll: () => mockDismissAll() },
 }));
 
-// A conversation a tap opened holds the update gate's restart (src/components/update-gate.tsx); a tap that opens nothing
-// releases its hold.
+// A tap holds the update gate's restart (src/components/update-gate.tsx) while it's opened: one that opens its
+// conversation keeps the hold, one that opens nothing releases it.
 const mockRelease = jest.fn();
-const mockHoldUpdates = jest.fn(() => mockRelease);
+const mockKeep = jest.fn();
+const mockHoldUpdates = jest.fn(() => ({ release: mockRelease, keep: mockKeep }));
 jest.mock("~/components/update-gate", () => ({ holdUpdates: () => mockHoldUpdates() }));
 
 const signedIn: Session = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme" };
@@ -121,6 +122,7 @@ beforeEach(() => {
   mockPush.mockReset();
   mockHoldUpdates.mockClear();
   mockRelease.mockClear();
+  mockKeep.mockClear();
   mockCall.mockReset().mockImplementation(async (procedure) => (procedure === "account.projects" ? { projects: [{ slug: "acme" }, { slug: "kite" }] } : {}));
   mockSetProject.mockClear();
 });
@@ -140,6 +142,7 @@ describe("a tapped notification", () => {
     expect(mockSetProject).not.toHaveBeenCalled();
     // An update downloading meanwhile waits for the next open, not restarting the app onto the Inbox.
     expect(mockHoldUpdates).toHaveBeenCalledTimes(1);
+    expect(mockKeep).toHaveBeenCalledTimes(1);
     expect(mockRelease).not.toHaveBeenCalled();
   });
 
