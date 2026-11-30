@@ -3,6 +3,8 @@ import { creditsOn, type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { callerAs, createProject, signUp } from "@/test/helpers";
+// The router, loaded with the file rather than inside the test's time (callerAs imports it on first use).
+import "@/server/trpc/server";
 
 let model: ModelFake;
 beforeAll(async () => {
