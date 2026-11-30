@@ -259,14 +259,14 @@ function TuningForm({
   // 50%) is still a change to save, and "Save changes" hears of each reset, which no one typed.
   // Each says false as the form goes (a project no longer editable), or the page would stop following what's stored.
   useEffect(() => onPending(pending), [onPending, pending]);
-  // A save's error goes once there's nothing left to save (another owner saved the same), and the form then follows
-  // what's stored again.
+  // A save's error goes once there's nothing left to save (another owner saved the same). The form stays as it is,
+  // following what's stored, until a save goes through: started again, it would take the field being typed in away.
   const [settled, setSettled] = useState<typeof state | null>(null);
   if (state.error && !dirty && !pending && settled !== state) {
     setSettled(state);
   }
   const error = settled === state ? undefined : state.error;
-  useEffect(() => onFailed(!!error), [onFailed, error]);
+  useEffect(() => onFailed(!!state.error), [onFailed, state.error]);
   useEffect(
     () => () => {
       onPending(false);

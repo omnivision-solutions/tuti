@@ -570,7 +570,7 @@ test("a page that goes read-only with only the owner's role changed drops a rese
 });
 
 // A server without plans: every project's tuning applies.
-test("a failed save of Advanced tuning loses its error once there's nothing left to save: another owner saved the same, or left nothing saved", async ({ browser }) => {
+test("a failed save of Advanced tuning loses its error once there's nothing left to save: another owner left nothing saved, or saved what's then typed", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
@@ -609,15 +609,22 @@ test("a failed save of Advanced tuning loses its error once there's nothing left
   await expect(save).toBeDisabled();
   await expect(resetAll).toBeDisabled();
   await expect(failure).toHaveCount(0);
-  // Typed again and failing again, then saved by another owner with the same value: no error, nothing to save.
+  // Typed again and failing again while another owner saves 10; stepped up onto it, the field has nothing to save, nor
+  // an error, and keeps the keyboard.
   await deciding.fill("9");
   await save.click();
   await expect(failure).toBeVisible();
-  await stored(slug, { "decide.rounds": 9 });
+  await stored(slug, { "decide.rounds": 10 });
   page.land();
   await expect(owner.getByText("Changed from 12")).toBeVisible();
+  await expect(failure).toBeVisible();
+  await deciding.press("ArrowUp");
+  await expect(deciding).toHaveValue("10");
   await expect(failure).toHaveCount(0);
   await expect(save).toBeDisabled();
+  await expect(deciding).toBeFocused();
+  await deciding.press("ArrowUp");
+  await expect(deciding).toHaveValue("11");
 });
 
 // A server without plans: every project's tuning applies.
