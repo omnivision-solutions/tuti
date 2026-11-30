@@ -1,13 +1,16 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 /**
  * In the portal's docs tree (every collection open, so it runs long): its current page scrolled into view in the
  * tree's own scroll (the sidebar's column, the phone menu), never the window's. A hidden copy has no box: no scroll.
+ * Again on each page (an API operation's too, whose current row is the reference's own tree).
  */
-export function DocsTreeCurrentInView({ current }: { current: string | null }) {
+export function DocsTreeCurrentInView() {
   const ref = useRef<HTMLSpanElement>(null);
+  const path = usePathname();
   useEffect(() => {
     const link = ref.current?.closest("nav")?.querySelector('[aria-current="page"]');
     if (!link || link.getClientRects().length === 0) {
@@ -27,6 +30,6 @@ export function DocsTreeCurrentInView({ current }: { current: string | null }) {
     } else if (row.top < view.top) {
       box.scrollTop -= view.top - row.top;
     }
-  }, [current]);
+  }, [path]);
   return <span ref={ref} hidden />;
 }
