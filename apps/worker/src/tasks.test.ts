@@ -72,6 +72,11 @@ test("the team's email and push about a message run a few at once each, so waiti
   expect(taskOptions("translateMessage")).not.toHaveProperty("concurrency");
 });
 
+test("translating a long message isn't cut off at Hatchet's default 60 seconds", () => {
+  // Two requests of up to 5 minutes each (translationTimeout): the first, and the one asked again after failed checks.
+  expect(taskOptions("translateMessage")).toMatchObject({ name: "translate-message", executionTimeout: "15m" });
+});
+
 test("syncing API references from their URLs may take ten minutes", () => {
   expect(taskOptions("syncApiReferences")).toMatchObject({ name: "sync-api-references", executionTimeout: "10m", on: { cron: "41 * * * *" } });
 });

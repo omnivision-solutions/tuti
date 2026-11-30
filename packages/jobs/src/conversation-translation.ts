@@ -42,10 +42,16 @@ const isShort = (text: string) => (text.match(/\p{L}/gu) ?? []).length < SHORT_L
 const ABOUT_MESSAGE = "a customer's message to a support team";
 const ABOUT_REPLY = "a support team's reply to a customer";
 
+/**
+ * How long one translation request may take: a message is one request, and a long one (up to 10,000 characters, more
+ * tokens still in Japanese or Chinese) takes minutes to write out, so the limit grows with what's sent.
+ */
+export const translationTimeout = (user: string) => Math.min(30_000 + user.length * 20, 300_000);
+
 /** The model, for translateText: one request in the `translation` role. */
 async function asker(projectId: string) {
   const ai = await aiFor(projectId, "translation");
-  return (system: string, user: string) => complete({ system, user, timeoutMs: 30_000, ...ai });
+  return (system: string, user: string) => complete({ system, user, timeoutMs: translationTimeout(user), ...ai });
 }
 
 /**

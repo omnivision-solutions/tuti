@@ -112,6 +112,9 @@ export function taskOptions(key: JobKey) {
       scheduleTimeout: NOTICE_QUEUE[key],
       concurrency: [...(own ? [own] : []), { expression: `'${job.name}'`, maxRuns: NOTICE_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
     }),
+    // A long message's request may take up to 5 minutes (translationTimeout), and one that failed its checks is asked
+    // again: past Hatchet's default 60 seconds.
+    ...(key === "translateMessage" && { executionTimeout: "15m" as const }),
     // No read starts after 8 minutes (SYNC_BUDGET_MS), and each has 15 seconds.
     ...(key === "syncApiReferences" && { executionTimeout: "10m" as const }),
     ...(key === "apiReferenceChanged" && { executionTimeout: API_REFERENCE_INDEX_TIMEOUT }),
