@@ -29,7 +29,7 @@ export const articleCount = (collection: DocsCollection): number =>
 export const everyCollection = (collections: DocsCollection[]): DocsCollection[] => collections.flatMap((c) => [c, ...everyCollection(c.collections)]);
 
 /** Collection `slug` in `docs` (so, if this reader may read it), with its tab and the one it's in. */
-export function findCollection(docs: DocsContents, slug: string) {
+export function findCollection<Tab extends { collections: DocsCollection[] }>(docs: { collections: DocsCollection[]; tabs: Tab[] }, slug: string) {
   const all = everyCollection(docs.collections);
   const collection = all.find((c) => c.slug === slug);
   if (!collection) {

@@ -7,7 +7,7 @@ import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { apiFor, createProject, expectOneRowOfTabs, holdActions, isSave, newPerson, postFeedback, signUp, skipSetup, trpcRequest } from "./helpers";
+import { apiFor, callsTrpc, createProject, expectOneRowOfTabs, holdActions, holdNavigations, isSave, newPerson, postFeedback, signUp, skipSetup, trpcRequest } from "./helpers";
 import { latestEmailTo } from "./mail";
 
 test("a team collects feedback, merges a duplicate and plans it", async ({ browser }, testInfo) => {
@@ -77,26 +77,43 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   await expect(feedbackItem).toContainText("1 to triage");
 
   // …then answers and plans it, emailing the answer to its voters: Ada and Bo, whose addresses their sign-ups verified.
-  await team.reload();
+  // Before the page's scripts load, the switch and the Internal note tab show they would do nothing yet, so a click
+  // then waits for them.
+  let load!: () => void;
+  const loaded = new Promise<void>((resolve) => (load = resolve));
+  await team.route("**/_next/static/chunks/**/*.js", async (route) => {
+    await loaded;
+    await route.fallback();
+  });
+  await team.reload({ waitUntil: "commit" });
+  const emailVoters = team.getByRole("switch", { name: "Email voters (2 people)" });
+  await expect(emailVoters).toBeDisabled();
+  await expect(team.getByRole("tab", { name: "Internal note" })).toBeDisabled();
+  await checkpoint(team, "team-reply-before-scripts");
+  load();
+  await emailVoters.check();
   await team.getByRole("textbox", { name: "Comment" }).fill("Thanks! We're on it.");
-  // Switched on once the page is ready for it (before then, a click isn't heard).
-  await expect(async () => {
-    await team.getByRole("switch", { name: "Email voters (2 people)" }).check();
-    await expect(team.getByRole("button", { name: "Comment and email" })).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  await expect(team.getByRole("button", { name: "Comment and email" })).toBeVisible();
   await checkpoint(team, "team-reply-email-voters");
+  // While it's sent, and till the page's refresh makes its box afresh, the Internal note tab is off too: the box's reset
+  // would undo a pick made meanwhile.
+  const sending = await holdActions(team);
+  const refreshing = await holdNavigations(team, /\/p\/1\?_rsc=/);
   await team.getByRole("button", { name: "Comment and email" }).click();
+  await expect(team.getByRole("tab", { name: "Internal note" })).toBeDisabled();
+  const sent = team.waitForResponse((response) => callsTrpc(response.request(), "comments.create"));
+  await sending();
+  await sent;
+  await expect(team.getByRole("tab", { name: "Internal note" })).toBeDisabled();
+  await refreshing();
   const reply = await latestEmailTo(ada.email, { subject: /^Re: Dark mode$/ });
   expect(reply.text).toContain("Thanks! We're on it.");
   // The post's card (its votes, board and status) and the team's tag on the reply.
   expect(reply.text.replace(/\s+/g, " ")).toMatch(/\d+ votes? Feature requests Dark mode \w[\w ]* Tess Team Acme team Thanks! We're on it\./);
   // And a note only the team sees.
   await expect(team.getByText("Thanks! We're on it.")).toBeVisible();
-  // Picked once the page is ready for it (before then, a click isn't heard).
-  await expect(async () => {
-    await team.getByRole("tab", { name: "Internal note" }).click();
-    await expect(team.getByRole("button", { name: "Add note" })).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  await team.getByRole("tab", { name: "Internal note" }).click();
+  await expect(team.getByRole("button", { name: "Add note" })).toBeVisible();
   await team.getByRole("textbox", { name: "Comment" }).fill("Acme asked for this on their call too.");
   await team.getByRole("button", { name: "Add note" }).click();
   await expect(team.getByRole("listitem").filter({ hasText: "Acme asked for this on their call too." })).toContainText("Internal note");
@@ -1583,14 +1600,13 @@ test("Feedback's search keeps what was typed before the page's scripts ran", asy
   await team.goto(`/app/${slug}/feedback`, { waitUntil: "commit" });
   const search = team.getByRole("searchbox", { name: "Search feedback" });
   await search.fill("dark");
-  release();
-  // Hydrated, its effects run: J (Feedback's keys, listening from an effect in the same page, hydrated and run with
-  // the field's) opens the first post only then. Tried until it does, from the page (not typed into the field).
+  // J, from the page (not typed into the field), still before the scripts: kept, and it opens the first post once the
+  // page has hydrated, so this also waits for that.
   await search.blur();
-  await expect(async () => {
-    await team.keyboard.press("j");
-    await expect(team).toHaveURL(/[?&]post=\d+/, { timeout: 1000 });
-  }).toPass();
+  await team.keyboard.press("j");
+  await expect(team).toHaveURL(`/app/${slug}/feedback`);
+  release();
+  await expect(team).toHaveURL(/[?&]post=\d+/);
   // What was typed is still there, and Enter searches for it.
   await expect(search).toHaveValue("dark");
   await search.press("Enter");

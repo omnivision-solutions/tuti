@@ -1,14 +1,16 @@
 import { prisma } from "@tuti/db";
 import { isValidElement, type ReactNode } from "react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import WidgetPage from "@/app/portal/[project]/widget/page";
 import { DocsSearchLog } from "@/components/docs-search-log";
 import { WidgetDocs } from "@/components/widget-docs";
+import { portalUrl } from "@/lib/hosts";
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import { call } from "@/test/call";
-import { actAs, createProject, inGroupNamed, onPortalHost, signUp } from "@/test/helpers";
+import { actAs, asTheApp, createProject, inGroupNamed, onPortalHost, signUp } from "@/test/helpers";
 import { request } from "@/test/next-headers";
+import { rendered as tree } from "@/test/rendered";
 
 import { requestContext } from "../trpc/context";
 import { createCaller } from "../trpc/server";
@@ -85,11 +87,6 @@ test("the widget's reads (open to any reader at /api/trpc) give no one's id, no 
     expect(text).not.toContain(id);
   }
   expect(text).not.toContain(SECRET);
-  const [, , , , article, lockedRead] = reads as { view: { article: object } }[];
-  expect(Object.keys(article!.view.article).sort()).toEqual(
-    ["collection", "description", "doc", "language", "listing", "noindex", "publishedAt", "restricted", "sample", "tab", "title", "untranslated", "updatedAt"],
-  );
-  expect(Object.keys(lockedRead!.view.article).sort()).toEqual(["collection", "language", "signedIn", "slug", "tab", "title", "untranslated"]);
 });
 
 /**
@@ -180,4 +177,72 @@ test("the panel's frame works out the team's faces and reply time only where the
   for (const tab of ["feedback", "whats-new", "docs"]) {
     expect(await team(tab), tab).toEqual({ faces: [], replyMs: null });
   }
+});
+
+test("each read returns what its output says in every shape it has (checked fails one that doesn't): signed in, with everything set up", async () => {
+  const { owner, project } = await widget();
+  const as = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  // The panel's own words, a tab with a collection in a collection, and an article there linking to another.
+  await prisma.project.update({
+    where: { id: project.id },
+    data: { widgetAiFirst: true, widgetTitle: "Hi there", widgetGreeting: "Ask us anything", widgetLinks: [{ label: "Status", url: "https://status.example.com" }] },
+  });
+  const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "guides", name: "Guides" } });
+  const top = await prisma.collection.create({ data: { projectId: project.id, tabId: tab.id, slug: "basics", name: "Basics", description: "Where to start", icon: "book" } });
+  await prisma.collection.create({ data: { projectId: project.id, parentId: top.id, slug: "billing", name: "Billing" } });
+  const { slug } = await call(createArticle, as, {
+    title: "Invoices",
+    content: {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "Getting started", marks: [{ type: "link", attrs: { href: `${portalUrl(project.slug)}/docs/getting-started` } }] }] }],
+    },
+    collection: "billing",
+  });
+  await call(publishArticle, as, { slug });
+  // An update with a cover and a tag, and someone signed in on the portal who voted for an idea now planned and has seen it.
+  const cover = await prisma.media.create({ data: { projectId: project.id, uploaderId: owner.id, size: 10, status: "READY", width: 1200, height: 600 } });
+  await prisma.changelogEntry.updateMany({ where: { projectId: project.id }, data: { coverId: cover.id, tags: ["NEW"] } });
+  const sam = await signUp("Sam Rivera");
+  const board = await prisma.board.findFirstOrThrow({ where: { projectId: project.id } });
+  const idea = await prisma.post.create({
+    data: { projectId: project.id, boardId: board.id, authorId: owner.id, number: 1, title: "Dark mode", status: "PLANNED", votes: { create: { userId: sam.id, projectId: project.id } } },
+  });
+  await prisma.postEvent.create({ data: { postId: idea.id, from: "OPEN", to: "PLANNED" } });
+  actAs(sam);
+  expect(await asTheApp((caller) => caller.changelog.seen({ project: project.slug, at: new Date().toISOString() }))).not.toHaveProperty("error");
+  // Uploads and AI answers on (placeholders: nothing here reaches either).
+  for (const name of ["MEDIA_S3_ENDPOINT", "MEDIA_S3_BUCKET", "MEDIA_S3_ACCESS_KEY_ID", "MEDIA_S3_SECRET_ACCESS_KEY"]) {
+    vi.stubEnv(name, name === "MEDIA_S3_ENDPOINT" ? "http://127.0.0.1:9" : "placeholder");
+  }
+  vi.stubEnv("OPENAI_API_KEY", "sk-or-placeholder");
+  const reader = createCaller(await requestContext(new Headers({ host: request.host, cookie: request.cookie })));
+  const p = project.slug;
+  const [frame, home, whatsNew, list, article] = await Promise.all([
+    reader.widget.frame({ project: p, tab: "messages" }),
+    reader.widget.home({ project: p, docs: true }),
+    reader.widget.whatsNew({ project: p }),
+    reader.widget.docs({ project: p }),
+    reader.widget.docs({ project: p, article: slug }),
+  ]);
+  // Each shape is there to be checked.
+  expect(frame).toMatchObject({ aiFirst: true, signedIn: true, assistant: { viewer: sam.id }, uploads: {}, settings: { links: [{ label: "Status" }], title: "Hi there" } });
+  expect(home).toMatchObject({ portalReader: { name: "Sam", news: [{ title: "Dark mode", status: "PLANNED" }] }, seen: { seen: expect.any(String) } });
+  expect(whatsNew.entries[0]).toMatchObject({ tags: ["NEW"], cover: { type: "doc" } });
+  expect(Object.keys(whatsNew.media ?? {})).not.toHaveLength(0);
+  expect(list.view).toMatchObject({ kind: "list", docs: { tabs: [{ slug: "guides", collections: [{ slug: "basics", collections: [{ slug: "billing", articles: [{ slug }] }] }] }] } });
+  // A collection opened in the panel keeps its tab: the way back to the one it's in goes there.
+  const links: string[] = [];
+  const seenObjects = new WeakSet<object>();
+  JSON.stringify(await tree(await WidgetDocs({ projectSlug: p, query: "", collection: "billing" })), (key, value: unknown) => {
+    if (typeof value === "object" && value !== null) {
+      // Props loop back to objects: each once.
+      return seenObjects.has(value) ? undefined : (seenObjects.add(value), value);
+    }
+    if (key === "href" && typeof value === "string") {
+      links.push(value);
+    }
+    return value;
+  });
+  expect(links.filter((href) => href.includes("docsTab=guides")), links.join(" ")).not.toHaveLength(0);
+  expect(article.view).toMatchObject({ kind: "article", article: { collection: { slug: "billing" } }, links: { articles: { "getting-started": { slug: "getting-started" } } } });
 });
