@@ -2495,3 +2495,16 @@ test("on the portal, a question for a panel whose page has since moved to anothe
   page.message(frameWindow, { type: "tuti:ask-ready", href: "https://acme.example/widget" }, "https://acme.example");
   expect(asked().at(-1)![0]).toEqual({ type: "tuti:ask", ask: "How do I pay?", turn: null });
 });
+
+test("a panel told nobody's signed in (no identify) before the portal's languages arrive still moves to the browser's language", async () => {
+  let answer = () => {};
+  const page = loadWidget({ latest: LANGUAGES, latestAfter: new Promise<void>((resolve) => (answer = resolve)), browserLanguages: ["de"], before: (page) => void inlineMount(page) });
+  const inline = page.inlineFrames[0]!;
+  page.message(inline.contentWindow, { type: "tuti:ready" });
+  await settled();
+  expect((inline.contentWindow as { postMessage: ReturnType<typeof vi.fn> }).postMessage).toHaveBeenCalledWith({ type: "tuti:identify", token: null }, "https://acme.tuti.example");
+  answer();
+  await settled();
+  await settled();
+  expect(inline.src).toBe("https://acme.tuti.example/de/widget?display=inline");
+});

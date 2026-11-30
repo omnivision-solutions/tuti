@@ -1197,7 +1197,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   function sendToken(to) {
     var target = to.contentWindow;
     var tell = function (token) {
-      to.__tutiTold = true;
+      // Someone signed in: the panel may be in use as them from now on. Nobody (no identify, no token) leaves it free to move.
+      if (token) to.__tutiTold = true;
       target.postMessage({ type: ${JSON.stringify(WIDGET_IDENTIFY_MESSAGE)}, token: token }, origin);
     };
     if (!getToken) return tell(null);
