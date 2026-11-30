@@ -1,6 +1,6 @@
 import { hasTextToTranslate, translateText } from "@tuti/content";
 import { INBOX_CHANNEL, prisma } from "@tuti/db";
-import { aiEnabled, complete, type JobInput, log as serverLog } from "@tuti/shared";
+import { aiEnabled, complete, type JobInput, log as serverLog, providerDidNotAnswer } from "@tuti/shared";
 
 import { aiFor } from "./ai-usage";
 import { OutOfCredits } from "./credits";
@@ -62,14 +62,17 @@ const REPLY_TIMEOUT_MS = 45_000;
 async function asker(projectId: string, maxMs = Infinity) {
   const ai = await aiFor(projectId, "translation");
   return async (system: string, user: string) => {
-    const ask = (maxTokens: number) => complete({ system, user, timeoutMs: Math.min(translationTimeout(user), maxMs), maxTokens, ...ai });
+    // One time limit for the request and the smaller ask after it, so a refusal that came slowly doesn't double it.
+    const deadline = Date.now() + Math.min(translationTimeout(user), maxMs);
+    const ask = (maxTokens: number) => complete({ system, user, timeoutMs: Math.max(deadline - Date.now(), 1), maxTokens, ...ai });
     const maxTokens = translationTokens(user);
     try {
       return await ask(maxTokens);
     } catch (error) {
       // A model whose output (or context) is smaller than a long message's ask refuses it (a 400 on OpenRouter, vLLM,
       // OpenAI): asked again with what every request asked before, which a short enough translation fits.
-      if (maxTokens > DEFAULT_TOKENS && error instanceof Error && /^AI request failed \(4\d\d\)/.test(error.message)) {
+      // A provider that didn't answer (a timeout, 408, 429) would refuse the smaller ask too: that's for the retry.
+      if (maxTokens > DEFAULT_TOKENS && !providerDidNotAnswer(error) && error instanceof Error && /^AI request failed \(4\d\d\)/.test(error.message)) {
         return ask(DEFAULT_TOKENS);
       }
       throw error;
