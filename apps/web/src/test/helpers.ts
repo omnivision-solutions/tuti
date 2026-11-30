@@ -133,8 +133,8 @@ export async function uploadsAs(slug: () => string) {
 /**
  * A tRPC caller (server/trpc), in process as pages, REST and MCP call the router: as a user by their cookie (on the app,
  * or the portal's host onPortal set), as nobody (null), as a project API key by its id (with its creator's current
- * role), or as an operation's actor (`call`'s context: a user by their id, in the session they're signed in with now, a
- * key as given, a visitor as nobody). Each call names its project, as the app's do: `caller.aiFirst.get({ project: slug })`.
+ * role), or as an operation's actor (`call`'s context: a user by their id, in the session it names or else the one
+ * they're signed in with now, a key as given, a visitor as nobody). Each call names its project, as the app's do: `caller.aiFirst.get({ project: slug })`.
  */
 export async function callerAs(who: TestUser | null | { apiKeyId: string } | Actor) {
   // Imported here: the router imports every operation, which a test file that doesn't call it needn't load.
@@ -152,9 +152,18 @@ export async function callerAs(who: TestUser | null | { apiKeyId: string } | Act
     if (who.viaWidget) {
       throw new Error("callerAs: the widget's person signs in by their widget token (test/widget-messages.ts)");
     }
+    // A session named (an operation acting on it: a device's registration): that one, as the mobile app reaches the
+    // router with it (its token; the router hands its id to the operation only then). One with no row is a mistake.
+    if (who.sessionId) {
+      const named = await prisma.session.findFirst({ where: { id: who.sessionId, userId: who.userId }, select: { id: true } });
+      if (!named) {
+        throw new Error(`callerAs: ${who.userId} has no session ${who.sessionId}`);
+      }
+      return createCaller({ ...sessionContext(null), who: { kind: "session", userId: who.userId, sessionId: named.id, boundTo: "app", via: "token" } });
+    }
     // Their session as they're signed in now (the app's, or a portal's: a reader's there), their latest; none: the app's.
-    const session = await prisma.session.findFirst({ where: { userId: who.userId, ...(who.sessionId && { id: who.sessionId }) }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, boundTo: true } });
-    return createCaller({ ...sessionContext(null), who: { kind: "session", userId: who.userId, sessionId: session?.id ?? who.sessionId ?? "test", boundTo: session?.boundTo ?? "app", via: "cookie" } });
+    const session = await prisma.session.findFirst({ where: { userId: who.userId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, boundTo: true } });
+    return createCaller({ ...sessionContext(null), who: { kind: "session", userId: who.userId, sessionId: session?.id ?? "test", boundTo: session?.boundTo ?? "app", via: "cookie" } });
   }
   if (who && "apiKeyId" in who) {
     const key = await prisma.apiKey.findUniqueOrThrow({ where: { id: who.apiKeyId }, select: { id: true, projectId: true, scope: true, createdById: true } });
