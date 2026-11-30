@@ -1,5 +1,5 @@
 import { Prisma, prisma } from "@tuti/db";
-import { type LabelTranslation, type LabelTranslations, labelSource, queueLabels, TEXT_SETS, type TextSet, textsOf, type TextTranslations } from "@tuti/jobs";
+import { type LabelTranslation, type LabelTranslations, labelSource, ownText, queueLabels, TEXT_SETS, type TextSet, textsOf, type TextTranslations } from "@tuti/jobs";
 import { aiEnabled, collectionName, LANGUAGE_CODES, LANGUAGES } from "@tuti/shared";
 import { z } from "zod";
 
@@ -403,7 +403,7 @@ async function textSetOf(db: Prisma.TransactionClient | typeof prisma, set: Text
 /** One language's, as *.getTranslations answers: kept up to date where it has no entry yet, if one will be made (Automatic, AI on). */
 function textsIn(texts: string[], translations: TextTranslations, code: string, automatic: boolean) {
   const entry = translations[code];
-  return { language: code, texts: texts.map((text) => ({ text, translation: entry?.texts[text] || null })), keepUpToDate: entry ? entry.auto : automatic && aiEnabled() };
+  return { language: code, texts: texts.map((text) => ({ text, translation: ownText(entry, text) })), keepUpToDate: entry ? entry.auto : automatic && aiEnabled() };
 }
 
 /** A set's texts in each of the project's languages. */

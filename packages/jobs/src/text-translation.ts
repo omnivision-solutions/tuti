@@ -38,10 +38,18 @@ export type TextSet = keyof typeof TEXT_SETS;
 /** `set`'s texts, from a project row with its columns (TEXT_SETS[set].select). */
 export const textsOf = (set: TextSet, row: object): string[] => (TEXT_SETS[set].texts as (row: object) => string[])(row);
 
+/**
+ * `text`'s translation in a language's entry, or null: its own key only, so a text like "constructor" or "toString" isn't
+ * read as the object's inherited one.
+ */
+export function ownText(entry: TextTranslation | undefined, text: string): string | null {
+  return entry && Object.hasOwn(entry.texts, text) ? entry.texts[text] || null : null;
+}
+
 /** `text` in `language` where it's translated, else null (readers see it as written). */
 export function textIn(translations: unknown, language: string | null | undefined, text: string): string | null {
   const entry = language ? (translations as TextTranslations | null)?.[language] : undefined;
-  return entry?.texts[text.trim()] || null;
+  return ownText(entry, text.trim());
 }
 
 /**
@@ -50,7 +58,7 @@ export function textIn(translations: unknown, language: string | null | undefine
  */
 export function textsToTranslate(texts: string[], translations: unknown, language: string, automatic: boolean): string[] {
   const entry = (translations as TextTranslations | null)?.[language];
-  return (entry ? entry.auto : automatic) ? texts.filter((text) => !entry?.texts[text]) : [];
+  return (entry ? entry.auto : automatic) ? texts.filter((text) => !ownText(entry, text)) : [];
 }
 
 /** As textsToTranslate, in SQL, for project `p`'s texts (`texts`, a set of rows of `text`) and its column, in project language `l`. */

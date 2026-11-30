@@ -72,6 +72,29 @@ test("links' labels are translated into a language kept up to date, each once; a
   expect(await stored()).toEqual({ de: { auto: true, texts: { Pricing: "Preise", Blog: "Blog" } } });
 });
 
+test("a link labelled like an object's own property (\"constructor\") is translated and read as any other", async () => {
+  await call(updateLanguages, as(), { languages: [{ code: "de" }, { code: "fr", newPages: "manual" }] });
+  model.reply(labelsReply({ "0.n": "Preise" }));
+  await call(updateBranding, as(), { headerLinks: [link("Pricing")] });
+  await languageTranslationsDone();
+  // German has an entry now: labels it hasn't translated yet are still sent, never taken for ones it has.
+  model.reply(labelsReply({ "0.n": "Konstruktor", "1.n": "Als Text" }));
+  await call(updateBranding, as(), { headerLinks: [link("Pricing"), link("constructor"), link("toString")] });
+  await languageTranslationsDone();
+  expect(await stored()).toMatchObject({ de: { auto: true, texts: { Pricing: "Preise", constructor: "Konstruktor", toString: "Als Text" } } });
+  // French, the team's, with one label: the others read as not translated.
+  await call(updateNavigationTranslation, as(), { language: "fr", keepUpToDate: false, texts: { Pricing: "Tarifs" } });
+  expect((await call(getNavigationTranslations, as(), {})).translations[1]).toEqual({
+    language: "fr",
+    texts: [
+      { text: "Pricing", translation: "Tarifs" },
+      { text: "constructor", translation: null },
+      { text: "toString", translation: null },
+    ],
+    keepUpToDate: false,
+  });
+});
+
 test("no links, or a language the team writes: nothing translated, nor claimed by the retry job", async () => {
   await call(updateLanguages, as(), { languages: [{ code: "de", newPages: "manual" }] });
   await call(updateBranding, as(), { headerLinks: [link("Pricing")] });
@@ -130,7 +153,7 @@ test("readers at a language's address get the links' labels in it where they're 
   onPortalHost(project.slug);
   await prisma.project.update({
     where: { id: project.id },
-    data: { headerLinks: [link("Pricing")], footerLinks: [link("Status")], sidebarLinks: [link("Pricing")], navigationTranslations: { de: { auto: false, texts: { Pricing: "Preise" } } } },
+    data: { headerLinks: [link("Pricing"), link("constructor")], footerLinks: [link("Status")], sidebarLinks: [link("Pricing")], navigationTranslations: { de: { auto: false, texts: { Pricing: "Preise" } } } },
   });
   const frame = async (language?: string) => {
     const headers = new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", ...(language && { [PAGE_LANGUAGE_HEADER]: language }) });
@@ -138,6 +161,21 @@ test("readers at a language's address get the links' labels in it where they're 
     const { headerLinks, footerLinks, sidebarLinks } = brand as unknown as Record<string, { label: string; lang?: string }[]>;
     return [headerLinks, footerLinks, sidebarLinks].map((links) => links!.map(({ label, lang }) => ({ label, lang })));
   };
-  expect(await frame("de")).toEqual([[{ label: "Preise", lang: "de" }], [{ label: "Status", lang: undefined }], [{ label: "Preise", lang: "de" }]]);
-  expect(await frame()).toEqual([[{ label: "Pricing", lang: undefined }], [{ label: "Status", lang: undefined }], [{ label: "Pricing", lang: undefined }]]);
+  // ("constructor", not translated there, as written: never the object's own property.)
+  expect(await frame("de")).toEqual([
+    [
+      { label: "Preise", lang: "de" },
+      { label: "constructor", lang: undefined },
+    ],
+    [{ label: "Status", lang: undefined }],
+    [{ label: "Preise", lang: "de" }],
+  ]);
+  expect(await frame()).toEqual([
+    [
+      { label: "Pricing", lang: undefined },
+      { label: "constructor", lang: undefined },
+    ],
+    [{ label: "Status", lang: undefined }],
+    [{ label: "Pricing", lang: undefined }],
+  ]);
 });
