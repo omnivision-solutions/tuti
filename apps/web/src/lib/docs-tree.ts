@@ -1,9 +1,9 @@
-import type { DocsArticleLink, DocsCollection, DocsContents, DocsReferenceLink, DocsTreeCollection } from "@/server/docs-queries";
+import type { DocsArticleLink, DocsCollection, DocsReferenceLink, DocsTreeCollection } from "@/server/docs-queries";
+
+/** The docs' tree and counts, from what docsContents gave a reader: pure, so pages build them from their read. */
 
 /** What a tab, or the docs without tabs, lists. */
 type Listing = { collections: DocsCollection[]; uncollected: DocsArticleLink[]; references: DocsReferenceLink[] };
-
-/** The docs' tree and counts, from what docsContents gave a reader: pure, so pages build them from their read. */
 
 /**
  * The Docs layout's tree: tab `tab`'s collections (else the first tab with something to read, or all

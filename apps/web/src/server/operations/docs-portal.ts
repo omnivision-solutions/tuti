@@ -222,19 +222,6 @@ const view = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("redirect"), path: z.string() }),
 ]);
 
-// The widget's Help center (widget.docs) reads through these until its own output is typed (H2, the widget's pull request).
-/** A tab without the page its path picked (resolved here): never a locked tab's pick. */
-export const shownTab = <T extends DocsContents["tabs"][number] | null>(tab: T): T => (tab && { ...tab, page: null }) as T;
-/** The docs as this reader sees them, their tabs without their picks. */
-export const shownDocs = (docs: DocsContents): DocsContents => ({ ...docs, tabs: docs.tabs.map(shownTab) });
-/** An article as the widget shows it: never its ids, who may read it, or its raw text; its description worked out. */
-export function shownArticle(article: Published) {
-  const { title, publishedAt, updatedAt, listing, noindex, sample, language, untranslated, collection, tab, restricted, doc } = article;
-  return { title, description: articleDescription(article), publishedAt, updatedAt, listing, noindex, sample, language, untranslated, collection, tab, restricted, doc };
-}
-/** A locked article: its title, where it is (when this reader sees that), and whether they're signed in. */
-export const shownLocked = ({ slug, title, language, untranslated, collection, tab, signedIn }: LockedArticle) => ({ slug, title, language, untranslated, collection, tab, signedIn });
-
 /** The docs as a portal page shows them (its tabs row, tree and cards): never a tab's landing or what it picked, which are resolved here. */
 function portalDocs({ collections, uncollected, references, tabs, home, signedIn }: DocsContents) {
   return { collections, uncollected, references, tabs: tabs.map(portalTab), home, signedIn };
