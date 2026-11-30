@@ -25,6 +25,8 @@ test("a reader reads an article in German at its German address, and in French s
   await api("/articles/billing/publish", {});
   await api("/articles", { title: "Refunds", body: "Refunds take a week.", collection: "payments" });
   await api("/articles/refunds/publish", {});
+  await api("/articles", { title: "Invoices", body: "Invoices come by email.", collection: "payments" });
+  await api("/articles/invoices/publish", {});
   // The team's German, written and published.
   const blank = (await api("/articles/billing/languages/de", undefined, "GET")) as unknown as { version: string };
   const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Mit Karte zahlen." }] }] };
@@ -60,6 +62,23 @@ test("a reader reads an article in German at its German address, and in French s
     await expect(link).toHaveAttribute("href", /\/de\/docs\/abrechnung$/);
     await expect(link.locator("[lang=de]")).toHaveText("Abrechnung");
   }
+
+  // Read once each, the three are the docs home's popular articles and the widget's suggested ones: Billing by its
+  // German title, marked as German, at its German address.
+  for (const article of ["abrechnung", "refunds", "invoices"]) {
+    const counted = reader.waitForResponse((response) => response.url().includes("/api/trpc/readerDocs.view"));
+    await reader.goto(`/de/docs/${article}`);
+    await counted;
+  }
+  await reader.goto("/de/docs");
+  const chip = reader.getByRole("list", { name: "Vorgeschlagene Artikel" }).getByRole("link", { name: "Abrechnung" });
+  await expect(chip).toHaveAttribute("href", /\/de\/docs\/abrechnung$/);
+  await expect(chip).toHaveAttribute("lang", "de");
+  const row = reader.getByRole("region", { name: "Beliebte Artikel" }).getByRole("link", { name: "Abrechnung" });
+  await expect(row).toHaveAttribute("href", /\/de\/docs\/abrechnung$/);
+  await expect(row.locator("[lang=de]")).toHaveText("Abrechnung");
+  await reader.goto("/de/widget");
+  await expect(reader.getByRole("list", { name: "Vorgeschlagene Artikel" }).getByRole("link", { name: "Abrechnung" }).locator("[lang=de]")).toHaveText("Abrechnung");
 
   // Its English slug at the German address goes to its German one; in English, its English one.
   await reader.goto("/de/docs/billing");
