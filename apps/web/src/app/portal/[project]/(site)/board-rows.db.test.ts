@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
 import { createPost } from "@/server/operations/create";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp } from "@/test/helpers";
 
 import BoardPage from "./feedback/[board]/page";

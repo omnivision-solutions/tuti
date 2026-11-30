@@ -7,7 +7,7 @@ import { auth } from "@/server/auth/auth";
 import { appUrl } from "@/lib/hosts";
 import { createConversation, replyToConversation } from "@/server/operations/conversations";
 import { registerDevice } from "@/server/operations/devices";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 

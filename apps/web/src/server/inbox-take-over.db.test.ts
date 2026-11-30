@@ -1,12 +1,12 @@
 import { prisma } from "@tuti/db";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { addMember, callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { aiWouldAnswer } from "./ai-turn";
 import { createConversation, getConversation, replyToConversation, updateConversation } from "./operations/conversations";
 import type { Actor } from "./operations/define";
-import { call } from "./operations/run";
 import { createWorkflow } from "./operations/workflows";
 
 const sam = { id: "user-42", name: "Sam", email: "e2e-sam@example.com" };

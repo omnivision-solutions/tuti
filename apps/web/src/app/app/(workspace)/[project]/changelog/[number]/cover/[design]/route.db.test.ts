@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { createChangelogEntry } from "@/server/operations/changelog";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { GET } from "./route";

@@ -1,12 +1,12 @@
 import { prisma } from "@tuti/db";
 import { expect, test } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 import { PREVIEW_READER_COOKIE } from "@/server/auth/portal-readers";
 import { previewToken } from "@/server/auth/preview-session";
 import { updateLanguages } from "@/server/operations/languages";
-import { call } from "@/server/operations/run";
 
 import { GET } from "./route";
 

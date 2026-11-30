@@ -2,7 +2,7 @@ import { prisma } from "@tuti/db";
 import { beforeEach, expect, test } from "vitest";
 
 import { getPortal, updatePortal } from "@/server/operations/portal";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { createProject, onPortalHost, redirectTarget, signUp, type TestUser } from "@/test/helpers";
 
 import FeedbackHome from "./feedback/page";

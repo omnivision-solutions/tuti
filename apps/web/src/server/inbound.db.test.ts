@@ -2,13 +2,13 @@ import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
 import { beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
 
 import { mailSubdomain, supportAddress } from "./inbound";
 import { conversationPerson } from "./operations/conversations";
-import { call } from "./operations/run";
 import { updateSupportSettings } from "./operations/support";
 import { upsertProjectUser } from "./project-users";
 

@@ -6,9 +6,9 @@ import { postPath } from "@/lib/post-urls";
 import { PREVIEW_READER_COOKIE } from "@/server/auth/portal-readers";
 import { previewToken } from "@/server/auth/preview-session";
 import { updateLanguages } from "@/server/operations/languages";
-import { call } from "@/server/operations/run";
 import { sessionContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
+import { call } from "@/test/call";
 import { actAs, createProject, onPortal, onPortalHost, signUp } from "@/test/helpers";
 import { request as nextRequest } from "@/test/next-headers";
 

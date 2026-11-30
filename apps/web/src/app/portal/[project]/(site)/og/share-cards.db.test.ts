@@ -12,7 +12,7 @@ import { PREVIEW } from "@/lib/portal-base";
 import { request } from "@/test/next-headers";
 import { createApiReference } from "@/server/operations/api-references";
 import { createArticle, createCollection, createTab, publishArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, onPortalHost, signUp } from "@/test/helpers";
 
 import { cardImage } from "@/server/portal-files/card";

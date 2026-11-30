@@ -16,7 +16,7 @@ import {
   waitingUpdates,
 } from "@/server/operations/code-changes";
 import { publishArticle, unpublishArticle, updateArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { POST as webhook } from "./webhook/route";
