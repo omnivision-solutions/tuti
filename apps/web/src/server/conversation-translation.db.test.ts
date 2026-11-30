@@ -7,8 +7,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, tes
 import { call } from "@/test/call";
 import { actAs as signIn, callerAs, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
+import { request } from "@/test/next-headers";
+import { widgetSendMessage, widgetStartConversation } from "@/test/widget-messages";
+import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
+import { widgetToken } from "@/server/auth/widget-session";
 
 import { mailSubdomain } from "./inbound";
+import { upsertProjectUser } from "./project-users";
 import { addMessage, announceUserMessage, createConversation, getConversation, listConversations, replyToConversation, translateReply } from "./operations/conversations";
 import { OperationError } from "./operations/define";
 import { listening, notifyInboxNow, subscribeInbox } from "./live";
@@ -214,6 +219,32 @@ test("too short to tell: the conversation's last known language; none known, not
   await call(createConversation, other.team, { email: "e2e-ok@example.com", body: "ok" });
   expect(model.requests).toHaveLength(2);
   expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: other.project.id } })).toMatchObject({ teamText: null, language: null, translationError: null });
+});
+
+test("too short to tell, in a new widget conversation: the language of the widget page it was written on", async () => {
+  const { project } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
+  await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", live: true } });
+  const userId = await upsertProjectUser(project.id, "user-42", { name: "Kai", email: `e2e-kai-${project.slug}@example.com` });
+  const auth = { token: widgetToken(project.id, userId) };
+  actAs(null);
+  // From the panel at /de/widget: its calls say the page's language.
+  request.headers = { [PAGE_LANGUAGE_HEADER]: "de" };
+  onTestFinished(() => {
+    request.headers = {};
+  });
+  model.reply(translated("Thanks!"));
+  expect(await widgetStartConversation(project.slug, auth, "Danke!")).toEqual({ number: 1 });
+  expect(model.requests[0]!.system).toContain("from German into English");
+  expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ body: "Danke!", teamText: "Thanks!", language: "de" });
+  // The conversation takes it, so the team's replies go out in German.
+  expect((await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } })).language).toBe("de");
+
+  // The conversation's own language comes first: a message long enough to tell said English, so "ok" stays as it is.
+  await prisma.conversation.updateMany({ where: { projectId: project.id }, data: { language: "en" } });
+  expect(await widgetSendMessage(project.slug, auth, 1, "ok")).toEqual({});
+  expect(model.requests).toHaveLength(1);
+  expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, body: "ok" } })).toMatchObject({ teamText: null, pageLanguage: "de" });
 });
 
 test("reply, en → de: previewed, then sent with the preview; the customer gets the German, the team's English kept", async () => {
