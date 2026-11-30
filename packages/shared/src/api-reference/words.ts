@@ -30,6 +30,14 @@ function linesIn(raw: string): number {
   return raw.slice(0, end).split("\n").length;
 }
 
+/** A token's text as it is in `text` from `from` on: its `raw`, or a paragraph's without the breaks marked added; null if neither is. */
+function locate(text: string, token: Token, from: number): string | null {
+  if (text.indexOf(token.raw, from) >= 0) return token.raw;
+  if (token.type !== "text" && token.type !== "paragraph") return null;
+  const raw = token.raw.split("\n\n").join("\n");
+  return text.indexOf(raw, from) >= 0 ? raw : null;
+}
+
 /** How many line breaks `text` has from `from` to `to`, counted without copying it. */
 function breaksBetween(text: string, from: number, to: number): number {
   let count = 0;
@@ -54,12 +62,15 @@ function markCode(tokens: Token[], text: string, line: number, code: Set<number>
   let from = 0;
   let fromLine = line;
   for (const token of tokens) {
-    if (token.type !== "code" && token.type !== "list" && token.type !== "blockquote") continue;
-    const at = text.indexOf(token.raw, from);
-    if (at < 0) return all();
+    // Every token moves the search on, so a code block is never found in a paragraph before it that reads the same. A
+    // paragraph marked rebuilt with an extra break (a list item's of two lines) is looked for without it.
+    const raw = locate(text, token, from);
+    if (raw === null) return all();
+    const at = text.indexOf(raw, from);
     const start = fromLine + breaksBetween(text, from, at);
-    from = at + token.raw.length;
-    fromLine = start + breaksBetween(token.raw, 0, token.raw.length);
+    from = at + raw.length;
+    fromLine = start + breaksBetween(raw, 0, raw.length);
+    if (token.type !== "code" && token.type !== "list" && token.type !== "blockquote") continue;
     if (token.type === "code") {
       const lines = linesIn(token.raw);
       for (let i = 0; i < lines; i++) code.add(start + i);

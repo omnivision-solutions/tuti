@@ -96,6 +96,20 @@ describe("wordBlocks", () => {
     expect(blocks.filter((block) => block.words).map((block) => block.text)).toEqual(["1. Install the SDK\n   with npm:", "2. Call it."]);
   });
 
+  it("places every block after a multi-line one on its own line: two fenced blocks with a paragraph between", () => {
+    const text = "Intro.\n\n```\na();\nb();\nc();\n```\n\nBetween.\n\n```\nd();\n```\n\nEnd.";
+    const blocks = wordBlocks(text);
+    expect(blocks.map((block) => block.text).join("")).toBe(text);
+    expect(blocks.filter((block) => block.words).map((block) => block.text)).toEqual(["Intro.", "Between.", "End."]);
+  });
+
+  it("finds a code block after a paragraph whose continuation line reads the same: the code stays code", () => {
+    const text = "Paragraph\n    secret\n\n    secret\n";
+    const blocks = wordBlocks(text);
+    expect(blocks.map((block) => block.text).join("")).toBe(text);
+    expect(blocks.filter((block) => block.words).map((block) => block.text)).toEqual(["Paragraph\n    secret"]);
+  });
+
   it("reads a fence marker inside an indented code block as code, not a fence: what follows is words", () => {
     const text = "Intro.\n\n    ```\n    x();\n\nAfter.";
     expect(wordBlocks(text).filter((block) => block.words).map((block) => block.text)).toEqual(["Intro.", "After."]);
