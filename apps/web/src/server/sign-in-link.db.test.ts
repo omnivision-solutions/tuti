@@ -385,9 +385,12 @@ test("visitors are told apart only by the trusted header, and only a keyed hash 
 });
 
 test("bad input and unknown portals send nothing", async () => {
+  const email = newAddress();
+  const before = await prisma.signInLink.count();
   expect(await ask("not-an-email")).toEqual({ error: "Enter a valid email address" });
-  expect(await ask(newAddress(), "/", "no-such-project")).toEqual({ error: "Project not found." });
-  expect(await prisma.signInLink.count({ where: { projectId: project.id } })).toBe(0);
+  expect(await ask(email, "/", "no-such-project")).toEqual({ error: "Project not found." });
+  expect(await prisma.signInLink.count()).toBe(before);
+  expect(sentTo(email)).toBe(0);
 });
 
 test("without email set up there are no sign-in links", async () => {
