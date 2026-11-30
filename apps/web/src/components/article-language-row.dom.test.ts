@@ -36,3 +36,15 @@ test("the default language's line counts its other languages by where they stand
     ),
   ).toBe("Default language·2 up to date·1 edited by hand·1 translating·2 behind");
 });
+
+test("the default language's line is a button that opens it in full: cut short on a phone, its counts are a tap away", async () => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  const root = createRoot(box);
+  await act(async () => root.render(h(DefaultLanguageLine, { languages: [english, language("de", "Deutsch", "current"), language("it", "Italiano", "written")] })));
+  const line = box.querySelector("button")!;
+  expect([line.type, line.textContent]).toEqual(["button", "Default language·1 up to date·1 edited by hand"]);
+  await act(async () => line.click());
+  expect(document.querySelector('[data-slot="popover-content"]')!.textContent).toBe("Default language1 up to date1 edited by hand");
+  await act(async () => root.unmount());
+});

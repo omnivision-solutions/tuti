@@ -7,6 +7,7 @@ import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import { type FormEvent, type RefObject, startTransition as inTransition, type TransitionStartFunction, useActionState, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -22,6 +23,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
+import { useEditorSlot } from "@/components/use-editor-slot";
 import { sectionName, type VersionState } from "@/lib/changelog-versions";
 import { keepingFields } from "@/lib/forms";
 import type { FormState } from "@/server/form-state";
@@ -177,8 +179,25 @@ type Carried = { title: string; content: Doc; token: string; mediaUrls: MediaUrl
  */
 export function ChangelogVersionEditor({ formKey, ...props }: Omit<Parameters<typeof ChangelogVersionForm>[0], "drafts"> & { formKey: string }) {
   const [drafts] = useState(draftStore);
-  return <ChangelogVersionForm key={formKey} {...props} drafts={drafts} />;
+  const form = <ChangelogVersionForm key={formKey} {...props} drafts={drafts} />;
+  if (props.kind !== "article") {
+    return form;
+  }
+  // An article's: the frame (article-editor-layout.ts) stays mounted across the reads that remount the form, so the text
+  // keeps its scroll after a save; the form puts its tools in the toolbar and its line in the row (VERSION_LINE).
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div id="article-toolbar" className={EDITOR_TOOLBAR} />
+      <ArticleLanguageRow languages={props.languages} current={props.view.code} manage={props.manageLanguages ?? false}>
+        <div id={VERSION_LINE} className="flex min-w-0 flex-1 items-center gap-2" />
+      </ArticleLanguageRow>
+      <div className={EDITOR_SCROLL}>{form}</div>
+    </div>
+  );
 }
+
+/** Where an article version's form puts its line in the language row (ChangelogVersionEditor). */
+const VERSION_LINE = "article-version-line";
 
 /** A changelog entry's version editor (its page's language pill): its Save and Keep up to date through /api/trpc. */
 export function ChangelogEntryVersionEditor({
@@ -262,7 +281,6 @@ export function ChangelogVersionForm({
   drafts,
   behind,
   wide = false,
-  manageLanguages = false,
 }: VersionActions & {
   projectSlug: string;
   kind?: VersionKind;
@@ -370,6 +388,8 @@ export function ChangelogVersionForm({
       markEdited();
     }
   };
+  // An article's line goes in the language row its editor keeps mounted (VERSION_LINE).
+  const lineSlot = useEditorSlot(kind === "article" ? VERSION_LINE : undefined);
   const keepUpToDate = (
     <KeepUpToDate
       version={view.version}
@@ -395,65 +415,63 @@ export function ChangelogVersionForm({
     // What English changed is under More actions (language-version.tsx).
     const why = articleLine(view, defaultName);
     const sections = count > 0 && view.state !== "waiting";
+    const line = (
+      <>
+        {/* Cut short to fit the row: a tap, a click or the keyboard opens it in full, with what keeping it up to date
+            does to the team's published edits (a draft's never give way). */}
+        <Popover>
+          <PopoverTrigger
+            openOnHover
+            type="button"
+            className="min-w-16 truncate rounded-sm text-left outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {why}
+          </PopoverTrigger>
+          <PopoverContent align="start" className="max-w-72 p-3 text-sm">
+            {view.state === "current" ? `${why}. Publishing ${defaultName} again replaces your published edits in the sections it touches.` : why}
+          </PopoverContent>
+        </Popover>
+        <span aria-hidden>·</span>
+        {keepUpToDate}
+        {sections && (
+          <>
+            <span aria-hidden>·</span>
+            <span className="shrink-0 text-highlight-foreground">
+              {defaultName} changed in {count} {count === 1 ? "section" : "sections"}
+            </span>
+            {behind && <BehindActions behind={behind} defaultName={defaultName} dirty={dirty} saving={pending || keeping} />}
+          </>
+        )}
+      </>
+    );
     return (
-      <form id={VERSION_FORM} {...keepingFields(action)} onInput={onInput} className="flex min-h-0 flex-1 flex-col">
+      <form id={VERSION_FORM} {...keepingFields(action)} onInput={onInput} className={editorColumn(wide)}>
         <input type="hidden" name="version" value={loaded} />
-        <div id="article-toolbar" className={EDITOR_TOOLBAR} />
-        <ArticleLanguageRow languages={languages} current={view.code} manage={manageLanguages}>
-          {/* Cut short to fit the row: a tap, a click or the keyboard opens it in full, with what keeping it up to date
-              does to the team's published edits (a draft's never give way). Inside the form: not a submit. */}
-          <Popover>
-            <PopoverTrigger
-              openOnHover
-              type="button"
-              className="min-w-16 truncate rounded-sm text-left outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {why}
-            </PopoverTrigger>
-            <PopoverContent align="start" className="max-w-72 p-3 text-sm">
-              {view.state === "current" ? `${why}. Publishing ${defaultName} again replaces your published edits in the sections it touches.` : why}
-            </PopoverContent>
-          </Popover>
-          <span aria-hidden>·</span>
-          {keepUpToDate}
-          {sections && (
-            <>
-              <span aria-hidden>·</span>
-              <span className="shrink-0 text-highlight-foreground">
-                {defaultName} changed in {count} {count === 1 ? "section" : "sections"}
-              </span>
-              {behind && <BehindActions behind={behind} defaultName={defaultName} dirty={dirty} saving={pending || keeping} />}
-            </>
-          )}
-        </ArticleLanguageRow>
-        <div className={EDITOR_SCROLL}>
-          <div className={editorColumn(wide)}>
-            <FieldGroup>
-              <div className="docs-title-field flex flex-col gap-1">
-                <textarea
-                  ref={titleField}
-                  name="title"
-                  aria-label="Title"
-                  lang={textLang}
-                  rows={1}
-                  defaultValue={start?.title ?? view.title}
-                  // One line, as the default language's title: Enter adds none, a pasted one is joined.
-                  onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
-                  onChange={(event) => {
-                    if (/[\r\n]/.test(event.currentTarget.value)) event.currentTarget.value = event.currentTarget.value.replace(/[\r\n]+/g, " ");
-                  }}
-                  required
-                  autoComplete="off"
-                  aria-invalid={state.error ? true : undefined}
-                  aria-describedby={state.error ? "version-error" : undefined}
-                  className={cn(BARE_TITLE, EDITOR_TITLE)}
-                />
-                {state.error && <FieldError id="version-error">{state.error}</FieldError>}
-              </div>
-              <RichEditor toolbarId="article-toolbar" bare profile="article" name="content" label="Text" lang={textLang} initial={start?.content ?? view.content} editorRef={editor} onChange={markEdited} onMediaUrls={(urls) => (added.current = { ...added.current, ...urls })} uploads={mediaUrls ? { projectSlug, mediaUrls: { ...mediaUrls, ...start?.mediaUrls } } : undefined} />
-            </FieldGroup>
+        {lineSlot && createPortal(line, lineSlot)}
+        <FieldGroup>
+          <div className="docs-title-field flex flex-col gap-1">
+            <textarea
+              ref={titleField}
+              name="title"
+              aria-label="Title"
+              lang={textLang}
+              rows={1}
+              defaultValue={start?.title ?? view.title}
+              // One line, as the default language's title: Enter adds none, a pasted one is joined.
+              onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+              onChange={(event) => {
+                if (/[\r\n]/.test(event.currentTarget.value)) event.currentTarget.value = event.currentTarget.value.replace(/[\r\n]+/g, " ");
+              }}
+              required
+              autoComplete="off"
+              aria-invalid={state.error ? true : undefined}
+              aria-describedby={state.error ? "version-error" : undefined}
+              className={cn(BARE_TITLE, EDITOR_TITLE)}
+            />
+            {state.error && <FieldError id="version-error">{state.error}</FieldError>}
           </div>
-        </div>
+          <RichEditor toolbarId="article-toolbar" bare profile="article" name="content" label="Text" lang={textLang} initial={start?.content ?? view.content} editorRef={editor} onChange={markEdited} onMediaUrls={(urls) => (added.current = { ...added.current, ...urls })} uploads={mediaUrls ? { projectSlug, mediaUrls: { ...mediaUrls, ...start?.mediaUrls } } : undefined} />
+        </FieldGroup>
       </form>
     );
   }

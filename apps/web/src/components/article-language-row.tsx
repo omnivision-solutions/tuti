@@ -8,6 +8,7 @@ import { type ReactNode, type RefObject, useState } from "react";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useDocsMoreFocus } from "@/components/docs-page-header";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { VersionState } from "@/lib/changelog-versions";
 
@@ -104,19 +105,33 @@ export function DefaultLanguageLine({ languages }: { languages: Language[] }) {
     const states = others.filter(({ state }) => STATES[state].counted === counted);
     return { counted, state: states[0]!.state, label: others.length === 1 ? `${others[0]!.name} ${counted}` : `${states.length} ${counted}` };
   });
-  return (
-    <span className="truncate">
-      Default language
-      {groups.map(({ counted, state, label }) => (
-        <span key={counted}>
-          <span aria-hidden className="mx-1.5">·</span>
-          <span className="inline-flex items-center gap-1.5 align-middle">
-            <LanguageDot state={state} />
-            {label}
-          </span>
-        </span>
-      ))}
+  const counts = groups.map(({ counted, state, label }) => (
+    <span key={counted} className="inline-flex items-center gap-1.5 align-middle">
+      <LanguageDot state={state} />
+      {label}
     </span>
+  ));
+  // Cut short to fit the row (a phone): a tap, a click or the keyboard opens it in full, as a version's line does.
+  return (
+    <Popover>
+      <PopoverTrigger
+        openOnHover
+        type="button"
+        className="min-w-16 truncate rounded-sm text-left outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        Default language
+        {counts.map((count) => (
+          <span key={count.key}>
+            <span aria-hidden className="mx-1.5">·</span>
+            {count}
+          </span>
+        ))}
+      </PopoverTrigger>
+      <PopoverContent align="start" className="flex max-w-72 flex-col items-start gap-1.5 p-3 text-sm">
+        <span className="font-medium">Default language</span>
+        {counts}
+      </PopoverContent>
+    </Popover>
   );
 }
 

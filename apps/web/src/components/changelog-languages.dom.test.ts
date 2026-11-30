@@ -165,6 +165,23 @@ test("a plain Save goes on from the saved version at once: typed before its refr
   await act(async () => held.refreshed());
 });
 
+test("an article's version keeps its place in the text when a save's new read mounts its form afresh: the scroller is the editor's, not the form's", async () => {
+  saveTranslation.mockResolvedValue({ version: "v2" });
+  const { render } = await form({}, { kind: "article" });
+  const scroller = document.querySelector<HTMLElement>(".docs-editor-scroll")!;
+  scroller.scrollTop = 240;
+  type(title(), "Dunkler Modus für alle");
+  await submit();
+  // The page read again with the saved text: a new form (versionTextKey), in the same scroller, where it was.
+  const before = document.querySelector("form");
+  await render({ version: "v2", title: "Dunkler Modus für alle" });
+  expect(document.querySelector("form")).not.toBe(before);
+  expect(document.querySelector(".docs-editor-scroll")).toBe(scroller);
+  expect(scroller.scrollTop).toBe(240);
+  // Its line is in the row still, from the new form.
+  expect(document.querySelector('[role="group"][aria-label="Language"]')!.textContent).toContain("Translated from English·Keep up to date");
+});
+
 test("a failed save keeps what was typed and says why; the top bar's Save shows it's saving meanwhile", async () => {
   let fail = (_: unknown) => {};
   saveTranslation.mockReturnValue(new Promise((_, reject) => (fail = reject)));
