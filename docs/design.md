@@ -486,11 +486,11 @@ the list picks none to approve at once.
     Tuti's own tints' lightness in each mode, in the accent's hue) on the portal's pages and the widget's panel. Used
     sparingly: the accent is only the letter mark, the page's one filled primary, links, a docs article's collection over its title, focus rings, toggles that are
     on, a vote cast (its soft tint and a thin inset ring in it, the chevron in the accent: never a fill alone, as a grey or
-    black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the docs "On this page" section being read (its name and dot), the team's replies (a soft tint),
+    black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the docs "On this page" section being read (its name and dot), the docs tree's current page (its text, a little heavier, no fill), the team's replies (a soft tint),
     the widget's header and launcher (unless Settings → Widget gives it a colour of its own, or the accent wouldn't stand
     out on a light page and a dark one: the launcher is one colour on any site, so it's the brand green then). Every
     other selected state is neutral (`bg-accent text-foreground`): the open board in a rail, the picked pill, the open
-    item in a nav list, the docs tree's article, the phone menu's part. What keeps a colour of its own, whatever the
+    item in a nav list, the phone menu's part. What keeps a colour of its own, whatever the
     accent: statuses (Completed stays green: it says what happened), destructive red (a Breaking changelog tag too), the info
     blue, the unread orange and people's initials. Tuti's mark has no colour of its own on a portal (in "Powered by tuti", on sign-in's "Continue with your Tuti
     account", in empty states and on pages' share images): grey, in the text's colour with the beak lighter (`TutiMark mono`), as Tuti's green and orange clash with a team's colours. The badge's "tuti" is drawn (`TutiWordmark`), so it stays in Tuti's font whatever fonts the team picks. The portal never uses the app's own green tokens (`series-*`, `chart-*`, `kind-*`), and
@@ -649,8 +649,9 @@ the list picks none to approve at once.
     are slim and quiet (muted type, nothing heavier than a hairline competing with the content); what a reader may want but
     didn't come for sits one click away (a menu, a disclosure) rather than in another column.
   - **An article**: the tab's tree on the left (`DocsLayout`, 16rem, a plain column the page's height): each
-    collection a row with its icon that opens (`<details>`), the page's own open (no line down its articles) and the
-    current one a neutral fill; the articles in no collection under a line. Then its collection's name alone (14px, medium, in the accent, a link), a 36px title (28px on phones; 550, tracked −0.5px) with Reading mode (a ghost book icon, named in its tooltip; from tablet
+    collection a section, always open: its name a 13px semibold heading (no icon, no chevron) with its pages flush under it
+    (14px, 20px lines), a collection inside it a row with a chevron that opens (`<details>`, the page's own open), and
+    the current page in the accent; the articles in no collection under a line. Then its collection's name alone (14px, medium, in the accent, a link), a 36px title (28px on phones; 550, tracked −0.5px) with Reading mode (a ghost book icon, named in its tooltip; from tablet
     width, on an article with sections) and Copy page beside it at the right (under it on phones), the team's own description
     under it at 18px (none when they wrote none; never the text's start), "Updated <date> · N min read" (about 200 words a minute), and the text at 16px/28px in a soft grey (`reading`: the text's colour a step toward the paper; bold, inline code and headings in the text's colour; `article-text` on top of `rich-text`): 24px section headings at 550, steps numbered in grey circles, inline code,
     details blocks and callouts as grey fills (a callout: quotes, with an info-blue rule and icon), code blocks as cards with

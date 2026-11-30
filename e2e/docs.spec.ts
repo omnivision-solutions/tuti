@@ -245,10 +245,14 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(article).toHaveAccessibleDescription("");
   // Beside it, the docs as a tree with the article marked, and its sections ("On this page").
   const tree = visitor.getByRole("navigation", { name: "Docs", exact: true });
-  await expect(tree.getByRole("link", { name: "Getting started" }).locator("svg.lucide-rocket")).toBeVisible();
-  await expect(tree.getByRole("link", { name: "Inviting your team" })).toHaveAttribute("aria-current", "page");
-  // The open collection's articles with no line down them.
-  await expect(tree.locator("details[open] > div").first()).toHaveCSS("border-left-width", "0px");
+  // Each collection a heading without its icon, its articles flush under it; the current one in the accent.
+  const heading = tree.getByRole("link", { name: "Getting started" });
+  await expect(heading.locator("svg")).toHaveCount(0);
+  const current = tree.getByRole("group", { name: "Getting started" }).getByRole("link", { name: "Inviting your team" });
+  await expect(current).toHaveAttribute("aria-current", "page");
+  await expect(current).toHaveCSS("color", await token(visitor, "--primary"));
+  await expect(current).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  expect((await current.boundingBox())!.x).toBe((await heading.boundingBox())!.x);
   const onThisPage = visitor.getByRole("navigation", { name: "On this page" });
   await expect(onThisPage.getByRole("link")).toHaveText(["Who can invite", "Roles"]);
   // How long it takes to read, under the title.
@@ -942,8 +946,8 @@ test("the team arranges the docs: collections three levels deep, moves with the 
   await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Taxes"]);
   const tree = visitor.getByRole("navigation", { name: "Docs", exact: true });
   await expect(tree.getByRole("link", { name: "Invoices", exact: true })).toHaveAttribute("aria-current", "page");
-  // Taxes (in Invoices) is closed: its articles aren't shown; nor are another collection's (only the page's is open).
-  await expect(tree.getByRole("link")).toHaveText(["Billing", "Card payments", "Invoices", "Downloading invoices", "Taxes", "Getting started"]);
+  // Taxes (in Invoices) is closed: its articles aren't shown. Top-level collections are sections, always open.
+  await expect(tree.getByRole("link")).toHaveText(["Billing", "Card payments", "Invoices", "Downloading invoices", "Taxes", "Getting started", "Your first board", "Inviting your team"]);
   await checkpoint(visitor, "portal-docs-collection-nested");
   await tree.getByRole("link", { name: "Taxes" }).click();
   await expect(visitor).toHaveURL(/\/docs\/taxes$/);
@@ -951,6 +955,19 @@ test("the team arranges the docs: collections three levels deep, moves with the 
   // Above its title, the level above: the one it's in (here on a phone, where the tree isn't beside it).
   await visitor.setViewportSize({ width: 390, height: 844 });
   await expect(main.getByRole("link", { name: "Invoices" })).toHaveAttribute("href", "/docs/invoices");
+  // With every collection open the tree runs past a short window: the current page is scrolled into view in it.
+  await visitor.setViewportSize({ width: 1280, height: 240 });
+  await visitor.goto("/docs/inviting-your-team");
+  const lastRow = tree.getByRole("link", { name: "Inviting your team" });
+  await expect(lastRow).toHaveAttribute("aria-current", "page");
+  await expect(lastRow).toBeInViewport({ ratio: 1 });
+  // And after moving between pages without a reload (here Back, from the tree's first page): in view again.
+  await tree.getByRole("link", { name: "Billing", exact: true }).click();
+  await expect(visitor).toHaveURL(/\/docs\/billing$/);
+  await expect(lastRow).not.toBeInViewport();
+  await visitor.goBack();
+  await expect(lastRow).toHaveAttribute("aria-current", "page");
+  await expect(lastRow).toBeInViewport({ ratio: 1 });
   await visitor.setViewportSize({ width: 1280, height: 720 });
 
   // The widget's Docs tab goes a level at a time: a collection opens its own list, with a way back.
@@ -1275,8 +1292,8 @@ test("the team splits the docs into tabs: the first takes the collections, other
   await expect(docsTabs.getByRole("link", { name: "Guides" })).toHaveAttribute("aria-current", "page");
   // Beside a collection's page, its tab's tree: the other tab's collections aren't in it.
   const tree = visitor.getByRole("navigation", { name: "Docs", exact: true });
-  // Only the page's collection is open.
-  await expect(tree.getByRole("link")).toHaveText(["Getting started", "Billing", "Card payments"]);
+  // Every collection open, as a section.
+  await expect(tree.getByRole("link")).toHaveText(["Getting started", "Inviting your team", "Billing", "Card payments"]);
   await expect(tree.getByRole("link", { name: "Billing" })).toHaveAttribute("aria-current", "page");
   await checkpoint(visitor, "portal-docs-collection");
   await tree.getByRole("link", { name: "Card payments" }).click();

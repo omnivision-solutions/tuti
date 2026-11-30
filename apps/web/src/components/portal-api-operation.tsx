@@ -60,7 +60,7 @@ async function ReferenceTree({ page, references, current }: { page: Reference; r
   const team = await teamLanguage();
   const spec = page.words;
   const { reference, groups, operations } = page;
-  const rest = "rounded-lg px-2.5 py-1.5 text-muted-foreground transition-colors hover:text-foreground";
+  const rest = "py-1.5 leading-5 text-muted-foreground transition-colors hover:text-foreground";
   const byGroup = Map.groupBy(operations, (operation) => operation.group);
   const inGroup = (key: string) => (
     <ul className="flex flex-col gap-0.5">
@@ -70,7 +70,7 @@ async function ReferenceTree({ page, references, current }: { page: Reference; r
               href={at(`/docs/${reference.slug}/${operation.slug}`)}
               title={operation.title}
               aria-current={operation.slug === current ? "page" : undefined}
-              className={cn(rest, "flex items-center justify-between gap-2 aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground")}
+              className={cn(rest, "flex items-center justify-between gap-2 aria-[current=page]:font-medium aria-[current=page]:text-primary")}
             >
               <span className={cn("min-w-0 break-words", operation.deprecated && "line-through")}>
                 <span lang={langOf(spec, operation.title)}>{operation.title}</span>
@@ -86,7 +86,7 @@ async function ReferenceTree({ page, references, current }: { page: Reference; r
   const open = operations.find((operation) => operation.slug === current)?.group;
   const folder = (key: string, name: string, lang: string | undefined, isOpen: boolean, inside: ReactNode) => (
     <details key={key} open={isOpen} className="group/collection">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 font-medium hover:bg-muted [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-1.5 font-medium [&::-webkit-details-marker]:hidden">
         <span lang={lang} className="min-w-0 break-words">
           {name}
         </span>
@@ -100,14 +100,14 @@ async function ReferenceTree({ page, references, current }: { page: Reference; r
       key="overview"
       href={at(`/docs/${reference.slug}`)}
       aria-current={current === null ? "page" : undefined}
-      className={cn(rest, "aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground")}
+      className={cn(rest, "aria-[current=page]:font-medium aria-[current=page]:text-primary")}
     >
       {t("overview")}
     </Link>
   );
   const headings = groups.map((group) => (
     <div key={group.key} role="group" aria-label={group.name} className="flex flex-col gap-0.5">
-      <p lang={langOf(spec, group.name)} className="px-2.5 pt-2 pb-1 text-[0.8125rem] font-medium break-words">
+      <p lang={langOf(spec, group.name)} className="pt-2 pb-1 text-[0.8125rem] font-semibold break-words">
         {group.name}
       </p>
       {inGroup(group.key)}
