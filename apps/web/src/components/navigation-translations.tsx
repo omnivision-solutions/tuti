@@ -83,6 +83,9 @@ function TranslationDialog({ projectSlug, row, ai, open, onOpenChange }: { proje
   const { client, save } = useRefreshingSave();
   const [error, setError] = useState<string | null>(null);
   const [keep, setKeep] = useState(row.keepUpToDate && ai);
+  // The labels as the dialog opened with them: its fields, and what a save compares them with (only those changed are sent,
+  // so a label the job translated since, shown here empty, isn't sent as one to remove).
+  const [opened, setOpened] = useState(row.texts);
   // Opened again: from the row as it is now (saved elsewhere meanwhile), not as it was last time.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
@@ -90,6 +93,7 @@ function TranslationDialog({ projectSlug, row, ai, open, onOpenChange }: { proje
     if (open) {
       setKeep(row.keepUpToDate && ai);
       setError(null);
+      setOpened(row.texts);
     }
   }
   const id = `navigation-translation-${row.language}`;
@@ -102,7 +106,12 @@ function TranslationDialog({ projectSlug, row, ai, open, onOpenChange }: { proje
           onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
-            const texts = Object.fromEntries(row.texts.map(({ text }, i) => [text, String(form.get(`text-${i}`) ?? "")]));
+            const texts = Object.fromEntries(
+              opened.flatMap(({ text, translation }, i) => {
+                const value = String(form.get(`text-${i}`) ?? "").trim();
+                return value === (translation ?? "") ? [] : [[text, value]];
+              }),
+            );
             startTransition(async () => {
               const result = await save(() =>
                 client.navigation.updateTranslation.mutate({ project: projectSlug, language: row.language as Language, keepUpToDate: keep, ...(!keep && { texts }) }),
@@ -120,7 +129,7 @@ function TranslationDialog({ projectSlug, row, ai, open, onOpenChange }: { proje
           <DialogHeader>
             <DialogTitle>In {row.native}</DialogTitle>
           </DialogHeader>
-          {row.texts.map(({ text, translation }, i) => (
+          {opened.map(({ text, translation }, i) => (
             <div key={text} className="flex flex-col gap-2">
               <label htmlFor={`${id}-${i}`} className="text-sm font-medium wrap-anywhere">
                 {text}
