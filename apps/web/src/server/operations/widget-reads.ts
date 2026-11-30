@@ -1,15 +1,16 @@
 import { toPlainText } from "@tuti/content";
-import { prisma } from "@tuti/db";
+import { ChangelogTag, PostStatus, prisma } from "@tuti/db";
 import { textIn } from "@tuti/jobs";
 import { answersEnabled } from "@tuti/shared";
 import { z } from "zod";
 
 import { initial } from "@/lib/format";
+import { WIDGET_PARTS } from "@/lib/portal-look";
 import { visibleEntry } from "@/lib/reader-groups";
 
 import { aiAvailable } from "../ai-turn";
 import { publishedEntries } from "../changelog-queries";
-import { articleById, articleNamed, articleTabs, docsContents, listedArticle, lockedForReader, movedArticle, publishedArticle, stillAsked } from "../docs-queries";
+import { articleById, articleNamed, articleTabs, type DocsCollection, docsContents, listedArticle, lockedForReader, movedArticle, publishedArticle, stillAsked } from "../docs-queries";
 import { articleLinkTargets } from "../article-link-targets";
 import { searchForReader } from "../docs-search";
 import { canActIn } from "../membership";
@@ -21,11 +22,32 @@ import { getSession } from "../session";
 import { portalReaderHome, suggestedArticles, teamFaces, usualReplyMs, whatsNewSeen } from "../widget-home";
 import { type Context, defineOperation } from "./define";
 import { askAPerson } from "./docs-escalate";
-import { MAX_DOCS_SLUG, shownArticle, shownDocs, shownLocked } from "./docs-portal";
+import { MAX_DOCS_SLUG } from "./docs-portal";
 import { widgetSettings } from "./widget";
 
-/** A page's own parts, by name, as it shows them: an internal read, in no spec and no MCP tool, so each is the page's type. */
-const parts = (keys: string[]) => z.object(Object.fromEntries(keys.map((key) => [key, z.unknown()])));
+/** Signed links to the images and files shown, by their storage key (mediaUrls); null where the server has no uploads. */
+const media = z.record(z.string(), z.string()).nullable();
+/** What may be new to them in What's new (whatsNewSeen): the announcements they may not have seen, and up to when they have. */
+const seen = z.object({ fresh: z.array(z.object({ number: z.number().int(), at: z.iso.datetime() })), seen: z.iso.datetime().nullable() });
+/** The language a text is in where it's a translation into the panel's; null: the team's. */
+const lang = z.string().nullable();
+/** A docs article as a link: its slug and title, or its title alone with a lock. */
+const articleLink = z.object({ slug: z.string(), title: z.string(), locked: z.literal(true).optional() });
+/** A collection as the panel lists it (DocsCollection, without `sample`): what's in it, or its name with a lock. */
+const collection = z.object({
+  slug: z.string(),
+  name: z.string(),
+  description: z.string(),
+  icon: z.string().nullable(),
+  articles: z.array(articleLink),
+  get collections() {
+    return z.array(collection);
+  },
+  locked: z.literal(true).optional(),
+  lang: z.string().optional(),
+});
+/** An article's collection, where it has one. */
+const inCollection = z.object({ slug: z.string(), name: z.string() }).nullable();
 
 /** An address's part (a search, an article's slug or ID, a tab or collection): no NUL, which Postgres can't hold. */
 const named = z.string().max(MAX_DOCS_SLUG).refine((text) => !text.includes("\0"));
@@ -66,7 +88,27 @@ export const getWidgetFrame = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({ tab: z.string().max(20).optional() }),
-  output: parts(["name", "board", "docs", "messages", "aiFirst", "settings", "assistant", "signedIn", "uploads", "team"]),
+  output: z.object({
+    name: z.string(),
+    board: z.object({ slug: z.string(), postButton: z.string().nullable(), titlePlaceholder: z.string().nullable(), detailsPlaceholder: z.string().nullable() }).nullable(),
+    docs: z.boolean(),
+    messages: z.boolean(),
+    aiFirst: z.boolean(),
+    settings: z
+      .object({
+        links: z.array(z.object({ label: z.string(), url: z.string(), lang: z.string().optional() })),
+        title: z.string(),
+        greeting: z.string(),
+        titleLang: z.string().optional(),
+        greetingLang: z.string().optional(),
+        hidden: z.array(z.enum(WIDGET_PARTS)),
+      })
+      .nullable(),
+    assistant: z.object({ viewer: z.string().nullable(), askAPerson: z.object({ email: z.string() }).nullable() }).nullable(),
+    signedIn: z.boolean(),
+    uploads: media,
+    team: z.object({ faces: z.array(z.object({ initial: z.string(), image: z.string().nullable() })), replyMs: z.number().nullable() }),
+  }),
   run: async (context, { tab }) => {
     const { projectId } = context;
     const project = await prisma.project.findUniqueOrThrow({
@@ -136,7 +178,17 @@ export const getWidgetHome = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({ docs: z.boolean() }),
-  output: parts(["latest", "suggested", "seen", "portalReader"]),
+  output: z.object({
+    latest: z.object({ title: z.string(), publishedAt: z.iso.datetime(), lang }).nullable(),
+    suggested: z.array(z.object({ slug: z.string(), title: z.string() })),
+    seen,
+    portalReader: z
+      .object({
+        name: z.string().nullable(),
+        news: z.array(z.object({ title: z.string(), status: z.enum(PostStatus), href: z.string(), at: z.iso.datetime() })),
+      })
+      .nullable(),
+  }),
   run: async (context, { docs }) => {
     const { projectId } = context;
     const [{ slug, language }, reader, session] = await Promise.all([panelOf(context), currentReader(projectId), getSession()]);
@@ -167,7 +219,30 @@ export const getWidgetWhatsNew = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({}),
-  output: parts(["entries", "announcedAt", "seen", "signedIn", "media"]),
+  output: z.object({
+    entries: z.array(
+      z.object({
+        number: z.number().int(),
+        title: z.string(),
+        summary: z.string(),
+        // Its cover image, as a document of that one image (publishedEntries).
+        cover: z
+          .object({
+            type: z.literal("doc"),
+            content: z.array(z.object({ type: z.literal("image"), attrs: z.object({ mediaId: z.string(), w: z.number(), h: z.number(), alt: z.string() }) })),
+          })
+          .nullable(),
+        tags: z.array(z.enum(ChangelogTag)),
+        sample: z.boolean(),
+        publishedAt: z.iso.datetime(),
+        lang,
+      }),
+    ),
+    announcedAt: z.iso.datetime().nullable(),
+    seen,
+    signedIn: z.boolean(),
+    media,
+  }),
   run: async (context) => {
     const { projectId } = context;
     const [{ slug, language }, reader, session] = await Promise.all([panelOf(context), currentReader(projectId), getSession()]);
@@ -222,7 +297,52 @@ export const getWidgetDocs = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({ q: named.optional(), article: named.optional() }),
-  output: parts(["view"]),
+  output: z.object({
+    view: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("missing") }),
+      z.object({
+        kind: z.literal("locked"),
+        slug: z.string(),
+        article: z.object({ title: z.string(), language: lang, untranslated: z.boolean(), collection: inCollection, signedIn: z.boolean() }),
+      }),
+      z.object({
+        kind: z.literal("article"),
+        slug: z.string(),
+        article: z.object({ title: z.string(), language: lang, untranslated: z.boolean(), collection: inCollection, doc: z.record(z.string(), z.unknown()) }),
+        media,
+        // Where its links to the portal's other articles go (articleLinkTargets), with their previews.
+        links: z.object({
+          addresses: z.array(z.string()),
+          articles: z.record(
+            z.string(),
+            z.object({ slug: z.string(), preview: z.object({ title: z.string(), description: z.string(), collection: z.string().nullable() }) }).nullable(),
+          ),
+        }),
+      }),
+      z.object({
+        kind: z.literal("search"),
+        results: z.array(z.object({ slug: z.string(), title: z.string(), snippet: z.string(), locked: z.literal(true).optional(), lang: z.string().optional() })),
+      }),
+      z.object({
+        kind: z.literal("list"),
+        docs: z.object({
+          collections: z.array(collection),
+          uncollected: z.array(articleLink),
+          tabs: z.array(
+            z.object({
+              slug: z.string(),
+              name: z.string(),
+              collections: z.array(collection),
+              uncollected: z.array(articleLink),
+              locked: z.literal(true).optional(),
+              lang: z.string().optional(),
+            }),
+          ),
+          signedIn: z.boolean(),
+        }),
+      }),
+    ]),
+  }),
   run: async ({ projectId }, { q, article: asked }) => {
     const slug = await slugOf(projectId);
     if (asked) {
@@ -237,16 +357,40 @@ export const getWidgetDocs = defineOperation({
         return { view: { kind: "missing" as const } };
       }
       if (!readable) {
-        return { view: { kind: "locked" as const, slug: at, article: shownLocked(locked!) } };
+        const { title, language, untranslated, collection, signedIn } = locked!;
+        return { view: { kind: "locked" as const, slug: at, article: { title, language, untranslated, collection, signedIn } } };
       }
       const [media, links] = await Promise.all([mediaUrls(readable.doc), articleLinkTargets(slug, readable.doc)]);
-      return { view: { kind: "article" as const, slug: at, article: shownArticle(readable), media, links } };
+      const { title, language, untranslated, collection, doc } = readable;
+      return { view: { kind: "article" as const, slug: at, article: { title, language, untranslated, collection, doc }, media, links } };
     }
     if (q) {
       return { view: { kind: "search" as const, results: await searchForReader(projectId, slug, q, 10, { log: false }) } };
     }
-    // The widget lists articles: a tab of API references only isn't one of its tabs.
-    const docs = shownDocs(await docsContents(slug));
-    return { view: { kind: "list" as const, docs: { ...docs, tabs: articleTabs(docs) } } };
+    // The widget lists articles: a tab of API references only isn't one of its tabs, and it links none.
+    const docs = await docsContents(slug);
+    // Each collection once: a tab's are the same objects as the top level's, which is how findCollection finds its tab.
+    const shown = new Map(docs.collections.map((collection) => [collection, listed(collection)]));
+    const tabs = articleTabs(docs).map(({ slug, name, collections, uncollected, locked, lang }) => ({
+      slug,
+      name,
+      collections: collections.map((collection) => shown.get(collection) ?? listed(collection)),
+      uncollected,
+      locked,
+      lang,
+    }));
+    return { view: { kind: "list" as const, docs: { collections: [...shown.values()], uncollected: docs.uncollected, tabs, signedIn: docs.signedIn } } };
   },
+});
+
+/** A collection as the panel lists it, and the ones in it: whether it's sample content isn't shown there. */
+const listed = ({ slug, name, description, icon, articles, collections, locked, lang }: DocsCollection): DocsCollection => ({
+  slug,
+  name,
+  description,
+  icon,
+  articles,
+  collections: collections.map(listed),
+  locked,
+  lang,
 });
