@@ -96,6 +96,14 @@ test("words written another way are found by the retry job; Retranslate and a gl
   expect(await stored()).toEqual({});
 });
 
+test("the team's own words saved in part: those left out stay, an empty one is taken out", async () => {
+  await call(updateLanguages, as(), { languages: [{ code: "de", newPages: "manual" }] });
+  await call(updateWidgetSettings, as(), { title: "Help", greeting: "Hi!", links: [link("Status")] });
+  await call(updateWidgetTranslation, as(), { language: "de", keepUpToDate: false, texts: { Help: "Hilfe", "Hi!": "Hallo!" } });
+  await call(updateWidgetTranslation, as(), { language: "de", keepUpToDate: false, texts: { Status: "Statusseite", "Hi!": "" } });
+  expect(await stored()).toEqual({ de: { auto: false, texts: { Help: "Hilfe", Status: "Statusseite" } } });
+});
+
 test("the panel at a language's address has the team's words in it where they're translated, marked with its lang; else as written", async () => {
   await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }] });
   onPortalHost(project.slug);

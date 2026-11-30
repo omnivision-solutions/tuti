@@ -419,7 +419,9 @@ const textsInput = (what: string) =>
     texts: z
       .record(z.string(), z.string().trim().max(MAX_TEXT_TRANSLATION))
       .optional()
-      .describe(`Each ${what}'s translation, by its text as the team wrote it (up to ${MAX_TEXT_TRANSLATION} characters; empty, or a text that isn't one: left out)`)
+      .describe(
+        `${what}' translations, by the text as the team wrote it (up to ${MAX_TEXT_TRANSLATION} characters): each one sent is set, an empty one removes it, those left out stay as they are there (a text that isn't one: ignored)`,
+      )
       .meta({ examples: [{ Pricing: "Preise" }] }),
   });
 
@@ -436,10 +438,18 @@ async function saveTexts(set: TextSet, projectId: string, input: z.infer<ReturnT
       throw new OperationError(400, "invalid_input", `${LANGUAGES[input.language].name} isn't one of your languages`);
     }
     const before = was[input.language];
-    // Kept up to date: as it is if it already was, else translated anew (the team's words there aren't the model's).
-    const entry = input.keepUpToDate
-      ? { auto: true, texts: before?.auto ? before.texts : {} }
-      : { auto: false, texts: Object.fromEntries(Object.entries(input.texts ?? {}).filter(([text, translation]) => texts.includes(text.trim()) && translation).map(([text, translation]) => [text.trim(), translation])) };
+    // Kept up to date: as it is if it already was, else translated anew (the team's words there aren't the model's). The
+    // team's own: the texts there now (those still the set's), with those sent on top, an empty one taken out.
+    const own = () => {
+      const kept = new Map(Object.entries(before?.texts ?? {}).filter(([text]) => texts.includes(text)));
+      for (const [text, translation] of Object.entries(input.texts ?? {})) {
+        if (!texts.includes(text.trim())) continue;
+        if (translation) kept.set(text.trim(), translation);
+        else kept.delete(text.trim());
+      }
+      return Object.fromEntries(kept);
+    };
+    const entry = input.keepUpToDate ? { auto: true, texts: before?.auto ? before.texts : {} } : { auto: false, texts: own() };
     const translations = { ...was, [input.language]: entry };
     await tx.$executeRaw`UPDATE project SET ${Prisma.raw(`"${TEXT_SETS[set].column}"`)} = ${JSON.stringify(translations)}::jsonb WHERE id = ${projectId}`;
     return { texts, translations, automatic: found.automatic };
@@ -473,7 +483,7 @@ export const updateNavigationTranslation = defineOperation({
   scope: "write",
   access: "admin",
   errors: [409],
-  input: textsInput("link label"),
+  input: textsInput("Link labels"),
   output: navigationTranslation,
   example: { keepUpToDate: false, texts: { Pricing: "Preise" } },
   run: ({ projectId }, input) => saveTexts("navigation", projectId, input),
@@ -502,7 +512,7 @@ export const updateWidgetTranslation = defineOperation({
   scope: "write",
   access: "admin",
   errors: [409],
-  input: textsInput("text"),
+  input: textsInput("The panel's texts"),
   output: widgetTranslation,
   example: { keepUpToDate: false, texts: { "How can we help?": "Wie können wir helfen?" } },
   run: ({ projectId }, input) => saveTexts("widget", projectId, input),
