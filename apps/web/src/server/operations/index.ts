@@ -382,6 +382,7 @@ import {
   getSitemapFile,
 } from "./portal-files";
 import { continueToPortal } from "./portal-handoff";
+import { getPortalRoadmap } from "./portal-roadmap";
 import { getPortalShell } from "./portal-shell";
 import {
   addSampleContent,
@@ -675,6 +676,7 @@ export const all = [
   listBoards,
   getRoadmap,
   getTeamRoadmap,
+  getPortalRoadmap,
   listChangelog,
   getTeamChangelog,
   getPortalChangelog,

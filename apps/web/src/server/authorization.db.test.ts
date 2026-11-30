@@ -1290,6 +1290,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "redirects.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.redirects.list({ project: slug }) },
   // Reporting's pages (a project without Reporting reads made-up numbers).
   "reports.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.reports.page({ project: slug, report: "docs" }) },
+  "roadmap.portal": { allowed: "public", scope: "read", call: (caller, slug) => caller.roadmap.portal({ project: slug }) },
   // Feedback → Roadmap, the team's.
   "roadmap.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.roadmap.team({ project: slug }) },
   "sampleContent.add": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.sampleContent.add({ project: slug }) },
