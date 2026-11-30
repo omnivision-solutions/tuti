@@ -54,10 +54,13 @@ export function ArticleFeedback({ projectSlug, slug, support, className }: { pro
     <button
       type="button"
       aria-pressed={picked === helpful}
-      disabled={pending || picked !== null}
-      onClick={() => send(helpful)}
+      // Not `disabled`: that would drop a keyboard reader's focus to the page as the answer goes.
+      aria-disabled={pending || picked !== null}
+      onClick={() => {
+        if (!pending && picked === null) send(helpful);
+      }}
       className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-3 text-[0.8125rem] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:pointer-events-none",
+        "inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-3 text-[0.8125rem] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground aria-disabled:pointer-events-none",
         "aria-pressed:border-primary aria-pressed:text-primary [&_svg]:size-3.5",
       )}
     >

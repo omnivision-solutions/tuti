@@ -2522,10 +2522,12 @@ test("an article ends with the previous and next in reading order, after “Was 
   await contactUs.click();
   await expect(visitor.locator("body")).toHaveAttribute("data-opened", '{"tab":"messages"}');
   await expect(visitor).toHaveURL(/\/docs\/installing$/);
-  // Yes is the one picked, in the accent.
-  await feedback.getByRole("button", { name: "Yes" }).click();
+  // Yes is the one picked, in the accent; answered from the keyboard, focus stays on it.
+  await feedback.getByRole("button", { name: "Yes" }).focus();
+  await visitor.keyboard.press("Enter");
   await expect(feedback.getByText("Thanks for letting us know.")).toBeVisible();
   await expect(feedback.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
+  await expect(feedback.getByRole("button", { name: "Yes" })).toBeFocused();
 
   await feedback.scrollIntoViewIfNeeded();
   await checkpoint(visitor, "portal-article-end", { fullPage: false });
