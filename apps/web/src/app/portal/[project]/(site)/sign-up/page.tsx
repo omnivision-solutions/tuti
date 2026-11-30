@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
 import { emailConfigured } from "@tuti/email";
 import { redirect } from "next/navigation";
 
@@ -7,7 +6,8 @@ import { AuthForm } from "@/components/auth-form";
 import { PortalMark } from "@/components/portal-look";
 import { safeRedirectPath } from "@/lib/redirects";
 import { pageTranslator, portalLinks } from "@/lib/portal-request";
-import { PRIVATE_PAGE } from "@/server/portal-metadata";
+import { PRIVATE_PAGE } from "@/lib/portal-page-metadata";
+import { serverCaller } from "@/server/trpc/server";
 
 /** For the reader alone: not for search engines. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -23,14 +23,11 @@ export default async function PortalSignUpPage(props: PageProps<"/portal/[projec
   const nextPath = typeof next === "string" ? safeRedirectPath(next, "") : "";
   // A private portal's readers are its team and SSO users: an account made here couldn't read it. With SSO and its app's
   // sign-in page, accounts are the project's app's: sign-in sends people there.
-  const portal = await prisma.project.findUnique({
-    where: { slug: project },
-    select: { name: true, portalAccess: true, ssoSecret: true, ssoSignInUrl: true },
-  });
+  const portal = await (await serverCaller()).portal.signIn({});
   const at = await portalLinks();
   // The portal's words in the page's language.
   const { t } = await pageTranslator("auth");
-  if (!portal || portal.portalAccess === "PRIVATE" || (portal.ssoSecret && portal.ssoSignInUrl)) {
+  if (portal.private || portal.sso) {
     redirect(at(nextPath ? `/sign-in?${new URLSearchParams({ next: nextPath })}` : "/sign-in"));
   }
   // Without email that really goes out, no links: the app's sign-up.

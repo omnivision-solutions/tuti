@@ -131,6 +131,9 @@ const EXEMPT = [
   // A password reset's link (/app/auth/reset-password?token=…), opened signed out: the account its token names.
   // Setting the password is passwordResets.complete.
   { files: /^src\/app\/app\/\(account-pages\)\/auth\/reset-password\/page\.tsx$/, imports: /^server\/sign-in-link-lookup\.ts$/ },
+  // A portal's sign-in link (<portal>/sign-in/link?token=…), opened from its email: the address and portal its token names,
+  // to confirm before signing in (SignInLinkConfirm signs in).
+  { files: /^src\/app\/portal\/\[project\]\/\(site\)\/sign-in\/link\/page\.tsx$/, imports: /^server\/sign-in-link-lookup\.ts$/ },
   // The app's side of the portal's hand-off (/app/auth/continue): who's signed in, and the portal's address it shows and
   // sends them to; "Continue as" itself is portalHandoff.continue.
   { files: /^src\/app\/app\/\(account-pages\)\/auth\/continue\/page\.tsx$/, imports: /^server\/(session|custom-domains)\.ts$/ },

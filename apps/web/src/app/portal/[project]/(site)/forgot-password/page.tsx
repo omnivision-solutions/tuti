@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 
 import { pageTranslator } from "@/lib/portal-request";
 import { ForgotPasswordForm } from "@/components/password-reset-forms";
-import { PRIVATE_PAGE } from "@/server/portal-metadata";
+import { PRIVATE_PAGE } from "@/lib/portal-page-metadata";
 
 /** For the reader alone: not for search engines. */
 export async function generateMetadata(): Promise<Metadata> {

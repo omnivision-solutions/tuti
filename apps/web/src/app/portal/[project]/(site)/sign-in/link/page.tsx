@@ -6,7 +6,7 @@ import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/comp
 import { safeRedirectPath } from "@/lib/redirects";
 import { failedSignInLinkPath, pendingSignInLink } from "@/server/sign-in-link-lookup";
 import { pageTranslator, portalLinks } from "@/lib/portal-request";
-import { PRIVATE_PAGE } from "@/server/portal-metadata";
+import { PRIVATE_PAGE } from "@/lib/portal-page-metadata";
 import { MESSAGES } from "@tuti/shared/messages";
 
 export async function generateMetadata(): Promise<Metadata> {

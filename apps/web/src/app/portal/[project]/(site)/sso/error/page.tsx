@@ -3,11 +3,11 @@ import { CircleAlertIcon } from "lucide-react";
 import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
-import { SSO_ERROR_CODES, type SsoErrorCode } from "@/server/auth/sso";
+import { SSO_ERROR_CODES, type SsoErrorCode } from "@/lib/sso-errors";
 import { pageTranslator, portalLinks } from "@/lib/portal-request";
 import { MESSAGE_TEXT, MESSAGE_TITLE, PortalMessage } from "@/components/portal-message";
 import { cn } from "@/lib/utils";
-import { PRIVATE_PAGE } from "@/server/portal-metadata";
+import { PRIVATE_PAGE } from "@/lib/portal-page-metadata";
 
 /** For the reader alone: not for search engines. */
 export async function generateMetadata(): Promise<Metadata> {

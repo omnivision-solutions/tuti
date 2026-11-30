@@ -1655,6 +1655,14 @@ test.each(Object.entries(PUBLIC_PROCEDURES).map(([name, call]) => ({ name, call 
  * sign-in page shows (`nonReader`: nothing that tells its contents).
  */
 const PORTAL_PROCEDURES = {
+  // The Account page: the signed-in person's own (signed out, no one's), never which boards there are.
+  "account.portal": {
+    call: (caller: Caller) => caller.account.portal({}),
+    nonReader: (shown: unknown) => {
+      expect(Object.keys(shown as object).sort()).toEqual(["boards", "changelog", "name", "posts", "preferences", "sso", "user", "votes", "whyNot"]);
+      expect(shown).toMatchObject({ posts: [], votes: [], boards: false });
+    },
+  },
   // Its name, address, live languages and the branding its sign-in page shows (the logo and its link, colours, fonts, the
   // theme, the team's CSS, header and footer links); never the page it opens on (it names a board), the branding only a
   // reader's pages use (Docs' sidebar links, home and article actions) or the team's HTML (Custom code).
@@ -1671,6 +1679,22 @@ const PORTAL_PROCEDURES = {
         customHtml: null,
         docsHome: null,
         sidebarLinks: null,
+      });
+    },
+  },
+  // Its sign-in page: the project's name, that it's private, no single sign-on here; for someone signed in it refuses, their
+  // own address. Never the sign-on's secret.
+  "portal.signIn": {
+    call: (caller: Caller) => caller.portal.signIn({}),
+    nonReader: (shown: unknown) => {
+      expect(shown).toEqual({
+        name: expect.any(String),
+        private: true,
+        sso: null,
+        keepPage: false,
+        refused: (shown as { signedIn: boolean }).signedIn ? expect.stringMatching(/@/) : null,
+        unverified: false,
+        signedIn: expect.any(Boolean),
       });
     },
   },

@@ -24,7 +24,7 @@ import { addChangelogSubscribers, listChangelogSubscribers, removeChangelogSubsc
 import { emailPreferences, updateEmailPreferences } from "@/server/operations/email-preferences";
 import { syncUsersOperation } from "@/server/operations/users";
 import { call } from "@/test/call";
-import { actAs, createProject, onPortal, signUp, subscribeToChangelog, type TestUser } from "@/test/helpers";
+import { actAs, createProject, onPortal, onPortalHost, signUp, subscribeToChangelog, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 
@@ -1274,6 +1274,8 @@ describe("the Account's opt-out", () => {
 });
 
 describe("the Account's changelog switch", () => {
+  // The Account reads on the portal's address (account.portal).
+  beforeEach(() => onPortalHost(project.slug));
   const verified = async (name: string) => {
     const user = await signUp(name);
     await prisma.user.update({ where: { id: user.id }, data: { emailVerified: true } });
