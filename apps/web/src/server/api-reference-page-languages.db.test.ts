@@ -6,6 +6,7 @@ import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 import { rendered } from "@/test/rendered";
+import { operationFile } from "@/server/portal-files/operation-md";
 import DocsOperationPage from "@/app/portal/[project]/(site)/docs/[slug]/[operation]/page";
 import DocsSlugPage from "@/app/portal/[project]/(site)/docs/[slug]/page";
 
@@ -210,4 +211,16 @@ test("an operation's page at a language's address links to its Markdown there, i
     expect(url).toMatch(/\/docs\/api\/list-posts\.md$/);
     expect(url).not.toContain("/de/");
   }
+});
+
+test("an operation's .md at a live language's address has the words there, its canonical that language's page", async () => {
+  at("de");
+  const german = await operationFile(project.slug, "api", "list-posts");
+  expect(german!.body).toContain("Beiträge auflisten");
+  expect(german!.headers.link).toMatch(/\/de\/docs\/api\/list-posts>; rel="canonical"$/);
+  at(null);
+  const english = await operationFile(project.slug, "api", "list-posts");
+  expect(english!.body).toContain("List posts");
+  expect(english!.body).not.toContain("Beiträge");
+  expect(english!.headers.link).not.toContain("/de/");
 });
