@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 
 import { startApiFake } from "@tuti/testkit";
 
@@ -1367,16 +1369,19 @@ test("a site's widget with data-locale opens the panel at its language's address
   await createProject(team, "Acme", slug);
   const api = await apiFor(team, slug);
   await api("/languages", { languages: [{ code: "de", live: true, newPages: "manual" }] }, "PATCH");
-  const site = (locale: string) => async (route: import("@playwright/test").Route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: `<!doctype html><title>Our app</title><script src="${APP_URL}/api/widget.js" data-project="${slug}"${locale} async></script>`,
-    });
+  // A customer's site, served from its own address (a page Playwright makes up counts as public, and may not load the
+  // widget's script from a local server): /de-at says Austrian German, / nothing.
+  const site = createServer((request, response) => {
+    const locale = request.url === "/de-at" ? ' data-locale="de-AT"' : "";
+    response.setHeader("content-type", "text/html");
+    response.end(`<!doctype html><title>Our app</title><script src="${APP_URL}/api/widget.js" data-project="${slug}"${locale} async></script>`);
+  });
+  await new Promise<void>((resolve) => site.listen(0, resolve));
+  const sitePage = (path: string) => `http://customer.localhost:${(site.address() as AddressInfo).port}${path}`;
 
   // The site says Austrian German: German's address, and the panel in German.
   const visitor = await newPerson(browser, portalUrl(slug));
-  await visitor.route(`${portalUrl(slug)}/our-app`, site(' data-locale="de-AT"'));
-  await visitor.goto("/our-app");
+  await visitor.goto(sitePage("/de-at"));
   await visitor.getByRole("button", { name: "Feedback" }).click();
   const frame = visitor.locator('iframe[title="Feedback"]');
   await expect(frame).toHaveAttribute("src", `${portalUrl(slug)}/de/widget`);
@@ -1389,12 +1394,12 @@ test("a site's widget with data-locale opens the panel at its language's address
   const german = await browser.newContext({ baseURL: portalUrl(slug), locale: "fr-FR", extraHTTPHeaders: { "accept-language": "fr-FR,de;q=0.8" } });
   const reader = await german.newPage();
   await reader.addInitScript(() => Object.defineProperty(navigator, "languages", { get: () => ["fr-FR", "de"] }));
-  await reader.route(`${portalUrl(slug)}/our-app`, site(""));
-  await reader.goto("/our-app");
+  await reader.goto(sitePage("/"));
   await reader.getByRole("button", { name: "Feedback" }).click();
   await expect(reader.locator('iframe[title="Feedback"]')).toHaveAttribute("src", `${portalUrl(slug)}/de/widget`);
   await expect(reader.frameLocator('iframe[title="Feedback"]').getByText("Wie können wir helfen?")).toBeVisible();
   await german.close();
+  site.close();
 });
 
 test("the widget's Help center and Messages in German at /de/widget: browsing, an article, a search, and a first message with where the reply comes", async ({ browser }, testInfo) => {
