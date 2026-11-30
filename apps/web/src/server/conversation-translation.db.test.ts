@@ -185,8 +185,16 @@ test("incoming, de → en: translated in the request that detects its language, 
   expect(sent.messages[0]).toMatchObject({ text: GERMAN, translation: ENGLISH });
 });
 
+test("a new conversation in the team's language: nothing translated, and the conversation takes the team's language", async () => {
+  const { project, team } = await setup();
+  model.decide({ needs_translation: 0.03 }, "export button");
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: ENGLISH });
+  expect(model.requests).toHaveLength(0);
+  expect(await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ language: "en" });
+});
+
 test("a message the decision model finds in the team's language isn't translated: only its language is kept, the decision charged as Translation", async () => {
-  const { project, team, conversation } = await german();
+  const { project, conversation } = await german();
   const calls = model.requests.length;
   // An English reply over a quoted German email: the customer's own text is the team's language.
   model.decide({ needs_translation: 0.04 }, "Thanks, that worked");
@@ -194,11 +202,37 @@ test("a message the decision model finds in the team's language isn't translated
   expect(model.requests).toHaveLength(calls);
   expect(model.decisions.at(-1)).toMatchObject({ model: "typesafe/jev-1.14", state: { team_language: "English" } });
   expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: message.id } })).toMatchObject({ teamText: null, language: "en", translationError: null });
-  // The customer's language follows: replies go out as written.
-  expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversation.id } })).toMatchObject({ language: "en" });
-  expect(await call(translateReply, team, { number: 1, body: "Glad to hear it!" })).toMatchObject({ status: "not_translated" });
+  // The conversation keeps the customer's language it knew (a "no" may be a message with no words of their own).
+  expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversation.id } })).toMatchObject({ language: "de" });
   // The first message's decision and translation, then this one's decision.
   expect(await prisma.aiUsage.count({ where: { projectId: project.id, feature: "translation" } })).toBe(3);
+});
+
+test("a message the decision model says needs nothing, in a conversation whose customer's language is known (a pasted log), keeps that language for replies", async () => {
+  const { team, project, conversation } = await german();
+  model.decide({ needs_translation: 0.02 }, "TypeError");
+  await customerWrites(project.id, conversation.id, "TypeError: Cannot read properties of undefined (reading 'export') at ReportPage.render (reports.js:42)");
+  expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversation.id } })).toMatchObject({ language: "de" });
+  model.reply(translated("Danke, wir sehen es uns an."));
+  expect(await call(translateReply, team, { number: 1, body: "Thanks, we're looking into it." })).toMatchObject({ status: "translated", language: "de" });
+});
+
+test("a decision that fails doesn't keep a message from being translated", async () => {
+  const { project, team } = await setup();
+  // An answer decide can't take (not a probability): the request fails.
+  model.decide({ needs_translation: 2 }, "Berichtsseite");
+  model.reply(translated(ENGLISH, "de"));
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ teamText: ENGLISH, language: "de" });
+});
+
+test("without AI on the server, a project saved as translating reads off, and its customers' messages queue no translation", async () => {
+  const { project, team } = await setup();
+  vi.stubEnv("OPENAI_API_KEY", "");
+  expect(await call(getSupportSettings, team, {})).toMatchObject({ translate: false });
+  const queued = jobs.queued.get("translateMessage") ?? 0;
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  expect(jobs.queued.get("translateMessage") ?? 0).toBe(queued);
 });
 
 test("spam isn't translated, and an older message translated late doesn't take back the customer's language", async () => {

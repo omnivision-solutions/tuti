@@ -338,7 +338,9 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
   }
   // Its language unknown (long enough to tell): the decision model says first whether there's anything to translate.
   if (!from && !(await needsTranslation(message.projectId, message.body, teamLanguage))) {
-    await settle({ language: teamLanguage, translationError: null }, teamLanguage);
+    // "No" also covers a message with no words of the customer's own (a pasted log, a forwarded email): a conversation
+    // whose customer's language is known keeps it, so replies still go out in it; one without takes the team's.
+    await settle({ language: teamLanguage, translationError: null }, conversation.language ? undefined : teamLanguage);
     return { skipped: "in the team's language" };
   }
   const result = await translateText(message.body, { ...(from && { from: languageName(from) }), to: languageName(teamLanguage), about: ABOUT_MESSAGE, ask });
