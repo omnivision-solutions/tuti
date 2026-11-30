@@ -515,12 +515,24 @@ test("a translated reply reaches them in their language, with what the team wrot
   });
 });
 
-test("Messages don't depend on the portal's privacy: on a private portal, a visitor starts a conversation, sends to it and lists it", async () => {
-  const { project } = await setup();
+test("Messages on a private portal are its readers' only: a visitor and someone signed in who isn't one are refused, the widget's person goes through, and public lets anyone in again", async () => {
+  const { project, auth } = await setup();
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+  const privatePortal = { error: "This portal is private: sign in as one of its readers" };
+  expect(await widgetStartConversation(project.slug, {}, "Can I get a demo?", "e2e-visitor@example.com")).toEqual(privatePortal);
+  actAs(await signUp("Not a reader"));
+  expect(await widgetStartConversation(project.slug, {}, "Can I get a demo?")).toEqual(privatePortal);
+  actAs(null);
+  expect(await prisma.conversation.count({ where: { projectId: project.id } })).toBe(0);
+  // The customer's app signed them in (its SSO): a reader.
+  expect(await widgetStartConversation(project.slug, auth, "Where's my invoice?")).toEqual({ number: 1 });
+  // Read at call time: public again, a visitor starts one, sends to it and lists it.
+  await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PUBLIC" } });
   const started = await widgetStartConversation(project.slug, {}, "Can I get a demo?", "e2e-visitor@example.com");
-  expect(started).toEqual({ number: 1, visitor: expect.any(String) });
+  expect(started).toEqual({ number: 2, visitor: expect.any(String) });
   const visitor = { visitor: (started as { visitor: string }).visitor };
-  expect(await widgetSendMessage(project.slug, visitor, 1, "Next week works")).toEqual({});
-  expect(await widgetConversations(project.slug, visitor)).toMatchObject({ conversations: [{ number: 1 }] });
+  expect(await widgetSendMessage(project.slug, visitor, 2, "Next week works")).toEqual({});
+  // Private once more: their token no longer reaches it.
+  await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+  expect(await widgetConversations(project.slug, visitor)).toMatchObject(privatePortal);
 });

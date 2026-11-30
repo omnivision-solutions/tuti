@@ -128,7 +128,9 @@ beforeAll(async () => {
   // entry to the comment's check (another project's comment, through them, reaches nothing).
   await prisma.post.create({ data: { projectId: otherProject.id, boardId: otherProject.boards[0]!.id, authorId: users.outsider.id, number: 1, title: "Their post", body: "" } });
   await prisma.changelogEntry.create({ data: { projectId: otherProject.id, number: 1, title: "Their entry", publishedAt: new Date() } });
-  await prisma.project.update({ where: { id: otherProject.id }, data: { postCount: 1, changelogCount: 1 } });
+  // Messages on, so its "Ask a person" and the widget's Messages refuse another project's ids and its private portal's
+  // non-readers for that, not for being off.
+  await prisma.project.update({ where: { id: otherProject.id }, data: { postCount: 1, changelogCount: 1, supportInbox: true } });
 });
 
 afterAll(() => Promise.all([s3.close(), receiver.close(), model.close(), dns.close(), site.close(), githubFake.close(), stripe.close(), featurebaseFake.close(), ses.close(), browserUse.close()]));
@@ -1122,6 +1124,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     allowed: "signed in",
     refusesSsoUsers: true,
     uploadersOwn: true,
+    takesIds: true,
     scope: "write",
     seed: async (f) => {
       const { escalatedAt } = await prisma.docsQuestion.findUniqueOrThrow({ where: { id: f.questionId }, select: { escalatedAt: true } });
@@ -1773,7 +1776,8 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule })))("p
     expect(await procedureOutcome(rule.call(await callerAs(readKey), fixture.slug, fixture))).toBe("FORBIDDEN");
   }
   expect(await snapshot()).toEqual(before);
-  // What anyone who can read a portal may do, on another project's private one (its team only).
+  // What anyone who can read a portal may do, on another project's private one (its team only; its Messages are on, so
+  // the widget's Messages are refused for the privacy, not for being off).
   if (rule.allowed === "public") {
     await prisma.project.update({ where: { id: otherProject.id }, data: { portalAccess: "PRIVATE" } });
     expect(await procedureOutcome(rule.call(await callerAs(users.OWNER), otherProject.slug, fixture))).toMatch(REFUSED);
