@@ -1,6 +1,7 @@
 import { type Doc, fromPlainText, keyed, sections, segmentsOf, termMatcher, toPlainText, translateDoc, untagged } from "@tuti/content";
 import { Prisma, prisma } from "@tuti/db";
 import { aiEnabled, complete, contentHash, embeddingsEnabled, isLanguage, type JobInput, LANGUAGES, log as serverLog } from "@tuti/shared";
+import type { ApiReferenceTranslations } from "@tuti/shared/api-reference";
 
 import { aiFor } from "./ai-usage";
 import { OutOfCredits } from "./credits";
@@ -10,6 +11,7 @@ import { behindKey, behindSections, docOfSections, metaOf, ownedByTeam, type Sec
 import { enqueue, type JobLogger, type JobResult, type JobRun } from "./index";
 import { embedTranslation } from "./articles";
 import { lockProject } from "./running-draft";
+import { navigationTexts } from "./text-translation";
 
 /**
  * Translations (docs/plan.md, Languages): a published article (L6) or changelog entry (L16) into each of the project's
@@ -888,7 +890,9 @@ async function glossaryPlanState(db: Prisma.TransactionClient | typeof prisma, p
         FROM changelog_entry e WHERE e."projectId" = ${projectId} AND e."publishedAt" IS NOT NULL AND NOT e.sample) AS entries,
       (SELECT md5(string_agg(c.id || ':' || md5(concat_ws(chr(31), c.name, c.description)), ',' ORDER BY c.id)) FROM collection c WHERE c."projectId" = ${projectId}) AS collections,
       (SELECT md5(string_agg(d.id || ':' || md5(d.name), ',' ORDER BY d.id)) FROM docs_tab d WHERE d."projectId" = ${projectId}) AS tabs,
-      (SELECT md5(string_agg(b.id || ':' || md5(concat_ws(chr(31), b.name, b.description)), ',' ORDER BY b.id)) FROM board b WHERE b."projectId" = ${projectId}) AS boards`;
+      (SELECT md5(string_agg(b.id || ':' || md5(concat_ws(chr(31), b.name, b.description)), ',' ORDER BY b.id)) FROM board b WHERE b."projectId" = ${projectId}) AS boards,
+      (SELECT md5(concat_ws(chr(31), p."docsTitle", p."docsSubtitle")) FROM project p WHERE p.id = ${projectId}) AS "docsHome",
+      (SELECT md5(concat_ws(chr(31), p."headerLinks"::text, p."footerLinks"::text, p."sidebarLinks"::text)) FROM project p WHERE p.id = ${projectId}) AS navigation`;
   return JSON.stringify(row);
 }
 
@@ -901,7 +905,8 @@ export async function planGlossaryChanges(projectId: string, before: Glossary, a
   const match = termMatcher(union);
   const keys = (text: string) => match(text).map(({ term }) => term.toLowerCase());
   const touched: TouchedVersion[] = [];
-  const labels: { table: "collection" | "docs_tab" | "board"; id: string; languages: string[] }[] = [];
+  // (The navigation's: a link text each, its `id`.)
+  const labels: { table: "collection" | "docs_tab" | "board" | "docs_home" | "navigation"; id: string; languages: string[] }[] = [];
   if (changed.size === 0) {
     return { projectId, state, codes: [], touched, labels, matchTerms: (_: string, __: string) => false };
   }
@@ -944,6 +949,10 @@ export async function planGlossaryChanges(projectId: string, before: Glossary, a
     ["collection", await prisma.collection.findMany({ where: { projectId }, select: { id: true, name: true, description: true } })],
     ["docs_tab", await prisma.docsTab.findMany({ where: { projectId }, select: { id: true, name: true } })],
     ["board", (await prisma.board.findMany({ where: { projectId }, select: { id: true, name: true, description: true } })).map((board) => ({ ...board, description: board.description ?? "" }))],
+    // The docs home's title and subtitle (L15), the project's own row.
+    ["docs_home", (await prisma.project.findMany({ where: { id: projectId }, select: { id: true, docsTitle: true, docsSubtitle: true } })).map((home) => ({ id: home.id, name: home.docsTitle, description: home.docsSubtitle }))],
+    // The navigation's link texts (L15), each its own.
+    ["navigation", navigationTexts(await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { headerLinks: true, footerLinks: true, sidebarLinks: true } })).map((text) => ({ id: text, name: text, description: "" }))],
   ] as const) {
     for (const label of rows) {
       const used = keys(`${label.name}\n${"description" in label ? label.description : ""}`);
@@ -1050,6 +1059,37 @@ export async function applyGlossaryChanges(tx: Prisma.TransactionClient, plan: G
           WHERE id = ANY(${ids}::text[]) AND (translations -> ${code} ->> 'auto')::boolean`;
       }
     }
+    // The navigation's texts kept up to date that use one: made again (gone from its translations, so they're found missing).
+    const texts = labels.filter((label) => label.table === "navigation" && label.languages.includes(code)).map(({ id }) => id);
+    if (texts.length > 0) {
+      await tx.$executeRaw`UPDATE project SET "navigationTranslations" = jsonb_set("navigationTranslations", ${[code, "texts"]}::text[], coalesce("navigationTranslations" -> ${code} -> 'texts', '{}'::jsonb) - ${texts}::text[])
+        WHERE id = ${projectId} AND ("navigationTranslations" -> ${code} ->> 'auto')::boolean`;
+    }
+    if (labels.some((label) => label.table === "docs_home" && label.languages.includes(code))) {
+      await tx.$executeRaw`UPDATE project SET "docsHomeTranslations" = jsonb_set("docsHomeTranslations", ${[code, "source"]}::text[], 'null'::jsonb)
+        WHERE id = ${projectId} AND ("docsHomeTranslations" -> ${code} ->> 'auto')::boolean`;
+    }
+  }
+  // API references' words that use a changed term: made again by the references job queued after, shown meanwhile (`old`).
+  const references = await tx.$queryRaw<{ id: string; translations: ApiReferenceTranslations }[]>`
+    SELECT id, translations FROM api_reference WHERE "projectId" = ${projectId} AND translations ?| ${codes}::text[] ORDER BY id FOR UPDATE`;
+  for (const reference of references) {
+    const translations = { ...reference.translations };
+    let dropped = false;
+    for (const code of codes.filter((code) => translations[code])) {
+      const entries = Object.entries(translations[code]!.words);
+      const again = entries.filter(([text]) => matchTerms(text, code));
+      if (again.length === 0) continue;
+      translations[code] = {
+        words: Object.fromEntries(entries.filter(([text]) => !matchTerms(text, code))),
+        source: null,
+        old: { ...translations[code]!.old, ...Object.fromEntries(again) },
+      };
+      dropped = true;
+    }
+    if (dropped) {
+      await tx.$executeRaw`UPDATE api_reference SET translations = ${JSON.stringify(translations)}::jsonb WHERE id = ${reference.id}`;
+    }
   }
   return {
     retranslated: pages.length,
@@ -1058,6 +1098,9 @@ export async function applyGlossaryChanges(tx: Prisma.TransactionClient, plan: G
       if (pages.length > 0) queueAll(() => queueEach(pages));
       const { queueLabels } = await import("./label-translation");
       await queueLabels(projectId, codes);
+      // API references' words using a changed term too (their own job).
+      const { queueReferences } = await import("./reference-translation");
+      await queueReferences(projectId, codes);
     },
   };
 }
@@ -1111,7 +1154,10 @@ export async function retryArticleTranslations(): Promise<JobResult> {
   // Docs labels (collection and tab names) still to translate, whatever wrote them.
   const { queueStaleLabels } = await import("./label-translation");
   const labels = await queueStaleLabels();
-  return { queued, ...(labels > 0 && { labels }), ...(named > 0 && { named }) };
+  // API references' words still to translate (docs/plan.md L18), in their own job.
+  const { queueStaleReferences } = await import("./reference-translation");
+  const references = await queueStaleReferences();
+  return { queued, ...(labels > 0 && { labels }), ...(references > 0 && { references }), ...(named > 0 && { named }) };
 }
 
 /**

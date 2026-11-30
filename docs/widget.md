@@ -141,6 +141,20 @@ The panel and inline panels take it, on every page the panel opens, and so does 
 If your site switches between light and dark without reloading, tell the widget with
 `Tuti.setTheme("light")`, `"dark"` or `"auto"`: open panels change at once, and so does a Tuti green button.
 
+## Language
+
+The panel is in your visitor's language when your portal serves it (Settings → Languages, live): its own words, and
+your articles, changelog and AI answers where they're translated. Say which language with `data-locale` on the script
+tag (or `locale` in `TutiSettings`), a language tag such as `de` or `pt-BR`; a region's tag (`de-AT`) is its
+language's. Without one, the browser's languages pick it, the first your portal serves. One it doesn't serve, or
+your portal's default language, opens the panel at its usual address.
+
+```html
+<script src="https://tuti.so/api/widget.js" data-project="acme" data-locale="de" async></script>
+```
+
+The attribute wins over `TutiSettings`. On your portal, the panel is in the page's language.
+
 ## Your own button
 
 To leave out Tuti's button and open the panel from your own, add `data-hide-launcher`:
@@ -211,7 +225,7 @@ keeps it away for that entry in this browser (`tuti:popup:<project>`) and leaves
 It isn't shown with `hideLauncher`, the sidebar or inline display, nor while the panel is open, nor on a private portal, nor while the newest announcement someone signed in may read is
 one for their reader groups (the card shows the newest one for everyone).
 
-Before the script loads, `window.TutiSettings` takes `identify`, `hideLauncher`, `display` and `theme`.
+Before the script loads, `window.TutiSettings` takes `identify`, `hideLauncher`, `display`, `theme` and `locale`.
 
 ## Messages
 
@@ -227,5 +241,3 @@ signed in leave their email to write; the panel keeps a token for 30 days in its
 storage (per site, out of your page's reach) so they see their conversations when they come
 back, and drops it when your page signs someone in. Their address isn't verified, and it's
 never linked to one of your users: the team only sees that it may be them.
-
-The panel's text is in English for now; there's no `locale` setting yet.

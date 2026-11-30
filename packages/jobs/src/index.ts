@@ -27,8 +27,11 @@ import { postCreated } from "./post-created";
 import { translateMessage } from "./conversation-translation";
 import { retryArticleTranslations, translateArticle, translateChangelogEntry } from "./article-translation";
 import { translateLabels } from "./label-translation";
+import { translateReferences } from "./reference-translation";
 export { type Glossary, glossaryChangedFor, glossaryFor, glossaryIn, projectGlossary } from "./glossary";
+export { navigationTexts, ownText, textIn, type TextTranslation, type TextTranslations } from "./text-translation";
 export { forgetLabels, labelIn, type LabelTranslation, type LabelTranslations, labelSource, queueLabels, queueStaleLabels, retranslateLabels, translateLabels } from "./label-translation";
+export { forgetReferenceWords, queueReferences, queueStaleReferences, translateReferences } from "./reference-translation";
 export { behindKey, behindSections, docOfSections, editedSections, metaOf, ownedByTeam, type Section, type SectionMeta, sourceSections, standingIn, versionSections, withTranslation } from "./translation-sections";
 import { checkPushReceipts, conversationPush } from "./push";
 import { commentEmailsDue, commentsEmailed } from "./comment-email";
@@ -117,6 +120,7 @@ export const handlers: { [K in JobKey]: (input: JobInput<K>, log: JobLogger) => 
   translateArticle,
   translateChangelogEntry,
   translateLabels,
+  translateReferences,
   retryArticleTranslations: () => retryArticleTranslations(),
   checkPushReceipts: (input, log) => checkPushReceipts(input, log),
   pruneInboundEmails,

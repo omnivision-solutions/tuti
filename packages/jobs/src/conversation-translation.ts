@@ -66,7 +66,7 @@ export async function translationSettings(projectId: string) {
 
 /**
  * A customer's message into the team's language (the translate-message job): its language from the model, or, too
- * short to tell, the conversation's last known one (else it isn't translated). The conversation keeps the customer's
+ * short to tell, the conversation's last known one, else its widget page's (else it isn't translated). The conversation keeps the customer's
  * language. A failure is kept on the message (`translationError`), never thrown past the last try: the message is in.
  */
 export async function translateMessage(input: JobInput<"translateMessage">, log: JobLogger, run: JobRun = { lastTry: true }): Promise<JobResult> {
@@ -96,6 +96,7 @@ const PENDING_SELECT = {
   teamText: true,
   language: true,
   translationError: true,
+  pageLanguage: true,
   conversation: { select: { spam: true, language: true, project: { select: { language: true, teamLanguage: true, translateConversations: true } } } },
 } as const;
 
@@ -160,7 +161,7 @@ export async function translationsPendingBefore(conversationId: string, before: 
 /**
  * Whether the translate-message job is still to settle this message: it translates it, or says why it couldn't, or that
  * it's in the team's language (its `language`). Not one it skips without a word (as translateOne does): too short to tell
- * with no language known for the conversation, or in the team's; spam; translation off or no AI.
+ * with no language known for the conversation or its page, or in the team's; spam; translation off or no AI.
  */
 export function translationPending(message: {
   author: string;
@@ -169,6 +170,7 @@ export function translationPending(message: {
   teamText: string | null;
   language: string | null;
   translationError: string | null;
+  pageLanguage: string | null;
   conversation: { spam: boolean; language: string | null; project: { language: string | null; teamLanguage: string | null; translateConversations: boolean } };
 }) {
   const { conversation } = message;
@@ -180,7 +182,8 @@ export function translationPending(message: {
   if (message.teamText !== null || message.translationError !== null || message.language !== null || !hasTextToTranslate(message.body)) {
     return false;
   }
-  return !isShort(message.body) || (!!conversation.language && !sameLanguage(conversation.language, teamLanguage));
+  const known = conversation.language ?? message.pageLanguage;
+  return !isShort(message.body) || (!!known && !sameLanguage(known, teamLanguage));
 }
 
 /** Marks a message's translation as failed, where nothing else is stored for it yet (logged, never thrown). */
@@ -198,6 +201,7 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
       note: true,
       body: true,
       teamText: true,
+      pageLanguage: true,
       projectId: true,
       createdAt: true,
       conversation: { select: { id: true, number: true, language: true, spam: true, userId: true, visitorHash: true, email: true } },
@@ -216,8 +220,9 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
     return { skipped: "AI isn't set up" };
   }
   const { conversation } = message;
-  // Too short to tell: the conversation's language, said to the model; unknown, it stays as it is.
-  const from = isShort(message.body) ? conversation.language : null;
+  // Too short to tell: the conversation's language, else the widget page's it was written on, said to the model; neither
+  // known, it stays as it is.
+  const from = isShort(message.body) ? (conversation.language ?? message.pageLanguage) : null;
   if (isShort(message.body) && !from) {
     return { skipped: "too short to tell its language" };
   }

@@ -9,7 +9,8 @@ import { SLUG_PATTERN } from "@/lib/project-slugs";
 import { displayDoc } from "@/lib/display-doc";
 import { lastingImage } from "@/server/media-urls";
 import { inLanguage } from "@/server/changelog-queries";
-import { pageLanguages } from "@/server/language-addresses";
+import { preferredLanguage } from "@/lib/language-addresses";
+import { DEFAULT_LANGUAGE, isLanguage, languageLimit, liveLanguages } from "@tuti/shared";
 import { freshSince, latestAnnouncement } from "@/server/operations/changelog-seen";
 import { DEFAULT_WIDGET_COLOR, defaultLauncherColor, servedIcon, textColorOn, widgetSettings } from "@/server/operations/widget";
 
@@ -45,7 +46,17 @@ export async function GET(request: Request) {
     // Everyone's: an entry for some groups only never lights the launcher here (the answer is the same for everyone).
     latestAnnouncement({ slug, portalAccess: "PUBLIC" }, SIGNED_OUT),
     widgetSettings({ slug }),
-    prisma.project.findUnique({ where: { slug }, select: { supportInbox: true, plan: true, widgetSeenAt: true, portalAccess: true, colorScheme: true, brandColor: true } }),
+    prisma.project.findUnique({ where: { slug }, select: {
+        supportInbox: true,
+        plan: true,
+        widgetSeenAt: true,
+        portalAccess: true,
+        colorScheme: true,
+        brandColor: true,
+        language: true,
+        languages: { select: { code: true, live: true }, orderBy: [{ createdAt: "asc" }, { code: "asc" }] },
+      },
+    }),
     // The newest announcement for some groups (`groups` below), read alongside.
     prisma.changelogEntry.findFirst({
       where: { project: { slug, portalAccess: "PUBLIC" }, announced: true, emailOnly: false, groups: { some: {} }, publishedAt: { not: null, gte: freshSince() } },
@@ -92,12 +103,16 @@ export async function GET(request: Request) {
           select: { id: true, number: true, title: true, body: true, content: true, cover: { select: { id: true, status: true, width: true, height: true } } },
         })
       : null;
-  // In the language the script asks for (`language`: the widget's, docs/plan.md L20) where it's one of the portal's live
-  // ones and the entry is translated into it (its version there current), else the default language's, as its page
-  // (docs/plan.md L17). `lang`: the language its title and excerpt are in, when one was asked for.
-  const asked = card && new URL(request.url).searchParams.get("language")?.toLowerCase();
-  const languages = asked ? await pageLanguages(slug) : null;
-  const language = languages?.live.find((code) => code.toLowerCase() === asked && code !== languages.default) ?? null;
+  // The portal's languages, its default first (`languages`): the script opens the panel at the one the widget's locale picks
+  // (docs/plan.md L20), and words its own buttons in it.
+  const languages = project && [isLanguage(project.language) ? project.language : DEFAULT_LANGUAGE, ...liveLanguages(project.languages, languageLimit(project.plan))];
+  // The card in the language the script asks for (`language`: the widget's locale, or the browser's languages as an
+  // Accept-Language list; de-AT is de) where it's one of the portal's live ones and the entry is translated into it (its
+  // version there current), else the default language's, as its page (docs/plan.md L17). `lang`: the language its title
+  // and excerpt are in, when one was asked for.
+  const asked = card && languages && new URL(request.url).searchParams.get("language");
+  const wanted = asked ? preferredLanguage(asked, languages) : null;
+  const language = wanted && wanted !== languages?.[0] ? wanted : null;
   const [shown] = card ? await inLanguage([card], language) : [];
   const announcement = shown
     ? {
@@ -105,7 +120,7 @@ export async function GET(request: Request) {
         title: shown.title,
         excerpt: excerpt(displayDoc(shown), 200).text.replace(/\s+/g, " "),
         image: lastingImage(shown.cover)?.url ?? null,
-        ...(languages && { lang: shown.lang ?? languages.default }),
+        ...(asked && languages && { lang: shown.lang ?? languages[0] }),
       }
     : null;
   return Response.json(
@@ -119,6 +134,7 @@ export async function GET(request: Request) {
       inbox: project?.supportInbox ?? false,
       hidden: settings?.hidden ?? [],
       colorScheme: project?.colorScheme ?? "system",
+      ...(languages && { languages }),
       ...(project && project.portalAccess !== "PUBLIC" && { private: true }),
       ...(forGroups && { groups: true }),
     },

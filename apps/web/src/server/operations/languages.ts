@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { forgetLabels, lockProject, markProductSettingBehind, queueLabels, queueLanguageTranslations, retranslateLabels } from "@tuti/jobs";
+import { forgetLabels, forgetReferenceWords, lockProject, markProductSettingBehind, queueLabels, queueLanguageTranslations, queueReferences, retranslateLabels } from "@tuti/jobs";
 import { aiEnabled, isLanguage, type Language, LANGUAGE_CODES, LANGUAGES, languageLimit, type PlanKey, planDisplay, upgradeFor } from "@tuti/shared";
 import { z } from "zod";
 
@@ -181,13 +181,15 @@ export async function changeLanguages(projectId: string, change: (current: Langu
   // Languages added, and those whose "Our product is available in" changed: their articles are translated once saved.
   const added: string[] = [];
   const switched: string[] = [];
+  // Switched back to Automatic for new pages: its API references' words are made again (a switch to Manual took them away).
+  const automated: string[] = [];
   await prisma.$transaction(async (tx) => {
     // One change at a time per project: the limit and the default language's rule hold for what's saved.
     await lockProject(tx, projectId);
     // Its languages' rows before any label's, as a labels job's write takes them (see @tuti/jobs translateLabels): a write
     // under way finishes first, and one after waits for this save. Taken the other way round, the two could deadlock.
     await tx.$queryRaw`SELECT 1 FROM project_language WHERE "projectId" = ${projectId} ORDER BY code FOR UPDATE`;
-    const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true, language: true, languages: { select: { code: true, live: true, productAvailable: true }, orderBy: [{ createdAt: "asc" }, { code: "asc" }] } } });
+    const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true, language: true, languages: { select: { code: true, live: true, productAvailable: true, automatic: true }, orderBy: [{ createdAt: "asc" }, { code: "asc" }] } } });
     const current = project.languages.map(({ code }) => code);
     const parsed = updateInput.safeParse(change(current.filter(isLanguage)));
     if (!parsed.success) {
@@ -238,6 +240,9 @@ export async function changeLanguages(projectId: string, change: (current: Langu
       const data = { ...(newPages && { automatic: newPages === "automatic" }), ...rest, ...(flipped && { productVersion: { increment: 1 } }) };
       await tx.projectLanguage.upsert({ where: { projectId_code: { projectId, code } }, create: { projectId, code, createdAt: new Date(now + index), ...data, productVersion: 0 }, update: data });
       if (!saved) added.push(code);
+      // Switched to Manual: its API references' words go, as nothing keeps them up to date there (docs/plan.md, Languages, L18).
+      if (saved?.automatic && newPages === "manual") await forgetReferenceWords(tx, projectId, code);
+      if (saved && !saved.automatic && newPages === "automatic") automated.push(code);
       if (flipped) {
         // Versions kept up to date are retranslated once it's saved (below); jobs already running write nothing.
         await markProductSettingBehind(tx, projectId, code);
@@ -259,6 +264,7 @@ export async function changeLanguages(projectId: string, change: (current: Langu
     await queueLanguageTranslations(projectId, code, { newEntries: false });
   }
   await queueLabels(projectId, [...added, ...switched]);
+  await queueReferences(projectId, [...added, ...switched, ...automated]);
   return projectLanguages(projectId);
 }
 
@@ -392,6 +398,7 @@ export const retranslateLanguage = defineOperation({
       });
     }
     await queueLabels(projectId, [code]);
+    await queueReferences(projectId, [code]);
     return { queued: await queueLanguageTranslations(projectId, code, { fresh: !waiting, waiting }) };
   },
 });

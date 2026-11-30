@@ -649,6 +649,7 @@
     "helpCenter": "ヘルプセンター",
     "messages": "メッセージ",
     "whatsNew": "新着情報",
+    "newUpdates": "{label}、新着あり",
     "newCount": "新着 {count} 件",
     "unread": "未読",
     "close": "閉じる",
