@@ -1,5 +1,6 @@
 import { type Doc, segmentsOf, termTests } from "@tuti/content";
 import { prisma } from "@tuti/db";
+import { listModels } from "@tuti/shared";
 import { applyGlossaryChanges, type Glossary, glossaryChangedFor, planGlossaryChanges, labelIn, languageTranslationsDone, sourceSections, translationSource } from "@tuti/jobs";
 import { creditsOn, type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
@@ -9,7 +10,7 @@ import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createChangelogEntry, publishChangelogEntry, updateChangelogEntry } from "./operations/changelog";
 import { createArticle, createCollection, publishArticle, updateArticle } from "./operations/docs";
-import { getGlossary, updateGlossary, withHash } from "./operations/glossary";
+import { forgetModelPrices, getGlossary, updateGlossary, withHash } from "./operations/glossary";
 import { updateLanguages } from "./operations/languages";
 import { getTranslation, publishTranslation, saveTranslation, updateTranslationSections } from "./operations/translations";
 
@@ -17,6 +18,12 @@ import { getTranslation, publishTranslation, saveTranslation, updateTranslationS
 vi.mock("@tuti/jobs", async (original) => {
   const actual = await original<typeof import("@tuti/jobs")>();
   return { ...actual, planGlossaryChanges: vi.fn(actual.planGlossaryChanges), applyGlossaryChanges: vi.fn(actual.applyGlossaryChanges) };
+});
+
+// The endpoint's model list, which a test may hold (a slow provider).
+vi.mock("@tuti/shared", async (original) => {
+  const actual = await original<typeof import("@tuti/shared")>();
+  return { ...actual, listModels: vi.fn(actual.listModels) };
 });
 
 // The pages a save refreshes, seen.
@@ -142,6 +149,38 @@ test("a dry run says about what translating again costs: the sections using a ch
   expect(longer.dollars - cost!.dollars).toBeCloseTo(((200 * "Vote on it. ".length) / 4) * (0.0000004 + 0.0000016), 6);
   vi.stubEnv("TUTI_CONFIG", creditsOn({ perUsageDollar: 100 }));
   expect((await call(updateGlossary, as(), change)).cost).toEqual({ dollars: longer.dollars, credits: longer.dollars * 100 });
+});
+
+test("the estimate leaves out the versions the team writes: a page kept up to date and one written by the team that both use the term cost one", async () => {
+  await translated();
+  const change = { terms: [{ term: "Board", translations: { de: "Brett" } }], dryRun: true };
+  const one = (await call(updateGlossary, as(), change)).cost!;
+  // A second page with the same text, kept up to date: twice the text.
+  await call(createArticle, as(), { title: "Boards too", content: BOARDS });
+  model.reply(reply("Boards too", BOARDS, "de", "Tafel"));
+  await call(publishArticle, as(), { slug: "boards-too" });
+  await languageTranslationsDone();
+  expect((await call(updateGlossary, as(), change)).cost!.dollars).toBeGreaterThan(one.dollars * 1.5);
+  // Then the team's: marked behind on saving, never translated, so not priced.
+  await prisma.articleTranslation.updateMany({ where: { projectId: project.id, article: { slug: "boards-too" } }, data: { automatic: false } });
+  const mixed = await call(updateGlossary, as(), change);
+  expect(mixed).toMatchObject({ retranslating: 1, behind: 1 });
+  expect(mixed.cost!.dollars).toBeCloseTo(one.dollars, 9);
+});
+
+test("a provider that doesn't answer its model list soon shows no cost rather than holding the Save; prices answered are kept", async () => {
+  await translated();
+  const change = { terms: [{ term: "Board", translations: { de: "Brett" } }], dryRun: true };
+  forgetModelPrices();
+  vi.mocked(listModels).mockImplementationOnce(() => new Promise(() => {}));
+  const started = Date.now();
+  expect((await call(updateGlossary, as(), change)).cost).toBeNull();
+  expect(Date.now() - started).toBeLessThan(5_000);
+  // Answered once, its prices are kept: the provider isn't asked again for the next Save.
+  expect((await call(updateGlossary, as(), change)).cost).not.toBeNull();
+  const asked = vi.mocked(listModels).mock.calls.length;
+  expect((await call(updateGlossary, as(), change)).cost).not.toBeNull();
+  expect(vi.mocked(listModels).mock.calls.length).toBe(asked);
 });
 
 test("in a version the team writes, the sections that use a changed term are marked behind, naming it; nothing is sent", async () => {
