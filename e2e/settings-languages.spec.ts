@@ -262,6 +262,23 @@ test("adding a language, Retranslate and the product switch say the pages they t
   await expect(product).toBeHidden();
   await instructions.getByRole("button", { name: "Cancel" }).click();
   await expect(instructions).toBeHidden();
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Instructions…" }).click();
+  const productSwitch = instructions.getByRole("switch", { name: "Our product is available in Deutsch" });
+  await expect(productSwitch).not.toBeChecked();
+  // Confirmed: saved, both dialogs closed, the entry translated again under it.
+  await productSwitch.check();
+  await instructions.getByRole("button", { name: "Save" }).click();
+  await nextModelReply(JSON.stringify({ segments: { "1": `Dunkler Modus ${slug}`, "2": "Wechsle das Design im Profilmenü." } }), title);
+  await product.getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByText("Saved Deutsch's instructions")).toBeVisible();
+  await expect(product).toBeHidden();
+  await expect(instructions).toBeHidden();
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Instructions…" }).click();
+  await expect(productSwitch).toBeChecked();
+  await instructions.getByRole("button", { name: "Cancel" }).click();
+  await expect(instructions).toBeHidden();
 
   await owner.setViewportSize({ width: 390, height: 844 });
   await checkpoint(owner, "settings-languages-entries-phone", { fullPage: false });

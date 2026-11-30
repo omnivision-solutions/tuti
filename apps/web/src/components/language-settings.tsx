@@ -171,16 +171,16 @@ function useLanguageSaves(projectSlug: string) {
 /** What an action would translate (languages.cost): its pages and about what it costs; null until known. */
 type Estimate = { pages: number; cost: { dollars: number; credits: number | null } | null };
 
-/** languages.cost for `code` while `open` (a confirm dialog's), asked again each time it opens. */
-function useEstimate(projectSlug: string, code: string | undefined, action: "add" | "retranslate" | "product", open: boolean): Estimate | null {
+/** languages.cost for `code` while `open` (a confirm dialog's), asked again each time it opens; "failed" when it couldn't be. */
+function useEstimate(projectSlug: string, code: string | undefined, action: "add" | "retranslate" | "product", open: boolean): Estimate | "failed" | null {
   const trpc = useTRPCClient();
-  const [estimate, setEstimate] = useState<Estimate | null>(null);
+  const [estimate, setEstimate] = useState<Estimate | "failed" | null>(null);
   useEffect(() => {
     if (!open || !code) return;
     let current = true;
     trpc.languages.cost.query({ project: projectSlug, code: code as LanguageCode, action }).then(
       (found) => current && setEstimate(found),
-      () => {},
+      () => current && setEstimate("failed"),
     );
     return () => {
       current = false;
@@ -191,8 +191,8 @@ function useEstimate(projectSlug: string, code: string | undefined, action: "add
 }
 
 /** The dialogs' cost row: "About 1.2 credits", as the glossary's; nothing when it isn't known. */
-const CostRow = ({ estimate }: { estimate: Estimate | null }) =>
-  estimate?.cost ? (
+const CostRow = ({ estimate }: { estimate: Estimate | "failed" | null }) =>
+  estimate && estimate !== "failed" && estimate.cost ? (
     <>
       <dt className="text-muted-foreground">Cost</dt>
       <dd>{translationCostLine(estimate.cost)}</dd>
@@ -423,11 +423,11 @@ function LanguageRow({ projectSlug, language, native, upgrade, pages }: { projec
         <AlertDialogContent closeDisabled={pending}>
           <AlertDialogHeader>
             <AlertDialogTitle>Retranslate {native}?</AlertDialogTitle>
-            <AlertDialogDescription>Pages kept up to date are translated again.</AlertDialogDescription>
+            <AlertDialogDescription>Pages kept up to date are translated anew, and any not translated yet.</AlertDialogDescription>
           </AlertDialogHeader>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
             <dt className="text-muted-foreground">Pages</dt>
-            <dd>{estimate ? pagesText(estimate.pages) : "…"}</dd>
+            <dd>{estimate === "failed" ? "Couldn't count them" : estimate ? pagesText(estimate.pages) : "…"}</dd>
             <CostRow estimate={estimate} />
           </dl>
           <AlertDialogFooter>
