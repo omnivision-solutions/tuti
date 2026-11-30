@@ -70,6 +70,10 @@ export function useNotifications() {
       return;
     }
     waiting.current = null;
+    // A launch that reads the last tap again doesn't open it again.
+    Notifications.clearLastNotificationResponse();
+    // A restart would land on the Inbox instead: the update waits for the next open, unless the tap opens nothing.
+    const release = holdUpdates();
     openTarget(next, session, setProject, {
       // A conversation chosen beside the list is forgotten first, so going back to the Inbox never pushes it.
       leave: () => {
@@ -77,13 +81,13 @@ export function useNotifications() {
         return router.canDismiss() && router.dismissAll();
       },
       open: (path) => router.push(path),
-      // A restart would land on the Inbox instead: the update waits for the next open.
-      hold: holdUpdates,
       projects: () => (trpc ? viaTrpc(trpc.account.projects.query({})).then((answer) => answer.projects.map((p) => p.slug)) : Promise.resolve([])),
     })
-      .catch((e: Error) => Alert.alert("Couldn't switch project", e.message))
-      // Once it's decided, so a launch that reads the last tap again doesn't open it again; a restart before reads it again.
-      .finally(() => Notifications.clearLastNotificationResponse());
+      .then((opened) => opened || release())
+      .catch((e: Error) => {
+        release();
+        Alert.alert("Couldn't switch project", e.message);
+      });
   });
   useEffect(() => {
     open(tapped(Notifications.getLastNotificationResponse()));

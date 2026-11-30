@@ -8,10 +8,17 @@ import { useColors } from "~/lib/theme";
 /** How long the check and download may hold the app: past it, the app goes on with what it runs, and tries again next open. */
 export const GATE_LIMIT_MS = 10_000;
 
-// A notification's conversation opened since the app came to the front: a restart would leave it for the Inbox.
-let held = false;
-/** No restart till the app has been in the background: the update downloaded meanwhile applies on the next launch. */
-export const holdUpdates = () => void (held = true);
+// Notification taps being opened since the app came to the front: a restart would leave their conversation for the Inbox.
+const holds = new Set<object>();
+/**
+ * No restart till the app has been in the background, or till the returned release (a tap that turned out to open
+ * nothing): the update downloaded meanwhile applies on the next launch. Releasing touches only this hold.
+ */
+export function holdUpdates() {
+  const hold = {};
+  holds.add(hold);
+  return () => void holds.delete(hold);
+}
 
 const UPDATING = "Updating Tuti…";
 
@@ -32,7 +39,7 @@ export function UpdateGate({ children }: { children: ReactNode }) {
     if (__DEV__ || !Updates.isEnabled) {
       return;
     }
-    const restartOff = () => isBusy() || held;
+    const restartOff = () => isBusy() || holds.size > 0;
     // `open`: a launch or a long return, where the gate may restart the app.
     const round = async (open: boolean) => {
       if (running.current) {
@@ -82,7 +89,7 @@ export function UpdateGate({ children }: { children: ReactNode }) {
     let leftAt: number | null = null;
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "background") {
-        held = false;
+        holds.clear();
         leftAt = Date.now();
       } else if (state === "active" && !launched) {
         launched = true;
