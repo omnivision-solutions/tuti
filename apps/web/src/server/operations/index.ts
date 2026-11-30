@@ -378,6 +378,7 @@ import {
   getSitemapFile,
 } from "./portal-files";
 import { continueToPortal } from "./portal-handoff";
+import { getPortalShell } from "./portal-shell";
 import {
   addSampleContent,
   createProject,
@@ -591,6 +592,7 @@ export const all = [
   acceptMyInvitation,
   declineMyInvitation,
   continueToPortal,
+  getPortalShell,
   listInboxViews,
   getInboxList,
   getConversationLanguage,

@@ -1642,3 +1642,69 @@ test.each(Object.entries(PUBLIC_PROCEDURES).map(([name, call]) => ({ name, call 
     expect(await procedureOutcome(call(await callerAs(null)))).toBe("NOT_FOUND");
   }
 });
+
+/**
+ * What a portal shows anyone on its address (`access: "portal"`): the portal's, from its host (never an input), to anyone,
+ * signed in or not, never a key, never off a portal. On a private portal someone who may not read it gets only what its
+ * sign-in page shows (`nonReader`: nothing that tells its contents).
+ */
+const PORTAL_PROCEDURES = {
+  // Its name, address, live languages and the branding its sign-in page shows (the logo and its link, colours, fonts, the
+  // theme, the team's CSS, header and footer links); never the page it opens on (it names a board), the branding only a
+  // reader's pages use (Docs' sidebar links, home and article actions) or the team's HTML (Custom code).
+  "portal.shell": {
+    call: (caller: Caller) => caller.portal.shell({}),
+    nonReader: (shown: unknown) => {
+      const { brand, ...rest } = shown as { brand: Record<string, unknown> };
+      expect(rest).toEqual({ name: expect.any(String), address: expect.any(String), languages: { default: "en", live: [] }, home: null });
+      expect(Object.keys(brand).sort()).toEqual(
+        ["color", "colorScheme", "contentActions", "customCss", "customHtml", "docsHome", "favicon", "fonts", "footerLinks", "headerLinks", "logo", "logoDark", "logoLink", "logoText", "poweredBy", "seo", "seoImage", "sidebarLinks", "themeSwitch"],
+      );
+      expect({ contentActions: brand.contentActions, customHtml: brand.customHtml, docsHome: brand.docsHome, sidebarLinks: brand.sidebarLinks }).toEqual({
+        contentActions: null,
+        customHtml: null,
+        docsHome: null,
+        sidebarLinks: null,
+      });
+    },
+  },
+} satisfies Partial<Record<OperationName, { call: (caller: Caller) => Promise<unknown>; nonReader: (shown: unknown) => void }>>;
+
+test.each(Object.entries(PORTAL_PROCEDURES).map(([name, rule]) => ({ name, rule })))("portal procedure $name", async ({ rule }) => {
+  const fixture = await createFixture("domain");
+  // Its team's HTML and a docs home to keep from them.
+  await prisma.project.update({ where: { id: fixture.projectId }, data: { portalAccess: "PRIVATE", customHtml: "<script>team()</script>", docsTitle: "Acme's docs" } });
+  request.host = `${fixture.slug}.localhost:3100`;
+  // Signed out, and signed in as someone who isn't a reader: what the private portal's sign-in page shows, and only that.
+  rule.nonReader(await rule.call(await callerAs(null)));
+  rule.nonReader(await rule.call(await callerAs(users.outsider)));
+  // Never a key, its own project's portal or not.
+  expect(await procedureOutcome(rule.call(await callerAs({ apiKeyId: fixture.apiKeyId })))).toBe("FORBIDDEN");
+  // Another portal's address: that portal's, never this one's (the portal is never an input).
+  request.host = `${otherProject.slug}.localhost:3100`;
+  expect(await rule.call(await callerAs(null))).toMatchObject({ name: otherProject.name });
+  // A portal's address with no project, or a host Tuti doesn't serve: none. The app's own host: refused.
+  request.host = "no-such-portal.localhost:3100";
+  expect(await procedureOutcome(rule.call(await callerAs(null)))).toBe("NOT_FOUND");
+  request.host = "";
+  expect(await procedureOutcome(rule.call(await callerAs(null)))).toBe("NOT_FOUND");
+  request.host = "tuti.localhost:3100";
+  expect(await procedureOutcome(rule.call(await callerAs(null)))).toBe("FORBIDDEN");
+  request.host = "";
+});
+
+test("the portal's shell names the page it opens on to whoever may read the portal: anyone on a public one, its readers on a private one", async () => {
+  const fixture = await createFixture("domain");
+  request.host = `${fixture.slug}.localhost:3100`;
+  expect(await (await callerAs(null)).portal.shell({})).toMatchObject({ home: expect.stringMatching(/^\//) });
+  // Private: a reader signed in on it (its session, as mayRead reads the request's) gets it; someone who isn't, none.
+  await prisma.project.update({ where: { id: fixture.projectId }, data: { portalAccess: "PRIVATE" } });
+  const reader = await signUp("Reader");
+  await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: true } });
+  await prisma.portalReader.create({ data: { projectId: fixture.projectId, email: reader.email } });
+  await onPortal(reader, { id: fixture.projectId, slug: fixture.slug });
+  actAs(reader);
+  expect(await (await callerAs(reader)).portal.shell({})).toMatchObject({ home: expect.stringMatching(/^\//) });
+  await prisma.portalReader.deleteMany({ where: { projectId: fixture.projectId, email: reader.email } });
+  expect(await (await callerAs(reader)).portal.shell({})).toMatchObject({ home: null });
+});
