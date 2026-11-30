@@ -1,0 +1,161 @@
+import { prisma } from "@tuti/db";
+import { languageTranslationsDone, queueStaleLabels, referenceBatch } from "@tuti/jobs";
+import type { ApiReferenceTranslations } from "@tuti/shared/api-reference";
+import { type ModelFake, startModelFake } from "@tuti/testkit";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+
+import { call } from "@/test/call";
+import { createProject, signUp, type TestUser } from "@/test/helpers";
+
+import { createApiReference, replaceApiReference, updateApiReference } from "./operations/api-references";
+import { updateGlossary } from "./operations/glossary";
+import { retranslateLanguage, updateLanguages } from "./operations/languages";
+
+/** API references' translations (docs/plan.md, Languages, L18): the spec's words translated on sync, only what changed. */
+
+let model: ModelFake;
+beforeAll(async () => {
+  model = await startModelFake();
+});
+afterAll(() => model.close());
+
+let owner: TestUser;
+let project: Awaited<ReturnType<typeof createProject>>;
+beforeEach(async () => {
+  for (const [name, value] of Object.entries(model.env)) {
+    vi.stubEnv(name, value);
+  }
+  vi.stubEnv("TUTI_CONFIG", "");
+  owner = await signUp("Owner");
+  project = await createProject(owner);
+  // Its first board out of the way, so the reference's words are the only ones translated.
+  await prisma.board.deleteMany({ where: { projectId: project.id } });
+});
+afterEach(async () => {
+  await languageTranslationsDone();
+  vi.unstubAllEnvs();
+  model.requests.length = 0;
+  model.done();
+});
+
+const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectId: project.id });
+const reply = (segments: Record<string, string>) => JSON.stringify({ segments });
+
+/** A spec with a description (a paragraph and a code block), one tag and one operation, its response's description "OK". */
+const spec = (summary: string) =>
+  JSON.stringify({
+    openapi: "3.1.0",
+    info: { title: "Acme API", version: "1", description: "Manage posts.\n\n```js\nawait acme.posts();\n```" },
+    paths: { "/posts": { get: { tags: ["Posts"], summary, parameters: [{ name: "limit", in: "query", schema: { type: "integer" } }], responses: { 200: { description: "OK" } } } } },
+  });
+const GERMAN = { r0: "Beiträge verwalten.", r1: "Beiträge", r2: "Beiträge auflisten", r3: "In Ordnung" };
+
+const german = async () => (await prisma.apiReference.findFirstOrThrow({ where: { projectId: project.id } })).translations as ApiReferenceTranslations;
+const add = async (published = true) => {
+  if (!published) {
+    // A draft from before the language was added (a new reference is published).
+    await call(createApiReference, as(), { name: "API", spec: spec("List posts") });
+    await call(updateApiReference, as(), { slug: "api", published: false });
+  }
+  await call(updateLanguages, as(), { languages: [{ code: "de" }] });
+  if (published) {
+    model.reply(reply(GERMAN));
+    await call(createApiReference, as(), { name: "API", spec: spec("List posts") });
+  }
+  await languageTranslationsDone();
+};
+
+test("a reference's words are translated, never its paths, names or code; a new spec sends only what changed", async () => {
+  await add();
+  const [first] = model.requests;
+  expect(first!.user).toContain("Manage posts.");
+  for (const never of ["/posts", "limit", "acme.posts", "Acme API"]) expect(first!.user).not.toContain(never);
+  const translations = await german();
+  expect(translations.de!.words).toEqual({ "Manage posts.": "Beiträge verwalten.", Posts: "Beiträge", "List posts": "Beiträge auflisten", OK: "In Ordnung" });
+  expect(translations.de!.source).not.toBeNull();
+
+  // Reworded: that summary alone is sent, and the old one's translation is dropped.
+  model.reply(reply({ r0: "Alle Beiträge auflisten" }));
+  await call(replaceApiReference, as(), { slug: "api", spec: spec("List every post") });
+  await languageTranslationsDone();
+  expect(model.requests[1]!.user).toContain("List every post");
+  expect(model.requests[1]!.user).not.toContain("Manage posts.");
+  expect((await german()).de!.words).toEqual({ "Manage posts.": "Beiträge verwalten.", Posts: "Beiträge", "List every post": "Alle Beiträge auflisten", OK: "In Ordnung" });
+  // Nothing left to do: the retry job queues nothing.
+  expect(await queueStaleLabels()).toBe(0);
+});
+
+test("hiding a group drops its words without asking the model; a draft isn't translated until it's published", async () => {
+  await add(false);
+  expect(model.requests).toHaveLength(0);
+  expect(await german()).toEqual({});
+
+  model.reply(reply(GERMAN));
+  await call(updateApiReference, as(), { slug: "api", published: true });
+  await languageTranslationsDone();
+  expect(Object.keys((await german()).de!.words)).toHaveLength(4);
+
+  await call(updateApiReference, as(), { slug: "api", hideGroups: ["Posts"] });
+  await languageTranslationsDone();
+  expect(model.requests).toHaveLength(1);
+  expect((await german()).de!.words).toEqual({ "Manage posts.": "Beiträge verwalten." });
+});
+
+test("a block that fails its checks waits, the rest kept; the retry job sends only it", async () => {
+  await call(updateLanguages, as(), { languages: [{ code: "de" }] });
+  // r3 missing, twice (the first reply and its retry).
+  model.reply(reply({ r0: GERMAN.r0, r1: GERMAN.r1, r2: GERMAN.r2 }));
+  model.reply(reply({}));
+  await call(createApiReference, as(), { name: "API", spec: spec("List posts") });
+  await languageTranslationsDone();
+  const waiting = await german();
+  expect(waiting.de).toMatchObject({ source: null, words: { "Manage posts.": GERMAN.r0 } });
+  expect(waiting.de!.words.OK).toBeUndefined();
+
+  await prisma.projectLanguage.updateMany({ where: { projectId: project.id }, data: { labelsRetryAt: new Date(0) } });
+  model.reply(reply({ r0: GERMAN.r3 }));
+  expect(await queueStaleLabels()).toBe(1);
+  await languageTranslationsDone();
+  expect(model.requests.at(-1)!.user).not.toContain("Manage posts.");
+  expect((await german()).de).toMatchObject({ source: expect.any(String), words: { OK: GERMAN.r3 } });
+});
+
+test("Retranslate makes every word again; a glossary change, those that use its term", async () => {
+  await add();
+  model.reply(reply(GERMAN));
+  await call(retranslateLanguage, as(), { code: "de" });
+  await languageTranslationsDone();
+  expect(model.requests).toHaveLength(2);
+  expect(model.requests[1]!.user).toContain("Manage posts.");
+
+  model.reply(reply({ r0: "Posts verwalten.", r1: "Posts", r2: "Posts auflisten" }));
+  await call(updateGlossary, as(), { terms: [{ term: "Posts", translations: { de: "Posts" } }] });
+  await languageTranslationsDone();
+  expect(model.requests[2]!.user).not.toContain("OK");
+  expect((await german()).de!.words).toEqual({ "Manage posts.": "Posts verwalten.", Posts: "Posts", "List posts": "Posts auflisten", OK: "In Ordnung" });
+});
+
+test("a large spec is translated over several runs, each written as it ends", async () => {
+  const chars = referenceBatch.chars;
+  referenceBatch.chars = 1;
+  try {
+    await call(updateLanguages, as(), { languages: [{ code: "de" }] });
+    for (const text of Object.values(GERMAN)) model.reply(reply({ r0: text }));
+    await call(createApiReference, as(), { name: "API", spec: spec("List posts") });
+    await languageTranslationsDone();
+  } finally {
+    referenceBatch.chars = chars;
+  }
+  // One block a request, each its own run.
+  expect(model.requests).toHaveLength(4);
+  expect((await german()).de).toEqual({
+    source: expect.any(String),
+    words: { "Manage posts.": GERMAN.r0, Posts: GERMAN.r1, "List posts": GERMAN.r2, OK: GERMAN.r3 },
+  });
+});
+
+test("a removed language's words go with it", async () => {
+  await add();
+  await call(updateLanguages, as(), { languages: [] });
+  expect(await german()).toEqual({});
+});

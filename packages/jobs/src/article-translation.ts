@@ -1040,6 +1040,22 @@ export async function applyGlossaryChanges(tx: Prisma.TransactionClient, plan: G
       }
     }
   }
+  // API references' words that use a changed term: dropped, so the labels job queued after makes them again.
+  const references = await tx.$queryRaw<{ id: string; translations: Record<string, { words: Record<string, string> }> }[]>`
+    SELECT id, translations FROM api_reference WHERE "projectId" = ${projectId} AND translations ?| ${codes}::text[] ORDER BY id FOR UPDATE`;
+  for (const reference of references) {
+    const translations = { ...reference.translations };
+    let dropped = false;
+    for (const code of codes.filter((code) => translations[code])) {
+      const words = Object.fromEntries(Object.entries(translations[code]!.words).filter(([text]) => !matchTerms(text, code)));
+      if (Object.keys(words).length === Object.keys(translations[code]!.words).length) continue;
+      translations[code] = { words, source: null } as (typeof translations)[string];
+      dropped = true;
+    }
+    if (dropped) {
+      await tx.$executeRaw`UPDATE api_reference SET translations = ${JSON.stringify(translations)}::jsonb WHERE id = ${reference.id}`;
+    }
+  }
   return {
     retranslated: pages.length,
     behind,

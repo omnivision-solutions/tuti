@@ -11,6 +11,7 @@ import { Agent, fetch } from "undici";
 
 import { installationApi } from "./github-api";
 import { enqueue, type JobLogger, type JobResult } from "./index";
+import { queueLabels } from "./label-translation";
 import { lockProject } from "./running-draft";
 
 /**
@@ -680,6 +681,8 @@ export async function apiReferenceChanged({ referenceId }: JobInput<"apiReferenc
   if (!reference) {
     return { skipped: true };
   }
+  // Its words in the project's languages too (docs/plan.md, Languages, L18): what changed, in the background.
+  await queueLabels(reference.projectId);
   const entries = await entriesOf(reference);
   // The ones whose stored embedding is of their text as it is: kept, never sent again.
   const embedded = new Set(

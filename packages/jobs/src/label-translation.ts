@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 
-import { type Segment, segmentOfText, translateSegments } from "@tuti/content";
+import { hasTextToTranslate, type Segment, segmentOfText, type Translated, translateSegments } from "@tuti/content";
 import { Prisma, prisma } from "@tuti/db";
 import { aiEnabled, complete, type JobInput, log as serverLog } from "@tuti/shared";
+import { type ApiDoc, type ApiReferenceState, type ApiReferenceTranslations, type ApiWords, apiWords } from "@tuti/shared/api-reference";
 
 import { aiFor } from "./ai-usage";
 import { languageName, lostAfterMs, queueAll, retryDelay, translationInstructions } from "./article-translation";
@@ -45,6 +46,28 @@ export function labelIn(label: { name: string; description?: string; translation
 }
 
 const ABOUT = "the names and descriptions of a software product's help center sections and feedback boards (short labels, each one on its own)";
+
+/** An API reference's words in one language (docs/plan.md, Languages, L18; @tuti/shared/api-reference ApiReferenceTranslations). */
+type ReferenceTranslation = ApiReferenceTranslations[string];
+
+/**
+ * The most characters of an API reference's words one run sends (one block at least): a large spec is translated over
+ * several runs, each written as it ends and well inside the job's time, the next queued at once. Tests lower it.
+ */
+export const referenceBatch = { chars: 40_000 };
+
+const REFERENCE_ABOUT =
+  "the descriptions in a software product's API reference, each block of Markdown on its own: keep its Markdown marks, and leave names of endpoints, fields, parameters, types and code as they are";
+
+/** References to translate into a language (SQL): published ones changed since their words there were made. */
+const STALE_REFERENCE = (language: Prisma.Sql) => Prisma.sql`"publishedAt" IS NOT NULL AND (translations -> ${language} ->> 'source') IS DISTINCT FROM "updatedAt"::text`;
+
+type Reference = { id: string; source: string; doc: ApiDoc; state: ApiReferenceState; words: ApiWords };
+
+const referencesToTranslate = (projectId: string, language: string) =>
+  prisma.$queryRaw<Reference[]>`
+    SELECT id, "updatedAt"::text AS source, doc, state, coalesce(translations -> ${language} -> 'words', '{}'::jsonb) AS words
+    FROM api_reference WHERE "projectId" = ${projectId} AND ${STALE_REFERENCE(Prisma.sql`${language}`)} ORDER BY "createdAt", id`;
 
 /** Labels to translate in a language (SQL, for `language` and whether it's Automatic for new pages): new ones, and automatic ones whose text changed. */
 const stale = (source: Prisma.Sql, language: string, automatic: Prisma.Sql) => Prisma.sql`(
@@ -98,8 +121,9 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
     return { skipped: "not a language of the project" };
   }
   const labels = await labelsToTranslate(projectId, language, setting.automatic);
+  const references = await referencesToTranslate(projectId, language);
   const settled = (data: { labelsTries: number; labelsRetryAt: Date | null }) => prisma.projectLanguage.updateMany({ where: { projectId, code: language }, data });
-  if (labels.length === 0) {
+  if (labels.length === 0 && references.length === 0) {
     await settled({ labelsTries: 0, labelsRetryAt: null });
     return { skipped: "up to date" };
   }
@@ -108,6 +132,25 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
     await settled({ labelsTries: tries, labelsRetryAt: new Date(Date.now() + retryDelay(tries)) });
     return { failed: why };
   };
+  // Each reference's words on the help center, and those no reference has translated yet (each once, however many share it).
+  const wordsOf = new Map(references.map((reference) => [reference.id, apiWords(reference.doc, reference.state).filter(hasTextToTranslate)]));
+  const missing = [...new Set(references.flatMap((reference) => wordsOf.get(reference.id)!.filter((text) => reference.words[text] === undefined)))];
+  // This run's share of them (referenceBatch); the rest go in the next run.
+  let chars = 0;
+  const sent = missing.filter((text) => {
+    const fits = chars === 0 || chars + text.length <= referenceBatch.chars;
+    if (fits) chars += text.length;
+    return fits;
+  });
+  if (labels.length === 0 && missing.length === 0) {
+    // Nothing to send (what's hidden changed, say): the words they still use kept, the rest dropped. No credits needed.
+    let written = 0;
+    for (const reference of references) {
+      written += await writeReference(reference, projectId, language, setting, wordsOf.get(reference.id)!, {});
+    }
+    await settled({ labelsTries: 0, labelsRetryAt: null });
+    return { translated: written };
+  }
   let ai;
   try {
     ai = await aiFor(projectId, "translation");
@@ -128,26 +171,45 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
   );
   const segments: Segment[] = parts.map(({ id, segment }) => ({ id, text: segment.text }));
   const byId = new Map(parts.map((part) => [part.id, part]));
+  // The references' words not yet translated, `r<n>`, each one plain text as a label's is (its `code` and addresses kept).
+  const wordParts = sent.map((text, i) => ({ id: `r${i}`, text, ...segmentOfText(text) }));
+  const wordById = new Map(wordParts.map((part) => [part.id, part]));
   let stale = false;
-  const result = await translateSegments(
-    segments,
-    {
-      from: languageName(setting.project.language),
-      to: languageName(language),
-      instructions: translationInstructions(languageName(language), setting.productAvailable, setting.instructions),
-      // The glossary's terms these labels use (docs/plan.md L12), checked after as an article's are.
-      glossary: glossaryFor(await projectGlossary(projectId), language, labels.flatMap((label) => [label.name, label.description]).join("\n")).terms,
-      about: ABOUT,
-      ask: async (system, user) => {
-        if (!(await sameSetting(prisma, projectId, language, setting))) {
-          stale = true;
-          throw new Error("The product's language setting changed, or Retranslate was asked for");
-        }
-        return complete({ system, user, timeoutMs: 60_000, ...ai });
+  const glossary = await projectGlossary(projectId);
+  const translate = (list: Segment[], texts: string[], about: string, fits: (id: string, text: string) => string | null) =>
+    translateSegments(
+      list,
+      {
+        from: languageName(setting.project.language),
+        to: languageName(language),
+        instructions: translationInstructions(languageName(language), setting.productAvailable, setting.instructions),
+        // The glossary's terms these texts use (docs/plan.md L12), checked after as an article's are.
+        glossary: glossaryFor(glossary, language, texts.join("\n")).terms,
+        about,
+        ask: async (system, user) => {
+          if (!(await sameSetting(prisma, projectId, language, setting))) {
+            stale = true;
+            throw new Error("The product's language setting changed, or Retranslate was asked for");
+          }
+          return complete({ system, user, timeoutMs: 60_000, ...ai });
+        },
       },
-    },
-    (id, text) => byId.get(id)!.check("1", text),
-  );
+      fits,
+    );
+  const none: Translated = { translations: {}, problems: [], memory: {} };
+  const result =
+    segments.length > 0
+      ? await translate(segments, labels.flatMap((label) => [label.name, label.description]), ABOUT, (id, text) => byId.get(id)!.check("1", text))
+      : none;
+  const wordResult =
+    wordParts.length > 0 && !stale
+      ? await translate(
+          wordParts.map(({ segment, id }) => ({ id, text: segment.text })),
+          sent,
+          REFERENCE_ABOUT,
+          (id, text) => wordById.get(id)!.check("1", text),
+        )
+      : none;
   if (stale) {
     // Its own change queued the labels again.
     return { skipped: "the product's language setting changed, or Retranslate was asked for" };
@@ -170,11 +232,31 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
     const entry: LabelTranslation = { name, ...(label.table !== "tab" && { description }), auto: true, source: labelSource(label.name, label.description) };
     written += await writeLabel(label, projectId, language, setting, entry);
   }
+  const made: ApiWords = {};
+  for (const part of wordParts) {
+    const text = wordResult.translations[part.id];
+    const out = text === undefined ? undefined : part.apply(text);
+    if (typeof out === "string") made[part.text] = out;
+  }
+  // A reference with a block sent but not translated keeps those that were, and waits for the rest.
+  const asked = new Set(sent);
+  for (const reference of references) {
+    const words = wordsOf.get(reference.id)!;
+    if (words.some((text) => asked.has(text) && made[text] === undefined)) failed++;
+    written += await writeReference(reference, projectId, language, setting, words, made);
+  }
   if (failed > 0) {
-    log.warn(`Translating project ${projectId}'s labels into ${language}: ${failed} of ${labels.length} waiting (${(result.providerError ?? result.problems[0]?.reason ?? "").slice(0, 200)})`);
-    return { translated: written, ...(await waits(result.providerError ? "The translation provider didn't answer" : "The translation failed its checks")) };
+    const providerError = result.providerError ?? wordResult.providerError;
+    const problem = [...result.problems, ...wordResult.problems][0]?.reason;
+    log.warn(`Translating project ${projectId}'s labels and API references into ${language}: ${failed} of ${labels.length + references.length} waiting (${(providerError ?? problem ?? "").slice(0, 200)})`);
+    return { translated: written, ...(await waits(providerError ? "The translation provider didn't answer" : "The translation failed its checks")) };
   }
   await settled({ labelsTries: 0, labelsRetryAt: null });
+  if (sent.length < missing.length) {
+    // The rest of a large spec's words: the next run, at once.
+    await queueLabels(projectId, [language]);
+    return { translated: written, left: missing.length - sent.length };
+  }
   return { translated: written };
 }
 
@@ -213,6 +295,32 @@ async function writeLabel(label: Label, projectId: string, language: string, sta
     // Raw, so its updatedAt (a board's is the sitemap's lastmod) stays the team's last change, not a translation's.
     const translations = JSON.stringify({ ...now.translations, [language]: entry });
     await tx.$executeRaw`UPDATE ${Prisma.raw(label.table === "tab" ? "docs_tab" : label.table)} SET translations = ${translations}::jsonb WHERE id = ${label.id}`;
+    return 1;
+  });
+}
+
+/**
+ * A reference's words in a language: those it uses (`words`), each its translation as it had it or as just `made`, the rest
+ * left out. Written under its row's lock while the language's product setting and Retranslates are the ones the job started
+ * under (sameSetting). Marked up to date (`source`) only when none is missing and the reference is still as it was read: one
+ * changed meanwhile keeps what was made, and is looked at again.
+ */
+async function writeReference(reference: Reference, projectId: string, language: string, started: Versions, words: string[], made: ApiWords): Promise<number> {
+  const translated = Object.fromEntries(words.flatMap((text) => {
+    const out = reference.words[text] ?? made[text];
+    return out === undefined ? [] : [[text, out]];
+  }));
+  return prisma.$transaction(async (tx) => {
+    // The language's row first, shared, as writeLabel takes it.
+    await tx.$queryRaw`SELECT 1 FROM project_language WHERE "projectId" = ${projectId} AND code = ${language} FOR SHARE`;
+    const [now] = await tx.$queryRaw<{ source: string }[]>`SELECT "updatedAt"::text AS source FROM api_reference WHERE id = ${reference.id} FOR UPDATE`;
+    if (!now || !(await sameSetting(tx, projectId, language, started))) {
+      return 0;
+    }
+    const whole = now.source === reference.source && Object.keys(translated).length === words.length;
+    const entry: ReferenceTranslation = { words: translated, source: whole ? reference.source : null };
+    // Raw, so its updatedAt stays the team's last change (it's what `source` is checked against).
+    await tx.$executeRaw`UPDATE api_reference SET translations = translations || jsonb_build_object(${language}::text, ${JSON.stringify(entry)}::jsonb) WHERE id = ${reference.id}`;
     return 1;
   });
 }
@@ -276,12 +384,14 @@ export async function retranslateLabels(tx: Prisma.TransactionClient | typeof pr
       UPDATE ${table} SET translations = jsonb_set(translations, ${[language, "source"]}::text[], 'null'::jsonb)
       WHERE "projectId" = ${projectId} AND (translations -> ${language} ->> 'auto')::boolean`;
   }
+  // An API reference's words are all made again: none kept from the other setting.
+  await tx.$executeRaw`UPDATE api_reference SET translations = translations - ${language}::text WHERE "projectId" = ${projectId} AND translations ? ${language}`;
 }
 
-/** Languages removed from a project: their label translations go with them (as their articles' versions do), so adding one again translates its labels anew. */
+/** Languages removed from a project: their label translations (and API references' words) go with them (as their articles' versions do), so adding one again translates its labels anew. */
 export async function forgetLabels(tx: Prisma.TransactionClient, projectId: string, languages: string[]) {
   if (languages.length === 0) return;
-  for (const table of [Prisma.raw("collection"), Prisma.raw("docs_tab"), Prisma.raw("board")]) {
+  for (const table of [Prisma.raw("collection"), Prisma.raw("docs_tab"), Prisma.raw("board"), Prisma.raw("api_reference")]) {
     await tx.$executeRaw`UPDATE ${table} SET translations = translations - ${languages}::text[] WHERE "projectId" = ${projectId} AND translations ?| ${languages}::text[]`;
   }
 }
@@ -304,6 +414,7 @@ export async function queueStaleLabels(): Promise<number> {
           EXISTS (SELECT 1 FROM collection c WHERE c."projectId" = l."projectId" AND NOT c.sample AND ${staleIn(COLLECTION_SOURCE)})
           OR EXISTS (SELECT 1 FROM docs_tab t WHERE t."projectId" = l."projectId" AND ${staleIn(TAB_SOURCE)})
           OR EXISTS (SELECT 1 FROM board b WHERE b."projectId" = l."projectId" AND NOT b.off AND b."postVisibility" <> 'TEAM' AND ${staleIn(BOARD_SOURCE)})
+          OR EXISTS (SELECT 1 FROM api_reference r WHERE r."projectId" = l."projectId" AND ${STALE_REFERENCE(Prisma.sql`l.code`)})
         )
       ORDER BY l."projectId", l.code
       -- NO KEY: as the update it was takes, so a translation being written in that language (its row pointing here) isn't skipped.
