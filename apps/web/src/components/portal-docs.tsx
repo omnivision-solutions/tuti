@@ -621,7 +621,7 @@ export async function DocsTabsRow({ docs, active }: { docs: PortalDocs; active: 
 }
 
 /**
- * The tab's collections (docsTree): top-level ones always open, the ones in them collapsible
+ * The tab's collections (docsTree): top-level ones sections (a heading, always open), the ones in them collapsible
  * (`<details>`, so it works without JavaScript), then the articles in none under "More".
  * `current` is the page's slug (one name per page under /docs), marked as the current page.
  */
@@ -636,7 +636,7 @@ async function DocsTree({ tree, current, extra }: { tree: DocsTree; current: str
       title={title}
       aria-current={slug === current ? "page" : undefined}
       className={cn(
-        "flex items-center rounded-lg px-2.5 py-1.5 text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground",
+        "flex items-center py-1.5 leading-5 text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-primary",
         className,
       )}
     >
@@ -668,14 +668,14 @@ async function DocsTree({ tree, current, extra }: { tree: DocsTree; current: str
       )));
   const articles = (list: DocsTree["uncollected"]) => list.map((article) => <li key={article.slug}>{link(article.slug, article.title, locked(article.title, article.locked))}</li>);
   const contents = (collection: DocsTreeCollection) => (
-    <ul className="flex flex-col gap-0.5">
+    <ul className="flex flex-col">
       {articles(collection.articles)}
       {collection.collections.map((child) => (
         <li key={child.slug}>
           <details open={child.open}>
-            <summary className="flex cursor-pointer list-none items-center rounded-md hover:bg-muted [&::-webkit-details-marker]:hidden">
-              <ChevronRightIcon aria-hidden className="ml-1 size-4 shrink-0 text-muted-foreground transition-transform [[open]>summary>&]:rotate-90" />
-              {link(child.slug, child.name, named(child), "min-w-0 flex-1 gap-2 pl-1")}
+            <summary className="flex cursor-pointer list-none items-center [&::-webkit-details-marker]:hidden">
+              <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform [[open]>summary>&]:rotate-90" />
+              {link(child.slug, child.name, named(child), "min-w-0 flex-1 gap-2 pl-1.5")}
             </summary>
             <div className="ml-3 pl-2">{contents(child)}</div>
           </details>
@@ -684,19 +684,19 @@ async function DocsTree({ tree, current, extra }: { tree: DocsTree; current: str
     </ul>
   );
   return (
-    <nav aria-label={(await pageTranslator("helpCenter")).t("docsNav")} className="flex flex-col gap-1 text-[0.9375rem]">
+    <nav aria-label={(await pageTranslator("helpCenter")).t("docsNav")} className="flex flex-col gap-1 text-sm">
       <DocsSidebarLinks className="mb-3 border-b pb-4" />
-      {/* Each collection a row that opens (`<details>`, so it works without JavaScript): the page's own open. */}
-      {tree.collections.map((collection) => (
-        <details key={collection.slug} open={collection.open} className="group/collection">
-          <summary className="flex cursor-pointer list-none items-center rounded-lg hover:bg-muted [&::-webkit-details-marker]:hidden">
-            {link(collection.slug, collection.name, named(collection), "min-w-0 flex-1 gap-2.5 font-medium text-foreground [&>svg]:size-4 [&>svg]:text-muted-foreground")}
-            <ChevronRightIcon aria-hidden className="mr-2 size-4 shrink-0 text-muted-foreground transition-transform group-open/collection:rotate-90" />
-          </summary>
-          {/* Its pages flush with its name's row, as in a section: one left edge down the tree. */}
-          <div className="my-1">{contents(collection)}</div>
-        </details>
-      ))}
+      {/* Each collection a section, always open: its name a heading (its page's link), its pages flush under it. */}
+      {tree.collections.length > 0 && (
+        <div className="flex flex-col gap-5">
+          {tree.collections.map((collection) => (
+            <section key={collection.slug}>
+              {link(collection.slug, collection.name, locked(collection.name, collection.locked, collection.lang), "gap-2 py-1 text-[0.8125rem] font-semibold text-foreground aria-[current=page]:font-semibold")}
+              {contents(collection)}
+            </section>
+          ))}
+        </div>
+      )}
       {/* The tab's API references, after its collections: a link each, or (on a reference's pages) `extra`. */}
       {references && <div className={cn("flex flex-col gap-1", tree.collections.length > 0 && "mt-3 border-t pt-4")}>{references}</div>}
       {tree.uncollected.length > 0 && (
