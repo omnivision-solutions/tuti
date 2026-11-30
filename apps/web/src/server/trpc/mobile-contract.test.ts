@@ -21,13 +21,13 @@ const CALL = /\btrpc\s*\??\.\s*(\w+)\s*\??\.\s*(\w+)\s*\??\.\s*(?:query|mutate)\
 const ANY_CALL = /\.\s*(?:query|mutate)\s*\(/g;
 
 const RULE = [
-  "An operation the mobile app calls changed its input or output. Released builds keep calling the server they were built against, so an input only gains optional fields and an output only gains fields.",
+  "An operation the mobile app calls changed. Released builds keep calling the server they were built against, so its method stays (a query or a mutation), an input only gains optional fields, an output only gains fields, and an operation leaves this file only once no released build calls it.",
   "A change within that rule: update the pinned file (pnpm vitest run --project unit apps/web/src/server/trpc/mobile-contract.test.ts -u).",
   "One outside it: say in its PR why no released build breaks.",
 ].join("\n");
 
 // Through the router only: sign-in (/api/auth) and the live stream (/api/live) keep their own tests (docs/plan.md, H3).
-test("the operations the mobile app calls keep the inputs and outputs released builds were built against", async () => {
+test("the operations the mobile app calls keep the methods, inputs and outputs released builds were built against", async () => {
   const called = new Set<string>();
   const unread: string[] = [];
   for (const file of globSync("**/*.{ts,tsx}", { cwd: mobile, exclude: ["**/*.test.ts", "**/*.test.tsx"] })) {
@@ -42,7 +42,7 @@ test("the operations the mobile app calls keep the inputs and outputs released b
     [...called].sort().map((name) => {
       const operation = allOperations.find((candidate) => candidate.name === name);
       if (!operation) throw new Error(`The app calls ${name}, which the router doesn't have`);
-      return [name, { input: z.toJSONSchema(operation.input, { io: "input", unrepresentable: "any" }), output: z.toJSONSchema(operation.output, { io: "output", unrepresentable: "any" }) }];
+      return [name, { method: operation.method, input: z.toJSONSchema(operation.input, { io: "input", unrepresentable: "any" }), output: z.toJSONSchema(operation.output, { io: "output", unrepresentable: "any" }) }];
     }),
   );
   await expect(`${JSON.stringify(pinned, null, 2)}\n`).toMatchFileSnapshot("./mobile-contract.json", RULE);

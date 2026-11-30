@@ -1,5 +1,6 @@
 {
   "account.projects": {
+    "method": "GET",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -51,6 +52,7 @@
     }
   },
   "conversations.activity": {
+    "method": "GET",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -242,6 +244,7 @@
     }
   },
   "conversations.assignees": {
+    "method": "GET",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -313,6 +316,7 @@
     }
   },
   "conversations.get": {
+    "method": "GET",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -946,6 +950,7 @@
     }
   },
   "conversations.list": {
+    "method": "GET",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -1499,6 +1504,7 @@
     }
   },
   "conversations.markRead": {
+    "method": "POST",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -1546,6 +1552,7 @@
     }
   },
   "conversations.person": {
+    "method": "GET",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -1946,6 +1953,7 @@
     }
   },
   "conversations.reply": {
+    "method": "POST",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -2263,6 +2271,7 @@
     }
   },
   "conversations.suggestReply": {
+    "method": "POST",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -2318,6 +2327,7 @@
     }
   },
   "conversations.update": {
+    "method": "PATCH",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -2725,6 +2735,7 @@
     }
   },
   "conversations.upload": {
+    "method": "POST",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -2797,6 +2808,7 @@
     }
   },
   "conversations.views": {
+    "method": "GET",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -2869,6 +2881,7 @@
     }
   },
   "devices.register": {
+    "method": "POST",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -2926,6 +2939,7 @@
     }
   },
   "devices.remove": {
+    "method": "DELETE",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -2964,6 +2978,7 @@
     }
   },
   "notifications.get": {
+    "method": "GET",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -2989,6 +3004,7 @@
     }
   },
   "notifications.update": {
+    "method": "PATCH",
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
