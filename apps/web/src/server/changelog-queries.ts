@@ -10,7 +10,7 @@ import { visibleEntry } from "@/lib/reader-groups";
 
 import { displayDoc } from "./content";
 import { lastingImage } from "./media-urls";
-import { portalLanguage } from "./portal-base";
+import { portalLanguage } from "@/lib/portal-request";
 
 /** Reads for the changelog pages: the team's editor and the portal. */
 

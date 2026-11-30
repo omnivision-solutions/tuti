@@ -1,6 +1,6 @@
 import { fileKey, originalKey } from "@tuti/content";
 import { prisma } from "@tuti/db";
-import { handlers } from "@tuti/jobs";
+import { handlers, sourceSections, translationSource } from "@tuti/jobs";
 import { configFile, type S3Fake, startS3Fake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -9,9 +9,12 @@ import { articleMarkdown } from "@/server/docs-queries";
 import { mediaUrls } from "@/server/media-urls";
 import { updateBranding } from "@/server/operations/branding";
 import { createChangelogEntry } from "@/server/operations/changelog";
-import { createArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
-import { actAs, uploadsAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { createArticle, publishArticle, updateArticle } from "@/server/operations/docs";
+import { getArticleLanguageVersion } from "@/server/operations/article-versions";
+import { getDocsArticle } from "@/server/operations/docs-article";
+import { updateLanguages } from "@/server/operations/languages";
+import { call } from "@/test/call";
+import { actAs, createProject, signUp, type TestUser, uploadsAs } from "@/test/helpers";
 
 /** File attachments in articles: the team's uploads, checked by name and content, kept by the content using them, and only ever downloaded. */
 
@@ -53,6 +56,68 @@ async function attach(name: string, body: Buffer, type = "") {
 const fileNode = (mediaId: string, attrs: object = {}) => ({ type: "file", attrs: { mediaId, name: "whatever.exe", size: 1, ...attrs } });
 const doc = (...nodes: object[]) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Download:" }] }, ...nodes] });
 const asOwner = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectId: project.id });
+
+test("an article's read signs the files its diffs show: one its unpublished changes removed, beside the published text", async () => {
+  const { mediaId } = (await attach("Price list.pdf", PDF)) as { mediaId: string };
+  const { slug } = await call(createArticle, asOwner(), { title: "Pricing", content: doc(fileNode(mediaId)) });
+  await call(publishArticle, asOwner(), { slug });
+  // Saved without it, not published: Review changes shows it removed.
+  await call(updateArticle, asOwner(), { slug, content: doc() });
+  const { article } = await call(getDocsArticle, asOwner(), { slug });
+  expect(article!.changes).not.toBeNull();
+  expect(article!.mediaUrls).toHaveProperty(fileKey(mediaId));
+});
+
+test("an article's read with its History signs the files its saved versions have: one a later save removed", async () => {
+  const { mediaId } = (await attach("Price list.pdf", PDF)) as { mediaId: string };
+  const { slug } = await call(createArticle, asOwner(), { title: "Pricing", content: doc(fileNode(mediaId)) });
+  // Saved again without it (never published: no published text to sign it from).
+  await call(updateArticle, asOwner(), { slug, content: doc() });
+  const { article } = await call(getDocsArticle, asOwner(), { slug, history: true });
+  expect(article!.changes).toBeNull();
+  expect(article!.mediaUrls).toHaveProperty(fileKey(mediaId));
+});
+
+test("an article's read with its History signs only the saved version its diff shows: not an older one's file", async () => {
+  const { mediaId } = (await attach("Price list.pdf", PDF)) as { mediaId: string };
+  // Saved with the file, then twice without it: History's diff shows the version before the current one by default.
+  const { slug } = await call(createArticle, asOwner(), { title: "Pricing", content: doc(fileNode(mediaId)) });
+  await call(updateArticle, asOwner(), { slug, content: doc({ type: "paragraph", content: [{ type: "text", text: "Two" }] }) });
+  await call(updateArticle, asOwner(), { slug, content: doc({ type: "paragraph", content: [{ type: "text", text: "Three" }] }) });
+  const { article } = await call(getDocsArticle, asOwner(), { slug, history: true });
+  expect(article!.mediaUrls ?? {}).not.toHaveProperty(fileKey(mediaId));
+  // Picked in History (`?revision=`), the oldest is the one shown: its file is signed.
+  const oldest = (article!.revisions as { id: string }[]).at(-1)!;
+  const picked = await call(getDocsArticle, asOwner(), { slug, history: true, revision: oldest.id });
+  expect(picked.article!.mediaUrls).toHaveProperty(fileKey(mediaId));
+});
+
+test("a language version's read signs the files the default language's changes since it show: one added to a section it's behind on", async () => {
+  await call(updateLanguages, asOwner(), { languages: [{ code: "de", newPages: "manual" }] });
+  const section = (text: string, ...nodes: object[]) => ({
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: "Intro" }] },
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Billing" }] },
+      { type: "paragraph", content: [{ type: "text", text }] },
+      ...nodes,
+    ],
+  });
+  const { slug } = await call(createArticle, asOwner(), { title: "Pricing", content: section("Pay by card") });
+  await call(publishArticle, asOwner(), { slug });
+  // The team's German, written against the English as it is now.
+  const stored = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug } });
+  const sections = sourceSections(translationSource(stored).text).map(({ key, hash }) => ({ key, hash }));
+  await prisma.articleTranslation.create({
+    data: { articleId: stored.id, projectId: project.id, language: "de", automatic: false, title: "Preise", content: section("Mit Karte zahlen"), sections, publishedAt: new Date() },
+  });
+  // The English's Billing gains a file: the German is behind on it, and its diff shows the file.
+  const { mediaId } = (await attach("Price list.pdf", PDF)) as { mediaId: string };
+  await call(updateArticle, asOwner(), { slug, content: section("Pay by card", fileNode(mediaId)), publish: true });
+  const { view } = await call(getArticleLanguageVersion, asOwner(), { slug, language: "de" });
+  expect(view!.changes).not.toEqual([]);
+  expect(view!.mediaUrls).toHaveProperty(fileKey(mediaId));
+});
 
 describe("uploads", () => {
   test("the team attaches a PDF: signed as one whatever the browser said, kept as it is, and counted in the quota", async () => {

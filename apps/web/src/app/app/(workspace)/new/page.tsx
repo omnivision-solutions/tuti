@@ -1,18 +1,16 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 
 import { CreateProjectForm } from "@/components/create-project-form";
 import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
 import { Card, CardContent } from "@/components/ui/card";
 import { portalTemplate } from "@/lib/hosts";
-import { getSession } from "@/server/session";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "New project" };
 
 export default async function NewProjectPage() {
-  if (!(await getSession())) {
-    redirect("/app/auth/sign-in");
-  }
+  // Signed in to the app (signed out: its sign-in page).
+  await (await serverCaller()).account.get({});
   return (
     <PaneLayout>
       <Pane aria-label="New project">

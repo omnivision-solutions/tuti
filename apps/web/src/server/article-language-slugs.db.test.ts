@@ -6,7 +6,8 @@ import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { proxy } from "@/proxy";
-import { createProject, signUp, type TestUser } from "@/test/helpers";
+import { call } from "@/test/call";
+import { createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/route";
@@ -14,10 +15,9 @@ import { generateMetadata as slugMetadata } from "@/app/portal/[project]/(site)/
 
 import { articleNamed, docsPage } from "./docs-queries";
 import { createRedirect } from "./operations/redirects";
-import { chooseLanguage } from "./reader-language";
+import { chooseLanguage } from "@/test/portal-settings";
 import { createArticle, createCollection, customDocsSlug, deleteArticle, publishArticle, restoreArticle, setArticleLanguageSlug, updateArticle } from "./operations/docs";
 import { retranslateLanguage, updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 
 /** Each language its own article slug (docs/plan.md, Languages, L6 part two). */
 
@@ -36,6 +36,7 @@ beforeEach(async () => {
   vi.stubEnv("TUTI_CONFIG", "");
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   // Its first board out of the way: boards are translated too (docs/plan.md L14), so this file's replies stay its own pages'.
   await prisma.board.deleteMany({ where: { projectId: project.id } });
   request.headers = {};

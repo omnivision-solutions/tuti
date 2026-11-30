@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, test } from "vitest";
 import DocsSlugPage, { generateMetadata as slugMetadata } from "@/app/portal/[project]/(site)/docs/[slug]/page";
 import { generateMetadata as docsMetadata } from "@/app/portal/[project]/(site)/docs/page";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
-import { actAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
+import { call } from "@/test/call";
+import { actAs, createProject, inGroupNamed, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 
 import { docsHome, docsPage } from "./docs-queries";
 import {
@@ -20,7 +21,6 @@ import {
   updateCollection,
   updateTab,
 } from "./operations/docs";
-import { call } from "./operations/run";
 
 /** /docs/<slug>: a tab, a collection or an article (one name each), else a redirect from an old slug, else a 404. */
 
@@ -36,6 +36,7 @@ const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectI
 beforeEach(async () => {
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   actAs(null);
   for (const name of ["Guides", "API", "Partners"]) {
     await call(createTab, as(), { name });

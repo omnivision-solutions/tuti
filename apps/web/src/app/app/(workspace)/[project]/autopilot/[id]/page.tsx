@@ -1,8 +1,6 @@
-import { prisma } from "@tuti/db";
-import { reviewPath } from "@tuti/jobs";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 
-import { getMembership } from "@/server/membership";
+import { serverCaller } from "@/server/trpc/server";
 
 /**
  * A pull request's page before Autopilot reviewed by post and article (links in emails sent then): its activity page
@@ -12,15 +10,7 @@ export default async function CodeChangePage(props: PageProps<"/app/[project]/au
   const [{ project, id }, searchParams] = await Promise.all([props.params, props.searchParams]);
   const select = typeof searchParams.select === "string" ? searchParams.select : null;
   if (select && select !== "likely" && !select.includes(",")) {
-    const membership = await getMembership(project);
-    if (!membership) {
-      notFound();
-    }
-    const action = await prisma.codeChangeAction.findFirst({
-      where: { id: select, codeChangeId: id, codeChange: { projectId: membership.project.id } },
-      select: { id: true, kind: true, postId: true, articleId: true },
-    });
-    const path = action && reviewPath(action);
+    const { path } = await (await serverCaller()).autopilot.reviewPath({ project, change: id, update: select });
     if (path) {
       redirect(`/app/${project}/autopilot/${path}`);
     }

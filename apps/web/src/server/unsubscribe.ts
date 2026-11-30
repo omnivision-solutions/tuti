@@ -18,7 +18,8 @@ const same = (a: string, b: string) => {
  */
 export async function findOptOut(projectSlug: string, token: string) {
   const [user, project] = await Promise.all([
-    token.includes(".") ? prisma.user.findUnique({ where: { id: token.split(".")[0] }, select: { id: true, unsubscribeToken: true } }) : null,
+    // No NUL (Postgres can't hold one): a broken link, as any other.
+    token.includes(".") && !token.includes("\0") ? prisma.user.findUnique({ where: { id: token.split(".")[0] }, select: { id: true, unsubscribeToken: true } }) : null,
     prisma.project.findUnique({ where: { slug: projectSlug }, select: { id: true, name: true } }),
   ]);
   if (!user || !project || !same(token, projectUnsubscribeToken(project.id, user))) {

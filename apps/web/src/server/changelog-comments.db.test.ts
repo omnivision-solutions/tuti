@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { createChangelogEntry, publishChangelogEntry, unpublishChangelogEntry } from "@/server/operations/changelog";
 import { createChangelogComment, deleteChangelogComment, listChangelogComments, updateChangelogComment } from "@/server/operations/changelog-comments";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, addMember, callerAs, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
 
 /** Comments on changelog entries (changelogComments.*), and the portal's actions for them. */

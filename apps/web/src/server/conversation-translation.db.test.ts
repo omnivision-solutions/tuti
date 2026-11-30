@@ -4,6 +4,7 @@ import { creditsOn, type ModelFake, startExpoPushFake, startModelFake } from "@t
 import { TRPCError } from "@trpc/server";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { actAs as signIn, callerAs, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
@@ -11,7 +12,6 @@ import { mailSubdomain } from "./inbound";
 import { addMessage, announceUserMessage, createConversation, getConversation, listConversations, replyToConversation, translateReply } from "./operations/conversations";
 import { OperationError } from "./operations/define";
 import { listening, notifyInboxNow, subscribeInbox } from "./live";
-import { call } from "./operations/run";
 import { getSupportSettings, updateSupportSettings } from "./operations/support";
 import { summarizeConversation } from "./operations/support-ai";
 

@@ -272,6 +272,7 @@ export const isTheirs = async (target: Target, session: Session, projects: () =>
  * it never opens over a sheet, and a conversation open can't show another project's of its number. Another project: only
  * one of the teammate's (`projects`, their slugs; a notification left from another account, or posted by something else,
  * opens nothing), switched to before it opens. Signed out, or for a sign-in since left, nothing (sign-in is all there is).
+ * Whether it opened.
  */
 export async function openTarget(
   target: Target,
@@ -282,11 +283,11 @@ export async function openTarget(
   // A tap only opens, in the teammate's own projects: one that names no registration (posted by the app before pushes
   // named one) still does; one for a sign-in since left doesn't.
   if (!session || (target.device !== undefined && !(await forThisSignIn(target)))) {
-    return;
+    return false;
   }
   const other = session.project !== target.project;
   if (!(await isTheirs(target, session, () => projects().catch(() => [] as string[])))) {
-    return;
+    return false;
   }
   // Back to the Inbox first, also in the same project: never over a sheet (the details, Android's projects).
   leave();
@@ -294,4 +295,5 @@ export async function openTarget(
     await setProject(target.project);
   }
   open(`/conversation/${target.number}`);
+  return true;
 }

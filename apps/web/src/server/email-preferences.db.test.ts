@@ -8,13 +8,13 @@ import { emailPreferences, updateEmailPreferences } from "@/server/operations/em
 import { mergePost, updatePost } from "@/server/operations/manage";
 import { setSubscription, setVote } from "@/server/operations/more";
 import { upsertProjectUser } from "@/server/project-users";
-import { call } from "@/server/operations/run";
 import { accountPosts, votersToEmail } from "@/server/post-lists";
 import { findOptOut } from "@/server/unsubscribe";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
-import { setEmailPreference } from "./email-preferences";
+import { setEmailPreference } from "@/test/portal-settings";
 
 const verified = async (name: string) => {
   const user = await signUp(name);
@@ -98,7 +98,7 @@ test('"Email me nothing" is the unsubscribe link\'s opt-out, both ways, and only
 
   // Signed out: nothing changes.
   actAs(null);
-  expect(await setEmailPreference(project.slug, "unsubscribed", false)).toEqual({ error: "Sign in first" });
+  expect(await setEmailPreference(project.slug, "unsubscribed", false)).toEqual({ error: "Sign in to do this" });
   expect(await emailPreferences(project.id, voter.id)).toMatchObject({ unsubscribed: true });
 });
 

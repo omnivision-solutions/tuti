@@ -19,7 +19,8 @@ jest.mock("expo-router", () => {
 let mockSetFocused: (focused: boolean) => void = () => {};
 jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
-jest.mock("~/lib/live", () => ({ openLive: () => () => {} }));
+// The screen's stream (watchLive) is tested on its own: here it never opens.
+jest.mock("~/lib/conversation", () => ({ ...jest.requireActual<object>("~/lib/conversation"), watchLive: () => () => {} }));
 
 const mockSession = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme" };
 const mockApi = jest.fn(async () => ({

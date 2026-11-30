@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { Button } from "@/components/ui/button";
 import { findOptOut } from "@/server/unsubscribe";
-import { portalLinks } from "@/server/portal-base";
+import { pageTranslator, portalLinks } from "@/lib/portal-request";
 import { MESSAGE_TEXT, MESSAGE_TITLE, PortalMessage } from "@/components/portal-message";
 import { BellOffIcon } from "lucide-react";
-import { PRIVATE_PAGE } from "@/server/portal-metadata";
-import { pageTranslator } from "@/server/portal-language";
+import { PRIVATE_PAGE } from "@/lib/portal-page-metadata";
 
 /** For the reader alone: not for search engines. In the address's language, as the page (its emails link there). */
 export async function generateMetadata(): Promise<Metadata> {

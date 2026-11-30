@@ -96,6 +96,9 @@ describe("openLive", () => {
     const close = openLive(session, (update) => updates.push(update), (async () => new Response(live.body)) as unknown as typeof fetch);
     await vi.advanceTimersByTimeAsync(0);
     close();
+    // Still delivered after closing (this fetch ignores the abort): neither its events nor its end are acted on.
+    live.write('event: change\ndata: {"conversation":1}\n\n');
+    live.end();
     await vi.advanceTimersByTimeAsync(POLL_MS * 3);
     expect(updates).toEqual([]);
   });

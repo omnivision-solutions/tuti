@@ -1,9 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
-import { prisma } from "@tuti/db";
-import { editsInChanges, placeWords } from "@tuti/jobs";
-import { codeChangesOff, planIncludes } from "@tuti/shared";
+import { placeWords } from "@tuti/jobs";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 
 import { diffBlocks } from "@tuti/content";
 import { RichText } from "@tuti/content/react";
@@ -16,43 +14,19 @@ import { VoterFaces } from "@/components/voter-faces";
 import { PullRequestChips } from "@/components/pull-request-chip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { afterButton, plural, publishFirst, UPDATE_ORDER, withPostUpdate } from "@/lib/autopilot-words";
-import { displayDoc } from "@/server/content";
-import { collectionOptions } from "@/server/docs-queries";
-import { getMembership } from "@/server/membership";
-import { mediaUrls } from "@/server/media-urls";
-import { editedRange, type TargetReview, targetReview } from "@/server/operations/code-changes";
-
-type Doc = ReturnType<typeof displayDoc>;
+import type { TargetReview } from "@/server/operations/code-changes";
+import { serverCaller } from "@/server/trpc/server";
 
 const WAITS = ["pending", "stale", "scheduled"];
-const EMPTY: Doc = { type: "doc", content: [] };
 /** The picker's value for a new article's place as proposed (no slug has a colon). */
 const PROPOSED = ":proposed";
 
 /**
- * An article's review as one view of the whole article, as readers see it: its published version against its
- * unpublished changes (a new article's draft: all of it added; a draft: its text before the edits waiting in it), each run of changed
- * blocks a change to step to (`data-change`), and the new text alone.
+ * An article's review as one view of the whole article, as readers see it (autopilot.target's `article`): its published
+ * version against its unpublished changes, each run of changed blocks a change to step to (`data-change`), and the new
+ * text alone.
  */
-async function articleViews(articleId: string | null, review: TargetReview) {
-  const article = articleId
-    ? await prisma.article.findUnique({ where: { id: articleId }, select: { title: true, body: true, content: true, publishedAt: true, changes: { select: { body: true, content: true } } } })
-    : null;
-  const draft = review.actions.find((action) => action.kind === "new_article" && action.status !== "applied");
-  const payload = draft && !article ? ((await prisma.codeChangeAction.findUnique({ where: { id: draft.id }, select: { payload: true } }))?.payload as { content?: unknown; body?: string } | null) : null;
-  // A draft with edits waiting in its text: its text before them, so the Changes are theirs (not all of it added).
-  const draftBefore = article && !article.publishedAt ? (await editsInChanges(articleId!))[0]?.base : undefined;
-  let before = article?.publishedAt ? displayDoc(article) : (draftBefore ?? EMPTY);
-  let after = article ? displayDoc(article.changes ?? article) : displayDoc({ content: payload?.content ?? null, body: payload?.body ?? "" });
-  // The Article view: the article as it is now, whatever the Changes compare.
-  const current = after;
-  // Published, with nothing waiting: what its latest edits changed (their versions: the one the first was written on,
-  // and the last one's), not the published text against itself. Kept while they can be undone.
-  const range = article && !review.actions.some((action) => WAITS.includes(action.status)) ? await editedRange(articleId!, review.actions) : null;
-  if (range) {
-    [before, after] = [displayDoc(range.from), displayDoc(range.to)];
-  }
-  const media = await mediaUrls(before, after, current);
+function articleViews({ before, after, current, mediaUrls: media, version }: { before: JSONContent; after: JSONContent; current: JSONContent; mediaUrls: Record<string, string> | null; version: string }) {
   const text = (doc: JSONContent) => <RichText doc={doc} mediaUrls={media} className="rich-text article-text" />;
 
   // Runs of changed blocks, each one change.
@@ -93,8 +67,7 @@ async function articleViews(articleId: string | null, review: TargetReview) {
   );
 
   // Anew for each version (one dismissed or published): stepping starts again at its first change.
-  const key = (await prisma.articleRevision.findFirst({ where: { articleId: articleId ?? "" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true } }))?.id ?? "new";
-  return <ArticleChangesView key={key} changes={changes} article={text(current)} count={count} />;
+  return <ArticleChangesView key={version} changes={changes} article={text(current)} count={count} />;
 }
 
 /** Who voted, as a post's review says it: "Ana Abbott, Ben Castro and 25 more". */
@@ -125,21 +98,14 @@ export async function AutopilotTargetPage({
   id: string;
   searchParams: Record<string, string | string[] | undefined>;
 }) {
-  const membership = await getMembership(slug);
-  const review = membership && (await targetReview(membership.project.id, type, id));
+  const read = await (await serverCaller()).autopilot.target({ project: slug, type, id });
+  const { review, role, viewer, analysisOff } = read;
   if (!review) {
     // Nothing from Autopilot on it any more (analysed again, its pull request had nothing for it): Autopilot's list, saying so.
-    if (membership) {
-      redirect(`/app/${slug}/autopilot?gone=${type === "feedback" ? "post" : "article"}`);
-    }
-    notFound();
+    redirect(`/app/${slug}/autopilot?gone=${type === "feedback" ? "post" : "article"}`);
   }
-  // On a plan without Autopilot it's kept, but can't be analysed again (codeChanges.analyse refuses).
-  const { plan, analyseCodeChanges } = await prisma.project.findUniqueOrThrow({ where: { id: membership.project.id }, select: { plan: true, analyseCodeChanges: true } });
-  const included = planIncludes(plan, "codeChanges");
-  // Why a pull request can't be analysed again (as codeChanges.analyse refuses), said where Write it again would be; null when it can.
-  const analysisOff =
-    codeChangesOff() ?? (!analyseCodeChanges ? "Autopilot is off in Settings → Autopilot" : !included ? "the plan doesn't include Autopilot" : null);
+  // On a plan without Autopilot it's kept, but can't be analysed again (`analysisOff` says why, where Write it again would be).
+  const { included } = read;
   const all = [...review.actions].sort((a, b) => UPDATE_ORDER.indexOf(a.kind) - UPDATE_ORDER.indexOf(b.kind));
   // A post's update is one, from each pull request's part.
   const updates = withPostUpdate(all, review.update);
@@ -158,10 +124,10 @@ export async function AutopilotTargetPage({
     ? [
         ...(placed ? [{ value: PROPOSED, label: placed.charAt(0).toUpperCase() + placed.slice(1) }] : []),
         { value: null, label: "No collection" },
-        ...(await collectionOptions(membership.project.id)).map((collection) => ({ value: collection.slug, label: collection.name })),
+        ...read.collections.map((collection) => ({ value: collection.slug, label: collection.name })),
       ]
     : [];
-  const board = post ? (await prisma.post.findUnique({ where: { id }, select: { board: { select: { name: true } } } }))?.board.name : null;
+  const { board } = read;
   // The chips, each with its part in the post or article (its updates): every pull request's and Verify run's (those
   // decided too, to undo), those with an update waiting first.
   const chips = [
@@ -203,7 +169,7 @@ export async function AutopilotTargetPage({
             </Alert>
           )}
           {!included && (
-            <PlanNotice feature="codeChanges" projectSlug={slug} admin={membership!.role !== "MEMBER"}>
+            <PlanNotice feature="codeChanges" projectSlug={slug} admin={role !== "MEMBER"}>
               It&apos;s kept, and can be analysed once the plan is back.
             </PlanNotice>
           )}
@@ -254,7 +220,7 @@ export async function AutopilotTargetPage({
               teammateEdit={review.teammateEdit ?? false}
               overview={review.overview ?? ""}
               updates={updates}
-              view={await articleViews(review.articleId ?? null, review)}
+              view={read.article && articleViews(read.article)}
               changesReaders={review.changesReaders ?? true}
               outOfDate={review.outOfDate ?? []}
               writing={review.writing ?? []}
@@ -266,7 +232,7 @@ export async function AutopilotTargetPage({
           ) : (
             <PostReview
               projectSlug={slug}
-              viewer={membership.userId}
+              viewer={viewer}
               post={post!}
               reach={review.reach}
               update={postUpdate}

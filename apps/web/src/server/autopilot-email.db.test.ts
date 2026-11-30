@@ -12,7 +12,7 @@ import { GET as act } from "@/app/app/(workspace)/[project]/autopilot/[id]/act/r
 import { dismissCodeChangeAction } from "@/server/operations/code-changes";
 import { createPost } from "@/server/operations/create";
 import { createArticle, createCollection, discardChanges, publishArticle, updateArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 

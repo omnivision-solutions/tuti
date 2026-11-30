@@ -6,10 +6,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import type { z } from "zod";
 
 import { GET } from "@/app/api/widget/latest/route";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { lastingImage } from "./media-urls";
-import { call } from "./operations/run";
 import { getWidgetSettings, updateWidgetSettings } from "./operations/widget";
 
 /**

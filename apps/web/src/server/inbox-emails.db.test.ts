@@ -2,11 +2,11 @@ import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
 import { expect, test } from "vitest";
 
+import { call } from "@/test/call";
 import { addMember, callerAs, createProject, signUp } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 import { createConversation, replyToConversation, updateConversation } from "./operations/conversations";
-import { call } from "./operations/run";
 
 /** Emails to the team about the support inbox (packages/jobs, conversation-message; jobs run inline here). */
 

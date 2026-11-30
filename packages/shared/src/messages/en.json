@@ -18,6 +18,7 @@
     "accountSettings": "Account settings",
     "signOut": "Sign out",
     "signOutFailed": "Couldn't sign you out. Try again.",
+    "languageFailed": "Couldn't change the language. Try again.",
     "locked": "Locked"
   },
   "helpCenter": {

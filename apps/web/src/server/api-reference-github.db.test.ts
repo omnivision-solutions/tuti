@@ -6,11 +6,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import { POST as webhook } from "@/app/api/github/webhook/route";
 import TeamDocsLayout from "@/app/app/(workspace)/[project]/docs/layout";
+import { call } from "@/test/call";
 import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { countSpecFetch, createApiReference, FETCHES_PER_MEMBER_PER_MINUTE, getApiReference, syncApiReference } from "./operations/api-references";
 import { listGithubRepositories } from "./operations/github";
-import { call } from "./operations/run";
 
 /**
  * API references read from a file in a repository the project added on GitHub (docs/plan.md, API reference in Docs,

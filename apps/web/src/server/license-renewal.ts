@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { prisma } from "@tuti/db";
+import { Prisma, prisma } from "@tuti/db";
 import { log } from "@tuti/shared";
 
 import packageJson from "../../package.json";
@@ -26,22 +26,25 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 export type LicenseCheck = "licensed" | "not_licensed" | "in_use" | "unreachable" | "busy";
 
 /**
- * Renews the project's key unless it was checked in the last `olderThan` ms, or nobody asked for a
- * licence. "busy" when it didn't check (checked recently, or another check is running).
+ * Renews the project's key (`project`: its id, or `{ slug }`) unless it was checked in the last `olderThan` ms, or
+ * nobody asked for a licence. "busy" when it didn't check (checked recently, or another check is running, or no such
+ * project).
  */
-export async function renewLicense(projectId: string, { olderThan = CHECK_LEASE_MS }: { olderThan?: number } = {}): Promise<LicenseCheck> {
+export async function renewLicense(project: string | { slug: string }, { olderThan = CHECK_LEASE_MS }: { olderThan?: number } = {}): Promise<LicenseCheck> {
   const now = new Date();
+  const which = typeof project === "string" ? Prisma.sql`id = ${project}` : Prisma.sql`slug = ${project.slug}`;
   // Claims the check (one at a time per project), and saves the request id before sending: if the
   // answer is lost, the next check retries with the same token and id, and tuti.so answers it again.
-  const [claimed] = await prisma.$queryRaw<{ licenseToken: string | null; licenseRequestId: string }[]>`
+  const [claimed] = await prisma.$queryRaw<{ id: string; licenseToken: string | null; licenseRequestId: string }[]>`
     UPDATE project SET "licenseCheckedAt" = ${now}, "licenseRequestId" = COALESCE("licenseRequestId", ${randomUUID()})
-    WHERE id = ${projectId}
+    WHERE ${which}
       AND ("licenseKey" IS NOT NULL OR "licenseRequestedAt" IS NOT NULL)
       AND ("licenseCheckedAt" IS NULL OR "licenseCheckedAt" < ${new Date(now.getTime() - olderThan)})
-    RETURNING "licenseToken", "licenseRequestId"`;
+    RETURNING id, "licenseToken", "licenseRequestId"`;
   if (!claimed) {
     return "busy";
   }
+  const projectId = claimed.id;
   const installation = await prisma.installation.findUniqueOrThrow({ where: { singleton: 1 }, select: { id: true, latestSeenAt: true, licenseSecret: true } });
   let response: Response;
   try {
@@ -90,4 +93,17 @@ export async function renewLicense(projectId: string, { olderThan = CHECK_LEASE_
     prisma.$executeRaw`UPDATE installation SET "latestSeenAt" = GREATEST("latestSeenAt", ${seen}) WHERE singleton = 1`,
   ]);
   return count ? "licensed" : "busy";
+}
+
+/**
+ * The portal's frame renews its project's licence key from tuti.so, at most daily (and only if it has one or asked for
+ * one): not a read (it saves when it checked), so not in the frame's read. Its claim finds the project by `slug` (no
+ * lookup of its own on every page). Never rejects, whatever fails: the page doesn't await it.
+ */
+export async function renewLicenseDaily(slug: string): Promise<void> {
+  try {
+    await renewLicense({ slug }, { olderThan: DAY_MS });
+  } catch (error) {
+    log.error("Couldn't renew the licence key", { slug, error });
+  }
 }

@@ -4,6 +4,7 @@ import { handlers } from "@tuti/jobs";
 import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { actAs, callerNow, createProject, signUp } from "@/test/helpers";
 import { said } from "@/test/team";
 import { postEmail, rawEmail } from "@/test/inbound";
@@ -11,7 +12,6 @@ import { mailbox } from "@/test/mailbox";
 
 import { mailSubdomain, supportAddress } from "./inbound";
 import { replyToConversation } from "./operations/conversations";
-import { call } from "./operations/run";
 import { checkEmailDomainOperation, getSupportSettings, removeEmailDomain, setEmailDomain } from "./operations/support";
 
 /** Settings → Inbox and email's "Send a test email" (support.testEmailDomain), as the person acting. */

@@ -2,18 +2,19 @@ import { billingFile } from "@tuti/testkit";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
+import { log } from "@tuti/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { POST } from "@/app/api/license/refresh/route";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { issueLicense, testLicensePrivateKey } from "@/test/license";
 
 import { installationId, projectLicense } from "./license";
-import { DAY_MS, renewLicense } from "./license-renewal";
+import { DAY_MS, renewLicense, renewLicenseDaily } from "./license-renewal";
 import { signLicense } from "./license-server";
 import { getBranding, updateBranding } from "./operations/branding";
 import { checkLicense } from "./operations/license";
-import { call } from "./operations/run";
 
 vi.mock("@tuti/shared/license-key", async () => (await import("@/test/license")).testLicenseKey);
 
@@ -91,6 +92,21 @@ test("renewals are at most daily, each with the next token", async () => {
   expect(second.licenseRequestId).toBeNull();
   // With a token, the installation's secret stays home.
   expect(JSON.parse(tutiSo.mock.lastCall![1]!.body as string)).not.toHaveProperty("claim");
+});
+
+test("the portal's daily renewal finds its project by its slug, as often as any other renewal", async () => {
+  await sell();
+  await check();
+  const first = await state();
+  // Checked just now: nothing to do.
+  await renewLicenseDaily(project.slug);
+  expect((await state()).licenseToken).toBe(first.licenseToken);
+  await checkedDaysAgo(2);
+  await renewLicenseDaily(project.slug);
+  const renewed = await state();
+  expect(renewed.licenseToken).not.toBe(first.licenseToken);
+  expect(renewed.licenseKey).not.toBeNull();
+  expect(JSON.parse(tutiSo.mock.lastCall![1]!.body as string)).toMatchObject({ project: project.id });
 });
 
 test("an answer lost on the way back is asked for again with the same request id, and tuti.so gives it", async () => {
@@ -208,5 +224,20 @@ test("on Tuti's cloud a licence key doesn't hide the badge: only the add-on on a
   await prisma.project.update({ where: { id: project.id }, data: { licenseKey: key, poweredBy: false } });
   expect(await poweredBy()).toBe(true);
   expect((await projectLicense(project.id)).licensedUntil).toBeNull();
-  await expect(call(updateBranding, team(), { poweredBy: false })).rejects.toThrow();
+  await expect(call(updateBranding, team(), { poweredBy: false })).rejects.toMatchObject({
+    status: 400,
+    message: 'Hiding "Powered by tuti" needs its add-on on this project\'s paid plan, in Billing',
+  });
+});
+
+test("the portal's daily renewal never rejects (it isn't awaited): whichever database call fails first, it's logged with the portal's slug", async () => {
+  await prisma.project.update({ where: { id: project.id }, data: { licenseRequestedAt: new Date() } });
+  // The first call the renewal makes, whatever it is: the project's lookup, or the claim's update.
+  const down = new Error("The database is down");
+  vi.spyOn(prisma.project, "findUnique").mockRejectedValueOnce(down);
+  vi.spyOn(prisma, "$queryRaw").mockRejectedValueOnce(down);
+  const logged = vi.spyOn(log, "error").mockImplementation(() => {});
+  await expect(renewLicenseDaily(project.slug)).resolves.toBeUndefined();
+  expect(logged).toHaveBeenCalledWith("Couldn't renew the licence key", expect.objectContaining({ slug: project.slug, error: down }));
+  vi.restoreAllMocks();
 });

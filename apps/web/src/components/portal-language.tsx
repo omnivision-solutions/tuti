@@ -7,12 +7,12 @@ import { NextIntlClientProvider, useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { toast } from "sonner";
 
-import { useAddressIn, usePortalPath, usePortalSlug } from "@/components/portal-base";
+import { useAddressIn, usePortalPath } from "@/components/portal-base";
 import { TeamLanguageContext } from "@/components/portal-look";
 import { isPortalPath, languagePrefix } from "@/lib/language-addresses";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { chooseLanguage } from "@/server/reader-language";
+import { refusalOr, useTRPCClient } from "@/components/trpc";
 
 declare module "next-intl" {
   interface AppConfig {
@@ -35,20 +35,24 @@ export function PortalIntl({ language, teamLanguage, messages, children }: { lan
 }
 
 /**
- * Reads the portal in `code`: kept by chooseLanguage (this browser's and a signed-in reader's language, for emails and
+ * Reads the portal in `code`: kept by readerLanguage.choose (this browser's and a signed-in reader's language, for emails and
  * "Send visitors to their language"), then the same page at that language's address. `languages`: the default one first.
  */
 function useChooseLanguage(languages: Language[], current: Language) {
-  const slug = usePortalSlug();
   const addressIn = useAddressIn();
   const path = usePortalPath();
+  const client = useTRPCClient();
+  const t = useTranslations("header");
   const [pending, startTransition] = useTransition();
   const choose = (code: Language) =>
     startTransition(async () => {
       // The same page there: an article's at its own slug in that language.
-      const { error, path: there } = await chooseLanguage(slug, code, { from: current, path });
-      if (error) {
-        toast.error(error);
+      let there: string | undefined;
+      try {
+        there = (await client.readerLanguage.choose.mutate({ code, at: { from: current, path } })).path ?? undefined;
+      } catch (error) {
+        // A refusal says why; anything else (a 500, offline) in the page's language.
+        toast.error(refusalOr(error, t("languageFailed")));
         return;
       }
       // A full load: both addresses are one route to Next.js's router, which would keep the layout (the header's language) as it was.

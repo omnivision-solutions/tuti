@@ -8,10 +8,32 @@ import { useColors } from "~/lib/theme";
 /** How long the check and download may hold the app: past it, the app goes on with what it runs, and tries again next open. */
 export const GATE_LIMIT_MS = 10_000;
 
-// A notification's conversation opened since the app came to the front: a restart would leave it for the Inbox.
-let held = false;
-/** No restart till the app has been in the background: the update downloaded meanwhile applies on the next launch. */
-export const holdUpdates = () => void (held = true);
+// Notification taps still being opened, and whether one opened its conversation since the app came to the front: a
+// restart would leave it for the Inbox.
+const pending = new Set<object>();
+let kept = false;
+/**
+ * No restart while a tap is being opened. It decides: `keep` (its conversation opened) holds the restart till the app
+ * has been in the background, and the update downloaded meanwhile applies on the next launch; `release` (it opened
+ * nothing) touches only this hold.
+ */
+export function holdUpdates() {
+  const hold = {};
+  pending.add(hold);
+  const decide = (keep: boolean) => {
+    // A conversation opened holds the restart even when the tap was taken before a trip to the background.
+    kept ||= keep;
+    if (pending.delete(hold) && pending.size === 0) {
+      tell(true);
+    }
+  };
+  return { keep: () => decide(true), release: () => decide(false) };
+}
+// Rounds waiting for the taps being opened to decide (`holdsSettled`): told true once none are left, false once the
+// app's gone to the background (no gate then).
+const waiting: ((settled: boolean) => void)[] = [];
+const tell = (settled: boolean) => waiting.splice(0).forEach((done) => done(settled));
+const holdsSettled = () => new Promise<boolean>((resolve) => (pending.size ? waiting.push(resolve) : resolve(true)));
 
 const UPDATING = "Updating Tuti…";
 
@@ -32,7 +54,7 @@ export function UpdateGate({ children }: { children: ReactNode }) {
     if (__DEV__ || !Updates.isEnabled) {
       return;
     }
-    const restartOff = () => isBusy() || held;
+    const restartOff = () => isBusy() || kept || pending.size > 0;
     // `open`: a launch or a long return, where the gate may restart the app.
     const round = async (open: boolean) => {
       if (running.current) {
@@ -48,19 +70,24 @@ export function UpdateGate({ children }: { children: ReactNode }) {
         if (!(isAvailable || isRollBackToEmbedded)) {
           return false;
         }
-        const gate = open && !over && !restartOff();
+        const fetching = Updates.fetchUpdateAsync();
+        void fetching.catch(() => {});
+        // A tap still being opened (its project being checked): the gate's decided once it opens or not. Past the limit
+        // (`over`) it raises none; gone to the background, the wait ends without one.
+        const gate = open && (await holdsSettled()) && !over && !restartOff();
         if (gate) {
           setUpdating(true);
           Keyboard.dismiss();
           AccessibilityInfo.announceForAccessibility(UPDATING);
         }
-        const fetched = await Updates.fetchUpdateAsync();
+        const fetched = await fetching;
         return gate && (fetched.isNew || fetched.isRollBackToEmbedded);
       });
       // The limit lets the app go on but stops neither the check nor the download: no next round till they're done.
       void work.catch(() => {}).finally(() => (running.current = false));
       try {
-        const restart = await Promise.race([limit, work]);
+        // A tap during the download, still being opened: the restart waits for it too, within the limit.
+        const restart = await Promise.race([limit, work.then((ready) => ready && holdsSettled())]);
         if (restart && !restartOff()) {
           await Updates.reloadAsync();
         }
@@ -82,7 +109,9 @@ export function UpdateGate({ children }: { children: ReactNode }) {
     let leftAt: number | null = null;
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "background") {
-        held = false;
+        pending.clear();
+        kept = false;
+        tell(false);
         leftAt = Date.now();
       } else if (state === "active" && !launched) {
         launched = true;

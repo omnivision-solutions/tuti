@@ -5,8 +5,8 @@ import { configFile, creditsOn } from "@tuti/testkit";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { getCredits } from "@/server/operations/credits";
-import { call } from "@/server/operations/run";
 import { getUsage } from "@/server/operations/usage";
+import { call } from "@/test/call";
 import { addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 

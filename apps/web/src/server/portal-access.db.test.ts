@@ -16,7 +16,7 @@ import { proxy } from "@/proxy";
 import { getSession } from "@/server/session";
 import { sessionContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
-import { actAs, addComment, asTheApp, createProject, findSimilarPosts, onPortal, redirectTarget, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addComment, asTheApp, createProject, findSimilarPosts, onPortal, onPortalHost, redirectTarget, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 import * as askAi from "@/test/ask-ai";
@@ -127,11 +127,14 @@ function contains(node: unknown, type: unknown): boolean {
   return !!element && typeof element === "object" && (element.type === type || contains(element.props?.children, type));
 }
 
-const widgetShows = async (slug: string) =>
-  !contains(
+/** Whether the widget's panel shows on `slug`'s portal (its address), or only its sign-in (WidgetLocked). */
+const widgetShows = async (slug: string) => {
+  onPortalHost(slug);
+  return !contains(
     await WidgetPage({ params: Promise.resolve({ project: slug }), searchParams: Promise.resolve({}) } as PageProps<"/portal/[project]/widget">),
     WidgetLocked,
   );
+};
 
 async function articleViews() {
   const rows = await prisma.articleViewDay.findMany({ where: { article: { projectId: project.id } }, select: { views: true } });
@@ -372,11 +375,14 @@ test("Customize's preview of a private portal works for a team member who's also
   expect((await currentPostViewer(project.id)).team).toBe(true);
 });
 
-test("a public portal's sign-up is its own page; without email, the app's; an unknown portal's, sign-in", async () => {
+test("a public portal's sign-up is its own page; without email, the app's; an unknown portal's, a 404", async () => {
   const signUpPage = (slug: string, next?: string) =>
     SignUpPage({ params: Promise.resolve({ project: slug }), searchParams: Promise.resolve(next ? { next } : {}) } as PageProps<"/portal/[project]/sign-up">);
+  // On an address with no portal, nothing (its layout says so first).
+  onPortalHost("no-such-project");
+  await expect(signUpPage("no-such-project")).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+  onPortalHost(project.slug);
   await expect(signUpPage(project.slug, "/roadmap")).resolves.toBeTruthy();
-  expect(await redirectTarget(signUpPage("no-such-project"))).toBe("/sign-in");
   const smtpHost = process.env.SMTP_HOST;
   delete process.env.SMTP_HOST;
   try {
@@ -388,6 +394,7 @@ test("a public portal's sign-up is its own page; without email, the app's; an un
 
 test("sign-up is off on a private portal, and an account made by a sign-in link can't read it", async () => {
   await setAccess(project.id, "PRIVATE");
+  onPortalHost(project.slug);
   const signUpPage = (next?: string) =>
     SignUpPage({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve(next ? { next } : {}) } as PageProps<"/portal/[project]/sign-up">);
   expect(await redirectTarget(signUpPage())).toBe("/sign-in");

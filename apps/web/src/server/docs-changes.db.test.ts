@@ -13,7 +13,8 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
 import { SIGNED_OUT } from "@/lib/read-access";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { call } from "@/test/call";
+import { actAs, createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { docsContents, publishedArticle } from "./docs-queries";
 import { answerSections, searchDocs } from "./docs-search";
 import {
@@ -29,7 +30,6 @@ import {
   unpublishArticle,
   updateArticle,
 } from "./operations/docs";
-import { call } from "./operations/run";
 
 /**
  * Saving a published article keeps its title, text and collection as unpublished changes: every
@@ -64,6 +64,7 @@ beforeEach(async () => {
   owner = await signUp("Olive Owner");
   editor = await signUp("Eddie Editor");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   await prisma.teamMember.create({ data: { projectId: project.id, userId: editor.id, role: "MEMBER" } });
   await prisma.collection.create({ data: { projectId: project.id, slug: "basics", name: "Basics" } });
   await call(createArticle, as(owner), { ...OLD, collection: "basics" });
@@ -89,7 +90,7 @@ async function readers() {
   const article = await publishedArticle(project.slug, SLUG);
   const { collections } = await docsContents(project.slug);
   // The widget's article view (WidgetDocs hands it to WidgetArticle, rendered here).
-  const widget = (await WidgetDocs({ projectId: project.id, projectSlug: project.slug, query: "", article: SLUG })) as ReactElement<object>;
+  const widget = (await WidgetDocs({ projectSlug: project.slug, query: "", article: SLUG })) as ReactElement<object>;
   const widgetArticle = await (widget.type as (props: object) => Promise<ReactNode>)(widget.props);
   const sections = await answerSections(project.id, QUESTION, 10, SIGNED_OUT, 3000);
   return {

@@ -5,7 +5,7 @@ import { startTransition, useEffect, useState } from "react";
 import { ChangelogReactions } from "@/components/changelog-reactions";
 import { useWidgetSignIn } from "@/components/widget-feedback";
 import type { Reaction, ReactionCounts } from "@/lib/reactions";
-import { widgetReact, widgetReacted } from "@/server/widget";
+import { errorMessage, useTRPCClient, widgetCall } from "@/components/trpc";
 
 /**
  * An entry's reactions in the widget's panel: for the portal's signed-in reader on its own site (whose
@@ -26,6 +26,7 @@ export function WidgetReactions({
   portalSignedIn: boolean;
 }) {
   const { signedIn, pending, signingOut } = useWidgetSignIn(projectSlug, !portalSignedIn);
+  const client = useTRPCClient();
   // While the page switches people or signs them out, nobody: never the last person's token.
   const token = pending || signingOut ? null : (signedIn?.token ?? null);
   const [total, setTotal] = useState(counts);
@@ -39,15 +40,16 @@ export function WidgetReactions({
       return;
     }
     let current = true;
-    widgetReacted(projectSlug, token, number).then(
-      (theirs) => current && setMine({ for: token, reacted: theirs }),
+    // As the person the token is for (changelog.myReactions).
+    client.changelog.myReactions.query({ project: projectSlug, number }, widgetCall(token)).then(
+      ({ reactions: theirs }) => current && setMine({ for: token, reacted: theirs }),
       // Unread, they show none: reacting again saves the state wanted, so nothing's undone by mistake.
       () => current && setMine({ for: token, reacted: [] }),
     );
     return () => {
       current = false;
     };
-  }, [projectSlug, token, number]);
+  }, [client, projectSlug, token, number]);
 
   return (
     <ChangelogReactions
@@ -60,19 +62,22 @@ export function WidgetReactions({
       // Theirs to give once theirs are read: a click before then would be counted against a list that's about to change.
       signedIn={portalSignedIn || (!!token && mine.for === token)}
       onReact={async (reaction, on) => {
-        const result = await widgetReact(projectSlug, token, number, reaction, on);
-        if (result.reactions) {
-          const counts = result.reactions;
-          // With the action's end, so the optimistic +1 isn't applied again on top of the server's counts.
-          startTransition(() => {
-            setTotal(counts);
-            // Only while they're still who's here: a save that ends after the page switched people changes nobody's list.
-            setMine((m) =>
-              m.for !== token ? m : { for: token, reacted: on ? [...m.reacted.filter((r) => r !== reaction), reaction] : m.reacted.filter((r) => r !== reaction) },
-            );
-          });
+        // As the widget's person (by their token), else the portal's session on its own site.
+        let counts: ReactionCounts;
+        try {
+          ({ reactions: counts } = await client.changelog.react.mutate({ project: projectSlug, number, reaction, reacted: on }, widgetCall(token)));
+        } catch (error) {
+          return { error: errorMessage(error) };
         }
-        return result;
+        // With the save's end, so the optimistic +1 isn't applied again on top of the server's counts.
+        startTransition(() => {
+          setTotal(counts);
+          // Only while they're still who's here: a save that ends after the page switched people changes nobody's list.
+          setMine((m) =>
+            m.for !== token ? m : { for: token, reacted: on ? [...m.reacted.filter((r) => r !== reaction), reaction] : m.reacted.filter((r) => r !== reaction) },
+          );
+        });
+        return {};
       }}
     />
   );

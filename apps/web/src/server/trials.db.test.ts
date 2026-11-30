@@ -10,8 +10,8 @@ import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { acceptInvitation } from "@/test/joining";
 import { createInvitation } from "@/test/team";
 import { getPlan, requirePlan, subscribePlan } from "@/server/operations/plan";
-import { call } from "@/server/operations/run";
 import { createProject } from "@/test/projects";
+import { call } from "@/test/call";
 import { actAs, addMember, callerNow, createBoard, createProject as projectOf, redirectTarget, setBoardOff, signUp, type TestUser } from "@/test/helpers";
 
 /** Free trials (docs/plan.md, Plans): an account's first project is on the trial's plan until it ends, then on the default plan unless it bought one. */
@@ -171,7 +171,7 @@ test("during the trial its team and boards have the trial plan's room, under the
   expect(await setBoardOff(project.slug, board.id, false)).toMatchObject({ error: expect.stringMatching(/to turn it on/) });
   expect(await createInvitation(project.slug, newEmail(), "MEMBER")).toMatchObject({ error: expect.stringMatching(/team members/) });
   actAs(await signUp("Invitee", invites[2]));
-  expect(await acceptInvitation(tokenOf(urls[2]!))).toMatchObject({ error: expect.any(String) });
+  expect(await acceptInvitation(tokenOf(urls[2]!))).toEqual({ error: "This project's team is full on its plan. Ask one of its owners to upgrade it, then try again." });
   expect(await prisma.teamMember.count({ where: { projectId: project.id } })).toBe(3);
 });
 

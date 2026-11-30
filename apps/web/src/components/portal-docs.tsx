@@ -1,19 +1,17 @@
 import { ARTICLE_TITLE_ID, docHeadings, type Heading } from "@tuti/content";
 import { RichText } from "@tuti/content/react";
 import type { ApiOperation } from "@tuti/shared/api-reference";
-import { prisma } from "@tuti/db";
 import { answersEnabled } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
 import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, LanguagesIcon, LockIcon } from "lucide-react";
 import { createTranslator } from "next-intl";
-import { headers } from "next/headers";
 import Link from "next/link";
 import { Fragment } from "react";
 
 import { Method } from "@/components/api-method";
 import { ArticleActions, ArticleUpdated } from "@/components/article-actions";
 import { ApiReferenceLanding } from "@/components/portal-api-operation";
-import { articleLinks } from "@/components/article-links";
+import { articleLinkRenderer } from "@/components/article-links";
 import { StillStuck, type SupportContact } from "@/components/docs-assistant";
 import { DocsHomeHeader, PopularArticles, PopularChips } from "@/components/docs-home";
 import { ReadingModeToggle } from "@/components/docs-reading-mode";
@@ -21,7 +19,6 @@ import { DocsSearchBox } from "@/components/docs-search-box";
 import { OnThisPage } from "@/components/on-this-page";
 import { DocsSidebarLinks, IfSidebarLinks, PortalFooter } from "@/components/portal-look";
 import { ArticleFeedback, ArticleViewCount } from "@/components/article-feedback";
-import { articleDescription } from "@/lib/article-links";
 import { allCollections } from "@/lib/docs-level-above";
 import { CodeCopyButtons } from "@/components/code-copy-buttons";
 import { CollectionIcon } from "@/components/collection-icon";
@@ -33,43 +30,24 @@ import { PartRow } from "@/components/portal-nav";
 import { SignInLink } from "@/components/sign-in-link";
 import { buttonVariants } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
-import { CUSTOMIZE } from "@/lib/portal-base";
 import { cn } from "@/lib/utils";
-import { portalAddress } from "@/server/custom-domains";
-import { portalArticleJsonLd, portalBreadcrumbJsonLd } from "@/server/portal-metadata";
-import {
-  articleCount,
-  articleEnd,
-  articleMarkdown,
-  type DocsArticleLink,
-  docsContents,
-  type DocsContents,
-  type DocsPage,
-  type DocsTabView,
-  type DocsTree,
-  type DocsTreeCollection,
-  docsTabPath,
-  docsTree,
-  everyCollection,
-  type LockedArticle,
-  shownPopularArticles,
-  type TabLanding,
-} from "@/server/docs-queries";
-import { searchForReader } from "@/server/docs-search";
+import { docsTabPath } from "@/lib/docs-level-above";
+import { articleCount, docsTree, type DocsTree, everyCollection } from "@/lib/docs-tree";
+import { articleJsonLd, breadcrumbJsonLd } from "@/lib/portal-page-metadata";
+import type { PortalDocsPage, PortalDocsView } from "@/lib/portal-docs-reads";
+import type { DocsArticleLink, DocsCollection, DocsContents, DocsTabView, DocsTreeCollection } from "@/server/docs-queries";
+import type { DocsSearchResult } from "@/server/docs-search";
 import { PortalMenuPart } from "@/components/portal-menu";
 import { SampleBadge } from "@/components/sample-badge";
 import { MAX_POST_TITLE } from "@/server/operations/create";
-import { askAPerson, supportContact } from "@/server/operations/docs-escalate";
-import { portalLanguage, portalLinks, teamLanguage } from "@/server/portal-base";
-import { pageTranslator } from "@/server/portal-language";
-import { mediaUrls } from "@/server/media-urls";
-import { firstBoardPath } from "@/server/portal-home";
+import type { PortalArticle } from "@/server/operations/docs-portal";
+import { pageTranslator, portalLanguage, portalLinks, teamLanguage } from "@/lib/portal-request";
+
+type View<K extends PortalDocsView["kind"]> = Extract<PortalDocsView, { kind: K }>;
 
 /** Published articles matching `query`, each with the passage that matched (locked ones by their title, with none). */
-async function SearchResults({ projectSlug, query }: { projectSlug: string; query: string }) {
+async function SearchResults({ query, results }: { query: string; results: DocsSearchResult[] }) {
   const at = await portalLinks();
-  const project = await prisma.project.findUnique({ where: { slug: projectSlug }, select: { id: true } });
-  const results = project ? await searchForReader(project.id, projectSlug, query, 10, { operations: true }) : [];
   const { t } = await pageTranslator("helpCenter");
   // Titles and snippets: the team's words, in the default language under another's address (teamLanguage).
   const lang = await teamLanguage();
@@ -109,15 +87,25 @@ async function SearchResults({ projectSlug, query }: { projectSlug: string; quer
   );
 }
 
-/** The new-post form on the portal's first board, with the question as the title. */
-async function feedbackHref(projectSlug: string, question: string) {
+/**
+ * A search over every tab (`?q=` on /docs; the box is in the header and on the overviews): an AI answer, when on, and the
+ * results (docs.portalSearch's: with the team's address to ask, and the first board's path to send feedback, its form with
+ * the question as the title).
+ */
+export async function DocsSearchResults({
+  projectSlug,
+  query,
+  results,
+  askAPerson,
+  feedbackPath,
+}: {
+  projectSlug: string;
+  query: string;
+  results: DocsSearchResult[];
+  askAPerson: { email: string } | null;
+  feedbackPath: string | null;
+}) {
   const at = await portalLinks();
-  const path = await firstBoardPath(projectSlug);
-  return path && at(`${path}?${new URLSearchParams({ title: question.slice(0, MAX_POST_TITLE) })}`);
-}
-
-/** A search over every tab (`?q=` on /docs; the box is in the header and on the overviews): an AI answer, when on, and the results. */
-export async function DocsSearchResults({ projectSlug, query }: { projectSlug: string; query: string }) {
   return (
     <div className="flex flex-col gap-8">
       <PortalPageHeader title={(await pageTranslator("helpCenter")).t("resultsFor", { q: query })} />
@@ -126,11 +114,11 @@ export async function DocsSearchResults({ projectSlug, query }: { projectSlug: s
           key={query}
           projectSlug={projectSlug}
           question={query}
-          feedbackHref={await feedbackHref(projectSlug, query)}
-          askAPerson={await askAPerson(projectSlug)}
+          feedbackHref={feedbackPath && at(`${feedbackPath}?${new URLSearchParams({ title: query.slice(0, MAX_POST_TITLE) })}`)}
+          askAPerson={askAPerson}
         />
       )}
-      <SearchResults projectSlug={projectSlug} query={query} />
+      <SearchResults query={query} results={results} />
     </div>
   );
 }
@@ -141,17 +129,15 @@ export async function DocsSearchResults({ projectSlug, query }: { projectSlug: s
  * articles in none.
  * Searching and asking are the header's box.
  */
-async function DocsOverview({ project, docs, tab }: { project: string; docs: DocsContents; tab: DocsTabView | null }) {
+async function DocsOverview({ docs, tab, view }: { docs: DocsContents; tab: DocsTabView | null; view: View<"overview"> }) {
   const at = await portalLinks();
   const { collections, uncollected, references } = tab ?? docs;
   // The docs' home (the first tab's overview, or all of the docs) has the team's heading.
   const home = !tab || tab.slug === docs.home;
-  // The tab's own popular articles, not another tab's. Customize's preview shows them as its unsaved setting says, so it
-  // gets them whatever the saved one.
-  const preview = (await headers()).get(CUSTOMIZE.header) === CUSTOMIZE.value;
-  const popular = (await shownPopularArticles(project, tab ?? docs, { preview })).map((article) => ({ href: at(`/docs/${article.slug}`), title: article.title }));
-  // "Can't find it?": how to reach the team (Ask AI is in the search above it).
-  const support = home ? await supportContact(project) : null;
+  // The tab's own popular articles, not another tab's (Customize's preview: as its unsaved setting says).
+  const popular = view.popular.map((article) => ({ href: at(`/docs/${article.slug}`), title: article.title }));
+  // "Can't find it?" on the home: how to reach the team (Ask AI is in the search above it).
+  const { support } = view;
   const { t } = await pageTranslator("helpCenter");
   // The team's words (collections' names and descriptions, references' names, articles' titles): in the default language
   // under another's address (teamLanguage). Not the portal's own text around them.
@@ -264,19 +250,17 @@ export async function LockedMessage({ signedIn }: { signedIn: boolean }) {
  */
 export async function DocsTabPage({
   project,
-  docs,
-  tab,
-  landing,
+  page,
   path,
 }: {
   project: string;
-  docs: DocsContents;
-  tab: DocsTabView | null;
-  landing: TabLanding;
+  /** docs.portalPage's, for a tab's path. */
+  page: PortalDocsPage;
   /** Its own path (/docs, or /docs/<tab>): the canonical one of the article it shows. */
   path: string;
 }) {
-  if (tab?.locked) {
+  const { docs, tab, view } = page;
+  if (view.kind === "lockedTab" && tab) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
         <PortalPageHeader
@@ -287,20 +271,22 @@ export async function DocsTabPage({
       </div>
     );
   }
-  switch (landing.kind) {
+  switch (view.kind) {
     case "article":
-      return <DocsArticle project={project} slug={landing.slug} article={landing.article} path={path} />;
+      return <DocsArticle project={project} page={page} view={view} path={path} />;
     case "collection":
-      return <DocsCollectionPage project={project} page={landing} path={path} />;
+      return <DocsCollectionPage page={page} view={view} path={path} />;
     case "reference":
-      return <ApiReferenceLanding project={project} slug={landing.slug} />;
+      return <ApiReferenceLanding page={page} view={view} />;
     case "overview":
       // Its cards are the collections: no tree beside them.
       return (
         <DocsLayout tree={null} current={null} overview>
-          <DocsOverview project={project} docs={docs} tab={tab} />
+          <DocsOverview docs={docs} tab={tab} view={view} />
         </DocsLayout>
       );
+    default:
+      return null;
   }
 }
 
@@ -309,7 +295,10 @@ export async function DocsTabPage({
  * one: its title only, and not for search engines.
  */
 /** A docs page's title, description and whether search engines may list it; `docs`: "Documentation" in the page's language. */
-export function docsPageListing(page: Extract<DocsPage, { kind: "article" | "locked" | "collection" }>, docs: string) {
+export function docsPageListing(
+  page: { kind: "article"; article: PortalArticle } | { kind: "locked"; article: { title: string } } | { kind: "collection"; collection: DocsCollection },
+  docs: string,
+) {
   if (page.kind === "locked") {
     return { title: `${page.article.title} · ${docs}`, noindex: true };
   }
@@ -320,7 +309,7 @@ export function docsPageListing(page: Extract<DocsPage, { kind: "article" | "loc
   const { article } = page;
   return {
     title: article.title,
-    description: articleDescription(article),
+    description: article.description,
     article: { publishedTime: article.publishedAt, modifiedTime: article.updatedAt ?? article.publishedAt },
     // Unlisted: for people with the link, not search engines; nor one whose team blocked search indexing, nor sample content.
     noindex: article.listing === "UNLISTED" || article.noindex || article.sample,
@@ -331,9 +320,10 @@ export function docsPageListing(page: Extract<DocsPage, { kind: "article" | "loc
  * A collection's page: its articles, then the collections in it. `path`: its own (/docs/<slug>, or its tab's showing it in its
  * place).
  */
-export async function DocsCollectionPage({ project, page, path = `/docs/${page.collection.slug}` }: { project: string; page: Extract<DocsPage, { kind: "collection" }>; path?: string }) {
+export async function DocsCollectionPage({ page, view, path = `/docs/${view.collection.slug}` }: { page: PortalDocsPage; view: View<"collection">; path?: string }) {
   const [at, { prefix }] = await Promise.all([portalLinks(), portalLanguage()]);
-  const { docs, tab, parent, collection } = page;
+  const { docs, site } = page;
+  const { tab, parent, collection } = view;
   // The level above: the collection it's in, else its tab or all of them.
   const up = parent ? { href: `/docs/${parent.slug}`, label: parent.name } : allCollections(docs, tab, (await pageTranslator("helpCenter")).t("allCollections"));
   // The team's words (its and its parent's names, its description, its articles): in the default language under another's
@@ -344,12 +334,12 @@ export async function DocsCollectionPage({ project, page, path = `/docs/${page.c
   const jsonLd =
     !collection.locked &&
     !collection.sample &&
-    (await portalBreadcrumbJsonLd(
-      project,
+    breadcrumbJsonLd(
+      site,
       [{ name: (await pageTranslator("header")).t("docs"), path: "/docs" }, { name: up.label, path: up.href }, { name: collection.name, path }]
         .filter((crumb, i, all) => i === all.length - 1 || ((i === 0 || crumb.path !== "/docs") && crumb.path !== path))
         .map((crumb) => ({ ...crumb, path: `${prefix}${crumb.path}` })),
-    ));
+    );
   return (
     <DocsLayout tree={docsTree(docs, tab?.slug ?? null, collection.slug)} current={collection.slug}>
       {jsonLd}
@@ -398,20 +388,20 @@ export async function DocsCollectionPage({ project, page, path = `/docs/${page.c
  */
 export async function DocsArticle({
   project,
-  slug,
-  article,
-  path = `/docs/${slug}`,
-  own = slug,
+  page,
+  view,
+  path = `/docs/${view.slug}`,
 }: {
   project: string;
-  /** Its default-language slug. */
-  slug: string;
-  article: Extract<DocsPage, { kind: "article" }>["article"] | LockedArticle;
+  page: PortalDocsPage;
+  /** The article (its `slug` the default language's; `own`, its slug at this address), or one locked for this reader. */
+  view: View<"article" | "locked">;
   /** Its canonical path: a tab showing it in its place, the tab's. */
   path?: string;
-  /** Its slug at this address (its slug in the address's language, where it has one). */
-  own?: string;
 }) {
+  const { slug, article } = view;
+  const own = ("own" in view && view.own) || slug;
+  const { docs, site } = page;
   const [at, lang, { language: pageLanguage, prefix }, { language: shown, t }] = await Promise.all([portalLinks(), teamLanguage(), portalLanguage(), pageTranslator("docs")]);
   // The page's own words around the article's text, in the page's language (marked so where the text is in another).
   const words = { lang: shown, inThisArticle: t("inThisArticle"), video: t("video") };
@@ -421,35 +411,34 @@ export async function DocsArticle({
   // Translated here: its search data is its address here (as its canonical is); a tab showing it keeps the tab's.
   const ownPath = prefix && !article.untranslated ? `${prefix}${path === `/docs/${slug}` ? `/docs/${own}` : path}` : path;
   const notTranslated = article.untranslated && pageLanguage ? createTranslator({ locale: pageLanguage, messages: MESSAGES[pageLanguage], namespace: "docs" })("notTranslated") : null;
-  const readable = "doc" in article ? article : null;
+  const readable = view.kind === "article" ? view : null;
   // Its tab and collection have pages for this reader when they have something to read (an unlisted
   // article may be all there is): the way back is its tab's, or /docs.
-  const docs = await docsContents(project);
   const tab = docs.tabs.find((t) => t.slug === article.tab);
   const collection = article.collection && everyCollection(docs.collections).find((c) => c.slug === article.collection!.slug);
   // The tree: its tab's (the first tab's has the articles in none), its collection's branch open.
   const tree = docsTree(docs, article.tab ?? docs.home, article.collection?.slug ?? null);
-  const headings = readable ? docHeadings(readable.doc) : [];
+  const headings = readable ? docHeadings(readable.article.doc) : [];
   const up = collection ? { href: `/docs/${collection.slug}`, label: collection.name } : allCollections(docs, tab, (await pageTranslator("helpCenter")).t("allCollections"));
   // The way up's own words, in the page's language.
   const crumbs = { docs: (await pageTranslator("header")).t("docs"), label: (await pageTranslator("helpCenter")).t("breadcrumb") };
-  const markdown = readable && (await articleMarkdown(readable));
+  const markdown = readable?.markdown;
   // How long it takes to read, at about 200 words a minute.
   const minutes = markdown ? Math.max(1, Math.round(markdown.split(/\s+/).filter(Boolean).length / 200)) : null;
   // For search engines, when it's for them and every signed-out reader: its breadcrumb as shown, Documentation first.
-  const listing = readable && docsPageListing({ kind: "article", article: readable }, crumbs.docs);
+  const listing = readable && docsPageListing({ kind: "article", article: readable.article }, crumbs.docs);
   const jsonLd =
     readable &&
     listing &&
     !listing.noindex &&
-    !readable.restricted &&
-    (await portalArticleJsonLd(project, {
+    !readable.article.restricted &&
+    articleJsonLd(site, {
       type: "TechArticle",
-      title: readable.title,
+      title: readable.article.title,
       description: listing.description,
       path: ownPath,
-      published: readable.publishedAt,
-      modified: readable.updatedAt,
+      published: readable.article.publishedAt,
+      modified: readable.article.updatedAt,
       // A tab showing it in its place is its own page: no step for it. The docs' and the collection's steps at their address
       // in the page's language (those pages are there, translated or not, and their names are that language's where they're
       // translated); the article's own at its own (ownPath: the default language's where it isn't translated there).
@@ -457,9 +446,9 @@ export async function DocsArticle({
         ...[{ name: crumbs.docs, path: "/docs" }, { name: up.label, path: up.href }]
           .filter((crumb, i) => (i === 0 || crumb.path !== "/docs") && crumb.path !== path)
           .map((crumb) => ({ ...crumb, path: `${prefix}${crumb.path}` })),
-        { name: readable.title, path: ownPath },
+        { name: readable.article.title, path: ownPath },
       ],
-    }));
+    });
   return (
     <DocsLayout
       tree={tree}
@@ -497,7 +486,7 @@ export async function DocsArticle({
                     <ReadingModeToggle />
                   </span>
                 )}
-                <ArticleActions markdown={markdown} markdownUrl={`${await portalAddress(project)}${prefix}/docs/${own}.md`} />
+                <ArticleActions markdown={markdown} markdownUrl={`${site.address}${prefix}/docs/${own}.md`} />
               </div>
             )}
           </div>
@@ -510,10 +499,10 @@ export async function DocsArticle({
           <h1 lang={textLang} id={ARTICLE_TITLE_ID} className="font-heading text-[1.75rem] leading-[1.15] font-[650] tracking-[-0.025em] break-words sm:text-[2.25rem]">
             {article.title}
           </h1>
-          {readable?.sample && <SampleBadge />}
+          {readable?.article.sample && <SampleBadge />}
           {readable && (
             <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-              {readable.updatedAt && <ArticleUpdated at={readable.updatedAt.toISOString()} label={formatDate(readable.updatedAt, shown)} />}
+              {readable.article.updatedAt && <ArticleUpdated at={readable.article.updatedAt.toISOString()} label={formatDate(readable.article.updatedAt, shown)} />}
               {minutes && (
                 <span className="inline-flex items-center gap-2 [&:not(:first-child)]:before:content-['·']">
                   {t("minRead", { count: minutes })}
@@ -524,7 +513,7 @@ export async function DocsArticle({
           {/* On phones the page's actions under its title and dates, only as wide as their buttons. */}
           {readable && markdown && (
             <div className="w-fit sm:hidden">
-              <ArticleActions markdown={markdown} markdownUrl={`${await portalAddress(project)}${prefix}/docs/${own}.md`} />
+              <ArticleActions markdown={markdown} markdownUrl={`${site.address}${prefix}/docs/${own}.md`} />
             </div>
           )}
           {/* Where "On this page" isn't beside it (below wide screens, or in reading mode), a compact menu under the title. */}
@@ -551,21 +540,21 @@ export async function DocsArticle({
             <RichText
               lang={textLang}
               words={words}
-              doc={readable.doc}
-              mediaUrls={await mediaUrls(readable.doc)}
+              doc={readable.article.doc}
+              mediaUrls={readable.media}
               headingIds
               // Its links to the portal's other docs pages stay here, under this address, in this tab.
-              link={await articleLinks(project, readable.doc, ({ slug, hash }) => `${at(`/docs/${slug}`)}${hash}`)}
+              link={articleLinkRenderer(readable.article.doc, readable.links, ({ slug, hash }) => `${at(`/docs/${slug}`)}${hash}`)}
               // On the portal a step brighter and closer than the shared reading style: it's the page's whole point.
               className="rich-text article-text gap-4 break-words text-foreground"
             />
             <CodeCopyButtons />
             <ArticleViewCount projectSlug={project} slug={slug} />
             <ArticleFeedback projectSlug={project} slug={slug} className="mt-4" />
-            <ArticleEnd end={await articleEnd(project, slug, article.collection?.slug ?? null, readable.tab, docs)} support={await supportContact(project)} lang={lang} />
+            <ArticleEnd end={readable.end} support={readable.support} lang={lang} />
           </>
         ) : (
-          <LockedMessage signedIn={"signedIn" in article && article.signedIn} />
+          <LockedMessage signedIn={view.kind === "locked" && view.article.signedIn} />
         )}
       </article>
     </DocsLayout>
@@ -573,7 +562,7 @@ export async function DocsArticle({
 }
 
 /** The end of an article: the previous and next ones in reading order, related ones (articleEnd), and "Still stuck?". */
-async function ArticleEnd({ end, support, lang }: { end: Awaited<ReturnType<typeof articleEnd>>; support: SupportContact | null; lang?: string }) {
+async function ArticleEnd({ end, support, lang }: { end: View<"article">["end"]; support: SupportContact | null; lang?: string }) {
   const [at, { t }] = await Promise.all([portalLinks(), pageTranslator("docs")]);
   const step = (article: DocsArticleLink, rel: "prev" | "next") => (
     <Link

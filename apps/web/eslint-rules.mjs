@@ -93,11 +93,17 @@ const EXEMPT = [
   // open, for their token's own read only (what it names, for whoever holds it, before its route acts); their other
   // imports warn as anywhere. The unsubscribe page: whose opt-out the token is.
   { files: /^src\/app\/portal\/\[project\]\/\(site\)\/unsubscribe\/page\.tsx$/, imports: /^server\/unsubscribe\.ts$/ },
+  // The changelog subscription's page: the subscription or the confirmation request its link's token names.
+  { files: /^src\/app\/portal\/\[project\]\/\(site\)\/changelog\/subscription\/page\.tsx$/, imports: /^server\/changelog-subscription\.ts$/ },
   // A team invite's link (/app/auth/invite/<token>), opened signed out too: what its token names, whether whoever opens
   // it is signed in (and as whom), and whether they're on that team already. Accepting is invitations.accept.
   { files: /^src\/app\/app\/\(account-pages\)\/auth\/invite\/\[token\]\/page\.tsx$/, imports: /^server\/(invitation-lookup|session)\.ts$/ },
   // The operator's resume page: the paused project the token names, and its portal's address.
   { files: /^src\/app\/app\/\(account-pages\)\/admin\/email\/resume\/page\.tsx$/, imports: /^(@tuti\/db|server\/custom-domains\.ts)$/ },
+  // tuti.so/app/license, opened signed out from an installation's "Get a licence": what its link names (the installation
+  // and project's licence, and whether that installation is Tuti's own), and what a licence sells for. Buying is
+  // licenseCheckout.start.
+  { files: /^src\/app\/app\/\(account-pages\)\/license\/page\.tsx$/, imports: /^(@tuti\/db|server\/(license|license-sales|license-server)\.ts)$/ },
   // Routes that stay routes (T10): the caller from the context function (the cookie session, and until T11 the mobile
   // app's token as api-auth.ts reads it), then createCaller; the streams also need the stream itself.
   { files: /^src\/app\/api\/live\/route\.ts$/, imports: /^server\/(api-auth|live|session|trpc\/context)\.ts$/ },
@@ -116,10 +122,20 @@ const EXEMPT = [
       /^src\/app\/portal\/\[project\]\/\(site\)\/(robots\.txt|sitemap\.xml|changelog\/rss\.xml|llms\.txt|llms-full\.txt|docs\/\[slug\]\/md|docs\/\[slug\]\/\[operation\]\/md|changelog\/\[number\]\/md|feedback\/\[board\]\/\[post\]\/md)\/route\.ts$/,
     imports: /^server\/portal-files\/serve\.ts$/,
   },
+  // The portal's frame renews its project's licence key from tuti.so, at most daily: a save, not a read, so not portal.frame's.
+  { files: /^src\/app\/portal\/\[project\]\/\(site\)\/layout\.tsx$/, imports: /^server\/license-renewal\.ts$/ },
   // The link card: its caller from the context function, the card through the router, drawn by server/portal-files/card.ts.
   { files: /^src\/app\/portal\/\[project\]\/\(site\)\/og\/\[\[\.\.\.path\]\]\/route\.tsx$/, imports: /^server\/portal-files\/(serve|card)\.ts$/ },
   // Signing in itself, built from server/auth: Better Auth's handler and the hand-offs on both sides.
   { files: /^src\/app\/(api\/auth\/|portal\/\[project\]\/\(site\)\/(continue|sso)\/route\.ts$|app\/\(account-pages\)\/auth\/continue\/page\.tsx$)/, imports: /^server\/auth\// },
+  // Sign-in and sign-up on the way back to a portal (their `next` is the hand-off's /app/auth/continue): that portal's name.
+  { files: /^src\/app\/app\/\(account-pages\)\/with-pitch\.tsx$/, imports: /^server\/auth\/portal-handoff\.ts$/ },
+  // A password reset's link (/app/auth/reset-password?token=…), opened signed out: the account its token names.
+  // Setting the password is passwordResets.complete.
+  { files: /^src\/app\/app\/\(account-pages\)\/auth\/reset-password\/page\.tsx$/, imports: /^server\/sign-in-link-lookup\.ts$/ },
+  // A portal's sign-in link (<portal>/sign-in/link?token=…), opened from its email: the address and portal its token names,
+  // to confirm before signing in (SignInLinkConfirm signs in).
+  { files: /^src\/app\/portal\/\[project\]\/\(site\)\/sign-in\/link\/page\.tsx$/, imports: /^server\/sign-in-link-lookup\.ts$/ },
   // The app's side of the portal's hand-off (/app/auth/continue): who's signed in, and the portal's address it shows and
   // sends them to; "Continue as" itself is portalHandoff.continue.
   { files: /^src\/app\/app\/\(account-pages\)\/auth\/continue\/page\.tsx$/, imports: /^server\/(session|custom-domains)\.ts$/ },

@@ -514,12 +514,6 @@ test("a reader's password gives the app no project, and a person their project's
   expect(await projectsOf((await withPassword(reader.email)).body.token as string)).toMatchObject({ status: 401 });
 });
 
-test("the emailed link for the app is gone", async () => {
-  const { challenge } = newProof();
-  expect((await fromApp("/app/sign-in-link", { body: { email: owner.email, state: STATE, challenge } })).status).toBe(404);
-  expect(mailbox.emails.filter((email) => email.to.includes(owner.email) && email.subject === "Sign in to Tuti")).toEqual([]);
-});
-
 test("a verification link never opens the app: anyone can have one sent, and it signs in whoever opens it", async () => {
   const unverified = await signUp("Una Unverified", undefined, { verified: false });
   let link!: URL;

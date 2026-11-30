@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 
-import { expect, type Locator, type Page, type Request, test } from "./fixtures";
+import { expect, type Locator, type Page, type Request, type Route, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { spendCredits } from "./credits";
@@ -8,7 +8,7 @@ import { APP_URL, portalUrl } from "./env";
 import { connectGithub, mergePullRequest } from "./github";
 import { articlesIn, editStatuses, markUnsure, placeDraft, runAutopilot, joinTeam, scheduledDraft, setAnalysis, setPostUpdate, setPullRequestState } from "./autopilot";
 import { latestEmailTo } from "./mail";
-import { apiFor, createProject, fillSignUp, signUp } from "./helpers";
+import { apiFor, callsTrpc, createProject, fillSignUp, holdActions, signUp } from "./helpers";
 import { nextDecision, nextDocsAgentAnswer, nextModelReply } from "./model";
 import { similar } from "./openai";
 
@@ -1446,11 +1446,14 @@ test("on their account, someone picks when they hear from Autopilot; a choice th
   let release!: () => void;
   const reached = new Promise<void>((resolve) => (arrived = resolve));
   const held = new Promise<void>((resolve) => (release = resolve));
-  await owner.route("**/api/trpc/account.setAutopilotEmails**", async (route) => {
-    arrived();
-    await held;
-    await route.continue();
-  });
+  const holdEmailsSave = async (route: Route) => {
+    if (callsTrpc(route.request(), "account.setAutopilotEmails")) {
+      arrived();
+      await held;
+    }
+    await route.fallback();
+  };
+  await owner.route("**/api/trpc/**", holdEmailsSave);
   await option(owner, "Off").click();
   await reached;
   const saving = owner.getByRole("radiogroup", { name: "Autopilot emails" }).locator("..");
@@ -1461,7 +1464,7 @@ test("on their account, someone picks when they hear from Autopilot; a choice th
   await expect(digest).toBeChecked();
   release();
   await expect(saving).not.toHaveAttribute("aria-busy", "true");
-  await owner.unroute("**/api/trpc/account.setAutopilotEmails**");
+  await owner.unroute("**/api/trpc/**", holdEmailsSave);
   await owner.reload();
   await expect(digest).toBeChecked();
   await expect(owner.getByText(/^Daily at 8 am \(/)).toBeVisible();
@@ -1650,21 +1653,13 @@ test("pull requests' progress updates on one post are one update: its status cha
   await expect(approving).toContainText("1 progress update posted. Moving the post to In progress emails up to 1 person who asked for it. That can't be taken back.");
   await checkpoint(owner, "post-update-approve-emails", { fullPage: false });
   // While it's on its way, the button keeps focus (disabled, still focusable).
-  let releaseApproval!: () => void;
-  const approvalHeld = new Promise<void>((resolve) => (releaseApproval = resolve));
-  await owner.route("**/*", async (route) => {
-    if (route.request().method() === "POST" && route.request().headers()["next-action"]) {
-      await approvalHeld;
-    }
-    await route.fallback();
-  });
+  const releaseApproval = await holdActions(owner);
   const approve = approving.getByRole("button", { name: "Approve" });
   await approve.click();
   const approvingNow = approving.getByRole("button", { name: "Approving…" });
   await expect(approvingNow).toHaveAttribute("aria-disabled", "true");
   await expect(approvingNow).toBeFocused();
-  releaseApproval();
-  await owner.unrouteAll({ behavior: "wait" });
+  await releaseApproval();
   await expect(owner.getByText("Approved", { exact: true })).toBeVisible();
   const happened = owner.getByRole("region", { name: "What happened" });
   await expect(happened).toContainText("In progress · approved by Olive Owner");

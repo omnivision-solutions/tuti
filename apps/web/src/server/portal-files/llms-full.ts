@@ -9,7 +9,7 @@ import { displayDoc } from "@/server/content";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { shownOperations } from "@/server/api-reference-queries";
 import { articleMarkdown, currentVersions, docsContents, everyCollection, listedArticle, type ShownVersion } from "@/server/docs-queries";
-import { portalLanguage } from "@/server/portal-base";
+import { portalLanguage } from "@/lib/portal-request";
 
 /**
  * Every docs article and API operation llms.txt links, in its order, with its full text (llmstxt.org's llms-full.txt):

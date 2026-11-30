@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { ARTICLE_REVISIONS_KEPT, createArticle, createCollection, deleteArticle, publishArticle, restoreArticle, restoreTakesOut, updateArticle } from "@/server/operations/docs";
 import { applyCodeChangeAction } from "@/server/operations/code-changes";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, callerNow, createProject, landArticleEdit, saveFromEditor, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
 
 /**

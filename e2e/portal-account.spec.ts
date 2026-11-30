@@ -4,8 +4,12 @@ import { expect, type Route, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { createProject, postFeedback, signUp } from "./helpers";
+import { callsTrpc, createProject, postFeedback, signUp } from "./helpers";
 import { latestEmailTo, linkIn } from "./mail";
+
+/** The Account switches' saves (emailPreferences.update), batched or not. */
+const SAVES = "**/api/trpc/**";
+const isSave = (route: Route) => callsTrpc(route.request(), "emailPreferences.update");
 
 test("a portal's Account: email settings the emails follow, and the reader's posts and votes", async ({ browser }, testInfo) => {
   test.setTimeout(120_000);
@@ -181,8 +185,8 @@ test("a portal's Account: email settings the emails follow, and the reader's pos
   let releaseFirst!: () => void;
   const firstHeld = new Promise<void>((resolve) => (releaseFirst = resolve));
   let seen = 0;
-  await bo.route("**/account", async (route) => {
-    if (route.request().method() !== "POST") {
+  await bo.route(SAVES, async (route) => {
+    if (!isSave(route)) {
       return route.fallback();
     }
     if (++seen === 1) {
@@ -198,18 +202,18 @@ test("a portal's Account: email settings the emails follow, and the reader's pos
   await expect(bo.getByText("Couldn't save your email settings. Try again.")).toBeVisible();
   await expect(bo.getByText("Email settings saved")).toBeVisible();
   await expect(wrote).not.toBeChecked();
-  await bo.unroute("**/account");
+  await bo.unroute(SAVES);
   await bo.reload();
   await expect(wrote).not.toBeChecked();
   await wrote.check();
   await expect(bo.getByText("Email settings saved")).toBeVisible();
 
   // A save that fails (offline, say) puts the switch back and says so. Clicked, not uncheck(): it goes back.
-  await bo.route("**/account", (route) => (route.request().method() === "POST" ? route.abort() : route.fallback()));
+  await bo.route(SAVES, (route) => (isSave(route) ? route.abort() : route.fallback()));
   await wrote.click();
   await expect(bo.getByText("Couldn't save your email settings. Try again.")).toBeVisible();
   await expect(wrote).toBeChecked();
-  await bo.unroute("**/account");
+  await bo.unroute(SAVES);
   await bo.reload();
   await expect(wrote).toBeChecked();
 
@@ -282,8 +286,8 @@ test("a portal's Account: email settings the emails follow, and the reader's pos
   let releaseStop!: () => void;
   const stopHeld = new Promise<void>((resolve) => (releaseStop = resolve));
   let sent = 0;
-  await bo.route("**/account", async (route) => {
-    if (route.request().method() === "POST" && ++sent === 1) {
+  await bo.route(SAVES, async (route) => {
+    if (isSave(route) && ++sent === 1) {
       await stopHeld;
     }
     return route.fallback();
@@ -294,7 +298,7 @@ test("a portal's Account: email settings the emails follow, and the reader's pos
   releaseStop();
   await expect(bo.getByText("Email settings saved")).toHaveCount(2);
   await expect(changelog).not.toBeChecked();
-  await bo.unroute("**/account");
+  await bo.unroute(SAVES);
   await bo.reload();
   await expect(changelog).not.toBeChecked();
   await expect(stopBo).not.toBeChecked();

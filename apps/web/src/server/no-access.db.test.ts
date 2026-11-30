@@ -11,7 +11,8 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { WidgetDocs } from "@/components/widget-docs";
 import { SIGNED_OUT } from "@/lib/read-access";
-import { actAs, createProject, inGroupNamed, saveSettingsFromEditor, signUp, type TestUser } from "@/test/helpers";
+import { call } from "@/test/call";
+import { actAs, createProject, inGroupNamed, onPortalHost, saveSettingsFromEditor, signUp, type TestUser } from "@/test/helpers";
 import { searchDocsAsTyped } from "@/test/docs-readers";
 import { request } from "@/test/next-headers";
 
@@ -32,7 +33,6 @@ import {
   updateCollection,
   updateTab,
 } from "./operations/docs";
-import { call } from "./operations/run";
 import { currentReader } from "./portal-access";
 
 /**
@@ -71,6 +71,7 @@ beforeEach(async () => {
   vi.stubEnv("OPENAI_BASE_URL", openai.url);
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   actAs(null);
   await prisma.readerGroup.create({ data: { projectId: project.id, key: "enterprise", name: "Enterprise", conditions: inGroupNamed("enterprise") } });
   await call(createTab, as(), { name: "Guides" });
@@ -158,7 +159,7 @@ async function pageText(slug: string) {
 
 /** What the widget shows of article `slug`, as one string. */
 async function widgetText(slug: string) {
-  return json(await rendered(await WidgetDocs({ projectId: project.id, projectSlug: project.slug, query: "", article: slug })));
+  return json(await rendered(await WidgetDocs({ projectSlug: project.slug, query: "", article: slug })));
 }
 
 /** Every article in the docs' lists for whoever's reading, with `locked` when it has a lock. */

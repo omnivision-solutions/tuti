@@ -3,11 +3,11 @@ import { forgetLabels, handlers, labelIn, labelSource, languageTranslationsDone,
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createCollection, createTab, updateCollection, updateTab } from "./operations/docs";
 import { retranslateLanguage, updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 
 // Hatchet out of reach, for a test that queues without the inline driver.
 vi.mock("@tuti/shared/hatchet", async (original) => ({

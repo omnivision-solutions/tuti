@@ -11,7 +11,8 @@ import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route"
 import WidgetPage from "@/app/portal/[project]/widget/page";
 import { type Listing, LISTINGS } from "@/lib/article-listing";
 import { SIGNED_OUT } from "@/lib/read-access";
-import { actAs, createProject, saveSettingsFromEditor, signUp, type TestUser } from "@/test/helpers";
+import { call } from "@/test/call";
+import { actAs, createProject, onPortalHost, saveSettingsFromEditor, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { docsContents, publishedArticle } from "./docs-queries";
@@ -19,7 +20,6 @@ import { answerArticle, countArticleView } from "@/test/docs-readers";
 import { answerSections, searchDocs } from "./docs-search";
 import { createArticle, getArticle, listArticles, publishArticle, searchArticles, updateArticle } from "./operations/docs";
 import { answerQuestion } from "./operations/docs-ask";
-import { call } from "./operations/run";
 
 /**
  * Listing per article: every public reader against the four listings. One project has a published
@@ -78,6 +78,7 @@ beforeEach(async () => {
   owner = await signUp("Owner");
   visitor = await signUp("Visitor");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   other = await createProject(owner);
   for (const listing of LISTINGS) {
     expect(await write(owner, project.id, `${listing.replace("_", " ")} guide`, listing)).toBe(slugOf(listing));

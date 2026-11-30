@@ -44,10 +44,6 @@ describe("PKCE", () => {
 describe("the way back to the app", () => {
   const state = "Wq5f3Rk9Xa2bN7cD1eF4gH";
 
-  it("takes the code of the sign-in it started", () => {
-    expect(readReturn(queryOf(`tuti://sign-in?state=${state}&code=abc%2Bdef`), state)).toEqual({ code: "abc+def" });
-  });
-
   it("takes no code for a state it didn't start, or when it started none", () => {
     expect(readReturn({ state: "someone-elses-state-1234", code: "abc" }, state)).toEqual({ error: "That sign-in was started earlier. Try again." });
     expect(readReturn({ state, code: "abc" }, undefined)).toEqual({ error: "That sign-in was started earlier. Try again." });
@@ -67,6 +63,8 @@ describe("the way back to the app", () => {
   it("reads a link's query, skipping what isn't percent-encoded right", () => {
     expect(queryOf("tuti://sign-in?state=a&code=b%20c&bad=%E0%A4%A#frag")).toEqual({ state: "a", code: "b c" });
     expect(queryOf("tuti://sign-in")).toEqual({});
+    // A code's "+" comes encoded, and reads back as itself, never as a space.
+    expect(queryOf("tuti://sign-in?code=abc%2Bdef")).toEqual({ code: "abc+def" });
   });
 });
 

@@ -1,7 +1,7 @@
 import { changelogMetadata, changelogPage, changelogTag } from "@/components/changelog-pages";
 
-export async function generateMetadata(props: PageProps<"/portal/[project]/changelog">) {
-  return changelogMetadata((await props.params).project);
+export async function generateMetadata() {
+  return changelogMetadata();
 }
 
 /** The changelog's newest entries (`?tag=new`: those with that tag); older ones are at /changelog/page/2 and on. */

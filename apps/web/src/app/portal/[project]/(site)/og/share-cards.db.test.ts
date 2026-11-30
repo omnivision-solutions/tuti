@@ -12,8 +12,8 @@ import { PREVIEW } from "@/lib/portal-base";
 import { request } from "@/test/next-headers";
 import { createApiReference } from "@/server/operations/api-references";
 import { createArticle, createCollection, createTab, publishArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
-import { actAs, createProject, signUp } from "@/test/helpers";
+import { call } from "@/test/call";
+import { actAs, createProject, onPortalHost, signUp } from "@/test/helpers";
 
 import { cardImage } from "@/server/portal-files/card";
 import { cookieCaller } from "@/server/trpc/server";
@@ -41,6 +41,7 @@ async function drawn(slug: string, path: string[]) {
 async function portalWithPost(visibility: "PUBLIC" | "PRIVATE" = "PUBLIC") {
   const owner = await signUp("Owner");
   const project = await createProject(owner);
+  onPortalHost(project.slug);
   const board = project.boards[0]!;
   await prisma.post.create({
     data: { projectId: project.id, boardId: board.id, authorId: owner.id, number: 7, title: "Dark mode", body: "Easier on the eyes at night.", visibility, voteCount: 12 },

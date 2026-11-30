@@ -1,4 +1,4 @@
-import { type PostStatus, prisma } from "@tuti/db";
+import type { PostStatus } from "@tuti/db";
 import { MESSAGES } from "@tuti/shared/messages";
 import { ArrowRightIcon, CalendarIcon, CheckIcon, LayoutListIcon, MessageSquareIcon } from "lucide-react";
 import type { Metadata } from "next";
@@ -6,7 +6,6 @@ import Link from "next/link";
 
 import { PortalAvatar } from "@/components/portal-avatar";
 import { etaOnPortal, formatMonth } from "@/lib/format";
-import { notFound } from "next/navigation";
 
 import { STATUS_ICONS, STATUS_TEXT } from "@/components/post-status-badge";
 import { SignInLink } from "@/components/sign-in-link";
@@ -16,29 +15,17 @@ import { PortalPageHeader } from "@/components/portal-page-header";
 import { RoadmapColumnLink, RoadmapStickyHeight } from "@/components/roadmap-sticky";
 import { VoteButton, VoteCount } from "@/components/vote-button";
 import { boardPath, postPath } from "@/lib/post-urls";
-import { canActIn } from "@/server/membership";
-import { visiblePosts } from "@/server/post-visibility";
-import { ROADMAP, roadmapColumns } from "@/server/operations/read";
-import { portalLinks, teamLanguage } from "@/server/portal-base";
-import { portalTranslator } from "@/server/portal-language";
-import { portalPageMetadata } from "@/server/portal-metadata";
-import { getSession } from "@/server/session";
-import { currentPostViewer, currentReader } from "@/server/portal-access";
-import { visibleEntry } from "@/lib/reader-groups";
+import { ROADMAP } from "@/server/operations/read";
+import { pageTranslator, portalLinks, teamLanguage } from "@/lib/portal-request";
+import { shellPageMetadata } from "@/lib/portal-shell-metadata";
+import { serverCaller } from "@/server/trpc/server";
 import { VisibilityBadge } from "@/components/visibility-badge";
 import { cn } from "@/lib/utils";
-import { shownBoards } from "@/server/post-visibility";
-import { boardNames } from "@/server/portal-labels";
 
 /** One address for search engines, whichever board it shows (`?board=`). */
-export async function generateMetadata(props: PageProps<"/portal/[project]/roadmap">): Promise<Metadata> {
-  const { project } = await props.params;
-  const found = await prisma.project.findUnique({ where: { slug: project }, select: { id: true } });
-  if (!found) {
-    return {};
-  }
-  const { t, language } = await portalTranslator(found.id, "roadmap");
-  return portalPageMetadata(project, { title: MESSAGES[language].header.roadmap, description: t("description"), path: "/roadmap" });
+export async function generateMetadata(): Promise<Metadata> {
+  const { t, language } = await pageTranslator("roadmap");
+  return shellPageMetadata({ title: MESSAGES[language].header.roadmap, description: t("description"), path: "/roadmap" });
 }
 
 /** What's planned, being built and done, from the posts' statuses; a board at a time (`?board=`), voted on from the cards. */
@@ -48,55 +35,20 @@ export default async function RoadmapPage(props: PageProps<"/portal/[project]/ro
   const lang = await teamLanguage();
   const { project: slug } = await props.params;
   const searchParams = await props.searchParams;
-  const found = await prisma.project.findUnique({ where: { slug }, select: { id: true } });
-  if (!found) {
-    notFound();
-  }
   // The portal's words in the page's language: the roadmap's own, and the feedback ones its cards share.
-  const [{ t, language }, { t: f }] = await Promise.all([portalTranslator(found.id, "roadmap"), portalTranslator(found.id, "feedback")]);
+  const [{ t, language }, { t: f }] = await Promise.all([pageTranslator("roadmap"), pageTranslator("feedback")]);
   // What each column means, under its name.
   const meaning = (status: PostStatus) => t(`meaning.${status as "PLANNED" | "IN_PROGRESS" | "COMPLETED"}`);
-  // The posts they may see, on the boards they may (post-visibility.ts).
-  const viewer = await currentPostViewer(found.id);
-  const project = {
-    id: found.id,
-    // Their names in the page's language where they're translated, with their `lang` (docs/plan.md L14).
-    boards: (
-      await prisma.board.findMany({ where: { projectId: found.id, ...shownBoards(viewer) }, orderBy: { createdAt: "asc" }, select: { id: true, slug: true, name: true, description: true, translations: true, postButton: true } })
-    ).map(await boardNames()),
-  };
+  // The posts they may see, on the boards they may (post-visibility.ts), as the reader sees them (roadmap.portal).
+  const asked = typeof searchParams.board === "string" ? searchParams.board.slice(0, 200) : undefined;
+  const read = await (await serverCaller()).roadmap.portal({ project: slug, board: asked });
+  const project = { boards: read.boards };
   const boardsBySlug = new Map(project.boards.map((b) => [b.slug, b]));
-  const session = await getSession();
-  // As voting checks it: someone signed in through another project's single sign-on can't vote here.
-  const voter = session && (await canActIn(session.user.id, project.id)) ? session.user.id : null;
-  const board = project.boards.find((b) => b.slug === searchParams.board);
-  const columns = await roadmapColumns(project.id, viewer, { board: board?.slug });
-  const ids = columns.flat().map((post) => post.id);
-  const [votes, shipped, perBoard] = await Promise.all([
-    voter ? prisma.vote.findMany({ where: { userId: voter, postId: { in: ids } }, select: { postId: true } }) : [],
-    // The published changelog entry that shipped each completed one, the latest first (as on the post's page).
-    prisma.changelogEntryPost.findMany({
-      where: { postId: { in: columns[ROADMAP.length - 1]!.map((post) => post.id) }, entry: { publishedAt: { not: null }, ...visibleEntry(await currentReader(project.id)) } },
-      orderBy: { entry: { publishedAt: "desc" } },
-      select: { postId: true, entry: { select: { number: true, title: true } } },
-    }),
-    // Each board's ideas on the roadmap, for its pill (every board's, whichever is shown), counted as the cards are
-    // picked: a public idea on a board that isn't listed (Team only) is a card under All boards, so it counts there.
-    // ponytail: the columns show 50 each; past that a pill counts more than its cards.
-    prisma.post.groupBy({
-      by: ["boardId"],
-      where: { projectId: project.id, status: { in: ROADMAP.map((c) => c.status) }, duplicateOfId: null, ...visiblePosts(viewer) },
-      _count: true,
-    }),
-  ]);
-  const counts = new Map(perBoard.map((row) => [row.boardId, row._count]));
-  const voted = new Set(votes.map((vote) => vote.postId));
-  const entries = new Map<string, { number: number; title: string }>();
-  for (const { postId, entry } of shipped) {
-    if (!entries.has(postId)) {
-      entries.set(postId, entry);
-    }
-  }
+  const { voter, columns } = read;
+  const counts = new Map(Object.entries(read.counts.boards));
+  const voted = new Set(read.voted);
+  const entries = new Map(Object.entries(read.shipped));
+  const { board } = read;
   // On phones one column at a time (`?column=`, Planned first), picked from tabs over it; wider, all three.
   const column = ROADMAP.find((c) => c.key === searchParams.column)?.key ?? "planned";
   const columnHref = (key: string) => {
@@ -135,7 +87,7 @@ export default async function RoadmapPage(props: PageProps<"/portal/[project]/ro
               label={f("board")}
               current={boardHref(board?.slug)}
               items={[
-                { title: f("allBoards"), href: boardHref(), count: [...counts.values()].reduce((sum, n) => sum + n, 0).toLocaleString(language) },
+                { title: f("allBoards"), href: boardHref(), count: read.counts.all.toLocaleString(language) },
                 ...project.boards.map((b) => ({ title: <span lang={b.lang}>{b.name}</span>, href: boardHref(b.slug), count: (counts.get(b.id) ?? 0).toLocaleString(language) })),
               ]}
             />
@@ -235,7 +187,7 @@ export default async function RoadmapPage(props: PageProps<"/portal/[project]/ro
                           {status === "COMPLETED" ? (
                             <VoteCount count={post.voteCount} shape="chip" />
                           ) : (
-                            <VoteButton shape="chip" project={slug} number={post.number} count={post.voteCount} voted={voted.has(post.id)} disabled={!voter} signedOut={!session} />
+                            <VoteButton shape="chip" project={slug} number={post.number} count={post.voteCount} voted={voted.has(post.id)} disabled={!voter} signedOut={!read.signedIn} />
                           )}
                         </div>
                         {entry && (

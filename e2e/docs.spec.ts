@@ -378,6 +378,13 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(visitor.getByText("No articles match “refunds”")).toBeVisible();
   await checkpoint(visitor, "portal-docs-search-empty");
   await visitor.getByRole("link", { name: "All articles" }).click();
+  await visitor.waitForURL(/\/docs$/);
+  // Back to the results (restored as they were) counts nothing more: the counts below stay the same.
+  await visitor.goBack();
+  await visitor.waitForURL(/\/docs\?q=refunds$/);
+  await expect(visitor.getByText("No articles match “refunds”")).toBeVisible();
+  await visitor.goForward();
+  await visitor.waitForURL(/\/docs$/);
   await visitor.getByRole("list", { name: "Collections" }).getByRole("link", { name: /^Getting started/ }).click();
 
   // The visitor (signed out) says the article didn't help, and what was missing.

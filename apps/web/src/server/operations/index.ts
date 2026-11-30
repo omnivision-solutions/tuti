@@ -1,4 +1,6 @@
 import {
+  getAccount,
+  getAccountShell,
   listAccountProjects,
   setAutopilotEmails,
   setAvatar,
@@ -37,6 +39,13 @@ import {
   getAutopilotSettings,
   updateAutopilotSettings,
 } from "./autopilot";
+import {
+  getAutopilotActivity,
+  getAutopilotList,
+  getAutopilotNotices,
+  getAutopilotReviewPath,
+  getAutopilotTarget,
+} from "./autopilot-pages";
 import {
   getBillingSettings,
   unassignPlanLicense,
@@ -92,6 +101,7 @@ import {
 } from "./changelog-editor-page";
 import {
   getPortalChangelog,
+  getPortalChangelogByEmail,
   getPortalChangelogEntry,
   getPortalChangelogMenu,
 } from "./changelog-portal";
@@ -225,6 +235,11 @@ import {
   getNewArticle,
 } from "./docs-pages";
 import {
+  getPortalDocsOperation,
+  getPortalDocsPage,
+  getPortalDocsSearch,
+} from "./docs-portal";
+import {
   getCollectionSettings,
   getDocsTree,
 } from "./docs-tree";
@@ -265,6 +280,7 @@ import {
   suggestGroupValues,
   updateGroup,
 } from "./groups";
+import { getHome } from "./home";
 import { generateImageOperation } from "./images";
 import {
   getImport,
@@ -308,6 +324,13 @@ import {
   updateLanguages,
 } from "./languages";
 import { checkLicense } from "./license";
+import { startLicenseCheckout } from "./license-checkout";
+import {
+  assignPlanLicense,
+  claimPlanLicense,
+  getAccountLicenses,
+  unassignAccountLicense,
+} from "./licenses";
 import { removeLink } from "./links";
 import {
   getInboxLive,
@@ -349,6 +372,14 @@ import {
   updatePortal,
 } from "./portal";
 import {
+  getPortalAccount,
+  getPortalSignIn,
+} from "./portal-account";
+import {
+  getPortalBoard,
+  getPortalFeedback,
+} from "./portal-feedback";
+import {
   getArticleFile,
   getCardFile,
   getEntryFile,
@@ -360,10 +391,15 @@ import {
   getRssFile,
   getSitemapFile,
 } from "./portal-files";
+import { getPortalFrame } from "./portal-frame";
 import { continueToPortal } from "./portal-handoff";
+import { getPortalPost } from "./portal-post";
+import { getPortalRoadmap } from "./portal-roadmap";
+import { getPortalShell } from "./portal-shell";
 import {
   addSampleContent,
   createProject,
+  getSampleContent,
   removeSampleContent,
 } from "./projects";
 import {
@@ -382,12 +418,14 @@ import {
   rateReaderDocs,
   searchReaderDocs,
 } from "./reader-docs";
+import { chooseReaderLanguage } from "./reader-language";
 import {
   createRedirect,
   deleteRedirect,
   listRedirects,
 } from "./redirects";
 import { getReports } from "./reports";
+import { getReportsPage } from "./reports-page";
 import { getTeamRoadmap } from "./roadmap";
 import {
   publishScheduledNow,
@@ -446,6 +484,7 @@ import {
 } from "./support-ai";
 import {
   changeTeamRole,
+  getProjectShell,
   getSettingsRole,
   getTeamSettings,
   leaveTeam,
@@ -476,6 +515,10 @@ import {
   syncUsersOperation,
 } from "./users";
 import {
+  getUserPage,
+  getUsersPage,
+} from "./users-page";
+import {
   listVerifications,
   resumeVerifyAll,
   settleVerifications,
@@ -498,6 +541,20 @@ import {
   widgetMessagesHere,
 } from "./widget-messages";
 import {
+  appWidgetToken,
+  getWidgetIdeaNews,
+  listWidgetIdeas,
+  myChangelogReactions,
+  widgetSignIn,
+  widgetSignOut,
+} from "./widget-panel";
+import {
+  getWidgetDocs,
+  getWidgetFrame,
+  getWidgetHome,
+  getWidgetWhatsNew,
+} from "./widget-reads";
+import {
   createWorkflow,
   deleteWorkflow,
   getWorkflow,
@@ -519,9 +576,16 @@ export const all = [
   requestPasswordReset,
   completePasswordReset,
   listAccountProjects,
+  getAccount,
+  getAccountShell,
+  getAccountLicenses,
+  assignPlanLicense,
+  unassignAccountLicense,
+  claimPlanLicense,
   createProject,
   addSampleContent,
   removeSampleContent,
+  getSampleContent,
   setAvatar,
   setAutopilotEmails,
   getDevelopersSettings,
@@ -536,6 +600,7 @@ export const all = [
   updateProject,
   updatePropertyFormats,
   listTeam,
+  getProjectShell,
   getSettingsRole,
   getTeamSettings,
   getBillingSettings,
@@ -552,6 +617,13 @@ export const all = [
   acceptMyInvitation,
   declineMyInvitation,
   continueToPortal,
+  getPortalFeedback,
+  getPortalBoard,
+  getPortalPost,
+  getPortalShell,
+  getPortalFrame,
+  getPortalSignIn,
+  getPortalAccount,
   listInboxViews,
   getInboxList,
   getConversationLanguage,
@@ -568,6 +640,16 @@ export const all = [
   uploadWidgetAttachment,
   sendWidgetMessage,
   askWidgetPerson,
+  widgetSignIn,
+  widgetSignOut,
+  listWidgetIdeas,
+  getWidgetFrame,
+  getWidgetHome,
+  getWidgetWhatsNew,
+  getWidgetDocs,
+  getWidgetIdeaNews,
+  myChangelogReactions,
+  appWidgetToken,
   getCodeChangeButton,
   searchApp,
   getChangelogCover,
@@ -620,11 +702,13 @@ export const all = [
   listBoards,
   getRoadmap,
   getTeamRoadmap,
+  getPortalRoadmap,
   listChangelog,
   getTeamChangelog,
   getPortalChangelog,
   getPortalChangelogMenu,
   getPortalChangelogEntry,
+  getPortalChangelogByEmail,
   getChangelogEntry,
   reactToChangelogEntry,
   listChangelogComments,
@@ -668,6 +752,7 @@ export const all = [
   escalateReaderDocs,
   searchReaderDocs,
   logReaderDocsSearch,
+  chooseReaderLanguage,
   answerReaderArticle,
   countReaderArticleView,
   escalateDocs,
@@ -680,9 +765,13 @@ export const all = [
   getDocsArticle,
   getDocsHome,
   getDocsCollection,
+  getPortalDocsPage,
+  getPortalDocsOperation,
+  getPortalDocsSearch,
   getDocsTab,
   getNewArticle,
   getReports,
+  getReportsPage,
   createArticle,
   updateArticle,
   publishArticle,
@@ -708,6 +797,7 @@ export const all = [
   getArticleLanguageVersion,
   saveArticleLanguageVersion,
   startImport,
+  getHome,
   getImport,
   getImportSettings,
   reorderArticle,
@@ -747,6 +837,8 @@ export const all = [
   suggestGroupValues,
   listUsers,
   listCompanies,
+  getUsersPage,
+  getUserPage,
   getUser,
   syncUsersOperation,
   deleteUser,
@@ -792,11 +884,17 @@ export const all = [
   getBrandingBadge,
   updateBranding,
   checkLicense,
+  startLicenseCheckout,
   getUsage,
   getAiModels,
   updateAiModels,
   getAutopilotSettings,
   updateAutopilotSettings,
+  getAutopilotList,
+  getAutopilotNotices,
+  getAutopilotReviewPath,
+  getAutopilotActivity,
+  getAutopilotTarget,
   getCodeChangesTuning,
   getTuningPage,
   updateCodeChangesTuning,

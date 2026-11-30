@@ -85,9 +85,13 @@ type Fields<I extends z.ZodType> = {
    * run's `projectId` is empty. `public`: signing in itself (a sign-in link, a password reset), for anyone, signed in or
    * not, on a private portal too, never a key: internal mutations only, from the page's own site (the router's
    * publicProcedure); the portal is the one the request came to (its host), never what the input says, and the run's
-   * `projectId` is that portal's project, or empty off a portal. Checked before the run, never inside it (authorize).
+   * `projectId` is that portal's project, or empty off a portal. `portal`: what a portal shows anyone on its host before
+   * they may read it (a private portal's sign-in page: its name, branding, languages), for anyone, signed in or not, never
+   * a key: internal GETs only (the router's portalProcedure), for the portal the request came to (its host), never one the
+   * input names, never off a portal; what tells a portal's contents is a `reader` read. Checked before the run, never
+   * inside it (authorize).
    */
-  access: "team" | "admin" | "owner" | "anyone" | "reader" | "messages" | "account" | "public";
+  access: "team" | "admin" | "owner" | "anyone" | "reader" | "messages" | "account" | "public" | "portal";
   /**
    * The statuses besides those every operation may answer with (openapi.ts: `errorStatuses`) that its run, or a helper
    * it calls, can raise: 402 (its plan or credits), 404 (something its input names, where its path names nothing),
@@ -142,6 +146,10 @@ export function defineOperation<I extends z.ZodType, O>(definition: OperationDef
   // another site's page could make).
   if (definition.access === "public" && (!definition.internal || definition.method === "GET")) {
     throw new Error(`${definition.name}: a public operation is internal and not a GET`);
+  }
+  // What a portal shows anyone on its host: a page's read, never served elsewhere, never a change.
+  if (definition.access === "portal" && (!definition.internal || definition.method !== "GET")) {
+    throw new Error(`${definition.name}: a portal operation is internal and a GET`);
   }
   const { run, ...operation } = definition;
   runs.set(operation, (process.env.VITEST ? checked(definition) : run) as Run<z.ZodType, unknown>);
@@ -214,8 +222,8 @@ export async function authorize<C extends Context>(
   // Imported here: portal-readers.ts reaches the session, and membership.ts reaches operations, which import this file.
   const canRead = async (userId: string | null) => (await import("../auth/portal-readers")).canReadPortal({ id: projectId }, userId);
   const refusedReader = () => new OperationError(403, "forbidden", "This portal is private: sign in as one of its readers");
-  // Signing in: anyone, on a private portal too, but never a key (a key signs nobody in).
-  if (operation.access === "public") {
+  // Signing in, and what a portal shows anyone on its host: anyone, on a private portal too, but never a key.
+  if (operation.access === "public" || operation.access === "portal") {
     if (actor.kind === "apiKey") {
       throw new OperationError(403, "people_only", "An API key can't do this");
     }

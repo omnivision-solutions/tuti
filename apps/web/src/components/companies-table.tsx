@@ -6,8 +6,8 @@ import { PageNav } from "@/components/page-nav";
 import { buttonVariants } from "@/components/ui/button";
 import { askingTotal } from "@/lib/format";
 import { propertyHeadings, type PropertyFormats } from "@/lib/property-formats";
-import { call } from "@/server/operations/run";
-import { COMPANY_SORTS, listCompanies } from "@/server/operations/users";
+import { COMPANY_SORTS } from "@/server/operations/users";
+import { serverCaller } from "@/server/trpc/server";
 
 const PER_PAGE = 50;
 
@@ -18,19 +18,19 @@ type Sort = (typeof COMPANY_SORTS)[number];
  * them, the most first of the heading picked (users to start with); a company opens its users.
  */
 export async function CompaniesTable({
-  context,
+  slug,
   page,
   sort: asked,
   formats,
 }: {
-  context: Parameters<typeof call>[1];
+  slug: string;
   page: number;
   /** As the address has it: one companies.list doesn't know is by users. */
   sort: unknown;
   formats: PropertyFormats;
 }) {
   const sort: Sort = COMPANY_SORTS.find((s) => s === asked) ?? "users";
-  const { companies, property, nextCursor } = await call(listCompanies, context, { sort, limit: PER_PAGE, cursor: (page - 1) * PER_PAGE });
+  const { companies, property, nextCursor } = await (await serverCaller()).companies.list({ project: slug, sort, limit: PER_PAGE, cursor: (page - 1) * PER_PAGE });
   if (companies.length === 0 && page === 1) {
     return (
       <EmptyState

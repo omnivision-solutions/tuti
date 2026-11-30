@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { assignPlanLicense, unassignPlanLicense } from "@/server/plan-licenses";
+import { refusalOr, useTRPCClient } from "@/components/trpc";
 
 export type PlanLicenseView = {
   id: string;
@@ -55,6 +55,7 @@ function LicenseRow({ license, projects }: { license: PlanLicenseView; projects:
   const named = `${license.plan} license ${license.key}`;
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  const trpc = useTRPCClient();
   const statusRef = useRef<HTMLSpanElement>(null);
   const assigned = license.project?.slug ?? null;
   // Done, or refused and refreshed (it changed elsewhere), the pressed button is gone (Assign swaps for Unassign and back,
@@ -75,17 +76,17 @@ function LicenseRow({ license, projects }: { license: PlanLicenseView; projects:
       from.current = undefined;
     }
   }, [pending]);
-  const act = (run: () => Promise<{ error?: string }>, done: string) =>
+  const act = (run: () => Promise<unknown>, done: string) =>
     startTransition(async () => {
       from.current = state;
-      const { error } = await run();
-      if (error) {
-        toast.error(error);
-        // Refused because the license changed elsewhere (another tab, a refund): the row shows how it is now.
-        router.refresh();
-      } else {
+      try {
+        await run();
         toast.success(done);
+      } catch (error) {
+        toast.error(refusalOr(error, "Couldn't reach Tuti. Try again."));
       }
+      // The row as saved; refused, as it is now (the license changed elsewhere: another tab, a refund).
+      router.refresh();
     });
   const on = license.project && (
     <>
@@ -121,14 +122,14 @@ function LicenseRow({ license, projects }: { license: PlanLicenseView; projects:
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction disabled={pending} focusableWhenDisabled onClick={() => act(() => unassignPlanLicense(license.id), "License unassigned")}>
+              <AlertDialogAction disabled={pending} focusableWhenDisabled onClick={() => act(() => trpc.account.unassignLicense.mutate({ licenseId: license.id }), "License unassigned")}>
                 {pending ? "Unassigning…" : "Unassign"}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
       ) : license.project ? (
-        <Button variant="outline" data-license-control={license.id} aria-label={`${pending ? "Unassigning…" : "Unassign"} ${named}`} disabled={pending} focusableWhenDisabled onClick={() => act(() => unassignPlanLicense(license.id), "License unassigned")}>
+        <Button variant="outline" data-license-control={license.id} aria-label={`${pending ? "Unassigning…" : "Unassign"} ${named}`} disabled={pending} focusableWhenDisabled onClick={() => act(() => trpc.account.unassignLicense.mutate({ licenseId: license.id }), "License unassigned")}>
           {pending ? "Unassigning…" : "Unassign"}
         </Button>
       ) : license.revoked ? null : projects.length === 0 ? (
@@ -149,7 +150,7 @@ function LicenseRow({ license, projects }: { license: PlanLicenseView; projects:
               ))}
             </SelectContent>
           </Select>
-          <Button aria-label={`${pending ? "Assigning…" : "Assign"} ${named}`} disabled={pending || !project} focusableWhenDisabled onClick={() => act(() => assignPlanLicense(project, license.id), "License assigned")}>
+          <Button aria-label={`${pending ? "Assigning…" : "Assign"} ${named}`} disabled={pending || !project} focusableWhenDisabled onClick={() => act(() => trpc.planLicenses.assign.mutate({ project, licenseId: license.id }), "License assigned")}>
             {pending ? "Assigning…" : "Assign"}
           </Button>
         </div>

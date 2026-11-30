@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
-import { aiPaused } from "@tuti/jobs";
-import { codeChangesEnabled, planIncludes, TUNING } from "@tuti/shared";
+import { TUNING } from "@tuti/shared";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -13,8 +11,8 @@ import { PullRequestChip } from "@/components/pull-request-chip";
 import { TargetBadge } from "@/components/target-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { afterButton, reviewItem, targetBadge } from "@/lib/autopilot-words";
-import { getMembership } from "@/server/membership";
-import { type CodeChangeDetail, codeChangeDetail } from "@/server/operations/code-changes";
+import type { CodeChangeDetail } from "@/server/operations/code-changes";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Autopilot" };
 
@@ -47,18 +45,12 @@ function where(updates: Update[]) {
  */
 export default async function CodeChangeActivityPage(props: PageProps<"/app/[project]/autopilot/activity/[id]">) {
   const [{ project: slug, id }, searchParams] = await Promise.all([props.params, props.searchParams]);
-  const membership = await getMembership(slug);
-  const change = membership && (await codeChangeDetail(membership.project.id, id));
+  // On a plan without Autopilot it's kept, but can't be analysed again (codeChanges.analyse refuses). A retry waiting
+  // (`retryAt`), maybe for credits (`retryWaits`).
+  const { change, role, included, retryAt, retryWaits } = await (await serverCaller()).autopilot.activity({ project: slug, id });
   if (!change) {
     notFound();
   }
-  // On a plan without Autopilot it's kept, but can't be analysed again (codeChanges.analyse refuses).
-  const { plan, analyseCodeChanges } = await prisma.project.findUniqueOrThrow({ where: { id: membership.project.id }, select: { plan: true, analyseCodeChanges: true } });
-  const included = planIncludes(plan, "codeChanges");
-  // A retry waiting, while Autopilot is on and in the plan (else the sweep drops it); out of credits, it waits for some
-  // (the sweep skips it till then), whenever it's due.
-  const retryAt = codeChangesEnabled() && analyseCodeChanges && included ? change.retryAt : null;
-  const retryWaits = retryAt !== null && (await aiPaused(membership.project.id));
   const param = (name: string) => (typeof searchParams[name] === "string" ? searchParams[name] : null);
   // Back from Publish now or Stop in Autopilot's email (the act page): what it did, or who did it first.
   const done = afterButton(change.actions, param("done"), param("button"), param("update"), {
@@ -114,7 +106,7 @@ export default async function CodeChangeActivityPage(props: PageProps<"/app/[pro
             {/* Which values, said in full; owners and admins can open them (Settings → Autopilot → Advanced tuning). */}
             {change.tuned.length > 0 && (
               <span className="text-xs text-muted-foreground">
-                {membership.role === "MEMBER" ? (
+                {role === "MEMBER" ? (
                   "Ran with this project's tuning"
                 ) : (
                   <Link href={`/app/${slug}/settings/autopilot/tuning`} className="hover:underline">
@@ -136,7 +128,7 @@ export default async function CodeChangeActivityPage(props: PageProps<"/app/[pro
             </Alert>
           )}
           {!included && (
-            <PlanNotice feature="codeChanges" projectSlug={slug} admin={membership!.role !== "MEMBER"}>
+            <PlanNotice feature="codeChanges" projectSlug={slug} admin={role !== "MEMBER"}>
               It&apos;s kept, and can be analysed once the plan is back.
             </PlanNotice>
           )}

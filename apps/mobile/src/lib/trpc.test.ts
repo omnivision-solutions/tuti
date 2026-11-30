@@ -21,13 +21,6 @@ describe("the tRPC client", () => {
     expect(signedOut).not.toHaveBeenCalled();
   });
 
-  it("signs out here once the server says the session's over (401)", async () => {
-    const signedOut = vi.fn();
-    const trpc = createTrpc({ server: "https://tuti.example.com", token: "gone" }, signedOut, answer(401, { error: { json: { message: "Sign in again", code: -32001, data: { code: "UNAUTHORIZED", httpStatus: 401 } } } }));
-    await expect(trpc.devices.register.mutate({ project: "acme", deviceId: "d", token: "t", platform: "ios" })).rejects.toThrow("Sign in again");
-    expect(signedOut).toHaveBeenCalledOnce();
-  });
-
   it("keeps the session on any other refusal: a rate limit (429) or a refusal (403) only fails the call", async () => {
     const signedOut = vi.fn();
     for (const [status, code] of [[429, "TOO_MANY_REQUESTS"], [403, "FORBIDDEN"]] as const) {

@@ -7,11 +7,11 @@ import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { SIGNED_OUT } from "@/lib/read-access";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createArticle, publishArticle } from "./operations/docs";
 import { updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 import { searchTranslatedDocs } from "./translated-search";
 
 /** Translated articles' search data and each language's search (docs/plan.md L7). */

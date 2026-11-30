@@ -7,7 +7,7 @@ import { appUrl } from "@/lib/hosts";
 import { createApiKey } from "@/test/developers";
 import { KEEPALIVE_MS, listening } from "@/server/live";
 import { createConversation, replyToConversation, updateConversation } from "@/server/operations/conversations";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 import { request as browser } from "@/test/next-headers";
 

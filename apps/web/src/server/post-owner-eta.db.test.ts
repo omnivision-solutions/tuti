@@ -6,7 +6,7 @@ import { createPost } from "@/server/operations/create";
 import { updatePost } from "@/server/operations/manage";
 import { getPost } from "@/server/operations/read";
 import { recentlyShipped } from "@/server/post-lists";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, setPostEta, setPostOwner, signUp } from "@/test/helpers";
 import { SIGNED_OUT_VIEWER } from "./post-visibility";
 

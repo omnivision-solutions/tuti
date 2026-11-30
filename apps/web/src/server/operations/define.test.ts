@@ -49,6 +49,13 @@ test("signing in (access: public) is an internal mutation only: never in REST, M
   expect(() => defineOperation({ ...signIn, internal: undefined, path: "/check" } as unknown as typeof signIn)).toThrow("a public operation is internal and not a GET");
 });
 
+test("what a portal shows anyone on its address (access: portal) is an internal GET only: never in REST, MCP or the docs, never a change", () => {
+  const shell = { ...definition({}), access: "portal" as const, internal: true as const, path: undefined, method: "GET" as const };
+  expect(() => defineOperation(shell)).not.toThrow();
+  expect(() => defineOperation({ ...shell, method: "POST" as const })).toThrow("a portal operation is internal and a GET");
+  expect(() => defineOperation({ ...shell, internal: undefined, path: "/check" } as unknown as typeof shell)).toThrow("a portal operation is internal and a GET");
+});
+
 test("an operation's run is out of reach", () => {
   expect((defineOperation(definition({})) as { run?: unknown }).run).toBeUndefined();
   expect((updateAiFirst as { run?: unknown }).run).toBeUndefined();

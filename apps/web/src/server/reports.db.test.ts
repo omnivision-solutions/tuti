@@ -12,12 +12,12 @@ import ReportingInboxPage from "@/app/app/(workspace)/[project]/reporting/inbox/
 import ReportingSearchesPage from "@/app/app/(workspace)/[project]/reporting/searches/page";
 import ReportingOverviewPage from "@/app/app/(workspace)/[project]/reporting/page";
 import { type RangeKey, reportRange } from "@/lib/report-range";
+import { call } from "@/test/call";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { getDocsInsights } from "./operations/docs-insights";
 import { aiReport, docsReport, getReports, inboxReport } from "./operations/reports";
-import { call } from "./operations/run";
-import { reportingPage } from "./reporting";
+import { reportingPage } from "@/lib/reporting-page";
 
 // The pages render here outside Next's router, where the search params a client component reads (FilterPills') are none.
 // Its own over the setup's (src/test/setup.ts): the page's search params too, and the same stand-in router.
@@ -516,8 +516,9 @@ test("only the project's team sees Reporting", async () => {
       () => "shown",
       (error: { digest?: string }) => error.digest,
     );
+  // Signed out: to sign in (serverCaller), as every page the router reads for.
   actAs(null);
-  expect(await outcome()).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
+  expect(await outcome()).toBe("NEXT_REDIRECT;replace;/app/auth/sign-in;307;");
   actAs(await signUp(`Outsider ${randomUUID().slice(0, 4)}`));
   expect(await outcome()).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
   actAs(await addMember(project.id, "MEMBER"));
@@ -660,7 +661,7 @@ test("reports.get by plan: Free refused, Pro up to a month, Business every range
   // Its pages too, for no range, a locked one or one that isn't a range (an old bookmark).
   actAs(owner);
   for (const range of [undefined, "30d", "forever"]) {
-    expect((await reportingPage(project.slug, range)).range.days).toHaveLength(7);
+    expect((await reportingPage(project.slug, "docs", range)).range.days).toHaveLength(7);
   }
 });
 
@@ -689,4 +690,19 @@ test("on Free, Reporting's pages are made-up numbers, blurred under a card sayin
   expect(pro).toContain("7,777");
   expect(pro).toContain("|Past 30 days|");
   expect(pro).not.toContain("Past year");
+});
+
+test("a page shows the days its report was worked out over, even when midnight UTC passes while it's read", async () => {
+  vi.setSystemTime(new Date("2026-11-29T23:59:59.900Z"));
+  // Midnight passes as the report is read: a range worked out again after it would be the next day's.
+  const read = prisma.$queryRaw.bind(prisma);
+  const midnight = vi.spyOn(prisma, "$queryRaw").mockImplementation(((...args: Parameters<typeof prisma.$queryRaw>) => {
+    vi.setSystemTime(new Date("2026-11-30T00:00:01Z"));
+    return read(...args);
+  }) as typeof prisma.$queryRaw);
+  actAs(owner);
+  const { read: reports, range } = await reportingPage(project.slug, "docs", "7d");
+  midnight.mockRestore();
+  expect(range.today).toBe("2026-11-29");
+  expect(range.days).toEqual(reports.docs!.days);
 });

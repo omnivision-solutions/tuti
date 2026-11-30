@@ -3,7 +3,7 @@ import { prisma } from "@tuti/db";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { generateMetadata as boardMetadata } from "@/app/portal/[project]/(site)/feedback/[board]/page";
-import { actAs, callerNow, createBoard, createProject, deleteBoard, setBoardOff, signUp, untilWaitingOnLock, updateBoard } from "@/test/helpers";
+import { actAs, callerNow, createBoard, createProject, deleteBoard, onPortalHost, setBoardOff, signUp, untilWaitingOnLock, updateBoard } from "@/test/helpers";
 
 
 let project: Awaited<ReturnType<typeof createProject>>;
@@ -12,6 +12,7 @@ let boardId: string;
 beforeEach(async () => {
   const owner = await signUp();
   project = await createProject(owner);
+  onPortalHost(project.slug);
   boardId = project.boards[0]!.id;
   actAs(owner);
 });

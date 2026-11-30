@@ -6,7 +6,7 @@ import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { branding } from "@/server/operations/branding";
 import { topUpCredits } from "@/server/operations/credits";
 import { getPlan, setBadgeAddOn, subscribePlan } from "@/server/operations/plan";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** Refunds and disputes take back what was paid for (docs/plan.md, Plans): credits, the plan, the add-on. */

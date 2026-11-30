@@ -9,7 +9,7 @@ import { resumeEmailSending } from "@/server/email-pause";
 import { createComment, createPost } from "@/server/operations/create";
 import { mergePost } from "@/server/operations/manage";
 import { setVote } from "@/server/operations/more";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, setBoardOff, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 

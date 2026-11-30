@@ -45,7 +45,7 @@ export async function ArticleLanguageVersion({ slug, articleSlug, language }: { 
                 ) : (
                   change.before === null && <p className="text-sm text-muted-foreground">Its earlier {defaultName} isn&apos;t kept any more. As it is now:</p>
                 )}
-                <ArticleDiff before={shown(change.before ?? none)} after={shown(change.after)} same="Nothing changed in its text." />
+                <ArticleDiff before={shown(change.before ?? none)} after={shown(change.after)} same="Nothing changed in its text." mediaUrls={view.mediaUrls} />
               </>
             )}
           </section>

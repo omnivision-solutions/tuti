@@ -80,8 +80,11 @@ jest.mock("expo-router", () => ({
   router: { push: (path: string) => mockPush(path), canDismiss: () => mockOpen, dismissAll: () => mockDismissAll() },
 }));
 
-// A conversation a tap opened holds the update gate's restart (src/components/update-gate.tsx).
-const mockHoldUpdates = jest.fn();
+// A tap holds the update gate's restart (src/components/update-gate.tsx) while it's opened: one that opens its
+// conversation keeps the hold, one that opens nothing releases it.
+const mockRelease = jest.fn();
+const mockKeep = jest.fn();
+const mockHoldUpdates = jest.fn(() => ({ release: mockRelease, keep: mockKeep }));
 jest.mock("~/components/update-gate", () => ({ holdUpdates: () => mockHoldUpdates() }));
 
 const signedIn: Session = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme" };
@@ -118,6 +121,8 @@ beforeEach(() => {
   mockDismissAll.mockReset();
   mockPush.mockReset();
   mockHoldUpdates.mockClear();
+  mockRelease.mockClear();
+  mockKeep.mockClear();
   mockCall.mockReset().mockImplementation(async (procedure) => (procedure === "account.projects" ? { projects: [{ slug: "acme" }, { slug: "kite" }] } : {}));
   mockSetProject.mockClear();
 });
@@ -137,6 +142,8 @@ describe("a tapped notification", () => {
     expect(mockSetProject).not.toHaveBeenCalled();
     // An update downloading meanwhile waits for the next open, not restarting the app onto the Inbox.
     expect(mockHoldUpdates).toHaveBeenCalledTimes(1);
+    expect(mockKeep).toHaveBeenCalledTimes(1);
+    expect(mockRelease).not.toHaveBeenCalled();
   });
 
   it("opens its conversation once, when it launched the app, once the session is read", async () => {
@@ -186,13 +193,33 @@ describe("a tapped notification", () => {
     expect(mockSetProject.mock.invocationCallOrder[0]).toBeLessThan(mockPush.mock.invocationCallOrder[0]!);
   });
 
-  it("opens nothing for a project that isn't one of the teammate's (a notification left from another account)", async () => {
+  it("opens nothing for a project that isn't one of the teammate's (a notification left from another account), or when their projects can't be read", async () => {
     mockOpen = true;
     await render(<Harness />);
     await act(async () => mockSystem.onTap!(tap({ project: "orbit", conversation: 3 })));
+    mockCall.mockImplementation(async (procedure) => {
+      if (procedure === "account.projects") {
+        throw new Error("Offline");
+      }
+      return {};
+    });
+    await act(async () => mockSystem.onTap!(tap({ project: "kite", conversation: 3 })));
     expect(mockDismissAll).not.toHaveBeenCalled();
     expect(mockSetProject).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
+    // Nothing opened, nothing to keep the update from: each tap's hold is released.
+    expect(mockRelease).toHaveBeenCalledTimes(mockHoldUpdates.mock.calls.length);
+    expect(mockRelease).toHaveBeenCalledTimes(2);
+  });
+
+  it("says so when its project can't be switched to, and holds no update", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    mockSetProject.mockRejectedValueOnce(new Error("Keychain unavailable"));
+    await render(<Harness />);
+    await act(async () => mockSystem.onTap!(tap({ project: "kite", conversation: 3 })));
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(alert).toHaveBeenCalledWith("Couldn't switch project", "Keychain unavailable");
+    expect(mockRelease).toHaveBeenCalledTimes(1);
   });
 
   it("goes back to the Inbox before opening a conversation of the same project: never over a sheet", async () => {
@@ -225,6 +252,7 @@ describe("a tapped notification", () => {
     await act(async () => mockSystem.onTap!(tap({ project: "acme", conversation: 13 })));
     expect(mockPush).not.toHaveBeenCalled();
     expect(mockSetProject).not.toHaveBeenCalled();
+    expect(mockRelease).toHaveBeenCalledTimes(mockHoldUpdates.mock.calls.length);
   });
 
   it("opens nothing for a notification that isn't the server's, or an action other than the tap", async () => {
@@ -406,7 +434,7 @@ describe("the notifications' settings", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByRole("switch", { name: "Show message text" })).toHaveProp("value", true));
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-    expect(focus).toHaveBeenCalledWith(expect.objectContaining({ props: expect.anything() }), "focus");
+    expect(focus).toHaveBeenCalledWith(expect.objectContaining({ props: expect.objectContaining({ accessibilityLabel: "Show message text" }) }), "focus");
     expect(focus).toHaveBeenCalledTimes(1);
   });
 

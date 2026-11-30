@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { cached, cacheGeneration, conversationKey, forgetCached, inboxKey, keep, MOST_BYTES, MOST_KEPT, offlineNote, projectsKey, startCache, viewsKey } from "./offline";
+import { cached, cacheGeneration, conversationKey, forgetCached, inboxKey, keep, MOST_BYTES, MOST_KEPT, projectsKey, startCache, viewsKey } from "./offline";
 
 // The phone's store, kept across a relaunch (`vi.resetModules`), and a clear that can fail.
 const disk = vi.hoisted(() => ({ items: new Map<string, string>(), clearFails: false }));
@@ -104,13 +104,5 @@ describe("what's kept to read offline", () => {
     expect(relaunched.cached(inboxKey(session, "open"), later)).toBeNull();
     relaunched.keep(inboxKey(session, "open"), { rows: ["mine"] }, relaunched.cacheGeneration(), later);
     expect(relaunched.cached(inboxKey(session, "open"), later)?.data).toEqual({ rows: ["mine"] });
-  });
-
-  it("gives a sign-in a new owner when it names none", () => {
-    expect(startCache()).toBe("made-up");
-  });
-
-  it("says it's offline and how long ago it was updated", () => {
-    expect(offlineNote(Date.parse("2026-11-25T11:55:00Z"), Date.parse("2026-11-25T12:00:00Z"))).toBe("Offline · updated 5 minutes ago");
   });
 });

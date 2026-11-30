@@ -11,7 +11,8 @@ import RoadmapPage from "@/app/portal/[project]/(site)/roadmap/page";
 import WidgetPage from "@/app/portal/[project]/widget/page";
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
-import { actAs, createProject, findSimilarPosts, setBoardOff, signUp, type TestUser } from "@/test/helpers";
+import { call } from "@/test/call";
+import { actAs, createProject, findSimilarPosts, onPortalHost, setBoardOff, signUp, type TestUser } from "@/test/helpers";
 
 import { publishedEntries } from "./changelog-queries";
 import { getChangelogEntry, listChangelog } from "./operations/changelog";
@@ -21,12 +22,11 @@ import type { Actor } from "./operations/define";
 import { updatePost } from "./operations/manage";
 import { setSubscription, setVote } from "./operations/more";
 import { getPost, getRoadmap, listBoards, listComments, listPosts, roadmapColumns } from "./operations/read";
-import { call } from "./operations/run";
 import { firstBoardPath, portalHomePath } from "./portal-home";
 import { addSampleContent } from "./sample-content";
 import { accountPosts, boardStatusCounts, boardsWithCounts, postsLike, recentlyShipped, votersToEmail } from "./post-lists";
 import { postViewer, SIGNED_OUT_VIEWER, TEAM_VIEWER } from "./post-visibility";
-import { widgetIdeas } from "./widget";
+import { widgetIdeas } from "@/test/widget-panel";
 import { ideaNews } from "./widget-home";
 
 /**
@@ -304,6 +304,7 @@ test("the changelog lists only an entry's public posts to readers; boards that a
     return find((await WidgetPage({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve({ tab: "feedback" }) } as never)) as ReactNode);
   };
   actAs(null);
+  onPortalHost(project.slug);
   expect(await widgetBoard()).toBe("feature-requests");
   expect((await boardsWithCounts(project.id, SIGNED_OUT_VIEWER)).map((board) => board.slug)).toEqual(["feature-requests"]);
   const request = new Request("http://x");

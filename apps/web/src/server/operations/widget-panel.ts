@@ -1,0 +1,211 @@
+import { prisma } from "@tuti/db";
+import { SignJWT } from "jose";
+import { cookies } from "next/headers";
+import { z } from "zod";
+
+import { appWidgetProject } from "@/lib/app-portal";
+
+import { ACTIVE_STATUSES, parsePostFilters, TEAM_SORTS } from "@/lib/post-filters";
+import { REACTIONS, type Reaction } from "@/lib/reactions";
+
+import { WIDGET_READER_COOKIE } from "../auth/portal-readers";
+import { verifySsoToken } from "../auth/sso";
+import { widgetToken } from "../auth/widget-session";
+import { canActIn } from "../membership";
+import { boardPosts } from "../post-lists";
+import { postViewer } from "../post-visibility";
+import { ideaNews } from "../widget-home";
+import { type Actor, actingUserId, defineOperation } from "./define";
+
+/**
+ * The widget's panel on customers' sites (server/auth/widget-session.ts for its tokens): signing the page's person in and
+ * out, and what its Feedback, Home and What's new read for whoever's calling (the widget's person, by widgetCall's
+ * token; else the portal's session, on the portal's own site).
+ */
+
+// Lets the panel's pages show a private portal to whoever the page signed in (see portal-access.ts).
+// Partitioned: kept per embedding site, never shared across sites; gone when the browser closes or the token expires.
+const readerCookie = { httpOnly: true, sameSite: "none", secure: true, partitioned: true, path: "/" } as const;
+
+/** One of the widget's ideas: what its Feedback list shows, with whether the caller voted for it. */
+const idea = z.object({
+  id: z.string(),
+  number: z.number().int(),
+  title: z.string(),
+  status: z.enum(["OPEN", "UNDER_REVIEW", "PLANNED", "IN_PROGRESS", "COMPLETED", "CLOSED"]),
+  voteCount: z.number().int(),
+  board: z.object({ slug: z.string() }),
+  voted: z.boolean(),
+});
+export type WidgetIdea = z.infer<typeof idea>;
+
+const person = z.object({ id: z.string(), token: z.string(), name: z.string(), named: z.boolean(), email: z.string().nullable() });
+
+/**
+ * Trades an SSO token from the project's own app for a widget token, and says who signed in (`person`), or why not
+ * (`refused`). On the portal the request came to (the panel's), whose reader cookie it sets: whoever the page signed in
+ * before isn't who's here now unless this token says so.
+ */
+export const widgetSignIn = defineOperation({
+  name: "widgetSession.signIn",
+  title: "Sign in to the widget",
+  summary: "Trade a single sign-on token from the project's app for a widget token, on the portal the request came to.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "public",
+  input: z.object({ token: z.string().max(8192) }),
+  output: z.object({ person: person.nullable(), refused: z.string().nullable() }),
+  run: async ({ projectId }, { token: ssoToken }) => {
+    const jar = await cookies();
+    jar.set(WIDGET_READER_COOKIE, "", { ...readerCookie, maxAge: 0 });
+    const project = projectId ? await prisma.project.findUnique({ where: { id: projectId }, select: { id: true, ssoSecret: true } }) : null;
+    if (!project?.ssoSecret) {
+      return { person: null, refused: "Single sign-on isn't set up for this project" };
+    }
+    const verified = await verifySsoToken({ id: project.id, ssoSecret: project.ssoSecret }, ssoToken);
+    if ("error" in verified) {
+      return { person: null, refused: "Couldn't sign you in" };
+    }
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: verified.userId }, select: { name: true, ssoIdentity: { select: { email: true } } } });
+    const token = widgetToken(project.id, verified.userId);
+    jar.set(WIDGET_READER_COOKIE, token, readerCookie);
+    // Their account's id (whose conversation the docs' assistant shows), and the email the customer's app gave, if any
+    // (what "Ask a person" starts with). `named`: their app gave their name this time (Home greets them by it).
+    return { person: { id: verified.userId, token, name: user.name, named: verified.named, email: user.ssoIdentity?.email ?? null }, refused: null };
+  },
+});
+
+/** The page has nobody signed in now: the panel's pages stop showing a private portal to whoever was. */
+export const widgetSignOut = defineOperation({
+  name: "widgetSession.signOut",
+  title: "Sign out of the widget",
+  summary: "Forget who the page signed in to the widget, on the portal the request came to.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "public",
+  input: z.object({}),
+  output: z.object({}),
+  run: async () => {
+    (await cookies()).set(WIDGET_READER_COOKIE, "", { ...readerCookie, maxAge: 0 });
+    return {};
+  },
+});
+
+/**
+ * The widget's ideas, across the project's boards: the trending ones not done yet, or `mine`, those its caller posted or
+ * voted for, every status, newest first; with whether they voted for each. Someone who may not act in the project (a
+ * token outlives a reader's access to a private portal) reads as nobody.
+ */
+export const listWidgetIdeas = defineOperation({
+  name: "widgetIdeas.list",
+  title: "List the widget's ideas",
+  summary: "The project's trending ideas not done yet, or the caller's own and those they voted for, for the widget's Feedback.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "reader",
+  input: z.object({ mine: z.boolean().default(false) }),
+  output: z.object({ ideas: z.array(idea) }),
+  run: async ({ actor, projectId }, { mine }) => ({ ideas: await ideasFor(actor, projectId, mine) }),
+});
+
+async function ideasFor(actor: Actor, projectId: string, mine: boolean): Promise<WidgetIdea[]> {
+  const userId = actor.kind === "user" && (await canActIn(actor.userId, projectId)) ? actor.userId : null;
+  if (mine && !userId) {
+    return [];
+  }
+  const filters = parsePostFilters({}, TEAM_SORTS, mine ? "new" : "trending");
+  // The widget's person: a reader whatever their role (Actor's viaWidget).
+  const viewer = await postViewer(projectId, userId, actor.kind === "user" && !!actor.viaWidget);
+  const { posts } = await boardPosts({ projectId }, filters, viewer, { statuses: mine ? undefined : ACTIVE_STATUSES, mine });
+  return posts.map((post) => ({
+    id: post.id,
+    number: post.number,
+    title: post.title,
+    status: post.status,
+    voteCount: post.voteCount,
+    board: { slug: post.board.slug },
+    voted: post.votes.length > 0,
+  }));
+}
+
+/**
+ * The news of the caller's ideas (Home's "Your ideas"): posts they posted or voted on that moved to a roadmap status. For
+ * whoever may read the portal, as widgetIdeas.list; someone who may not act in the project (a token outlives a reader's
+ * access to a private portal) has none.
+ */
+export const getWidgetIdeaNews = defineOperation({
+  name: "widgetIdeas.news",
+  title: "Read the widget's idea news",
+  summary: "The caller's ideas that moved to a roadmap status lately, for the widget's Home.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "reader",
+  input: z.object({}),
+  output: z.object({ news: z.array(z.object({ title: z.string(), status: z.string(), href: z.string(), at: z.string() })) }),
+  run: async ({ actor, projectId }) => {
+    const userId = actor.kind === "user" && (await canActIn(actor.userId, projectId)) ? actor.userId : null;
+    return { news: userId ? await ideaNews(projectId, userId, undefined, true) : [] };
+  },
+});
+
+/** The reactions the caller left on a published entry (What's new in the widget): none on one that isn't. */
+export const myChangelogReactions = defineOperation({
+  name: "changelog.myReactions",
+  title: "Your reactions to an entry",
+  summary: "The reactions the caller left on a published changelog entry.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "anyone",
+  input: z.object({ number: z.number().int().min(1).max(2_147_483_647) }),
+  output: z.object({ reactions: z.array(z.enum(REACTIONS)) }),
+  run: async ({ actor, projectId }, { number }) => {
+    const reactions = await prisma.changelogReaction.findMany({
+      where: { userId: actingUserId(actor), entry: { projectId, number, publishedAt: { not: null } } },
+      select: { kind: true },
+    });
+    return { reactions: reactions.map((reaction) => reaction.kind.toLowerCase() as Reaction) };
+  },
+});
+
+/**
+ * A sign-in token for Tuti's own widget in the team app (ownPortal.widgetProject; components/app-widget.tsx), made as any
+ * app signs its users in to its widget (docs/sso.md): signed with that project's SSO secret, the account's id as `sub`.
+ * None while that project has SSO off: the widget is signed out. A POST: it hands out a credential.
+ */
+export const appWidgetToken = defineOperation({
+  name: "appWidget.token",
+  title: "Sign in to Tuti's widget",
+  summary: "A short-lived sign-in token for Tuti's own widget in the team app, for the signed-in account.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "account",
+  input: z.object({}),
+  output: z.object({ token: z.string().nullable() }),
+  run: async ({ actor }) => {
+    const slug = appWidgetProject();
+    const project = slug ? await prisma.project.findUnique({ where: { slug }, select: { ssoSecret: true } }) : null;
+    if (!project?.ssoSecret) {
+      return { token: null };
+    }
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: actingUserId(actor) }, select: { id: true, name: true, email: true, emailVerified: true, image: true } });
+    const token = await new SignJWT({
+      name: user.name,
+      // Only a verified address gets the project's emails.
+      ...(user.emailVerified && { email: user.email }),
+      ...(user.image?.startsWith("https://") && { avatar: user.image }),
+    })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(user.id)
+      .setJti(crypto.randomUUID())
+      .setIssuedAt()
+      .setExpirationTime("5m")
+      .sign(new TextEncoder().encode(project.ssoSecret));
+    return { token };
+  },
+});

@@ -4,12 +4,12 @@ import { glossaryChangedFor, handlers, languageTranslationsDone, sourceSections,
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { actAs, callerNow, createProject, saveFromVersionEditor, signUp, type TestUser } from "@/test/helpers";
 
 import { articleLanguages } from "./changelog-languages";
 import { createArticle, publishArticle, updateArticle } from "./operations/docs";
 import { retranslateLanguage, updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 import { behindChanges, getTranslation, keepTranslationUpToDate, publishTranslation, readArticleVersion, saveTranslation, updateTranslationSections } from "./operations/translations";
 
 /** Retranslating and unpublished changes (docs/plan.md, Languages, L6 part three). */

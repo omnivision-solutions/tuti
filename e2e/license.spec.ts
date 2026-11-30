@@ -20,6 +20,9 @@ test("someone buying a licence sees which installation and project it's for, and
   await expect(page.getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", "/terms");
   await checkpoint(page, "license-page");
 
+  // A second tab, open from before it's bought.
+  const stale = await page.context().newPage();
+  await stale.goto(`${CLOUD_URL}/app/license?installation=${installation}&project=${project}`);
   // Stripe's page (the fake), then back, licensed: the installation's next check gets its key.
   await page.getByRole("button", { name: "Buy for $49 a month" }).click();
   await page.getByRole("button", { name: "Subscribe" }).click();
@@ -35,6 +38,11 @@ test("someone buying a licence sees which installation and project it's for, and
   await trial.close();
   await expect(page.getByRole("button", { name: "Buy for $49 a month" })).toBeHidden();
   await checkpoint(page, "license-page-licensed");
+  // The tab from before: Buy isn't sold twice, and the page shows it's licensed.
+  await stale.getByRole("button", { name: "Buy for $49 a month" }).click();
+  await expect(stale.getByRole("status")).toContainText("This project is licensed.");
+  await expect(stale.getByRole("button", { name: "Buy for $49 a month" })).toBeHidden();
+  await stale.close();
 
   // Without the ids, it says where to start.
   await page.goto(`${CLOUD_URL}/app/license?installation=${installation}`);

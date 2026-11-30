@@ -2,10 +2,10 @@ import { expect, test } from "vitest";
 
 import { POST as trpcPost } from "@/app/api/trpc/[trpc]/route";
 import { appUrl } from "@/lib/hosts";
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 import { createTab } from "./operations/docs";
-import { call } from "./operations/run";
 
 const SPEC = "openapi: 3.1.0\ninfo:\n  title: Acme\n  version: '1'\npaths:\n  /posts:\n    get:\n      summary: List posts\n";
 const NOTHING_TO_SHOW = "openapi: 3.1.0\ninfo:\n  title: Acme\n  version: '1'\npaths: {}\n";

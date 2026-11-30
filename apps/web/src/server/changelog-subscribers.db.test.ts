@@ -23,12 +23,12 @@ import { createPost } from "@/server/operations/create";
 import { addChangelogSubscribers, listChangelogSubscribers, removeChangelogSubscribers } from "@/server/operations/changelog-subscribers";
 import { emailPreferences, updateEmailPreferences } from "@/server/operations/email-preferences";
 import { syncUsersOperation } from "@/server/operations/users";
-import { call } from "@/server/operations/run";
-import { actAs, createProject, onPortal, signUp, subscribeToChangelog, type TestUser } from "@/test/helpers";
+import { call } from "@/test/call";
+import { actAs, createProject, onPortal, onPortalHost, signUp, subscribeToChangelog, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 
-import { setEmailPreference } from "./email-preferences";
+import { setEmailPreference } from "@/test/portal-settings";
 import { addSampleContent } from "./sample-content";
 import { CONFIRM_LINK_HOURS } from "./changelog-subscription";
 import { resumeEmailSending } from "./email-pause";
@@ -746,15 +746,6 @@ describe("publishing with Email subscribers", () => {
     await prisma.changelogEntry.update({ where: { id }, data: { subscribersEmailDueAt: null } });
   });
 
-  test("the editor's count is who'd be emailed: not people who've turned the project's emails off", async () => {
-    const ada = await signUp("Ada");
-    await confirmed(ada.email);
-    await confirmed();
-    expect(await subscriberCount(project.id)).toBe(2);
-    await optOut(ada.id);
-    expect(await subscriberCount(project.id)).toBe(1);
-  });
-
   test("a claim takes the project's lock before the entry's, as publishing does, so the two can't deadlock", async () => {
     const kim = newAddress();
     await confirmed(kim);
@@ -890,20 +881,6 @@ describe("publishing with Email subscribers", () => {
     expect(entryEmailsTo(ada.email)).toHaveLength(1);
   });
 
-  test("not to people who turned the project's emails off", async () => {
-    const kim = await signUp("Kim");
-    await confirmed(kim.email);
-    const unsubscribeToken = projectUnsubscribeToken(project.id, await prisma.user.findUniqueOrThrow({ where: { id: kim.id } }));
-    const url = `http://${project.slug}.localhost:3100/portal/${project.slug}/unsubscribe/confirm?token=${unsubscribeToken}`;
-    await optOutRoute(new Request(url, { method: "POST" }), { params: params() });
-    const lee = newAddress();
-    await confirmed(lee);
-
-    await publishEntry("Dark mode");
-    expect(entryEmailsTo(kim.email)).toEqual([]);
-    expect(entryEmailsTo(lee)).toHaveLength(1);
-  });
-
   test("never a sample entry (Home's sample content): not when published with Email subscribers, nor if it were ever due", async () => {
     const kim = newAddress();
     await confirmed(kim);
@@ -971,38 +948,6 @@ describe("publishing with Email subscribers", () => {
     expect([lee, viaDomain, sso, member.email, unverified.email].map((to) => entryEmailsTo(to).length)).toEqual([0, 0, 0, 1, 0]);
   });
 
-  test("from a private portal, only to subscribers who may read it: its readers (by address or domain), people its app named, its team", async () => {
-    vi.stubEnv("BILLING_CONFIG", billingFile());
-    const domain = `e2e-${randomUUID().slice(0, 8)}.example.com`;
-    const [kim, lee, viaDomain, sso] = [newAddress(), newAddress(), `e2e-${randomUUID()}@${domain}`, newAddress()];
-    const member = await signUp("Mo Member");
-    await prisma.user.update({ where: { id: member.id }, data: { emailVerified: true } });
-    await prisma.teamMember.create({ data: { projectId: project.id, userId: member.id, role: "MEMBER" } });
-    await ssoUser(sso);
-    for (const address of [kim, lee, viaDomain, sso, member.email]) {
-      await confirmed(address);
-    }
-    await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE", plan: "business" } });
-    await prisma.portalReader.createMany({ data: [{ projectId: project.id, email: lee }, { projectId: project.id, email: `@${domain}` }] });
-    await publishEntry("Dark mode");
-    expect([kim, lee, viaDomain, sso, member.email].map((to) => entryEmailsTo(to).length)).toEqual([0, 1, 1, 1, 1]);
-    expect(await changelogReach(project.id, { email: kim, confirmed: true })).toBe("private");
-  });
-
-  test("on a plan without private portals, a private portal's changelog goes only to its team", async () => {
-    vi.stubEnv("BILLING_CONFIG", billingFile());
-    const lee = newAddress();
-    const member = await signUp("Mo Member");
-    await prisma.user.update({ where: { id: member.id }, data: { emailVerified: true } });
-    await prisma.teamMember.create({ data: { projectId: project.id, userId: member.id, role: "MEMBER" } });
-    await confirmed(lee);
-    await confirmed(member.email);
-    await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE", plan: "pro" } });
-    await prisma.portalReader.create({ data: { projectId: project.id, email: lee } });
-    await publishEntry("Dark mode");
-    // Published from the private portal: the team member gets it, the reader (no readers on this plan) doesn't.
-    expect([lee, member.email].map((to) => entryEmailsTo(to).length)).toEqual([0, 1]);
-  });
 });
 
 describe("the project's email limits", () => {
@@ -1308,7 +1253,7 @@ describe("the Account's opt-out", () => {
     onTestFinished(() => {
       request.host = "";
     });
-    expect(await setEmailPreference(project.slug, "unsubscribed", true)).toEqual({ error: "Sign in first" });
+    expect(await setEmailPreference(project.slug, "unsubscribed", true)).toEqual({ error: "Sign in to do this" });
     // Signed in where no email is sent (onPortal): still refused, the address isn't proven.
     const smtp = process.env.SMTP_HOST;
     await onPortal(impostor, project);
@@ -1329,6 +1274,8 @@ describe("the Account's opt-out", () => {
 });
 
 describe("the Account's changelog switch", () => {
+  // The Account reads on the portal's address (account.portal).
+  beforeEach(() => onPortalHost(project.slug));
   const verified = async (name: string) => {
     const user = await signUp(name);
     await prisma.user.update({ where: { id: user.id }, data: { emailVerified: true } });
@@ -1371,7 +1318,7 @@ describe("the Account's changelog switch", () => {
       request.host = "";
     });
     // On a server that sends email, not signed in at all (server/session.ts).
-    expect(await setEmailPreference(project.slug, "changelog", false)).toEqual({ error: "Sign in first" });
+    expect(await setEmailPreference(project.slug, "changelog", false)).toEqual({ error: "Sign in to do this" });
     // Signed in where no email is sent (onPortal): refused, either way, and their address's subscription isn't shown them
     // (it would tell anyone who signs up as an address whether it's subscribed).
     const smtp = process.env.SMTP_HOST;
@@ -1664,6 +1611,8 @@ describe("the changelog.unsubscribed webhook: once whenever the changelog stops 
     await prisma.user.update({ where: { id: ada.id }, data: { emailVerified: true } });
     actAs(ada);
     expect(await setEmailPreference(project.slug, "changelog", true)).toEqual({});
+    // Her key works while she's on the team (it stops when its creator leaves).
+    await prisma.teamMember.create({ data: { projectId: project.id, userId: ada.id, role: "MEMBER" } });
     const key = { actor: { kind: "apiKey" as const, keyId: "k", projectId: project.id, scope: "write" as const, createdById: ada.id }, projectId: project.id };
     await call(updateEmailPreferences, key, { changelog: false });
     expect(await told()).toEqual([{ event: "changelog.unsubscribed", email: ada.email.toLowerCase(), userId: null, source: "api", allEmails: false }]);

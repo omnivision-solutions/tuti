@@ -1,17 +1,31 @@
 import { diffBlocks, nearChanges } from "@tuti/content";
 import { RichText } from "@tuti/content/react";
 
-import { displayDoc } from "@/server/content";
-import { mediaUrls } from "@/server/media-urls";
+import type { MediaUrls } from "@tuti/content/media";
+
+import { displayDoc } from "@/lib/display-doc";
 
 type ArticleVersion = { title: string; body: string; content: unknown; collection: { name: string } | null };
 
 /**
  * What changed from one version of an article to another: its title, collection and blocks, formatted
  * as readers see them. `same` says there's nothing. With `around`, only the changed blocks show, each
- * with that many unchanged ones on either side.
+ * with that many unchanged ones on either side. `mediaUrls`: its images' and videos' addresses, from the read that gave
+ * both versions.
  */
-export async function ArticleDiff({ before, after, same, around }: { before: ArticleVersion; after: ArticleVersion; same: string; around?: number }) {
+export function ArticleDiff({
+  before,
+  after,
+  same,
+  around,
+  mediaUrls: media,
+}: {
+  before: ArticleVersion;
+  after: ArticleVersion;
+  same: string;
+  around?: number;
+  mediaUrls: MediaUrls | null;
+}) {
   const [a, b] = [displayDoc(before), displayDoc(after)];
   const all = diffBlocks(a, b);
   const blocks = around === undefined ? all : nearChanges(all, around);
@@ -22,7 +36,6 @@ export async function ArticleDiff({ before, after, same, around }: { before: Art
   if (fields.length === 0 && all.every((block) => block.kind === "same")) {
     return <p className="text-sm text-muted-foreground">{same}</p>;
   }
-  const media = await mediaUrls(a, b);
   return (
     <div className="flex flex-col gap-1 text-sm break-words">
       {fields.map((field) => (

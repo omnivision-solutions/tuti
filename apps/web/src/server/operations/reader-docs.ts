@@ -15,6 +15,7 @@ import { type Context, defineOperation, OperationError } from "./define";
 import { answerOutput, answerQuestion, askFields, rateAnswer } from "./docs-ask";
 import { escalateFields, escalateQuestion } from "./docs-escalate";
 import { answerFields, saveAnswer } from "./docs-insights";
+import { SEARCH_PAGE_RESULTS } from "./docs-portal";
 
 /**
  * "Ask AI" on the portal (its search box's assistant, /docs?q=) and in the widget, for anyone who may read the portal,
@@ -223,8 +224,8 @@ export const logReaderDocsSearch = defineOperation({
   output: z.object({}),
   run: async (context, { q, results }) => {
     peopleOnly(context);
-    // As many as the box shows at most: a count it couldn't have shown is taken as the nearest it could.
-    logSearch(context.projectId, q.slice(0, 200), Math.min(Math.max(Math.trunc(results) || 0, 0), AS_TYPED_RESULTS));
+    // As many as a search shows at most (the results page's): a count it couldn't have shown is taken as the nearest it could.
+    logSearch(context.projectId, q.slice(0, 200), Math.min(Math.max(Math.trunc(results) || 0, 0), SEARCH_PAGE_RESULTS));
     return {};
   },
 });

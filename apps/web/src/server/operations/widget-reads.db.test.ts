@@ -1,0 +1,183 @@
+import { prisma } from "@tuti/db";
+import { isValidElement, type ReactNode } from "react";
+import { expect, test } from "vitest";
+
+import WidgetPage from "@/app/portal/[project]/widget/page";
+import { DocsSearchLog } from "@/components/docs-search-log";
+import { WidgetDocs } from "@/components/widget-docs";
+import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
+import { call } from "@/test/call";
+import { actAs, createProject, inGroupNamed, onPortalHost, signUp } from "@/test/helpers";
+import { request } from "@/test/next-headers";
+
+import { requestContext } from "../trpc/context";
+import { createCaller } from "../trpc/server";
+import { searchesLogged } from "../docs-search";
+import { createChangelogEntry, publishChangelogEntry } from "./changelog";
+import { createArticle, publishArticle } from "./docs";
+import { updateLanguages } from "./languages";
+
+/** In what a locked article says, and nowhere else. */
+const SECRET = "zebra";
+
+/** A caller as a request to /api/trpc on the portal's address, signed out. */
+const caller = async () => createCaller(await requestContext(new Headers({ host: request.host })));
+
+/** The props of the first element of component `type` in a tree (components in it aren't run). */
+function propsOf<P>(node: ReactNode, type: (props: P) => ReactNode): P | undefined {
+  if (Array.isArray(node)) {
+    return node.map((child) => propsOf(child, type)).find(Boolean);
+  }
+  if (!isValidElement<{ children?: ReactNode }>(node)) {
+    return undefined;
+  }
+  return node.type === type ? (node.props as P) : propsOf(node.props.children, type);
+}
+
+/** A project with Messages on (its team's faces), an update, an article for everyone and one for a group shown with a lock. */
+async function widget() {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  onPortalHost(project.slug);
+  const teammate = await signUp("Teammate");
+  await prisma.teamMember.create({ data: { projectId: project.id, userId: teammate.id, role: "MEMBER" } });
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
+  await prisma.changelogEntry.create({ data: { projectId: project.id, number: 1, title: "Dark mode is here", body: "Turn it on.", publishedAt: new Date(), announced: true } });
+  const as = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  const group = await prisma.readerGroup.create({ data: { projectId: project.id, key: "vip-group", name: "VIPs", conditions: inGroupNamed("vip-group") } });
+  for (const [title, body] of [
+    ["Getting started", "Start here, then set up sign-in."],
+    ["Single sign-on", `The ${SECRET} setup for sign-in.`],
+  ]) {
+    const { slug } = await call(createArticle, as, { title, body });
+    await call(publishArticle, as, { slug });
+  }
+  const locked = await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug: "single-sign-on" }, select: { id: true, publicId: true } });
+  await prisma.article.update({ where: { id: locked.id }, data: { access: "GROUPS", noAccess: "LOCK", groups: { create: { groupId: group.id } } } });
+  actAs(null);
+  return { owner, teammate, project, group, locked };
+}
+
+test("the widget's reads (open to any reader at /api/trpc) give no one's id, no article's raw text or who may read it, nor anything a locked article says", async () => {
+  const { owner, teammate, project, group, locked } = await widget();
+  const reader = await caller();
+  const p = project.slug;
+  const reads = await Promise.all([
+    reader.widget.frame({ project: p, tab: "messages" }),
+    reader.widget.home({ project: p, docs: true }),
+    reader.widget.whatsNew({ project: p }),
+    reader.widget.docs({ project: p }),
+    reader.widget.docs({ project: p, article: "getting-started" }),
+    reader.widget.docs({ project: p, article: "single-sign-on" }),
+    reader.widget.docs({ project: p, q: "sign-in" }),
+  ]);
+  const text = JSON.stringify(reads);
+  // What they're for: the team's faces (an initial and a picture, never a name), the update, the article, the locked one by its title.
+  expect((reads[0] as { team: { faces: unknown[] } }).team.faces).toContainEqual({ initial: "T", image: null });
+  for (const name of ["Teammate", "Owner"]) {
+    expect(text).not.toContain(name);
+  }
+  expect(text).toContain("Dark mode is here");
+  expect(text).toContain("Start here");
+  expect(text).toContain("Single sign-on");
+  const entry = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id }, select: { id: true } });
+  for (const id of [owner.id, teammate.id, project.id, group.id, group.key, locked.id, locked.publicId, entry.id]) {
+    expect(text).not.toContain(id);
+  }
+  expect(text).not.toContain(SECRET);
+  const [, , , , article, lockedRead] = reads as { view: { article: object } }[];
+  expect(Object.keys(article!.view.article).sort()).toEqual(
+    ["collection", "description", "doc", "language", "listing", "noindex", "publishedAt", "restricted", "sample", "tab", "title", "untranslated", "updatedAt"],
+  );
+  expect(Object.keys(lockedRead!.view.article).sort()).toEqual(["collection", "language", "signedIn", "slug", "tab", "title", "untranslated"]);
+});
+
+/**
+ * A page's tree with its server components run, as the server renders them: each async function component awaited, down
+ * the tree (client components and plain helpers stay elements). What one of them throws, the caller sees.
+ */
+async function rendered(node: ReactNode): Promise<void> {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      await rendered(child);
+    }
+    return;
+  }
+  if (!isValidElement<Record<string, unknown>>(node)) {
+    return;
+  }
+  const { type, props } = node;
+  if (typeof type === "function" && type.constructor.name === "AsyncFunction") {
+    return rendered(await (type as (props: object) => Promise<ReactNode>)(props));
+  }
+  await rendered(props.children as ReactNode);
+}
+
+test("a malformed widget address is the panel's own answer, never a server error: an article no page could name, a search or update that can't be one", async () => {
+  const { project } = await widget();
+  // The panel at `searchParams`, its tab's server components rendered (WidgetDocs, WhatsNew, WhatsNewEntry and theirs).
+  const open = async (searchParams: Record<string, string>) =>
+    rendered((await WidgetPage({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve(searchParams) } as never)) as ReactNode);
+  for (const article of ["x".repeat(201), "a\u0000b"]) {
+    // The article page's "not found", as for any other.
+    const docs = (await WidgetDocs({ projectSlug: project.slug, query: "", article })) as { props: { view: unknown } };
+    expect(docs.props.view).toEqual({ kind: "missing" });
+    await open({ tab: "docs", article });
+  }
+  await open({ tab: "docs", q: "a\u0000b" });
+  for (const entry of ["0", "x", "99999999999", "1"]) {
+    await open({ tab: "whats-new", entry });
+  }
+});
+
+test("a search in the widget's Help center is counted from the browser (DocsSearchLog) with the results it shows; reading it writes nothing", async () => {
+  const { project } = await widget();
+  const searched = async (q: string) => propsOf((await WidgetDocs({ projectSlug: project.slug, query: q })) as ReactNode, DocsSearchLog);
+  expect(await searched("sign-in")).toEqual({ project: project.slug, q: "sign-in", results: 1 });
+  expect(await searched("quantum flux")).toEqual({ project: project.slug, q: "quantum flux", results: 0 });
+  // Matching only an article locked for them: listed by its title, but a failed search in the team's insights, as before.
+  expect(await searched("Single sign-on")).toEqual({ project: project.slug, q: "Single sign-on", results: 0 });
+  // Any count still on its way has landed: reading wrote none.
+  await searchesLogged();
+  expect(await prisma.docsSearchDay.count({ where: { projectId: project.id } })).toBe(0);
+});
+
+test("at a language's address the panel's updates read in that language where they're translated: What's new, Home's latest and the update itself alike", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  onPortalHost(project.slug);
+  const as = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  await call(updateLanguages, as, { languages: [{ code: "de", live: true, newPages: "manual" }] });
+  const { number } = await call(createChangelogEntry, as, { title: "Dark mode is here", body: "Switch themes from your profile menu." });
+  await call(publishChangelogEntry, as, { number });
+  const { id: entryId } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number } });
+  await prisma.changelogTranslation.create({
+    data: { entryId, projectId: project.id, language: "de", automatic: false, title: "Dunkelmodus ist da", body: "Wechsle das Design im Profilmenü.", publishedAt: new Date() },
+  });
+  actAs(null);
+  // The panel at /de/widget: its calls say the page's language (as the portal's pages' do).
+  const german = createCaller(await requestContext(new Headers({ host: request.host, [PAGE_LANGUAGE_HEADER]: "de" })));
+  const [list, home, entry] = await Promise.all([
+    german.widget.whatsNew({ project: project.slug }),
+    german.widget.home({ project: project.slug, docs: false }),
+    german.changelog.portalEntry({ project: project.slug, number }),
+  ]);
+  expect(list.entries[0]).toMatchObject({ title: "Dunkelmodus ist da", summary: "Wechsle das Design im Profilmenü.", lang: "de" });
+  expect(home.latest).toMatchObject({ title: "Dunkelmodus ist da", lang: "de" });
+  expect(entry.entry).toMatchObject({ title: "Dunkelmodus ist da" });
+  // At the default language's address, the team's.
+  const english = await caller();
+  expect((await english.widget.whatsNew({ project: project.slug })).entries[0]).toMatchObject({ title: "Dark mode is here", lang: null });
+});
+
+test("the panel's frame works out the team's faces and reply time only where they show (Home and Messages), not on Feedback, What's new or the Help center", async () => {
+  const { project } = await widget();
+  const reader = await caller();
+  const team = async (tab?: string) => (await reader.widget.frame({ project: project.slug, tab })).team;
+  for (const tab of [undefined, "home", "messages", "not-a-tab"]) {
+    expect((await team(tab)).faces.length, String(tab)).toBeGreaterThan(0);
+  }
+  for (const tab of ["feedback", "whats-new", "docs"]) {
+    expect(await team(tab), tab).toEqual({ faces: [], replyMs: null });
+  }
+});

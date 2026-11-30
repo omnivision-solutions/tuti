@@ -5,7 +5,7 @@ import Script from "next/script";
 import { useEffect } from "react";
 
 import { PORTAL_PAGE_PATH } from "@/lib/portal-pages";
-import { appWidgetToken } from "@/server/app-widget";
+import { useTRPCClient } from "@/components/trpc";
 
 declare global {
   interface Window {
@@ -13,10 +13,17 @@ declare global {
   }
 }
 
-/** Whether the team app is showing: the widget gets the account's token only then. */
-let shown = false;
+/** The team app's client while it's showing (appWidget.token): the widget gets the account's token only then. */
+let shown: ReturnType<typeof useTRPCClient> | null = null;
 
-const getToken = () => (shown ? appWidgetToken().then((result) => result.token ?? null) : Promise.resolve(null));
+// Refused (not an account of the app's, a single sign-on user): signed out, as with SSO off.
+const getToken = () =>
+  shown
+    ? shown.appWidget.token.mutate({}).then(
+        (result) => result.token,
+        () => null,
+      )
+    : Promise.resolve(null);
 
 /**
  * Tuti's own widget in the team app, for ownPortal.widgetProject (`slug`), installed as any app installs
@@ -28,14 +35,15 @@ const getToken = () => (shown ? appWidgetToken().then((result) => result.token ?
  * the page inert) and hidden.
  */
 export function AppWidget({ slug }: { slug: string }) {
+  const client = useTRPCClient();
   useEffect(() => {
-    shown = true;
+    shown = client;
     window.Tuti?.identify(getToken);
     return () => {
-      shown = false;
+      shown = null;
       window.Tuti?.identify(getToken);
     };
-  }, []);
+  }, [client]);
   const pathname = usePathname();
   const away = /^\/app\/[^/]+\/inbox(\/|$)/.test(pathname) || PORTAL_PAGE_PATH.test(pathname);
   useEffect(() => {

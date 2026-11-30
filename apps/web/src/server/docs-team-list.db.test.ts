@@ -138,6 +138,7 @@ test("an article's History shows each save's author with their photo, or else th
       article: { id: article.id, slug: article.slug, publishedAt: null },
       revisions,
       current: { title: article.title, body: article.body, content: null, collection: null },
+      mediaUrls: null,
       selectedId: undefined,
     }),
   );
@@ -192,7 +193,7 @@ test("History shows ten versions at a time and keeps earlier versions reachable"
   actAs(owner);
   const article = await prisma.article.create({ data: { projectId: project.id, slug: "plans", title: "Plans", body: "Seats." } });
   await prisma.articleRevision.createMany({ data: Array.from({ length: 14 }, (_, i) => ({ articleId: article.id, title: "Plans", body: `Paragraph ${i}.`, createdAt: new Date(Date.now() - i * 60_000) })) });
-  const props = { projectSlug: project.slug, article, revisions: await versionsOf(project.slug, article.slug), current: { title: "Plans", body: "Seats.", content: null, collection: null }, selectedId: "none" };
+  const props = { projectSlug: project.slug, article, revisions: await versionsOf(project.slug, article.slug), current: { title: "Plans", body: "Seats.", content: null, collection: null }, selectedId: "none", mediaUrls: null };
   const html = await render(await ArticleHistory(props));
   expect((html.match(/<li>/g) ?? [])).toHaveLength(10);
   expect(html).toContain("Show earlier versions");

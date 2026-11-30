@@ -5,11 +5,11 @@ import { log, roleDefaultModel } from "@tuti/shared";
 import { billingFile, creditsOn, type FakeDecision, type FakePullRequest, type GithubFake, type ModelFake, type ModelRequest, type OpenAIFake, startGithubFake, startModelFake, startWebhookReceiver, configFile } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { actAs, createProject, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
 import { updateAutopilotSettings } from "@/server/operations/autopilot";
 import { addChangelogPullRequests, addedPullRequestsAnalysed, removeChangelogPullRequest } from "@/server/operations/changelog";
 import { analyseCodeChange, codeChangeDetail, codeChangeList, dismissCodeChangeAction, getCodeChangeTarget, resumeCodeChanges } from "@/server/operations/code-changes";
-import { call } from "@/server/operations/run";
 
 import { POST as webhook } from "./webhook/route";
 

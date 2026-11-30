@@ -2,7 +2,7 @@ import { RichText } from "@tuti/content/react";
 import { ChevronRightIcon, ExternalLinkIcon, LanguagesIcon } from "lucide-react";
 import Link from "next/link";
 
-import { articleLinks } from "@/components/article-links";
+import { articleLinkRenderer } from "@/components/article-links";
 import { BackLink } from "@/components/back-link";
 import { CollectionIcon } from "@/components/collection-icon";
 import { EmptyState } from "@/components/empty-state";
@@ -14,18 +14,19 @@ import { WidgetLocked } from "@/components/widget-locked";
 import { WIDGET_LABEL, WIDGET_ROW, WIDGET_TILE } from "@/lib/portal-look";
 import { cn } from "@/lib/utils";
 import { docsHref } from "@/lib/widget-docs";
-import { articleById, articleCount, articleNamed, articleTabs, type DocsCollection, docsContents, findCollection, lockedForReader, movedArticle, publishedArticle, stillAsked } from "@/server/docs-queries";
-import { searchForReader } from "@/server/docs-search";
-import { mediaUrls } from "@/server/media-urls";
-import { portalHref, portalLinks, teamLanguage } from "@/server/portal-base";
-import { pageTranslator } from "@/server/portal-language";
+import { articleCount, findCollection } from "@/lib/docs-tree";
+import { docsName } from "@/lib/portal-docs-reads";
+import { DocsSearchLog } from "@/components/docs-search-log";
+import type { DocsCollection, DocsContents } from "@/server/docs-queries";
+import { serverCaller } from "@/server/trpc/server";
+import { pageTranslator, portalHref, portalLinks, teamLanguage } from "@/lib/portal-request";
 
 /**
  * What a page this reader may not read, but sees with a lock, says in the panel: to sign in (as
  * for a private portal; the customer's page can sign them in here), or that they don't have access.
  */
-async function LockedMessage({ projectSlug, signedIn }: { projectSlug: string; signedIn: boolean }) {
-  return signedIn ? <p className="text-sm text-muted-foreground">{(await pageTranslator("helpCenter")).t("noAccess")}</p> : <WidgetLocked projectSlug={projectSlug} />;
+async function LockedMessage({ signedIn }: { signedIn: boolean }) {
+  return signedIn ? <p className="text-sm text-muted-foreground">{(await pageTranslator("helpCenter")).t("noAccess")}</p> : <WidgetLocked />;
 }
 
 /**
@@ -36,15 +37,14 @@ async function LockedMessage({ projectSlug, signedIn }: { projectSlug: string; s
  * a new tab. Article links keep the search or the collection, so going back returns there.
  */
 export async function WidgetDocs({
-  projectId,
   projectSlug,
   query,
   article,
   docsTab,
   collection,
 }: {
-  projectId: string;
   projectSlug: string;
+  /** The search (docsSearchQuery's: no NUL, 200 characters at most), or "". */
   query: string;
   article?: string;
   /** The docs tab the list shows, or the article was opened from. */
@@ -52,34 +52,40 @@ export async function WidgetDocs({
   /** The collection the list shows, or the article was opened from. */
   collection?: string;
 }) {
+  // What the Help center shows this reader (widget.docs): an article, a search's results, or the docs a level at a time.
+  const read = (input: { q?: string; article?: string }) => serverCaller().then((caller) => caller.widget.docs({ project: projectSlug, ...input }));
   if (article) {
     const link = await portalLinks();
     return (
       <WidgetArticle
-        projectSlug={projectSlug}
-        slug={article}
+        // An address no article could have: none.
+        view={docsName(article) ? (await read({ article })).view : { kind: "missing" }}
         back={link(docsHref(query ? { q: query } : { docsTab, collection }))}
         backLabel={(await pageTranslator("helpCenter")).t(query ? "searchResults" : "allArticles")}
         from={query ? undefined : collection}
       />
     );
   }
+  const results = query ? await read({ q: query }).then(({ view }) => (view.kind === "search" ? view.results : [])) : null;
   return (
     <div className="flex flex-col gap-6">
+      {/* The URL's search, counted in the team's insights from the browser (the read changes nothing): the results it found
+          to read (one matching only locked articles stays a failed one). Outside the box's children, which give way to
+          what the reader types next. */}
+      {results && <DocsSearchLog project={projectSlug} q={query} results={results.filter((result) => !("locked" in result && result.locked)).length} />}
       <WidgetDocsSearch query={query}>
-        {query ? (
-          <SearchResults projectId={projectId} projectSlug={projectSlug} query={query} />
+        {results ? (
+          results.length === 0 ? (
+            <WidgetNoResults query={query} />
+          ) : (
+            <WidgetSearchResults query={query} results={results} />
+          )
         ) : (
-          <Collections projectSlug={projectSlug} docsTab={docsTab} collection={collection} />
+          <Collections docs={await read({}).then(({ view }) => (view.kind === "list" ? view.docs : null))} docsTab={docsTab} collection={collection} />
         )}
       </WidgetDocsSearch>
     </div>
   );
-}
-
-async function SearchResults({ projectId, projectSlug, query }: { projectId: string; projectSlug: string; query: string }) {
-  const results = await searchForReader(projectId, projectSlug, query, 10);
-  return results.length === 0 ? <WidgetNoResults query={query} /> : <WidgetSearchResults query={query} results={results} />;
 }
 
 /**
@@ -125,10 +131,11 @@ async function CollectionLinks({ collections, label, href }: { collections: Docs
  * default; the tab's collections (each opens its own list) and, on the first, the articles in
  * none. A collection's list (`collection`): the way back, its articles, then the collections in it.
  */
-async function Collections({ projectSlug, docsTab, collection: slug }: { projectSlug: string; docsTab?: string; collection?: string }) {
-  const [contents, link, { t }, { t: w }, team] = await Promise.all([docsContents(projectSlug), portalLinks(), pageTranslator("helpCenter"), pageTranslator("widget"), teamLanguage()]);
-  // The widget lists articles: a tab of API references only isn't one of its tabs.
-  const docs = { ...contents, tabs: articleTabs(contents) };
+async function Collections({ docs, docsTab, collection: slug }: { docs: DocsContents | null; docsTab?: string; collection?: string }) {
+  const [link, { t }, { t: w }, team] = await Promise.all([portalLinks(), pageTranslator("helpCenter"), pageTranslator("widget"), teamLanguage()]);
+  if (!docs) {
+    return null;
+  }
   // One this reader may read, else the top level.
   const found = slug ? findCollection(docs, slug) : null;
   const tab = found ? found.tab : (docs.tabs.find((t) => t.slug === docsTab) ?? docs.tabs[0]);
@@ -168,7 +175,7 @@ async function Collections({ projectSlug, docsTab, collection: slug }: { project
             </p>
           )}
         </div>
-        {collection.locked && <LockedMessage projectSlug={projectSlug} signedIn={docs.signedIn} />}
+        {collection.locked && <LockedMessage signedIn={docs.signedIn} />}
         {collection.articles.length > 0 && <ArticleLinks articles={collection.articles} lang={team} href={(article) => link(docsHref({ ...at, collection: collection.slug, article }))} />}
         {collection.collections.length > 0 && (
           <CollectionLinks
@@ -184,7 +191,7 @@ async function Collections({ projectSlug, docsTab, collection: slug }: { project
   return (
     <>
       {tabs}
-      {tab?.locked && <LockedMessage projectSlug={projectSlug} signedIn={docs.signedIn} />}
+      {tab?.locked && <LockedMessage signedIn={docs.signedIn} />}
       {collections.length > 0 && <CollectionLinks collections={collections} label={t("collections")} href={(c) => link(docsHref({ ...at, collection: c }))} />}
       {uncollected.length > 0 && (
         <section aria-labelledby={collections.length > 0 ? "more-articles" : undefined} className="flex flex-col gap-2">
@@ -201,30 +208,20 @@ async function Collections({ projectSlug, docsTab, collection: slug }: { project
 }
 
 async function WidgetArticle({
-  projectSlug,
-  slug: asked,
+  view,
   back,
   backLabel,
   from,
 }: {
-  projectSlug: string;
-  slug: string;
+  /** widget.docs's: the article (where it is now: an ID, another language's slug or an old one opens it there), or none. */
+  view: Awaited<ReturnType<Awaited<ReturnType<typeof serverCaller>>["widget"]["docs"]>>["view"] | { kind: "missing" };
   back: string;
   backLabel: string;
   /** The collection it was opened from: the way back is named after it. */
   from?: string;
 }) {
   const [link, { t: w }, { t: d, language: shown }, team] = await Promise.all([portalLinks(), pageTranslator("widget"), pageTranslator("docs"), teamLanguage()]);
-  // An article's ID opens it at its slug; another language's slug (an AI answer's source, docs/plan.md L10), or an old slug of
-  // one that has since moved, where it is now.
-  const byId = await articleById(projectSlug, asked);
-  const moved =
-    byId ?? ((await publishedArticle(projectSlug, asked)) ? null : ((await articleNamed(projectSlug, asked))?.slug ?? (await movedArticle(projectSlug, asked))));
-  const slug = moved ?? asked;
-  // One locked for this reader: its title, and what to do.
-  const found = (await publishedArticle(projectSlug, slug)) ?? (await lockedForReader(projectSlug, slug));
-  const article = stillAsked(asked, byId !== null, found);
-  if (!article) {
+  if (view.kind !== "article" && view.kind !== "locked") {
     return (
       <EmptyState
         title={w("articleNotFound")}
@@ -237,6 +234,7 @@ async function WidgetArticle({
       />
     );
   }
+  const { slug, article } = view;
   return (
     <article className="flex flex-col gap-4" aria-labelledby="article-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -268,21 +266,21 @@ async function WidgetArticle({
           {article.title}
         </h1>
       </div>
-      {"doc" in article ? (
+      {view.kind === "article" ? (
         <RichText
-          doc={article.doc}
+          doc={view.article.doc}
           // In the language its text is in, as its title.
           lang={article.language ?? team}
           // The panel's own words in it (a table of contents' heading, a video's title), in the panel's language.
           words={{ lang: shown, inThisArticle: d("inThisArticle"), video: d("video") }}
-          mediaUrls={await mediaUrls(article.doc)}
+          mediaUrls={view.media}
           headingIds
           // Its links to the portal's other articles open them here in the panel; to its other docs pages, on the portal.
-          link={await articleLinks(projectSlug, article.doc, ({ slug, hash, article: isArticle }) => (isArticle ? `${link(docsHref({ article: slug }))}${hash}` : null))}
+          link={articleLinkRenderer(view.article.doc, view.links, ({ slug, hash, article: isArticle }) => (isArticle ? `${link(docsHref({ article: slug }))}${hash}` : null))}
           className="rich-text break-words"
         />
       ) : (
-        <LockedMessage projectSlug={projectSlug} signedIn={article.signedIn} />
+        <LockedMessage signedIn={view.article.signedIn} />
       )}
     </article>
   );

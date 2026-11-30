@@ -162,6 +162,8 @@ export function useCustomizeForm({
     state,
     /** While it saves. */
     pending,
+    /** While its fields differ from what's saved. */
+    dirty,
     form: {
       ...submit,
       id,

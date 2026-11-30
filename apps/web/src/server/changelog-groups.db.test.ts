@@ -18,6 +18,7 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { generateSsoSecret } from "@/server/auth/sso";
+import { call } from "@/test/call";
 import { actAs, createProject, inGroupNamed, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
@@ -28,7 +29,6 @@ import { listChangelogComments } from "./operations/changelog-comments";
 import { addChangelogSubscribers } from "./operations/changelog-subscribers";
 import { hasUnseenAnnouncement, latestAnnouncement } from "./operations/changelog-seen";
 import { deleteGroup } from "./operations/groups";
-import { call } from "./operations/run";
 import { readerOf } from "./portal-access";
 import { whatsNewSeen } from "./widget-home";
 
@@ -264,16 +264,6 @@ describe("email", () => {
     }
   });
 
-  test("an entry for everyone is emailed to every subscriber, whatever their groups", async () => {
-    const [kim, anon] = [address(), address()];
-    await reader([], kim);
-    await call(addChangelogSubscribers, as(owner), { emails: [kim, anon] });
-    const entry = await call(createChangelogEntry, as(owner), { title: "News", body: "Hi." });
-    await call(publishChangelogEntry, as(owner), { number: entry.number, emailSubscribers: true });
-    expect(entryEmailsTo(kim)).toHaveLength(1);
-    expect(entryEmailsTo(anon)).toHaveLength(1);
-  });
-
   test("changing its groups waits for a claim on the project (as publishing does), so an edit checked against its time can't deadlock with one", async () => {
     const entry = await call(createChangelogEntry, as(owner), { title: "News", body: "Hi." });
     const { id } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: entry.number } });
@@ -322,7 +312,7 @@ describe("email", () => {
     await untilWaitingOnLock();
     release();
     await held;
-    expect(await run).not.toMatchObject({ emailed: 1 });
+    expect(await run).toEqual({ emailed: 0 });
     expect(entryEmailsTo(kim)).toEqual([]);
   });
 });

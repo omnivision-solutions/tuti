@@ -114,7 +114,12 @@ export function CodeChangesTuningSettings({
   }
   // The values reset since the form started: Save sends "" for those, so they follow the server again.
   const [reset, setReset] = useState<{ formKey: string; keys: Key[] }>({ formKey, keys: [] });
-  const resets = reset.formKey === formKey ? reset.keys : [];
+  // A value no longer saved (another owner's change) has nothing left to reset, even once saved again; nor does a page
+  // no longer editable (the form, made again, shows what's stored).
+  const resets = editable && reset.formKey === formKey ? reset.keys.filter((key) => tuning.values[key].saved !== null) : [];
+  if (reset.formKey === formKey && resets.length !== reset.keys.length) {
+    setReset({ formKey, keys: resets });
+  }
   const setResets = (keys: Key[]) => setReset({ formKey, keys });
   /** Puts the server's value back in each field, for Save. */
   const putBack = (keys: Key[], row = false) => {
@@ -148,7 +153,7 @@ export function CodeChangesTuningSettings({
   const [typed, setTyped] = useState(false);
   // Saved (the form starts again from what's saved): nothing typed is left.
   const [typedFor, setTypedFor] = useState(formKey);
-  if (typedFor !== formKey) {
+  if (typedFor !== formKey || (!editable && typed)) {
     setTypedFor(formKey);
     setTyped(false);
   }
@@ -184,7 +189,8 @@ export function CodeChangesTuningSettings({
         {editable ? (
           <TuningForm key={formKey} {...props} resets={resets} setResets={setResets} onReset={(key) => putBack([key], true)} onPending={setSaving} onFailed={setFailed} />
         ) : (
-          <TuningCards tuning={tuning} labels={labels} resets={resets} />
+          // Read-only, it shows what's stored: no reset made before.
+          <TuningCards tuning={tuning} labels={labels} resets={[]} />
         )}
       </div>
       {lastChanged && <p className="-mt-3 text-xs text-muted-foreground">Last changed {lastChanged}</p>}
@@ -213,7 +219,7 @@ function TuningForm({
 }) {
   const trpc = useTRPCClient();
   const router = useRouter();
-  const { state, pending, form } = useCustomizeForm({
+  const { state, pending, dirty, form } = useCustomizeForm({
     // What "Save changes" compares with: what's stored, which a kept form follows, in the fields' order; nothing reset.
     saved: [["resets", ""], ...cardsOf(tuning).flat().map((key): [string, string] => [key, stored(tuning.values[key])])],
     save: async (_prev, formData) => {
@@ -254,6 +260,13 @@ function TuningForm({
   // 50%) is still a change to save, and "Save changes" hears of each reset, which no one typed.
   // Each says false as the form goes (a project no longer editable), or the page would stop following what's stored.
   useEffect(() => onPending(pending), [onPending, pending]);
+  // A save's error goes once there's nothing left to save (another owner saved the same). The form stays as it is,
+  // following what's stored, until a save goes through: started again, it would take the field being typed in away.
+  const [settled, setSettled] = useState<typeof state | null>(null);
+  if (state.error && !dirty && !pending && settled !== state) {
+    setSettled(state);
+  }
+  const error = settled === state ? undefined : state.error;
   useEffect(() => onFailed(!!state.error), [onFailed, state.error]);
   useEffect(
     () => () => {
@@ -303,7 +316,7 @@ function TuningForm({
     >
       <input ref={reset} type="hidden" name="resets" value={resets.join()} />
       <TuningCards tuning={tuning} labels={labels} resets={resets} onReset={onReset} />
-      {state.error && <FieldError className="-mt-3">{state.error}</FieldError>}
+      {error && <FieldError className="-mt-3">{error}</FieldError>}
     </form>
   );
 }
@@ -352,7 +365,8 @@ function TuningCards({ tuning, labels, resets, onReset }: Pick<Props, "tuning" |
           <Segmented
             name={key}
             options={range.options.map((option) => ({ value: option, label: shown(option, range) }))}
-            defaultValue={own}
+            // Read-only, what's stored: a field doesn't follow its default once mounted.
+            {...(onReset ? { defaultValue: own } : { value: own })}
             aria-labelledby={`${id}-label`}
             aria-describedby={`${id}-help`}
             disabled={!onReset}
@@ -370,7 +384,7 @@ function TuningCards({ tuning, labels, resets, onReset }: Pick<Props, "tuning" |
               min={bounds![0]}
               max={bounds![1]}
               step={1}
-              defaultValue={own}
+              {...(onReset ? { defaultValue: own } : { value: own })}
               // A percentage is read out with its card's title: how sure Autopilot must be.
               aria-describedby={`${range.kind === "probability" ? "tuning-sure " : ""}${id}-help ${id}-unit`}
               // No arrows in the field: they'd take the room its number needs (the arrow keys still step it).

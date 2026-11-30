@@ -3,6 +3,7 @@ import { prisma } from "@tuti/db";
 import { savedPicture } from "@tuti/shared/media-links";
 import { z } from "zod";
 
+import { portalAddress } from "../custom-domains";
 import { listMyProjects } from "../membership";
 import { lastingImage } from "../media-urls";
 import { type Actor, defineOperation, OperationError } from "./define";
@@ -10,6 +11,40 @@ import { type Actor, defineOperation, OperationError } from "./define";
 /**
  * The account's own (`access: "account"`): acting in no project, for someone signed in to the app.
  */
+
+const userOf = (actor: Actor) => (actor as Extract<Actor, { kind: "user" }>).userId;
+
+/**
+ * Internal: who's signed in to the app, as Account shows them: their name, address and photo, how they hear from
+ * Autopilot, and how they sign in (`providers`: "credential" for a password, else Google's or GitHub's id). A page that
+ * only asks whether someone's signed in reads it too.
+ */
+export const getAccount = defineOperation({
+  name: "account.get",
+  title: "Get your account",
+  summary: "The signed-in person's name, email, photo, Autopilot emails choice and sign-in methods.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "account",
+  input: z.object({}),
+  output: z.object({
+    name: z.string(),
+    email: z.string(),
+    image: z.string().nullable(),
+    imageId: z.string().nullable(),
+    autopilotEmails: z.enum(["AS_THEY_HAPPEN", "DIGEST", "OFF"]),
+    autopilotTimeZone: z.string().nullable(),
+    providers: z.array(z.string()),
+  }),
+  run: async ({ actor }) => {
+    const { accounts, ...user } = await prisma.user.findUniqueOrThrow({
+      where: { id: userOf(actor) },
+      select: { name: true, email: true, image: true, imageId: true, autopilotEmails: true, autopilotTimeZone: true, accounts: { select: { providerId: true } } },
+    });
+    return { ...user, providers: accounts.map((account) => account.providerId) };
+  },
+});
 
 export const listAccountProjects = defineOperation({
   name: "account.projects",
@@ -29,7 +64,6 @@ export const listAccountProjects = defineOperation({
   },
 });
 
-const userOf = (actor: Actor) => (actor as Extract<Actor, { kind: "user" }>).userId;
 
 /** A time zone this server knows (Intl's), as the browser reported it. */
 const knownZone = (zone: string) => {
@@ -106,5 +140,48 @@ export const setAutopilotEmails = defineOperation({
   run: async ({ actor }, { choice, timeZone }) => {
     await prisma.user.update({ where: { id: userOf(actor) }, data: { autopilotEmails: choice, ...(choice === "DIGEST" && { autopilotTimeZone: timeZone }) } });
     return {};
+  },
+});
+
+/**
+ * Internal: every /app page's shell: who's signed in (for the sidebar's account menu, with Licenses when they hold one),
+ * and the projects they're on, each with its portal's address, its mark and where work waits.
+ */
+export const getAccountShell = defineOperation({
+  name: "account.shell",
+  title: "Get the app's shell",
+  summary: "The signed-in person, and the projects they're on with their portal addresses and waiting work, for the app's sidebar.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "account",
+  input: z.object({}),
+  output: z.object({
+    user: z.object({ name: z.string(), email: z.string(), image: z.string().nullable(), licenses: z.boolean() }),
+    projects: z.array(
+      z.object({
+        slug: z.string(),
+        name: z.string(),
+        role: z.enum(["OWNER", "ADMIN", "MEMBER"]),
+        portalUrl: z.string(),
+        logo: z.string().nullable(),
+        logoDark: z.string().nullable(),
+        openConversations: z.number().int(),
+        toTriage: z.number().int(),
+        changesWaiting: z.number().int(),
+      }),
+    ),
+  }),
+  run: async ({ actor }) => {
+    const userId = userOf(actor);
+    const [user, licenses, projects] = await Promise.all([
+      prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, email: true, image: true } }),
+      prisma.planLicense.count({ where: { userId } }),
+      listMyProjects(userId),
+    ]);
+    return {
+      user: { ...user, licenses: licenses > 0 },
+      projects: await Promise.all(projects.map(async (project) => ({ ...project, portalUrl: await portalAddress(project.slug) }))),
+    };
   },
 });

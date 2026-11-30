@@ -14,7 +14,7 @@ import {
   updateArticle,
   updateCollection,
 } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 let owner: TestUser;

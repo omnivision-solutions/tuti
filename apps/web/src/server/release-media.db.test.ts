@@ -10,8 +10,8 @@ import { createComment, createPost } from "@/server/operations/create";
 import { getChangelogTranslation, saveChangelogTranslation } from "@/server/operations/changelog-translations";
 import { createArticle, deleteArticle, updateArticle } from "@/server/operations/docs";
 import { updateLanguages } from "@/server/operations/languages";
-import { call } from "@/server/operations/run";
-import { actAs, uploadsAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { call } from "@/test/call";
+import { actAs, uploadsAs, createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 
 /** The `release-media` job: uploads no content uses any more are released, then deleted by `cleanup-media`. */
 
@@ -181,7 +181,7 @@ describe("a save racing the release", () => {
       await attachMedia(tx, project.id, [photo.id]);
       // The release doesn't see the uncommitted post, and waits for the upload's row.
       releasing = release();
-      await waitForLockWait();
+      await untilWaitingOnLock();
     });
     expect(await releasing).toBe(0);
     expect(await attached(photo.id)).toEqual([true]);
@@ -245,19 +245,6 @@ test("thousands of rows: one release over a project's content", async () => {
   console.info(`release-media: 1,500 uploads, 3,000 posts and 2,000 comments in ${Math.round(performance.now() - started)} ms`);
   expect(await prisma.media.count({ where: { id: { in: used.map((m) => m.id) }, attachedAt: null } })).toBe(0);
 });
-
-/** Waits until some query in this database is waiting for a lock. */
-async function waitForLockWait() {
-  for (let i = 0; i < 200; i++) {
-    const [{ waiting }] = await prisma.$queryRaw<{ waiting: number }[]>`
-      SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-    if (waiting > 0) {
-      return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  throw new Error("The release never waited for the save");
-}
 
 test("an upload in a version in another language is kept: a changelog entry's the team wrote, and an article version's text and draft", async () => {
   await call(updateLanguages, as(owner), { languages: [{ code: "de", newPages: "manual" }] });

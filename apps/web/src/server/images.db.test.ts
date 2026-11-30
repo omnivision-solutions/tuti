@@ -8,7 +8,7 @@ import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { AI_IMAGES_PER_HOUR, generateImageOperation } from "@/server/operations/images";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** AI images (images.generate): made by the image model (the model fake), cropped to the size asked, kept as an upload. */

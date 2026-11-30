@@ -1,6 +1,6 @@
 import { type EmailStatus, prisma } from "@tuti/db";
 import {
-  aiPausedIn,
+  aiPausedRead,
   automatedRepliesEmailed,
   cappedProjects,
   composerTranslation,
@@ -233,9 +233,9 @@ export const getInboxConversation = defineOperation({
     }
     const read = (await conversationReads([conversation.id], me)).get(conversation.id);
     conversation.messages.reverse();
-    // Out of credits: the AI's buttons show, disabled (the layout says why). Read only: the layout gives a project its
-    // free credits (aiPaused), so a GET doesn't.
-    const paused = aiEnabled() && (await aiPausedIn(prisma, projectId));
+    // Out of credits: the AI's buttons show, disabled (the layout says why, from the same read). A GET gives no free
+    // credits (aiPausedRead): a project not given them yet isn't paused, and its first AI action gives them.
+    const paused = aiEnabled() && (await aiPausedRead(projectId));
     const [signed, related, marking] = await Promise.all([
       // Signed as the page renders: an image is shown, any other file is saved under its name.
       attachmentLinks(conversation.messages.flatMap((m) => m.attachments)),

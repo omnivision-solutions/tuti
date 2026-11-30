@@ -3,11 +3,11 @@ import { prisma } from "@tuti/db";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { portalUrl } from "@/lib/hosts";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { forgetCustomDomain, portalAddress, requestTarget, siteMount } from "./custom-domains";
 import { setDomain } from "./operations/domain";
-import { call } from "./operations/run";
 import { setSite } from "./operations/site";
 
 /**

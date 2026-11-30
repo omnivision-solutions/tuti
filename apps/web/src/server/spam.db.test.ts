@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { NEW_BY_EMAIL_PER_HOUR } from "@/lib/spam-reasons";
 import { widgetToken } from "@/server/auth/widget-session";
+import { call } from "@/test/call";
 import { actAs, addMember, createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
@@ -12,7 +13,6 @@ import { mailbox } from "@/test/mailbox";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { createConversation, getConversation, replyToConversation, updateConversation } from "./operations/conversations";
 import { OperationError } from "./operations/define";
-import { call } from "./operations/run";
 import { deleteUser } from "./operations/users";
 import { upsertProjectUser } from "./project-users";
 import { addSpamRule, arrivalOf, blockableDomain, lockSpamRules, spamChoices, spamVerdict } from "./spam";

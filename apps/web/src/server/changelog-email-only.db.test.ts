@@ -8,6 +8,7 @@ import { GET as entryMarkdown } from "@/app/portal/[project]/(site)/changelog/[n
 import { GET as rss } from "@/app/portal/[project]/(site)/changelog/rss.xml/route";
 import { GET as widgetLatest } from "@/app/api/widget/latest/route";
 import { SIGNED_OUT } from "@/lib/read-access";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
@@ -16,7 +17,6 @@ import { createChangelogEntry, getChangelogEntry, listChangelog, publishChangelo
 import { addChangelogSubscribers } from "./operations/changelog-subscribers";
 import { listChangelogComments } from "./operations/changelog-comments";
 import { latestAnnouncement } from "./operations/changelog-seen";
-import { call } from "./operations/run";
 import { readerOf } from "./portal-access";
 
 /**
@@ -62,8 +62,9 @@ test("an email-only entry is the team's: no reader lists, reads, reacts to or co
   ]) {
     await expect(run()).rejects.toMatchObject({ status: 404 });
   }
-  // The team reads it, and sees that it's email-only; readers aren't told of the flag on others either.
-  await expect(call(getChangelogEntry, as(owner), { number: quiet })).resolves.toMatchObject({ title: "Pricing change", emailOnly: true });
+  // The team reads it, and sees that it's email-only (published with an announcement, still not announced: it's in no
+  // widget); readers aren't told of the flag on others either.
+  await expect(call(getChangelogEntry, as(owner), { number: quiet })).resolves.toMatchObject({ title: "Pricing change", emailOnly: true, announced: false });
   expect(await call(getChangelogEntry, as(reader), { number: everyone })).not.toHaveProperty("emailOnly");
   // Listed again once it isn't.
   expect((await call(updateChangelogEntry, as(owner), { number: quiet, emailOnly: false })).emailOnly).toBe(false);
@@ -102,9 +103,4 @@ test("published with Email subscribers, it's emailed in full, linking to no page
   expect(email!.text).toContain("Plans cost less from May.");
   expect(email!.text).not.toContain(`/changelog/${entry.number}`);
   expect(email!.text).not.toContain("Read the update");
-});
-
-test("published through the API with an announcement, an email-only entry still isn't announced (it's in no widget)", async () => {
-  const number = await published("Pricing change", true);
-  expect((await call(getChangelogEntry, as(owner), { number })).announced).toBe(false);
 });

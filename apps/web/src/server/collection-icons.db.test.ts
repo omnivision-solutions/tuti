@@ -1,10 +1,10 @@
 import { prisma } from "@tuti/db";
 import { beforeEach, expect, test } from "vitest";
 
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createArticle, createCollection, listCollections, updateCollection } from "./operations/docs";
-import { call } from "./operations/run";
 
 /** A collection's Lucide icon, by name: set, changed, removed, and listed; unknown names refused. */
 

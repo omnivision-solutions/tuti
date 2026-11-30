@@ -4,12 +4,12 @@ import { NextRequest } from "next/server";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { proxy } from "@/proxy";
+import { call } from "@/test/call";
 import { actAs, createProject as newProject, redirectTarget, signUp, type TestUser, withoutEmail } from "@/test/helpers";
 
 import { forgetCustomDomain, portalAddress } from "./custom-domains";
 import { createPost } from "./operations/create";
 import { updatePortal } from "./operations/portal";
-import { call } from "./operations/run";
 import { createProject } from "@/test/projects";
 
 /**

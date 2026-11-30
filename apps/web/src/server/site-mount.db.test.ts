@@ -13,12 +13,12 @@ import { appUrl } from "@/lib/hosts";
 import { BASE_HEADER } from "@/lib/portal-base";
 import { generateSsoSecret } from "@/server/auth/sso";
 import { proxy } from "@/proxy";
-import { createProject, redirectTarget, signUp, type TestUser } from "@/test/helpers";
+import { call } from "@/test/call";
+import { createProject, onPortalHost, redirectTarget, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { forgetCustomDomain } from "./custom-domains";
 import { updatePortal } from "./operations/portal";
-import { call } from "./operations/run";
 
 /**
  * A portal under a path of the team's own site (acme.example/portal): the site forwards that path
@@ -31,6 +31,7 @@ let project: Awaited<ReturnType<typeof createProject>>;
 beforeEach(async () => {
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   await prisma.siteMount.create({ data: { projectId: project.id, origin: "https://acme.example", path: "/portal", verificationToken: "t", verifiedAt: new Date() } });
   forgetCustomDomain("");
 });
@@ -73,14 +74,14 @@ test("a private one sends people to its sign-in on the site, under the path", as
 
 test("its pages' redirects stay under the path", async () => {
   request.headers = { [BASE_HEADER]: "/portal" };
-  expect(await redirectTarget(PortalHome({ params: Promise.resolve({ project: project.slug }) } as never))).toBe("/portal/feedback/feature-requests");
+  expect(await redirectTarget(PortalHome())).toBe("/portal/feedback/feature-requests");
   const number = (await prisma.project.update({ where: { id: project.id }, data: { postCount: { increment: 1 } } })).postCount;
   await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number, title: "Dark mode", body: "" } });
   const open = PostPage({ params: Promise.resolve({ project: project.slug, board: "x", post: String(number) }), searchParams: Promise.resolve({}) } as never);
   expect(await redirectTarget(open)).toBe(`/portal/feedback/feature-requests/dark-mode-${number}`);
   // A path a request makes up isn't used.
   request.headers = { [BASE_HEADER]: "//evil.example" };
-  expect(await redirectTarget(PortalHome({ params: Promise.resolve({ project: project.slug }) } as never))).toBe("/feedback/feature-requests");
+  expect(await redirectTarget(PortalHome())).toBe("/feedback/feature-requests");
 });
 
 test("signing in on the site: the auth API and Tuti's icon under the path, told the site's host", async () => {

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 import { emailConfirmation, findSubscription } from "@/server/changelog-subscription";
 import { countEmailedLink } from "@/server/email-link-limits";
-import { portalHref } from "@/server/portal-base";
+import { portalHref } from "@/lib/portal-request";
 
 /**
  * "Email me a link" on a confirmed subscription's page, for someone who turned all of the project's emails off (which

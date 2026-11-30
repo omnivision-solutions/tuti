@@ -2,10 +2,10 @@ import { billingFile } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createArticle, publishArticle, publishChanges, unpublishArticle, updateArticle } from "./operations/docs";
-import { call } from "./operations/run";
 import { articlesFull } from "./operations/plan";
 import { addSampleContent } from "./sample-content";
 

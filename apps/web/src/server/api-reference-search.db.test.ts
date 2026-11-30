@@ -4,13 +4,13 @@ import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { SIGNED_OUT } from "@/lib/read-access";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { answerSections, searchDocs, searchForReader } from "./docs-search";
 import { stillUsable } from "./operations/docs-ask";
 import { createApiReference, replaceApiReference, updateApiReference } from "./operations/api-references";
 import { createTab } from "./operations/docs";
-import { call } from "./operations/run";
 
 /**
  * API references' operations in the docs' search and AI answers (A14): indexed by the apiReferenceChanged job (inline

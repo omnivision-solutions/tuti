@@ -1,8 +1,8 @@
-import { prisma } from "@tuti/db";
 import { CheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
+import { handoffProject } from "@/server/auth/portal-handoff";
 
 /**
  * The team's sign-in and sign-up forms, with what Tuti does beside them (above them on phones), level with the
@@ -67,7 +67,7 @@ export function SignUpPitch({ trialDays }: { trialDays?: number }) {
 export async function continuingTo(next: string): Promise<{ name: string; forgotPassword: string } | null> {
   const url = new URL(next || "/", "http://localhost");
   const slug = url.pathname === "/app/auth/continue" ? url.searchParams.get("portal") : null;
-  const project = slug ? await prisma.project.findUnique({ where: { slug }, select: { slug: true, name: true } }) : null;
+  const project = await handoffProject(slug);
   // Keeping the way back (`next`), for "Back to sign in" there.
   return project && { name: project.name, forgotPassword: `/app/auth/forgot-password?${new URLSearchParams({ portal: project.slug, next })}` };
 }

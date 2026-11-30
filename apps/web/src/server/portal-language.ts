@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { cache } from "react";
 
 import { LANGUAGE_COOKIE, type PortalLanguages, readerLanguage } from "@/lib/reader-language";
-import { portalLanguage } from "@/server/portal-base";
+import { portalLanguage } from "@/lib/portal-request";
 
 /**
  * A project's default language and its live others, in the order added (the header's switcher lists them so). Past the plan's
@@ -47,17 +47,6 @@ export async function currentLanguage(projectId: string, userId: string | null) 
 export async function portalTranslator<N extends keyof Messages>(projectId: string, namespace: N) {
   const [{ language: address }, languages] = await Promise.all([portalLanguage(), portalLanguages(projectId)]);
   const language = address && isLanguage(address) ? address : languages.default;
-  return { language, t: createTranslator({ locale: language, messages: MESSAGES[language], namespace }) };
-}
-
-/**
- * The portal's messages under `namespace` in this request's address's language (portalLanguage: the project's default on
- * its own addresses), for server components that don't have the project to hand (the docs' tree, tabs and pages);
- * English off the portal.
- */
-export async function pageTranslator<N extends keyof Messages>(namespace: N) {
-  const { language: address } = await portalLanguage();
-  const language = address && isLanguage(address) ? address : DEFAULT_LANGUAGE;
   return { language, t: createTranslator({ locale: language, messages: MESSAGES[language], namespace }) };
 }
 

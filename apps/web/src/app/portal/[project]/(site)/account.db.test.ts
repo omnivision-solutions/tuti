@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
 import { appUrl } from "@/lib/hosts";
-import { actAs, createProject, onPortal, signUp } from "@/test/helpers";
+import { actAs, createProject, onPortal, onPortalHost, signUp } from "@/test/helpers";
 
 import AccountPage from "./account/page";
 
@@ -20,6 +20,7 @@ test("the Account's email switches for people its emails about posts may reach; 
   const owner = await signUp("Owner");
   const project = await createProject(owner);
   const other = await createProject(owner);
+  onPortalHost(project.slug);
   const account = async () =>
     renderToStaticMarkup(await AccountPage({ params: Promise.resolve({ project: project.slug }) } as never)).replace(/&#x27;/g, "'");
   // Not verified: signed in on the portal (onPortal), as signing in on the app needs a verified address.
@@ -103,6 +104,7 @@ test("the Account's email switches for people its emails about posts may reach; 
 
 test("the Account shows the name, changed in the Tuti account on the app; an account the project's sign-on made has no link there", async () => {
   const project = await createProject(await signUp("Owner"));
+  onPortalHost(project.slug);
   const account = async () => renderToStaticMarkup(await AccountPage({ params: Promise.resolve({ project: project.slug }) } as never));
   const link = `<a href="${appUrl().origin}/app/account"`;
 
@@ -123,6 +125,7 @@ test("the Account shows the name, changed in the Tuti account on the app; an acc
 test("the Account says who's signed in (the address the project's emails go to, never an SSO placeholder) and has Sign out", async () => {
   const owner = await signUp("Owner");
   const project = await createProject(owner);
+  onPortalHost(project.slug);
   const account = async () => renderToStaticMarkup(await AccountPage({ params: Promise.resolve({ project: project.slug }) } as never));
   const signOut = /<button[^>]*>(<svg.*?<\/svg>)?Sign out<\/button>/;
 
@@ -150,6 +153,7 @@ test("the Account says who's signed in (the address the project's emails go to, 
 test('"Email me nothing" greys the switches above it, off and disabled, their names still there', async () => {
   const owner = await signUp("Owner");
   const project = await createProject(owner);
+  onPortalHost(project.slug);
   const reader = await signUp("Reader");
   await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: true } });
   await prisma.emailOptOut.create({ data: { projectId: project.id, userId: reader.id } });
@@ -167,6 +171,7 @@ test('"Email me nothing" greys the switches above it, off and disabled, their na
 
 test("with no posts or votes, Account offers the boards; a portal without boards has no link to them", async () => {
   const project = await createProject(await signUp("Owner"));
+  onPortalHost(project.slug);
   const account = async () => renderToStaticMarkup(await AccountPage({ params: Promise.resolve({ project: project.slug }) } as never));
   actAs(await signUp("Reader"));
   expect((await account()).match(/>Browse ideas</g)).toHaveLength(2);

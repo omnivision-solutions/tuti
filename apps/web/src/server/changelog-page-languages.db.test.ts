@@ -9,15 +9,14 @@ import ChangelogEntryPage, { generateMetadata } from "@/app/portal/[project]/(si
 import { GET as shareImage } from "@/app/portal/[project]/(site)/og/[[...path]]/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { ChangelogMenu, changelogPage } from "@/components/changelog-pages";
-import { createProject, signUp, type TestUser } from "@/test/helpers";
+import { call } from "@/test/call";
+import { createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
-import { changelogContents, publishedEntries } from "./changelog-queries";
 import { portalAddress } from "./custom-domains";
 import { shareCard } from "./share-card";
 import { createChangelogEntry, publishChangelogEntry } from "./operations/changelog";
 import { updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 
 // The share card's drawing is watched (what it's asked to draw), as article-page-languages.db.test.ts does.
 vi.mock("@/server/share-card", async (original) => {
@@ -40,6 +39,7 @@ const german: Doc = { type: "doc", content: [{ type: "paragraph", content: [{ ty
 beforeEach(async () => {
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   request.headers = {};
   await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }] });
   ({ number } = await call(createChangelogEntry, as(), { title: "Dark mode", body: "Switch themes from your profile menu." }));
@@ -87,15 +87,6 @@ test("at a language's address an entry translated there reads in its version, in
   expect(Array.isArray(data) ? data[0] : data).toMatchObject({ headline: "Dunkler Modus", url: `${portal}/de/changelog/${number}` });
 });
 
-test("not translated: the default language's version, and a line in the page's language saying so", async () => {
-  at("fr");
-  const elements = await page();
-  expect(shownEntry(elements)).toMatchObject({ title: "Dark mode", untranslated: true });
-  expect(shownEntry(elements).lang).toBeUndefined();
-  const line = elements.find(({ type, props }) => type === "p" && props.lang === "fr");
-  expect(text(line?.props.children)).toContain("Cette page n'est pas encore disponible en français");
-});
-
 test("hreflang, the canonical and the share card: the languages it's translated into; not translated, the default address", async () => {
   at("de");
   const translated = await generateMetadata(params());
@@ -137,23 +128,6 @@ test("a version kept up to date whose entry changed but wasn't translated again 
   expect(shownEntry(await page())).toMatchObject({ title: "Dunkler Modus" });
 });
 
-test("the changelog's list and its menu: each entry in the page's language where it's translated there", async () => {
-  const { number: other } = await call(createChangelogEntry, as(), { title: "Faster search", body: "Results come quicker." });
-  await call(publishChangelogEntry, as(), { number: other });
-  const reader = null;
-  const listed = await publishedEntries(project.slug, reader, { language: "de" });
-  expect(listed.map(({ title, lang, untranslated }) => ({ title, lang, untranslated }))).toEqual([
-    { title: "Faster search", lang: undefined, untranslated: true },
-    { title: "Dunkler Modus", lang: "de", untranslated: undefined },
-  ]);
-  expect((await changelogContents(project.slug, reader, { language: "de" })).map(({ title, lang }) => ({ title, lang }))).toEqual([
-    { title: "Faster search", lang: undefined },
-    { title: "Dunkler Modus", lang: "de" },
-  ]);
-  // The default language's: as written.
-  expect((await publishedEntries(project.slug, reader)).map(({ title }) => title)).toEqual(["Faster search", "Dark mode"]);
-});
-
 test("the header's menu (phones and tablets) names each entry in the page's language where it's translated there, in that `lang`", async () => {
   const { number: other } = await call(createChangelogEntry, as(), { title: "Faster search", body: "Results come quicker." });
   await call(publishChangelogEntry, as(), { number: other });
@@ -167,7 +141,7 @@ test("the header's menu (phones and tablets) names each entry in the page's lang
       walk(props.children as ReactNode);
     }
   };
-  walk((await ChangelogMenu({ slug: project.slug, current: number, projectId: project.id })) as ReactNode);
+  walk((await ChangelogMenu({ slug: project.slug, current: number })) as ReactNode);
   const titles = all.filter(({ type, props }) => type === "span" && typeof props.lang === "string").map(({ props }) => ({ title: text(props.children), lang: props.lang }));
   expect(titles).toEqual([
     { title: "Faster search", lang: "en" },
@@ -217,4 +191,9 @@ test("an entry's title and text carry the language they're in: its version's whe
   const untranslated = list.find((html) => html.includes("Faster search"))!;
   expect([langOf(translated, "Dunkler Modus"), langOf(translated, "Wechsle das Design")]).toEqual(["de", "de"]);
   expect([langOf(untranslated, "Faster search"), langOf(untranslated, "Results come quicker")]).toEqual(["en", "en"]);
+  // At the default language's address: each as written.
+  at(null);
+  const written = entriesIn((await changelogPage(project.slug, 1)) as ReactNode).join("");
+  expect(written).toContain("Dark mode");
+  expect(written).not.toContain("Dunkler Modus");
 });

@@ -5,7 +5,7 @@ import { startS3Fake } from "@tuti/testkit";
 import { describe, expect, test, vi } from "vitest";
 
 import { createChangelogEntry, publishChangelogEntry, unpublishChangelogEntry, updateChangelogEntry } from "@/server/operations/changelog";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 import { draftToWrite, entryPosts, generatorSources, publishedEntries } from "./changelog-queries";

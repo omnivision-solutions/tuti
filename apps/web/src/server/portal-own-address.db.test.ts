@@ -2,10 +2,10 @@ import { configFile } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
 import { beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { removeDomain, setDomain } from "./operations/domain";
-import { call } from "./operations/run";
 import { removeSite, setSite } from "./operations/site";
 
 /**

@@ -49,9 +49,15 @@ export const widgetCall = (token: string | null | undefined, visitor?: string | 
 });
 
 /**
+ * A call that goes on its own, never batched with another's, so it never waits on another call's answer (the widget's
+ * sign-in and sign-out: a question asked meanwhile mustn't hold who's signed in back). Pass as the call's options.
+ */
+export const alone = { context: { alone: true } };
+
+/**
  * What the browser fetches or saves goes through /api/trpc (pages read on the server, server/trpc/server.ts). `base`:
  * where a portal is on its team's site (acme.com/portal), which forwards only its own path. A call with its own
- * `Authorization` (widgetCall) goes on its own, never batched with another's.
+ * `Authorization` (widgetCall), or `alone`, goes on its own, never batched with another's.
  */
 export function TrpcProvider({ base = "", children }: { base?: string; children: React.ReactNode }) {
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } }));
@@ -72,8 +78,12 @@ export function TrpcProvider({ base = "", children }: { base?: string; children:
     return createTRPCClient<AppRouter>({
       links: [
         splitLink({
-          condition: (op) => typeof op.context.authorization === "string",
-          true: httpLink({ url, transformer: superjson, headers: ({ op }) => ({ ...said(), authorization: op.context.authorization as string }) }),
+          condition: (op) => typeof op.context.authorization === "string" || op.context.alone === true,
+          true: httpLink({
+            url,
+            transformer: superjson,
+            headers: ({ op }) => ({ ...said(), ...(typeof op.context.authorization === "string" && { authorization: op.context.authorization }) }),
+          }),
           false: httpBatchLink({ url, transformer: superjson, headers: said }),
         }),
       ],

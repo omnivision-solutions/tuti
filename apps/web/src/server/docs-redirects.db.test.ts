@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import ArticlePage from "@/app/portal/[project]/(site)/docs/[slug]/page";
 import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/route";
 import { WidgetDocs } from "@/components/widget-docs";
+import { call } from "@/test/call";
 import { actAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
 
 import {
@@ -21,7 +22,6 @@ import {
   updateCollection,
   updateTab,
 } from "./operations/docs";
-import { call } from "./operations/run";
 
 /** Renamed pages redirect: a slug a tab, collection or article had sends readers to its current one. */
 
@@ -148,7 +148,7 @@ async function read(slug: string) {
   const response = await markdown(new Request("http://x"), params);
   const md = response.status === 308 ? `308 ${response.headers.get("location")}` : String(response.status);
   // WidgetDocs hands the article to WidgetArticle, rendered here: the article's title, or "Article not found".
-  const widget = (await WidgetDocs({ projectId: project.id, projectSlug: project.slug, query: "", article: slug })) as ReactElement<object>;
+  const widget = (await WidgetDocs({ projectSlug: project.slug, query: "", article: slug })) as ReactElement<object>;
   const texts = (node: ReactNode): string[] =>
     Array.isArray(node)
       ? node.flatMap(texts)
