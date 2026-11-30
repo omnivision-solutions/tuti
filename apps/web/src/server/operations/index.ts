@@ -265,6 +265,7 @@ import {
   suggestGroupValues,
   updateGroup,
 } from "./groups";
+import { getHome } from "./home";
 import { generateImageOperation } from "./images";
 import {
   getImport,
@@ -725,6 +726,7 @@ export const all = [
   getArticleLanguageVersion,
   saveArticleLanguageVersion,
   startImport,
+  getHome,
   getImport,
   getImportSettings,
   reorderArticle,

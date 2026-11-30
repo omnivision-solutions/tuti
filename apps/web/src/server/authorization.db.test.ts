@@ -1121,6 +1121,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "groups.update": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug) => caller.groups.update({ project: slug, group: "beta", name: "Beta testers" }) },
   // The values the project's SSO users have, like the preview.
   "groups.values": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.groups.values({ project: slug, property: "plan" }) },
+  // A project's Home: the team's.
+  "home.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.home.page({ project: slug }) },
   // The editors' Edit with AI on images and the image generator: the model fake makes it; uploads keep it.
   "images.generate": {
     allowed: "MEMBER",
