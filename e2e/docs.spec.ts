@@ -2504,6 +2504,9 @@ test("an article ends with the previous and next in reading order, after “Was 
   expect(await top(feedback)).toBeLessThan(await top(related));
   expect(await top(related)).toBeLessThan(await top(steps));
   await expect(main.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "36px");
+  // Copy page a grey fill, as the portal's secondaries are.
+  const copyPage = main.getByRole("button", { name: "Copy page" });
+  await expect(copyPage.locator("..")).toHaveCSS("background-color", await token(visitor, "--secondary"));
   await expect(visitor.locator("aside").filter({ has: visitor.getByRole("navigation", { name: "Docs", exact: true }) })).toHaveCSS("border-right-width", "0px");
 
   // Once it answers messages (Messages in the widget, which gives it its support address), "Contact us" at the feedback
@@ -2528,6 +2531,20 @@ test("an article ends with the previous and next in reading order, after “Was 
   await checkpoint(visitor, "portal-article-end", { fullPage: false });
   await visitor.emulateMedia({ colorScheme: "dark" });
   await expect(visitor.locator("html")).toHaveClass(/\bdark\b/);
+  // In dark too, hovering Copy page steps its fill toward the text (secondary-hover), not to a muted tint the fill hides.
+  const stepped = await visitor.evaluate(() => {
+    // `secondary-hover` (globals.css; an inline theme colour, so no variable of its own to read).
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.backgroundColor = "color-mix(in oklch, var(--secondary), var(--foreground) 5%)";
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  });
+  expect(stepped).not.toBe(await token(visitor, "--secondary"));
+  await copyPage.hover();
+  await expect(copyPage).toHaveCSS("background-color", stepped);
+  await visitor.mouse.move(0, 0);
+  await feedback.scrollIntoViewIfNeeded();
   await checkpoint(visitor, "portal-article-end-dark", { fullPage: false });
   await visitor.setViewportSize({ width: 390, height: 844 });
   await expect(contactUs).toBeVisible();

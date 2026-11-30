@@ -608,8 +608,8 @@ async function ArticleEnd({ end, lang }: { end: View<"article">["end"]; lang?: s
               <li key={article.slug} className="max-w-full">
                 <Link href={at(`/docs/${article.own ?? article.slug}`)} className="group flex items-center gap-2.5 text-[0.9375rem] break-words transition-colors hover:text-primary">
                   <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
-                  <span lang={article.lang ?? lang} className="min-w-0">
-                    {article.title}
+                  <span className="min-w-0">
+                    <span lang={article.lang ?? lang}>{article.title}</span>
                     {article.locked && <LockedMark />}
                   </span>
                 </Link>
