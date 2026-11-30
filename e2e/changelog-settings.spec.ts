@@ -480,12 +480,9 @@ test("what a teammate saves in another tab is what Save changes compares with, o
   await team.goto(`/app/${slug}/settings/changelog`);
   await expect(instructions(team)).toHaveValue("Short.\nPlain.");
   await expect(save(team)).toBeDisabled();
-  // Edited and typed back, it's still what's saved, and follows a teammate's save like a field never touched. (Typed
-  // again till Save reacts: what's typed into a filled field before the page's scripts start is lost as they do.)
-  await expect(async () => {
-    await instructions(team).fill("Short.");
-    await expect(save(team)).toBeEnabled({ timeout: 1_000 });
-  }).toPass();
+  // Edited and typed back, it's still what's saved, and follows a teammate's save like a field never touched.
+  await instructions(team).fill("Short.");
+  await expect(save(team)).toBeEnabled();
   await instructions(team).fill("Short.\nPlain.");
   await expect(save(team)).toBeDisabled();
 
@@ -537,12 +534,9 @@ test("what a teammate saves in another tab is what Save changes compares with, o
   await expect(instructions(other)).toHaveValue("Typed here.");
   await expect(chips(other)).toHaveText(["Agenda view", "Faster month view"]);
 
-  // After a save here (which marks the field as edited), what a teammate saves next still comes in. (Typed again till
-  // Save reacts: the other tab was just reloaded.)
-  await expect(async () => {
-    await instructions(other).fill("Saved there last.");
-    await expect(save(other)).toBeEnabled({ timeout: 1_000 });
-  }).toPass();
+  // After a save here (which marks the field as edited), what a teammate saves next still comes in.
+  await instructions(other).fill("Saved there last.");
+  await expect(save(other)).toBeEnabled();
   await save(other).click();
   await expect(other.getByText("Changelog saved")).toBeVisible();
   await hearAgain("Balanced", "Claude Haiku 5.5");
@@ -553,11 +547,8 @@ test("what a teammate saves in another tab is what Save changes compares with, o
   await team.getByRole("button", { name: "Remove Faster month view" }).click();
   await expect(save(team)).toBeEnabled();
   await other.reload();
-  // Removed once the reloaded page reacts: a click before its scripts start does nothing.
-  await expect(async () => {
-    if (await other.getByRole("button", { name: "Remove Agenda view" }).isVisible()) await other.getByRole("button", { name: "Remove Agenda view" }).click();
-    await expect(save(other)).toBeEnabled({ timeout: 1_000 });
-  }).toPass();
+  await other.getByRole("button", { name: "Remove Agenda view" }).click();
+  await expect(save(other)).toBeEnabled();
   await save(other).click();
   await expect(other.getByText("Changelog saved")).toBeVisible();
   await hearAgain("Best", "Claude Opus 5.5");
