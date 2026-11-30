@@ -288,12 +288,12 @@ export async function openTarget(
   if (!(await isTheirs(target, session, () => projects().catch(() => [] as string[])))) {
     return;
   }
-  // Only a tap that opens holds the update: a restart would land on the Inbox instead.
-  hold();
   // Back to the Inbox first, also in the same project: never over a sheet (the details, Android's projects).
   leave();
   if (other) {
     await setProject(target.project);
   }
+  // Taken only as it opens: a restart before this reads the tap again; after it, it'd land on the Inbox instead.
+  hold();
   open(`/conversation/${target.number}`);
 }
