@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
-import { aiProvider, codeChangesEnabled, codeChangesFix, decisionsMissing, planIncludes } from "@tuti/shared";
+import { aiProvider, codeChangesEnabled, codeChangesFix, decisionsMissing } from "@tuti/shared";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 
 import { SentHereNotice } from "@/components/autopilot-list";
 import { EmptyState } from "@/components/empty-state";
 import { PlanNotice } from "@/components/plan-notice";
 import { buttonVariants } from "@/components/ui/button";
-import { getMembership } from "@/server/membership";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Autopilot" };
 
@@ -20,19 +18,7 @@ export default async function CodeChangesPage(props: PageProps<"/app/[project]/a
   const [{ project: slug }, searchParams] = await Promise.all([props.params, props.searchParams]);
   // Sent here from a post's or article's review with nothing from Autopilot left on it.
   const gone = searchParams.gone === "post" || searchParams.gone === "article" ? searchParams.gone : null;
-  const membership = await getMembership(slug);
-  if (!membership) {
-    notFound();
-  }
-  const projectId = membership.project.id;
-  const [first, connection] = await Promise.all([
-    prisma.codeChange.findFirst({ where: { projectId }, select: { id: true } }),
-    prisma.githubInstallation.findUnique({ where: { projectId }, select: { project: { select: { analyseCodeChanges: true } } } }),
-  ]);
-  const { plan } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true } });
-  // On a plan without Autopilot, those here are kept but can't be analysed (codeChanges.analyse refuses).
-  const included = planIncludes(plan, "codeChanges");
-
+  const { any: first, on, included, role } = await (await serverCaller()).autopilot.notices({ project: slug });
   if (!gone && included && first) {
     return null;
   }
@@ -40,7 +26,7 @@ export default async function CodeChangesPage(props: PageProps<"/app/[project]/a
     <div data-autopilot-notices className="flex flex-col gap-4 overflow-y-auto p-4 @min-[48rem]/app:p-6">
       {gone && <SentHereNotice>Nothing from Autopilot is on that {gone} any more.</SentHereNotice>}
       {!included && (
-        <PlanNotice feature="codeChanges" projectSlug={slug} admin={membership.role !== "MEMBER"}>
+        <PlanNotice feature="codeChanges" projectSlug={slug} admin={role !== "MEMBER"}>
           Merged pull requests still go into the changelog&apos;s running draft, and what Autopilot found already is kept.
         </PlanNotice>
       )}
@@ -54,19 +40,19 @@ export default async function CodeChangesPage(props: PageProps<"/app/[project]/a
                 : `Autopilot isn't available on this server yet: it needs ${codeChangesFix()}.`
               : !included
                 ? "On this project's plan, merged pull requests go into the changelog's running draft only."
-                : !connection
+                : on === null
                 ? "Connect GitHub and add your repositories: each pull request merged there shows up here."
-                : !connection.project.analyseCodeChanges
-                  ? membership.role === "OWNER"
+                : !on
+                  ? role === "OWNER"
                     ? "Autopilot is off for this project. Turn it on in its settings."
                     : "Autopilot is off for this project. An owner can turn it on in Settings → Autopilot."
                   : "Each pull request merged on your repositories shows up here, with the feedback it completes and the docs it changes."
           }
           action={
             // Connecting GitHub is for owners and admins; turning Autopilot on, for owners.
-            codeChangesEnabled() && included && (connection ? !connection.project.analyseCodeChanges && membership.role === "OWNER" : membership.role !== "MEMBER") ? (
-              <Link href={`/app/${slug}/settings/${connection ? "autopilot" : "integrations"}`} className={buttonVariants({ variant: "outline" })}>
-                {connection ? "Autopilot settings" : "Connect GitHub"}
+            codeChangesEnabled() && included && (on !== null ? !on && role === "OWNER" : role !== "MEMBER") ? (
+              <Link href={`/app/${slug}/settings/${on !== null ? "autopilot" : "integrations"}`} className={buttonVariants({ variant: "outline" })}>
+                {on !== null ? "Autopilot settings" : "Connect GitHub"}
               </Link>
             ) : undefined
           }

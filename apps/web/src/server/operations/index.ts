@@ -39,6 +39,13 @@ import {
   updateAutopilotSettings,
 } from "./autopilot";
 import {
+  getAutopilotActivity,
+  getAutopilotList,
+  getAutopilotNotices,
+  getAutopilotReviewPath,
+  getAutopilotTarget,
+} from "./autopilot-pages";
+import {
   getBillingSettings,
   unassignPlanLicense,
 } from "./billing";
@@ -837,6 +844,11 @@ export const all = [
   updateAiModels,
   getAutopilotSettings,
   updateAutopilotSettings,
+  getAutopilotList,
+  getAutopilotNotices,
+  getAutopilotReviewPath,
+  getAutopilotActivity,
+  getAutopilotTarget,
   getCodeChangesTuning,
   getTuningPage,
   updateCodeChangesTuning,
