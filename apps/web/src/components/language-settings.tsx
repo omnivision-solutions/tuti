@@ -171,8 +171,11 @@ function useLanguageSaves(projectSlug: string) {
 /** What an action would translate (languages.cost): its pages and about what it costs; null until known. */
 type Estimate = { pages: number; cost: { dollars: number; credits: number | null } | null };
 
-/** languages.cost for `code` while `open` (a confirm dialog's), asked again each time it opens; "failed" when it couldn't be. */
-function useEstimate(projectSlug: string, code: string | undefined, action: "add" | "retranslate" | "product", open: boolean): Estimate | "failed" | null {
+/**
+ * languages.cost for `code` while `open` (a confirm dialog's), asked again each time it opens; "failed" when it couldn't be.
+ * The last one stays while the dialog fades out: `clear` it as the dialog opens, so an opening never shows an older count.
+ */
+function useEstimate(projectSlug: string, code: string | undefined, action: "add" | "retranslate" | "product", open: boolean): [Estimate | "failed" | null, () => void] {
   const trpc = useTRPCClient();
   const [estimate, setEstimate] = useState<Estimate | "failed" | null>(null);
   useEffect(() => {
@@ -182,12 +185,11 @@ function useEstimate(projectSlug: string, code: string | undefined, action: "add
       (found) => current && setEstimate(found),
       () => current && setEstimate("failed"),
     );
-    // The last one stays while the dialog fades out; the next opening replaces it.
     return () => {
       current = false;
     };
   }, [trpc, projectSlug, code, action, open]);
-  return estimate;
+  return [estimate, () => setEstimate(null)];
 }
 
 /** The dialogs' cost row: "About 1.2 credits", as the glossary's; nothing when it isn't known. */
@@ -254,7 +256,7 @@ function AddLanguage({ projectSlug, defaultName, addable, pages, upgrade }: { pr
   const picked = addable.find((language) => language.code === code);
   const items = Object.fromEntries(addable.map((language) => [language.code, label(language)]));
   // The same for any language (every published page), so known before one is picked.
-  const estimate = useEstimate(projectSlug, addable[0]?.code, "add", open && !upgrade);
+  const [estimate, clearEstimate] = useEstimate(projectSlug, addable[0]?.code, "add", open && !upgrade);
   return (
     <>
       <Button
@@ -265,6 +267,7 @@ function AddLanguage({ projectSlug, defaultName, addable, pages, upgrade }: { pr
         aria-describedby={upgrade ? planId : undefined}
         onClick={() => {
           setCode(null);
+          clearEstimate();
           setOpen(true);
         }}
       >
@@ -352,7 +355,7 @@ function LanguageRow({ projectSlug, language, native, upgrade, pages }: { projec
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [retranslating, setRetranslating] = useState(false);
-  const estimate = useEstimate(projectSlug, language.code, "retranslate", retranslating);
+  const [estimate, clearEstimate] = useEstimate(projectSlug, language.code, "retranslate", retranslating);
   const save = (changes: LanguageChanges, done: string) =>
     startTransition(async () => {
       const result = await saves.change(language.code, changes);
@@ -404,7 +407,14 @@ function LanguageRow({ projectSlug, language, native, upgrade, pages }: { projec
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setEditing(true)}>Instructions…</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setRetranslating(true)}>Retranslate…</DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => {
+              clearEstimate();
+              setRetranslating(true);
+            }}
+          >
+            Retranslate…
+          </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" onClick={() => setRemoving(true)}>
             Remove
           </DropdownMenuItem>
@@ -512,7 +522,7 @@ function InstructionsDialog({
   // Apart from `confirm`, so its text stays while it fades out.
   const [confirming, setConfirming] = useState(false);
   const id = `language-${language.code}`;
-  const commit = (changes: { instructions: string; productAvailable: boolean }) =>
+  const commit = (changes: { instructions: string; productAvailable?: boolean }) =>
     startTransition(async () => {
       const result = await saves.change(language.code, changes);
       if (result.error) {
@@ -544,10 +554,12 @@ function InstructionsDialog({
           onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
-            const changes = { instructions: String(form.get("instructions") ?? ""), productAvailable: form.get("productAvailable") === "on" };
+            const productAvailable = form.get("productAvailable") === "on";
+            const changes = { instructions: String(form.get("instructions") ?? ""), productAvailable };
             setError(null);
-            if (changes.productAvailable === language.productAvailable) {
-              commit(changes);
+            // Unchanged here, it's left out: a page loaded before another admin's change never undoes it unasked.
+            if (productAvailable === language.productAvailable) {
+              commit({ instructions: changes.instructions });
               return;
             }
             startTransition(async () => {
