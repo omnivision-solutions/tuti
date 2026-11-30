@@ -908,7 +908,8 @@ test("an API reference in German: its overview, an operation's page and Try it, 
     const team = await signUp(browser, APP_URL, "Tess Team");
     await createProject(team, "Acme", slug);
     const api = await apiFor(team, slug);
-    await api("/languages", { languages: [{ code: "de", live: true }] }, "PATCH");
+    // Manual for new pages: nothing translates the reference's words (L18), so they stay the team's here.
+    await api("/languages", { languages: [{ code: "de", live: true, newPages: "manual" }] }, "PATCH");
     await api("/api-references", {
       name: "Reference",
       spec: `
