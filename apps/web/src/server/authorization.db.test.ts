@@ -1563,20 +1563,29 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule: rule! 
   const otherKey = { apiKeyId: (await prisma.apiKey.create({ data: { projectId: otherProject.id, name: "Other", scope: "WRITE", keyHash: crypto.randomUUID(), prefix: "tuti_o", createdById: users.outsider.id } })).id };
   await rule.seed?.(fixture);
   const before = await snapshot();
+  // A person as the rule is called: by their cookie, or (fromTheApp) by their app session's token, so the refusals below
+  // are the project's, not the cookie's.
+  const asPerson = async (user: TestUser | null) => {
+    if (!rule.fromTheApp || !user) {
+      return callerAs(user);
+    }
+    const session = await prisma.session.findFirstOrThrow({ where: { userId: user.id, boundTo: "app" }, orderBy: { createdAt: "desc" }, select: { id: true } });
+    return callerAs({ kind: "user", userId: user.id, sessionId: session.id });
+  };
 
   for (const actor of refusedActors({ ...rule, call: async () => {} })) {
-    expect({ actor, outcome: await procedureOutcome(rule.call(await callerAs(userFor(actor)), fixture.slug, fixture)) }).toEqual({ actor, outcome: expect.stringMatching(REFUSED) });
+    expect({ actor, outcome: await procedureOutcome(rule.call(await asPerson(userFor(actor)), fixture.slug, fixture)) }).toEqual({ actor, outcome: expect.stringMatching(REFUSED) });
   }
   // A teammate naming another project's slug (for the team's procedures: anyone signed in may act in another project), and
   // keys naming a project not theirs.
   if (rule.allowed !== "signed in" && rule.allowed !== "public") {
-    expect(await procedureOutcome(rule.call(await callerAs(users.OWNER), otherProject.slug, fixture))).toMatch(REFUSED);
+    expect(await procedureOutcome(rule.call(await asPerson(users.OWNER), otherProject.slug, fixture))).toMatch(REFUSED);
   }
   expect(await procedureOutcome(rule.call(await callerAs(writeKey), otherProject.slug, fixture))).toMatch(REFUSED);
   expect(await procedureOutcome(rule.call(await callerAs(otherKey), fixture.slug, fixture))).toMatch(REFUSED);
   if (rule.takesIds) {
     // Their own project's slug, with this project's ids: allowed there, but never on this project's rows.
-    expect(await procedureOutcome(rule.call(await callerAs(users.outsider), otherProject.slug, fixture))).not.toBe("ok");
+    expect(await procedureOutcome(rule.call(await asPerson(users.outsider), otherProject.slug, fixture))).not.toBe("ok");
   }
   if (rule.scope === "write") {
     expect(await procedureOutcome(rule.call(await callerAs(readKey), fixture.slug, fixture))).toBe("FORBIDDEN");
@@ -1611,9 +1620,12 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule: rule! 
 
   rule.before?.();
   const allowed = userFor(allowedActor({ ...rule, call: async () => {} }));
-  const appSession = rule.fromTheApp && (await prisma.session.findFirstOrThrow({ where: { userId: allowed!.id }, orderBy: { createdAt: "desc" }, select: { id: true } }));
-  const asAllowed = appSession ? await callerAs({ kind: "user", userId: allowed!.id, sessionId: appSession.id }) : await callerAs(allowed);
-  expect(await procedureOutcome(rule.call(asAllowed, fixture.slug, fixture))).toBe("ok");
+  if (rule.fromTheApp) {
+    // The web app's cookie, theirs too: refused (app_only), changing nothing.
+    expect(await procedureOutcome(rule.call(await callerAs(allowed), fixture.slug, fixture))).toBe("FORBIDDEN");
+    expect(await snapshot()).toEqual(asPortal);
+  }
+  expect(await procedureOutcome(rule.call(await asPerson(allowed), fixture.slug, fixture))).toBe("ok");
   const byKey = rule.peopleOnly ? "FORBIDDEN" : "ok";
   if (rule.scope === "read") {
     expect(await procedureOutcome(rule.call(await callerAs(readKey), fixture.slug, fixture))).toBe(byKey);
