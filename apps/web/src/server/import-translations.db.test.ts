@@ -106,7 +106,10 @@ test("Featurebase's other locales come as translations the team writes, adding l
     },
   });
   // Only some people could read it: a draft here, its version too.
-  Object.assign(enterprise!, { publishedLocales: ["en", "de"], translations: { de: { title: "Single Sign-on für Enterprise", body: "<p>Nur für Enterprise.</p>" } } });
+  Object.assign(enterprise!, {
+    publishedLocales: ["en", "de"],
+    translations: { de: { title: "Single Sign-on für Enterprise", body: "<p>Nur für Enterprise.</p>", slug: "0200004-single-sign-on-fuer-enterprise" } },
+  });
 
   const run = await importDocs("featurebase");
 
@@ -115,7 +118,8 @@ test("Featurebase's other locales come as translations the team writes, adding l
       language: "de",
       automatic: false,
       title: "",
-      slug: null,
+      // Its address is the source's too, waiting for it to be published.
+      slug: "single-sign-on-fuer-enterprise",
       body: "",
       publishedAt: null,
       draft: expect.objectContaining({ title: "Single Sign-on für Enterprise", titleEdited: true }),

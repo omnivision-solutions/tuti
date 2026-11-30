@@ -491,13 +491,8 @@ async function saveVersions(
     const doc = text.content.doc;
     const sections = metaOf(versionSections(doc, null, parts)) as Prisma.InputJsonValue;
     const description = version.description?.trim().slice(0, 300) ?? "";
-    if (!article.published) {
-      // The team publishes it once the article is.
-      await tx.articleTranslation.create({
-        data: { articleId: article.id, projectId: project.id, language: code, automatic: false, description, draft: { title: text.title, titleEdited: true, content: doc, sections } as Prisma.InputJsonValue },
-      });
-      continue;
-    }
+    // Published with the article; else its draft, which the team publishes once the article is. Its address either way:
+    // the source's slug in its language where it's free (an import's redirects point at it).
     // Made searchable once saved; a marker as a publish's, so the retry job does it if that's lost.
     const marker = new Date(Date.now() + lostAfterMs());
     const { id } = await tx.articleTranslation.create({
@@ -506,21 +501,19 @@ async function saveVersions(
         projectId: project.id,
         language: code,
         automatic: false,
-        title: text.title,
         description,
-        content: doc,
-        body: text.content.text,
-        sections,
-        sourceHash: source.hash,
-        publishedAt: article.at,
-        retryAt: marker,
-        tries: 1,
+        ...(article.published
+          ? { title: text.title, content: doc, body: text.content.text, sections, sourceHash: source.hash, publishedAt: article.at, retryAt: marker, tries: 1 }
+          : { draft: { title: text.title, titleEdited: true, content: doc, sections } as Prisma.InputJsonValue }),
       },
       select: { id: true },
     });
     const wanted = slugOf({ id: article.externalId, slug: version.slug });
     const slug = await freeLanguageSlug(tx, project.id, code, wanted || text.title, { id, articleId: article.id, slug: null }, article.slug);
     await tx.articleTranslation.update({ where: { id }, data: { slug, customSlug: Boolean(wanted) } });
+    if (!article.published) {
+      continue;
+    }
     published.push({ id, marker });
   }
   return { published, leftOut };
