@@ -21,6 +21,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   startTransition as commit,
   useTransition,
 } from "react";
@@ -1807,6 +1808,26 @@ export function ChangelogStyleForm({
   }
   const designField = useRef<HTMLFieldSetElement>(null);
   useFieldChanged(designField, design);
+  // Switched or picked before the page hydrated, the switch and the cover's radios show it but the state doesn't, and
+  // React would put them back: hydrated, the state follows the page (as Segmented does), and the form hears of it.
+  const markingField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (markingField.current && markingField.current.checked !== marking) {
+      setMarking(markingField.current.checked);
+    }
+    const clicked = designField.current?.querySelector<HTMLInputElement>("input:checked");
+    if (clicked && clicked.value !== (design ?? "")) {
+      setDesign((clicked.value || null) as CoverDesign | null);
+    }
+    // Once, as the page hydrates: after that, React keeps them as the state says.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // The chips' buttons do nothing until hydrated: disabled till then, so a click waits rather than being lost.
+  const hydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   const backgroundId = useId();
   const uploadBackground = useRef<HTMLButtonElement>(null);
   const background = useImageUpload({ projectSlug, name: "coverBackground", id: backgroundId, label: "Cover background", image: coverBackground, onBusy: () => {} });
@@ -1929,6 +1950,7 @@ export function ChangelogStyleForm({
                       <button
                         type="button"
                         aria-label={`Remove ${entry.title}`}
+                        disabled={!hydrated}
                         className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                         onClick={() => {
                           // From what still shows: an example unpublished meanwhile is gone for good, republished or not.
@@ -1950,7 +1972,7 @@ export function ChangelogStyleForm({
                   className="rounded-full"
                   aria-label="Pick a style example"
                   // Focusable all the same (removing a chip sends focus here).
-                  disabled={full}
+                  disabled={full || !hydrated}
                   focusableWhenDisabled
                   onClick={() => {
                     done.current = false;
@@ -1971,7 +1993,7 @@ export function ChangelogStyleForm({
             info="AI can't take screenshots. With this on, a draft has a line like [Screenshot: the new theme menu] where one would help, and the entry can't be published while such a line is left."
             inline
           >
-            <Switch id="style-screenshots" aria-describedby="style-screenshots-description" name="screenshotMarkers" checked={marking} onChange={(event) => setMarking(event.target.checked)} />
+            <Switch ref={markingField} id="style-screenshots" autoComplete="off" aria-describedby="style-screenshots-description" name="screenshotMarkers" checked={marking} onChange={(event) => setMarking(event.target.checked)} />
           </SettingRow>
         </SettingsCard>
       )}
@@ -1982,7 +2004,7 @@ export function ChangelogStyleForm({
             {([null, "title", "screenshot", "sections", "pattern", ...(background.image ? (["background"] as const) : [])] as const).map((each) => (
               <div key={each ?? "automatic"} {...(each === "background" && background.drop)} className="flex min-w-0 flex-col gap-1.5">
                 <label className={cn(coverOption, "text-sm")}>
-                  <input ref={each === "background" ? backgroundOption : undefined} type="radio" name="coverDesign" value={each ?? ""} className="peer sr-only" checked={design === each} onChange={() => setDesign(each)} />
+                  <input ref={each === "background" ? backgroundOption : undefined} type="radio" name="coverDesign" value={each ?? ""} className="peer sr-only" checked={design === each} autoComplete="off" onChange={() => setDesign(each)} />
                   {each === null ? (
                     <span aria-hidden className={cn(coverPicture, "flex items-center justify-center text-muted-foreground")}>
                       <SparklesIcon className="size-5" />

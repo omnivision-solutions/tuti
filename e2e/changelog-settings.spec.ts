@@ -564,3 +564,45 @@ test("what a teammate saves in another tab is what Save changes compares with, o
   await expect(chips(team)).toHaveText(["Agenda view"]);
   await expect(save(team)).toBeEnabled();
 });
+
+test("what's typed, switched and removed on Settings → Changelog before the page's scripts load stays a change to save", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Tess Team");
+  await createProject(team, "Acme", slug);
+  const api = await apiFor(team, slug);
+  await api("/changelog", { title: "Agenda view", body: "What changed." });
+  await api("/changelog/1/publish", { announce: false });
+  const save = team.getByRole("button", { name: "Save changes" });
+  await team.goto(`/app/${slug}/settings/changelog`);
+  await team.getByRole("button", { name: "Pick a style example" }).click();
+  await team.getByRole("dialog", { name: "Pick a style example" }).getByRole("button", { name: "Agenda view" }).click();
+  await save.click();
+  await expect(team.getByText("Changelog saved")).toBeVisible();
+
+  let load!: () => void;
+  const loaded = new Promise<void>((resolve) => (load = resolve));
+  await team.route("**/_next/static/chunks/**/*.js", async (route) => {
+    await loaded;
+    await route.fallback();
+  });
+  await team.goto(`/app/${slug}/settings/changelog`, { waitUntil: "commit" });
+  await team.getByLabel("Instructions").fill("Typed early.");
+  await team.getByRole("switch", { name: "Mark where screenshots go" }).click();
+  await team.getByRole("group", { name: "Cover picked first" }).getByText("Pattern", { exact: true }).click();
+  const removed = team.getByRole("button", { name: "Remove Agenda view" }).click();
+  load();
+  await removed;
+  await expect(save).toBeEnabled();
+  await expect(team.getByLabel("Instructions")).toHaveValue("Typed early.");
+  await expect(team.getByRole("switch", { name: "Mark where screenshots go" })).toBeChecked();
+  await expect(team.getByRole("radio", { name: "Pattern" })).toBeChecked();
+  await expect(team.getByRole("list", { name: "Style examples" }).getByRole("listitem")).toHaveCount(0);
+  await save.click();
+  await expect(team.getByText("Changelog saved")).toBeVisible();
+  expect((await query(`SELECT "changelogTone" AS tone, "changelogExampleIds" AS examples, "changelogScreenshotMarkers" AS markers, "changelogCoverDesign" AS design FROM project WHERE slug = $1`, [slug]))[0]).toEqual({
+    tone: "Typed early.",
+    examples: [],
+    markers: true,
+    design: "pattern",
+  });
+});
