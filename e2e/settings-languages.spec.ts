@@ -205,7 +205,7 @@ test("on a plan with no room for another language, Add language and Go live offe
   await expect(german).toContainText("Offline");
 });
 
-test("adding a language counts the published changelog entries it takes on, translates them, and its row says so", async ({ browser }, testInfo) => {
+test("adding a language, Retranslate and the product switch say the pages they translate and what it costs; the row says what's translated", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -222,6 +222,8 @@ test("adding a language counts the published changelog entries it takes on, tran
   await pane.getByRole("button", { name: "Add language" }).click();
   const add = owner.getByRole("dialog", { name: "Add a language" });
   await expect(add).toContainText("1 published page, shown in English until they're translated");
+  // At the translation model's prices, in credits on this server.
+  await expect(add).toContainText(/CostAbout [\d.]+ credits?/);
   await add.getByRole("combobox", { name: "Language" }).click();
   await owner.getByRole("option", { name: "Deutsch (German)" }).click();
   await add.getByRole("button", { name: "Add Deutsch" }).click();
@@ -232,6 +234,35 @@ test("adding a language counts the published changelog entries it takes on, tran
     await owner.reload();
     await expect(german).toContainText("German · Automatic · 1 page translated", { timeout: 1000 });
   }).toPass();
+
+  // Retranslate asks first: its pages and cost.
+  const menu = german.getByRole("button", { name: "Actions for German" });
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Retranslate…" }).click();
+  const retranslate = owner.getByRole("alertdialog", { name: "Retranslate Deutsch?" });
+  await expect(retranslate).toContainText("Pages1 page");
+  await expect(retranslate).toContainText(/CostAbout [\d.]+ credits?/);
+  await checkpoint(owner, "settings-languages-retranslate", { fullPage: false });
+  await nextModelReply(JSON.stringify({ segments: { "1": `Dunkler Modus ${slug}`, "2": "Wechsle das Design im Profilmenü." } }), title);
+  await retranslate.getByRole("button", { name: "Retranslate" }).click();
+  await expect(owner.getByText("Retranslating Deutsch")).toBeVisible();
+  await expect(retranslate).toBeHidden();
+
+  // The product switch too, once it's changed; cancelled, nothing is saved.
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Instructions…" }).click();
+  const instructions = owner.getByRole("dialog", { name: "Translating into Deutsch" });
+  await instructions.getByRole("switch", { name: "Our product is available in Deutsch" }).check();
+  await instructions.getByRole("button", { name: "Save" }).click();
+  const product = owner.getByRole("alertdialog", { name: "Retranslate Deutsch?" });
+  await expect(product).toContainText("Button and screen names get translated in pages kept up to date.");
+  await expect(product).toContainText("Pages1 page");
+  await expect(product).toContainText(/CostAbout [\d.]+ credits?/);
+  await product.getByRole("button", { name: "Cancel" }).click();
+  await expect(product).toBeHidden();
+  await instructions.getByRole("button", { name: "Cancel" }).click();
+  await expect(instructions).toBeHidden();
+
   await owner.setViewportSize({ width: 390, height: 844 });
   await checkpoint(owner, "settings-languages-entries-phone", { fullPage: false });
 });
