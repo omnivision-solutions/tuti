@@ -1,4 +1,4 @@
-import { billingFile, configFile } from "@tuti/testkit";
+import { billingFile, configFile, creditsOn } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
 import { cappedProjects, claimProjectEmail, emailsThisMonth, grantLicenseCredits, handlers, releaseProjectEmail, resumeToken } from "@tuti/jobs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -67,6 +67,26 @@ async function twoReplies(project: { id: string; slug: string }, team: { actor: 
   await prisma.$executeRaw`UPDATE "conversation_message" SET "createdAt" = "createdAt" - interval '2 minutes' WHERE "projectId" = ${project.id}`;
   return () => people.filter((person) => emailsTo(person).length > 0).length;
 }
+
+// The sweep skips a project whose month's emails are used and that can't pay (monthCappedProjects): free credits it
+// hasn't been given yet count, as the email that's paid gives them (payForEmail).
+test("at the monthly limit, a project not given its free credits yet has its next reply sent, paid from them", async () => {
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ free: 5 }));
+  vi.stubEnv("BILLING_CONFIG", billingFile((_, { free, pro }) => {
+    free.limits.emailsPerMonth = 1;
+    pro.limits.emailsPerMonth = 1;
+  }));
+  const { project, team } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { plan: "pro" } });
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { freeCreditsGrantedAt: true } })).freeCreditsGrantedAt).toBeNull();
+  // The month's included email already sent: both replies are past it.
+  await prisma.projectEmailMonth.create({ data: { projectId: project.id, month: month(), emails: 1 } });
+  const emailed = await twoReplies(project, team);
+  await handlers.sendConversationReplies({}, log);
+  expect(emailed()).toBe(2);
+  expect(await prisma.creditGrant.count({ where: { projectId: project.id, source: "FREE" } })).toBe(1);
+  expect(await emailsThisMonth(project.id)).toMatchObject({ left: 0, held: false });
+});
 
 test("past the plan's monthly limit, replies are saved but their email waits; the owner is told once; next month they go", async () => {
   const { owner, project, team } = await setup();
