@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { forgetLabels, forgetReferenceWords, lockProject, markProductSettingBehind, queueLabels, queueLanguageTranslations, retranslateLabels } from "@tuti/jobs";
+import { forgetLabels, forgetReferenceWords, lockProject, markProductSettingBehind, queueLabels, queueLanguageTranslations, queueReferences, retranslateLabels } from "@tuti/jobs";
 import { aiEnabled, isLanguage, type Language, LANGUAGE_CODES, LANGUAGES, languageLimit, type PlanKey, planDisplay, upgradeFor } from "@tuti/shared";
 import { z } from "zod";
 
@@ -261,6 +261,7 @@ export async function changeLanguages(projectId: string, change: (current: Langu
     await queueLanguageTranslations(projectId, code, { newEntries: false });
   }
   await queueLabels(projectId, [...added, ...switched]);
+  await queueReferences(projectId, [...added, ...switched]);
   return projectLanguages(projectId);
 }
 
@@ -394,6 +395,7 @@ export const retranslateLanguage = defineOperation({
       });
     }
     await queueLabels(projectId, [code]);
+    await queueReferences(projectId, [code]);
     return { queued: await queueLanguageTranslations(projectId, code, { fresh: !waiting, waiting }) };
   },
 });

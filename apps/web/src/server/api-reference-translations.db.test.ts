@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { languageTranslationsDone, queueStaleLabels } from "@tuti/jobs";
+import { languageTranslationsDone, queueStaleReferences } from "@tuti/jobs";
 import type { ApiReferenceTranslations } from "@tuti/shared/api-reference";
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
@@ -82,7 +82,7 @@ test("a reference's words are translated, never its paths, names or code; a new 
   expect(model.requests[1]!.user).not.toContain("Manage posts.");
   expect((await german()).de!.words).toEqual({ "Manage posts.": "Beiträge verwalten.", Posts: "Beiträge", "List every post": "Alle Beiträge auflisten", OK: "In Ordnung" });
   // Nothing left to do: the retry job queues nothing.
-  expect(await queueStaleLabels()).toBe(0);
+  expect(await queueStaleReferences()).toBe(0);
 });
 
 test("hiding a group drops its words without asking the model; a draft isn't translated until it's published", async () => {
@@ -101,7 +101,7 @@ test("hiding a group drops its words without asking the model; a draft isn't tra
   expect((await german()).de!.words).toEqual({ "Manage posts.": "Beiträge verwalten." });
 });
 
-test("a block that fails its checks waits with the labels' backoff, the rest kept; the retry job then sends only it", async () => {
+test("a block that fails its checks waits with its own backoff, the rest kept; the retry job then sends only it", async () => {
   await call(updateLanguages, as(), { languages: [{ code: "de" }] });
   // r3 missing, twice (the first reply and its retry).
   model.reply(reply({ r0: GERMAN.r0, r1: GERMAN.r1, r2: GERMAN.r2 }));
@@ -111,21 +111,23 @@ test("a block that fails its checks waits with the labels' backoff, the rest kep
   const waiting = await german();
   expect(waiting.de).toMatchObject({ source: null, words: { "Manage posts.": GERMAN.r0 } });
   expect(waiting.de!.words.OK).toBeUndefined();
-  // The language waits with the labels' backoff: a try counted, the next one later, so the retry job doesn't take it now.
-  const backoff = () => prisma.projectLanguage.findFirstOrThrow({ where: { projectId: project.id, code: "de" }, select: { labelsTries: true, labelsRetryAt: true } });
+  // The language waits with its own backoff: a try counted, the next one later, so the retry job doesn't take it now.
+  const backoff = () => prisma.projectLanguage.findFirstOrThrow({ where: { projectId: project.id, code: "de" }, select: { referencesTries: true, referencesRetryAt: true } });
   const waited = await backoff();
-  expect(waited.labelsTries).toBe(1);
-  expect(waited.labelsRetryAt!.getTime()).toBeGreaterThan(Date.now());
-  expect(await queueStaleLabels()).toBe(0);
+  expect(waited.referencesTries).toBe(1);
+  expect(waited.referencesRetryAt!.getTime()).toBeGreaterThan(Date.now());
+  expect(await queueStaleReferences()).toBe(0);
+  // The labels' own backoff is untouched: their job is another (its own slot on the server), never held up by this one.
+  expect(await prisma.projectLanguage.findFirstOrThrow({ where: { projectId: project.id, code: "de" }, select: { labelsTries: true, labelsRetryAt: true } })).toEqual({ labelsTries: 0, labelsRetryAt: null });
 
   // Its wait over, the retry job sends only that block; once it's made, the backoff starts again.
-  await prisma.projectLanguage.updateMany({ where: { projectId: project.id }, data: { labelsRetryAt: new Date(0) } });
+  await prisma.projectLanguage.updateMany({ where: { projectId: project.id }, data: { referencesRetryAt: new Date(0) } });
   model.reply(reply({ r0: GERMAN.r3 }));
-  expect(await queueStaleLabels()).toBe(1);
+  expect(await queueStaleReferences()).toBe(1);
   await languageTranslationsDone();
   expect(model.requests.at(-1)!.user).not.toContain("Manage posts.");
   expect((await german()).de).toMatchObject({ source: expect.any(String), words: { OK: GERMAN.r3 } });
-  expect(await backoff()).toEqual({ labelsTries: 0, labelsRetryAt: null });
+  expect(await backoff()).toEqual({ referencesTries: 0, referencesRetryAt: null });
 });
 
 test("Retranslate makes every word again, a glossary change those that use its term; the old ones show until replaced", async () => {
@@ -169,7 +171,7 @@ test("a language switched to Manual loses its words, and a job translating meanw
   // Back to Automatic, then Manual while its translation is on its way.
   await call(updateLanguages, as(), { languages: [{ code: "de", newPages: "automatic" }] });
   model.reply(reply(GERMAN), () => call(updateLanguages, as(), { languages: [{ code: "de", newPages: "manual" }] }));
-  expect(await queueStaleLabels()).toBe(1);
+  expect(await queueStaleReferences()).toBe(1);
   await languageTranslationsDone();
   expect(await german()).toEqual({});
 });
@@ -215,7 +217,7 @@ test("a language that's Manual for new pages starts no translating: its readers 
   await call(updateLanguages, as(), { languages: [{ code: "de", newPages: "manual" }] });
   await call(createApiReference, as(), { name: "API", spec: spec("List posts") });
   await languageTranslationsDone();
-  expect(await queueStaleLabels()).toBe(0);
+  expect(await queueStaleReferences()).toBe(0);
   await languageTranslationsDone();
   expect(model.requests).toHaveLength(0);
   expect(await german()).toEqual({});

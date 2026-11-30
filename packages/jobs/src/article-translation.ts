@@ -1069,6 +1069,9 @@ export async function applyGlossaryChanges(tx: Prisma.TransactionClient, plan: G
       if (pages.length > 0) queueAll(() => queueEach(pages));
       const { queueLabels } = await import("./label-translation");
       await queueLabels(projectId, codes);
+      // API references' words using a changed term too (their own job).
+      const { queueReferences } = await import("./reference-translation");
+      await queueReferences(projectId, codes);
     },
   };
 }
@@ -1122,7 +1125,10 @@ export async function retryArticleTranslations(): Promise<JobResult> {
   // Docs labels (collection and tab names) still to translate, whatever wrote them.
   const { queueStaleLabels } = await import("./label-translation");
   const labels = await queueStaleLabels();
-  return { queued, ...(labels > 0 && { labels }), ...(named > 0 && { named }) };
+  // API references' words still to translate (docs/plan.md L18), in their own job.
+  const { queueStaleReferences } = await import("./reference-translation");
+  const references = await queueStaleReferences();
+  return { queued, ...(labels > 0 && { labels }), ...(references > 0 && { references }), ...(named > 0 && { named }) };
 }
 
 /**
