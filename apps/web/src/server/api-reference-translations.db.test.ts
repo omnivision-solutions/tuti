@@ -42,10 +42,10 @@ const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectI
 const reply = (segments: Record<string, string>) => JSON.stringify({ segments });
 
 /** A spec with a description (a paragraph and a code block), one tag and one operation, its response's description "OK". */
-const spec = (summary: string) =>
+const spec = (summary: string, description = "Manage posts.\n\n```js\nawait acme.posts();\n```") =>
   JSON.stringify({
     openapi: "3.1.0",
-    info: { title: "Acme API", version: "1", description: "Manage posts.\n\n```js\nawait acme.posts();\n```" },
+    info: { title: "Acme API", version: "1", description },
     paths: { "/posts": { get: { tags: ["Posts"], summary, parameters: [{ name: "limit", in: "query", schema: { type: "integer" } }], responses: { 200: { description: "OK" } } } } },
   });
 const GERMAN = { r0: "Beiträge verwalten.", r1: "Beiträge", r2: "Beiträge auflisten", r3: "In Ordnung" };
@@ -211,6 +211,30 @@ test("a language that's Manual for new pages starts no translating: its readers 
   await languageTranslationsDone();
   expect(model.requests).toHaveLength(0);
   expect(await german()).toEqual({});
+});
+
+test("a block with nothing to translate (code, an address) is its own translation, so its text counts as translated whole", async () => {
+  await call(updateLanguages, as(), { languages: [{ code: "de" }] });
+  model.reply(reply(GERMAN));
+  await call(createApiReference, as(), { name: "API", spec: spec("List posts", "Manage posts.\n\n`GET /posts`") });
+  await languageTranslationsDone();
+  expect(model.requests[0]!.user).not.toContain("GET /posts");
+  expect((await german()).de).toEqual({
+    source: expect.any(String),
+    words: { "Manage posts.": GERMAN.r0, "`GET /posts`": "`GET /posts`", Posts: GERMAN.r1, "List posts": GERMAN.r2, OK: GERMAN.r3 },
+  });
+});
+
+test("a translation that changes a link's target (an anchor, a relative path) fails its check: the block waits", async () => {
+  await call(updateLanguages, as(), { languages: [{ code: "de" }] });
+  const changed = "Siehe [Seiten](#seiten) und [Fehler](/docs/fehler).";
+  model.reply(reply({ ...GERMAN, r0: changed }));
+  // Asked again with the reason, it changes it again.
+  model.reply(reply({ r0: changed }));
+  await call(createApiReference, as(), { name: "API", spec: spec("List posts", "See [Pages](#pages) and [Errors](/docs/errors).") });
+  await languageTranslationsDone();
+  expect(model.requests[1]!.user).toContain("a link's target changed");
+  expect((await german()).de).toEqual({ source: null, words: { Posts: GERMAN.r1, "List posts": GERMAN.r2, OK: GERMAN.r3 } });
 });
 
 test("a removed language's words go with it", async () => {

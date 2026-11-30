@@ -56,6 +56,21 @@ type ReferenceTranslation = ApiReferenceTranslations[string];
  */
 const REFERENCE_CHARS_PER_RUN = 40_000;
 
+/**
+ * A Markdown block's link targets, in order: inline ones (`](target)`) and reference definitions (`[label]: target`). The
+ * model sees them as text (only absolute addresses are placeholders), so a translation must keep them exactly: a relative
+ * path or an anchor is a path, never translated. Plain loops over bounded patterns: nothing backtracks.
+ */
+function linkTargets(markdown: string): string[] {
+  const inline = [...markdown.matchAll(/\]\(([^()\s]*)\)/g)].map((match) => match[1]!);
+  const defined = markdown.split("\n").flatMap((line) => /^ {0,3}\[[^\]\n]{1,999}\]:[ \t]{0,8}(\S+)/.exec(line)?.[1] ?? []);
+  return [...inline, ...defined].sort();
+}
+const sameLinkTargets = (source: string, translated: string) => {
+  const [a, b] = [linkTargets(source), linkTargets(translated)];
+  return a.length === b.length && a.every((target, i) => target === b[i]);
+};
+
 /** A translation of `text` in `words` (its own keys only: a block that reads "toString" isn't the object's method). */
 const wordOf = (words: ApiWords, text: string) => (Object.hasOwn(words, text) ? words[text] : undefined);
 
@@ -144,8 +159,8 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
     return { failed: why };
   };
   // Each reference's words on the help center, and those no reference has translated yet (each once, however many share it).
-  const wordsOf = new Map(references.map((reference) => [reference.id, apiWords(reference.doc, reference.state).filter(hasTextToTranslate)]));
-  const missing = [...new Set(references.flatMap((reference) => wordsOf.get(reference.id)!.filter((text) => wordOf(reference.words, text) === undefined)))];
+  const wordsOf = new Map(references.map((reference) => [reference.id, apiWords(reference.doc, reference.state)]));
+  const missing = [...new Set(references.flatMap((reference) => wordsOf.get(reference.id)!.filter((text) => wordOf(reference.words, text) === undefined && hasTextToTranslate(text))))];
   // This run's share of them (referenceBatch); the rest go in the next run.
   let chars = 0;
   const sent = missing.filter((text) => {
@@ -218,7 +233,12 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
           wordParts.map(({ segment, id }) => ({ id, text: segment.text })),
           sent,
           REFERENCE_ABOUT,
-          (id, text) => wordById.get(id)!.check("1", text),
+          (id, text) => {
+            const part = wordById.get(id)!;
+            const out = part.apply(text);
+            if (typeof out !== "string") return out.reason;
+            return sameLinkTargets(part.text, out) ? null : "a link's target changed: keep every ](…) and [label]: target exactly as it is";
+          },
         )
       : none;
   if (stale) {
@@ -320,7 +340,8 @@ async function writeLabel(label: Label, projectId: string, language: string, sta
  */
 async function writeReference(reference: Reference, projectId: string, language: string, started: Versions, words: string[], made: ApiWords): Promise<number> {
   const translated = Object.fromEntries(words.flatMap((text) => {
-    const out = wordOf(reference.words, text) ?? wordOf(made, text);
+    // A block with nothing to translate (code, an address, a number) is its own translation.
+    const out = wordOf(reference.words, text) ?? wordOf(made, text) ?? (hasTextToTranslate(text) ? undefined : text);
     return out === undefined ? [] : [[text, out]];
   }));
   const waiting = Object.fromEntries(words.flatMap((text) => (wordOf(translated, text) === undefined && wordOf(reference.old, text) !== undefined ? [[text, wordOf(reference.old, text)!]] : [])));
