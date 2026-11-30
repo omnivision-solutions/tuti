@@ -2,6 +2,7 @@ import { prisma } from "@tuti/db";
 import { importsSettled } from "@tuti/jobs";
 import {
   billingFile,
+  FAKE_FEATUREBASE_FILES,
   FAKE_FEATUREBASE_KEY,
   FAKE_FERNDESK_KEY,
   FAKE_INTERCOM_TOKEN,
@@ -80,7 +81,13 @@ test("Featurebase's other locales come as translations the team writes, adding l
   // Pro: the default and two others. German is there (Automatic); one more fits.
   await prisma.project.update({ where: { id: project.id }, data: { plan: "pro", languages: { create: { code: "de" } } } });
   const [welcome, , , enterprise] = featurebase.fixtures.articles;
-  const de = { title: "Willkommen bei Acme", description: "Was Acme macht.", body: "<p>Acme bewahrt jede Rechnung an einem Ort auf.</p>", slug: "0200001-willkommen-bei-acme" };
+  // Its own image, which this server can't keep: left out, and said with the article's.
+  const de = {
+    title: "Willkommen bei Acme",
+    description: "Was Acme macht.",
+    body: `<p>Acme bewahrt jede Rechnung an einem Ort auf.</p><img src="${FAKE_FEATUREBASE_FILES}willkommen.png" alt="Das Dashboard">`,
+    slug: "0200001-willkommen-bei-acme",
+  };
   Object.assign(welcome!, {
     defaultLocale: "en",
     publishedLocales: ["en", "de", "fr", "ja", "tlh"],
@@ -115,7 +122,7 @@ test("Featurebase's other locales come as translations the team writes, adding l
       automatic: false,
       title: "Willkommen bei Acme",
       slug: "willkommen-bei-acme",
-      body: "Acme bewahrt jede Rechnung an einem Ort auf.",
+      body: "Acme bewahrt jede Rechnung an einem Ort auf.\nDas Dashboard",
       publishedAt: expect.any(Date),
       draft: null,
       article: { title: "Welcome to Acme" },
@@ -131,6 +138,13 @@ test("Featurebase's other locales come as translations the team writes, adding l
     imported: 3,
     leftOut: { "in Japanese, past the plan's 3 languages (not brought)": 1, "in tlh, a language Tuti doesn't offer (not brought)": 1 },
   });
+  // The article's image and its German version's.
+  expect(run.counts.articleImages?.leftOut).toEqual({ "with nowhere to keep them": 2 });
+  // Searchable at once: their search data written, nothing left for the retry job.
+  expect(await prisma.articleTranslation.findMany({ where: { projectId: project.id, automatic: false, publishedAt: { not: null } }, select: { retryAt: true, tries: true } })).toEqual([
+    { retryAt: null, tries: 0 },
+    { retryAt: null, tries: 0 },
+  ]);
 });
 
 test("Intercom's and Ferndesk's published translations come across", async () => {
@@ -182,4 +196,12 @@ test("the help center's default language must be the portal's: a project with no
   featurebase.fixtures.helpCenters[0]!.defaultLocale = "sv";
   await expect(start("featurebase", { takeLanguage: true })).rejects.toMatchObject({ status: 400, code: "other_language" });
   expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).language).toBe("en");
+});
+
+test("Intercom's and Ferndesk's help center languages are checked too", async () => {
+  Object.assign(intercom.fixtures.articles[0]!, { default_locale: "de" });
+  await expect(start("intercom")).rejects.toMatchObject({ status: 409, code: "confirm_language" });
+  ferndesk.fixtures.language = "fr";
+  await prisma.docsTab.create({ data: { projectId: project.id, slug: "guides", name: "Guides" } });
+  await expect(start("ferndesk", { takeLanguage: true })).rejects.toMatchObject({ status: 400, code: "other_language" });
 });
