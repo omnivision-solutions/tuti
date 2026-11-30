@@ -533,7 +533,7 @@ test("what a teammate saves in another tab is what Save changes compares with, o
   await expect(save(team)).toBeEnabled();
 });
 
-test("what's typed, switched and removed on Settings → Changelog before the page's scripts load stays a change to save", async ({ browser }) => {
+test("what's typed and switched on Settings → Changelog before the page's scripts load stays a change to save; the chips' buttons are off till then", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
@@ -557,10 +557,11 @@ test("what's typed, switched and removed on Settings → Changelog before the pa
   await team.getByLabel("Instructions").fill("Typed early.");
   await team.getByRole("switch", { name: "Mark where screenshots go" }).click();
   await team.getByRole("group", { name: "Cover picked first" }).getByText("Pattern", { exact: true }).click();
-  const removed = team.getByRole("button", { name: "Remove Agenda view" }).click();
+  // A tap on it would do nothing yet: it shows that.
+  await expect(team.getByRole("button", { name: "Remove Agenda view" })).toBeDisabled();
   load();
-  await removed;
   await expect(save).toBeEnabled();
+  await team.getByRole("button", { name: "Remove Agenda view" }).click();
   await expect(team.getByLabel("Instructions")).toHaveValue("Typed early.");
   await expect(team.getByRole("switch", { name: "Mark where screenshots go" })).toBeChecked();
   await expect(team.getByRole("radio", { name: "Pattern" })).toBeChecked();

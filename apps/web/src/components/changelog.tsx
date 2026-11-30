@@ -1822,7 +1822,7 @@ export function ChangelogStyleForm({
     // Once, as the page hydrates: after that, React keeps them as the state says.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // The chips' buttons do nothing until hydrated: disabled till then, so a click waits rather than being lost.
+  // The chips' buttons do nothing until hydrated: shown off till then (as ContinueToPortal's), not taking a tap they'd drop.
   const hydrated = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -1951,7 +1951,7 @@ export function ChangelogStyleForm({
                         type="button"
                         aria-label={`Remove ${entry.title}`}
                         disabled={!hydrated}
-                        className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
                         onClick={() => {
                           // From what still shows: an example unpublished meanwhile is gone for good, republished or not.
                           setPicked(chosen.filter((other) => other.number !== entry.number).map((other) => other.number));
