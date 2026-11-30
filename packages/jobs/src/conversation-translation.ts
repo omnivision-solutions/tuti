@@ -49,6 +49,8 @@ const ABOUT_REPLY = "a support team's reply to a customer";
  */
 const translationTimeout = (user: string) => Math.min(30_000 + user.length * 20, 300_000);
 const DEFAULT_TOKENS = 4_000;
+/** The least time worth asking again with the smaller limit in. */
+const MIN_SMALLER_ASK_MS = 5_000;
 const translationTokens = (user: string) => Math.max(DEFAULT_TOKENS, Math.min(Math.ceil(user.length * 1.5), 16_000));
 
 /**
@@ -72,7 +74,8 @@ async function asker(projectId: string, maxMs = Infinity) {
       // A model whose output (or context) is smaller than a long message's ask refuses it (a 400 on OpenRouter, vLLM,
       // OpenAI): asked again with what every request asked before, which a short enough translation fits.
       // A provider that didn't answer (a timeout, 408, 429) would refuse the smaller ask too: that's for the retry.
-      if (maxTokens > DEFAULT_TOKENS && !providerDidNotAnswer(error) && error instanceof Error && /^AI request failed \(4\d\d\)/.test(error.message)) {
+      // Too little time left for it (the refusal came slowly): the refusal itself is the answer.
+      if (maxTokens > DEFAULT_TOKENS && deadline - Date.now() > MIN_SMALLER_ASK_MS && !providerDidNotAnswer(error) && error instanceof Error && /^AI request failed \(4\d\d\)/.test(error.message)) {
         return ask(DEFAULT_TOKENS);
       }
       throw error;

@@ -300,7 +300,8 @@ test("a long message gets minutes and room to translate, and a long reply as lon
   await customerWrites(conversation.projectId, conversation.id, "Der Export-Knopf tut nichts. ".repeat(340));
   expect(Math.max(...timeouts.mock.calls.map(([ms]) => ms))).toBeGreaterThan(200_000);
   expect(model.requests.at(-1)!.maxTokens).toBeGreaterThan(10_000);
-  // A model whose output is smaller refuses that ask: asked again with the usual 4,000, which a short enough translation fits.
+  // A model whose output is smaller refuses that ask: asked again with the usual 4,000, which a short enough translation
+  // fits.
   model.fail(400);
   model.reply(translated(ENGLISH));
   const refused = await customerWrites(conversation.projectId, conversation.id, "Der Export-Knopf tut nichts. ".repeat(200));
@@ -312,6 +313,32 @@ test("a long message gets minutes and room to translate, and a long reply as lon
   timeouts.mockClear();
   await call(translateReply, team, { number: 1, body: "Thanks! ".repeat(1_200) });
   expect(Math.max(...timeouts.mock.calls.map(([ms]) => ms))).toBe(45_000);
+});
+
+test("a long message the provider didn't answer (408, 429) isn't asked again with a smaller limit: that's the job's retry", async () => {
+  const { project, team } = await setup({ translate: false });
+  await call(createConversation, team, { email: "e2e-kai@example.com", body: "Der Export-Knopf tut nichts. ".repeat(200) });
+  await prisma.project.update({ where: { id: project.id }, data: { translateConversations: true } });
+  const { id } = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } });
+  for (const status of [408, 429]) {
+    // The request, and translateText's second ask: both the larger limit, nothing more.
+    model.fail(status);
+    model.fail(status);
+    const before = model.requests.length;
+    expect(await translateMessage({ messageId: id }, { info: () => {}, warn: () => {} }, { lastTry: true })).toMatchObject({ failed: expect.any(String) });
+    expect(model.requests.slice(before).map((request) => request.maxTokens! > 4_000)).toEqual([true, true]);
+    await prisma.conversationMessage.update({ where: { id }, data: { translationError: null } });
+  }
+});
+
+test("a message the model gives back as it was keeps the language it said, so a page waiting on Try again sees it settled", async () => {
+  const { project, team } = await setup({ translate: false });
+  await call(createConversation, team, { email: "e2e-kai@example.com", body: GERMAN });
+  await prisma.project.update({ where: { id: project.id }, data: { translateConversations: true } });
+  const { id } = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } });
+  model.reply(translated(GERMAN, "de"));
+  expect(await translateMessage({ messageId: id }, { info: () => {}, warn: () => {} }, { lastTry: true })).toEqual({ skipped: "nothing to translate" });
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id } })).toMatchObject({ teamText: null, language: "de", translationError: null });
 });
 
 test("a user's message sent again with its requestId (an API key writing as them) gets the one already in, translated", async () => {

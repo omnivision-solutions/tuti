@@ -978,7 +978,7 @@ export async function tellTeam(projectId: string, messageId: string) {
   await Promise.all([
     // Translated into the team's language in the background (docs/plan.md L22): the message is already in.
     translateConversations &&
-      enqueue("translateMessage", { messageId }).catch(async (error: unknown) => {
+      enqueue("translateMessage", { messageId, projectId }).catch(async (error: unknown) => {
         // Shown as written, and marked so the team can try again (L22b): never left looking untranslatable.
         log.error("Enqueueing a message's translation failed", { error, messageId });
         await translationFailed(messageId, "Couldn't queue its translation");
@@ -1534,7 +1534,7 @@ export const retryTranslation = defineOperation({
           continue;
         }
         retried++;
-        await enqueue("translateMessage", { messageId: id }).catch(async (error: unknown) => {
+        await enqueue("translateMessage", { messageId: id, projectId }).catch(async (error: unknown) => {
           // Not queued: it shows its Try again again.
           await translationFailed(id, translationError!);
           throw error;

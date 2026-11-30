@@ -78,7 +78,8 @@ test("translating a long message isn't cut off at Hatchet's default 60 seconds, 
     name: "translate-message",
     executionTimeout: "15m",
     scheduleTimeout: "24h",
-    concurrency: [{ expression: "'translate-message'", maxRuns: 6 }],
+    // One at a time for each project, so one project's long messages can't take every slot from the others.
+    concurrency: [{ expression: "input.projectId", maxRuns: 1 }, { expression: "'translate-message'", maxRuns: 6 }],
   });
 });
 
