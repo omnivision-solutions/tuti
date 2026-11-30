@@ -1,11 +1,12 @@
 import { prisma } from "@tuti/db";
 import { isValidElement, type ReactNode } from "react";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 
 import { DocsSearchLog } from "@/components/docs-search-log";
 import { DocsSearchResults } from "@/components/portal-docs";
 import { call } from "@/test/call";
 import { actAs, createProject, inGroupNamed, onPortalHost, signUp } from "@/test/helpers";
+import { portalUrl } from "@/lib/hosts";
 import { request } from "@/test/next-headers";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
@@ -23,12 +24,25 @@ const SECRET = "zebra";
 const SPEC = `
 openapi: 3.1.0
 info: { title: Acme API, version: "1" }
+tags: [{ name: Posts, description: "What people post. " }]
 paths:
   /posts:
     get:
       tags: [Posts]
       summary: List posts
       responses: { "200": { description: The posts } }
+  /posts/{number}:
+    patch:
+      tags: [Posts, Admin]
+      summary: Edit a post
+      description: Changes a post.
+      servers: [{ url: "https://{region}.acme.com", variables: { region: { default: eu, enum: [eu, us], description: Where } } }]
+      parameters: [{ name: number, in: path, required: true, description: "The post's number", schema: { type: integer, format: int64 } }]
+      requestBody:
+        content:
+          application/json:
+            schema: { oneOf: [{ type: object, properties: { title: { type: string, nullable: true } } }, { type: string }] }
+      responses: { "200": { description: Edited } }
   /everything:
     delete:
       tags: [Posts]
@@ -62,6 +76,10 @@ async function docs() {
     const { slug } = await call(createArticle, as, { title, body, collection: "basics" });
     await call(publishArticle, as, { slug });
   }
+  // One that links to another.
+  const link = { type: "text", text: "Getting started", marks: [{ type: "link", attrs: { href: `${portalUrl(project.slug)}/docs/getting-started` } }] };
+  const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "After " }, link, { type: "text", text: ", invite your team." }] }] };
+  await call(publishArticle, as, { slug: (await call(createArticle, as, { title: "Next steps", content, collection: "basics" })).slug });
   await prisma.article.updateMany({
     where: { projectId: project.id, slug: "single-sign-on" },
     data: { access: "GROUPS", noAccess: "LOCK" },
@@ -77,28 +95,71 @@ async function docs() {
     where: { projectId_slug: { projectId: project.id, slug: "partners" } },
     data: { access: "GROUPS", noAccess: "LOCK", groups: { create: { groupId: group.id } } },
   });
+  // Their names in German, for a page at /de.
+  const german = (name: string) => ({ de: { name, description: "", auto: false, source: null } });
+  await prisma.docsTab.update({ where: { projectId_slug: { projectId: project.id, slug: "guides" } }, data: { translations: german("Anleitungen") } });
+  await prisma.collection.updateMany({ where: { projectId: project.id, slug: "basics" }, data: { translations: german("Grundlagen") } });
   await call(createApiReference, as, { name: "Reference", spec: SPEC, tab: "api" });
   await call(updateApiReference, as, { slug: "reference", hide: ["DELETE /everything"] });
+  // The same API in the Partners tab, locked for others.
+  await call(createApiReference, as, { name: "Partner API", spec: SPEC, tab: "partners" });
+  await call(updateApiReference, as, { slug: "partner-api", hide: ["DELETE /everything"] });
   actAs(null);
   return { owner, project, group };
 }
 
-test("the docs' reads (open to any reader at /api/trpc) give no one's id, no article's raw text or who may read it, nothing a locked article says, nor what the team hid from an API reference", async () => {
+test("the docs' reads (open to any reader at /api/trpc), in each of their shapes, give no one's id, no article's raw text or who may read it, nothing a locked article says, nor what the team hid from an API reference", async () => {
   const { owner, project, group } = await docs();
   const caller = createCaller(await requestContext(new Headers({ host: request.host })));
   const project_ = project.slug;
+  // Every shape each read has, so the output check (operations/define.ts) looks at each field they send: the docs' home, an
+  // article linking to another, one locked, a collection, a locked tab, an API reference and its operations (with
+  // parameters, a body and answers), searches finding articles, operations or nothing, and what Try it reads.
   const reads = await Promise.all([
     caller.docs.portalPage({ project: project_, slug: null }),
-    caller.docs.portalPage({ project: project_, slug: "getting-started" }),
+    caller.docs.portalPage({ project: project_, slug: "next-steps" }),
     caller.docs.portalPage({ project: project_, slug: "single-sign-on" }),
     caller.docs.portalPage({ project: project_, slug: "basics" }),
+    caller.docs.portalPage({ project: project_, slug: "partners" }),
     caller.docs.portalPage({ project: project_, slug: "reference" }),
     caller.docs.portalOperation({ project: project_, reference: "reference", operation: "list-posts" }),
+    caller.docs.portalOperation({ project: project_, reference: "reference", operation: "edit-a-post" }),
     caller.docs.portalSearch({ project: project_, q: "sign-in" }),
+    caller.docs.portalSearch({ project: project_, q: "Edit a post" }),
+    caller.docs.portalSearch({ project: project_, q: "Quantum flux" }),
+    caller.apiReferences.tryTarget({ project: project_, reference: "reference", operation: "edit-a-post" }),
   ]);
+  const [, linking, , , partners, , , edit, , operations] = reads;
+  expect(linking.view).toMatchObject({ links: { articles: { "getting-started": { slug: "getting-started", preview: { title: "Getting started" } } } } });
+  expect(partners.view).toEqual({ kind: "lockedTab" });
+  expect(edit.operation).toMatchObject({ alsoIn: ["Admin"], servers: [{ variables: { region: { enum: ["eu", "us"] } } }] });
+  expect(operations.results).toContainEqual(expect.objectContaining({ method: "PATCH", title: "Edit a post" }));
+  // At /de: the tab's and collection's names in German, marked so.
+  request.headers = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de", "x-tuti-language-default": "en" };
+  onTestFinished(() => {
+    request.headers = {};
+  });
+  const german = await caller.docs.portalPage({ project: project_, slug: "basics" });
+  expect(german.docs.tabs[0]).toMatchObject({ name: "Anleitungen", lang: "de" });
+  expect(german.view).toMatchObject({ collection: { name: "Grundlagen", lang: "de" } });
+  // The references' words in German: an operation's page carries its own and the tree's titles, translated and marked so,
+  // never another operation's; a locked one's, only the title it shows.
+  const words = { "List posts": "Beiträge auflisten", "The posts": "Die Beiträge", "Edit a post": "Beitrag bearbeiten", "Changes a post.": "Ändert einen Beitrag.", "The post's number": "Die Nummer des Beitrags", Edited: "Bearbeitet", "What people post.": "Was Leute posten." };
+  await prisma.apiReference.updateMany({ where: { projectId: project.id }, data: { translations: { de: { words, source: null } } } });
+  const [operation, lockedReference, lockedOperation] = await Promise.all([
+    caller.docs.portalOperation({ project: project_, reference: "reference", operation: "list-posts" }),
+    caller.docs.portalPage({ project: project_, slug: "partner-api" }),
+    caller.docs.portalOperation({ project: project_, reference: "partner-api", operation: "list-posts" }),
+  ]);
+  // With a group's description as its card looks it up: its block, though the spec wrote the line with a space after it.
+  expect(operation.reference).toMatchObject({ words: { translated: expect.arrayContaining(["Beiträge auflisten", "Die Beiträge", "Beitrag bearbeiten", "Was Leute posten."]) } });
+  expect(JSON.stringify(operation)).not.toMatch(/Ändert einen Beitrag|Nummer des Beitrags|Bearbeitet/);
+  expect(lockedOperation).toMatchObject({ title: "Beiträge auflisten", reference: { kind: "locked", words: { translated: ["Beiträge auflisten"] } } });
+  expect(lockedReference.view).toMatchObject({ reference: { kind: "locked", words: { translated: [] } } });
+  expect(JSON.stringify([lockedReference, lockedOperation])).not.toMatch(/Beitrag bearbeiten|Ändert einen Beitrag|Nummer des Beitrags|Bearbeitet/);
   const text = JSON.stringify(reads);
   // What they're for: the article, the locked one by its title, the reference's shown operation.
-  expect(text).toContain("Start here");
+  expect(text).toContain("invite your team");
   expect(text).toContain("Single sign-on");
   expect(text).toContain("List posts");
   // The Partners tab is listed with a lock, by its name alone: never the page it opens on.
@@ -109,12 +170,6 @@ test("the docs' reads (open to any reader at /api/trpc) give no one's id, no art
   }
   expect(text).not.toContain(SECRET);
   expect(text).not.toContain("Delete everything");
-  // An article as its page shows it, never its row (its raw text, who may read it); a locked one, its title and where it is.
-  const [, article, locked] = reads as { view: { article: object } }[];
-  expect(Object.keys(article!.view.article).sort()).toEqual(
-    ["collection", "description", "doc", "language", "listing", "noindex", "publishedAt", "restricted", "sample", "summary", "tab", "title", "untranslated", "updatedAt"],
-  );
-  expect(Object.keys(locked!.view.article).sort()).toEqual(["collection", "language", "signedIn", "slug", "tab", "title", "untranslated"]);
 });
 
 test("a malformed docs address is a 404 with no metadata, never a server error: a name too long for any page, or one Postgres can't hold", async () => {

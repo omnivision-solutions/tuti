@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { apiReferencePage } from "../api-reference-queries";
 import { defineOperation, OperationError } from "./define";
+import { apiConsoleDoc, apiOperation } from "./docs-portal";
 
 /**
  * What a reader may try from an API reference's page (Try it through Tuti, server/api-try.ts): the reference and the
@@ -20,11 +21,10 @@ export const getTryTarget = defineOperation({
   errors: [404],
   input: z.object({ reference: z.string().min(1).max(200), operation: z.string().min(1).max(200) }),
   output: z.object({
-    projectId: z.string(),
     baseUrl: z.string().nullable(),
     /** What tryRequest builds the request from, as the operation's page gives its console: never the whole spec. */
-    doc: z.unknown(),
-    operation: z.unknown(),
+    doc: apiConsoleDoc,
+    operation: apiOperation,
   }),
   run: async ({ projectId }, input) => {
     const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
@@ -33,13 +33,9 @@ export const getTryTarget = defineOperation({
     if (page?.kind !== "reference" || !operation) {
       throw new OperationError(404, "not_found", "Not found");
     }
-    // What the console reads, as the operation's page gives it (components/portal-api-operation.tsx): the spec's servers
-    // and ways of signing, and this operation. Never the whole spec: it's served to readers, and has what the team hid.
-    return {
-      projectId,
-      baseUrl: page.reference.baseUrl,
-      doc: { ...page.doc, groups: [], operations: [], types: [], warnings: [], description: "" },
-      operation: { ...operation, responses: [], description: "" },
-    };
+    // What the console reads, as the operation's page gives it (components/portal-api-operation.tsx): the spec's format,
+    // servers and ways of signing, and this operation. Never the whole spec: it's served to readers, and has what the team hid.
+    const { format, servers, auth } = page.doc;
+    return { baseUrl: page.reference.baseUrl, doc: { format, servers, auth }, operation: { ...operation, responses: [], description: "" } };
   },
 });
