@@ -11,7 +11,7 @@ const paragraph = (value: string) => ({ type: "paragraph", content: [text(value)
 const heading = (value: string) => ({ type: "heading", attrs: { level: 2 }, content: [text(value)] });
 const long = "Imports go into one calendar. Make a calendar for them first if you want to keep imported events apart from your own; you can merge them later, and nothing in your old calendar changes.";
 
-test("navigating between articles with and without sections keeps the docs aligned", async ({ browser }, testInfo) => {
+test("the docs span the window, and moving between articles with and without sections keeps the text in place", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
@@ -33,7 +33,6 @@ test("navigating between articles with and without sections keeps the docs align
   const outline = reader.getByRole("navigation", { name: "On this page" });
   const positions = async () => {
     const elements = [
-      reader.locator("header").getByRole("link", { name: "Acme", exact: true }),
       tree,
       reader.getByRole("navigation", { name: "Breadcrumb" }),
       reader.getByRole("heading", { level: 1 }),
@@ -46,6 +45,11 @@ test("navigating between articles with and without sections keeps the docs align
     // The way up, over the title: its collection alone.
     await expect(reader.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link")).toHaveText(["Getting started"]);
     const withSections = await positions();
+    // The whole window: the tree at its left padding, the text in its middle, "On this page" at its right padding.
+    const [treeBox, articleBox, outlineBox] = await Promise.all([tree, reader.getByRole("article"), outline].map(async (element) => (await element.boundingBox())!));
+    expect(treeBox.x).toBe(24);
+    expect(Math.abs(articleBox.x + articleBox.width / 2 - width / 2)).toBeLessThanOrEqual(1);
+    expect(Math.abs(outlineBox.x + outlineBox.width - (width - 24))).toBeLessThanOrEqual(1);
     await checkpoint(reader, `docs-with-sections-${width}`, { fullPage: false });
     await tree.getByRole("link", { name: "Calendar basics", exact: true }).click();
     await expect(reader.getByRole("heading", { name: "Calendar basics", level: 1 })).toBeVisible();
@@ -58,24 +62,6 @@ test("navigating between articles with and without sections keeps the docs align
     await expect(outline).toBeVisible();
     expect(await positions()).toEqual(withSections);
   }
-  // On a big screen the header and the docs widen together (the tree still at the logo), and the article sits in the
-  // middle of the room between the tree and "On this page", which is at the container's right edge.
-  await reader.setViewportSize({ width: 1728, height: 900 });
-  const [logoBox, layout, treeColumn, article, outlineColumn] = await Promise.all(
-    [
-      reader.locator("header").getByRole("link", { name: "Acme", exact: true }),
-      reader.locator("[data-docs-layout]"),
-      reader.locator("[data-docs-layout] > aside").first(),
-      reader.getByRole("article", { name: "Import events" }),
-      reader.locator("[data-docs-layout] > aside").last(),
-    ].map(async (element) => (await element.boundingBox())!),
-  );
-  expect(layout.width).toBe(97 * 16);
-  expect(Math.abs((await tree.boundingBox())!.x - logoBox.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(outlineColumn.x + outlineColumn.width - (layout.x + layout.width))).toBeLessThanOrEqual(1);
-  const [before, after] = [article.x - (treeColumn.x + treeColumn.width), outlineColumn.x - (article.x + article.width)];
-  expect(before).toBeGreaterThan(64);
-  expect(Math.abs(before - after)).toBeLessThanOrEqual(1);
   // The header is the same width on every part: its logo doesn't move going from Docs to the others and back.
   const logoX = async () => (await reader.locator("header").getByRole("link", { name: "Acme", exact: true }).boundingBox())!.x;
   for (const width of [1728, 1440, 1280, 1200]) {
