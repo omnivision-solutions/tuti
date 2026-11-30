@@ -89,6 +89,13 @@ describe("wordBlocks", () => {
     expect(wordBlocks(text).map((block) => block.text).join("")).toBe(text);
   });
 
+  it("finds code under a list item whose paragraph runs over two lines", () => {
+    const text = "1. Install the SDK\n   with npm:\n\n           npm install acme\n\n2. Call it.";
+    const blocks = wordBlocks(text);
+    expect(blocks.map((block) => block.text).join("")).toBe(text);
+    expect(blocks.filter((block) => block.words).map((block) => block.text)).toEqual(["1. Install the SDK\n   with npm:", "2. Call it."]);
+  });
+
   it("reads a fence marker inside an indented code block as code, not a fence: what follows is words", () => {
     const text = "Intro.\n\n    ```\n    x();\n\nAfter.";
     expect(wordBlocks(text).filter((block) => block.words).map((block) => block.text)).toEqual(["Intro.", "After."]);
@@ -121,7 +128,7 @@ describe("apiWords and apiDocIn", () => {
     );
     const { doc: german, whole } = apiDocIn(doc, { "Manage your posts.": "Verwalte deine Beiträge.", "List posts": "Beiträge auflisten", "What it's called.": "Wie er heißt.", Posts: "Beiträge" });
     // Translated whole: those texts alone are in the other language (the description's code block isn't a block of words).
-    expect([...whole].sort()).toEqual(["Beiträge", "Beiträge auflisten", german.description, "Wie er heißt."].sort());
+    expect([...whole].sort()).toEqual(["Beiträge", "Beiträge auflisten", german.description, "Verwalte deine Beiträge.", "Wie er heißt."].sort());
     expect(german.description).toBe(doc.description.replace("Manage your posts.", "Verwalte deine Beiträge."));
     expect(german.description).toContain("const posts = await acme.list();");
     const list = german.operations.find((operation) => operation.key === "GET /posts")!;

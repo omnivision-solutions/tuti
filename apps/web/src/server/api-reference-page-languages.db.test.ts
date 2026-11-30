@@ -7,6 +7,7 @@ import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 import { rendered } from "@/test/rendered";
 import DocsOperationPage from "@/app/portal/[project]/(site)/docs/[slug]/[operation]/page";
+import DocsSlugPage from "@/app/portal/[project]/(site)/docs/[slug]/page";
 
 import { apiReferencePage } from "./api-reference-queries";
 import { createApiReference, updateApiReference } from "./operations/api-references";
@@ -162,4 +163,24 @@ test("the spec's Markdown (an operation's description, a parameter's) and a resp
   expect(of("In Ordnung")).toEqual(["de"]);
   // A response not translated yet: the team's.
   expect(of("No such board.")).toEqual(["en"]);
+});
+
+test("a group's card shows its description's first line, with that line's language: translated while the rest isn't yet", async () => {
+  const as = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  const spec = JSON.stringify({
+    openapi: "3.1.0",
+    info: { title: "Acme API", version: "1" },
+    tags: [{ name: "Ideas", description: "Ideas people share.\n\nSee the guide." }],
+    paths: { "/ideas": { get: { tags: ["Ideas"], summary: "List ideas", responses: { 200: { description: "OK" } } } } },
+  });
+  await call(createApiReference, as, { name: "Cards", spec });
+  await prisma.apiReference.updateMany({
+    where: { projectId: project.id, slug: "cards" },
+    data: { translations: { de: { words: { "Ideas people share.": "Ideen, die Leute teilen." }, source: null } } },
+  });
+  at("de");
+  const page = langs(await rendered(await DocsSlugPage({ params: Promise.resolve({ project: project.slug, slug: "cards" }) } as never)));
+  const card = page.filter(([, said]) => said === "Ideen, die Leute teilen.");
+  expect(card.length).toBeGreaterThan(0);
+  expect([...new Set(card.map(([lang]) => lang))]).toEqual(["de"]);
 });

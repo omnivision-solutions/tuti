@@ -14,6 +14,7 @@ import {
   serverAddress,
   tryable,
   tryServers,
+  wordBlocks,
 } from "@tuti/shared/api-reference";
 import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
@@ -743,7 +744,7 @@ export async function ApiReferenceOverview({ docs, page }: { docs: DocsContents;
                   <h3 lang={langOf(spec, group.name)} className="font-sans text-[1.0625rem] font-semibold break-words">
                     {group.name}
                   </h3>
-                  {descriptions.get(group.key) && <p lang={langOf(spec, group.description)} className="line-clamp-2 text-[0.9375rem] break-words text-muted-foreground">{descriptions.get(group.key)}</p>}
+                  {descriptions.get(group.key) && <p lang={langOf(spec, wordBlocks(group.description).find((block) => block.words)?.text)} className="line-clamp-2 text-[0.9375rem] break-words text-muted-foreground">{descriptions.get(group.key)}</p>}
                   <ul className="mt-2 flex flex-col gap-1">
                     {inGroup.slice(0, CARD_OPERATIONS).map((operation) => (
                       <li key={operation.slug}>

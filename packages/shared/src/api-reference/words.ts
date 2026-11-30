@@ -33,24 +33,40 @@ function linesIn(raw: string): number {
 const breaksIn = (raw: string) => raw.split("\n").length - 1;
 
 /**
- * Marks the lines of code (fenced or indented, at any depth) in `tokens`, whose texts join into lines starting at `line`.
- * marked keeps each token's text whole (`raw`), and a list item's or quote's own tokens are its text less its marker and
- * indent, line for line, so lines are counted through them.
+ * Marks the lines of code (fenced or indented, at any depth) in `tokens`, read from `text` (whose first line is `line`).
+ * Each code block, list and quote is found by its own text (`raw`, which marked takes from the source as it is) in `text`,
+ * forward from the last one found: never by counting lines through the tokens around it, whose `raw` marked rebuilds (a
+ * list item's paragraph of two lines comes back with an extra break). A list item's and a quote's own tokens are read from
+ * their text less markers and indent, line for line. One that can't be found is all taken for code: never sent to be
+ * translated.
  */
-function markCode(tokens: Token[], line: number, code: Set<number>) {
+function markCode(tokens: Token[], text: string, line: number, code: Set<number>) {
+  const all = () => {
+    for (let at = 0; at < linesIn(text); at++) code.add(line + at);
+  };
+  let from = 0;
   for (const token of tokens) {
+    if (token.type !== "code" && token.type !== "list" && token.type !== "blockquote") continue;
+    const at = text.indexOf(token.raw, from);
+    if (at < 0) return all();
+    from = at + token.raw.length;
+    const start = line + breaksIn(text.slice(0, at));
     if (token.type === "code") {
-      for (let at = 0; at < linesIn(token.raw); at++) code.add(line + at);
-    } else if (token.type === "list") {
-      let at = line;
-      for (const item of (token as Tokens.List).items) {
-        markCode(item.tokens, at, code);
-        at += breaksIn(item.raw);
-      }
+      for (let i = 0; i < linesIn(token.raw); i++) code.add(start + i);
     } else if (token.type === "blockquote") {
-      markCode((token as Tokens.Blockquote).tokens, line, code);
+      // A quote's text is its lines less "> ": as many lines as it has.
+      const quote = token as Tokens.Blockquote;
+      if (linesIn(quote.text) !== linesIn(quote.raw)) return all();
+      markCode(quote.tokens, quote.text, start, code);
+    } else {
+      let after = 0;
+      for (const item of (token as Tokens.List).items) {
+        const where = token.raw.indexOf(item.raw, after);
+        if (where < 0 || linesIn(item.text) > linesIn(item.raw)) return all();
+        after = where + item.raw.length;
+        markCode(item.tokens, item.text, start + breaksIn(token.raw.slice(0, where)), code);
+      }
     }
-    line += breaksIn(token.raw);
   }
 }
 
@@ -67,7 +83,7 @@ export function wordBlocks(text: string): { text: string; words: boolean }[] {
   const code = new Set<number>();
   const tokens = new Marked({ gfm: true }).lexer(lines.join("\n"));
   if (tokens.map((token) => token.raw).join("") === lines.join("\n")) {
-    markCode(tokens, 0, code);
+    markCode(tokens, lines.join("\n"), 0, code);
   } else {
     // Read some other way than it's written: nothing of it is taken for words (never code sent to be translated).
     lines.forEach((_, i) => code.add(i));
@@ -159,7 +175,8 @@ export function apiWords(doc: ApiDoc, state: ApiReferenceState): string[] {
 
 /**
  * `doc` in another language: each block of its words that `words` has, translated; the rest as written. `whole`: the texts
- * that came out translated in every block (only those are in the other language; the rest is the spec's, or partly).
+ * that came out translated in every block, and each block translated (only those are in the other language; the rest is
+ * the spec's, or partly).
  */
 export function apiDocIn(doc: ApiDoc, words: ApiWords): { doc: ApiDoc; whole: Set<string> } {
   const whole = new Set<string>();
@@ -167,7 +184,14 @@ export function apiDocIn(doc: ApiDoc, words: ApiWords): { doc: ApiDoc; whole: Se
   const of = (block: string) => (Object.hasOwn(words, block) ? words[block] : undefined);
   const translated = mapWords(doc, (text) => {
     const blocks = wordBlocks(text);
-    const out = blocks.map((block) => (block.words ? (of(block.text) ?? block.text) : block.text)).join("");
+    const out = blocks
+      .map((block) => {
+        const translated = block.words ? of(block.text) : undefined;
+        // Each block translated is in the other language too, for what shows a text's first block alone (a card's line).
+        if (translated !== undefined) whole.add(translated);
+        return translated ?? block.text;
+      })
+      .join("");
     if (blocks.some((block) => block.words) && blocks.every((block) => !block.words || of(block.text) !== undefined)) whole.add(out);
     return out;
   });
