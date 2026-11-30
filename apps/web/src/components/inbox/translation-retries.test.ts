@@ -11,12 +11,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }))
 const { MessageTranslation, TranslationRetries } = await import("./message-translation");
 
 /** A conversation's customer messages as the page renders them: `failed`, those whose translation failed (Try again re-queues them). */
-function page(root: Root, errors: Record<string, string | null>, failed: string[]) {
+function page(root: Root, errors: Record<string, string | null>, failed: string[], languages: Record<string, string | null> = {}) {
   const message = (id: string) =>
     h(
       "li",
       { key: id, "data-message": id },
-      h(MessageTranslation, { id, body: `Nachricht ${id}`, teamText: null, language: "de", error: errors[id] ?? null, fromTeam: false, canRetry: true, projectSlug: "acme", number: 1 }),
+      h(MessageTranslation, { id, body: `Nachricht ${id}`, teamText: null, language: id in languages ? languages[id]! : "de", error: errors[id] ?? null, fromTeam: false, canRetry: true, projectSlug: "acme", number: 1 }),
     );
   return act(async () => root.render(h(TranslationRetries, { failed, children: h("ol", null, ...Object.keys(errors).map(message)) })));
 }
@@ -38,8 +38,8 @@ test("Try again's Translating… shows on every message it re-queued, not only t
   const tryAgain = [...element.querySelectorAll("button")].find((button) => button.textContent === "Try again")!;
   await act(async () => tryAgain.click());
   expect(retryTranslation).toHaveBeenCalledWith({ project: "acme", number: 1 });
-  // The page comes back refreshed: their failures cleared (the operation claimed them), none translated yet.
-  await page(root, { m1: null, m2: null, m3: null }, []);
+  // The page comes back refreshed: their failures and languages cleared (the operation claimed them), none translated yet.
+  await page(root, { m1: null, m2: null, m3: null }, [], { m1: null, m2: null });
   expect(says("m1")).toContain("Translating…");
   expect(says("m2")).toContain("Translating…");
   expect(says("m3")).not.toContain("Translating…");
@@ -63,4 +63,18 @@ test("a re-queued message whose failure is still on the page shows the failure: 
   const says = element.querySelector('[data-message="m1"]')!.textContent;
   expect(says).toContain("Out of credits");
   expect(says).not.toContain("Translating…");
+});
+
+test("a re-queued message the job finds in the team's language after all stops saying Translating… as the result comes in", async () => {
+  vi.useFakeTimers();
+  const element = document.createElement("div");
+  document.body.append(element);
+  const root = createRoot(element);
+  await page(root, { m1: "Out of credits" }, ["m1"]);
+  await act(async () => [...element.querySelectorAll("button")].find((button) => button.textContent === "Try again")!.click());
+  await page(root, { m1: null }, [], { m1: null });
+  expect(element.textContent).toContain("Translating…");
+  // The job settled it with a language and nothing to show: the line goes, with no clock to wait for.
+  await page(root, { m1: null }, [], { m1: "en" });
+  expect(element.textContent).not.toContain("Translating…");
 });

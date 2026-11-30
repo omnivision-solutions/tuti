@@ -304,7 +304,7 @@ test("a long message gets minutes and room to translate, and a long reply as lon
   model.reply(translated("Danke!"));
   timeouts.mockClear();
   await call(translateReply, team, { number: 1, body: "Thanks! ".repeat(1_200) });
-  expect(Math.max(...timeouts.mock.calls.map(([ms]) => ms))).toBe(90_000);
+  expect(Math.max(...timeouts.mock.calls.map(([ms]) => ms))).toBe(45_000);
 });
 
 test("a user's message sent again with its requestId (an API key writing as them) gets the one already in, translated", async () => {
@@ -455,8 +455,12 @@ test("the app: Try again translates a failed message again; the composer hears w
     subscribeInbox((change) => change.projectId === project.id && change.conversationId === "last", () => last.push(1)),
   ];
   const held = vi.spyOn(handlers, "translateMessage").mockResolvedValueOnce({ skipped: "held" } as never);
+  // As a translation that failed its checks leaves it: its language known.
+  await prisma.conversationMessage.update({ where: { id: failed.id }, data: { language: "de" } });
   try {
     expect(await retryTranslation(project.slug, 1)).toEqual({});
+    // Claimed: its failure and language cleared, so the page says "Translating…" until the job sets them again.
+    expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: failed.id } })).toMatchObject({ translationError: null, language: null });
     // NOTIFYs arrive in order: once the marker's heard, so is the retry's.
     await notifyInboxNow({ projectId: project.id, conversationId: "last", userId: null, visitorHash: null });
     await vi.waitFor(() => expect(last).toHaveLength(1));

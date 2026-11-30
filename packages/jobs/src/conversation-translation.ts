@@ -52,10 +52,10 @@ const translationTokens = (user: string) => Math.min(4_000 + user.length, 16_000
 
 /**
  * A reply's translation runs inside the team's request (its preview, or on send), which the proxy in front of the app
- * ends after about 100 seconds: it gets at most 90, and says the provider didn't answer rather than hanging.
- * ponytail: a reply that long and failing its checks (asked twice) can still pass 100 seconds; translate replies in a job if that shows up.
+ * ends after about 100 seconds. translateText may ask twice (a request that timed out or failed its checks is asked
+ * again), so each request gets at most 45: 90 together, and the team hears the provider didn't answer rather than the proxy's error.
  */
-const REPLY_TIMEOUT_MS = 90_000;
+const REPLY_TIMEOUT_MS = 45_000;
 
 /** The model, for translateText: one request in the `translation` role, given up to `maxMs`. */
 async function asker(projectId: string, maxMs = Infinity) {
