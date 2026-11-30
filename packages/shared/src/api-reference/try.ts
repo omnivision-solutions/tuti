@@ -1,5 +1,5 @@
 import { absolute, hasHost, trimSlashes } from "./examples";
-import type { ApiAuth, ApiDoc, ApiOperation, ApiParam, ApiServer } from "./types";
+import type { ApiAuth, ApiOperation, ApiParam, ApiRequestDoc, ApiServer } from "./types";
 
 /**
  * Try it (docs/plan.md, API reference in Docs, A12): the request a reader fills in on an operation's page, made into
@@ -40,7 +40,7 @@ const NEVER = /^(host|connection|keep-alive|proxy-.*|te|trailer|transfer-encodin
  * Where the operation's requests can go: its servers (else the doc's) that name a host, or, without one, on the
  * reference's base address; the base alone when the spec names none. Empty: nowhere known, so no Try it.
  */
-export function tryServers(doc: ApiDoc, operation: ApiOperation, base: string | null | undefined): TryServer[] {
+export function tryServers(doc: ApiRequestDoc, operation: ApiOperation, base: string | null | undefined): TryServer[] {
   // A base may have a query ("https://gateway.example/proxy?tenant=acme"): a server's path goes before it.
   const [, basePath = "", baseQuery = ""] = /^([^?#]*)\??([^#]*)/.exec(base ?? "") ?? [];
   const onBase = (path: string) => absolute(path, trimSlashes(basePath, "end")) + (baseQuery ? `?${baseQuery}` : "");
@@ -81,7 +81,7 @@ function fillServer(server: Pick<ApiServer, "url" | "variables">, values: Record
  * Whether an operation's page has Try it: an OpenAPI operation fetch can send, or a GraphQL query or mutation, with
  * somewhere to send it. Not a subscription: it stays open over a websocket.
  */
-export const tryable = (doc: ApiDoc, operation: ApiOperation, base: string | null | undefined) =>
+export const tryable = (doc: ApiRequestDoc, operation: ApiOperation, base: string | null | undefined) =>
   // Not TRACE: fetch, a browser's and Tuti's, refuses to send one.
   (doc.format === "openapi" ? !operation.query && operation.kind !== "TRACE" : !!operation.query && operation.kind !== "subscription") &&
   tryServers(doc, operation, base).length > 0;
@@ -93,7 +93,7 @@ const GRAPHQL_KEY: ApiAuth = { key: "bearer", kind: "bearer", name: "Authorizati
  * The ways of signing the console asks a key for: the first of the operation's whose schemes are all known (as the
  * page names them), and whether it may go unsigned.
  */
-export function tryAuth(doc: ApiDoc, operation: ApiOperation): { schemes: ApiAuth[]; optional: boolean } {
+export function tryAuth(doc: ApiRequestDoc, operation: ApiOperation): { schemes: ApiAuth[]; optional: boolean } {
   if (doc.format === "graphql") {
     return { schemes: [GRAPHQL_KEY], optional: true };
   }
@@ -122,7 +122,7 @@ const unsendable = (name: string, value: string) => {
 };
 
 /** The request `input` makes of the operation, or why it can't be sent. Where it goes is checked by whoever sends it. */
-export function tryRequest(doc: ApiDoc, operation: ApiOperation, base: string | null | undefined, input: TryInput): TryRequest | { error: string } {
+export function tryRequest(doc: ApiRequestDoc, operation: ApiOperation, base: string | null | undefined, input: TryInput): TryRequest | { error: string } {
   if (!tryable(doc, operation, base)) {
     return { error: "This operation can't be tried here" };
   }
@@ -290,7 +290,7 @@ export type TryForm = {
  * parameters (Authorization, Accept, Content-Type: the key and the body set them), those never sent, and any named
  * like where the key goes (specs often list the key as a parameter too): the key takes its place, as in the examples.
  */
-export function tryParams(doc: ApiDoc, operation: ApiOperation): ApiParam[] {
+export function tryParams(doc: ApiRequestDoc, operation: ApiOperation): ApiParam[] {
   const schemes = tryAuth(doc, operation).schemes;
   const keyIn = (place: "header" | "query") => lower(schemes.filter((s) => s.kind === place).map((s) => s.name));
   const [headers, queries] = [keyIn("header"), keyIn("query")];
@@ -331,7 +331,7 @@ function queryPairs(param: ApiParam, text: string): [string, string][] {
 const base64 = (text: string) => btoa(Array.from(new TextEncoder().encode(text), (byte) => String.fromCharCode(byte)).join(""));
 
 /** What the console's fields make for `tryRequest`: the parameters filled in, the key where its scheme puts it, the body with its type. */
-export function tryInput(doc: ApiDoc, operation: ApiOperation, form: TryForm): TryInput {
+export function tryInput(doc: ApiRequestDoc, operation: ApiOperation, form: TryForm): TryInput {
   const input: TryInput = { server: form.server, variables: form.variables, path: {}, query: [], headers: [], cookies: [], body: operation.body ? form.body : null };
   for (const param of tryParams(doc, operation)) {
     const value = form.params[`${param.in}:${param.name}`] ?? "";
@@ -368,7 +368,7 @@ export function tryInput(doc: ApiDoc, operation: ApiOperation, form: TryForm): T
 }
 
 /** The request's address to show, a key in its query as "****": the key's own field hides it. */
-export function shownUrl(doc: ApiDoc, operation: ApiOperation, request: TryRequest): string {
+export function shownUrl(doc: ApiRequestDoc, operation: ApiOperation, request: TryRequest): string {
   const url = new URL(request.url);
   for (const scheme of tryAuth(doc, operation).schemes) {
     if (scheme.kind === "query" && url.searchParams.has(scheme.name)) url.searchParams.set(scheme.name, "****");

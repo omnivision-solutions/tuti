@@ -1,4 +1,4 @@
-import type { ApiDoc, ApiOperation, ApiParam, ApiSchema, ApiServer } from "./types";
+import type { ApiOperation, ApiParam, ApiRequestDoc, ApiSchema, ApiServer } from "./types";
 
 export type ExampleRequest = {
   method: string;
@@ -58,7 +58,7 @@ export type ExampleOptions = {
 };
 
 /** The request an operation's page shows and the console starts from. */
-export function exampleRequest(doc: ApiDoc, operation: ApiOperation, options: ExampleOptions = {}): ExampleRequest {
+export function exampleRequest(doc: ApiRequestDoc, operation: ApiOperation, options: ExampleOptions = {}): ExampleRequest {
   const spec = operation.servers?.[0] ?? doc.servers[0];
   // A server from the spec may have variables in its address; one asked for is used as it is.
   // A base may have a query of its own ("https://gateway.example/proxy?tenant=acme"): paths go before it, and it's kept.
@@ -142,7 +142,7 @@ export function exampleRequest(doc: ApiDoc, operation: ApiOperation, options: Ex
 
 /** That request as text a reader can paste and run. */
 export function requestExamples(
-  doc: ApiDoc,
+  doc: ApiRequestDoc,
   operation: ApiOperation,
   options?: ExampleOptions,
 ): { curl: string; javascript: string; python: string } {
