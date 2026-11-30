@@ -87,38 +87,38 @@ const EDITOR_DOCUMENTS = [
   "changelogComments.update: content{}",
   "comments.create: content{}",
   "comments.list: comments[].content{}",
+  "docs.portalPage: view.article.doc{}",
   "feedback.portalPost: comments[].content{}",
   "feedback.portalPost: post.content{}",
   "posts.get: content{}",
   "widget.docs: view.article.doc{}",
 ];
 
-/** Reads that came across as their pages' shapes, not typed yet (H2): this only shrinks, a PR per area. */
-const NOT_TYPED_YET = [
-  "apiReferences.tryTarget: doc",
-  "apiReferences.tryTarget: operation",
-  "docs.portalOperation: docs",
-  "docs.portalOperation: operation",
-  "docs.portalOperation: reference",
-  "docs.portalOperation: site",
-  "docs.portalOperation: title",
-  "docs.portalPage: docs",
-  "docs.portalPage: site",
-  "docs.portalPage: tab",
-  "docs.portalPage: view",
-  "docs.portalSearch: askAPerson",
-  "docs.portalSearch: docs",
-  "docs.portalSearch: feedbackPath",
-  "docs.portalSearch: results",
-  "docs.portalSearch: tab",
-];
+/**
+ * Values from a team's own API spec, as uploaded (an example, a default, an enum's values; GraphQL's variables, made from
+ * them): any JSON, so an object in one is any keys. Everything around them that Tuti makes from the spec is typed.
+ */
+const SPEC_VALUES = ["apiReferences.tryTarget", "docs.portalOperation"].flatMap((name) =>
+  [
+    "body.example{}",
+    "body.schema.default{}",
+    "body.schema.enum[]{}",
+    "params[].example{}",
+    "params[].schema.default{}",
+    "params[].schema.enum[]{}",
+    "query.variables{}{}",
+    "responses[].example{}",
+    "responses[].schema.default{}",
+    "responses[].schema.enum[]{}",
+  ].map((path) => `${name}: operation.${path}`),
+);
 
 test("no field of what a reader, a visitor or a key is sent takes anything", () => {
   const found = allOperations
     .filter((operation) => OUTSIDE_THE_TEAM.has(operation.access))
     .flatMap((operation) => [...new Set(takesAnything(operation.output))].map((path) => `${operation.name}: ${path}`));
-  // Both ways: a new one fails, and so does one listed that's typed by now.
-  expect(found.sort()).toEqual([...EDITOR_DOCUMENTS, ...NOT_TYPED_YET].sort());
+  // Both ways: a new one fails, and so does one listed that's typed by now. Only the two lists above are left.
+  expect(found.sort()).toEqual([...EDITOR_DOCUMENTS, ...SPEC_VALUES].sort());
 });
 
 test("a field that takes anything is found wherever it sits, each time its schema is used", () => {

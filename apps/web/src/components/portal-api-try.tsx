@@ -2,8 +2,8 @@
 
 import {
   type ApiAuth,
-  type ApiDoc,
   type ApiOperation,
+  type ApiRequestDoc,
   curlCommand,
   exampleRequest,
   paramText,
@@ -130,7 +130,7 @@ export function TryIt(props: Props) {
   );
 }
 
-type Props = { reference: string; operationSlug: string; doc: ApiDoc; operation: ApiOperation; base: string | null };
+type Props = { reference: string; operationSlug: string; doc: ApiRequestDoc; operation: ApiOperation; base: string | null };
 
 /** The console's fields, prefilled as the examples are, its last answer and the request on its way. */
 function useForm({ doc, operation, base }: Props) {
