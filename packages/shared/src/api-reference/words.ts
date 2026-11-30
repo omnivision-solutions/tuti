@@ -21,29 +21,42 @@ export type ApiWords = Record<string, string>;
  */
 export type ApiReferenceTranslations = Record<string, { words: ApiWords; source: string | null; old?: ApiWords }>;
 
-/** A list item's first line: a bullet, or a number with "." or ")". */
-const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?: |\t|$)/;
-/** A line indented as code (four spaces or a tab), or blank. */
-const indented = (line: string) => !line.trim() || line.startsWith("    ") || line.startsWith("\t");
+/** A list item's first line: a bullet, or a number with "." or ")", then where its text starts (bounded: nothing backtracks). */
+const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?: {1,4}|\t|$)/;
+/** How many spaces a line starts with. */
+const indentOf = (line: string) => line.length - line.trimStart().length;
 
 /**
  * A Markdown text's blocks, in order, joined back exactly: each with whether it's words to translate. Code isn't: a fenced
- * block, or an indented one, unless it's indented under a list item (a paragraph or list of the item's own, as CommonMark
- * reads it). Line by line, with no pattern that backtracks: a spec is anyone's input.
+ * block, or an indented one (four columns past the text, under a list item past the item's text, as CommonMark reads it;
+ * less, under a list item, it's the item's own paragraph or list). Line by line, with no pattern that backtracks: a spec is
+ * anyone's input.
  */
 export function wordBlocks(text: string): { text: string; words: boolean }[] {
   const out: { text: string; words: boolean }[] = [];
-  // Whether the last block of words was a list's (or indented under one): an indented block after it is the item's.
-  let inList = false;
+  // Where the text of the list item last read starts (null: not in a list): what's indented under it is measured from there.
+  let item: number | null = null;
   const push = (part: string, words: boolean) => {
     if (!part) return;
-    const lines = part.split("\n");
-    const code = lines.every(indented) && !inList;
-    if (!words || !part.trim() || code) {
+    const lines = part.split("\n").filter((line) => line.trim());
+    if (!words || lines.length === 0) {
       out.push({ text: part, words: false });
       return;
     }
-    if (!lines.every(indented)) inList = LIST_ITEM.test(lines.find((line) => line.trim())!);
+    // (A loop, not Math.min(...): a block may have more lines than a call takes arguments.)
+    const least = lines.reduce((most, line) => Math.min(most, line.startsWith("\t") ? 4 : indentOf(line)), Infinity);
+    if (least >= (item ?? 0) + 4) {
+      out.push({ text: part, words: false });
+      return;
+    }
+    // A list item in it (its last) starts a list; else a paragraph indented under the item stays in it, any other ends it.
+    const marker = lines.findLast((line) => LIST_ITEM.test(line));
+    if (marker !== undefined) {
+      const found = LIST_ITEM.exec(marker)![0];
+      item = found.length + (found.endsWith(" ") || found.endsWith("\t") ? 0 : 1);
+    } else if (item !== null && least < item) {
+      item = null;
+    }
     // The whitespace around it isn't its own.
     const body = part.trim();
     const lead = part.slice(0, part.length - part.trimStart().length);

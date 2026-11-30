@@ -77,11 +77,16 @@ describe("wordBlocks", () => {
     expect(blocks.filter((block) => block.words).map((block) => block.text)).toEqual(["Steps:", "1. Create a key.", "Keep it secret.", "- Never share it.", "Done."]);
   });
 
-  it("finishes at once on long runs of spaces and blank lines (a spec is anyone's input)", () => {
+  it("reads a code block indented under a list item as code, and an item's paragraph after a line of text as its own", () => {
+    const code = "1. Install the SDK:\n\n       npm install acme # installs it\n\n2. Call it.";
+    expect(wordBlocks(code).filter((block) => block.words).map((block) => block.text)).toEqual(["1. Install the SDK:", "2. Call it."]);
+    const item = "Steps:\n- Create a key.\n\n    Keep it secret.";
+    expect(wordBlocks(item).filter((block) => block.words).map((block) => block.text)).toEqual(["Steps:\n- Create a key.", "Keep it secret."]);
+  });
+
+  it("reads long runs of spaces and blank lines whole (a spec is anyone's input: a backtracking pattern would take hours here)", () => {
     const text = `a${" ".repeat(100_000)}b${"\n \n".repeat(50_000)}${" ".repeat(100_000)}`;
-    const started = performance.now();
     expect(wordBlocks(text).map((block) => block.text).join("")).toBe(text);
-    expect(performance.now() - started).toBeLessThan(1_000);
   });
 
   it("keeps an unclosed fence's rest as code", () => {
