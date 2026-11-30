@@ -842,6 +842,9 @@ model PortalRedirect {
   projectId String
   from      String
   to        String
+  /// An API import's old address (docs/plan.md L19): not the team's (Redirects lists them as a count), up to
+  /// MAX_IMPORTED_REDIRECTS, followed only where the portal has no page and no team rule takes the path.
+  imported  Boolean  @default(false)
   createdAt DateTime @default(now())
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)

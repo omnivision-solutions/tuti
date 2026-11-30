@@ -1,0 +1,85 @@
+import { prisma } from "@tuti/db";
+import { importsSettled } from "@tuti/jobs";
+import { FAKE_FEATUREBASE_KEY, FAKE_OPENAI_KEY, type FeaturebaseFake, featurebaseFixtures, type OpenAIFake, startFeaturebaseFake, startOpenAIFake } from "@tuti/testkit";
+import { NextRequest } from "next/server";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+
+import { proxy } from "@/proxy";
+import { forgetLanguages } from "@/server/language-addresses";
+import { getImport, startImport } from "@/server/operations/imports";
+import { createRedirect, listRedirects } from "@/server/operations/redirects";
+import { call } from "@/test/call";
+import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+
+/** An API import's old addresses, each language's, redirected to their pages here (docs/plan.md L19). */
+
+let featurebase: FeaturebaseFake;
+let openai: OpenAIFake;
+let owner: TestUser;
+let project: Awaited<ReturnType<typeof createProject>>;
+
+beforeAll(async () => {
+  [featurebase, openai] = await Promise.all([startFeaturebaseFake(), startOpenAIFake()]);
+});
+afterAll(() => Promise.all([featurebase.close(), openai.close()]));
+afterEach(() => vi.unstubAllEnvs());
+beforeEach(async () => {
+  vi.stubEnv("FEATUREBASE_API_URL", featurebase.url);
+  vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "true");
+  vi.stubEnv("OPENAI_API_KEY", FAKE_OPENAI_KEY);
+  vi.stubEnv("OPENAI_BASE_URL", openai.url);
+  featurebase.fixtures = featurebaseFixtures();
+  owner = await signUp("Olive Owner");
+  project = await createProject(owner);
+  actAs(owner);
+});
+
+const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectId: project.id });
+const host = () => `${project.slug}.localhost:3100`;
+/** Where a visit to `path` goes ("308 <location>"), or "served". */
+async function where(path: string) {
+  const response = await proxy(new NextRequest(`http://${host()}${path}`, { headers: { host: host() } }));
+  return response.headers.get("x-middleware-rewrite") ? "served" : `${response.status} ${response.headers.get("location")}`;
+}
+async function setLive(live: boolean) {
+  await prisma.projectLanguage.update({ where: { projectId_code: { projectId: project.id, code: "de" } }, data: { live } });
+  forgetLanguages(project.slug);
+}
+
+test("an imported translated address goes to the language's page while it's live, to the default language's while it's offline", async () => {
+  await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", automatic: false } });
+  const [welcome] = featurebase.fixtures.articles;
+  Object.assign(welcome!, {
+    externalUrl: "https://help.acme.example/en/articles/0200001-welcome-to-acme",
+    publishedLocales: ["en", "de"],
+    translations: {
+      de: { title: "Willkommen bei Acme", body: "<p>Hallo</p>", slug: "0200001-willkommen-bei-acme", externalUrl: "https://help.acme.example/de/articles/0200001-willkommen-bei-acme" },
+    },
+  });
+  await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
+  await importsSettled();
+  expect((await call(getImport, as(), {})).import!.counts.oldAddresses).toEqual({ imported: 2, leftOut: {} });
+  // Not the team's: Redirects lists none.
+  expect((await call(listRedirects, as(), {})).redirects).toEqual([]);
+
+  // The default language's address (its `en` segment, a language prefix here too) to no prefix.
+  expect(await where("/en/articles/0200001-welcome-to-acme")).toBe(`308 http://${host()}/docs/welcome-to-acme`);
+  await setLive(true);
+  expect(await where("/de/articles/0200001-Willkommen-bei-Acme/?ref=mail")).toBe(`308 http://${host()}/de/docs/willkommen-bei-acme?ref=mail`);
+  expect(await where("/de/docs/willkommen-bei-acme")).toBe("served");
+  await setLive(false);
+  expect(await where("/de/articles/0200001-willkommen-bei-acme")).toBe(`307 http://${host()}/docs/welcome-to-acme`);
+
+  // The team's rule for the same address wins (and takes its place).
+  await call(createRedirect, as(), { from: "/de/articles/0200001-willkommen-bei-acme", to: "/docs" });
+  expect(await where("/de/articles/0200001-willkommen-bei-acme")).toBe(`308 http://${host()}/docs`);
+  expect(await prisma.portalRedirect.count({ where: { projectId: project.id, imported: true } })).toBe(1);
+});
+
+test("an address that's one of the portal's own pages isn't redirected, and is reported", async () => {
+  Object.assign(featurebase.fixtures.articles[0]!, { externalUrl: "https://help.acme.example/docs/billing" });
+  await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
+  await importsSettled();
+  expect((await call(getImport, as(), {})).import!.counts.notRedirected).toEqual({ imported: 0, leftOut: { "taken by the portal's own pages (not redirected)": 1 } });
+  expect(await prisma.portalRedirect.count({ where: { projectId: project.id } })).toBe(0);
+});

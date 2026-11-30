@@ -11,7 +11,7 @@ import { isArticleSlug } from "@/server/docs-queries";
 import { destinationKey, redirectKey, redirectLocation } from "@/lib/portal-redirects";
 import { PREVIEW_TOKEN_PARAM, PREVIEW_TTL_SECONDS } from "@/server/auth/preview-session";
 import { PREVIEW_READER_COOKIE, portalVisitor, previewTokenFor, teamPreview, WIDGET_READER_COOKIE } from "@/server/auth/portal-readers";
-import { redirectFor } from "@/server/portal-redirects";
+import { importedRedirect, redirectFor } from "@/server/portal-redirects";
 import { LANGUAGE, languagePrefix, ownAddress, preferredLanguage, prefixedTarget, splitLanguage, withLanguage } from "@/lib/language-addresses";
 import { LANGUAGE_COOKIE } from "@/lib/reader-language";
 import { apiReferenceSlugs, inDefaultLanguage, portalLanguages } from "@/server/language-addresses";
@@ -247,6 +247,19 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
     if (to) {
       const response = NextResponse.redirect(redirectLocation(to, origin, request.nextUrl.search), 308);
       // Permanent for search engines, but not kept by browsers: the team can change it.
+      response.headers.set("cache-control", "no-store");
+      return framedByApp(response);
+    }
+    // An API import's old address (docs/plan.md L19), by the whole path, prefix and all (an old /de/articles/…), only where
+    // the portal has no page (nor its home or own addresses, under a prefix or not) and no team rule took it. Its target
+    // in a language that isn't live goes on to the default language's page, as the language's own address would.
+    const bare = inLanguage ? inLanguage.path : address;
+    const imported = !ownAddress(bare) && !(await isOperation(bare)) ? await importedRedirect(slug, address) : null;
+    if (imported) {
+      const target = splitLanguage(imported);
+      const offline = target && !isLive(target.code);
+      const location = offline ? await inDefaultLanguage(slug, target.code, target.path) : imported;
+      const response = NextResponse.redirect(redirectLocation(location, origin, request.nextUrl.search), offline ? 307 : 308);
       response.headers.set("cache-control", "no-store");
       return framedByApp(response);
     }
