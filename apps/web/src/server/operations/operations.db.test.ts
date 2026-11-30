@@ -279,6 +279,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "groups.preview": () => ({ conditions: [{ property: "plan", op: "is", value: "pro" }] }),
   "groups.update": () => ({ group: "beta", name: "Beta testers", conditions: [{ property: "beta", op: "is", value: "true" }] }),
   "groups.values": () => ({ property: "plan" }),
+  "home.page": () => ({}),
   "images.generate": () => ({ prompt: "A lighthouse", width: 320, height: 200 }),
   "imports.get": () => ({}),
   // People only: every key is refused (below).
@@ -374,6 +375,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "redirects.delete": (f) => ({ id: f.redirectId }),
   "redirects.list": () => ({}),
   "reports.get": () => ({}),
+  "reports.page": () => ({ report: "docs" }),
   "roadmap.get": () => ({}),
   // Internal (tRPC only): through the caller, below.
   "roadmap.team": () => ({ board: "feature-requests" }),

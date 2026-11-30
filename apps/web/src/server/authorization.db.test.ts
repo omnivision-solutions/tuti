@@ -1121,6 +1121,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "groups.update": { allowed: "ADMIN", scope: "write", takesIds: true, call: (caller, slug) => caller.groups.update({ project: slug, group: "beta", name: "Beta testers" }) },
   // The values the project's SSO users have, like the preview.
   "groups.values": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.groups.values({ project: slug, property: "plan" }) },
+  // A project's Home: the team's.
+  "home.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.home.page({ project: slug }) },
   // The editors' Edit with AI on images and the image generator: the model fake makes it; uploads keep it.
   "images.generate": {
     allowed: "MEMBER",
@@ -1329,6 +1331,8 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     call: (caller, slug, f) => caller.redirects.delete({ project: slug, id: f.redirectId }),
   },
   "redirects.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.redirects.list({ project: slug }) },
+  // Reporting's pages (a project without Reporting reads made-up numbers).
+  "reports.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.reports.page({ project: slug, report: "docs" }) },
   // Feedback → Roadmap, the team's.
   "roadmap.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.roadmap.team({ project: slug }) },
   "sampleContent.add": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.sampleContent.add({ project: slug }) },

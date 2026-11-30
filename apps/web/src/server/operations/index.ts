@@ -265,6 +265,7 @@ import {
   suggestGroupValues,
   updateGroup,
 } from "./groups";
+import { getHome } from "./home";
 import { generateImageOperation } from "./images";
 import {
   getImport,
@@ -395,6 +396,7 @@ import {
   listRedirects,
 } from "./redirects";
 import { getReports } from "./reports";
+import { getReportsPage } from "./reports-page";
 import { getTeamRoadmap } from "./roadmap";
 import {
   publishScheduledNow,
@@ -698,6 +700,7 @@ export const all = [
   getDocsTab,
   getNewArticle,
   getReports,
+  getReportsPage,
   createArticle,
   updateArticle,
   publishArticle,
@@ -723,6 +726,7 @@ export const all = [
   getArticleLanguageVersion,
   saveArticleLanguageVersion,
   startImport,
+  getHome,
   getImport,
   getImportSettings,
   reorderArticle,

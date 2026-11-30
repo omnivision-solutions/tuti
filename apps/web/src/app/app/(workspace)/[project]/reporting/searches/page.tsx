@@ -6,16 +6,15 @@ import { count, countTrend, DailyChart, percent, plural, ReportPane, searchesSin
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { docsReport } from "@/server/operations/reports";
-import { reportingPage, sampleDocsReport } from "@/server/reporting";
+import { reportingPage } from "@/lib/reporting-page";
 
 export const metadata = { title: "Searches · Reporting" };
 
 /** Reporting → Docs → Searches: how often readers searched, and what found nothing (a topic to write about, or to dismiss). */
 export default async function ReportingSearchesPage(props: PageProps<"/app/[project]/reporting/searches">) {
   const [{ project: slug }, { range: given }] = await Promise.all([props.params, props.searchParams]);
-  const { membership, range, locked, sample, upgrade } = await reportingPage(slug, given);
-  const report = sample ? sampleDocsReport(range) : await docsReport(membership.project.id, range);
+  const { read: reports, range, locked, upgrade } = await reportingPage(slug, "docs", given);
+  const report = reports.docs!;
   const { totals, before } = report;
   const found = report.daily.searches.map((searches, i) => searches - report.daily.failed[i]!);
   const unlisted = totals.failedSearches - report.failedSearches.reduce((sum, search) => sum + search.count, 0);
