@@ -14,6 +14,7 @@ import {
   POST_COMMENT_MAX,
   postUpdate,
   tooLong,
+  COMMENT_OUTDATED,
   schedulePost,
   newestRevision,
   scheduleArticle,
@@ -382,8 +383,10 @@ async function groupWaiting(
       ? !held.has(action.articleId!) && !unsure.has(action.articleId) && sure.findIndex((other) => other.kind === "ARTICLE_EDIT" && other.articleId === action.articleId) === i
       : !POST_UPDATE.includes(action.kind) ||
         (posts.get(action.postId!)!.parts.every((part) => part.status === "SCHEDULED" || sureIds.has(part.id)) &&
-          // Not one that can't be approved as it is (its comment too long to post), as its page doesn't tick it.
+          // Not one that can't be approved as it is (its comment too long to post, or written over a part gone since), as
+          // its page doesn't tick it.
           posts.get(action.postId!)!.comment.length <= POST_COMMENT_MAX &&
+          !posts.get(action.postId!)!.outdated &&
           sure.findIndex((other) => POST_UPDATE.includes(other.kind) && other.postId === action.postId) === i),
   );
   // Completing: a post's update with a completion in it.
@@ -872,7 +875,7 @@ export async function targetReview(projectId: string, type: "feedback" | "articl
       }),
     /**
      * A post's update waiting (docs/plan.md, V4): its parts (each pull request's update, the first merged first), one status
-     * change (`kind`: resolves or moves_forward) with one comment (theirs joined), and its version (`revision` in
+     * change (`kind`: resolves or moves_forward) with one comment (the newest progress update's, with any it didn't replace), and its version (`revision` in
      * codeChangeActions.apply: approving any part approves all of it, only as reviewed). Waiting for the team while a
      * part does; ticked as the page opens when each part would be.
      */
@@ -886,14 +889,16 @@ export async function targetReview(projectId: string, type: "feedback" | "articl
               kind: whole.completes ? ("resolves" as const) : ("moves_forward" as const),
               comment: whole.comment,
               status: whole.parts.some((part) => part.status === "PENDING") ? ("pending" as const) : ("scheduled" as const),
-              // Not one that can't be approved as it is (its comment too long to post): it opens unticked.
+              // Not one that can't be approved as it is (its comment too long to post), nor one to read first (written
+              // over a part gone since): it opens unticked.
               applyLikely:
                 parts.every((part) => part.status === "scheduled" || part.applyLikely) &&
                 (whole.completes || whole.comment.trim() !== "") &&
-                whole.comment.length <= POST_COMMENT_MAX,
+                whole.comment.length <= POST_COMMENT_MAX &&
+                !whole.outdated,
               emails: parts.find((part) => part.kind === (whole.completes ? "resolves" : "moves_forward") && part.emails !== undefined)?.emails ?? 0,
-              /** Why it waits for the team as it is, whatever its parts say: its comment too long to post. */
-              waitReason: whole.comment.length > POST_COMMENT_MAX ? tooLong(whole.comment) : null,
+              /** Why it waits for the team as it is, whatever its parts say: its comment too long to post, or written over a part gone since. */
+              waitReason: whole.comment.length > POST_COMMENT_MAX ? tooLong(whole.comment) : whole.outdated ? COMMENT_OUTDATED : null,
             };
           })()
         : null,
@@ -1373,7 +1378,7 @@ const targetReviewOut = z
           .describe("Its version, codeChangeActions.apply's `revision`: approving any part approves all of it, only as reviewed")
           .meta({ examples: ["Xq3t9b2LmP0aZk1e"] }),
         kind: z.enum(["resolves", "moves_forward"]).describe("Its one status change").meta({ examples: ["resolves"] }),
-        comment: z.string().describe("Its one comment, theirs joined").meta({ examples: ["Weekly repeats are out today."] }),
+        comment: z.string().describe("Its one comment: the newest progress update's, written to replace those waiting before it, with any it didn't replace").meta({ examples: ["Weekly repeats are out today."] }),
         status: z.enum(["pending", "scheduled"]).describe("Waiting for the team while a part does, else going out by itself").meta({ examples: ["pending"] }),
         applyLikely: z.boolean().describe("Ticked as the page opens").meta({ examples: [true] }),
         emails: z.number().int().describe("How many people approving it emails").meta({ examples: [14] }),
@@ -1709,7 +1714,7 @@ export const applyCodeChangeAction = defineOperation({
   input: z.object({
     id: id.describe("The action's id").meta({ examples: ["cm3x9a1b2c3d4e5f6g7h8i9j1"] }),
     comment: postComment.describe(
-      "For a post's update: the comment to post, if the team changed it (it replaces theirs joined; for a completion, empty for none). A post's update is every pull request's part waiting on it, applied as one: one status change, one comment, each pull request linked",
+      "For a post's update: the comment to post, if the team changed it (it replaces Autopilot's; for a completion, empty for none). A post's update is every pull request's part waiting on it, applied as one: one status change, one comment, each pull request linked",
     ),
     line: z
       .string()
@@ -1880,14 +1885,14 @@ export const applyCodeChangeAction = defineOperation({
     // What a failure puts back: the parts as they were when claimed, read under the lock (a Stop just before it stays).
     let claimedFrom: { id: string; status: CodeChangeActionStatus; decidedById: string | null; decidedAt: Date | null; dueAt: Date | null; payload: Prisma.JsonValue }[] = parts;
     const progress = parts.some((part) => part.kind === "MOVES_FORWARD");
-    // A comment posted with it: a progress update's (theirs joined, or the team's), or one the team wrote for a completion.
+    // A comment posted with it: a progress update's (Autopilot's, or the team's), or one the team wrote for a completion.
     const commenting = progress || (whole !== null && input.comment !== undefined);
     const proposed = whole?.comment ?? "";
     const comment = reuse ? tried! : (input.comment ?? proposed);
     if (progress && !whole?.completes && !comment.trim()) {
       throw new OperationError(400, "invalid_input", "Write the comment to post first");
     }
-    // Every part's comment joined, as it is: too long to post, it's shortened first (a comment's limit).
+    // Its comment as it is: too long to post, it's shortened first (a comment's limit).
     if (progress && input.comment === undefined && comment.length > POST_COMMENT_MAX) {
       throw new OperationError(400, "too_long", tooLong(comment));
     }

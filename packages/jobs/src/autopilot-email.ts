@@ -239,7 +239,7 @@ function previewOf(action: ActionRow, now: Date, posts?: OneClick["posts"], plac
 
 type OneClick = {
   articles: Map<string, string | null>;
-  posts: Map<string, { version: string; comment: string; completes: boolean; stopped: boolean }>;
+  posts: Map<string, { version: string; comment: string; completes: boolean; stopped: boolean; outdated: boolean }>;
   /** Where each new article's draft still to approve goes (placeWords), by its update's id. */
   places: Map<string, string>;
 };
@@ -349,7 +349,10 @@ function emailChange(
       ...(action.status === "PENDING" &&
         !holdsForTeam(action.waitReason) &&
         !(postOf(action)
-          ? postOf(action)!.stopped || postOf(action)!.comment.length > POST_COMMENT_MAX || (!postOf(action)!.completes && !postOf(action)!.comment)
+          ? postOf(action)!.stopped ||
+            postOf(action)!.comment.length > POST_COMMENT_MAX ||
+            postOf(action)!.outdated ||
+            (!postOf(action)!.completes && !postOf(action)!.comment)
           : uncommented(action)) &&
         !(action.kind === "ARTICLE_EDIT" && !versions.articles.get(action.articleId ?? "")) &&
         // One to a draft is approved on its review (it keeps the edit in the draft): Edit only.

@@ -1,5 +1,5 @@
 import { type CodeChangeActionKind, prisma } from "@tuti/db";
-import { COMMENT_UNSURE, handlers, POST_COMMENT_MAX, postVersion, queueAutopilotNotices, readAutopilotButton, scheduleByItself, sendAutopilotEmails, signAutopilotButton } from "@tuti/jobs";
+import { COMMENT_OUTDATED, COMMENT_UNSURE, handlers, POST_COMMENT_MAX, postVersion, queueAutopilotNotices, readAutopilotButton, scheduleByItself, sendAutopilotEmails, signAutopilotButton } from "@tuti/jobs";
 import { startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -321,6 +321,54 @@ test("a completion's comment comments.create refuses (its limits drifting from t
   expect("error" in result && result.error).toBeTruthy();
   expect(await postNow()).toMatchObject({ status: "PLANNED", commentCount: 0, comments: [] });
   expect(await statuses(completes.id)).toEqual(["PENDING"]);
+});
+
+test("a part written to replace those waiting is the comment alone; dismissed, the ones before come back; one written meanwhile is joined", async () => {
+  const first = await part("MOVES_FORWARD", "Weekly repeats are out.");
+  const second = await part("MOVES_FORWARD", "Weekly and monthly repeats are out.", { payload: { comment: "Weekly and monthly repeats are out.", replaces: { [first.codeChangeId!]: first.createdAt.toISOString() } } });
+  expect((await review()).update).toMatchObject({ parts: [first.id, second.id], comment: "Weekly and monthly repeats are out." });
+  // Written while the second was being written (it saw only the first): it replaces the first, not the second.
+  const third = await part("MOVES_FORWARD", "Yearly ones next.", { payload: { comment: "Yearly ones next.", replaces: { [first.codeChangeId!]: first.createdAt.toISOString() } } });
+  expect((await review()).update).toMatchObject({ comment: "Weekly and monthly repeats are out.\n\nYearly ones next." });
+  await call(dismissCodeChangeAction, team(), { id: third.id });
+  await call(dismissCodeChangeAction, team(), { id: second.id });
+  expect((await review()).update).toMatchObject({ parts: [first.id], comment: "Weekly repeats are out." });
+});
+
+test("a part's replacement saved in the same millisecond, its id sorting first, still replaces it", async () => {
+  const at = new Date();
+  const replacing = await part("MOVES_FORWARD", "Weekly and monthly repeats are out.", { createdAt: at });
+  const replaced = await part("MOVES_FORWARD", "Weekly repeats are out.", { createdAt: at });
+  await prisma.codeChangeAction.update({ where: { id: replacing.id }, data: { payload: { comment: "Weekly and monthly repeats are out.", replaces: { [replaced.codeChangeId!]: replaced.createdAt.toISOString() } } } });
+  expect((await review()).update).toMatchObject({ comment: "Weekly and monthly repeats are out." });
+});
+
+test("two pull requests analysed again at once, each written over the other's earlier part: both new comments are joined, none lost", async () => {
+  const before = new Date(Date.now() - 60_000);
+  const at = new Date();
+  const first = await part("MOVES_FORWARD", "Dark mode is out.", { createdAt: at });
+  const second = await part("MOVES_FORWARD", "High contrast is out.", { createdAt: at });
+  await prisma.codeChangeAction.update({ where: { id: first.id }, data: { payload: { comment: "Dark mode is out.", replaces: { [second.codeChangeId!]: before.toISOString() } } } });
+  await prisma.codeChangeAction.update({ where: { id: second.id }, data: { payload: { comment: "High contrast is out.", replaces: { [first.codeChangeId!]: before.toISOString() } } } });
+  expect((await review()).update).toMatchObject({ comment: "Dark mode is out.\n\nHigh contrast is out." });
+});
+
+test("a comment written over a part dismissed since waits for the team, saying so: its words may still say what that part did", async () => {
+  const first = await part("MOVES_FORWARD", "Dark mode is out.", { probability: 0.97 });
+  const second = await part("MOVES_FORWARD", "Dark mode and high contrast are out.", { probability: 0.97, payload: { comment: "Dark mode and high contrast are out.", replaces: { [first.codeChangeId!]: first.createdAt.toISOString() } } });
+  await call(dismissCodeChangeAction, team(), { id: first.id });
+  // Sure enough to go out by itself, but its comment still says what the dismissed part did.
+  await scheduleByItself(project.id, second.codeChangeId!);
+  expect(await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: second.id }, select: { status: true, waitReason: true } })).toEqual({ status: "PENDING", waitReason: COMMENT_OUTDATED });
+  // Nor is it offered to approve without opening it: its card unticked saying why, not in the list's Approve, and the
+  // email has no one-click Approve for it.
+  expect((await review()).update).toMatchObject({ applyLikely: false, waitReason: COMMENT_OUTDATED });
+  expect((await call(listCodeChangeTargets, team(), {})).feedback).toEqual([expect.objectContaining({ path: `feedback/${post.id}`, likely: [] })]);
+  await queueAutopilotNotices(second.codeChangeId!);
+  await sendAutopilotEmails(new Date(Date.now() + 11 * 60_000));
+  const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti Autopilot"'))!;
+  expect(email.text).toContain("Dark mode and high contrast are out.");
+  expect(email.text).not.toMatch(/Approve http/);
 });
 
 test("dismissing one pull request's part takes only its part out of the comment while it waits", async () => {

@@ -1,6 +1,6 @@
 import { type Doc, toPlainText } from "@tuti/content";
 import { prisma } from "@tuti/db";
-import { addToRunningDraft, claimCodeChange, codeChange, queueClaimed, creditBalance, enqueue, GAVE_UP, grantCredits, handlers, retryCodeChanges, setChangelogLine, writeChangelogLine } from "@tuti/jobs";
+import { addToRunningDraft, claimCodeChange, codeChange, queueClaimed, creditBalance, enqueue, GAVE_UP, grantCredits, handlers, postUpdate, retryCodeChanges, setChangelogLine, writeChangelogLine } from "@tuti/jobs";
 import { log, roleDefaultModel } from "@tuti/shared";
 import { billingFile, creditsOn, type FakeDecision, type FakePullRequest, type GithubFake, type ModelFake, type ModelRequest, type OpenAIFake, startGithubFake, startModelFake, startWebhookReceiver, configFile } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
@@ -9,7 +9,7 @@ import { call } from "@/test/call";
 import { actAs, createProject, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
 import { updateAutopilotSettings } from "@/server/operations/autopilot";
 import { addChangelogPullRequests, addedPullRequestsAnalysed, removeChangelogPullRequest } from "@/server/operations/changelog";
-import { analyseCodeChange, codeChangeDetail, codeChangeList, getCodeChangeTarget, resumeCodeChanges } from "@/server/operations/code-changes";
+import { analyseCodeChange, codeChangeDetail, codeChangeList, dismissCodeChangeAction, getCodeChangeTarget, resumeCodeChanges } from "@/server/operations/code-changes";
 
 import { POST as webhook } from "./webhook/route";
 
@@ -1161,7 +1161,7 @@ describe("deciding", () => {
     });
   });
 
-  test("a second pull request's progress update joins the post's waiting one; analysed again, a pull request changes only its part", async () => {
+  test("a second pull request's progress update joins the post's waiting one, its comment written with that one in view and replacing it; analysed again, a pull request changes only its part", async () => {
     // One progress update on Custom colour themes, in the pull request's words.
     const script = (comment: string) => {
       model.decide(USERS);
@@ -1180,17 +1180,55 @@ describe("deciding", () => {
       expect(await merge(number)).toBe(200);
     }
     const [first, second] = (await review()).update!.parts;
-    expect((await review()).update).toMatchObject({ kind: "moves_forward", comment: "Dark is out.\n\nHigh contrast is out." });
+    expect((await review()).update).toMatchObject({ kind: "moves_forward", comment: "High contrast is out." });
+    // The second was written with the first's waiting comment in view; the first, with none.
+    const written = () => model.requests.filter((request) => request.user.includes('"proposals"')).map((request) => JSON.parse(request.user).proposals.p1.post.waiting_update);
+    expect(written()).toEqual([undefined, "Dark is out."]);
 
     const { id } = await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id, number: 30 } });
     script("Dark is out, with its own colours.");
     await enqueue("codeChange", { codeChangeId: id, force: true, pastGate: false, resume: false });
     const after = (await review()).update!;
-    expect(after.comment).toBe("Dark is out, with its own colours.\n\nHigh contrast is out.");
+    // Written again with the other pull request's waiting comment in view (not its own earlier one), it's the newest.
+    expect(written().at(-1)).toBe("High contrast is out.");
+    expect(after.comment).toBe("Dark is out, with its own colours.");
     // The second pull request's part is the same one; the first's was written again.
     expect(after.parts).toHaveLength(2);
     expect(after.parts).toContain(second);
     expect(after.parts).not.toContain(first);
+    // It replaces the other pull request (`replaces`: pull requests), never its own: nothing holds it as outdated.
+    const pr = async (number: number) => (await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id, number } })).id;
+    const replacesOf = async (number: number) =>
+      Object.keys(((await prisma.codeChangeAction.findFirstOrThrow({ where: { codeChange: { number }, kind: "MOVES_FORWARD" }, select: { payload: true } })).payload as { replaces: object }).replaces).toSorted();
+    const outdated = async () => (await postUpdate(posts.themes!.id)).outdated;
+    expect(await replacesOf(30)).toEqual([await pr(31)]);
+    expect(await outdated()).toBe(false);
+
+    // Analysed again a second time: the same (its own earlier parts, gone, are never counted as gone).
+    script("Dark is out, with its own colours and a toggle.");
+    await enqueue("codeChange", { codeChangeId: id, force: true, pastGate: false, resume: false });
+    expect((await review()).update!.comment).toBe("Dark is out, with its own colours and a toggle.");
+    expect(await replacesOf(30)).toEqual([await pr(31)]);
+    expect(await outdated()).toBe(false);
+
+    // A third written over them lists both pull requests: nothing is gone, so nothing holds it.
+    github.pullRequest(repo, pullRequest(32));
+    script("Dark and high contrast are out; a sepia theme is next.");
+    expect(await merge(32)).toBe(200);
+    expect(await replacesOf(32)).toEqual([await pr(30), await pr(31)].toSorted());
+    expect(await outdated()).toBe(false);
+
+    // Those it was written over dismissed, the next one written from its words carries them on: it lists them too, so
+    // the update waits for the team to check it.
+    const parts = (await review()).update!.parts;
+    for (const part of parts.slice(0, -1)) {
+      await call(dismissCodeChangeAction, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { id: part });
+    }
+    github.pullRequest(repo, pullRequest(33));
+    script("Sepia is next.");
+    expect(await merge(33)).toBe(200);
+    expect(await replacesOf(33)).toEqual([await pr(30), await pr(31), await pr(32)].toSorted());
+    expect(await outdated()).toBe(true);
   });
 
   test("a post's part that held the rest of its update back, gone when its pull request is analysed again: the rest goes out by itself", async () => {
