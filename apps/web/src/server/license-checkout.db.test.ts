@@ -10,8 +10,10 @@ import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { EmptyState } from "@/components/empty-state";
 import { testLicensePrivateKey } from "@/test/license";
 
+import { callerAs } from "@/test/helpers";
+import { said } from "@/test/team";
+
 import { installationId, licenseClaimHash } from "./license";
-import { buyLicense } from "./license-checkout";
 import { refreshLicense } from "./license-server";
 
 /**
@@ -42,27 +44,9 @@ const deliver = async (...events: FakeStripeEvent[]) => {
   }
 };
 
-/** Where buyLicense sent the buyer. */
-async function buy(interval?: "month" | "year", claim?: string): Promise<string> {
-  const form = new FormData();
-  form.set("installation", ids.installation);
-  form.set("project", ids.project);
-  if (interval) {
-    form.set("interval", interval);
-  }
-  if (claim) {
-    form.set("claim", claim);
-  }
-  try {
-    await buyLicense(form);
-  } catch (error) {
-    const digest = (error as { digest?: string }).digest ?? "";
-    if (digest.startsWith("NEXT_REDIRECT;")) {
-      return digest.split(";")[2]!;
-    }
-    throw error;
-  }
-  throw new Error("buyLicense didn't redirect");
+/** Buy (licenseCheckout.start), signed out: Stripe's checkout page (`url`), or why not (`error`). */
+async function buy(interval: "month" | "year" = "month", claim?: string) {
+  return said((await callerAs(null)).licenseCheckout.start({ installation: ids.installation, projectId: ids.project, interval, ...(claim && { claim }) }));
 }
 
 /** Buys the licence and pays for it; returns its subscription. */
@@ -78,7 +62,7 @@ const license = () => prisma.license.findUnique({ where: { installationId_projec
 const claim = (secret?: string) => refreshLicense({ ...ids, token: null, requestId: randomUUID(), claim: secret });
 
 test("bought with Stripe Checkout at the add-on's monthly price: once paid, the installation's renewals get keys", async () => {
-  expect(await buy()).toBe(stripe.sessions.at(-1)!.url);
+  expect(await buy()).toEqual({ url: stripe.sessions.at(-1)!.url });
   const session = stripe.sessions.at(-1)!;
   expect(session).toMatchObject({ mode: "subscription", price: FAKE_STRIPE_PRICES.STRIPE_PRICE_BADGE_MONTHLY.id, metadata: { licenseInstallation: ids.installation, licenseProject: ids.project } });
   expect(await claim()).toEqual({ error: "not_licensed" });
@@ -102,7 +86,7 @@ test("or yearly, at the add-on's yearly price; without that price, a yearly one 
   ids.project = `proj-${randomUUID()}`;
   vi.stubEnv("BILLING_CONFIG", billingFile(({ badge }) => { delete badge!.year; }));
   const sessions = stripe.sessions.length;
-  expect(await buy("year")).toBe(`https://app.tuti.example/app/license?installation=${ids.installation}&project=${ids.project}`);
+  expect(await buy("year")).toEqual({ error: "To buy one, email hello@tuti.so with both IDs." });
   expect(stripe.sessions.length).toBe(sessions);
 });
 
@@ -116,10 +100,10 @@ test("cancelled in Stripe, renewals are refused, so the key lapses; bought again
   expect(await license()).toMatchObject({ active: true, stripeSubscriptionId: again });
 });
 
-test("not sold twice: a licence that's on sends the buyer back to the page instead of Stripe", async () => {
+test("not sold twice: a licence that's on is refused instead of Stripe (the page, refreshed, says it's licensed)", async () => {
   await bought();
   const sessions = stripe.sessions.length;
-  expect(await buy()).toBe(`https://app.tuti.example/app/license?installation=${ids.installation}&project=${ids.project}`);
+  expect(await buy()).toEqual({ error: "This project is licensed." });
   expect(stripe.sessions.length).toBe(sessions);
 });
 
@@ -184,9 +168,9 @@ test("a link whose claim isn't one (not a hash, or cut short) is sent back to Tu
   // Paid with a claim no installation can match, the licence could never be claimed.
   for (const claim of ["not a claim", licenseClaimHash(randomUUID()).slice(0, -1)]) {
     const sessions = stripe.sessions.length;
-    const back = new URL(await buy("month", claim));
+    expect(await buy("month", claim)).toEqual({ error: "Open this page from your Tuti" });
     expect(stripe.sessions.length).toBe(sessions);
-    const page = (await LicensePage({ params: Promise.resolve({}), searchParams: Promise.resolve(Object.fromEntries(back.searchParams)) } as PageProps<"/app/license">)) as React.ReactElement<
+    const page = (await LicensePage({ params: Promise.resolve({}), searchParams: Promise.resolve({ ...ids, claim }) } as PageProps<"/app/license">)) as React.ReactElement<
       React.ComponentProps<typeof EmptyState>
     >;
     expect(page.type).toBe(EmptyState);
@@ -198,7 +182,7 @@ test("Tuti's cloud sells and renews no licence for itself: hiding the badge ther
   vi.stubEnv("BILLING_CONFIG", billingFile());
   ids.installation = await installationId();
   const sessions = stripe.sessions.length;
-  expect(await buy()).toBe(`https://app.tuti.example/app/license?installation=${ids.installation}&project=${ids.project}`);
+  expect(await buy()).toEqual({ error: "Licences are for self-hosted Tuti" });
   expect(stripe.sessions.length).toBe(sessions);
   // Nor one activated by hand.
   await prisma.license.create({ data: { installationId: ids.installation, projectId: ids.project } });
@@ -218,33 +202,33 @@ test("at most 20 checkouts in any minute across everyone (the page is public): m
   try {
     const sessions = stripe.sessions.length;
     at(0);
-    expect(await buyOne()).not.toContain("/app/license?");
+    expect(await buyOne()).toHaveProperty("url");
     at(50);
     for (let i = 0; i < 19; i++) {
-      expect(await buyOne()).not.toContain("/app/license?");
+      expect(await buyOne()).toHaveProperty("url");
     }
-    expect(await buyOne()).toContain("failed=1");
+    expect(await buyOne()).toEqual({ error: "Couldn't open Stripe's checkout. Try again in a moment." });
     // A minute after the first: only its place is free again, as the other 19 are still in the last minute.
     at(61);
-    expect(await buyOne()).not.toContain("/app/license?");
-    expect(await buyOne()).toContain("failed=1");
+    expect(await buyOne()).toHaveProperty("url");
+    expect(await buyOne()).toEqual({ error: "Couldn't open Stripe's checkout. Try again in a moment." });
     expect(stripe.sessions.length).toBe(sessions + 21);
   } finally {
     vi.useRealTimers();
   }
 });
 
-test("not sold monthly, without Stripe, or for ids that aren't ones, nothing is sold: back to the page as the link had it", async () => {
+test("not sold monthly, without Stripe, or for ids that aren't ones, nothing is sold, and the buyer is told why", async () => {
   const sessions = stripe.sessions.length;
-  const page = () => `https://app.tuti.example/app/license?${new URLSearchParams({ installation: ids.installation, project: ids.project })}`;
+  const unsold = { error: "To buy one, email hello@tuti.so with both IDs." };
   vi.stubEnv("BILLING_CONFIG", billingFile(({ badge }) => { delete badge!.month; }));
-  expect(await buy()).toBe(page());
+  expect(await buy()).toEqual(unsold);
   vi.stubEnv("BILLING_CONFIG", billingFile());
   vi.stubEnv("STRIPE_SECRET_KEY", "");
-  expect(await buy()).toBe(page());
+  expect(await buy()).toEqual(unsold);
   vi.stubEnv("STRIPE_SECRET_KEY", stripe.env.STRIPE_SECRET_KEY!);
   ids.project = "not an id";
-  expect(await buy()).toBe(page());
+  expect(await buy()).toEqual({ error: "Open this page from your Tuti" });
   expect(stripe.sessions.length).toBe(sessions);
 });
 

@@ -25,7 +25,6 @@ import { call as callOperation } from "./operations/run";
 import { getTranslation } from "./operations/translations";
 import * as appWidget from "./app-widget";
 import * as emailPreferences from "./email-preferences";
-import * as licenseCheckout from "./license-checkout";
 import * as readerLanguage from "./reader-language";
 import * as widget from "./widget";
 import { createApiReference } from "./operations/api-references";
@@ -44,7 +43,6 @@ import { call } from "./operations/run";
 const modules = {
   "app-widget": appWidget,
   "email-preferences": emailPreferences,
-  "license-checkout": licenseCheckout,
   "reader-language": readerLanguage,
   widget,
 };
@@ -66,14 +64,6 @@ type Case = {
 
 type Matrix = { [M in keyof typeof modules]: { [A in keyof (typeof modules)[M]]: Case } };
 
-const form = (fields: Record<string, string>) => {
-  const data = new FormData();
-  for (const [key, value] of Object.entries(fields)) {
-    data.set(key, value);
-  }
-  return data;
-};
-
 const matrix: Matrix = {
   // A token for the account itself (none while ownPortal.widgetProject has SSO off; see app-widget.db.test.ts).
   "app-widget": {
@@ -85,16 +75,6 @@ const matrix: Matrix = {
   // Anyone may choose the portal's language (its default here), signed in or not: a private portal's sign-in page has the switcher.
   "reader-language": {
     chooseLanguage: { allowed: "public", call: (slug) => readerLanguage.chooseLanguage(slug, "en") },
-  },
-  // Anyone with tuti.so/app/license's link may pay for the licence it names (see license-checkout.db.test.ts).
-  "license-checkout": {
-    buyLicense: {
-      allowed: "public",
-      call: () =>
-        withEnv({ LICENSE_PRIVATE_KEY: testLicensePrivateKey, APP_URL: "https://app.tuti.example" }, () =>
-          licenseCheckout.buyLicense(form({ installation: "matrix-installation", project: "matrix-project" })),
-        ),
-    },
   },
   widget: {
     widgetSignIn: {
@@ -1645,10 +1625,15 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule: rule! 
 });
 
 /**
- * Signing in (`access: "public"`, docs/plan.md "One way in"): anyone, signed out too, on a private portal too, on the
+ * Signing in and buying a licence (`access: "public"`, docs/plan.md "One way in"): anyone, signed out too, on a private portal too, on the
  * portal the request came to (its host, never the input); never an API key, and never from another site's page.
  */
 const PUBLIC_PROCEDURES = {
+  // Anyone with tuti.so/app/license's link may pay for the licence it names (see license-checkout.db.test.ts).
+  "licenseCheckout.start": (caller: Caller) =>
+    withEnv({ LICENSE_PRIVATE_KEY: testLicensePrivateKey, BILLING_CONFIG: billingFile(), APP_URL: "https://app.tuti.example" }, () =>
+      caller.licenseCheckout.start({ installation: "matrix-installation", projectId: `matrix-${crypto.randomUUID()}`, interval: "month" }),
+    ),
   // Asked on the portal (or the app): only the address's owner can use what it sends (see password-reset.db.test.ts).
   "passwordResets.request": (caller: Caller) => caller.passwordResets.request({ email: `e2e-${crypto.randomUUID()}@example.com` }),
   // A dead token, and on a portal's host: back to "Forgot your password?" (passwords are set on the app's host only).

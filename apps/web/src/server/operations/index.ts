@@ -308,6 +308,7 @@ import {
   updateLanguages,
 } from "./languages";
 import { checkLicense } from "./license";
+import { startLicenseCheckout } from "./license-checkout";
 import {
   assignPlanLicense,
   claimPlanLicense,
@@ -808,6 +809,7 @@ export const all = [
   getBrandingBadge,
   updateBranding,
   checkLicense,
+  startLicenseCheckout,
   getUsage,
   getAiModels,
   updateAiModels,
