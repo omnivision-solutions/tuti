@@ -113,11 +113,17 @@ export function apiWords(doc: ApiDoc, state: ApiReferenceState): string[] {
   return [...words];
 }
 
-/** `doc` in another language: each block of its words that `words` has, translated; the rest as written. */
-export function apiDocIn(doc: ApiDoc, words: ApiWords): ApiDoc {
-  return mapWords(doc, (text) =>
-    wordBlocks(text)
-      .map((block) => (block.words ? (words[block.text] ?? block.text) : block.text))
-      .join(""),
-  );
+/**
+ * `doc` in another language: each block of its words that `words` has, translated; the rest as written. `whole`: the texts
+ * that came out translated in every block (only those are in the other language; the rest is the spec's, or partly).
+ */
+export function apiDocIn(doc: ApiDoc, words: ApiWords): { doc: ApiDoc; whole: Set<string> } {
+  const whole = new Set<string>();
+  const translated = mapWords(doc, (text) => {
+    const blocks = wordBlocks(text);
+    const out = blocks.map((block) => (block.words ? (words[block.text] ?? block.text) : block.text)).join("");
+    if (blocks.some((block) => block.words) && blocks.every((block) => !block.words || words[block.text] !== undefined)) whole.add(out);
+    return out;
+  });
+  return { doc: translated, whole };
 }

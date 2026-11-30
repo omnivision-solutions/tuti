@@ -81,7 +81,9 @@ describe("apiWords and apiDocIn", () => {
     expect(apiWords(doc, state).sort()).toEqual(
       ["Manage your posts.", "Production", "Posts", "Ideas people share.", "Admin", "List posts", "Newest first. Use `limit` for fewer.", "How many to list.", "The posts.", "Gone.", "An idea.", "What it's called."].sort(),
     );
-    const german = apiDocIn(doc, { "Manage your posts.": "Verwalte deine Beiträge.", "List posts": "Beiträge auflisten", "What it's called.": "Wie er heißt.", Posts: "Beiträge" });
+    const { doc: german, whole } = apiDocIn(doc, { "Manage your posts.": "Verwalte deine Beiträge.", "List posts": "Beiträge auflisten", "What it's called.": "Wie er heißt.", Posts: "Beiträge" });
+    // Translated whole: those texts alone are in the other language (the description's code block isn't a block of words).
+    expect([...whole].sort()).toEqual(["Beiträge", "Beiträge auflisten", german.description, "Wie er heißt."].sort());
     expect(german.description).toBe(doc.description.replace("Manage your posts.", "Verwalte deine Beiträge."));
     expect(german.description).toContain("const posts = await acme.list();");
     const list = german.operations.find((operation) => operation.key === "GET /posts")!;

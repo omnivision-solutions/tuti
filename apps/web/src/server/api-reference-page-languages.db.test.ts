@@ -1,12 +1,14 @@
 import { prisma } from "@tuti/db";
 import { beforeEach, expect, test } from "vitest";
 
+import { langOf } from "@/lib/api-reference";
 import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { apiReferencePage } from "./api-reference-queries";
 import { createApiReference } from "./operations/api-references";
+import { createTab } from "./operations/docs";
 import { updateLanguages } from "./operations/languages";
 
 /** The API reference pages in the address's language (docs/plan.md, Languages, L18): the spec's words as translated. */
@@ -40,16 +42,37 @@ const page = async () => {
   const found = await apiReferencePage(project.slug, "api");
   if (found?.kind !== "reference") throw new Error("No reference page");
   const operation = found.operations[0]!;
-  return { lang: found.wordsLanguage, description: found.doc.description, group: found.groups[0]!.name, title: operation.title, slug: operation.slug, says: operation.description };
+  const text = (value: string) => [value, langOf(found.words, value)];
+  return { description: text(found.doc.description), group: text(found.groups[0]!.name), title: text(operation.title), slug: operation.slug, says: text(operation.description) };
 };
 
 test("at a language's address the spec's words are its translation, a block not yet translated as written; its address and names never change", async () => {
   at("de");
-  expect(await page()).toEqual({ lang: "de", description: "Beiträge verwalten.", group: "Beiträge", title: "Beiträge auflisten", slug: "list-posts", says: "Newest first." });
+  // Each with its language: one not yet translated is the team's.
+  expect(await page()).toEqual({
+    description: ["Beiträge verwalten.", "de"],
+    group: ["Beiträge", "de"],
+    title: ["Beiträge auflisten", "de"],
+    slug: "list-posts",
+    says: ["Newest first.", "en"],
+  });
+});
+
+test("a locked page's words carry the titles' languages, nothing the operations say", async () => {
+  await prisma.apiReference.updateMany({
+    where: { projectId: project.id },
+    data: { translations: { de: { words: { "List posts": "Beiträge auflisten", "Newest first.": "Neueste zuerst." }, source: null } } },
+  });
+  // Its tab for signed-in readers, showing what's in it with a lock.
+  await call(createTab, { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id }, { name: "API" });
+  await prisma.docsTab.updateMany({ where: { projectId: project.id }, data: { access: "SIGNED_IN", noAccess: "LOCK" } });
+  at("de");
+  const found = await apiReferencePage(project.slug, "api");
+  expect(found).toMatchObject({ kind: "locked", words: { translated: ["Beiträge auflisten"], language: "de" } });
 });
 
 test("at the default language's address, or one with no translation yet, the spec's words are as written", async () => {
-  const written = { lang: "en", description: "Manage posts.", group: "Posts", title: "List posts", slug: "list-posts", says: "Newest first." };
+  const written = { description: ["Manage posts.", "en"], group: ["Posts", "en"], title: ["List posts", "en"], slug: "list-posts", says: ["Newest first.", "en"] };
   at(null);
   expect(await page()).toEqual(written);
   at("fr");

@@ -462,6 +462,7 @@ describe("in a tab for some readers only", () => {
       kind: "locked",
       reference: { slug: "reference", name: "Reference" },
       tab: "api",
+      words: { translated: [], language: undefined, team: undefined },
       operations: [
         { slug: "get-a-post", title: "Get a post" },
         { slug: "create-a-post", title: "Create a post" },
