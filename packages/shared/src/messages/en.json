@@ -649,6 +649,7 @@
     "helpCenter": "Help center",
     "messages": "Messages",
     "whatsNew": "What's new",
+    "newUpdates": "{label}, new updates",
     "newCount": "{count} new",
     "unread": "Unread",
     "close": "Close",

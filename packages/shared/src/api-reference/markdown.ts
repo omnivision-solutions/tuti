@@ -205,3 +205,18 @@ export function specHtml(markdown: string): string {
     },
   }).parse(markdown, { async: false });
 }
+
+/**
+ * A spec's Markdown's link and image targets, sorted, as marked reads them (the reader the pages render with): inline ones,
+ * titled or with parentheses in them, and reference definitions. A translation must keep them exactly (docs/plan.md, L18:
+ * paths are never translated).
+ */
+export function markdownLinkTargets(markdown: string): string[] {
+  const reader = new Marked({ gfm: true });
+  const tokens = reader.lexer(markdown);
+  const targets = Object.values(tokens.links).map((link) => link.href ?? "");
+  reader.walkTokens(tokens, (token) => {
+    if (token.type === "link" || token.type === "image") targets.push((token as Tokens.Link | Tokens.Image).href);
+  });
+  return targets.sort();
+}

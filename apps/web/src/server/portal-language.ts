@@ -29,6 +29,11 @@ export const portalLanguages = cache(async (projectId: string): Promise<PortalLa
   };
 });
 
+/** The language of the portal page (or widget panel) a call came from: its address's (the context's checked `pageLanguage`), else the default's. */
+export async function languageOfPage(projectId: string, said: string | undefined): Promise<string> {
+  return said ?? (await portalLanguages(projectId)).default;
+}
+
 /** The language this request's reader reads the portal in: this browser's choice, else their saved one if signed in (`userId`). */
 export async function currentLanguage(projectId: string, userId: string | null) {
   const [languages, jar, user] = await Promise.all([

@@ -7,6 +7,7 @@ import {
   GITHUB_NOT_ADDED,
   indexReference,
   lockProject,
+  queueReferences,
   readStorable,
   referenceCounts,
   repoPathRefusal,
@@ -597,6 +598,9 @@ export const updateApiReference = defineOperation({
     // What's on the help center, or the examples' address in each operation's Markdown, may have changed.
     if ([input.hide, input.show, input.hideGroups, input.showGroups, input.baseUrl].some((given) => given !== undefined)) {
       await indexReference(id);
+    } else if (input.published) {
+      // Its words in the project's languages (indexing queues them too).
+      await queueReferences(projectId);
     }
     return summary(updated);
   },

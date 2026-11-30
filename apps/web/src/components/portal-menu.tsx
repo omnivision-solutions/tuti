@@ -185,7 +185,7 @@ export function PortalMenu({
           {headerLinks.length > 0 && (
             <nav lang={lang} aria-label={t("links")} className="flex flex-col gap-0.5 px-4 py-5">
               {headerLinks.map((link, i) => (
-                <a key={i} href={link.url} lang={team} className="rounded-md px-2 py-2 break-words text-muted-foreground hover:text-foreground">
+                <a key={i} href={link.url} lang={link.lang ?? team} className="rounded-md px-2 py-2 break-words text-muted-foreground hover:text-foreground">
                   {link.label}
                 </a>
               ))}

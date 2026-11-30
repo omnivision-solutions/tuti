@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { readGraphql } from "./graphql";
-import { operationMarkdown, specHtml } from "./markdown";
+import { markdownLinkTargets, operationMarkdown, specHtml } from "./markdown";
 import { readOpenApi } from "./openapi";
 import type { ApiDoc } from "./types";
 
@@ -107,5 +107,14 @@ describe("specHtml", () => {
     expect(specHtml("<SLUG>\nis the **address**.")).toBe("<p>&lt;SLUG&gt;\nis the <strong>address</strong>.</p>\n");
     expect(specHtml("- <slug>\n- two")).toBe("<ul>\n<li>&lt;slug&gt;</li>\n<li>two</li>\n</ul>\n");
     expect(specHtml("Run <code>make</code>, <b><!-- <b> -->bold</b>.")).toBe("<p>Run <code>make</code>, <b><!-- <b> -->bold</b>.</p>\n");
+  });
+});
+
+describe("markdownLinkTargets", () => {
+  it("reads every link's and image's target as the pages do: titled, with parentheses, and reference definitions", () => {
+    const text = 'See [Errors](/docs/errors "Details"), [Math](https://en.wikipedia.org/wiki/Function_(mathematics)), ![Logo](/logo.png) and [the guide][1].\n\n[1]: /guides/auth';
+    expect(markdownLinkTargets(text)).toEqual(["/docs/errors", "/guides/auth", "/guides/auth", "/logo.png", "https://en.wikipedia.org/wiki/Function_(mathematics)"].sort());
+    // A titled link's changed destination is seen.
+    expect(markdownLinkTargets('[Fehler](/docs/fehler "Details")')).toEqual(["/docs/fehler"]);
   });
 });

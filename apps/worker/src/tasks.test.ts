@@ -99,8 +99,8 @@ test("an article's translation may take ten minutes and wait a day for its turn,
     scheduleTimeout: "24h",
     concurrency: [
       { expression: "input.articleId + ':' + input.language", maxRuns: 1 },
-      // …and a few on the whole server.
-      { expression: "'translate-article'", maxRuns: 2 },
+      // …and one on the whole server (API references' words took the other: TRANSLATE_RUNS).
+      { expression: "'translate-article'", maxRuns: 1 },
     ],
   });
   const run = (retryCount: number) => taskFn("translateArticle", 3, () => false)({ articleId: "a", language: "de" }, { retryCount: () => retryCount, cancelled: false });
@@ -133,6 +133,27 @@ test("a project's labels' translation gets two quick retries (the retry job back
       { expression: "'translate-labels'", maxRuns: 1 },
     ],
   });
+});
+
+test("API references' words translate in their own job and slot, so a large spec's runs never hold a project's labels up", () => {
+  expect(taskOptions("translateReferences")).toMatchObject({
+    name: "translate-references",
+    retries: 2,
+    executionTimeout: "10m",
+    scheduleTimeout: "24h",
+    concurrency: [
+      { expression: "input.projectId + ':' + input.language", maxRuns: 1 },
+      { expression: "'translate-references'", maxRuns: 1 },
+    ],
+  });
+  // A group of its own, apart from the labels' one slot.
+  const groups = (key: "translateReferences" | "translateLabels") => (taskOptions(key) as { concurrency: { expression: string }[] }).concurrency.map(({ expression }) => expression);
+  expect(groups("translateReferences")).not.toContain("'translate-labels'");
+  // The server's translate slots together: never more than 5.
+  const slots = (["translateArticle", "translateChangelogEntry", "translateLabels", "translateReferences"] as const).map(
+    (key) => (taskOptions(key) as { concurrency: { expression: string; maxRuns: number }[] }).concurrency.find(({ expression }) => expression.startsWith("'"))!.maxRuns,
+  );
+  expect(slots.reduce((sum, runs) => sum + runs, 0)).toBeLessThanOrEqual(5);
 });
 
 test("a read of an app's sign-in services: tried once, one at a time per project and 4 on the server, waiting its turn 2 minutes at most", () => {
