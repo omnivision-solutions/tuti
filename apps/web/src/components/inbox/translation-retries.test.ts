@@ -11,12 +11,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }))
 const { MessageTranslation, TranslationRetries } = await import("./message-translation");
 
 /** A conversation's customer messages as the page renders them: `failed`, those whose translation failed (Try again re-queues them). */
-function page(root: Root, errors: Record<string, string | null>, failed: string[]) {
+function page(root: Root, errors: Record<string, string | null>, failed: string[], languages: Record<string, string | null> = {}) {
   const message = (id: string) =>
     h(
       "li",
       { key: id, "data-message": id },
-      h(MessageTranslation, { id, body: `Nachricht ${id}`, teamText: null, language: "de", error: errors[id] ?? null, fromTeam: false, canRetry: true, projectSlug: "acme", number: 1 }),
+      h(MessageTranslation, { id, body: `Nachricht ${id}`, teamText: null, language: id in languages ? languages[id]! : "de", error: errors[id] ?? null, fromTeam: false, canRetry: true, projectSlug: "acme", number: 1 }),
     );
   return act(async () => root.render(h(TranslationRetries, { failed, children: h("ol", null, ...Object.keys(errors).map(message)) })));
 }
@@ -63,4 +63,19 @@ test("a re-queued message whose failure is still on the page shows the failure: 
   const says = element.querySelector('[data-message="m1"]')!.textContent;
   expect(says).toContain("Out of credits");
   expect(says).not.toContain("Translating…");
+});
+
+test("a re-queued message the job settles without a translation (in the team's language after all) stops saying Translating… as it comes in", async () => {
+  vi.useFakeTimers();
+  const element = document.createElement("div");
+  document.body.append(element);
+  const root = createRoot(element);
+  // Failed before its language was known (the provider didn't answer).
+  await page(root, { m1: "The translation provider didn't answer" }, ["m1"], { m1: null });
+  await act(async () => [...element.querySelectorAll("button")].find((button) => button.textContent === "Try again")!.click());
+  await page(root, { m1: null }, [], { m1: null });
+  expect(element.textContent).toContain("Translating…");
+  // The job found it in the team's language: a language, nothing to show, and no clock to wait for.
+  await page(root, { m1: null }, [], { m1: "en" });
+  expect(element.textContent).not.toContain("Translating…");
 });

@@ -300,6 +300,13 @@ test("a long message gets minutes and room to translate, and a long reply as lon
   await customerWrites(conversation.projectId, conversation.id, "Der Export-Knopf tut nichts. ".repeat(340));
   expect(Math.max(...timeouts.mock.calls.map(([ms]) => ms))).toBeGreaterThan(200_000);
   expect(model.requests.at(-1)!.maxTokens).toBeGreaterThan(10_000);
+  // A model whose output is smaller refuses that ask: asked again with the usual 4,000, which a short enough translation fits.
+  model.fail(400);
+  model.reply(translated(ENGLISH));
+  const refused = await customerWrites(conversation.projectId, conversation.id, "Der Export-Knopf tut nichts. ".repeat(200));
+  expect(model.requests.slice(-2).map((request) => request.maxTokens)).toEqual([expect.any(Number), 4_000]);
+  expect(model.requests.at(-2)!.maxTokens).toBeGreaterThan(4_000);
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: refused.id } })).toMatchObject({ teamText: ENGLISH, translationError: null });
   // A reply's translation runs inside the team's request: never past the proxy's limit.
   model.reply(translated("Danke!"));
   timeouts.mockClear();

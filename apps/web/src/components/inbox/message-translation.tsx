@@ -98,7 +98,14 @@ export function MessageTranslation({
   // Where the keyboard's focus goes once Try again's line is gone.
   const textRef = useRef<HTMLParagraphElement>(null);
   const bodyShown = teamText === null || other;
-  const line = translationLine({ teamText, error, fromTeam, retried: retried.has(id) || retrying });
+  // Its language as Try again found it: one known since (the job settled it in the team's language, or with nothing to
+  // translate) ends "Translating…" without waiting for the clock.
+  const [languageBefore, setLanguageBefore] = useState(language);
+  if (!retried.has(id) && languageBefore !== language) {
+    setLanguageBefore(language);
+  }
+  const settled = languageBefore === null && language !== null;
+  const line = translationLine({ teamText, error, fromTeam, retried: (retried.has(id) && !settled) || retrying });
   const name = language && nativeLanguageName(language);
   return (
     <div>

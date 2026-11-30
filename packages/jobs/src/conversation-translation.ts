@@ -48,7 +48,8 @@ const ABOUT_REPLY = "a support team's reply to a customer";
  * than the usual 4,000 tokens to write out, so both grow with what's sent.
  */
 const translationTimeout = (user: string) => Math.min(30_000 + user.length * 20, 300_000);
-const translationTokens = (user: string) => Math.min(4_000 + user.length, 16_000);
+const DEFAULT_TOKENS = 4_000;
+const translationTokens = (user: string) => Math.max(DEFAULT_TOKENS, Math.min(Math.ceil(user.length * 1.5), 16_000));
 
 /**
  * A reply's translation runs inside the team's request (its preview, or on send), which the proxy in front of the app
@@ -60,7 +61,20 @@ const REPLY_TIMEOUT_MS = 45_000;
 /** The model, for translateText: one request in the `translation` role, given up to `maxMs`. */
 async function asker(projectId: string, maxMs = Infinity) {
   const ai = await aiFor(projectId, "translation");
-  return (system: string, user: string) => complete({ system, user, timeoutMs: Math.min(translationTimeout(user), maxMs), maxTokens: translationTokens(user), ...ai });
+  return async (system: string, user: string) => {
+    const ask = (maxTokens: number) => complete({ system, user, timeoutMs: Math.min(translationTimeout(user), maxMs), maxTokens, ...ai });
+    const maxTokens = translationTokens(user);
+    try {
+      return await ask(maxTokens);
+    } catch (error) {
+      // A model whose output (or context) is smaller than a long message's ask refuses it (a 400 on OpenRouter, vLLM,
+      // OpenAI): asked again with what every request asked before, which a short enough translation fits.
+      if (maxTokens > DEFAULT_TOKENS && error instanceof Error && /^AI request failed \(4\d\d\)/.test(error.message)) {
+        return ask(DEFAULT_TOKENS);
+      }
+      throw error;
+    }
+  };
 }
 
 /**
@@ -288,8 +302,12 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
     await settle({ language, translationError: why.slice(0, 500) }, language ?? undefined);
     return { failed: why };
   }
-  // A message that was only links, code or numbers comes back as it was: nothing to translate.
+  // A message that was only links, code or numbers comes back as it was: nothing to translate, but its language (where
+  // the model said) is kept, so a page waiting on Try again sees it settled.
   if (result.text === message.body) {
+    if (language) {
+      await settle({ language, translationError: null }, language);
+    }
     return { skipped: "nothing to translate" };
   }
   await settle({ teamText: result.text, language, translationError: null }, language ?? undefined);
