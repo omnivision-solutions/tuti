@@ -162,13 +162,16 @@ export const removeImportedRedirects = defineOperation({
   errors: [409],
   input: z.object({}),
   output: z.object({ removed: z.number().int().describe("How many were removed").meta({ examples: [120] }) }).describe("The imported redirects removed"),
-  run: async ({ projectId }) =>
-    prisma.$transaction(async (tx) => {
+  run: async ({ projectId }) => {
+    const removed = await prisma.$transaction(async (tx) => {
       // Under the project's lock, which an import's pages save under too: none adds one after this.
       await lockProject(tx, projectId);
       if (await tx.dataImport.findFirst({ where: { projectId, state: "RUNNING", parts: { has: "docs" } }, select: { id: true } })) {
         throw new OperationError(409, "conflict", "An import is bringing your help center across. Remove its redirects once it's done.");
       }
-      return { removed: (await tx.importedRedirect.deleteMany({ where: { projectId } })).count };
-    }),
+      return (await tx.importedRedirect.deleteMany({ where: { projectId } })).count;
+    });
+    forgetRedirects(await projectSlug(projectId));
+    return { removed };
+  },
 });

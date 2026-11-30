@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { proxy } from "@/proxy";
 import { forgetLanguages } from "@/server/language-addresses";
-import { forgetRedirects } from "@/server/portal-redirects";
+import { forgetRedirects, hasImportedRedirects } from "@/server/portal-redirects";
 import { getImport, startImport } from "@/server/operations/imports";
 import { createRedirect, listRedirects, removeImportedRedirects } from "@/server/operations/redirects";
 import { call } from "@/test/call";
@@ -83,6 +83,8 @@ test("an imported translated address goes to the language's page while it's live
 
   // Remove imported redirects: the old addresses are the portal's again, the team's rule stays.
   expect(await call(removeImportedRedirects, as(), {})).toEqual({ removed: 2 });
+  // The proxy's cached copy is forgotten at once: a missing page no longer looks them up.
+  expect(await hasImportedRedirects(project.slug)).toBe(false);
   expect(await where("/en/articles/0200001-welcome-to-acme")).not.toMatch(/^308 /);
   expect(await call(listRedirects, as(), {})).toEqual({ redirects: [expect.objectContaining({ from: "/de/articles/0200001-willkommen-bei-acme" })], imported: 0 });
 });
