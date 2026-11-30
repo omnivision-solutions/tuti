@@ -11,6 +11,7 @@ const message = {
   teamText: null,
   language: null,
   translationError: null,
+  pageLanguage: null,
   conversation: { spam: false, language: null, project: { language: null, teamLanguage: null, translateConversations: true } },
 };
 
@@ -27,6 +28,9 @@ test("the team's notices wait only for a translation the job is still to settle,
   expect(translationPending({ ...message, body: "Danke!" })).toBe(false);
   expect(translationPending({ ...message, body: "Danke!", conversation: { ...message.conversation, language: "de" } })).toBe(true);
   expect(translationPending({ ...message, body: "Thanks!", conversation: { ...message.conversation, language: "en-GB" } })).toBe(false);
+  // None known for the conversation: the widget page's it was written on.
+  expect(translationPending({ ...message, body: "Danke!", pageLanguage: "de" })).toBe(true);
+  expect(translationPending({ ...message, body: "Thanks!", pageLanguage: "en" })).toBe(false);
   expect(translationPending({ ...message, conversation: { ...message.conversation, spam: true } })).toBe(false);
   // The team's language unset: the project's default language, as the translate job takes it ("Danke!" in German to a German team).
   expect(translationPending({ ...message, body: "Danke!", conversation: { ...message.conversation, language: "de", project: { language: "de", teamLanguage: null, translateConversations: true } } })).toBe(false);

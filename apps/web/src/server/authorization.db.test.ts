@@ -124,6 +124,11 @@ beforeAll(async () => {
   // An article of theirs with the fixture's draft's slug: a row taking this project's revision ids reaches the revision
   // check through their own article (another project's revision, through it, reads nothing).
   await prisma.article.create({ data: { projectId: otherProject.id, slug: "matrix-draft", title: "Their draft" } });
+  // Their own post #1 and published changelog entry #1: a row taking this project's comment ids gets past the post or
+  // entry to the comment's check (another project's comment, through them, reaches nothing).
+  await prisma.post.create({ data: { projectId: otherProject.id, boardId: otherProject.boards[0]!.id, authorId: users.outsider.id, number: 1, title: "Their post", body: "" } });
+  await prisma.changelogEntry.create({ data: { projectId: otherProject.id, number: 1, title: "Their entry", publishedAt: new Date() } });
+  await prisma.project.update({ where: { id: otherProject.id }, data: { postCount: 1, changelogCount: 1 } });
 });
 
 afterAll(() => Promise.all([s3.close(), receiver.close(), model.close(), dns.close(), site.close(), githubFake.close(), stripe.close(), featurebaseFake.close(), ses.close(), browserUse.close()]));
@@ -918,6 +923,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     allowed: "signed in",
     refusesSsoUsers: true,
     uploadersOwn: true,
+    takesIds: true,
     scope: "write",
     seed: (f) =>
       prisma.changelogComment.upsert({
@@ -936,6 +942,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     refusesSsoUsers: true,
     peopleOnly: true,
     uploadersOwn: true,
+    takesIds: true,
     scope: "write",
     call: (caller, slug, f) => caller.changelogComments.update({ project: slug, number: 1, id: f.entryCommentId, body: `Edited by the matrix ${crypto.randomUUID()}` }),
   },
@@ -1040,7 +1047,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   // A post's comment and its like, from the portal's and the team's post pages: anyone who may act in the project.
   "commandMenu.search": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.commandMenu.search({ project: slug, q: "matrix" }) },
   "comments.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.comments.create({ project: slug, number: 1, body: "Me too" }) },
-  "comments.like": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug, f) => caller.comments.like({ project: slug, number: 1, id: f.commentId, liked: true }) },
+  "comments.like": { allowed: "signed in", refusesSsoUsers: true, takesIds: true, scope: "write", call: (caller, slug, f) => caller.comments.like({ project: slug, number: 1, id: f.commentId, liked: true }) },
   "comments.list": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.comments.list({ project: slug, number: 1 }) },
   "companies.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.companies.list({ project: slug }) },
   // Its details beside it (who it's with is inbox.conversation's `person`): its Activity, and its posts (Link a post's
@@ -1579,8 +1586,8 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "team.remove": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.team.remove({ project: slug, memberId: f.targetMemberId }) },
   // Anyone who may post in the project may upload; finishing and status are the uploader's own. A person's, never a key's.
   "uploads.create": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, scope: "write", call: (caller, slug) => caller.uploads.create({ project: slug, type: "image/png", size: 1000 }) },
-  "uploads.finish": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, slug, f) => caller.uploads.finish({ project: slug, mediaId: f.mediaId }) },
-  "uploads.status": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller, slug, f) => caller.uploads.status({ project: slug, mediaId: f.mediaId }) },
+  "uploads.finish": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, takesIds: true, scope: "write", call: (caller, slug, f) => caller.uploads.finish({ project: slug, mediaId: f.mediaId }) },
+  "uploads.status": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, takesIds: true, scope: "read", call: (caller, slug, f) => caller.uploads.status({ project: slug, mediaId: f.mediaId }) },
   "usage.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.usage.get({ project: slug, months: 3 }) },
   // A person from the project's app, made again for the next caller.
   "users.delete": {

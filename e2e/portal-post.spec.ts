@@ -448,8 +448,19 @@ test("a post's thread: replies under their comment, likes with counts, Oldest or
   await expect(bo.getByRole("heading", { name: "3 comments" })).toBeVisible();
 
   // Reply on Bo's reply answers Ada's comment, and the box says it's Bo being answered; Reply on Ada's names her again.
-  await ada.reload();
-  await ada.getByRole("list", { name: "Replies to Ada" }).getByRole("button", { name: "Reply to Bo" }).click();
+  // Before the page's scripts load, Reply and Like show they would do nothing yet, so a tap then waits for them.
+  let load!: () => void;
+  const loaded = new Promise<void>((resolve) => (load = resolve));
+  await ada.route("**/_next/static/chunks/**/*.js", async (route) => {
+    await loaded;
+    await route.fallback();
+  });
+  await ada.reload({ waitUntil: "commit" });
+  const replyToBo = ada.getByRole("list", { name: "Replies to Ada" }).getByRole("button", { name: "Reply to Bo" });
+  await expect(replyToBo).toBeDisabled();
+  await expect(ada.getByRole("button", { name: /^Like Bo's comment/ }).first()).toBeDisabled();
+  load();
+  await replyToBo.click();
   const adasBox = ada.getByRole("textbox", { name: "Reply" });
   await expect(adasBox).toBeFocused();
   await expect(adasBox.locator("[data-placeholder]")).toHaveAttribute("data-placeholder", "Reply to Bo…");

@@ -413,6 +413,16 @@ describe("from the widget", () => {
     expect(await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ userId, email: null, visitorHash: null });
   });
 
+  test("asked at a language's address (/de/widget): the first message keeps the page's language, for its translation", async () => {
+    await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", live: true } });
+    const userId = await upsertProjectUser(project.id, "user-9", { name: "Kai", email: "e2e-kai-9@example.com" });
+    const question = await asked(asReader(), { source: "WIDGET", question: "Rechnung?" });
+    request.headers = { "x-tuti-language": "de", "x-tuti-language-prefix": "/de" };
+    model.reply("They ask about an invoice.");
+    expect(await escalateDocs(project.slug, question.id, "e2e-kai-9@example.com", "", "widget", { token: widgetToken(project.id, userId) })).toEqual({ conversation: 1 });
+    expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, author: "USER" } })).toMatchObject({ body: "Rechnung?", pageLanguage: "de" });
+  });
+
   test("someone the team blocked is filed as spam here too: theirs to read, and nobody is told; an address typed signed out isn't gone by", async () => {
     const userId = await upsertProjectUser(project.id, "user-8", { name: "Sam", email: "e2e-sam-8@example.com" });
     await prisma.spamRule.create({ data: { projectId: project.id, field: "sender_address", matcher: "is", value: "e2e-sam-8@example.com" } });

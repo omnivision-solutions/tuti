@@ -4,7 +4,7 @@ import { ChevronDownIcon, HeartIcon, ReplyIcon } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter, useSearchParams } from "next/navigation";
-import { createContext, useContext, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";
 
 import { CommentForm } from "@/components/comment-form";
@@ -105,6 +105,13 @@ export function CommentActions({ ability, commentId, author, likes, liked }: { a
   const signIn = useSignInHref();
   const t = useTranslations("feedback");
   const lang = useLocale();
+  // Reply and Like do nothing until the page hydrates: shown off till then (as the changelog settings' chips), so an early
+  // tap waits for them, rather than one they'd drop.
+  const hydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   const count = t("likes", { count: optimistic.likes });
   // The count, or "Like" while there's none.
   const heart = (
@@ -119,7 +126,8 @@ export function CommentActions({ ability, commentId, author, likes, liked }: { a
       {ability.can === "act" && (
         <button
           type="button"
-          className={ACTION}
+          className={cn(ACTION, !hydrated && "opacity-50")}
+          aria-disabled={!hydrated || undefined}
           aria-label={t("replyTo", { name: author })}
           aria-expanded={openedBy === commentId}
           onClick={(event) => reply(commentId, author, event.currentTarget)}
@@ -138,10 +146,10 @@ export function CommentActions({ ability, commentId, author, likes, liked }: { a
         <button
           type="button"
           // Not `disabled` while it saves: that would drop the keyboard's focus. A press meanwhile does nothing.
-          aria-disabled={pending}
+          aria-disabled={pending || !hydrated}
           aria-pressed={optimistic.liked}
           aria-label={t("likeLabel", { name: author, likes: count })}
-          className={cn(ACTION, optimistic.liked && "text-primary hover:text-primary")}
+          className={cn(ACTION, optimistic.liked && "text-primary hover:text-primary", !hydrated && "opacity-50")}
           onClick={() =>
             !pending &&
             startTransition(async () => {
