@@ -44,7 +44,7 @@ import { type Access, ACCESSES, fromNoAccess, fromReadAccess, type Level, NO_ACC
 import { claimsOf, levelSelect, MAX_READER_GROUPS, readerGroup } from "@/lib/reader-groups";
 
 import { attachMedia, displayDoc, readContent } from "../content";
-import { ARTICLE_ID, inTreeOrder, listedArticle, readableArticle, readingOrder } from "../docs-queries";
+import { ARTICLE_ID, currentVersions, inTreeOrder, listedArticle, readableArticle, readingOrder } from "../docs-queries";
 import { searchFor } from "../docs-search";
 import { apiLanguage, languageField } from "./docs-ask";
 import { actorReader } from "../portal-access";
@@ -193,7 +193,12 @@ const articleOutput = z
     order: z.number().int().describe("Its place among the articles in its collection (or in none), 0 first: readers list them by this, then by title").meta({ examples: [0] }),
     body: z.string().describe("Its text as plain text").meta({ examples: ["Create a board, then share your portal."] }),
     content: z.record(z.string(), z.unknown()).describe("Its text as rich content: the editor's JSON document").meta({ examples: [docExample] }),
-    url: z.string().describe("Its page on the portal").meta({ examples: ["https://help.example.com/docs/getting-started"] }),
+    url: z.string().describe("Its page on the portal (in `language`, where articles.get was asked for one)").meta({ examples: ["https://help.example.com/docs/getting-started"] }),
+    language: z
+      .string()
+      .optional()
+      .describe("Only from articles.get with a `language`: that language, where it's translated into it (current), and then its `title`, `body`, `content` and `slug` are its translation's")
+      .meta({ examples: ["de"] }),
     access: accessOutput.access.optional().describe("Only for the team: who may read it (changes at once, like the listing): `inherit`, `signed_in` or `groups`"),
     groups: accessOutput.groups.optional().describe("Only for the team: with `groups` access, the keys of the reader groups that may read it"),
     noAccess: accessOutput.noAccess.optional().describe("Only for the team: what people it isn't for see of it: `inherit`, `lock` or `hide`"),
@@ -373,13 +378,18 @@ const findArticle = (projectId: string, slug: string) =>
  * A live article by its ID or slug: an ID (a shape no slug has) by its ID; a slug as the current one,
  * else the article that had it before (its redirect).
  */
-async function articleByRef(projectId: string, ref: string) {
+async function articleByRef(projectId: string, ref: string, language?: string) {
   if (ARTICLE_ID.test(ref)) {
     return prisma.article.findFirst({ where: { projectId, publicId: ref, deletedAt: null }, select: articleSelect });
   }
   return (
     (await findArticle(projectId, ref)) ??
-    prisma.article.findFirst({ where: { projectId, deletedAt: null, redirects: { some: { projectId, slug: ref } } }, select: articleSelect })
+    (await prisma.article.findFirst({ where: { projectId, deletedAt: null, redirects: { some: { projectId, slug: ref } } }, select: articleSelect })) ??
+    // In `language`: its slug there, then an old one there.
+    (language
+      ? ((await prisma.article.findFirst({ where: { projectId, deletedAt: null, translations: { some: { language, slug: ref } } }, select: articleSelect })) ??
+        prisma.article.findFirst({ where: { projectId, deletedAt: null, oldSlugs: { some: { language, slug: ref } } }, select: articleSelect }))
+      : null)
   );
 }
 
@@ -994,12 +1004,17 @@ export const getArticle = defineOperation({
   access: "anyone",
   input: z.object({
     slug: slug
-      .describe("The article's ID (`a_…`, from its `id`), or its slug: the end of its address, /docs/<slug>, or one it had before")
+      .describe("The article's ID (`a_…`, from its `id`), or its slug: the end of its address, /docs/<slug>, or one it had before; with `language`, its slug in that language too")
       .meta({ examples: ["a_7k2m9x4p", "getting-started"] }),
+    language: languageField.describe(
+      "One of the portal's languages (its code): the article in it where it's translated (its current version there, marked with `language`), else the default language's; its `url` at its page there either way. Without it, the default language's",
+    ),
   }),
   output: articleOutput.describe("The article"),
   run: async ({ actor, projectId }, input) => {
-    const [article, team] = await Promise.all([articleByRef(projectId, input.slug), isTeam(actor, projectId)]);
+    // Checked first: a language the portal doesn't serve is refused whatever the slug.
+    const language = await apiLanguage(projectId, input.language);
+    const [article, team] = await Promise.all([articleByRef(projectId, input.slug, language?.code), isTeam(actor, projectId)]);
     // An article without a page (a draft, hidden or AI only) is as good as missing to everyone but the team.
     const served = article?.publishedAt && SERVED.includes(article.listing);
     // Nor one that isn't for them (see articles.list).
@@ -1008,7 +1023,24 @@ export const getArticle = defineOperation({
     if (!article || (!team && (!served || !(await visible(article.id))))) {
       throw new OperationError(404, "not_found", `There's no article “${input.slug}”`);
     }
-    return articleView(article, await portalOf(projectId), team);
+    const portal = await portalOf(projectId);
+    const view = articleView(article, portal, team);
+    if (!language) {
+      return view;
+    }
+    // Its version there while it's current (as its page there reads); else the default language's, at its page there.
+    const version = (await currentVersions([article], [language.code])).get(article.id)?.[0];
+    return version
+      ? {
+          ...view,
+          slug: version.slug,
+          title: version.title,
+          body: version.body,
+          content: displayDoc(version),
+          url: `${portal}${language.prefix}/docs/${version.slug}`,
+          language: version.language,
+        }
+      : { ...view, url: `${portal}${language.prefix}/docs/${article.slug}` };
   },
 });
 
