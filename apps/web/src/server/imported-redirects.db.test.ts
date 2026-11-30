@@ -198,3 +198,29 @@ test("on a portal with imported redirects, an API operation's page reads no refe
   expect(references).not.toHaveBeenCalled();
   references.mockRestore();
 });
+
+test("a version in the portal's own language, one that couldn't be converted, and a second for a language already brought keep their addresses", async () => {
+  await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", automatic: false, live: true } });
+  const [welcome, paying] = featurebase.fixtures.articles;
+  const at = (path: string) => `https://help.acme.example${path}`;
+  Object.assign(welcome!, {
+    defaultLocale: "en-US",
+    translations: {
+      // English, the portal's own language: its address goes to the article's page.
+      en: { title: "Welcome", body: "<p>Hi</p>", externalUrl: at("/en/articles/0200001-welcome") },
+      de: { title: "Willkommen", body: "<p>Hallo</p>", slug: "0200001-willkommen", externalUrl: at("/de/articles/0200001-willkommen") },
+      // German again (Austria's): German is brought already, so its address goes to that version's page.
+      "de-AT": { title: "Servus", body: "<p>Servus</p>", externalUrl: at("/de-at/articles/0200001-servus") },
+    },
+  });
+  // Longer than an article may be: not converted, so its address goes to the article's page.
+  Object.assign(paying!, { translations: { de: { title: "Zahlen", body: `<p>${"wort ".repeat(12_000)}</p>`, externalUrl: at("/de/articles/0200002-zahlen") } } });
+  await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
+  await importsSettled();
+  expect((await call(getImport, as(), {})).import!.counts.oldAddresses).toEqual({ imported: 4, leftOut: {} });
+  forgetLanguages(project.slug);
+  expect(await where("/en/articles/0200001-welcome")).toBe(`308 http://${host()}/docs/welcome-to-acme`);
+  expect(await where("/de/articles/0200001-willkommen")).toBe(`308 http://${host()}/de/docs/willkommen`);
+  expect(await where("/de-at/articles/0200001-servus")).toBe(`308 http://${host()}/de/docs/willkommen`);
+  expect(await where("/de/articles/0200002-zahlen")).toBe(`308 http://${host()}/docs/paying-by-card`);
+});
