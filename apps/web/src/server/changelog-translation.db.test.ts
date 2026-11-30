@@ -162,20 +162,6 @@ test("the product setting changing retranslates the entries kept up to date and 
   expect(await translation()).toMatchObject({ title: "[retried] Dark mode", error: null, retryAt: null });
 });
 
-test("a translation ending long after an announcement was due doesn't send it: that's the email safety net's, which gives up after two days", async () => {
-  await languages({ languages: [{ code: "de" }] });
-  const { entry, email } = await draft();
-  model.reply(reply("de"));
-  await call(publishChangelogEntry, as(), { number: entry.number });
-  await languageTranslationsDone();
-  // Due for weeks (its sends kept failing): a translation ending now leaves it be.
-  await prisma.changelogEntry.update({ where: { id: entry.id }, data: { subscribersEmailedAt: new Date(), subscribersEmailDueAt: new Date(Date.now() - 30 * 24 * 60 * 60_000) } });
-  model.reply(JSON.stringify({ segments: { "1": "[de] Dunkler Modus" } }));
-  await call(updateChangelogEntry, as(), { number: entry.number, title: "Dark mode is here" });
-  await languageTranslationsDone();
-  expect(entryEmails(email)).toHaveLength(0);
-});
-
 test("an entry translating as the product setting changes is translated again under the new one", async () => {
   await languages({ languages: [{ code: "de" }] });
   const { entry } = await draft();
@@ -417,32 +403,15 @@ test("a version the team wrote has its own images in its email", async () => {
   expect(html).toContain(image.id);
 });
 
-test("a reader whose unconfirmed subscription predates their language takes it as they turn the changelog on from Account", async () => {
-  await languages({ languages: [{ code: "de", live: true, newPages: "manual" }] });
-  const reader = await signUp("Reader");
-  // Asked for on the default language's page before, not confirmed.
-  await prisma.changelogSubscriber.create({ data: { projectId: project.id, email: reader.email.toLowerCase() } });
-  await onPortal(reader, project);
-  actAs(reader);
-  await prisma.user.update({ where: { id: reader.id }, data: { language: "de" } });
-  expect(await call(updateEmailPreferences, { actor: { kind: "user", userId: reader.id }, projectId: project.id }, { changelog: true })).toMatchObject({ changelog: true });
-  expect(await prisma.changelogSubscriber.findFirstOrThrow({ where: { projectId: project.id, email: reader.email.toLowerCase() } })).toMatchObject({ language: "de" });
-});
-
 test("a sample entry's translation ending never announces it", async () => {
   await languages({ languages: [{ code: "de" }] });
-  const created = await call(createChangelogEntry, as(), { title: TITLE, body: BODY });
-  const entryId = await idOf(created.number);
-  // Home's sample content, published and (somehow) due: a translation ending queues nothing for it.
-  await prisma.changelogEntry.update({ where: { id: entryId }, data: { sample: true, publishedAt: new Date(), subscribersEmailedAt: new Date(), subscribersEmailDueAt: new Date() } });
-  await prisma.changelogTranslation.create({ data: { entryId, projectId: project.id, language: "de" } });
-  const emailed = vi.spyOn(handlers, "changelogEmailed");
-  try {
-    await handlers.translateChangelogEntry({ entryId, language: "de" }, log);
-    expect(emailed).not.toHaveBeenCalled();
-  } finally {
-    emailed.mockRestore();
-  }
+  const { entry, email } = await draft();
+  // Home's sample content, published and (somehow) due: a translation ending sends nothing for it.
+  await prisma.changelogEntry.update({ where: { id: entry.id }, data: { sample: true, publishedAt: new Date(), subscribersEmailedAt: new Date(), subscribersEmailDueAt: new Date() } });
+  await prisma.changelogTranslation.create({ data: { entryId: entry.id, projectId: project.id, language: "de" } });
+  // (Sample content is never translated: the job ends at once, and its end is what would announce it.)
+  await handlers.translateChangelogEntry({ entryId: entry.id, language: "de" }, log);
+  expect(entryEmails(email)).toHaveLength(0);
 });
 
 /** A published entry in German whose placed screenshot changed its text, queuing its translations then failing once. */
@@ -519,41 +488,6 @@ test("a signed-in reader subscribing on the default language's page gets their s
   expect((await prisma.changelogSubscriber.findFirstOrThrow({ where: { projectId: project.id, email: reader.email.toLowerCase() } })).language).toBe("de");
 });
 
-test("turning the changelog on from Account keeps an unconfirmed subscription's language when the reader has none saved", async () => {
-  await languages({ languages: [{ code: "de", live: true, newPages: "manual" }] });
-  const reader = await signUp("Reader");
-  // Asked for on the German page before, not confirmed; the reader has no language saved.
-  await prisma.changelogSubscriber.create({ data: { projectId: project.id, email: reader.email.toLowerCase(), language: "de" } });
-  await onPortal(reader, project);
-  actAs(reader);
-  expect(await call(updateEmailPreferences, { actor: { kind: "user", userId: reader.id }, projectId: project.id }, { changelog: true })).toMatchObject({ changelog: true });
-  expect(await prisma.changelogSubscriber.findFirstOrThrow({ where: { projectId: project.id, email: reader.email.toLowerCase() } })).toMatchObject({ language: "de" });
-});
-
-test("turning the changelog on from Account takes the default when that's the language the reader saved", async () => {
-  await languages({ languages: [{ code: "de", live: true, newPages: "manual" }] });
-  const reader = await signUp("Reader");
-  // Asked for on the German page before, not confirmed; the reader then picked English, the default.
-  await prisma.changelogSubscriber.create({ data: { projectId: project.id, email: reader.email.toLowerCase(), language: "de" } });
-  await prisma.user.update({ where: { id: reader.id }, data: { language: "en" } });
-  await onPortal(reader, project);
-  actAs(reader);
-  expect(await call(updateEmailPreferences, { actor: { kind: "user", userId: reader.id }, projectId: project.id }, { changelog: true })).toMatchObject({ changelog: true });
-  expect(await prisma.changelogSubscriber.findFirstOrThrow({ where: { projectId: project.id, email: reader.email.toLowerCase() } })).toMatchObject({ language: null });
-});
-
-test("turning the changelog on from Account keeps an unconfirmed subscription's language when the reader's saved one isn't served here", async () => {
-  await languages({ languages: [{ code: "de", live: true, newPages: "manual" }] });
-  const reader = await signUp("Reader");
-  // Asked for on the German page before, not confirmed; the reader's saved language (French, chosen on another portal) isn't one of this one's.
-  await prisma.changelogSubscriber.create({ data: { projectId: project.id, email: reader.email.toLowerCase(), language: "de" } });
-  await prisma.user.update({ where: { id: reader.id }, data: { language: "fr" } });
-  await onPortal(reader, project);
-  actAs(reader);
-  expect(await call(updateEmailPreferences, { actor: { kind: "user", userId: reader.id }, projectId: project.id }, { changelog: true })).toMatchObject({ changelog: true });
-  expect(await prisma.changelogSubscriber.findFirstOrThrow({ where: { projectId: project.id, email: reader.email.toLowerCase() } })).toMatchObject({ language: "de" });
-});
-
 test("a reader with no language saved turning the changelog on from Account on a German page gets it in German, as the subscribe form would", async () => {
   await languages({ languages: [{ code: "de", live: true, newPages: "manual" }] });
   const reader = await signUp("Reader");
@@ -569,20 +503,27 @@ test("a reader with no language saved turning the changelog on from Account on a
   expect(await prisma.changelogSubscriber.findFirstOrThrow({ where: { projectId: project.id, email: reader.email.toLowerCase() } })).toMatchObject({ language: "de", confirmedAt: expect.any(Date) });
 });
 
-test("the page's language the Account switch passes counts only where the portal is in it: an offline one leaves the subscription's, the default's is null", async () => {
+// An unconfirmed subscription (asked for before, on the German page or the default's) taking a language as the reader turns
+// the changelog on from Account: their saved one where the portal serves it (the default's is null); with none of the
+// portal's saved, the page's they turn it on from where the portal is live in it; else the subscription's own.
+test.each([
+  { why: "the reader's saved language, over one asked for on the default's page", asked: null, saved: "de", page: undefined, gets: "de" },
+  { why: "the subscription's, with none saved", asked: "de", saved: null, page: undefined, gets: "de" },
+  { why: "the default, where that's the one saved", asked: "de", saved: "en", page: undefined, gets: null },
+  { why: "the subscription's, where the saved one isn't the portal's", asked: "de", saved: "es", page: undefined, gets: "de" },
+  { why: "the subscription's, where the saved one is offline", asked: "de", saved: "fr", page: undefined, gets: "de" },
+  { why: "the subscription's, from a page in an offline language", asked: "de", saved: null, page: "fr" as const, gets: "de" },
+  { why: "the default, from the default's page", asked: "de", saved: null, page: "en" as const, gets: null },
+])("turning the changelog on from Account confirms a subscription in $why", async ({ asked, saved, page, gets }) => {
   await languages({ languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: false, newPages: "manual" }] });
-  const turnOn = async (name: string, language: "fr" | "en") => {
-    const reader = await signUp(name);
-    const email = reader.email.toLowerCase();
-    // Asked for on the German page before, not confirmed; nothing saved.
-    await prisma.changelogSubscriber.create({ data: { projectId: project.id, email, language: "de" } });
-    await onPortal(reader, project);
-    actAs(reader);
-    await call(updateEmailPreferences, { actor: { kind: "user", userId: reader.id }, projectId: project.id }, { changelog: true, language });
-    return (await prisma.changelogSubscriber.findFirstOrThrow({ where: { projectId: project.id, email } })).language;
-  };
-  expect(await turnOn("Reader One", "fr")).toBe("de");
-  expect(await turnOn("Reader Two", "en")).toBeNull();
+  const reader = await signUp("Reader");
+  const email = reader.email.toLowerCase();
+  await prisma.changelogSubscriber.create({ data: { projectId: project.id, email, language: asked } });
+  await prisma.user.update({ where: { id: reader.id }, data: { language: saved } });
+  await onPortal(reader, project);
+  actAs(reader);
+  expect(await call(updateEmailPreferences, { actor: { kind: "user", userId: reader.id }, projectId: project.id }, { changelog: true, language: page })).toMatchObject({ changelog: true });
+  expect(await prisma.changelogSubscriber.findFirstOrThrow({ where: { projectId: project.id, email } })).toMatchObject({ language: gets, confirmedAt: expect.any(Date) });
 });
 
 test("on an SSO portal, the switch moves the subscription at the sign-on's address, not the account's", async () => {

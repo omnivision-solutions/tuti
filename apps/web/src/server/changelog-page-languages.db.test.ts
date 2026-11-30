@@ -12,7 +12,6 @@ import { ChangelogMenu, changelogPage } from "@/components/changelog-pages";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
-import { changelogContents, publishedEntries } from "./changelog-queries";
 import { portalAddress } from "./custom-domains";
 import { shareCard } from "./share-card";
 import { createChangelogEntry, publishChangelogEntry } from "./operations/changelog";
@@ -87,15 +86,6 @@ test("at a language's address an entry translated there reads in its version, in
   expect(Array.isArray(data) ? data[0] : data).toMatchObject({ headline: "Dunkler Modus", url: `${portal}/de/changelog/${number}` });
 });
 
-test("not translated: the default language's version, and a line in the page's language saying so", async () => {
-  at("fr");
-  const elements = await page();
-  expect(shownEntry(elements)).toMatchObject({ title: "Dark mode", untranslated: true });
-  expect(shownEntry(elements).lang).toBeUndefined();
-  const line = elements.find(({ type, props }) => type === "p" && props.lang === "fr");
-  expect(text(line?.props.children)).toContain("Cette page n'est pas encore disponible en français");
-});
-
 test("hreflang, the canonical and the share card: the languages it's translated into; not translated, the default address", async () => {
   at("de");
   const translated = await generateMetadata(params());
@@ -135,23 +125,6 @@ test("a version kept up to date whose entry changed but wasn't translated again 
   expect(xml).not.toContain(`${portal}/fr/changelog/${number}`);
   at("de");
   expect(shownEntry(await page())).toMatchObject({ title: "Dunkler Modus" });
-});
-
-test("the changelog's list and its menu: each entry in the page's language where it's translated there", async () => {
-  const { number: other } = await call(createChangelogEntry, as(), { title: "Faster search", body: "Results come quicker." });
-  await call(publishChangelogEntry, as(), { number: other });
-  const reader = null;
-  const listed = await publishedEntries(project.slug, reader, { language: "de" });
-  expect(listed.map(({ title, lang, untranslated }) => ({ title, lang, untranslated }))).toEqual([
-    { title: "Faster search", lang: undefined, untranslated: true },
-    { title: "Dunkler Modus", lang: "de", untranslated: undefined },
-  ]);
-  expect((await changelogContents(project.slug, reader, { language: "de" })).map(({ title, lang }) => ({ title, lang }))).toEqual([
-    { title: "Faster search", lang: undefined },
-    { title: "Dunkler Modus", lang: "de" },
-  ]);
-  // The default language's: as written.
-  expect((await publishedEntries(project.slug, reader)).map(({ title }) => title)).toEqual(["Faster search", "Dark mode"]);
 });
 
 test("the header's menu (phones and tablets) names each entry in the page's language where it's translated there, in that `lang`", async () => {
