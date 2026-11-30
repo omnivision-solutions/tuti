@@ -789,5 +789,8 @@
     "unreadable": "Part of this text can't be shown here, likely because of an update that's just gone out. Reload the page to edit it: nothing on this page can be saved until then, and the saved text stays as it is.",
     "imageUnusable": "{name} couldn't be used as an image",
     "imageTooLong": "The image is taking too long. Try again."
+  },
+  "project": {
+    "defaultBoard": "Feature requests"
   }
 }

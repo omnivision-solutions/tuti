@@ -57,7 +57,7 @@ export const IMPORT_PARTS = {
     media: true,
     see: { label: "See docs", page: "docs" },
     steps: { "docs-collections": "Collections", "docs-articles": "Articles", "docs-content": "Text and images", "docs-unreached": "Final check" },
-    kinds: ["collections", "articles", "heldDrafts", "privateDrafts", "limitDrafts", "unpublishedChanges", "articleImages", "articleFiles", "articleVideos", "oldAddresses", "notRedirected"],
+    kinds: ["collections", "articles", "heldDrafts", "privateDrafts", "limitDrafts", "unpublishedChanges", "translations", "articleImages", "articleFiles", "articleVideos", "oldAddresses", "notRedirected"],
   },
   inbox: {
     label: "Inbox",
@@ -295,6 +295,8 @@ const KINDS: Record<string, [string, string]> = {
   heldDrafts: ["article as a draft (published there; publish it once you've checked it)", "articles as drafts (published there; publish them once you've checked them)"],
   limitDrafts: ["article as a draft (past the plan's article limit)", "articles as drafts (past the plan's article limit)"],
   unpublishedChanges: ["article's unpublished changes", "articles' unpublished changes"],
+  // Articles' versions in the help center's other languages.
+  translations: ["article translation", "article translations"],
   images: ["image", "images"],
   files: ["file", "files"],
   videos: ["video", "videos"],

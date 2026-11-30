@@ -83,6 +83,11 @@ const article = (a: IntercomArticle): FeaturebaseArticle => ({
   author: a.author_id ? { authorId: String(a.author_id) } : null,
   createdAt: isoOf(a.created_at),
   updatedAt: isoOf(a.updated_at),
+  url: a.url,
+  // Its other locales published there (`type` names the map; a key per locale).
+  versions: Object.entries(a.translated_content ?? {}).flatMap(([locale, t]) =>
+    t && typeof t === "object" && locale !== a.default_locale && t.state === "published" ? [{ locale, title: t.title, description: t.description, body: t.body, slug: slugOf(t.url), url: t.url }] : [],
+  ),
 });
 
 export const intercomSource: ImportSourceDefinition = {
@@ -181,6 +186,8 @@ export const intercomSource: ImportSourceDefinition = {
                   : null;
           return { items: items.map(article), next: next && JSON.stringify(next) };
         },
+        // A single-language help center's articles don't say theirs.
+        language: async () => (await api.get<{ data: IntercomArticle[] }>("/articles", { page: 1, per_page: 1 })).data[0]?.default_locale ?? null,
         articleExists: (id) =>
           api.get(`/articles/${encodeURIComponent(id)}`).then(
             () => true,

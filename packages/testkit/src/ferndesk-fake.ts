@@ -14,6 +14,9 @@ export type FerndeskFixtures = {
   articles: Row[];
   /** Open drafts (with their body), by article id. */
   drafts: Record<string, Row[]>;
+  /** Translations (with their body), by article id; the help center's default language (`en` when not set). */
+  translations?: Record<string, Row[]>;
+  language?: string;
   users: Row[];
   /** With their transcripts, newest first. */
   conversations: Row[];
@@ -414,7 +417,8 @@ export async function startFerndeskFake(): Promise<FerndeskFake> {
       return send(200, { results: rows.slice(start, end), has_more: more, next_cursor: more ? Buffer.from(String(end)).toString("base64url") : null });
     }
     if (url.pathname === "/v1/articles/languages") {
-      return send(200, { default: "en", languages: [{ language: "en", displayName: "English", isDefault: true, isEnabled: true }] });
+      const language = fixtures.language ?? "en";
+      return send(200, { default: language, languages: [{ language, displayName: language, isDefault: true, isEnabled: true }] });
     }
     const [, kind, id, sub, subId] = url.pathname.split("/").slice(1).map(decodeURIComponent);
     const notFound = () => send(404, { error: "Not found", code: "not_found" });
@@ -430,6 +434,14 @@ export async function startFerndeskFake(): Promise<FerndeskFake> {
         }
         const draft = drafts.find((row) => row.id === subId);
         return draft ? send(200, draft) : notFound();
+      }
+      if (sub === "translations") {
+        const translations = fixtures.translations?.[id] ?? [];
+        if (!subId) {
+          return send(200, translations.map(({ language, status }) => ({ language, status: status === "published" ? "translated" : status, isManual: true, sourceArticleVersion: 1, stale: false, updatedAt: found.updatedAt })));
+        }
+        const translation = translations.find((row) => row.language === subId);
+        return translation ? send(200, { articleId: id, ...translation }) : notFound();
       }
       return send(200, found);
     }

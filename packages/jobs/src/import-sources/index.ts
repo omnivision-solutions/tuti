@@ -1,6 +1,7 @@
 import type { ImportSource } from "@tuti/db";
 
 import type {
+  ArticleVersion,
   FeaturebaseAdmin,
   FeaturebaseArticle,
   FeaturebaseBoard,
@@ -53,6 +54,10 @@ export type ImportReaders = Partial<{
   /** Its unpublished changes. */
   articleDraft: (id: string) => Promise<FeaturebaseArticle | null>;
   articleExists: (id: string) => Promise<boolean>;
+  /** A source whose list doesn't carry an article's other languages (`versions`): its versions published there, read with its text. */
+  articleVersions: (item: FeaturebaseArticle) => Promise<ArticleVersion[]>;
+  /** The help center's default language, as the source names it (`de`, `pt-BR`); null when it doesn't say. */
+  language: () => Promise<string | null>;
   conversations: (cursor: string | null, limit: number) => Promise<Page<FeaturebaseConversation>>;
   conversation: (id: string) => Promise<FeaturebaseConversation | null>;
   /**

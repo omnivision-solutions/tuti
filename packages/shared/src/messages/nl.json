@@ -789,5 +789,8 @@
     "unreadable": "Een deel van deze tekst kan hier niet worden getoond, waarschijnlijk door een update die net is uitgebracht. Herlaad de pagina om hem te bewerken: tot dan kan er op deze pagina niets worden opgeslagen, en de opgeslagen tekst blijft zoals hij is.",
     "imageUnusable": "{name} kon niet als afbeelding worden gebruikt",
     "imageTooLong": "De afbeelding duurt te lang. Probeer het opnieuw."
+  },
+  "project": {
+    "defaultBoard": "Functieverzoeken"
   }
 }

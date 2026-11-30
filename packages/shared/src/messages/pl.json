@@ -789,5 +789,8 @@
     "unreadable": "Części tego tekstu nie da się tu pokazać, prawdopodobnie z powodu właśnie wydanej aktualizacji. Odśwież stronę, aby go edytować: do tego czasu nic na tej stronie nie może zostać zapisane, a zapisany tekst pozostaje bez zmian.",
     "imageUnusable": "Nie udało się użyć pliku {name} jako obrazu",
     "imageTooLong": "Obraz przetwarza się zbyt długo. Spróbuj ponownie."
+  },
+  "project": {
+    "defaultBoard": "Prośby o funkcje"
   }
 }
