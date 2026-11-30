@@ -99,8 +99,8 @@ test("an article's translation may take ten minutes and wait a day for its turn,
     scheduleTimeout: "24h",
     concurrency: [
       { expression: "input.articleId + ':' + input.language", maxRuns: 1 },
-      // …and one on the whole server (API references' words took the other: TRANSLATE_RUNS).
-      { expression: "'translate-article'", maxRuns: 1 },
+      // …and two on the whole server (TRANSLATE_RUNS).
+      { expression: "'translate-article'", maxRuns: 2 },
     ],
   });
   const run = (retryCount: number) => taskFn("translateArticle", 3, () => false)({ articleId: "a", language: "de" }, { retryCount: () => retryCount, cancelled: false });
@@ -149,11 +149,11 @@ test("API references' words translate in their own job and slot, so a large spec
   // A group of its own, apart from the labels' one slot.
   const groups = (key: "translateReferences" | "translateLabels") => (taskOptions(key) as { concurrency: { expression: string }[] }).concurrency.map(({ expression }) => expression);
   expect(groups("translateReferences")).not.toContain("'translate-labels'");
-  // The server's translate slots together: never more than 5.
+  // The server's translate slots together: never more than 6 (of the worker's 20).
   const slots = (["translateArticle", "translateChangelogEntry", "translateLabels", "translateReferences"] as const).map(
     (key) => (taskOptions(key) as { concurrency: { expression: string; maxRuns: number }[] }).concurrency.find(({ expression }) => expression.startsWith("'"))!.maxRuns,
   );
-  expect(slots.reduce((sum, runs) => sum + runs, 0)).toBeLessThanOrEqual(5);
+  expect(slots.reduce((sum, runs) => sum + runs, 0)).toBeLessThanOrEqual(6);
 });
 
 test("a read of an app's sign-in services: tried once, one at a time per project and 4 on the server, waiting its turn 2 minutes at most", () => {

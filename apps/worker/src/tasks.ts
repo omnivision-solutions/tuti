@@ -9,12 +9,12 @@ type Job = { name: string; cron?: string; retries?: number; backoff?: { factor: 
  * Translations at once on the whole server: each is a few model requests, and the worker's other jobs need slots. Split
  * between articles, changelog entries, docs labels and API references' words, as a task's concurrency group is its own
  * (Hatchet's SDK: entries are workflow-scoped unless tenant-scoped, which not every Hatchet server has): together never more
- * than 5. Labels get one (a project's are a request or two). API references' words get one of their own (a large spec's run
+ * than 6 of the worker's 20. Labels get one (a project's are a request or two). API references' words get one of their own (a large spec's run
  * takes minutes: in the labels' slot it would hold every project's labels up). Entries get two: an announcement waits for
  * its languages (ANNOUNCEMENT_WAITS_MS), and an entry in many of them shouldn't use the wait up one at a time. Articles get
- * the one left: theirs are background work, where one run fewer only stretches the whole.
+ * two: a whole language's pages queue at once, and every project's wait behind them is halved.
  */
-const TRANSLATE_RUNS = { translateArticle: 1, translateChangelogEntry: 2, translateLabels: 1, translateReferences: 1 } as const;
+const TRANSLATE_RUNS = { translateArticle: 2, translateChangelogEntry: 2, translateLabels: 1, translateReferences: 1 } as const;
 
 /**
  * The team's email and push about a customer's message, each at once on the whole server: one may wait in its slot for
