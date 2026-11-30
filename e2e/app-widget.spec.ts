@@ -22,16 +22,23 @@ test("Tuti's own widget in the team app signs people in with their account once 
   const appLauncher = owner.locator('body > button[aria-controls="tuti-widget"]');
   const script = owner.locator('script[src*="/widget.js"]');
   const sidebar = owner.locator('[data-slot="sidebar"][data-state]');
-  await owner.goto(`/app/${APP_WIDGET_SLUG}/settings/widget`);
+  // Before the page's scripts load, the preview's launcher shows it would do nothing yet, so a click then waits for it.
+  let load!: () => void;
+  const loaded = new Promise<void>((resolve) => (load = resolve));
+  await owner.route("**/_next/static/chunks/**/*.js", async (route) => {
+    await loaded;
+    await route.fallback();
+  });
+  await owner.goto(`/app/${APP_WIDGET_SLUG}/settings/widget`, { waitUntil: "commit" });
   const previewLauncher = owner.getByRole("figure", { name: "Widget preview" }).getByRole("button", { name: "Launcher: Feedback" });
-  await expect(previewLauncher).toBeVisible();
+  await expect(previewLauncher).toBeDisabled();
+  await checkpoint(owner, "app-widget-settings-widget-before-scripts", { fullPage: false });
+  load();
+  await expect(owner.getByTitle("Widget panel preview")).toBeVisible();
   await checkpoint(owner, "app-widget-settings-widget", { fullPage: false });
-  // The preview's panel closing means the page is hydrated, so the app would have added the script by now
-  // (a click before that does nothing: clicked again until it closes).
-  await expect(async () => {
-    await previewLauncher.click();
-    await expect(previewLauncher).toHaveAttribute("aria-expanded", "false", { timeout: 1_000 });
-  }).toPass();
+  // The preview's panel closing means the page is hydrated, so the app would have added the script by now.
+  await previewLauncher.click();
+  await expect(previewLauncher).toHaveAttribute("aria-expanded", "false");
   await expect(script).toHaveCount(0);
   await expect(appLauncher).toHaveCount(0);
   // …it comes on leaving (Settings' other pages have it), and when a Portal page opens from another page it's closed (if
