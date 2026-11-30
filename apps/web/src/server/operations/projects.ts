@@ -6,7 +6,7 @@ import { z } from "zod";
 import { appPortalMount, isAppPortalOwner } from "@/lib/app-portal";
 import { isReservedSlug, SLUG_PATTERN } from "@/lib/project-slugs";
 
-import { addSampleContent as addSample, removeSampleContent as removeSample } from "../sample-content";
+import { addSampleContent as addSample, hasSampleContent, removeSampleContent as removeSample } from "../sample-content";
 import { startTrial } from "../trials";
 import { type Actor, defineOperation, OperationError } from "./define";
 import { person } from "./team";
@@ -85,6 +85,20 @@ export const createProject = defineOperation({
     }
     return { project: slug };
   },
+});
+
+/** Internal: whether the project has sample content: the first run's "What will you use?" offers it once. */
+export const getSampleContent = defineOperation({
+  name: "sampleContent.get",
+  title: "Get the sample content",
+  summary: "Whether the project has sample content.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({}),
+  output: z.object({ present: z.boolean() }),
+  run: async ({ projectId }) => ({ present: await hasSampleContent(projectId) }),
 });
 
 /** Internal: sample content to try things with, for the project's picks (server/sample-content.ts): its first run, and Home. */

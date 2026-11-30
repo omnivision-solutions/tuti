@@ -392,6 +392,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // Internal (tRPC only): through the caller, below.
   "roadmap.team": () => ({ board: "feature-requests" }),
   "sampleContent.add": () => ({}),
+  "sampleContent.get": () => ({}),
   "sampleContent.remove": () => ({}),
   // Like the rest of Settings: admins only in the app. The agent is Browser Use's fake; the secret never comes back.
   "screenshotSettings.get": () => ({}),
