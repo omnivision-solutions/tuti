@@ -35,6 +35,9 @@ async function holdRefresh(page: Page, slug: string) {
   };
 }
 
+/** A request carrying languages.cost, by name in its (possibly batched) path. */
+const isCost = (url: string) => new URL(url).pathname.split("/api/trpc/")[1]?.split(",").includes("languages.cost") ?? false;
+
 test("an owner adds German in Settings → Languages, writes its instructions, makes it live, takes it offline and removes it", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -60,7 +63,15 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   // No glossary to set up with one language.
   await expect(pane.getByRole("link", { name: /^Glossary/ })).toHaveCount(0);
 
-  // Adding asks first: which language, the pages it takes on, offline until it's made live.
+  // Adding asks first: which language, the pages it takes on, offline until it's made live. Not before its cost is known,
+  // or known not to be (held back here until the test lets it fail).
+  let releaseCost = () => {};
+  const costHeld = new Promise<void>((resolve) => (releaseCost = resolve));
+  await owner.route("**/api/trpc/**", async (route) => {
+    if (!isCost(route.request().url())) return route.continue();
+    await costHeld;
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { message: "Down", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } }) });
+  });
   await pane.getByRole("button", { name: "Add language" }).click();
   const add = owner.getByRole("dialog", { name: "Add a language" });
   await expect(add).toContainText("only your team sees it until you make it live");
@@ -68,6 +79,12 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   await expect(add.getByRole("button", { name: "Add language" })).toBeDisabled();
   await add.getByRole("combobox", { name: "Language" }).click();
   await owner.getByRole("option", { name: "Deutsch (German)" }).click();
+  await expect(add.getByRole("button", { name: "Add Deutsch" })).toBeDisabled();
+  // It fails: no cost, and the language can still be added.
+  releaseCost();
+  await expect(add.getByRole("button", { name: "Add Deutsch" })).toBeEnabled();
+  await expect(add).not.toContainText("Cost");
+  await owner.unrouteAll({ behavior: "wait" });
   await checkpoint(owner, "settings-languages-add", { fullPage: false });
   // It closes with the page's refresh, not before: closed first, it could be opened again still offering Deutsch.
   const addRefresh = await holdRefresh(owner, slug);
@@ -117,6 +134,45 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   await menu.click();
   await owner.getByRole("menuitemradio", { name: "Manual" }).click();
   await expect(german).toContainText("German · Manual");
+  // Manual: Retranslate starts no page's first version, and says only what it does.
+  // Its estimate held back, then failing: Retranslate waits for the count and cost before it can start the work.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await owner.route("**/api/trpc/**", async (route) => {
+    if (!isCost(route.request().url())) return route.continue();
+    await held;
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { message: "Down", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } }) });
+  });
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Retranslate…" }).click();
+  const retranslate = owner.getByRole("alertdialog", { name: "Retranslate Deutsch?" });
+  await expect(retranslate.getByText("Pages kept up to date are translated anew.", { exact: true })).toBeVisible();
+  await expect(retranslate).toContainText("Pages…");
+  await expect(retranslate.getByRole("button", { name: "Retranslate" })).toBeDisabled();
+  // It fails: said so, no cost, and Retranslate can still start it.
+  release();
+  await expect(retranslate).toContainText("PagesCouldn't count them");
+  await expect(retranslate).not.toContainText("Cost");
+  await expect(retranslate.getByRole("button", { name: "Retranslate" })).toBeEnabled();
+  await retranslate.getByRole("button", { name: "Cancel" }).click();
+  await expect(retranslate).toBeHidden();
+  await owner.unrouteAll({ behavior: "wait" });
+  // Opened again, it counts afresh: never the last opening's answer while the new one is on its way.
+  let releaseAgain = () => {};
+  const heldAgain = new Promise<void>((resolve) => (releaseAgain = resolve));
+  await owner.route("**/api/trpc/**", async (route) => {
+    if (isCost(route.request().url())) await heldAgain;
+    await route.continue();
+  });
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Retranslate…" }).click();
+  await expect(retranslate).toContainText("Pages…");
+  await expect(retranslate.getByRole("button", { name: "Retranslate" })).toBeDisabled();
+  releaseAgain();
+  await expect(retranslate).toContainText(/Pages\d/);
+  await owner.unrouteAll({ behavior: "wait" });
+  await retranslate.getByRole("button", { name: "Cancel" }).click();
+  await expect(retranslate).toBeHidden();
 
   // Go live, then offline again.
   await menu.click();
@@ -205,7 +261,7 @@ test("on a plan with no room for another language, Add language and Go live offe
   await expect(german).toContainText("Offline");
 });
 
-test("adding a language counts the published changelog entries it takes on, translates them, and its row says so", async ({ browser }, testInfo) => {
+test("adding a language, Retranslate and the product switch say the pages they translate and what it costs; the row says what's translated", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -222,6 +278,8 @@ test("adding a language counts the published changelog entries it takes on, tran
   await pane.getByRole("button", { name: "Add language" }).click();
   const add = owner.getByRole("dialog", { name: "Add a language" });
   await expect(add).toContainText("1 published page, shown in English until they're translated");
+  // At the translation model's prices, in credits on this server.
+  await expect(add).toContainText(/CostAbout [\d.]+ credits?/);
   await add.getByRole("combobox", { name: "Language" }).click();
   await owner.getByRole("option", { name: "Deutsch (German)" }).click();
   await add.getByRole("button", { name: "Add Deutsch" }).click();
@@ -232,6 +290,88 @@ test("adding a language counts the published changelog entries it takes on, tran
     await owner.reload();
     await expect(german).toContainText("German · Automatic · 1 page translated", { timeout: 1000 });
   }).toPass();
+
+  // Retranslate asks first: its pages and cost.
+  const menu = german.getByRole("button", { name: "Actions for German" });
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Retranslate…" }).click();
+  const retranslate = owner.getByRole("alertdialog", { name: "Retranslate Deutsch?" });
+  await expect(retranslate).toContainText("Pages1 page");
+  await expect(retranslate).toContainText(/CostAbout [\d.]+ credits?/);
+  await checkpoint(owner, "settings-languages-retranslate", { fullPage: false });
+  await nextModelReply(JSON.stringify({ segments: { "1": `Dunkler Modus ${slug}`, "2": "Wechsle das Design im Profilmenü." } }), title);
+  await retranslate.getByRole("button", { name: "Retranslate" }).click();
+  await expect(owner.getByText("Retranslating Deutsch")).toBeVisible();
+  await expect(retranslate).toBeHidden();
+
+  // The product switch too, once it's changed. Its estimate failing, it still asks, saying so; cancelled, nothing is saved.
+  await owner.route("**/api/trpc/**", (route) =>
+    isCost(route.request().url())
+      ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { message: "Down", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } }) })
+      : route.continue(),
+  );
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Instructions…" }).click();
+  const instructions = owner.getByRole("dialog", { name: "Translating into Deutsch" });
+  await instructions.getByRole("switch", { name: "Our product is available in Deutsch" }).check();
+  await instructions.getByRole("button", { name: "Save" }).click();
+  const product = owner.getByRole("alertdialog", { name: "Retranslate Deutsch?" });
+  await expect(product).toContainText("PagesCouldn't count them");
+  await expect(product).not.toContainText("Cost");
+  await product.getByRole("button", { name: "Cancel" }).click();
+  await expect(product).toBeHidden();
+  await instructions.getByRole("button", { name: "Cancel" }).click();
+  await expect(instructions).toBeHidden();
+  await owner.unrouteAll({ behavior: "wait" });
+  // With its estimate: pages and cost.
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Instructions…" }).click();
+  await instructions.getByRole("switch", { name: "Our product is available in Deutsch" }).check();
+  await instructions.getByRole("button", { name: "Save" }).click();
+  await expect(product).toContainText("Button and screen names get translated in pages kept up to date.");
+  await expect(product).toContainText("Pages1 page");
+  await expect(product).toContainText(/CostAbout [\d.]+ credits?/);
+  await product.getByRole("button", { name: "Cancel" }).click();
+  await expect(product).toBeHidden();
+  await instructions.getByRole("button", { name: "Cancel" }).click();
+  await expect(instructions).toBeHidden();
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Instructions…" }).click();
+  const productSwitch = instructions.getByRole("switch", { name: "Our product is available in Deutsch" });
+  await expect(productSwitch).not.toBeChecked();
+  // A second tab, loaded while the switch is still off: it saves after the switch is turned on below.
+  const stale = await owner.context().newPage();
+  await stale.goto(owner.url());
+  // Confirmed: saved, both dialogs closed, the entry translated again under it.
+  await productSwitch.check();
+  await instructions.getByRole("button", { name: "Save" }).click();
+  await nextModelReply(JSON.stringify({ segments: { "1": `Dunkler Modus ${slug}`, "2": "Wechsle das Design im Profilmenü." } }), title);
+  await product.getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByText("Saved Deutsch's instructions")).toBeVisible();
+  await expect(product).toBeHidden();
+  await expect(instructions).toBeHidden();
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Instructions…" }).click();
+  await expect(productSwitch).toBeChecked();
+  await instructions.getByRole("button", { name: "Cancel" }).click();
+  await expect(instructions).toBeHidden();
+  // The stale tab saves only its instructions: the switch it never touched stays on.
+  await stale.getByRole("button", { name: "Actions for German" }).click();
+  await stale.getByRole("menuitem", { name: "Instructions…" }).click();
+  const staleInstructions = stale.getByRole("dialog", { name: "Translating into Deutsch" });
+  await expect(staleInstructions.getByRole("switch", { name: "Our product is available in Deutsch" })).not.toBeChecked();
+  await staleInstructions.getByLabel("Instructions").fill("Use du, not Sie.");
+  await staleInstructions.getByRole("button", { name: "Save" }).click();
+  await expect(stale.getByText("Saved Deutsch's instructions")).toBeVisible();
+  await stale.close();
+  await owner.reload();
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Instructions…" }).click();
+  await expect(instructions.getByLabel("Instructions")).toHaveValue("Use du, not Sie.");
+  await expect(productSwitch).toBeChecked();
+  await instructions.getByRole("button", { name: "Cancel" }).click();
+  await expect(instructions).toBeHidden();
+
   await owner.setViewportSize({ width: 390, height: 844 });
   await checkpoint(owner, "settings-languages-entries-phone", { fullPage: false });
 });

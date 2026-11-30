@@ -166,13 +166,13 @@ export const updateGlossary = defineOperation({
     if (!dryRun) {
       await changes.queue();
     }
-    const cost = dryRun && changes.retranslated > 0 ? await retranslationCost(projectId, planned!) : null;
+    const cost = dryRun && changes.retranslated > 0 ? await translationEstimate(projectId, glossaryRetranslation(planned!)) : null;
     return { ...(dryRun ? { terms: after.sort((a, b) => a.term.localeCompare(b.term)), hash: stored } : withHash(written)), retranslating: changes.retranslated, behind: changes.behind, cost };
   },
 });
 
-/** About what a glossary save's translating again costs (its sections' text at the translation model's prices), or null without AI or prices. */
-async function retranslationCost(projectId: string, plan: GlossaryPlan) {
+/** About what translating `characters` of text in `versions` pages costs at the translation model's prices (confirm dialogs: the glossary's, the languages'), or null without AI or prices. */
+export async function translationEstimate(projectId: string, { versions, characters }: { versions: number; characters: number }) {
   if (!aiEnabled()) {
     return null;
   }
@@ -180,7 +180,6 @@ async function retranslationCost(projectId: string, plan: GlossaryPlan) {
   if (!listed) {
     return null;
   }
-  const { versions, characters } = glossaryRetranslation(plan);
   const dollars = translationCost(versions, characters, listed.get((await aiModels(projectId, listed)).translation.used));
   return dollars === null ? null : { dollars, credits: creditsEnabled() ? dollars * creditsPerUsageDollar() : null };
 }

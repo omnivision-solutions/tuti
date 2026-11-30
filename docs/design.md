@@ -498,7 +498,7 @@ the list picks none to approve at once.
   - **Surfaces.** One level: the paper, and cards (`bg-card shadow-card ring-1 ring-card-edge`: the soft shadow, no
     outline in light, a faint ring in dark) only for one object (a roadmap idea, a board, a collection, a form).
     Lists are rows on the paper; hairlines only between rows, in `divider` (every default border on the portal is one;
-    lighter than a control's edge), and the header's bottom line, the docs "On this page" line, the changelog's timeline
+    lighter than a control's edge), and the header's bottom line, the changelog's timeline
     and `kbd` keep theirs. No rule under a page's header or above the footer. Asides (empty states, "Can't find it?",
     callouts, tags) are fills, not outlines. Controls keep their edges: fields and search boxes (`border-input`) and
     focus rings. Secondary buttons are grey fills without an edge (the `outline` Button variant takes the `secondary`
@@ -659,7 +659,7 @@ the list picks none to approve at once.
     screen a thin bar under it). At its end: "Was this helpful?" (Yes and No with thumbs, no rule above), Previous and Next
     cards, Related articles, and "Still stuck?" (Ask AI
     and Contact us as quiet buttons) on a soft grey fill. With two or more
-    sections, "On this page" on the right from 1280px (13rem, the section being read marked). Every docs page uses
+    sections, "On this page" on the right from 1280px (13rem, flush with its label, no rule; the section being read in the text colour). Every docs page uses
     the same desktop container (79rem, the header 82rem; from 1536px 97rem and 100rem) so navigation keeps the logo, tree and article's left edge in place.
     The text keeps 65–70 characters a line between the two (a 46rem column; 64ch
     at 1280px); below 1280px "On this page" is a compact menu under the title. Without sections the text is a 43rem

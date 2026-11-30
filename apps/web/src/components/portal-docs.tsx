@@ -693,7 +693,8 @@ async function DocsTree({ tree, current, extra }: { tree: DocsTree; current: str
             {link(collection.slug, collection.name, named(collection), "min-w-0 flex-1 gap-2.5 font-medium text-foreground [&>svg]:size-4 [&>svg]:text-muted-foreground")}
             <ChevronRightIcon aria-hidden className="mr-2 size-4 shrink-0 text-muted-foreground transition-transform group-open/collection:rotate-90" />
           </summary>
-          <div className="my-1 ml-[1.0625rem] pl-2.5">{contents(collection)}</div>
+          {/* Its pages flush with its name's row, as in a section: one left edge down the tree. */}
+          <div className="my-1">{contents(collection)}</div>
         </details>
       ))}
       {/* The tab's API references, after its collections: a link each, or (on a reference's pages) `extra`. */}

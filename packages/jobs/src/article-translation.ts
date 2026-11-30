@@ -849,6 +849,25 @@ export async function queueLanguageTranslations(
   return pages.length;
 }
 
+/**
+ * What queueLanguageTranslations would send for a language (its confirm dialogs' cost): the versions it translates, and their
+ * sources' characters. `added`: a language not added yet, as adding it makes it (Automatic, so every published page).
+ * ponytail: pages only; labels and API references' words are left out (a few words each next to pages).
+ */
+export async function languageTranslationSize(projectId: string, language: string, { added = false, newEntries = true }: { added?: boolean; newEntries?: boolean } = {}) {
+  const setting = added ? { automatic: true } : await prisma.projectLanguage.findUnique({ where: { projectId_code: { projectId, code: language } }, select: { automatic: true } });
+  if (!setting) {
+    return { versions: 0, characters: 0 };
+  }
+  // Those kept up to date there, and (Automatic) those without a version yet, as queueLanguageTranslations starts them.
+  const which = (starts: boolean) => (added ? {} : { OR: [{ translations: { some: { language, automatic: true } } }, ...(starts ? [{ translations: { none: { language } } }] : [])] });
+  const sources = [
+    ...(await prisma.article.findMany({ where: { projectId, ...(ARTICLE.translatable as Prisma.ArticleWhereInput), ...which(setting.automatic) }, select: { title: true, description: true, keywords: true, body: true, content: true } })),
+    ...(await prisma.changelogEntry.findMany({ where: { projectId, ...(ENTRY.translatable as Prisma.ChangelogEntryWhereInput), ...which(setting.automatic && newEntries) }, select: { title: true, body: true, content: true } })),
+  ];
+  return { versions: sources.length, characters: sources.reduce((sum, source) => sum + toPlainText(translationSource(source).doc).length, 0) };
+}
+
 /** What a glossary save touches (applyGlossaryChanges): versions kept up to date retranslated, versions the team writes marked behind. */
 export type GlossaryChanges = { retranslated: number; behind: number; queue: () => Promise<void> };
 
