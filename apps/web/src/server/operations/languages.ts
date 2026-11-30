@@ -181,6 +181,8 @@ export async function changeLanguages(projectId: string, change: (current: Langu
   // Languages added, and those whose "Our product is available in" changed: their articles are translated once saved.
   const added: string[] = [];
   const switched: string[] = [];
+  // Switched back to Automatic for new pages: its API references' words are made again (a switch to Manual took them away).
+  const automated: string[] = [];
   await prisma.$transaction(async (tx) => {
     // One change at a time per project: the limit and the default language's rule hold for what's saved.
     await lockProject(tx, projectId);
@@ -240,6 +242,7 @@ export async function changeLanguages(projectId: string, change: (current: Langu
       if (!saved) added.push(code);
       // Switched to Manual: its API references' words go, as nothing keeps them up to date there (docs/plan.md, Languages, L18).
       if (saved?.automatic && newPages === "manual") await forgetReferenceWords(tx, projectId, code);
+      if (saved && !saved.automatic && newPages === "automatic") automated.push(code);
       if (flipped) {
         // Versions kept up to date are retranslated once it's saved (below); jobs already running write nothing.
         await markProductSettingBehind(tx, projectId, code);
@@ -261,7 +264,7 @@ export async function changeLanguages(projectId: string, change: (current: Langu
     await queueLanguageTranslations(projectId, code, { newEntries: false });
   }
   await queueLabels(projectId, [...added, ...switched]);
-  await queueReferences(projectId, [...added, ...switched]);
+  await queueReferences(projectId, [...added, ...switched, ...automated]);
   return projectLanguages(projectId);
 }
 

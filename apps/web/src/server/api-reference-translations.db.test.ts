@@ -168,10 +168,15 @@ test("a language switched to Manual loses its words, and a job translating meanw
   await call(updateLanguages, as(), { languages: [{ code: "de", newPages: "manual" }] });
   expect(await german()).toEqual({});
 
-  // Back to Automatic, then Manual while its translation is on its way.
+  // Back to Automatic: made again at once (not left to the retry job).
+  model.reply(reply(GERMAN));
   await call(updateLanguages, as(), { languages: [{ code: "de", newPages: "automatic" }] });
+  await languageTranslationsDone();
+  expect(Object.keys((await german()).de!.words)).toHaveLength(4);
+
+  // Retranslated, then switched to Manual while that translation is on its way: it writes nothing.
   model.reply(reply(GERMAN), () => call(updateLanguages, as(), { languages: [{ code: "de", newPages: "manual" }] }));
-  expect(await queueStaleReferences()).toBe(1);
+  await call(retranslateLanguage, as(), { code: "de" });
   await languageTranslationsDone();
   expect(await german()).toEqual({});
 });

@@ -1041,7 +1041,7 @@ export async function applyGlossaryChanges(tx: Prisma.TransactionClient, plan: G
       }
     }
   }
-  // API references' words that use a changed term: made again by the labels job queued after, shown meanwhile (`old`).
+  // API references' words that use a changed term: made again by the references job queued after, shown meanwhile (`old`).
   const references = await tx.$queryRaw<{ id: string; translations: ApiReferenceTranslations }[]>`
     SELECT id, translations FROM api_reference WHERE "projectId" = ${projectId} AND translations ?| ${codes}::text[] ORDER BY id FOR UPDATE`;
   for (const reference of references) {
