@@ -114,8 +114,11 @@ export function CodeChangesTuningSettings({
   }
   // The values reset since the form started: Save sends "" for those, so they follow the server again.
   const [reset, setReset] = useState<{ formKey: string; keys: Key[] }>({ formKey, keys: [] });
-  // A value no longer saved (another owner's change) has nothing left to reset.
+  // A value no longer saved (another owner's change) has nothing left to reset, even once saved again.
   const resets = reset.formKey === formKey ? reset.keys.filter((key) => tuning.values[key].saved !== null) : [];
+  if (reset.formKey === formKey && resets.length !== reset.keys.length) {
+    setReset({ formKey, keys: resets });
+  }
   const setResets = (keys: Key[]) => setReset({ formKey, keys });
   /** Puts the server's value back in each field, for Save. */
   const putBack = (keys: Key[], row = false) => {

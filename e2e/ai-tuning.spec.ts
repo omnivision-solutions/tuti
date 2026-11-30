@@ -398,8 +398,9 @@ test("a save of Advanced tuning that fails while another owner's change lands ke
 
 /**
  * Opens the page with its live stream held: each `land()` opens it once, and its refresh, rendered with what's stored by
- * then, lands once the page shows it (the stream then closes, and its reconnection waits for the next); `fail()` makes
- * its saves fail.
+ * then, lands once the page shows it. The stream then closes and its reconnection waits for the next; meanwhile the page
+ * refreshes every 10 seconds, as where a stream keeps failing, so check where it ends up, not that it didn't refresh.
+ * `fail()` makes its saves fail.
  */
 async function heldTuningPage(owner: Page, slug: string, via: "goto" | "link" = "goto") {
   let open!: () => void;
@@ -578,7 +579,8 @@ test("a failed save of Advanced tuning loses its error once there's nothing left
   const save = owner.getByRole("button", { name: "Save changes" });
   const resetAll = owner.getByRole("button", { name: "Reset to defaults" });
   const failure = owner.getByText("Something went wrong. Try again.");
-  await stored(slug, { "write.rounds": 4 });
+  const off = owner.getByRole("radiogroup", { name: "Thinking" }).getByRole("radio", { name: "Off" });
+  await stored(slug, { "write.rounds": 4, "decide.reasoning": "low" });
   const page = await heldTuningPage(owner, slug);
   await expect(writing).toHaveValue("4");
   // A saved value reset and another typed; the save fails, and another owner then clears every value.
@@ -589,9 +591,17 @@ test("a failed save of Advanced tuning loses its error once there's nothing left
   await expect(failure).toBeVisible();
   await query(`UPDATE project SET "codeChangesTuning" = '{}'::jsonb WHERE slug = $1`, [slug]);
   page.land();
+  await expect(off).toBeChecked();
   await expect(writing).toHaveValue("10");
   await expect(deciding).toHaveValue("11");
   await expect(failure).toBeVisible();
+  // The reset went with what it reset: saved again meanwhile, the value shows as saved, then cleared again.
+  await stored(slug, { "write.rounds": 6 });
+  page.land();
+  await expect(writing).toHaveValue("6");
+  await query(`UPDATE project SET "codeChangesTuning" = '{}'::jsonb WHERE slug = $1`, [slug]);
+  page.land();
+  await expect(writing).toHaveValue("10");
   // "Reset to defaults" puts back what was typed; with nothing saved, there's nothing left to save or reset, nor an error.
   await expect(resetAll).toBeEnabled();
   await resetAll.click();
