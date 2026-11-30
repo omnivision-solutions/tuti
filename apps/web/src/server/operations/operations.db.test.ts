@@ -265,6 +265,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "docs.portalSearch": () => ({ q: "invite" }),
   "docs.tab": () => ({ slug: "docs" }),
   "docs.tree": () => ({}),
+  "docsHome.getTranslations": () => ({}),
+  "docsHome.updateTranslation": () => ({ language: "de", keepUpToDate: false, title: "Hilfe" }),
   "domain.get": () => ({}),
   "domain.remove": () => ({}),
   // Like portal.update: admins only in the app.

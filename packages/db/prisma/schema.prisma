@@ -307,6 +307,9 @@ model Project {
   /// the default line), and whether it lists the most-read articles (new projects do).
   docsTitle                      String       @default("")
   docsSubtitle                   String       @default("")
+  /// The title and subtitle in the project's other languages (docs/plan.md, Languages, L15), as a label's:
+  /// `{ de: { name: title, description: subtitle, auto, source } }`.
+  docsHomeTranslations           Json         @default("{}")
   docsPopular                    Boolean      @default(true)
   /// The portal's own search listing (Customize → SEO): its title (empty: the project's name), its
   /// description, and the image a link to it shows (an upload, like the logos).
