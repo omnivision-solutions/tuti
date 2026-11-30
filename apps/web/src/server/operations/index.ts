@@ -101,6 +101,7 @@ import {
 } from "./changelog-editor-page";
 import {
   getPortalChangelog,
+  getPortalChangelogByEmail,
   getPortalChangelogEntry,
   getPortalChangelogMenu,
 } from "./changelog-portal";
@@ -684,6 +685,7 @@ export const all = [
   getPortalChangelog,
   getPortalChangelogMenu,
   getPortalChangelogEntry,
+  getPortalChangelogByEmail,
   getChangelogEntry,
   reactToChangelogEntry,
   listChangelogComments,

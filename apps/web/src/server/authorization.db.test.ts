@@ -814,6 +814,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "changelog.findPosts": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.findPosts({ project: slug, q: "Post" }) },
   "changelog.myReactions": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.changelog.myReactions({ project: slug, number: 1 }) },
   "changelog.newEntry": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.changelog.newEntry({ project: slug }) },
+  "changelog.portalByEmail": { allowed: "public", scope: "read", call: (caller, slug) => caller.changelog.portalByEmail({ project: slug }) },
   // The portal's changelog pages: for whoever may read the portal.
   "changelog.portalEntry": { allowed: "public", scope: "read", call: (caller, slug) => caller.changelog.portalEntry({ project: slug, number: 1 }) },
   "changelog.portalList": { allowed: "public", scope: "read", call: (caller, slug) => caller.changelog.portalList({ project: slug, page: 1 }) },
@@ -1662,7 +1663,7 @@ const PORTAL_PROCEDURES = {
     call: (caller: Caller) => caller.portal.shell({}),
     nonReader: (shown: unknown) => {
       const { brand, ...rest } = shown as { brand: Record<string, unknown> };
-      expect(rest).toEqual({ name: expect.any(String), address: expect.any(String), languages: { default: "en", live: [] }, home: null });
+      expect(rest).toEqual({ name: expect.any(String), projectName: null, address: expect.any(String), languages: { default: "en", live: [] }, home: null });
       expect(Object.keys(brand).sort()).toEqual(
         ["color", "colorScheme", "contentActions", "customCss", "customHtml", "docsHome", "favicon", "fonts", "footerLinks", "headerLinks", "logo", "logoDark", "logoLink", "logoText", "poweredBy", "seo", "seoImage", "sidebarLinks", "themeSwitch"],
       );

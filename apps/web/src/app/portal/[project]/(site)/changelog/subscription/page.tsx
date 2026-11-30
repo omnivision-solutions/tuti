@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
 import { changelogReach } from "@tuti/jobs";
 
 import { Button } from "@/components/ui/button";
-import { CONFIRM_LINK_HOURS, findConfirmation, findSubscription, reachSentence } from "@/server/changelog-subscription";
+import { CONFIRM_LINK_HOURS, findConfirmation, findSubscription } from "@/server/changelog-subscription";
+import { reachSentence } from "@/lib/changelog-reach";
 import { pageTranslator, portalLinks } from "@/lib/portal-request";
 import { MESSAGE_TEXT, MESSAGE_TITLE, PortalMessage } from "@/components/portal-message";
 import { BellIcon } from "lucide-react";
-import { PRIVATE_PAGE } from "@/server/portal-metadata";
+import { PRIVATE_PAGE } from "@/lib/portal-page-metadata";
 
 /** For the reader alone: not for search engines. In the address's language, as the page (its emails link there). */
 export async function generateMetadata(): Promise<Metadata> {
@@ -36,14 +36,12 @@ export default async function ChangelogSubscriptionPage(props: PageProps<"/porta
   if (typeof confirm === "string") {
     const request = await findConfirmation(slug, confirm);
     if (!request) {
-      const project = await prisma.project.findUnique({ where: { slug }, select: { portalAccess: true } });
       return (
         <Message>
           <h1 className={heading}>{t("deadTitle")}</h1>
           <p className={text}>
             {t("deadText", { hours: CONFIRM_LINK_HOURS })}
-            {/* A private portal's box is its readers': the link has them sign in first. */}
-            {project && <> {t.rich("askAgain", { link })}</>}
+            {/* A private portal's box is its readers': the link has them sign in first. */} {t.rich("askAgain", { link })}
           </p>
         </Message>
       );

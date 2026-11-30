@@ -231,6 +231,7 @@ test("a published changelog entry is served as Markdown at its .md URL, with its
   }
   expect((await get(other.slug, "1")).status).toBe(404);
 
+  onPortalHost(project.slug);
   const alternates = async (number: string) => (await entryMetadata({ params: Promise.resolve({ project: project.slug, number }) } as never)).alternates;
   expect(await alternates("1")).toEqual({
     canonical: `http://${project.slug}.localhost:3100/changelog/1`,

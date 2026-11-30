@@ -93,6 +93,8 @@ const EXEMPT = [
   // open, for their token's own read only (what it names, for whoever holds it, before its route acts); their other
   // imports warn as anywhere. The unsubscribe page: whose opt-out the token is.
   { files: /^src\/app\/portal\/\[project\]\/\(site\)\/unsubscribe\/page\.tsx$/, imports: /^server\/unsubscribe\.ts$/ },
+  // The changelog subscription's page: the subscription or the confirmation request its link's token names.
+  { files: /^src\/app\/portal\/\[project\]\/\(site\)\/changelog\/subscription\/page\.tsx$/, imports: /^server\/changelog-subscription\.ts$/ },
   // A team invite's link (/app/auth/invite/<token>), opened signed out too: what its token names, whether whoever opens
   // it is signed in (and as whom), and whether they're on that team already. Accepting is invitations.accept.
   { files: /^src\/app\/app\/\(account-pages\)\/auth\/invite\/\[token\]\/page\.tsx$/, imports: /^server\/(invitation-lookup|session)\.ts$/ },

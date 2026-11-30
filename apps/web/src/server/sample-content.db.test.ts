@@ -210,6 +210,7 @@ test("a reply in the sample conversation is never emailed: its person isn't real
 test("sample content is kept from search engines and AI tools: out of the sitemap and llms.txt, and noindex on its pages", async () => {
   const { project, team } = await setup();
   await addSampleContent(project.slug);
+  onPortalHost(project.slug);
   const { posts, collections, articles, entries } = await samples(project.id);
   // The team's own, published alongside: still listed and indexed.
   const own = await call(createPost, team, { board: "feature-requests", title: "Single sign-on" });
