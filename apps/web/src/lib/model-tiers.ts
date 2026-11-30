@@ -50,3 +50,23 @@ export function costLabel(cost: { dollars: number; per: string } | null, credits
   }
   return `About $${round(cost.dollars)} per ${cost.per}`;
 }
+
+/**
+ * What translating `characters` of text in `versions` pages costs with `model`, in dollars, or null without prices: each
+ * page's requests carry the instructions and glossary (about 1,000 tokens), and the text goes in and comes back out at
+ * about 4 characters a token.
+ * ponytail: a typical page's overhead and a fixed ratio; average the project's translation usage if estimates drift.
+ */
+export function translationCost(versions: number, characters: number, model: ListedModel | undefined): number | null {
+  if (!priced(model)) {
+    return null;
+  }
+  const text = characters / 4;
+  return (versions * 1000 + text) * model.input + text * model.output;
+}
+
+/** "About 1.2 credits", or "About $0.012" where AI isn't paid with credits (`credits` null). */
+export function translationCostLine({ dollars, credits }: { dollars: number; credits: number | null }): string {
+  const round = (n: number) => Number(n.toPrecision(2));
+  return credits === null ? `About $${round(dollars)}` : `About ${round(credits)} ${round(credits) === 1 ? "credit" : "credits"}`;
+}
