@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import ArticlePage from "@/app/portal/[project]/(site)/docs/[slug]/page";
 import { GET as markdown } from "@/app/portal/[project]/(site)/docs/[slug]/md/route";
 import { WidgetDocs } from "@/components/widget-docs";
+import { call } from "@/test/call";
 import { actAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
 
 import {
@@ -21,7 +22,6 @@ import {
   updateCollection,
   updateTab,
 } from "./operations/docs";
-import { call } from "./operations/run";
 
 /** Renamed pages redirect: a slug a tab, collection or article had sends readers to its current one. */
 

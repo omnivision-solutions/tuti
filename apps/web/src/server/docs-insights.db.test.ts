@@ -8,13 +8,13 @@ import { beforeEach, describe, expect, test } from "vitest";
 import DocsInsightsPage from "@/app/app/(workspace)/[project]/docs/insights/page";
 import ReportingUnansweredPage from "@/app/app/(workspace)/[project]/reporting/unanswered/page";
 import { SIGNED_OUT } from "@/lib/read-access";
+import { call } from "@/test/call";
 import { actAs, addMember, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { answerArticle, countArticleView, logDocsSearch, searchDocsAsTyped } from "@/test/docs-readers";
 import { searchDocs } from "./docs-search";
 import { answerArticle as answerOperation, getDocsInsights } from "./operations/docs-insights";
-import { call } from "./operations/run";
 
 /** "Dismiss" on a question, as its button sends it (docs.dismissGap through the router, as whoever actAs() signed in): nothing, or why not. */
 const dismissDocsGap = async (project: string, question: string) =>

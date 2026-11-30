@@ -8,9 +8,9 @@ import { emailPreferences, updateEmailPreferences } from "@/server/operations/em
 import { mergePost, updatePost } from "@/server/operations/manage";
 import { setSubscription, setVote } from "@/server/operations/more";
 import { upsertProjectUser } from "@/server/project-users";
-import { call } from "@/server/operations/run";
 import { accountPosts, votersToEmail } from "@/server/post-lists";
 import { findOptOut } from "@/server/unsubscribe";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 

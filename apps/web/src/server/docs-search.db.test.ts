@@ -5,8 +5,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import { createArticle, deleteArticle, publishArticle, searchArticles, unpublishArticle, updateArticle } from "@/server/operations/docs";
 import { searchDocs } from "@/server/docs-search";
-import { call } from "@/server/operations/run";
 import { SIGNED_OUT } from "@/lib/read-access";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 /**

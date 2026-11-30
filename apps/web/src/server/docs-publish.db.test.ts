@@ -1,9 +1,9 @@
 import { prisma } from "@tuti/db";
 import { expect, test } from "vitest";
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 import { createArticle, publishArticle, updateArticle } from "./operations/docs";
 import { inputSchema } from "./operations/openapi";
-import { call } from "./operations/run";
 
 async function draft() {
   const owner = await signUp("Olive Owner");

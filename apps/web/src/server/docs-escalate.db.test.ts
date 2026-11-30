@@ -9,6 +9,7 @@ import ReportingUnansweredPage from "@/app/app/(workspace)/[project]/reporting/u
 import { hashSecret } from "@/server/auth/portal-handoff";
 import { widgetToken } from "@/server/auth/widget-session";
 import { SIGN_IN_LINKS_PER_ADDRESS_PER_HOUR, SIGN_IN_LINKS_PER_CLIENT_PER_HOUR, SIGN_IN_LINKS_PER_PORTAL_PER_HOUR } from "@/lib/sign-in-link";
+import { call } from "@/test/call";
 import { actAs, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
@@ -16,7 +17,6 @@ import { escalateDocs } from "@/test/ask-ai";
 import { createApiReference, updateApiReference } from "./operations/api-references";
 import { askAPerson, escalateDocs as escalateOperation } from "./operations/docs-escalate";
 import { getDocsInsights } from "./operations/docs-insights";
-import { call } from "./operations/run";
 
 /** Makes announcing a new conversation fail (webhooks, the team's email), once it's started. */
 const announcing = vi.hoisted(() => ({ fails: false }));

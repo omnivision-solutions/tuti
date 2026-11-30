@@ -2,6 +2,7 @@ import { prisma } from "@tuti/db";
 import { labelSource } from "@tuti/jobs";
 import { beforeEach, expect, test } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { request } from "@/test/next-headers";
@@ -9,7 +10,6 @@ import { request } from "@/test/next-headers";
 import { docsContents, docsTree } from "./docs-queries";
 import { createArticle, createCollection, createTab, publishArticle } from "./operations/docs";
 import { updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 
 /** The docs' collection and tab names in the page's language (docs/plan.md L9). */
 

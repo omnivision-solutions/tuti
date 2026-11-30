@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { GET as llmsFull } from "@/app/portal/[project]/(site)/llms-full.txt/route";
+import { call } from "@/test/call";
 import { actAs, createProject, saveCollection, saveTab, signUp, type TestUser } from "@/test/helpers";
 
 import { collectionOptions, docsContents, publishedArticle } from "./docs-queries";
@@ -22,7 +23,6 @@ import {
   updateCollection,
   updateTab,
 } from "./operations/docs";
-import { call } from "./operations/run";
 
 /**
  * Docs tabs: once there's one, every top-level collection is in one, the

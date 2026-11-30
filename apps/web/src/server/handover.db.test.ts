@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { AUTOMATED_REPLIES_PER_HOUR } from "@/lib/workflows";
 import { widgetToken } from "@/server/auth/widget-session";
+import { call } from "@/test/call";
 import { actAs, createProject, failTransaction, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
@@ -16,7 +17,6 @@ import { escalateDocs } from "@/test/ask-ai";
 import { handOver } from "./inbox-path";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { addMessage, createConversation, replyToConversation, updateConversation } from "./operations/conversations";
-import { call } from "./operations/run";
 import { createWorkflow } from "./operations/workflows";
 import { upsertProjectUser } from "./project-users";
 import { widgetConversation, widgetStartConversation } from "@/test/widget-messages";

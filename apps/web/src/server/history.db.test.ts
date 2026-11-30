@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { reportRange } from "@/lib/report-range";
 import { widgetToken } from "@/server/auth/widget-session";
+import { call } from "@/test/call";
 import { actAs, addMember, asTheApp, createProject, signUp } from "@/test/helpers";
 
 import { OperationError } from "./operations/define";
@@ -20,7 +21,6 @@ import type { AppSearchResult } from "./operations/command-menu";
 import { removeMember } from "@/test/team";
 import { addMessage, getConversation, listConversations, replyToConversation, updateConversation } from "./operations/conversations";
 import { aiReport } from "./operations/reports";
-import { call } from "./operations/run";
 import { listUsers } from "./operations/users";
 import { upsertProjectUser } from "./project-users";
 import { widgetConversation, widgetConversations, widgetStartConversation } from "@/test/widget-messages";
