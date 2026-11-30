@@ -140,7 +140,13 @@ test("the API's search (articles.search) with a `language`: its translations the
     expect((await call(searchArticles, as(), { q: "card", language })).results).toEqual([{ slug: "billing", title: "Billing", snippet: "Pay by card.", url: `${portal}/docs/billing` }]);
   }
   // A language the portal doesn't serve.
+  // Refused before it's searched: not counted in the team's insights either.
+  await searchesLogged();
+  const searches = async () => (await prisma.docsSearchDay.aggregate({ where: { projectId: project.id }, _sum: { searches: true } }))._sum.searches;
+  const before = await searches();
   await expect(call(searchArticles, as(), { q: "card", language: "fr" })).rejects.toMatchObject({ status: 400, code: "invalid_input" });
+  await searchesLogged();
+  expect(await searches()).toBe(before);
 });
 
 test("the API's answers (docs.ask) with a `language`: from the articles' translations there, citing their pages there", async () => {
@@ -155,7 +161,11 @@ test("the API's answers (docs.ask) with a `language`: from the articles' transla
     sources: [{ slug: "abrechnung", title: "Abrechnung", url: `${await portalAddress(project.slug)}/de/docs/abrechnung`, language: "de" }],
   });
   expect(JSON.stringify(model.requests.at(-1)!.messages)).toContain("Mit Karte zahlen.");
+  // Refused before anything else: no question counted (in the hourly limits and the team's insights), the model not asked.
+  const [questions, requests] = [await prisma.docsQuestion.count({ where: { projectId: project.id } }), model.requests.length];
   await expect(call(askDocsOperation, as(), { q: "Wie zahle ich?", language: "fr" })).rejects.toMatchObject({ status: 400, code: "invalid_input" });
+  expect(await prisma.docsQuestion.count({ where: { projectId: project.id } })).toBe(questions);
+  expect(model.requests.length).toBe(requests);
 });
 
 /** The model and embeddings fakes, for AI answers. */

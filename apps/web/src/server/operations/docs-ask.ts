@@ -441,7 +441,10 @@ export const answerOutput = z
     sources: z
       .array(
         z.object({
-          slug: z.string().describe("The article's slug (an API reference's operation: its path under /docs)").meta({ examples: ["invite-your-team"] }),
+          slug: z
+            .string()
+            .describe("The article's slug (an API reference's operation: its path under /docs); with `language`, its slug in that language where the answer cites its translation (the end of `url`)")
+            .meta({ examples: ["invite-your-team"] }),
           title: z.string().describe("Its title").meta({ examples: ["Invite your team"] }),
           url: z.string().nullable().describe("Its page; null for an AI-only article, which has none, so the answer names it without a link").meta({ examples: ["https://help.example.com/docs/invite-your-team"] }),
           language: z.string().optional().describe("The language its title is in, where it's a translation; none for the default language's").meta({ examples: ["de"] }),

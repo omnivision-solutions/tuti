@@ -1035,7 +1035,10 @@ export const searchArticles = defineOperation({
       results: z
         .array(
           z.object({
-            slug: z.string().describe("The article's slug").meta({ examples: ["invite-your-team"] }),
+            slug: z
+              .string()
+              .describe("The article's slug; with `language`, its slug in that language where it was found by its translation (the end of `url`)")
+              .meta({ examples: ["invite-your-team"] }),
             title: z.string().describe("The article's title").meta({ examples: ["Invite your team"] }),
             snippet: z.string().describe("The passage that matched").meta({ examples: ["Owners and admins invite teammates from the Team page."] }),
             url: z.string().describe("The article's page on the portal (in `language`, where one was asked for)").meta({ examples: ["https://help.example.com/docs/invite-your-team"] }),
