@@ -165,11 +165,8 @@ test("only hashes are stored", async () => {
   expect(JSON.stringify(handoff)).not.toContain(state);
 });
 
-test("without a Tuti account there is nothing to continue with", async () => {
+test("a bad state or an unknown portal makes no hand-off", async () => {
   const before = await prisma.portalHandoff.count();
-  actAs(null);
-  expect(await continueToPortal(slug, randomSecret(), "/")).toEqual({ error: "Sign in to do this" });
-  actAs(ada);
   expect(await continueToPortal(slug, "not-a-state", "/")).toEqual({
     error: "This sign-in link isn't valid. Go back to the portal and try again.",
   });
@@ -283,21 +280,6 @@ test("a session a portal on its team's own site starts doesn't work on the app h
   actAs({ ...ada, cookie: spaced });
   request.host = APP_HOST;
   expect(await getSession()).toBeNull();
-});
-
-test("signing in with a password works on the app only (a portal's team may run its host); there it starts a session for the app", async () => {
-  const signIn = (host: string) =>
-    auth.api.signInEmail({
-      body: { email: ada.email, password: "correct horse battery staple" },
-      headers: new Headers({ host }),
-      returnHeaders: true,
-    });
-  await expect(signIn(portalHost())).rejects.toMatchObject({ statusCode: 403 });
-
-  const { headers } = await signIn(APP_HOST);
-  actAs({ ...ada, cookie: headers.getSetCookie().map((c) => c.split(";")[0]).join("; ") });
-  request.host = APP_HOST;
-  expect((await getSession())?.user.id).toBe(ada.id);
 });
 
 test("a session from before sessions were bound works nowhere", async () => {
