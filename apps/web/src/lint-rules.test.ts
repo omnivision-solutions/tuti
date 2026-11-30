@@ -49,6 +49,12 @@ test("the boundary: pages, components and lib/ take only serverCaller, types and
   const license = "src/app/app/(account-pages)/license/page.tsx";
   expect(await warnings(license, 'import { prisma } from "@tuti/db";\nimport { isCloudInstallation } from "@/server/license";\nimport { licensePrice } from "@/server/license-sales";\nimport { licensePrivateKey } from "@/server/license-server";\n\nvoid prisma;\nvoid isCloudInstallation;\nvoid licensePrice;\nvoid licensePrivateKey;\n')).toEqual([]);
   expect(await warnings(license, 'import { getAccountSession } from "@/server/session";\n\nvoid getAccountSession;\n')).toEqual(["tuti/server-boundary"]);
+  const pitch = "src/app/app/(account-pages)/with-pitch.tsx";
+  expect(await warnings(pitch, 'import { handoffProject } from "@/server/auth/portal-handoff";\n\nvoid handoffProject;\n')).toEqual([]);
+  expect(await warnings(pitch, 'import { prisma } from "@tuti/db";\n\nvoid prisma;\n')).toEqual(["tuti/server-boundary"]);
+  const reset = "src/app/app/(account-pages)/auth/reset-password/page.tsx";
+  expect(await warnings(reset, 'import { pendingPasswordReset } from "@/server/sign-in-link-lookup";\n\nvoid pendingPasswordReset;\n')).toEqual([]);
+  expect(await warnings(reset, 'import { getSession } from "@/server/session";\n\nvoid getSession;\n')).toEqual(["tuti/server-boundary"]);
   const handoff = "src/app/app/(account-pages)/auth/continue/page.tsx";
   expect(await warnings(handoff, 'import { getAccountSession } from "@/server/session";\nimport { portalAddress } from "@/server/custom-domains";\n\nvoid getAccountSession;\nvoid portalAddress;\n')).toEqual([]);
   expect(await warnings(handoff, 'import { prisma } from "@tuti/db";\n\nvoid prisma;\n')).toEqual(["tuti/server-boundary"]);

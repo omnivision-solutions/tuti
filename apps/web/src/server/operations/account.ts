@@ -11,6 +11,40 @@ import { type Actor, defineOperation, OperationError } from "./define";
  * The account's own (`access: "account"`): acting in no project, for someone signed in to the app.
  */
 
+const userOf = (actor: Actor) => (actor as Extract<Actor, { kind: "user" }>).userId;
+
+/**
+ * Internal: who's signed in to the app, as Account shows them: their name, address and photo, how they hear from
+ * Autopilot, and how they sign in (`providers`: "credential" for a password, else Google's or GitHub's id). A page that
+ * only asks whether someone's signed in reads it too.
+ */
+export const getAccount = defineOperation({
+  name: "account.get",
+  title: "Get your account",
+  summary: "The signed-in person's name, email, photo, Autopilot emails choice and sign-in methods.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "account",
+  input: z.object({}),
+  output: z.object({
+    name: z.string(),
+    email: z.string(),
+    image: z.string().nullable(),
+    imageId: z.string().nullable(),
+    autopilotEmails: z.enum(["AS_THEY_HAPPEN", "DIGEST", "OFF"]),
+    autopilotTimeZone: z.string().nullable(),
+    providers: z.array(z.string()),
+  }),
+  run: async ({ actor }) => {
+    const { accounts, ...user } = await prisma.user.findUniqueOrThrow({
+      where: { id: userOf(actor) },
+      select: { name: true, email: true, image: true, imageId: true, autopilotEmails: true, autopilotTimeZone: true, accounts: { select: { providerId: true } } },
+    });
+    return { ...user, providers: accounts.map((account) => account.providerId) };
+  },
+});
+
 export const listAccountProjects = defineOperation({
   name: "account.projects",
   title: "List your projects",
@@ -29,7 +63,6 @@ export const listAccountProjects = defineOperation({
   },
 });
 
-const userOf = (actor: Actor) => (actor as Extract<Actor, { kind: "user" }>).userId;
 
 /** A time zone this server knows (Intl's), as the browser reported it. */
 const knownZone = (zone: string) => {

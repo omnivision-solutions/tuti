@@ -648,6 +648,7 @@ const actionIs = (id: string, status: "PENDING" | "SCHEDULED" | "APPLIED") =>
 const procedures: { [N in OperationName]?: ProcedureCase } = {
   // A claim for an unclaimed license (from AppSumo's sign-in), to the account that makes it.
   "account.claimLicense": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, _, f) => caller.account.claimLicense({ claim: f.planLicenseClaim }) },
+  "account.get": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.get({}) },
   "account.licenses": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.licenses({}) },
   // The account's own (no project): anyone signed in to the app; never a key, nor a portal's session.
   "account.projects": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller) => caller.account.projects({}) },

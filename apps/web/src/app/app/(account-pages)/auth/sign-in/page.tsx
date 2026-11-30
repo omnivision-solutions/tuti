@@ -8,7 +8,7 @@ import { PasswordChangedAlert } from "@/components/password-reset-forms";
 import { TermsAgreement } from "@/components/terms-agreement";
 import { safeRedirectPath } from "@/lib/redirects";
 import { socialProviders, socialSignInError } from "@/lib/social-sign-in";
-import { getSession } from "@/server/session";
+import { unlessForbidden } from "@/server/trpc/server";
 
 import { continuingTo, WithPitch } from "../../with-pitch";
 
@@ -21,7 +21,7 @@ export default async function SignInPage(props: PageProps<"/app/auth/sign-in">) 
   const defaultEmail = typeof email === "string" ? email.slice(0, 320) : undefined;
   // Already signed in: straight to the app. With `next` or `email` it's "Use another account" (invites, /continue), and after
   // a password reset it's that account's turn (a reset signs out only its own account), so the form stays.
-  if (!nextPath && !defaultEmail && !reset && (await getSession())) {
+  if (!nextPath && !defaultEmail && !reset && (await unlessForbidden((caller) => caller.account.get({}), null))) {
     redirect("/app");
   }
   const social = socialProviders();

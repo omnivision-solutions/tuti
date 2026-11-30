@@ -38,6 +38,7 @@ const MATRIX_SPEC = JSON.stringify({ openapi: "3.1.0", info: { title: "Matrix AP
 /** A valid call: path values and the rest of the input. */
 const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "account.claimLicense": (f) => ({ claim: f.planLicenseClaim }),
+  "account.get": () => ({}),
   "account.licenses": () => ({}),
   // The account's own: the owner's projects (no project of its own; the `project` the matrix sends is ignored).
   "account.projects": () => ({}),

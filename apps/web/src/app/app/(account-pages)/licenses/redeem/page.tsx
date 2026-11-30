@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 
 import { EmptyState } from "@/components/empty-state";
 import { RedeemLicense } from "@/components/redeem-license";
-import { getAccountSession } from "@/server/session";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Redeem your license" };
 
@@ -17,16 +16,14 @@ export default async function RedeemPage(props: PageProps<"/app/licenses/redeem"
     return <EmptyState title="We couldn't get your license from AppSumo" description="Go back to your AppSumo account and redeem the license again." />;
   }
   const here = `/app/licenses/redeem?claim=${encodeURIComponent(claim)}`;
-  const session = await getAccountSession();
-  if (!session) {
-    redirect(`/app/auth/sign-up?next=${encodeURIComponent(here)}`);
-  }
+  // Signed out: on to sign up (or sign in) and back.
+  const { email } = await (await serverCaller(`/app/auth/sign-up?next=${encodeURIComponent(here)}`)).account.get({});
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-6">
       <div className="flex flex-col gap-2">
         <h1 className="font-heading text-2xl font-bold tracking-tight">Redeem your license</h1>
         <p className="break-words text-muted-foreground">
-          Your AppSumo license goes on your Tuti account, signed in as {session.user.email}. Then pick the project it&apos;s for.
+          Your AppSumo license goes on your Tuti account, signed in as {email}. Then pick the project it&apos;s for.
         </p>
       </div>
       <RedeemLicense claim={claim} />

@@ -1,4 +1,5 @@
 import {
+  getAccount,
   listAccountProjects,
   setAutopilotEmails,
   setAvatar,
@@ -530,6 +531,7 @@ export const all = [
   requestPasswordReset,
   completePasswordReset,
   listAccountProjects,
+  getAccount,
   getAccountLicenses,
   assignPlanLicense,
   unassignAccountLicense,
