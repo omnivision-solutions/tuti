@@ -47,6 +47,8 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   await expect(owner.getByText("On every later message from the user, one that reopens a closed conversation too.")).toBeVisible();
   await owner.mouse.move(0, 0);
   await expect(main.getByRole("list", { name: "When a conversation is about to go to a person" })).toHaveCount(0);
+  // An empty stop shows nothing under it; screen readers hear it has none.
+  await expect(main.getByText("No workflows", { exact: true })).toHaveCount(1);
   // No published articles yet: off for now, whatever its switches say (its own journey below).
   await expect(main).toContainText("Off for now: No published articles");
   await expect(main.getByRole("link", { name: "Spam filter settings" })).toHaveAttribute("href", `/app/${slug}/settings/spam`);
@@ -140,6 +142,7 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   await owner.getByRole("alertdialog", { name: "Delete Enterprise replies?" }).getByRole("button", { name: "Delete" }).click();
   await expect(owner.getByText("Deleted Enterprise replies")).toBeVisible();
   await expect(replied).toHaveCount(0);
+  await expect(main.getByText("No workflows", { exact: true })).toHaveCount(2);
   await expect(main.getByRole("link", { name: "Add workflow when a user replies" })).toBeFocused();
 
   // On a phone: no handle to drag, the menu moves it; the switch stays as saved.
