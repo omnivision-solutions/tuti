@@ -121,7 +121,7 @@ export function DocsSidebarLinks({ className }: { className?: string }) {
     <ul data-sidebar-links lang={lang} aria-label={t("links")} className={cn("flex flex-col gap-0.5 text-sm", className)}>
       {sidebarLinks.map((link, i) => (
         <li key={i}>
-          <a href={link.url} lang={team} className="flex items-center gap-2 rounded-md px-2 py-1 break-words text-muted-foreground transition-colors hover:text-foreground">
+          <a href={link.url} lang={link.lang ?? team} className="flex items-center gap-2 rounded-md px-2 py-1 break-words text-muted-foreground transition-colors hover:text-foreground">
             <LinkIcon aria-hidden className="size-3.5 shrink-0" />
             {link.label}
           </a>
@@ -156,7 +156,7 @@ export function PortalHeaderLinks() {
     // On phones and tablets they're in the header's menu (PortalMenu).
     <nav lang={lang} aria-label={t("links")} className="flex flex-wrap gap-x-4 gap-y-1 max-md:hidden">
       {headerLinks.map((link, i) => (
-        <a key={i} href={link.url} lang={team} className="text-sm text-muted-foreground hover:text-foreground">
+        <a key={i} href={link.url} lang={link.lang ?? team} className="text-sm text-muted-foreground hover:text-foreground">
           {link.label}
         </a>
       ))}
@@ -176,7 +176,7 @@ export function PortalLinksRow() {
   return (
     <nav lang={lang} aria-label={t("links")} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-6 py-2 md:hidden">
       {headerLinks.map((link, i) => (
-        <a key={i} href={link.url} lang={team} className="text-sm text-muted-foreground hover:text-foreground">
+        <a key={i} href={link.url} lang={link.lang ?? team} className="text-sm text-muted-foreground hover:text-foreground">
           {link.label}
         </a>
       ))}
@@ -206,7 +206,7 @@ export function PortalFooter({ docs = false }: { docs?: boolean }) {
       {footerLinks.length > 0 && (
         <nav lang={lang} aria-label={t("label")} className="flex flex-wrap justify-center gap-x-4 gap-y-1">
           {footerLinks.map((link, i) => (
-            <a key={i} href={link.url} lang={team} className="text-xs text-muted-foreground hover:text-foreground">
+            <a key={i} href={link.url} lang={link.lang ?? team} className="text-xs text-muted-foreground hover:text-foreground">
               {link.label}
             </a>
           ))}

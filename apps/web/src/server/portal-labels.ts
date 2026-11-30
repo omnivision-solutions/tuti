@@ -1,6 +1,6 @@
-import { labelIn } from "@tuti/jobs";
+import { labelIn, textIn } from "@tuti/jobs";
 
-import type { DocsHome } from "@/lib/portal-look";
+import type { DocsHome, LookLink } from "@/lib/portal-look";
 import { portalLanguage } from "@/lib/portal-request";
 
 /**
@@ -35,4 +35,15 @@ export function docsHomeIn(home: DocsHome, translations: unknown, language: stri
   }
   const translated = labelIn({ name: home.title, description: home.subtitle, translations }, language);
   return translated ? { ...home, title: translated.name, subtitle: translated.description, lang: language! } : home;
+}
+
+/**
+ * The team's links with their labels in `language` where they're translated (docs/plan.md, Languages, L15), each marked
+ * with that language as its `lang`; else as they are (marked with the team's language by the page).
+ */
+export function linksIn(links: LookLink[], translations: unknown, language: string | null | undefined): LookLink[] {
+  return links.map((link) => {
+    const translated = textIn(translations, language, link.label);
+    return translated ? { ...link, label: translated, lang: language! } : link;
+  });
 }

@@ -435,8 +435,8 @@ export const updateBranding = defineOperation({
         // project uses them (it checks content too), and cleanup-media then frees their space.
       }),
     );
-    // The docs home's title or subtitle changed: its translations made again (docs/plan.md L15), in the background.
-    if (input.docsHome?.title !== undefined || input.docsHome?.subtitle !== undefined) {
+    // The docs home's title or subtitle, or the links, changed: their translations made (docs/plan.md L15), in the background.
+    if (input.docsHome?.title !== undefined || input.docsHome?.subtitle !== undefined || input.headerLinks || input.footerLinks || input.sidebarLinks) {
       await queueLabels(projectId);
     }
     return (await branding({ id: projectId }))!;
