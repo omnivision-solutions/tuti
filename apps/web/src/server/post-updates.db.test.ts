@@ -340,6 +340,15 @@ test("a comment written over a part dismissed since waits for the team, saying s
   // Sure enough to go out by itself, but its comment still says what the dismissed part did.
   await scheduleByItself(project.id, second.codeChangeId!);
   expect(await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: second.id }, select: { status: true, waitReason: true } })).toEqual({ status: "PENDING", waitReason: COMMENT_OUTDATED });
+  // Nor is it offered to approve without opening it: its card unticked saying why, not in the list's Approve, and the
+  // email has no one-click Approve for it.
+  expect((await review()).update).toMatchObject({ applyLikely: false, waitReason: COMMENT_OUTDATED });
+  expect((await call(listCodeChangeTargets, team(), {})).feedback).toEqual([expect.objectContaining({ path: `feedback/${post.id}`, likely: [] })]);
+  await queueAutopilotNotices(second.codeChangeId!);
+  await sendAutopilotEmails(new Date(Date.now() + 11 * 60_000));
+  const email = mailbox.emails.find((one) => one.to.includes(owner.email) && one.from.startsWith('"Tuti Autopilot"'))!;
+  expect(email.text).toContain("Dark mode and high contrast are out.");
+  expect(email.text).not.toMatch(/Approve http/);
 });
 
 test("dismissing one pull request's part takes only its part out of the comment while it waits", async () => {

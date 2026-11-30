@@ -14,6 +14,7 @@ import {
   POST_COMMENT_MAX,
   postUpdate,
   tooLong,
+  COMMENT_OUTDATED,
   schedulePost,
   newestRevision,
   scheduleArticle,
@@ -383,8 +384,10 @@ async function groupWaiting(
       ? !held.has(action.articleId!) && !unsure.has(action.articleId) && sure.findIndex((other) => other.kind === "ARTICLE_EDIT" && other.articleId === action.articleId) === i
       : !POST_UPDATE.includes(action.kind) ||
         (posts.get(action.postId!)!.parts.every((part) => part.status === "SCHEDULED" || sureIds.has(part.id)) &&
-          // Not one that can't be approved as it is (its comment too long to post), as its page doesn't tick it.
+          // Not one that can't be approved as it is (its comment too long to post, or written over a part gone since), as
+          // its page doesn't tick it.
           posts.get(action.postId!)!.comment.length <= POST_COMMENT_MAX &&
+          !posts.get(action.postId!)!.outdated &&
           sure.findIndex((other) => POST_UPDATE.includes(other.kind) && other.postId === action.postId) === i),
   );
   // Completing: a post's update with a completion in it.
@@ -881,14 +884,16 @@ export async function targetReview(projectId: string, type: "feedback" | "articl
               kind: whole.completes ? ("resolves" as const) : ("moves_forward" as const),
               comment: whole.comment,
               status: whole.parts.some((part) => part.status === "PENDING") ? ("pending" as const) : ("scheduled" as const),
-              // Not one that can't be approved as it is (its comment too long to post): it opens unticked.
+              // Not one that can't be approved as it is (its comment too long to post), nor one to read first (written
+              // over a part gone since): it opens unticked.
               applyLikely:
                 parts.every((part) => part.status === "scheduled" || part.applyLikely) &&
                 (whole.completes || whole.comment.trim() !== "") &&
-                whole.comment.length <= POST_COMMENT_MAX,
+                whole.comment.length <= POST_COMMENT_MAX &&
+                !whole.outdated,
               emails: parts.find((part) => part.kind === (whole.completes ? "resolves" : "moves_forward") && part.emails !== undefined)?.emails ?? 0,
-              /** Why it waits for the team as it is, whatever its parts say: its comment too long to post. */
-              waitReason: whole.comment.length > POST_COMMENT_MAX ? tooLong(whole.comment) : null,
+              /** Why it waits for the team as it is, whatever its parts say: its comment too long to post, or written over a part gone since. */
+              waitReason: whole.comment.length > POST_COMMENT_MAX ? tooLong(whole.comment) : whole.outdated ? COMMENT_OUTDATED : null,
             };
           })()
         : null,
