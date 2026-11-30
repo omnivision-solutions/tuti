@@ -208,13 +208,13 @@ export async function translateLabels({ projectId, language }: JobInput<"transla
   return { translated: written };
 }
 
-type Versions = { productVersion: number; labelsVersion: number; createdAt: Date };
+export type Versions = { productVersion: number; labelsVersion: number; createdAt: Date };
 
 /**
  * Whether the language's product setting is still the one a job started under, no Retranslate was asked for since, and
  * it's the same language (removed and added again, its counters start again: `createdAt` tells them apart).
  */
-async function sameSetting(db: Prisma.TransactionClient | typeof prisma, projectId: string, language: string, started: Versions) {
+export async function sameSetting(db: Prisma.TransactionClient | typeof prisma, projectId: string, language: string, started: Versions) {
   const now = await db.projectLanguage.findUnique({ where: { projectId_code: { projectId, code: language } }, select: { productVersion: true, labelsVersion: true, createdAt: true } });
   return now?.productVersion === started.productVersion && now.labelsVersion === started.labelsVersion && now.createdAt.getTime() === started.createdAt.getTime();
 }
@@ -356,12 +356,17 @@ export async function retranslateLabels(tx: Prisma.TransactionClient | typeof pr
       UPDATE project SET ${named} = jsonb_set(${named}, ${[language, "texts"]}::text[], '{}'::jsonb)
       WHERE id = ${projectId} AND (${named} -> ${language} ->> 'auto')::boolean`;
   }
+  // An API reference's words are all made again, none reused from the other setting: shown meanwhile (`old`), as labels are.
+  await tx.$executeRaw`
+    UPDATE api_reference SET translations = jsonb_set(translations, ${[language]}::text[], jsonb_build_object(
+      'words', '{}'::jsonb, 'source', NULL, 'old', coalesce(translations -> ${language} -> 'old', '{}'::jsonb) || coalesce(translations -> ${language} -> 'words', '{}'::jsonb)))
+    WHERE "projectId" = ${projectId} AND translations ? ${language}`;
 }
 
-/** Languages removed from a project: their label translations go with them (as their articles' versions do), so adding one again translates its labels anew. */
+/** Languages removed from a project: their label translations (and API references' words) go with them (as their articles' versions do), so adding one again translates its labels anew. */
 export async function forgetLabels(tx: Prisma.TransactionClient, projectId: string, languages: string[]) {
   if (languages.length === 0) return;
-  for (const table of [Prisma.raw("collection"), Prisma.raw("docs_tab"), Prisma.raw("board")]) {
+  for (const table of [Prisma.raw("collection"), Prisma.raw("docs_tab"), Prisma.raw("board"), Prisma.raw("api_reference")]) {
     await tx.$executeRaw`UPDATE ${table} SET translations = translations - ${languages}::text[] WHERE "projectId" = ${projectId} AND translations ?| ${languages}::text[]`;
   }
   await tx.$executeRaw`UPDATE project SET "docsHomeTranslations" = "docsHomeTranslations" - ${languages}::text[], "navigationTranslations" = "navigationTranslations" - ${languages}::text[],

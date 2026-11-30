@@ -649,6 +649,7 @@
     "helpCenter": "도움말 센터",
     "messages": "메시지",
     "whatsNew": "새 소식",
+    "newUpdates": "{label}, 새 소식 있음",
     "newCount": "새 소식 {count}개",
     "unread": "읽지 않음",
     "close": "닫기",

@@ -1136,6 +1136,8 @@ test.each(operations.map((operation) => ({ name: operation.name, operation })))(
     // The "Docs" link or the widget's "Status" alone (L15): its labels translated before it, or a glossary change remaking it.
     model.otherwise(JSON.stringify({ segments: { "0.n": "Doku" } }), '"0.n":"Docs"');
     model.otherwise(JSON.stringify({ segments: { "0.n": "Status" } }), '"0.n":"Status"');
+    // Its API reference's words too (L18), whichever project's key.
+    model.otherwise(JSON.stringify({ segments: { r0: "Andere", r1: "Matrix auflisten" } }), '"r1":"List matrix"');
   }
   // Another project's key: nothing of this project comes back, and nothing changes.
   if (operation.name === "conversations.summarize") {

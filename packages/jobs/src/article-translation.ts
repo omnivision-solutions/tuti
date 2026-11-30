@@ -1,6 +1,7 @@
 import { type Doc, fromPlainText, keyed, sections, segmentsOf, termMatcher, toPlainText, translateDoc, untagged } from "@tuti/content";
 import { Prisma, prisma } from "@tuti/db";
 import { aiEnabled, complete, contentHash, embeddingsEnabled, isLanguage, type JobInput, LANGUAGES, log as serverLog } from "@tuti/shared";
+import type { ApiReferenceTranslations } from "@tuti/shared/api-reference";
 
 import { aiFor } from "./ai-usage";
 import { OutOfCredits } from "./credits";
@@ -1078,6 +1079,27 @@ export async function applyGlossaryChanges(tx: Prisma.TransactionClient, plan: G
         WHERE id = ${projectId} AND ("docsHomeTranslations" -> ${code} ->> 'auto')::boolean`;
     }
   }
+  // API references' words that use a changed term: made again by the references job queued after, shown meanwhile (`old`).
+  const references = await tx.$queryRaw<{ id: string; translations: ApiReferenceTranslations }[]>`
+    SELECT id, translations FROM api_reference WHERE "projectId" = ${projectId} AND translations ?| ${codes}::text[] ORDER BY id FOR UPDATE`;
+  for (const reference of references) {
+    const translations = { ...reference.translations };
+    let dropped = false;
+    for (const code of codes.filter((code) => translations[code])) {
+      const entries = Object.entries(translations[code]!.words);
+      const again = entries.filter(([text]) => matchTerms(text, code));
+      if (again.length === 0) continue;
+      translations[code] = {
+        words: Object.fromEntries(entries.filter(([text]) => !matchTerms(text, code))),
+        source: null,
+        old: { ...translations[code]!.old, ...Object.fromEntries(again) },
+      };
+      dropped = true;
+    }
+    if (dropped) {
+      await tx.$executeRaw`UPDATE api_reference SET translations = ${JSON.stringify(translations)}::jsonb WHERE id = ${reference.id}`;
+    }
+  }
   return {
     retranslated: pages.length,
     behind,
@@ -1085,6 +1107,9 @@ export async function applyGlossaryChanges(tx: Prisma.TransactionClient, plan: G
       if (pages.length > 0) queueAll(() => queueEach(pages));
       const { queueLabels } = await import("./label-translation");
       await queueLabels(projectId, codes);
+      // API references' words using a changed term too (their own job).
+      const { queueReferences } = await import("./reference-translation");
+      await queueReferences(projectId, codes);
     },
   };
 }
@@ -1138,7 +1163,10 @@ export async function retryArticleTranslations(): Promise<JobResult> {
   // Docs labels (collection and tab names) still to translate, whatever wrote them.
   const { queueStaleLabels } = await import("./label-translation");
   const labels = await queueStaleLabels();
-  return { queued, ...(labels > 0 && { labels }), ...(named > 0 && { named }) };
+  // API references' words still to translate (docs/plan.md L18), in their own job.
+  const { queueStaleReferences } = await import("./reference-translation");
+  const references = await queueStaleReferences();
+  return { queued, ...(labels > 0 && { labels }), ...(references > 0 && { references }), ...(named > 0 && { named }) };
 }
 
 /**

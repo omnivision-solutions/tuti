@@ -78,6 +78,17 @@ export const jobs = {
     concurrencyKey: "input.projectId + ':' + input.language",
     retries: 2,
   },
+  /**
+   * A project's API references' words into one of its languages (docs/plan.md L18): the blocks published references use
+   * that have no translation there yet, at most 40,000 characters a run (the next queued at once). Its own job and share of
+   * the translate slots, so a large spec's runs never hold up labels. Retries as translateLabels'.
+   */
+  translateReferences: {
+    name: "translate-references",
+    input: z.object({ projectId: z.string(), language: z.string() }),
+    concurrencyKey: "input.projectId + ':' + input.language",
+    retries: 2,
+  },
   /** Translations that couldn't be made (no credits, the provider failing) tried again on their own, backing off up to a day. */
   retryArticleTranslations: {
     name: "retry-article-translations",

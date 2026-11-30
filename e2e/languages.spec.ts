@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 
 import { startApiFake } from "@tuti/testkit";
 
@@ -906,7 +908,8 @@ test("an API reference in German: its overview, an operation's page and Try it, 
     const team = await signUp(browser, APP_URL, "Tess Team");
     await createProject(team, "Acme", slug);
     const api = await apiFor(team, slug);
-    await api("/languages", { languages: [{ code: "de", live: true }] }, "PATCH");
+    // Manual for new pages: nothing translates the reference's words (L18), so they stay the team's here.
+    await api("/languages", { languages: [{ code: "de", live: true, newPages: "manual" }] }, "PATCH");
     await api("/api-references", {
       name: "Reference",
       spec: `
@@ -1359,6 +1362,46 @@ test("the widget's panel in German framed by a page: a portal reader's named gre
   await visitorPanel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await expect(visitorPanel.getByText("Anmeldung fehlgeschlagen")).toBeVisible();
   await expect(visitorPanel.getByText("sign-in-failed")).toHaveCount(0);
+});
+
+test("a site's widget with data-locale opens the panel at its language's address, in it; the browser's languages without one", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Tess Team");
+  await createProject(team, "Acme", slug);
+  const api = await apiFor(team, slug);
+  await api("/languages", { languages: [{ code: "de", live: true, newPages: "manual" }] }, "PATCH");
+  // A customer's site, served from its own address (a page Playwright makes up counts as public, and may not load the
+  // widget's script from a local server): /de-at says Austrian German, / nothing.
+  const site = createServer((request, response) => {
+    const locale = request.url === "/de-at" ? ' data-locale="de-AT"' : "";
+    response.setHeader("content-type", "text/html");
+    response.end(`<!doctype html><title>Our app</title><script src="${APP_URL}/api/widget.js" data-project="${slug}"${locale} async></script>`);
+  });
+  await new Promise<void>((resolve) => site.listen(0, resolve));
+  const sitePage = (path: string) => `http://customer.localhost:${(site.address() as AddressInfo).port}${path}`;
+
+  // The site says Austrian German: German's address, and the panel in German.
+  const visitor = await newPerson(browser, portalUrl(slug));
+  await visitor.goto(sitePage("/de-at"));
+  await visitor.getByRole("button", { name: "Feedback" }).click();
+  const frame = visitor.locator('iframe[title="Feedback"]');
+  await expect(frame).toHaveAttribute("src", `${portalUrl(slug)}/de/widget`);
+  const panel = visitor.frameLocator('iframe[title="Feedback"]');
+  await expect(panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Start" })).toBeVisible();
+  await expect(panel.getByText("Wie können wir helfen?")).toBeVisible();
+  await checkpoint(visitor, "widget-data-locale-german");
+
+  // No locale on the site: the browser's languages, the first the portal serves (French isn't; German is).
+  const german = await browser.newContext({ baseURL: portalUrl(slug), locale: "fr-FR", extraHTTPHeaders: { "accept-language": "fr-FR,de;q=0.8" } });
+  const reader = await german.newPage();
+  await reader.addInitScript(() => Object.defineProperty(navigator, "languages", { get: () => ["fr-FR", "de"] }));
+  await reader.goto(sitePage("/"));
+  await reader.getByRole("button", { name: "Feedback" }).click();
+  await expect(reader.locator('iframe[title="Feedback"]')).toHaveAttribute("src", `${portalUrl(slug)}/de/widget`);
+  await expect(reader.frameLocator('iframe[title="Feedback"]').getByText("Wie können wir helfen?")).toBeVisible();
+  await german.close();
+  site.close();
 });
 
 test("the widget's Help center and Messages in German at /de/widget: browsing, an article, a search, and a first message with where the reply comes", async ({ browser }, testInfo) => {
