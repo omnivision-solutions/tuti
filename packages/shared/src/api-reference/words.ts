@@ -1,3 +1,5 @@
+import { Marked, type Token, type Tokens } from "marked";
+
 import { type ApiReferenceState, onHelpCenter } from "./settle";
 import type { ApiDoc, ApiSchema, ApiServer } from "./types";
 
@@ -21,74 +23,83 @@ export type ApiWords = Record<string, string>;
  */
 export type ApiReferenceTranslations = Record<string, { words: ApiWords; source: string | null; old?: ApiWords }>;
 
-/** A list item's first line: a bullet, or a number with "." or ")", then where its text starts (bounded: nothing backtracks). */
-const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?: {1,4}|\t|$)/;
-/** How many spaces a line starts with. */
-const indentOf = (line: string) => line.length - line.trimStart().length;
+/** How many lines a token's text covers (its trailing line breaks aren't lines of its own). A loop: no pattern backtracks. */
+function linesIn(raw: string): number {
+  let end = raw.length;
+  while (end > 0 && raw[end - 1] === "\n") end--;
+  return raw.slice(0, end).split("\n").length;
+}
+
+const breaksIn = (raw: string) => raw.split("\n").length - 1;
 
 /**
- * A Markdown text's blocks, in order, joined back exactly: each with whether it's words to translate. Code isn't: a fenced
- * block, or an indented one (four columns past the text, under a list item past the item's text, as CommonMark reads it;
- * less, under a list item, it's the item's own paragraph or list). Line by line, with no pattern that backtracks: a spec is
- * anyone's input.
+ * Marks the lines of code (fenced or indented, at any depth) in `tokens`, whose texts join into lines starting at `line`.
+ * marked keeps each token's text whole (`raw`), and a list item's or quote's own tokens are its text less its marker and
+ * indent, line for line, so lines are counted through them.
+ */
+function markCode(tokens: Token[], line: number, code: Set<number>) {
+  for (const token of tokens) {
+    if (token.type === "code") {
+      for (let at = 0; at < linesIn(token.raw); at++) code.add(line + at);
+    } else if (token.type === "list") {
+      let at = line;
+      for (const item of (token as Tokens.List).items) {
+        markCode(item.tokens, at, code);
+        at += breaksIn(item.raw);
+      }
+    } else if (token.type === "blockquote") {
+      markCode((token as Tokens.Blockquote).tokens, line, code);
+    }
+    line += breaksIn(token.raw);
+  }
+}
+
+/**
+ * A Markdown text's blocks, in order, joined back exactly: each with whether it's words to translate. Code isn't (a fenced
+ * block, or an indented one, wherever it is), as marked reads it (the reader the pages render with, CommonMark's rules), so
+ * a list item's own paragraphs are words and a fence inside another fence or an indented block isn't one. A block of words
+ * is a run of lines between blank lines and code.
  */
 export function wordBlocks(text: string): { text: string; words: boolean }[] {
-  const out: { text: string; words: boolean }[] = [];
-  // Where the text of the list item last read starts (null: not in a list): what's indented under it is measured from there.
-  let item: number | null = null;
-  const push = (part: string, words: boolean) => {
-    if (!part) return;
-    const lines = part.split("\n").filter((line) => line.trim());
-    if (!words || lines.length === 0) {
-      out.push({ text: part, words: false });
-      return;
-    }
-    // (A loop, not Math.min(...): a block may have more lines than a call takes arguments.)
-    const least = lines.reduce((most, line) => Math.min(most, line.startsWith("\t") ? 4 : indentOf(line)), Infinity);
-    if (least >= (item ?? 0) + 4) {
-      out.push({ text: part, words: false });
-      return;
-    }
-    // A list item in it (its last) starts a list; else a paragraph indented under the item stays in it, any other ends it.
-    const marker = lines.findLast((line) => LIST_ITEM.test(line));
-    if (marker !== undefined) {
-      const found = LIST_ITEM.exec(marker)![0];
-      item = found.length + (found.endsWith(" ") || found.endsWith("\t") ? 0 : 1);
-    } else if (item !== null && least < item) {
-      item = null;
-    }
-    // The whitespace around it isn't its own.
-    const body = part.trim();
-    const lead = part.slice(0, part.length - part.trimStart().length);
-    if (lead) out.push({ text: lead, words: false });
-    out.push({ text: body, words: true });
-    const trail = part.slice(lead.length + body.length);
-    if (trail) out.push({ text: trail, words: false });
-  };
-  let block = "";
-  let fence: string | null = null;
-  for (const line of text.split(/(?<=\n)/)) {
-    // A fence may be indented under a list item.
-    const marker = /^[ \t]*(`{3,}|~{3,})/.exec(line)?.[1];
-    if (fence) {
-      block += line;
-      if (marker?.startsWith(fence)) {
-        push(block, false);
-        [block, fence] = ["", null];
-      }
-    } else if (marker) {
-      push(block, true);
-      [block, fence] = [line, marker];
-    } else if (!line.trim()) {
-      push(block, true);
-      push(line, false);
-      block = "";
-    } else {
-      block += line;
-    }
+  // Its lines and the breaks between them, as written (marked reads \r\n and \r as \n: one break each, so lines line up).
+  const parts = text.split(/(\r\n|\r|\n)/);
+  const lines = parts.filter((_, i) => i % 2 === 0);
+  const code = new Set<number>();
+  const tokens = new Marked({ gfm: true }).lexer(lines.join("\n"));
+  if (tokens.map((token) => token.raw).join("") === lines.join("\n")) {
+    markCode(tokens, 0, code);
+  } else {
+    // Read some other way than it's written: nothing of it is taken for words (never code sent to be translated).
+    lines.forEach((_, i) => code.add(i));
   }
-  push(block, fence === null);
-  return out;
+  const out: { text: string; words: boolean }[] = [];
+  let block = "";
+  let pending = "";
+  const flush = () => {
+    if (block) {
+      // The whitespace around it isn't its own.
+      const body = block.trim();
+      const lead = block.slice(0, block.length - block.trimStart().length);
+      if (lead) out.push({ text: lead, words: false });
+      out.push({ text: body, words: true });
+      const trail = block.slice(lead.length + body.length);
+      if (trail) out.push({ text: trail, words: false });
+    }
+    if (pending) out.push({ text: pending, words: false });
+    [block, pending] = ["", ""];
+  };
+  lines.forEach((line, i) => {
+    const after = parts[2 * i + 1] ?? "";
+    if (code.has(i) || !line.trim()) {
+      flush();
+      out.push({ text: line + after, words: false });
+    } else {
+      block += pending + line;
+      pending = after;
+    }
+  });
+  flush();
+  return out.filter((part) => part.text);
 }
 
 /** `doc` with each of its words' texts put through `map` (the rest as it is), shared by apiWords and apiDocIn. */

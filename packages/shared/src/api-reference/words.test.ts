@@ -89,6 +89,25 @@ describe("wordBlocks", () => {
     expect(wordBlocks(text).map((block) => block.text).join("")).toBe(text);
   });
 
+  it("reads a fence marker inside an indented code block as code, not a fence: what follows is words", () => {
+    const text = "Intro.\n\n    ```\n    x();\n\nAfter.";
+    expect(wordBlocks(text).filter((block) => block.words).map((block) => block.text)).toEqual(["Intro.", "After."]);
+  });
+
+  it("closes a fence only on a marker alone: a ```js inside a fenced example stays code", () => {
+    const text = "```md\nText\n```js\nmore();\n```\n\nDone.";
+    const blocks = wordBlocks(text);
+    expect(blocks.map((block) => block.text).join("")).toBe(text);
+    expect(blocks.filter((block) => block.words).map((block) => block.text)).toEqual(["Done."]);
+  });
+
+  it("keeps the line breaks as written", () => {
+    const text = "One.\r\nStill one.\r\n\r\n```\r\ncode\r\n```\r\nTwo.";
+    const blocks = wordBlocks(text);
+    expect(blocks.map((block) => block.text).join("")).toBe(text);
+    expect(blocks.filter((block) => block.words).map((block) => block.text)).toEqual(["One.\r\nStill one.", "Two."]);
+  });
+
   it("keeps an unclosed fence's rest as code", () => {
     expect(wordBlocks("Text.\n\n```\ncode").filter((block) => block.words).map((block) => block.text)).toEqual(["Text."]);
   });
