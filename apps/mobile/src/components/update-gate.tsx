@@ -81,7 +81,8 @@ export function UpdateGate({ children }: { children: ReactNode }) {
       // The limit lets the app go on but stops neither the check nor the download: no next round till they're done.
       void work.catch(() => {}).finally(() => (running.current = false));
       try {
-        const restart = await Promise.race([limit, work]);
+        // A tap during the download, still being opened: the restart waits for it too, within the limit.
+        const restart = await Promise.race([limit, work.then((ready) => ready && holdsSettled())]);
         if (restart && !restartOff()) {
           await Updates.reloadAsync();
         }

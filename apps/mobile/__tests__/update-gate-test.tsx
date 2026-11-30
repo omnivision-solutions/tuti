@@ -325,6 +325,19 @@ describe("the update gate", () => {
     expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
   });
 
+  it("restarts when a tap during the download opens nothing after it finishes", async () => {
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    await settle();
+    expect(screen.getByText("Updating Tuti…")).toBeTruthy();
+    const release = holdUpdates();
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+    await act(async () => release());
+    expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps another tap's hold when one opens nothing", async () => {
     let finish!: (result: { isNew: boolean }) => void;
     mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
