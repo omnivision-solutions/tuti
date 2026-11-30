@@ -19,7 +19,7 @@ import { allOperations } from "../operations";
 /** Whoever isn't on the team may call these. */
 const OUTSIDE_THE_TEAM = new Set(["reader", "portal", "messages", "anyone", "public"]);
 
-/** The paths in `schema` that take anything: `unknown`, `any` and `custom` (`posts[].author`, `byId{}`). */
+/** The paths in `schema` that take anything: `unknown`, `any`, `custom` and a transform's result (`posts[].author`, `byId{}`). */
 function takesAnything(schema: z.core.$ZodType, path = "", above = new Set<z.core.$ZodType>()): string[] {
   // Only a schema inside itself (`z.lazy`) stops the walk: one used at two paths is reported at both.
   if (above.has(schema)) {
@@ -31,6 +31,8 @@ function takesAnything(schema: z.core.$ZodType, path = "", above = new Set<z.cor
     case "unknown":
     case "any":
     case "custom":
+    // A transform's result is whatever its function returns: nothing says what.
+    case "transform":
       return [path];
     case "object":
       return [...Object.entries(def.shape).flatMap(([key, value]) => into(value, path ? `${path}.${key}` : key)), ...(def.catchall ? into(def.catchall, `${path}{}`) : [])];
@@ -222,6 +224,7 @@ test("a field that takes anything is found wherever it sits, each time its schem
     content: doc,
     summary: doc.describe("The same schema again"),
     tree,
+    turned: z.object({ inside: z.unknown() }).transform((value) => value),
   });
-  expect(takesAnything(schema)).toEqual(["author", "posts[].tags", "byId{}.body", "either.b", "content{}", "summary{}", "tree.note"]);
+  expect(takesAnything(schema)).toEqual(["author", "posts[].tags", "byId{}.body", "either.b", "content{}", "summary{}", "tree.note", "turned"]);
 });
