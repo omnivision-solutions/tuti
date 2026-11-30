@@ -155,11 +155,12 @@ export async function callerAs(who: TestUser | null | { apiKeyId: string } | Act
     // A session named (an operation acting on it: a device's registration): that one, as the mobile app reaches the
     // router with it (its token; the router hands its id to the operation only then). One with no row is a mistake.
     if (who.sessionId) {
-      const named = await prisma.session.findFirst({ where: { id: who.sessionId, userId: who.userId }, select: { id: true } });
+      const named = await prisma.session.findFirst({ where: { id: who.sessionId, userId: who.userId }, select: { id: true, boundTo: true } });
       if (!named) {
         throw new Error(`callerAs: ${who.userId} has no session ${who.sessionId}`);
       }
-      return createCaller({ ...sessionContext(null), who: { kind: "session", userId: who.userId, sessionId: named.id, boundTo: "app", via: "token" } });
+      // Where it's bound, as it is: a portal's stays a reader's (the router refuses it as the app's token, as the app does).
+      return createCaller({ ...sessionContext(null), who: { kind: "session", userId: who.userId, sessionId: named.id, boundTo: named.boundTo ?? "app", via: "token" } });
     }
     // Their session as they're signed in now (the app's, or a portal's: a reader's there), their latest; none: the app's.
     const session = await prisma.session.findFirst({ where: { userId: who.userId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, boundTo: true } });
