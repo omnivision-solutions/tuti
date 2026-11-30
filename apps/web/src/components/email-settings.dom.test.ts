@@ -32,7 +32,7 @@ async function savedWith(error: unknown) {
   const box = document.body.appendChild(document.createElement("div"));
   const saved = { ownPosts: true, followedPosts: true, changelog: false, unsubscribed: false };
   await act(async () =>
-    createRoot(box).render(h(NextIntlClientProvider, { locale: "de", messages: MESSAGES.de }, h(EmailSettings, { projectSlug: "acme", projectName: "Acme", saved }))),
+    createRoot(box).render(h(NextIntlClientProvider, { locale: "de", messages: MESSAGES.de, children: h(EmailSettings, { projectSlug: "acme", projectName: "Acme", saved }) })),
   );
   await act(async () => box.querySelector<HTMLElement>("#email-ownPosts")!.click());
   await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());
