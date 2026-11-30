@@ -108,12 +108,14 @@ export async function takeBackCredits(grantId: string, share: number): Promise<n
 }
 
 /**
- * credits.free (the config file), once per project, in `tx`: claimed with the grant, so two can't both give it. A new
- * project gets them as it's created (projects.create); creditBalance still gives them to one that hasn't had them.
+ * credits.free (the config file), once per project, in `tx`: claimed with the grant, so two can't both give it. Only
+ * with credits on (off, nothing is given or marked). A new project gets them as it's created (projects.create); an
+ * email that's paid (payForEmail), the AI's checks and creditBalance give them to one that hasn't had them (made
+ * before, or credits.free raised since).
  */
 export async function giveFreeCreditsIn(tx: Prisma.TransactionClient, projectId: string) {
   const credits = freeCredits();
-  if (credits === 0) {
+  if (!creditsEnabled() || credits === 0) {
     return;
   }
   const { count } = await tx.project.updateMany({ where: { id: projectId, freeCreditsGrantedAt: null }, data: { freeCreditsGrantedAt: new Date() } });
@@ -124,7 +126,7 @@ export async function giveFreeCreditsIn(tx: Prisma.TransactionClient, projectId:
 
 /** giveFreeCreditsIn, in its own transaction. */
 async function giveFreeCredits(projectId: string) {
-  if (freeCredits() === 0) {
+  if (!creditsEnabled() || freeCredits() === 0) {
     return;
   }
   await prisma.$transaction((tx) => giveFreeCreditsIn(tx, projectId));

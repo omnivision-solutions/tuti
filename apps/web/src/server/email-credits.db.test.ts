@@ -1,4 +1,4 @@
-import { billingFile, creditsOn } from "@tuti/testkit";
+import { billingFile, configFile, creditsOn } from "@tuti/testkit";
 import { prisma } from "@tuti/db";
 import { cappedProjects, claimProjectEmail, creditBalance, emailsThisMonth, grantCredits, grantLicenseCredits, handlers, releaseProjectEmail, takeBackCredits } from "@tuti/jobs";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -81,6 +81,30 @@ test("a project made with Create project has its free credits at once: its email
   expect(await claimProjectEmail(project.id)).toEqual(included());
   expect(await claimProjectEmail(project.id)).toEqual(paid(0.2));
   expect((await free())[0]!.remaining.toNumber()).toBeCloseTo(4.8);
+});
+
+// With credits off, there are none to give: Create project gives none and marks none given (credits.free stays for
+// when they're turned on).
+test("with credits off, Create project gives no free credits and marks none given", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ credits: { enabled: false, free: 5 } }));
+  const owner = await signUp("Olive Owner");
+  const slug = `off-${crypto.randomUUID().slice(0, 8)}`;
+  await (await callerAs(owner)).projects.create({ name: "Credits off", slug });
+  const project = await prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true, freeCreditsGrantedAt: true } });
+  expect(project.freeCreditsGrantedAt).toBeNull();
+  expect(await prisma.creditGrant.count({ where: { projectId: project.id } })).toBe(0);
+});
+
+// A project not given its free credits yet (made before they came with Create project, or credits.free raised since):
+// its first email past the included ones gives them, and is paid from them.
+test("a project not given its free credits yet has its first email past the included ones paid from them", async () => {
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ free: 5 }));
+  const { project } = await setup("pro", 0);
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { freeCreditsGrantedAt: true } })).freeCreditsGrantedAt).toBeNull();
+  expect(await claimProjectEmail(project.id)).toEqual(included());
+  expect(await claimProjectEmail(project.id)).toEqual(paid(0.2));
+  const [free] = await prisma.creditGrant.findMany({ where: { projectId: project.id, source: "FREE" }, select: { remaining: true } });
+  expect(free!.remaining.toNumber()).toBeCloseTo(4.8);
 });
 
 test("past a paid plan's included emails, each spends credits.perEmail (0.2) and goes; Usage lists them", async () => {

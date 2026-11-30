@@ -2,7 +2,7 @@ import { Prisma, prisma } from "@tuti/db";
 import { emailConfigured, emailLimitEmail, sendEmail } from "@tuti/email";
 import { config, creditsEnabled, creditsPerEmail, emailsSpendCredits, lowCreditsAt, effectivePlan, emailsPerMonth, listedPlans, log, monthlyEmailLimit, planDisplay, type PlanKey, plansEnabled, trialEmailAllowance, trialTerms, upgradeFor } from "@tuti/shared";
 
-import { balanceIn, chargeCredits, emailIfCreditsLow, giveBackCredits, grantCredits, toCredits } from "./credits";
+import { balanceIn, chargeCredits, emailIfCreditsLow, giveBackCredits, giveFreeCreditsIn, grantCredits, toCredits } from "./credits";
 import { grantLicenseCredits } from "./plan-licenses";
 import { lockProject } from "./running-draft";
 
@@ -66,6 +66,8 @@ async function payForEmail(projectId: string, project: Sender, now: Date): Promi
   const after = await prisma.$transaction(async (tx) => {
     // Under the project's lock (chargeCredits'), so two emails at once can't both spend the last credits.
     await lockProject(tx, projectId);
+    // Its free credits first, if it hasn't had them (the same row, in this transaction).
+    await giveFreeCreditsIn(tx, projectId);
     const balance = await balanceIn(tx, projectId);
     if (balance.lt(credits)) {
       return null;
