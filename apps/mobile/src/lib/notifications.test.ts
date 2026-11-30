@@ -380,20 +380,26 @@ describe("opening a tapped notification", () => {
   const signedIn = { server: "https://tuti.example.com", token: "token-1", cookie: "c", project: "acme" };
   const projects = async () => ["acme", "kite"];
 
-  it("opens nothing signed out, for a sign-in since left, or when the project can't be switched", async () => {
+  it("opens nothing signed out, for a sign-in since left, for a project not theirs, or when the project can't be switched", async () => {
     const { deviceId, openTarget } = await load();
     const open = vi.fn();
-    await openTarget({ project: "acme", number: 7 }, null, async () => {}, { leave: () => {}, open, projects });
+    // Updates are held only for a tap that opens: a restart would land on the Inbox instead.
+    const hold = vi.fn();
+    const at = { leave: () => {}, open, projects, hold };
+    await openTarget({ project: "acme", number: 7 }, null, async () => {}, at);
     // For a sign-in since left (its registration's id isn't the phone's now): nothing.
-    await openTarget({ project: "acme", number: 7, device: "an-id-since-left" }, signedIn, async () => {}, { leave: () => {}, open, projects });
+    await openTarget({ project: "acme", number: 7, device: "an-id-since-left" }, signedIn, async () => {}, at);
+    await openTarget({ project: "gone", number: 7 }, signedIn, async () => {}, at);
     expect(open).not.toHaveBeenCalled();
+    expect(hold).not.toHaveBeenCalled();
     // For this one, or naming none (a tap only opens, in the teammate's own projects): opened.
-    await openTarget({ project: "acme", number: 7, device: await deviceId() }, signedIn, async () => {}, { leave: () => {}, open, projects });
-    await openTarget({ project: "acme", number: 7 }, signedIn, async () => {}, { leave: () => {}, open, projects });
+    await openTarget({ project: "acme", number: 7, device: await deviceId() }, signedIn, async () => {}, at);
+    await openTarget({ project: "acme", number: 7 }, signedIn, async () => {}, at);
     expect(open).toHaveBeenCalledTimes(2);
+    expect(hold).toHaveBeenCalledTimes(2);
     open.mockClear();
     await expect(
-      openTarget({ project: "kite", number: 7 }, signedIn, () => Promise.reject(new Error("Keychain unavailable")), { leave: () => {}, open, projects }),
+      openTarget({ project: "kite", number: 7 }, signedIn, () => Promise.reject(new Error("Keychain unavailable")), at),
     ).rejects.toThrow("Keychain unavailable");
     expect(open).not.toHaveBeenCalled();
   });

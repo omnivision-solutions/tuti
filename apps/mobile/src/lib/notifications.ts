@@ -277,7 +277,7 @@ export async function openTarget(
   target: Target,
   session: Session | null,
   setProject: (slug: string) => Promise<void>,
-  { leave, open, projects }: { leave: () => void; open: (path: string) => void; projects: () => Promise<string[]> },
+  { leave, open, projects, hold }: { leave: () => void; open: (path: string) => void; projects: () => Promise<string[]>; hold: () => void },
 ) {
   // A tap only opens, in the teammate's own projects: one that names no registration (posted by the app before pushes
   // named one) still does; one for a sign-in since left doesn't.
@@ -288,6 +288,8 @@ export async function openTarget(
   if (!(await isTheirs(target, session, () => projects().catch(() => [] as string[])))) {
     return;
   }
+  // Only a tap that opens holds the update: a restart would land on the Inbox instead.
+  hold();
   // Back to the Inbox first, also in the same project: never over a sheet (the details, Android's projects).
   leave();
   if (other) {
