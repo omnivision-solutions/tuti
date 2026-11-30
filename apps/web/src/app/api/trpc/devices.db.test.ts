@@ -6,7 +6,6 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { auth } from "@/server/auth/auth";
 import { appUrl } from "@/lib/hosts";
 import { createConversation, replyToConversation } from "@/server/operations/conversations";
-import { registerDevice } from "@/server/operations/devices";
 import { call } from "@/test/call";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
@@ -143,15 +142,6 @@ test("a phone on two accounts is told once, and only about the one that register
   await phone(owner, "shared");
   await userWrites();
   expect(pushedTo()).toEqual(["shared"]);
-});
-
-test("a device is registered with the app's session only", async () => {
-  // A teammate's actor without one (the web app's actions): refused, as API keys are (operations matrix).
-  await expect(call(registerDevice, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { deviceId: "web", token: "ExponentPushToken[web]", platform: "ios" })).rejects.toMatchObject({
-    status: 403,
-    code: "app_only",
-  });
-  expect(await prisma.device.count()).toBe(0);
 });
 
 test("when one Expo project's send fails, the others' pushes stand: kept, and not sent again", async () => {
