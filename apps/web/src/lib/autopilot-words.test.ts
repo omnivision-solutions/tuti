@@ -410,13 +410,14 @@ describe("outcomeOf", () => {
 describe("publishFirst", () => {
   it("asks to publish the same pull request's article first when completing the post emails people", () => {
     expect(publishFirst({ kind: "resolves", emails: 27 }, { kind: "article_edit" })).toBe(true);
+    // A new article too: its review's Approve and publish publishes it.
+    expect(publishFirst({ kind: "resolves", emails: 27 }, { kind: "new_article" })).toBe(true);
   });
 
-  it("doesn't when nobody is emailed, the update only moves it forward, or the other is a post or a new article's draft (approving it publishes nothing)", () => {
+  it("doesn't when nobody is emailed, the update only moves it forward, or the other is a post", () => {
     expect(publishFirst({ kind: "resolves", emails: 0 }, { kind: "article_edit" })).toBe(false);
     expect(publishFirst({ kind: "moves_forward" }, { kind: "article_edit" })).toBe(false);
     expect(publishFirst({ kind: "resolves", emails: 3 }, { kind: "resolves" })).toBe(false);
-    expect(publishFirst({ kind: "resolves", emails: 3 }, { kind: "new_article" })).toBe(false);
     // Out of date: it can't be published until it's written again.
     expect(publishFirst({ kind: "resolves", emails: 3 }, { kind: "article_edit", stale: true })).toBe(false);
     expect(publishFirst(null, { kind: "article_edit" })).toBe(false);

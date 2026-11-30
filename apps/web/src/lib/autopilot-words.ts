@@ -581,13 +581,13 @@ export function outcomeOf<U extends { kind: string; status: string; auto: boolea
 }
 
 /**
- * Whether a post's review asks to publish the same pull request's article edit first (`other`: codeChanges.target's `also`):
+ * Whether a post's review asks to publish the same pull request's article edit or new article first (`other`: codeChanges.target's `also`):
  * completing the post emails people, who should find docs that already say how.
  */
 export const publishFirst = (update: { kind: string; emails?: number } | null, other: { kind: string; stale?: boolean }) =>
-  // An article edit, which approving publishes (not one out of date, which can't be until it's written again); not a
-  // new article's draft, which approving only drafts.
-  update?.kind === "resolves" && (update.emails ?? 0) > 0 && other.kind === "article_edit" && !other.stale;
+  // An article edit or a new article, which approving publishes (not one out of date, which can't be until it's
+  // written again).
+  update?.kind === "resolves" && (update.emails ?? 0) > 0 && (other.kind === "article_edit" || other.kind === "new_article") && !other.stale;
 
 /**
  * The comment a post's review approves its update with: a progress update's, or a completion's box as it is (empty:
