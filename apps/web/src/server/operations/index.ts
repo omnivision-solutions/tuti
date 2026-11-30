@@ -373,6 +373,7 @@ import { continueToPortal } from "./portal-handoff";
 import {
   addSampleContent,
   createProject,
+  getSampleContent,
   removeSampleContent,
 } from "./projects";
 import {
@@ -550,6 +551,7 @@ export const all = [
   createProject,
   addSampleContent,
   removeSampleContent,
+  getSampleContent,
   setAvatar,
   setAutopilotEmails,
   getDevelopersSettings,

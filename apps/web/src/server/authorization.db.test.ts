@@ -1282,6 +1282,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   // Feedback → Roadmap, the team's.
   "roadmap.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.roadmap.team({ project: slug }) },
   "sampleContent.add": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.sampleContent.add({ project: slug }) },
+  "sampleContent.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.sampleContent.get({ project: slug }) },
   "sampleContent.remove": { allowed: "ADMIN", scope: "write", peopleOnly: true, call: (caller, slug) => caller.sampleContent.remove({ project: slug }) },
   "screenshotSettings.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.screenshotSettings.get({ project: slug }) },
   // Browser Use (the fake) signs in and takes the screen it lands on, inline; the fixture's project is set up for it.

@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
-import { mediaStorage } from "@tuti/shared/storage";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -12,11 +10,8 @@ import { SetupUses } from "@/components/setup-uses";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { appUrl } from "@/lib/hosts";
-import { canAssignRole } from "@/lib/roles";
-import { getMembership, isAdminRole } from "@/server/membership";
-import { boardsNotes, latestImport } from "@/server/operations/imports";
-import { hasSampleContent } from "@/server/sample-content";
-import { getSession } from "@/server/session";
+import { canAssignRole, isAdminRole } from "@/lib/roles";
+import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Set up" };
 
@@ -30,11 +25,18 @@ const STEPS = ["from", "use", "widget", "team"] as const;
 export default async function SetupPage(props: PageProps<"/app/[project]/setup">) {
   const { project: slug } = await props.params;
   const { step: asked } = await props.searchParams;
-  const [membership, session] = await Promise.all([getMembership(slug), getSession()]);
-  if (!membership || !session || !isAdminRole(membership.role)) {
+  const trpc = await serverCaller();
+  // Owners and admins (off the team: not found; signed out: the sign-in page).
+  const [{ role }, { name, uses }] = await Promise.all([trpc.settings.role({ project: slug }), trpc.project.get({ project: slug })]);
+  if (!isAdminRole(role)) {
     notFound();
   }
   const step = STEPS.find((s) => s === asked) ?? "from";
+  // What the step shows: the import's settings and the latest one; whether there's sample content already.
+  const [imports, sample] = await Promise.all([
+    step === "from" ? Promise.all([trpc.settings.import({ project: slug }), trpc.imports.get({ project: slug })]) : null,
+    step === "use" ? trpc.sampleContent.get({ project: slug }) : null,
+  ]);
   const next = (s: (typeof STEPS)[number]) => `/app/${slug}/setup?step=${s}`;
   const home = `/app/${slug}`;
   const skip = (href: string) => (
@@ -58,7 +60,7 @@ export default async function SetupPage(props: PageProps<"/app/[project]/setup">
           <div className="mx-auto flex max-w-2xl flex-col gap-3">
             {/* The project's name on a line of its own, wrapping: the header's title is one line, beside Skip setup. */}
             <p className="text-sm break-words text-muted-foreground">
-              <span className="font-medium text-foreground">{membership.project.name}</span> · Step {STEPS.indexOf(step) + 1} of {STEPS.length}
+              <span className="font-medium text-foreground">{name}</span> · Step {STEPS.indexOf(step) + 1} of {STEPS.length}
             </p>
             <Card>
                 {step === "from" && (
@@ -69,9 +71,9 @@ export default async function SetupPage(props: PageProps<"/app/[project]/setup">
                     </CardHeader>
                     <SetupImport
                       projectSlug={slug}
-                      latest={await latestImport(membership.project.id)}
-                      mediaStorage={mediaStorage() !== null}
-                      boardsNotes={boardsNotes(membership.project.plan)}
+                      latest={imports![1].import}
+                      mediaStorage={imports![0].mediaStorage}
+                      boardsNotes={imports![0].boardsNotes}
                       next={next("use")}
                       skip={skip(next("use"))}
                     />
@@ -85,8 +87,8 @@ export default async function SetupPage(props: PageProps<"/app/[project]/setup">
                     </CardHeader>
                     <SetupUses
                       projectSlug={slug}
-                      picked={(await prisma.project.findUniqueOrThrow({ where: { id: membership.project.id }, select: { uses: true } })).uses}
-                      sample={await hasSampleContent(membership.project.id)}
+                      picked={uses}
+                      sample={sample!.present}
                       next={next("widget")}
                       skip={skip(next("widget"))}
                     />
@@ -116,7 +118,7 @@ export default async function SetupPage(props: PageProps<"/app/[project]/setup">
                       <CardDescription>We&apos;ll email them an invite. Only that email address can accept it.</CardDescription>
                     </CardHeader>
                     <CardContent>
-                      <InviteForm projectSlug={slug} roles={(["OWNER", "ADMIN", "MEMBER"] as const).filter((r) => canAssignRole(membership.role, r))} />
+                      <InviteForm projectSlug={slug} roles={(["OWNER", "ADMIN", "MEMBER"] as const).filter((r) => canAssignRole(role, r))} />
                     </CardContent>
                     <CardFooter className="justify-end">
                       <Link href={home} className={buttonVariants({ variant: "outline" })}>
