@@ -1522,8 +1522,11 @@ test("someone signed in on the portal opens What's new in its widget: what's new
   await checkpoint(ada, "widget-whats-new-portal-session");
   // She reacts as herself, and after a reload it's still hers.
   await widget.getByRole("link", { name: "Read more about Calendar sync is here" }).click();
+  // Saved before the reload (changelog.react): the count shows at once, before the server has it.
+  const saved = ada.waitForResponse((response) => response.url().includes("/api/trpc/changelog.react"));
   await widget.getByRole("button", { name: "React with ❤️" }).click();
   await expect(widget.getByRole("button", { name: "React with ❤️ (1)" })).toHaveAttribute("aria-pressed", "true");
+  expect((await saved).ok()).toBe(true);
   await ada.reload();
   await ada.getByRole("button", { name: /^Feedback/ }).click();
   await widget.getByRole("link", { name: /^What's new/ }).click();
