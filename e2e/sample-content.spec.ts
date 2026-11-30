@@ -1,12 +1,28 @@
 import { randomUUID } from "node:crypto";
 
+import type { Browser } from "@playwright/test";
+
 import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
-import { apiFor, signUp } from "./helpers";
+import { apiFor, createProject, signUp } from "./helpers";
 
-test("sample content from the setup, labelled Sample in Feedback, Docs, Changelog, the Inbox and the portal, left out of Home's numbers, removed from Home in one go", async ({ browser }, testInfo) => {
+// Four journeys, each with its own project and sample content: as one, it ran within seconds of its 30 on a slow shard.
+
+/** A project with sample content from Home's "Add sample content" (the setup's is the first journey's), then the team's own post: #4. */
+async function sampleProject(browser: Browser) {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await owner.getByRole("button", { name: "Add sample content" }).click();
+  await expect(owner.getByText("Sample content added")).toBeVisible();
+  const api = await apiFor(owner, slug);
+  await api("/posts", { board: "feature-requests", title: "Single sign-on" });
+  return { owner, slug, api };
+}
+
+test("sample content from the setup, left out of Home's numbers, removed from Home in one go", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
 
@@ -41,7 +57,33 @@ test("sample content from the setup, labelled Sample in Feedback, Docs, Changelo
   await expect(owner.getByRole("link", { name: "Need a reply: 0" })).toBeVisible();
   await checkpoint(owner, "home-sample-content");
 
-  // Labelled Sample wherever it's listed; the team's own post isn't.
+  // Removed in one go, once Home has asked (it can't be undone); the team's own post stays.
+  await owner.getByRole("button", { name: "Remove sample content" }).click();
+  const dialog = owner.getByRole("alertdialog", { name: "Remove the sample content?" });
+  await expect(dialog).toContainText("Your own posts, articles and updates stay.");
+  await checkpoint(owner, "home-remove-sample-asks");
+  await dialog.getByRole("button", { name: "Remove sample content" }).click();
+  await expect(owner.getByText("Sample content removed")).toBeVisible();
+  // The project has a post of its own: under way, so sample content isn't offered again.
+  await expect(owner.getByRole("button", { name: "Add sample content" })).toHaveCount(0);
+  await expect(owner.getByRole("button", { name: "Remove sample content" })).toHaveCount(0);
+  await checkpoint(owner, "home-sample-removed");
+  await owner.goto(`/app/${slug}/feedback?status=all`);
+  await expect(owner.getByRole("link", { name: "Single sign-on" })).toBeVisible();
+  await expect(owner.getByRole("link", { name: "Dark mode" })).toHaveCount(0);
+  await owner.goto(`/app/${slug}/docs`);
+  await expect(owner.getByRole("list", { name: "Articles in Getting started" })).toHaveCount(0);
+  await owner.goto(`/app/${slug}/changelog`);
+  await expect(owner.getByText("Welcome to our changelog")).toHaveCount(0);
+  await owner.goto(`/app/${slug}/inbox`);
+  await expect(owner.getByText("Can I export my data?")).toHaveCount(0);
+  await checkpoint(owner, "inbox-sample-removed");
+});
+
+test("sample posts are labelled Sample in Feedback, complete without emailing, and merge only with each other", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const { owner, slug, api } = await sampleProject(browser);
+
   const row = (text: string) => owner.getByRole("listitem").filter({ hasText: text });
   await owner.goto(`/app/${slug}/feedback?status=all`);
   for (const title of ["Dark mode", "Export reports to CSV", "Slack notifications"]) {
@@ -76,6 +118,13 @@ test("sample content from the setup, labelled Sample in Feedback, Docs, Changelo
   await checkpoint(owner, "sample-merge-into");
   await owner.keyboard.press("Escape");
   await expect(owner.getByRole("dialog")).toHaveCount(0);
+});
+
+test("sample articles, updates and conversations are labelled Sample in Docs, the Changelog and the Inbox; a sample update is never announced", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const { owner, slug, api } = await sampleProject(browser);
+  const row = (text: string) => owner.getByRole("listitem").filter({ hasText: text });
+
   await owner.goto(`/app/${slug}/docs`);
   const collection = owner.getByRole("list", { name: "Articles in Getting started" });
   await expect(collection.getByText("Sample", { exact: true })).toHaveCount(2);
@@ -112,6 +161,13 @@ test("sample content from the setup, labelled Sample in Feedback, Docs, Changelo
   await owner.goto(`/app/${slug}/inbox`);
   await expect(row("Can I export my data?").getByText("Sample", { exact: true })).toBeVisible();
   await checkpoint(owner, "inbox-sample");
+});
+
+test("sample content is labelled Sample on the portal and in the widget, and a sample post promises no email", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const { owner, slug } = await sampleProject(browser);
+  const row = (text: string) => owner.getByRole("listitem").filter({ hasText: text });
+
   // On the portal too.
   await owner.goto(`${portalUrl(slug)}/feedback/feature-requests`);
   await expect(row("Dark mode").getByText("Sample", { exact: true })).toBeVisible();
@@ -140,26 +196,4 @@ test("sample content from the setup, labelled Sample in Feedback, Docs, Changelo
   await expect(sampleCard.getByText("Sample", { exact: true })).toBeVisible();
   await checkpoint(owner, "widget-whats-new-sample");
 
-  // Removed in one go, once Home has asked (it can't be undone); the team's own post stays.
-  await owner.goto(`/app/${slug}`);
-  await owner.getByRole("button", { name: "Remove sample content" }).click();
-  const dialog = owner.getByRole("alertdialog", { name: "Remove the sample content?" });
-  await expect(dialog).toContainText("Your own posts, articles and updates stay.");
-  await checkpoint(owner, "home-remove-sample-asks");
-  await dialog.getByRole("button", { name: "Remove sample content" }).click();
-  await expect(owner.getByText("Sample content removed")).toBeVisible();
-  // The project has a post of its own: under way, so sample content isn't offered again.
-  await expect(owner.getByRole("button", { name: "Add sample content" })).toHaveCount(0);
-  await expect(owner.getByRole("button", { name: "Remove sample content" })).toHaveCount(0);
-  await checkpoint(owner, "home-sample-removed");
-  await owner.goto(`/app/${slug}/feedback?status=all`);
-  await expect(owner.getByRole("link", { name: "Single sign-on" })).toBeVisible();
-  await expect(owner.getByRole("link", { name: "Dark mode" })).toHaveCount(0);
-  await owner.goto(`/app/${slug}/docs`);
-  await expect(owner.getByRole("list", { name: "Articles in Getting started" })).toHaveCount(0);
-  await owner.goto(`/app/${slug}/changelog`);
-  await expect(owner.getByText("Welcome to our changelog")).toHaveCount(0);
-  await owner.goto(`/app/${slug}/inbox`);
-  await expect(owner.getByText("Can I export my data?")).toHaveCount(0);
-  await checkpoint(owner, "inbox-sample-removed");
 });
