@@ -328,10 +328,12 @@ export const ferndeskSource: ImportSourceDefinition = {
         // Each translation published there, its slug its address's last segment without its short id.
         articleVersions: async ({ id }) => {
           const listed = (await unlessGone(api.get<FerndeskTranslation[]>(`${article(id)}/translations`))) ?? [];
+          // Not the default language's (its text is the article's): never read, one request less against the rate limit.
+          const own = await defaultLanguage();
           const versions = [];
-          for (const { language } of listed.filter((t) => t.language !== null)) {
+          for (const { language } of listed.filter((t) => t.language !== null && t.language !== own)) {
             const t = await unlessGone(api.get<FerndeskTranslation>(`${article(id)}/translations/${encodeURIComponent(language)}`, { format: "html" }));
-            if (t?.status === "published" && language !== (await defaultLanguage())) {
+            if (t?.status === "published") {
               const last = pathOf(t.url ?? null).split("/").filter(Boolean).at(-1) ?? "";
               versions.push({ locale: language, title: t.title, body: t.contentHtml ?? "", slug: last.replace(/-[A-Za-z0-9]{4,12}$/, "") || null, url: t.url });
             }
