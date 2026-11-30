@@ -27,6 +27,18 @@ import { type Actor, actingUserId, defineOperation } from "./define";
 // Partitioned: kept per embedding site, never shared across sites; gone when the browser closes or the token expires.
 const readerCookie = { httpOnly: true, sameSite: "none", secure: true, partitioned: true, path: "/" } as const;
 
+/** One of the widget's ideas: what its Feedback list shows, with whether the caller voted for it. */
+const idea = z.object({
+  id: z.string(),
+  number: z.number().int(),
+  title: z.string(),
+  status: z.enum(["OPEN", "UNDER_REVIEW", "PLANNED", "IN_PROGRESS", "COMPLETED", "CLOSED"]),
+  voteCount: z.number().int(),
+  board: z.object({ slug: z.string() }),
+  voted: z.boolean(),
+});
+export type WidgetIdea = z.infer<typeof idea>;
+
 const person = z.object({ id: z.string(), token: z.string(), name: z.string(), named: z.boolean(), email: z.string().nullable() });
 
 /**
@@ -95,11 +107,11 @@ export const listWidgetIdeas = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({ mine: z.boolean().default(false) }),
-  output: z.object({ ideas: z.array(z.unknown()) }),
+  output: z.object({ ideas: z.array(idea) }),
   run: async ({ actor, projectId }, { mine }) => ({ ideas: await ideasFor(actor, projectId, mine) }),
 });
 
-async function ideasFor(actor: Actor, projectId: string, mine: boolean) {
+async function ideasFor(actor: Actor, projectId: string, mine: boolean): Promise<WidgetIdea[]> {
   const userId = actor.kind === "user" && (await canActIn(actor.userId, projectId)) ? actor.userId : null;
   if (mine && !userId) {
     return [];
@@ -108,10 +120,16 @@ async function ideasFor(actor: Actor, projectId: string, mine: boolean) {
   // The widget's person: a reader whatever their role (Actor's viaWidget).
   const viewer = await postViewer(projectId, userId, actor.kind === "user" && !!actor.viaWidget);
   const { posts } = await boardPosts({ projectId }, filters, viewer, { statuses: mine ? undefined : ACTIVE_STATUSES, mine });
-  return posts.map((post) => ({ id: post.id, number: post.number, title: post.title, status: post.status, voteCount: post.voteCount, board: post.board, voted: post.votes.length > 0 }));
+  return posts.map((post) => ({
+    id: post.id,
+    number: post.number,
+    title: post.title,
+    status: post.status,
+    voteCount: post.voteCount,
+    board: { slug: post.board.slug },
+    voted: post.votes.length > 0,
+  }));
 }
-
-export type WidgetIdea = Awaited<ReturnType<typeof ideasFor>>[number];
 
 /** The news of the caller's ideas (Home's "Your ideas"): posts they posted or voted on that moved to a roadmap status. */
 export const getWidgetIdeaNews = defineOperation({
