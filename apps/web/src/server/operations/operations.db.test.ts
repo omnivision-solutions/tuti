@@ -395,6 +395,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "reports.get": () => ({}),
   "reports.page": () => ({ report: "docs" }),
   "roadmap.get": () => ({}),
+  // The portal's roadmap, one board's.
+  "roadmap.portal": () => ({ board: "feature-requests" }),
   // Internal (tRPC only): through the caller, below.
   "roadmap.team": () => ({ board: "feature-requests" }),
   "sampleContent.add": () => ({}),
