@@ -119,7 +119,7 @@ export const escalateReaderDocs = defineOperation({
     // before, their question goes as a new visitor's, with the address they typed.
     const { actor } = context;
     const person = actor.kind === "user" && !actor.viaWidget && !(await canActIn(actor.userId, context.projectId)) ? null : await widgetPersonOf(context);
-    const escalated = await escalateQuestion(context.projectId, askerId, input, await headers(), { person });
+    const escalated = await escalateQuestion(context.projectId, askerId, input, await headers(), { person, pageLanguage: context.pageLanguage });
     return { conversation: escalated.conversation, ...(escalated.visitor && { visitor: escalated.visitor }) };
   },
 });
