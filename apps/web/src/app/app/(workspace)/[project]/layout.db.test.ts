@@ -1,8 +1,9 @@
 import { prisma } from "@tuti/db";
+import { aiPaused } from "@tuti/jobs";
 import { configFile } from "@tuti/testkit";
 import { expect, onTestFinished, test, vi } from "vitest";
 
-import { actAs, addMember, createProject, signUp } from "@/test/helpers";
+import { actAs, addMember, callerAs, createProject, signUp } from "@/test/helpers";
 
 import ProjectLayout, { generateMetadata } from "./layout";
 
@@ -35,4 +36,10 @@ test("opening a project gives it no credits: a project not given its free ones y
   await expect(ProjectLayout({ children: "page", params } as never)).resolves.toBeTruthy();
   expect(await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { freeCreditsGrantedAt: true } })).toEqual({ freeCreditsGrantedAt: null });
   expect(await prisma.creditGrant.count({ where: { projectId: project.id } })).toBe(0);
+  const paused = async () => (await (await callerAs(owner)).project.shell({ project: project.slug })).paused;
+  expect(await paused()).toBeNull();
+  // Given them (the first check that may write) and spent: paused, and the frame says what.
+  await aiPaused(project.id);
+  await prisma.creditGrant.updateMany({ where: { projectId: project.id }, data: { remaining: 0 } });
+  expect(await paused()).toMatch(/ are paused$/);
 });
