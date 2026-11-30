@@ -2173,8 +2173,8 @@ test("a post's page and the list at tablet and laptop widths: the header stays i
   }
 });
 
-test("Feedback's rows picked for Set status, Move to board and Merge; Completed asks first", async ({ browser }, testInfo) => {
-  // A long journey: every action on picked rows, at four widths.
+test("Feedback's rows picked: the bar at four widths, and Set status", async ({ browser }, testInfo) => {
+  // The bar's layout at four widths, then a status set at once; the other actions are the next journey's.
   test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -2184,14 +2184,9 @@ test("Feedback's rows picked for Set status, Move to board and Merge; Completed 
   for (const title of ["Dark mode", "Night theme", "Calendar sync", "Export to PDF"]) {
     await api("/posts", { board: "feature-requests", title });
   }
-  // Night theme has a vote: it's the one kept by default when merged with Dark mode. Dark mode is planned: merged, its page keeps that.
+  // Night theme has a vote; Dark mode is planned, so All groups the statuses.
   await api("/posts/2/vote", { voted: true, author: { id: "user-1" } });
   await api("/posts/1", { status: "planned" }, "PATCH");
-  await team.goto(`/app/${slug}/feedback/boards`);
-  await team.getByRole("button", { name: "New board" }).click();
-  await team.getByRole("dialog", { name: "New board" }).getByLabel("Name").fill("Bug reports");
-  await team.getByRole("dialog", { name: "New board" }).getByRole("button", { name: "Create board" }).click();
-  await expect(team.getByText("Board created")).toBeVisible();
 
   await team.goto(`/app/${slug}/feedback?status=all`);
   // Exercise the narrow list beside the labelled sidebar: open it explicitly instead of relying on the page default.
@@ -2316,6 +2311,34 @@ test("Feedback's rows picked for Set status, Move to board and Merge; Completed 
   for (const title of ["Calendar sync", "Export to PDF"]) {
     await expect(row(title).getByRole("button", { name: "Status: Planned" })).toBeVisible();
   }
+});
+
+test("Feedback's picked rows moved to a board and merged; Completed asks first", async ({ browser }, testInfo) => {
+  // The second half of what was one 60-second journey: same budget, half the steps.
+  test.setTimeout(60_000);
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(team, "Acme", slug);
+  const api = await apiFor(team, slug);
+  for (const title of ["Dark mode", "Night theme", "Calendar sync", "Export to PDF"]) {
+    await api("/posts", { board: "feature-requests", title });
+  }
+  // Night theme has a vote: it's the one kept by default when merged with Dark mode. Dark mode is planned: merged, its page keeps that.
+  await api("/posts/2/vote", { voted: true, author: { id: "user-1" } });
+  for (const number of [1, 3, 4]) await api(`/posts/${number}`, { status: "planned" }, "PATCH");
+  await team.goto(`/app/${slug}/feedback/boards`);
+  await team.getByRole("button", { name: "New board" }).click();
+  await team.getByRole("dialog", { name: "New board" }).getByLabel("Name").fill("Bug reports");
+  await team.getByRole("dialog", { name: "New board" }).getByRole("button", { name: "Create board" }).click();
+  await expect(team.getByText("Board created")).toBeVisible();
+  await team.setViewportSize({ width: 1280, height: 720 });
+  await team.goto(`/app/${slug}/feedback?status=all`);
+  // With the labelled sidebar open (its Feedback menu is used at the end).
+  await team.locator('[data-slot="sidebar-trigger"]:visible').click();
+  await expect.poll(async () => (await team.locator('[data-slot="sidebar-container"]').boundingBox())!.width).toBe(240);
+  const bar = team.getByRole("toolbar", { name: "Selected posts" });
+  const row = (title: string) => team.getByRole("main").getByRole("listitem").filter({ hasText: title });
 
   // Completed emails their voters: asked first; cancelled, nothing changes.
   await team.getByRole("checkbox", { name: "Select Calendar sync" }).check();
@@ -2345,8 +2368,17 @@ test("Feedback's rows picked for Set status, Move to board and Merge; Completed 
   await expect(row("Calendar sync")).toContainText("Bug reports");
 
   // Two merged: the most voted for is kept, the other gone from the list.
-  await team.getByRole("checkbox", { name: "Select Dark mode" }).check();
-  await team.getByRole("checkbox", { name: "Select Night theme" }).check();
+  // The list's first rows sit under the toasts (top center), and a toast the pointer touches expands and stays while
+  // hovered: those rows are ticked from the keyboard, as a keyboard user does, so the toasts never cover the box.
+  const tick = async (title: string, checked: boolean) => {
+    const box = team.getByRole("checkbox", { name: `Select ${title}` });
+    // Disabled while a save refreshes the list (check() waited for that; a key press doesn't).
+    await expect(box).toBeEnabled();
+    await box.press("Space");
+    await expect(box).toBeChecked({ checked });
+  };
+  await tick("Dark mode", true);
+  await tick("Night theme", true);
   await bar.getByRole("button", { name: "Merge…" }).click();
   const merge = team.getByRole("alertdialog", { name: "Merge 2 posts into one?" });
   await expect(merge.getByRole("radio", { name: /Night theme/ })).toBeChecked();
@@ -2366,7 +2398,7 @@ test("Feedback's rows picked for Set status, Move to board and Merge; Completed 
   await team.getByRole("alertdialog").getByRole("button", { name: "Mark completed" }).click();
   await expect(team.getByText("1 post: Completed")).toBeVisible();
   await expect(team.getByRole("alertdialog")).toHaveCount(0);
-  await team.getByRole("checkbox", { name: "Select Night theme" }).check();
+  await tick("Night theme", true);
   await expect(team.getByRole("alertdialog")).toHaveCount(0);
 
   // Merge's choice of which to keep starts at the most voted for each time, not the last one picked.
@@ -2381,10 +2413,9 @@ test("Feedback's rows picked for Set status, Move to board and Merge; Completed 
   await team.getByRole("checkbox", { name: "Select Calendar sync" }).uncheck();
 
   // A box just ticked (focused) doesn't keep J: it opens the first post.
-  const box = team.getByRole("checkbox", { name: "Select Night theme" });
-  await box.uncheck();
-  await box.check();
-  await expect(box).toBeFocused();
+  await tick("Night theme", false);
+  await tick("Night theme", true);
+  await expect(team.getByRole("checkbox", { name: "Select Night theme" })).toBeFocused();
   await team.keyboard.press("j");
   await expect(team.getByRole("region", { name: /^Post #/ })).toBeVisible();
   await team.keyboard.press("Escape");
