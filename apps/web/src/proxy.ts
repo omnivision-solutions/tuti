@@ -254,9 +254,10 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
     }
     if (to) {
       // An import's target in a language that isn't live goes on to the default language's page, as the language's own
-      // address would: for now (307).
+      // address would: for now (307). Not one with a team rule of its own: the chain checked above went on by that rule, so
+      // the response does too (sent to the target, whose rule then answers), never round past it.
       const target = own ? null : splitLanguage(to);
-      const offline = !!target && !isLive(target.code);
+      const offline = !!target && !isLive(target.code) && !(await ruleFor(to));
       const location = offline ? await inDefaultLanguage(slug, target.code, target.path) : to;
       const response = NextResponse.redirect(redirectLocation(location, origin, request.nextUrl.search), offline ? 307 : 308);
       // Permanent for search engines, but not kept by browsers: the team can change it.

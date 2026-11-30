@@ -93,6 +93,16 @@ test("an address that's one of the portal's own pages, under a language's prefix
   expect(await where("/docs/api/create-user")).toBe("served");
 });
 
+test("an import's target in an offline language with a team rule of its own goes by that rule, as the chain check followed it", async () => {
+  await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", automatic: false } });
+  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/old", to: "/de/docs/foo" } });
+  await call(createRedirect, as(), { from: "/de/docs/foo", to: "/docs/safe" });
+  await call(createRedirect, as(), { from: "/docs/foo", to: "/old" });
+  // Not straight to /docs/foo (German being offline), whose rule would send it back to /old: to the target, whose rule answers.
+  expect(await where("/old")).toBe(`308 http://${host()}/de/docs/foo`);
+  expect(await where("/de/docs/foo")).toBe(`308 http://${host()}/docs/safe`);
+});
+
 test("a team rule and an import's never send each other round", async () => {
   Object.assign(featurebase.fixtures.articles[0]!, { externalUrl: "https://help.acme.example/kb/welcome-to-acme" });
   await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
