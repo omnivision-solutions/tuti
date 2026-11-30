@@ -803,6 +803,12 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   },
   "assistant.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.assistant.get({ project: slug }) },
   "assistant.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.assistant.update({ project: slug, length: "short", instructions: "Say hi", offLimits: ["refund"] }) },
+  // Autopilot's pages: the team's. Another project's ids find nothing here (null), never its data.
+  "autopilot.activity": { allowed: "MEMBER", scope: "read", call: (caller, slug, f) => caller.autopilot.activity({ project: slug, id: f.codeChangeId }) },
+  "autopilot.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.autopilot.list({ project: slug }) },
+  "autopilot.notices": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.autopilot.notices({ project: slug }) },
+  "autopilot.reviewPath": { allowed: "MEMBER", scope: "read", call: (caller, slug, f) => caller.autopilot.reviewPath({ project: slug, change: f.codeChangeId, update: f.linkActionId }) },
+  "autopilot.target": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.autopilot.target({ project: slug, type: "feedback", id: "none" }) },
   "autopilot.update": { allowed: "OWNER", scope: "write", call: (caller, slug) => caller.autopilot.update({ project: slug, switches: { complete: true }, tellAdmins: true }) },
   // Feedback → Boards: the team reads it; owners and admins change boards.
   "boards.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.boards.create({ project: slug, name: "Ideas", slug: `ideas-${crypto.randomUUID().slice(0, 8)}` }) },
