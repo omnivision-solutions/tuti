@@ -82,9 +82,15 @@ test("an imported translated address goes to the language's page while it's live
   await prisma.dataImport.update({ where: { id: running.id }, data: { state: "DONE" } });
 
   // Remove imported redirects: the old addresses are the portal's again, the team's rule stays.
-  expect(await call(removeImportedRedirects, as(), {})).toEqual({ removed: 2 });
-  // The proxy's cached copy is forgotten at once: a missing page no longer looks them up.
-  expect(await hasImportedRedirects(project.slug)).toBe(false);
+  // The proxy's cached copy is forgotten at once (the clock held, so it can't just expire): a missing page no longer looks them up.
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  try {
+    expect(await hasImportedRedirects(project.slug)).toBe(true);
+    expect(await call(removeImportedRedirects, as(), {})).toEqual({ removed: 2 });
+    expect(await hasImportedRedirects(project.slug)).toBe(false);
+  } finally {
+    clock.mockRestore();
+  }
   expect(await where("/en/articles/0200001-welcome-to-acme")).not.toMatch(/^308 /);
   expect(await call(listRedirects, as(), {})).toEqual({ redirects: [expect.objectContaining({ from: "/de/articles/0200001-willkommen-bei-acme" })], imported: 0 });
 });
