@@ -85,6 +85,7 @@ const EDITOR_DOCUMENTS = [
   "comments.create: content{}",
   "comments.list: comments[].content{}",
   "posts.get: content{}",
+  "widget.docs: view.article.doc{}",
 ];
 
 /** Reads that came across as their pages' shapes, not typed yet (H2): this only shrinks, a PR per area. */
@@ -184,26 +185,6 @@ const NOT_TYPED_YET = [
   "roadmap.portal: signedIn",
   "roadmap.portal: voted",
   "roadmap.portal: voter",
-  "widget.docs: view",
-  "widget.frame: aiFirst",
-  "widget.frame: assistant",
-  "widget.frame: board",
-  "widget.frame: docs",
-  "widget.frame: messages",
-  "widget.frame: name",
-  "widget.frame: settings",
-  "widget.frame: signedIn",
-  "widget.frame: team",
-  "widget.frame: uploads",
-  "widget.home: latest",
-  "widget.home: portalReader",
-  "widget.home: seen",
-  "widget.home: suggested",
-  "widget.whatsNew: announcedAt",
-  "widget.whatsNew: entries",
-  "widget.whatsNew: media",
-  "widget.whatsNew: seen",
-  "widget.whatsNew: signedIn",
 ];
 
 test("no field of what a reader, a visitor or a key is sent takes anything", () => {
