@@ -244,7 +244,24 @@ export type FeaturebaseArticle = {
   author?: { authorId?: string | null; name?: string | null } | null;
   createdAt?: string | null;
   updatedAt?: string | null;
+  /** Featurebase's: its versions by locale (its default's too), published in `publishedLocales`; its public addresses. */
+  translations?: Record<string, FeaturebaseArticleTranslation | null> | null;
+  locale?: string | null;
+  defaultLocale?: string | null;
+  publishedLocales?: string[] | null;
+  featurebaseUrl?: string | null;
+  externalUrl?: string | null;
+  /** Its public address in its default language (each source maps its own into this and `versions`). */
+  url?: string | null;
+  /** Its versions in the help center's other languages, published there. */
+  versions?: ArticleVersion[] | null;
 };
+
+/** An article's version in one of Featurebase's locales (its `translations`). */
+export type FeaturebaseArticleTranslation = { title?: string | null; description?: string | null; body?: string | null; slug?: string | null; featurebaseUrl?: string | null; externalUrl?: string | null };
+
+/** An article in another of the source's languages (`locale`, as the source says it), published there. */
+export type ArticleVersion = { locale: string; title?: string | null; description?: string | null; body?: string | null; slug?: string | null; url?: string | null };
 
 /** A changelog entry (GET /v2/changelogs?state=all), in the default locale: its live version, if it has one. */
 export type FeaturebaseChangelog = {

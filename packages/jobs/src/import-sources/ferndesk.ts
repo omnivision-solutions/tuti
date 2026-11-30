@@ -14,6 +14,7 @@ import {
   type FerndeskSection,
   type FerndeskTeammate,
   type FerndeskTicket,
+  type FerndeskTranslation,
   type FerndeskUser,
   ferndesk,
 } from "../ferndesk";
@@ -225,6 +226,7 @@ export const ferndeskSource: ImportSourceDefinition = {
       isDraftDiffersFromLive: a.status === "published",
       createdAt: a.createdAt,
       updatedAt: a.updatedAt,
+      url: a.url,
     });
     return {
       // Every list needs a scope: a key without this one (403) is still a key Ferndesk accepts, and the parts' checks say what it can't read.
@@ -322,6 +324,20 @@ export const ferndeskSource: ImportSourceDefinition = {
           return full && { id, title, body: full.contentHtml ?? "" };
         },
         articleExists: async (id) => (await unlessGone(api.get(article(id)))) !== null,
+        language: () => defaultLanguage(),
+        // Each translation published there, its slug its address's last segment without its short id.
+        articleVersions: async ({ id }) => {
+          const listed = (await unlessGone(api.get<FerndeskTranslation[]>(`${article(id)}/translations`))) ?? [];
+          const versions = [];
+          for (const { language } of listed.filter((t) => t.language !== null)) {
+            const t = await unlessGone(api.get<FerndeskTranslation>(`${article(id)}/translations/${encodeURIComponent(language)}`, { format: "html" }));
+            if (t?.status === "published" && language !== (await defaultLanguage())) {
+              const last = pathOf(t.url ?? null).split("/").filter(Boolean).at(-1) ?? "";
+              versions.push({ locale: language, title: t.title, body: t.contentHtml ?? "", slug: last.replace(/-[A-Za-z0-9]{4,12}$/, "") || null, url: t.url });
+            }
+          }
+          return versions;
+        },
         // The helpdesk's (spam left out), then the AI assistant's. Each listed without its messages: `conversation` reads them.
         conversations: async (cursor, limit): Promise<Page<FeaturebaseConversation>> => {
           if (!cursor || cursor.startsWith(HELPDESK)) {

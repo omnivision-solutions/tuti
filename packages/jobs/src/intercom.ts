@@ -172,4 +172,10 @@ export type IntercomArticle = {
   help_center_audience?: string | null;
   created_at?: number | null;
   updated_at?: number | null;
+  /** A multilingual help center's: its default locale, and its content in each locale (its default's too). */
+  default_locale?: string | null;
+  translated_content?: Record<string, IntercomArticleContent | string | null> | null;
 };
+
+/** An article's content in one locale (its `translated_content`). */
+export type IntercomArticleContent = { title?: string | null; description?: string | null; body?: string | null; state?: "published" | "draft"; url?: string | null };

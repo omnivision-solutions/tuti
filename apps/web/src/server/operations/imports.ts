@@ -1,12 +1,13 @@
 import { type ImportSource, prisma, type Prisma } from "@tuti/db";
-import { continueImport, failStaleImports, type ImportCounts, IMPORT_KEY, IMPORT_SOURCES as SOURCES, type ImportSourceDefinition, importStale, importDue, lockProject, nextStep, resumeImport } from "@tuti/jobs";
-import { boardLimit, log, planDisplay, type PlanKey, plansAbove } from "@tuti/shared";
+import { continueImport, failStaleImports, type ImportCounts, IMPORT_KEY, IMPORT_SOURCES as SOURCES, type ImportSourceDefinition, importStale, importDue, lockProject, nextStep, offeredLanguage, resumeImport } from "@tuti/jobs";
+import { boardLimit, isLanguage, LANGUAGES, log, planDisplay, type PlanKey, plansAbove } from "@tuti/shared";
 import { sealValue } from "@tuti/shared/signed";
 import { mediaStorage } from "@tuti/shared/storage";
 import { z } from "zod";
 
 import { IMPORT_PARTS, IMPORT_SOURCES, type ImportPart, type ImportSourceInfo, type ImportSourceKey, missingNeed } from "@/lib/import-parts";
 
+import { forgetLanguages } from "../language-addresses";
 import { defineOperation, OperationError } from "./define";
 
 /**
@@ -188,6 +189,69 @@ export const getImportSettings = defineOperation({
   },
 });
 
+/** What imports.start answers when the team must confirm the portal's language first (its message asks it). */
+export const CONFIRM_LANGUAGE = "confirm_language";
+
+/**
+ * Whether the project has no text of its own yet: no other languages, no articles, collections, tabs, changelog entries or
+ * posts, and only the board it came with, as it came.
+ */
+async function textless(tx: Prisma.TransactionClient, projectId: string) {
+  const where = { projectId };
+  const [languages, articles, collections, tabs, entries, posts, boards] = await Promise.all([
+    tx.projectLanguage.count({ where }),
+    tx.article.count({ where }),
+    tx.collection.count({ where }),
+    tx.docsTab.count({ where }),
+    tx.changelogEntry.count({ where }),
+    tx.post.count({ where }),
+    tx.board.findMany({ where, select: { slug: true, name: true, description: true } }),
+  ]);
+  const asCame = boards.every((board) => board.slug === "feature-requests" && board.name === "Feature requests" && !board.description);
+  return languages + articles + collections + tabs + entries + posts === 0 && boards.length <= 1 && asCame;
+}
+
+/**
+ * The source's help center's default language must be the project's (docs/plan.md L19), so none of its text is relabelled:
+ * a project with no text of its own yet takes it, once the team confirms (`take`), if it's a language Tuti offers; any
+ * other is refused, saying why. A source that doesn't say passes.
+ */
+async function sourceLanguage(projectId: string, source: ImportSourceDefinition, said: string | null, take: boolean) {
+  if (!said) {
+    return;
+  }
+  const code = offeredLanguage(said);
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { language: true, slug: true } });
+  if (code === project.language) {
+    return;
+  }
+  const ours = isLanguage(project.language) ? LANGUAGES[project.language].name : project.language;
+  if (!code) {
+    throw new OperationError(400, "other_language", `${source.name}'s help center is in a language Tuti doesn't offer yet (${said}), and its articles can't come in as ${ours}. Leave Help center out.`);
+  }
+  const theirs = LANGUAGES[code].name;
+  const refused = new OperationError(
+    400,
+    "other_language",
+    `${source.name}'s help center is in ${theirs} and your portal is in ${ours}, so its articles can't come in. Import it into a new project, or leave Help center out.`,
+  );
+  const taken = await prisma.$transaction(async (tx) => {
+    await lockProject(tx, projectId);
+    if (!(await textless(tx, projectId))) {
+      throw refused;
+    }
+    if (!take) {
+      return false;
+    }
+    await tx.project.update({ where: { id: projectId }, data: { language: code } });
+    return true;
+  });
+  if (!taken) {
+    throw new OperationError(409, CONFIRM_LANGUAGE, `Your portal's language becomes ${LANGUAGES[code].native}, including its own text.`);
+  }
+  forgetLanguages(project.slug);
+}
+
 export const startImport = defineOperation({
   name: "imports.start",
   title: "Start an import",
@@ -237,6 +301,13 @@ export const startImport = defineOperation({
           "For a source whose API doesn't say who may see each post (Frill): whether its posts come onto a Public board; without it the board is made Private and each post Private (400 for another source)",
         )
         .meta({ examples: [false] }),
+      takeLanguage: z
+        .boolean()
+        .optional()
+        .describe(
+          "With Help center: its default language must be the portal's. One with no text of its own yet takes the help center's (a language Tuti offers) once this is true; without it that's a 409 (confirm_language) saying the change. Any other mismatch is 400",
+        )
+        .meta({ examples: [false] }),
     })
     .superRefine(({ source, key, parts, publishArticles, publicPosts }, ctx) => {
       const { name, credential, parts: has, askPublish, askPostVisibility } = IMPORT_SOURCES[source] as ImportSourceInfo;
@@ -279,6 +350,12 @@ export const startImport = defineOperation({
       await connection.checks[part]!().catch((error: unknown) =>
         refusal(source, error, { code: "cant_read", message: `This key can't read ${label(part)} in ${source.name}. Use a key that can, or leave ${label(part)} out.` }),
       );
+    }
+    if (parts.includes("docs") && connection.read.language) {
+      const said = await connection.read.language().catch((error: unknown) =>
+        refusal(source, error, { code: "cant_read", message: `This key can't read ${label("docs")} in ${source.name}. Use a key that can, or leave ${label("docs")} out.` }),
+      );
+      await sourceLanguage(projectId, source, said, input.takeLanguage ?? false);
     }
     // Under the project's lock: two starts at once make one.
     const started = await prisma.$transaction(async (tx) => {
