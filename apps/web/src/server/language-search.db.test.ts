@@ -1,7 +1,7 @@
 import { type Doc, toChunks } from "@tuti/content";
 import { prisma } from "@tuti/db";
 import { embedTranslation } from "@tuti/jobs";
-import { articleChunkText } from "@tuti/shared";
+import { articleChunkText, toVectorLiteral } from "@tuti/shared";
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
@@ -249,11 +249,17 @@ test("a version made from an older English with many close sections can't crowd 
 test("however many outdated translations are closer than a current one kept up to date, the current one answers", async () => {
   withAi();
   model.embeddings.setVector("Wie zahle ich?", along(1));
-  // More than the 48 translations an answer looked at (eight times its 6 sections).
+  // More than the 48 translations an answer looked at (eight times its 6 sections): published articles with an outdated
+  // German version each, its section closer than the current one's, written as the jobs leave them (a few rows each).
+  const close = toVectorLiteral([...along(0.99), ...Array<number>(1534).fill(0)]);
   for (let i = 1; i <= 49; i++) {
-    model.embeddings.setVector(articleChunkText(`Alt ${i}`, { heading: "", text: `Alte Preise ${i}.` }, []), along(0.99));
-    const old = await article(`Old ${i}`, `Old prices ${i}.`, { title: `Alt ${i}`, slug: `alt-${i}`, body: `Alte Preise ${i}.`, stale: true });
-    await embedTranslation(old.versionId!, log);
+    const old = await prisma.article.create({ data: { projectId: project.id, slug: `old-${i}`, title: `Old ${i}`, body: `Old prices ${i}.`, publishedAt: new Date() } });
+    const version = await prisma.articleTranslation.create({
+      data: { articleId: old.id, projectId: project.id, language: "de", title: `Alt ${i}`, slug: `alt-${i}`, body: `Alte Preise ${i}.`, publishedAt: new Date(), automatic: true, sourceHash: "an older English" },
+    });
+    await prisma.$executeRaw`
+      INSERT INTO article_translation_chunk (id, "translationId", "articleId", "projectId", language, position, heading, text, model, "contentHash", embedding)
+      VALUES (gen_random_uuid()::text, ${version.id}, ${old.id}, ${project.id}, 'de', 0, '', ${`Alte Preise ${i}.`}, 'fake', 'fake', ${close}::vector)`;
   }
   model.embeddings.setVector(articleChunkText("Abrechnung", { heading: "", text: "Mit Karte zahlen." }, []), along(0.9));
   const billing = await article("Billing", "Pay by card.", { title: "Abrechnung", slug: "abrechnung", body: "Mit Karte zahlen.", kept: true });
@@ -263,8 +269,7 @@ test("however many outdated translations are closer than a current one kept up t
   const sent = JSON.stringify(model.requests.at(-1)!.messages);
   expect(sent).toContain("Mit Karte zahlen.");
   expect(sent).not.toContain("Alte Preise");
-  // 49 articles, each embedded: more than the default 5 s on a loaded machine.
-}, 30_000);
+});
 
 test("the search box as the reader types at a language's address: current translations (the team's, and ones kept up to date from the English as it is) at their slug there; one made from an older English by its English", async () => {
   await article("Billing", "Pay by card.", { title: "Abrechnung", slug: "abrechnung", body: "Mit Karte zahlen." });
