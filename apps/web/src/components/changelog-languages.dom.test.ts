@@ -5,25 +5,21 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { TRPCClientError } from "@trpc/client";
 
-// The version's Save and Keep up to date, as each is answered here: what a save sent (the form) and a Keep's switch,
-// answered `{ version }` or `{ error, changed? }` as the editor reads them.
-const saveChangelogVersion = vi.fn();
-const keepChangelogVersionUpToDate = vi.fn();
-/** changelog.saveTranslation through /api/trpc: a save (its form's fields) or a Keep up to date, answered by the fakes above. */
-const saveTranslation = vi.fn(async (input: { project: string; number: number; language: string; title?: string; content?: unknown; version: string; keepUpToDate?: boolean }) => {
-  const form = new FormData();
-  for (const [name, value] of Object.entries({ title: input.title, content: input.content, version: input.version })) {
-    if (value !== undefined) form.set(name, String(value));
-  }
-  const answer = (await (input.keepUpToDate === undefined
-    ? saveChangelogVersion(input.project, input.number, input.language, {}, form)
-    : keepChangelogVersionUpToDate(input.project, input.number, input.language, input.keepUpToDate, input.version))) as { version?: string; error?: string; changed?: boolean };
-  if (answer.error) {
-    // Refused as the router refuses: its message, and the operation's code ("changed": changed meanwhile).
-    throw Object.assign(new TRPCClientError(answer.error), { shape: { message: answer.error }, data: { code: answer.changed ? "changed" : "refused" } });
-  }
-  return { version: answer.version };
-});
+type TranslationInput = { project: string; number: number; language: string; title?: string; content?: unknown; version: string; keepUpToDate?: boolean };
+/** changelog.saveTranslation through /api/trpc: a Save (its title and text) or a Keep up to date (`keepUpToDate`), answered by each test. */
+const saveTranslation = vi.fn<(input: TranslationInput) => Promise<{ version: string }>>();
+/** Refused as the router refuses: its message, and the operation's code ("changed": changed meanwhile). */
+const refused = (message: string, code = "refused") => Object.assign(new TRPCClientError(message), { shape: { message }, data: { code } });
+const sent = () => saveTranslation.mock.calls.map(([input]) => input);
+/** What the n-th Save sent (from the end, if negative). */
+const saved = (n: number) => sent().filter((input) => input.keepUpToDate === undefined).at(n)!;
+/** The Keep up to date switches sent. */
+const kept = () => sent().filter((input) => input.keepUpToDate !== undefined);
+/** A Keep up to date's call, as the hook sends it. */
+const keepCall = (keepUpToDate: boolean, version: string) => ({ project: "acme", number: 1, language: "de", keepUpToDate, version });
+/** Saves and Keep up to dates answered apart. */
+const answerEach = (save: (input: TranslationInput) => Promise<{ version: string }>, keep: (input: TranslationInput) => Promise<{ version: string }>) =>
+  saveTranslation.mockImplementation((input) => (input.keepUpToDate === undefined ? save(input) : keep(input)));
 // The editor's saving context (its Save in the top bar says when it's saving), without the rest of the changelog editor.
 const setPending = vi.fn();
 const ChangelogSavingContext = createContext<{ setPending: (pending: boolean) => void } | null>(null);
@@ -49,10 +45,7 @@ const roots: Root[] = [];
 /** The images' addresses the page passes (its media map), for the next render. */
 let shownMedia: Record<string, string> | null = null;
 beforeEach(() => {
-  saveChangelogVersion.mockReset();
-  keepChangelogVersionUpToDate.mockReset();
-  // Its calls counted from each test's own start (its answers come from the two fakes above, reset too).
-  saveTranslation.mockClear();
+  saveTranslation.mockReset();
   setPending.mockReset();
   shownMedia = null;
   router.refresh.mockReset();
@@ -122,12 +115,9 @@ const token = () => document.querySelector<HTMLInputElement>('input[name="versio
 
 test("a Publish that took new translations goes on from the saved version only with the page's refresh: typing in between stays against what was shown, so saving it is refused as changed", async () => {
   const held = holdRefresh();
-  // The publish answers when the test says, refreshing first (AGENTS.md), as ArticleVersionEditor's does.
+  // The publish answers when the test says; the hook then refreshes the page (held here).
   let answer = () => {};
-  saveChangelogVersion.mockImplementation(() => new Promise((resolve) => (answer = () => {
-    router.refresh();
-    resolve({ version: "v2" });
-  })));
+  saveTranslation.mockImplementation(() => new Promise((resolve) => (answer = () => resolve({ version: "v2" }))));
   const { render: rerender } = await form();
   type(title(), "Dunkler Modus für alle");
   // Publish, taking the new translation of a section behind (it replaces what was sent there).
@@ -148,23 +138,21 @@ test("a Publish that took new translations goes on from the saved version only w
   await act(async () => held.refreshed());
   // The page read again with the taken translation (new text: the form mounted afresh, carrying the typing): saved, it
   // goes with the token it was typed against, and the server refuses it as changed.
-  saveChangelogVersion.mockImplementation(async (_project, _number, _language, _state, data: FormData) =>
-    data.get("version") === "v2" ? { version: "v3" } : { error: "It changed since you opened it" },
-  );
+  saveTranslation.mockImplementation(async (input) => {
+    if (input.version !== "v2") throw refused("It changed since you opened it", "changed");
+    return { version: "v3" };
+  });
   await rerender({ version: "v2", content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Neu übersetzt." }] }] } });
   expect(title().value).toBe("Dunkler Modus für alle, getippt");
   for (const name of ["intent", "take"]) document.querySelector(`input[name="${name}"]`)?.remove();
   await submit();
-  expect((saveChangelogVersion.mock.calls.at(-1)![4] as FormData).get("version")).toBe("v1");
+  expect(saved(-1).version).toBe("v1");
   expect(document.body.textContent).toContain("It changed since you opened it");
 });
 
 test("a plain Save goes on from the saved version at once: typed before its refresh lands, the next Save goes through", async () => {
   const held = holdRefresh();
-  saveChangelogVersion.mockImplementation(async () => {
-    router.refresh();
-    return { version: "v2" };
-  });
+  saveTranslation.mockResolvedValue({ version: "v2" });
   await form();
   type(title(), "Dunkler Modus für alle");
   await submit();
@@ -172,21 +160,21 @@ test("a plain Save goes on from the saved version at once: typed before its refr
   expect(token()).toBe("v2");
   type(title(), "Dunkler Modus für alle, jetzt");
   await submit();
-  expect((saveChangelogVersion.mock.calls[1]![4] as FormData).get("version")).toBe("v2");
+  expect(saved(1).version).toBe("v2");
   // (Its refreshes let go: a pending transition would hold up the next test's.)
   await act(async () => held.refreshed());
 });
 
 test("a failed save keeps what was typed and says why; the top bar's Save shows it's saving meanwhile", async () => {
-  let answer = (_: unknown) => {};
-  saveChangelogVersion.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  let fail = (_: unknown) => {};
+  saveTranslation.mockReturnValue(new Promise((_, reject) => (fail = reject)));
   await form();
   type(title(), "Dunkler Modus für alle");
   await submit();
   expect(setPending).toHaveBeenLastCalledWith(true);
   // The version read goes with it.
-  expect((saveChangelogVersion.mock.calls[0]![4] as FormData).get("version")).toBe("v1");
-  await act(async () => answer({ error: "It or the entry changed since you opened it" }));
+  expect(saved(0).version).toBe("v1");
+  await act(async () => fail(refused("It or the entry changed since you opened it", "changed")));
   expect(setPending).toHaveBeenLastCalledWith(false);
   expect(title().value).toBe("Dunkler Modus für alle");
   expect(document.body.textContent).toContain("It or the entry changed since you opened it");
@@ -195,46 +183,46 @@ test("a failed save keeps what was typed and says why; the top bar's Save shows 
 });
 
 test("a save and a Keep up to date that land read the page again, as their server actions did", async () => {
-  saveChangelogVersion.mockResolvedValue({ version: "v2" });
-  keepChangelogVersionUpToDate.mockResolvedValue({ version: "v3" });
+  answerEach(async () => ({ version: "v2" }), async () => ({ version: "v3" }));
   await form();
   type(title(), "Dunkler Modus für alle");
   await submit();
   expect(router.refresh).toHaveBeenCalledTimes(1);
   await act(async () => keep().click());
-  expect(keepChangelogVersionUpToDate).toHaveBeenCalled();
+  expect(kept()).toHaveLength(1);
   expect(router.refresh).toHaveBeenCalledTimes(2);
 });
 
 test("a Keep up to date asked for while a save is on its way waits for it: one at a time, in the order asked", async () => {
-  let answer = (_: unknown) => {};
-  saveChangelogVersion.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-  // The save before it changed the text: from the token it was asked from, it's refused as changed meanwhile.
-  keepChangelogVersionUpToDate.mockResolvedValue({ error: "It or the entry changed since you opened it", changed: true });
+  let answer = (_: { version: string }) => {};
+  // The save before it changed the text: from the token it was asked from, the Keep is refused as changed meanwhile.
+  answerEach(() => new Promise((resolve) => (answer = resolve)), async () => {
+    throw refused("It or the entry changed since you opened it", "changed");
+  });
   await form();
   type(title(), "Dunkler Modus für alle");
   await submit();
   await act(async () => keep().click());
   // Not sent while the save is on its way: it could land first, and the save's answer would undo it.
   expect(saveTranslation).toHaveBeenCalledTimes(1);
-  expect(keepChangelogVersionUpToDate).not.toHaveBeenCalled();
+  expect(kept()).toHaveLength(0);
   await act(async () => answer({ version: "v2" }));
   expect(saveTranslation).toHaveBeenCalledTimes(2);
   // From the token it was asked from, never one the save answered: what Keep up to date's confirmation accounted for. The
   // text changed since, so it's refused and says so, the switch put back (never a translation over the text just written).
-  expect(keepChangelogVersionUpToDate).toHaveBeenCalledWith("acme", 1, "de", false, "v1");
+  expect(saveTranslation).toHaveBeenCalledWith(keepCall(false, "v1"));
   expect(keep().checked).toBe(true);
   expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("It changed meanwhile"));
 });
 
 test("Keep up to date follows what's saved, and unsaved edits stay as it changes", async () => {
-  keepChangelogVersionUpToDate.mockResolvedValue({ version: "v-kept" });
+  saveTranslation.mockResolvedValue({ version: "v-kept" });
   const { render } = await form();
   expect(keep().checked).toBe(true);
   type(title(), "Noch nicht gespeichert");
   keep().focus();
   await act(async () => keep().click());
-  expect(keepChangelogVersionUpToDate).toHaveBeenCalledWith("acme", 1, "de", false, "v1");
+  expect(saveTranslation).toHaveBeenCalledWith(keepCall(false, "v1"));
   // The page's next read: saved off, the same text.
   await render({ keepUpToDate: false, version: "v2" });
   expect(keep().checked).toBe(false);
@@ -251,33 +239,29 @@ test("Keep up to date follows what's saved, and unsaved edits stay as it changes
   expect(keep().checked).toBe(false);
 });
 
-test("turning Keep up to date on over a draft saved and not published asks first: it's the team's text too", async () => {
-  await form({ state: "unwritten", keepUpToDate: false, own: true });
+test.each([
+  { text: "the team's own text", state: "written" as const },
+  { text: "a draft saved and not published (the team's text too)", state: "unwritten" as const },
+])("turning Keep up to date on over $text asks first", async ({ state }) => {
+  saveTranslation.mockResolvedValue({ version: "v-kept" });
+  await form({ state, keepUpToDate: false, own: true });
   await act(async () => keep().click());
-  expect(keepChangelogVersionUpToDate).not.toHaveBeenCalled();
-  expect(document.body.textContent).toContain("Translate it again?");
-});
-
-test("turning Keep up to date on over the team's own text asks first", async () => {
-  keepChangelogVersionUpToDate.mockResolvedValue({ version: "v-kept" });
-  await form({ state: "written", keepUpToDate: false });
-  await act(async () => keep().click());
-  expect(keepChangelogVersionUpToDate).not.toHaveBeenCalled();
+  expect(saveTranslation).not.toHaveBeenCalled();
   expect(document.body.textContent).toContain("Translate it again?");
   const button = [...document.querySelectorAll("button")].find((each) => each.textContent === "Translate again")!;
   await act(async () => button.click());
-  expect(keepChangelogVersionUpToDate).toHaveBeenCalledWith("acme", 1, "de", true, "v1");
+  expect(saveTranslation).toHaveBeenCalledWith(keepCall(true, "v1"));
 });
 
 test("a save that leaves the text as it was is what the next save goes from; the switch ignores changes while it saves, keeping focus", async () => {
-  saveChangelogVersion.mockResolvedValueOnce({ version: "v2" }).mockResolvedValueOnce({ version: "v3" });
+  saveTranslation.mockResolvedValueOnce({ version: "v2" }).mockResolvedValueOnce({ version: "v3" });
   await form({ state: "setting", keepUpToDate: false });
   // Saved unchanged (to clear the product setting's mark), then again: the second goes with the first's new token.
   await submit();
   await submit();
-  expect((saveChangelogVersion.mock.calls[1]![4] as FormData).get("version")).toBe("v2");
-  let answer = (_: unknown) => {};
-  keepChangelogVersionUpToDate.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  expect(saved(1).version).toBe("v2");
+  let answer = (_: { version: string }) => {};
+  saveTranslation.mockReturnValue(new Promise((resolve) => (answer = resolve)));
   await form({ code: "de", keepUpToDate: true });
   const second = document.querySelectorAll<HTMLInputElement>('[role="switch"]')[1]!;
   second.focus();
@@ -285,19 +269,19 @@ test("a save that leaves the text as it was is what the next save goes from; the
   expect(second.disabled).toBe(false);
   expect(second.getAttribute("aria-disabled")).toBe("true");
   await act(async () => second.click());
-  expect(keepChangelogVersionUpToDate).toHaveBeenCalledTimes(1);
-  await act(async () => answer({}));
+  expect(kept()).toHaveLength(1);
+  await act(async () => answer({ version: "v4" }));
   expect(document.activeElement).toBe(second);
 });
 
 test("the switch goes from the page's latest read, not the token the text was loaded with; refused as changed, it says so and goes back", async () => {
-  keepChangelogVersionUpToDate.mockResolvedValueOnce({ error: "changed", changed: true }).mockResolvedValueOnce({ version: "v-on" });
+  saveTranslation.mockRejectedValueOnce(refused("changed", "changed")).mockResolvedValueOnce({ version: "v-on" });
   // No text of the team's (`own` false): turning it on doesn't ask first, so the toggle goes straight to the server.
   const { render } = await form({ keepUpToDate: false, state: "current", own: false });
   // The English edited since, the page read again: a new token, the same text.
   await render({ keepUpToDate: false, state: "translating", version: "v2", own: false });
   await act(async () => keep().click());
-  expect(keepChangelogVersionUpToDate).toHaveBeenLastCalledWith("acme", 1, "de", true, "v2");
+  expect(saveTranslation).toHaveBeenLastCalledWith(keepCall(true, "v2"));
   // Nothing typed (the switch's own click isn't an edit): the page is read again.
   expect(router.refresh).toHaveBeenCalledTimes(1);
   expect(toast.error).toHaveBeenCalledWith("It changed meanwhile: shown as it is now. Try again.");
@@ -305,7 +289,7 @@ test("the switch goes from the page's latest read, not the token the text was lo
   // The page read again (the action refreshed it): the next try goes from that read.
   await render({ keepUpToDate: false, state: "translating", version: "v3", own: false });
   await act(async () => keep().click());
-  expect(keepChangelogVersionUpToDate).toHaveBeenLastCalledWith("acme", 1, "de", true, "v3");
+  expect(saveTranslation).toHaveBeenLastCalledWith(keepCall(true, "v3"));
   expect(keep().checked).toBe(true);
   // Nothing typed: Save goes from the newest read, here the one its own toggle got back.
   expect(document.querySelector<HTMLInputElement>('input[name="version"]')!.value).toBe("v-on");
@@ -313,46 +297,40 @@ test("the switch goes from the page's latest read, not the token the text was lo
 
 test("Keep up to date goes on from the new version at once: typed before its refresh lands, the next Save goes through", async () => {
   const held = holdRefresh();
-  keepChangelogVersionUpToDate.mockImplementation(async () => {
-    router.refresh();
-    return { version: "v2" };
-  });
-  saveChangelogVersion.mockResolvedValue({ version: "v3" });
+  answerEach(async () => ({ version: "v3" }), async () => ({ version: "v2" }));
   await form();
   await act(async () => keep().click());
   // Answered, its refresh still on its way: typed, and saved from the switch's version.
   type(title(), "Dunkler Modus für alle");
   await submit();
-  expect((saveChangelogVersion.mock.calls[0]![4] as FormData).get("version")).toBe("v2");
+  expect(saved(0).version).toBe("v2");
   await act(async () => held.refreshed());
 });
 
 test("a first toggle (no version yet) gives Save the new version's token, so the next save isn't refused", async () => {
-  keepChangelogVersionUpToDate.mockResolvedValue({ version: "v-made" });
-  saveChangelogVersion.mockResolvedValue({ version: "v-saved" });
+  answerEach(async () => ({ version: "v-saved" }), async () => ({ version: "v-made" }));
   await form({ state: "unwritten", keepUpToDate: false, version: "v-none", own: false });
   await act(async () => keep().click());
-  expect(keepChangelogVersionUpToDate).toHaveBeenCalledWith("acme", 1, "de", true, "v-none");
+  expect(saveTranslation).toHaveBeenCalledWith(keepCall(true, "v-none"));
   await submit();
-  expect((saveChangelogVersion.mock.calls[0]![4] as FormData).get("version")).toBe("v-made");
+  expect(saved(0).version).toBe("v-made");
 });
 
 test("a toggle's token is taken for Save only where the form's text goes from the read it acted on; edits from an older read keep its token", async () => {
-  keepChangelogVersionUpToDate.mockResolvedValue({ version: "v-after" });
-  saveChangelogVersion.mockResolvedValue({ version: "v-saved" });
+  answerEach(async () => ({ version: "v-saved" }), async () => ({ version: "v-after" }));
   const { render } = await form({ keepUpToDate: true, version: "v1" });
   await act(async () => type(title(), "Bearbeitet"));
   // The English edited meanwhile: the page's new read, the form's text still from v1.
   await render({ keepUpToDate: true, version: "v2" });
   await act(async () => keep().click());
-  expect(keepChangelogVersionUpToDate).toHaveBeenCalledWith("acme", 1, "de", false, "v2");
+  expect(saveTranslation).toHaveBeenCalledWith(keepCall(false, "v2"));
   await submit();
   // Still v1's: the server refuses an edit made before the English changed.
-  expect((saveChangelogVersion.mock.calls[0]![4] as FormData).get("version")).toBe("v1");
+  expect(saved(0).version).toBe("v1");
 });
 
 test("a toggle refused as changed with edits typed keeps them: the page isn't read again over them", async () => {
-  keepChangelogVersionUpToDate.mockResolvedValue({ error: "changed", changed: true });
+  saveTranslation.mockRejectedValue(refused("changed", "changed"));
   await form({ keepUpToDate: true });
   await act(async () => type(title(), "Korrigiert, nicht gespeichert"));
   await act(async () => keep().click());
@@ -363,7 +341,7 @@ test("a toggle refused as changed with edits typed keeps them: the page isn't re
 });
 
 test("the version's language is on its title and text only, the default language's while it's still that text; the line and errors stay the app's", async () => {
-  saveChangelogVersion.mockResolvedValue({ error: "It or the entry changed since you opened it" });
+  saveTranslation.mockRejectedValue(refused("It or the entry changed since you opened it", "changed"));
   await form();
   const text = () => document.querySelector('[role="textbox"][aria-label="What changed"]')!;
   expect(title().lang).toBe("de");
@@ -372,15 +350,18 @@ test("the version's language is on its title and text only, the default language
   const error = [...document.querySelectorAll("p, div")].find((each) => each.textContent === "It or the entry changed since you opened it")!;
   expect(error.closest("[lang]")).toBeNull();
   expect(document.querySelectorAll("[lang]")).toHaveLength(2);
-  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
-  document.body.replaceChildren();
-  await form({ state: "unwritten", keepUpToDate: false, own: false });
-  expect(title().lang).toBe("en");
-  expect(text().getAttribute("lang")).toBe("en");
+  // Not written yet, or its first translation on its way (or failing): the default language's text, and its lang.
+  for (const shown of [{ state: "unwritten", keepUpToDate: false }, { state: "waiting", keepUpToDate: true, title: "Dark mode" }] as const) {
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    document.body.replaceChildren();
+    await form({ ...shown, own: false });
+    expect(title().lang).toBe("en");
+    expect(text().getAttribute("lang")).toBe("en");
+  }
 });
 
 test("an edit in the text that fires no input event (Enter, paste, drop) counts as typed: a refused toggle doesn't read the page again over it", async () => {
-  keepChangelogVersionUpToDate.mockResolvedValue({ error: "changed", changed: true });
+  saveTranslation.mockRejectedValue(refused("changed", "changed"));
   await form({ keepUpToDate: true });
   const editor = (document.querySelector('[role="textbox"][aria-label="What changed"]') as HTMLElement & { editor: { commands: { insertContent: (text: string) => void } } }).editor;
   await act(async () => editor.commands.insertContent(" Neu."));
@@ -390,39 +371,33 @@ test("an edit in the text that fires no input event (Enter, paste, drop) counts 
 });
 
 test("text typed while the toggle's request is on its way counts: its refusal doesn't read the page again over it", async () => {
-  let answer = (_: unknown) => {};
-  keepChangelogVersionUpToDate.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  let fail = (_: unknown) => {};
+  saveTranslation.mockReturnValue(new Promise((_, reject) => (fail = reject)));
   await form({ keepUpToDate: true });
   await act(async () => keep().click());
   await act(async () => type(title(), "Während der Anfrage getippt"));
-  await act(async () => answer({ error: "changed", changed: true }));
+  await act(async () => fail(refused("changed", "changed")));
   expect(router.refresh).not.toHaveBeenCalled();
   expect(title().value).toBe("Während der Anfrage getippt");
 });
 
 test("a form with nothing typed goes from the page's new read; one with edits keeps the token they were made from", async () => {
-  saveChangelogVersion.mockResolvedValue({ version: "v-saved" });
+  saveTranslation.mockResolvedValue({ version: "v-saved" });
   const { render } = await form({ version: "v1" });
   // The page read again (the English edited, say), the text the same: nothing typed, so Save goes from it.
   await render({ version: "v2" });
   await submit();
-  expect((saveChangelogVersion.mock.calls[0]![4] as FormData).get("version")).toBe("v2");
+  expect(saved(0).version).toBe("v2");
   // Edited, then read again: the edit keeps the token it was made from, so the server refuses it.
   await act(async () => type(title(), "Bearbeitet"));
   await render({ version: "v3" });
   await submit();
-  expect((saveChangelogVersion.mock.calls[1]![4] as FormData).get("version")).toBe("v-saved");
-});
-
-test("text shown in the version's place (its first translation on its way, or failing) carries the default language's lang", async () => {
-  await form({ state: "waiting", keepUpToDate: true, own: false, title: "Dark mode" });
-  expect(title().lang).toBe("en");
-  expect(document.querySelector('[role="textbox"][aria-label="What changed"]')!.getAttribute("lang")).toBe("en");
+  expect(saved(1).version).toBe("v-saved");
 });
 
 test("text typed while a save is on its way stays unsaved: a later read's token isn't taken for it", async () => {
-  let answer = (_: unknown) => {};
-  saveChangelogVersion.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValue({ version: "v-later" });
+  let answer = (_: { version: string }) => {};
+  saveTranslation.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValue({ version: "v-later" });
   const { render } = await form({ version: "v1" });
   await act(async () => type(title(), "Erste Fassung"));
   await submit();
@@ -432,12 +407,12 @@ test("text typed while a save is on its way stays unsaved: a later read's token 
   // The page reads again (the English edited, say): the form still has an unsaved edit, so it keeps its own save's token.
   await render({ version: "v-new" });
   await submit();
-  expect((saveChangelogVersion.mock.calls[1]![4] as FormData).get("version")).toBe("v-saved");
+  expect(saved(1).version).toBe("v-saved");
 });
 
 test("typing while a save is on its way survives the page's next read, which shows what the save stored: the form isn't remounted", async () => {
-  let answer = (_: unknown) => {};
-  saveChangelogVersion.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  let answer = (_: { version: string }) => {};
+  saveTranslation.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
   const { render } = await form({ version: "v1" });
   await act(async () => type(title(), "Gespeicherter Titel"));
   await submit();
@@ -447,13 +422,13 @@ test("typing while a save is on its way survives the page's next read, which sho
   await render({ version: "v-saved", title: "Gespeicherter Titel" });
   expect(title().value).toBe("Gespeicherter Titel, weiter getippt");
   // The carried draft goes from the save's token (its own save, not someone else's change): the next Save isn't refused.
-  saveChangelogVersion.mockResolvedValueOnce({ version: "v-next" });
+  saveTranslation.mockResolvedValueOnce({ version: "v-next" });
   await submit();
-  expect((saveChangelogVersion.mock.calls.at(-1)![4] as FormData).get("version")).toBe("v-saved");
+  expect(saved(-1).version).toBe("v-saved");
 });
 
 test("with nothing typed, a new read's title and text are set in place, and its token taken with them", async () => {
-  saveChangelogVersion.mockResolvedValue({ version: "v-saved" });
+  saveTranslation.mockResolvedValue({ version: "v-saved" });
   const { render } = await form({ version: "v1" });
   const editorText = () => document.querySelector('[role="textbox"][aria-label="What changed"]')!.textContent;
   // A teammate's save (or a translation) lands: its text comes with the new read.
@@ -463,7 +438,7 @@ test("with nothing typed, a new read's title and text are set in place, and its 
   expect(editorText()).toContain("Neue Fassung.");
   // Set in place, not typed: Save goes from that read.
   await submit();
-  expect((saveChangelogVersion.mock.calls[0]![4] as FormData).get("version")).toBe("v2");
+  expect(saved(0).version).toBe("v2");
 });
 
 test("a new read with an image mounts the form afresh, its image shown from the page's addresses", async () => {
@@ -484,8 +459,8 @@ test("text in a new read this editor can't read stays read-only, as on a first r
 });
 
 test("a save's answer that comes after a newer read leaves the newer read's token", async () => {
-  let answer = (_: unknown) => {};
-  saveChangelogVersion.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValue({ version: "v-next" });
+  let answer = (_: { version: string }) => {};
+  saveTranslation.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValue({ version: "v-next" });
   const { render } = await form({ version: "v1" });
   await submit();
   // A newer read lands first (a teammate's save, a translation): the form is mounted afresh with it.
@@ -497,19 +472,19 @@ test("a save's answer that comes after a newer read leaves the newer read's toke
   await render({ version: "v3", title: "Noch neuer" });
   expect(title().value).toBe("Von jemand anderem, ergänzt");
   await submit();
-  expect((saveChangelogVersion.mock.calls[1]![4] as FormData).get("version")).toBe("v2");
+  expect(saved(1).version).toBe("v2");
 });
 
 test("a save's answer that comes after the same text's newer read was taken keeps that read's token", async () => {
-  let answer = (_: unknown) => {};
-  saveChangelogVersion.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValue({ version: "v-next" });
+  let answer = (_: { version: string }) => {};
+  saveTranslation.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValue({ version: "v-next" });
   const { render } = await form({ version: "v1" });
   // Saved as it is (to clear a mark, say), nothing typed; a newer read with the same text lands before its answer.
   await submit();
   await render({ version: "v2" });
   await act(async () => answer({ version: "v-late" }));
   await submit();
-  expect((saveChangelogVersion.mock.calls[1]![4] as FormData).get("version")).toBe("v2");
+  expect(saved(1).version).toBe("v2");
 });
 
 test("an image uploaded into a draft that's carried across a new read still shows: its address goes with the draft", async () => {
@@ -561,10 +536,7 @@ test("an article's version behind English: the orange line says in how many sect
 
 test("Update those sections is off while a save's refresh is on its way: it sends the read the page shows, which the save just changed", async () => {
   const held = holdRefresh();
-  saveChangelogVersion.mockImplementation(async () => {
-    router.refresh();
-    return { version: "v2" };
-  });
+  saveTranslation.mockResolvedValue({ version: "v2" });
   await form({ state: "behind", keepUpToDate: false }, { kind: "article", behind: { count: 1, changes: null, update: vi.fn() } });
   const update = () => [...document.querySelectorAll("button")].find((each) => each.textContent === "Update those sections")!;
   type(title(), "Bezahlt werden, jede Woche");
@@ -578,12 +550,12 @@ test("Update those sections is off while a save's refresh is on its way: it send
 
 test("Update those sections is off while Keep up to date's refresh is on its way too: the switch changed the version", async () => {
   const held = holdRefresh();
-  keepChangelogVersionUpToDate.mockResolvedValue({ version: "v2" });
+  saveTranslation.mockResolvedValue({ version: "v2" });
   await form({ state: "behind", keepUpToDate: true }, { kind: "article", behind: { count: 1, changes: null, update: vi.fn() } });
   const update = () => [...document.querySelectorAll("button")].find((each) => each.textContent === "Update those sections")!;
   // Turned off: no question first (turning it on over the team's text asks).
   await act(async () => keep().click());
-  expect(keepChangelogVersionUpToDate).toHaveBeenCalledTimes(1);
+  expect(kept()).toHaveLength(1);
   expect(update().getAttribute("aria-disabled")).toBe("true");
   await act(async () => held.refreshed());
   expect(update().getAttribute("aria-disabled")).toBe("false");
@@ -663,7 +635,7 @@ test("an article's version kept up to date says publishing English replaces the 
 test("turning an article's Keep up to date on over the team's text asks first: its published sections English changed in take a new translation", async () => {
   await form({ state: "written", keepUpToDate: false }, { kind: "article" });
   await act(async () => keep().click());
-  expect(keepChangelogVersionUpToDate).not.toHaveBeenCalled();
+  expect(saveTranslation).not.toHaveBeenCalled();
   expect(document.body.textContent).toContain("Translate it again?");
   expect(document.body.textContent).toContain("Published sections English changed in since your edits take a new translation.");
 });
