@@ -1,4 +1,4 @@
-import { prisma } from "@tuti/db";
+import { PostStatus, PostVisibility, prisma } from "@tuti/db";
 import { planIncludes } from "@tuti/shared";
 import { z } from "zod";
 
@@ -10,8 +10,15 @@ import { getSession } from "../session";
 import { defineOperation } from "./define";
 import { accountEmails } from "./email-preferences";
 
-/** A page's own parts, by name, as it shows them: an internal read, in no spec and no MCP tool, so each is the page's type. */
-const parts = (keys: string[]) => z.object(Object.fromEntries(keys.map((key) => [key, z.unknown()])));
+/** A post of theirs (one they wrote or voted for) as the Account page lists it. */
+const accountPost = z.object({
+  number: z.number().int(),
+  title: z.string(),
+  status: z.enum(PostStatus),
+  voteCount: z.number().int(),
+  visibility: z.enum(PostVisibility),
+  board: z.object({ slug: z.string() }),
+});
 
 /**
  * What the portal's sign-in and sign-up pages show anyone on its address (`access: "portal"`, before they may read it):
@@ -75,7 +82,23 @@ export const getPortalAccount = defineOperation({
   scope: "read",
   access: "portal",
   input: z.object({}),
-  output: parts(["user", "name", "preferences", "changelog", "posts", "votes", "whyNot", "sso", "boards"]),
+  output: z.object({
+    user: z.object({ name: z.string(), image: z.string().nullable(), email: z.string() }).nullable(),
+    name: z.string(),
+    preferences: z.object({ ownPosts: z.boolean(), followedPosts: z.boolean(), unsubscribed: z.boolean(), changelog: z.boolean() }).nullable(),
+    changelog: z
+      .object({
+        email: z.string().nullable(),
+        reach: z.enum(["unconfirmed", "private", "opted-out", "paused", "gets"]).nullable(),
+        proven: z.boolean(),
+      })
+      .nullable(),
+    posts: z.array(accountPost),
+    votes: z.array(accountPost),
+    whyNot: z.enum(["team", "elsewhere", "notReader", "noAddress", "unconfirmed"]).nullable(),
+    sso: z.boolean(),
+    boards: z.boolean(),
+  }),
   run: async ({ projectId }) => {
     const session = await getSession();
     const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true, slug: true } });

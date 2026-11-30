@@ -113,38 +113,12 @@ const SPEC_VALUES = ["apiReferences.tryTarget", "docs.portalOperation"].flatMap(
   ].map((path) => `${name}: operation.${path}`),
 );
 
-/** Reads that came across as their pages' shapes, not typed yet (H2): this only shrinks, a PR per area. */
-const NOT_TYPED_YET = [
-  "account.portal: boards",
-  "account.portal: changelog",
-  "account.portal: name",
-  "account.portal: posts",
-  "account.portal: preferences",
-  "account.portal: sso",
-  "account.portal: user",
-  "account.portal: votes",
-  "account.portal: whyNot",
-  "portal.frame: address",
-  "portal.frame: boards",
-  "portal.frame: brand",
-  "portal.frame: languages",
-  "portal.frame: name",
-  "portal.frame: newChangelog",
-  "portal.frame: onSite",
-  "portal.frame: ownOrigin",
-  "portal.frame: public",
-  "portal.frame: readable",
-  "portal.frame: widgetOnPortal",
-  "portal.frame: you",
-  "portal.shell: brand",
-];
-
 test("no field of what a reader, a visitor or a key is sent takes anything", () => {
   const found = allOperations
     .filter((operation) => OUTSIDE_THE_TEAM.has(operation.access))
     .flatMap((operation) => [...new Set(takesAnything(operation.output))].map((path) => `${operation.name}: ${path}`));
-  // Both ways: a new one fails, and so does one listed that's typed by now.
-  expect(found.sort()).toEqual([...EDITOR_DOCUMENTS, ...SPEC_VALUES, ...NOT_TYPED_YET].sort());
+  // Both ways: a new one fails, and so does one listed that's typed by now. Only the two lists above are left.
+  expect(found.sort()).toEqual([...EDITOR_DOCUMENTS, ...SPEC_VALUES].sort());
 });
 
 test("a field that takes anything is found wherever it sits, each time its schema is used", () => {

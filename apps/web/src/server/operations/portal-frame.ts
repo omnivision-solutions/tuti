@@ -14,12 +14,13 @@ import { getSession } from "../session";
 import { branding } from "./branding";
 import { hasUnseenAnnouncement } from "./changelog-seen";
 import { defineOperation } from "./define";
+import { colorSchemeOutput, fontsOutput, languagesOutput, shown, shownImage } from "./portal-shell";
 
 /** Docs' article actions, all off: what someone who may not read the portal gets in their place. */
 const NO_CONTENT_ACTIONS = { menu: false, copyMarkdown: false, chatGpt: false, claude: false, updatedDate: false };
 
-/** A page's own parts, by name, as it shows them: an internal read, in no spec and no MCP tool, so each is the page's type. */
-const parts = (keys: string[]) => z.object(Object.fromEntries(keys.map((key) => [key, z.unknown()])));
+/** One of the team's links, its label in the page's language where it's translated (`lang`: that language). */
+const link = z.object({ label: z.string(), url: z.string(), lang: z.string().optional() });
 
 /**
  * Where this request is: the team's own origin, where their HTML may run (their domain, or the site the portal is under;
@@ -57,7 +58,43 @@ export const getPortalFrame = defineOperation({
   scope: "read",
   access: "portal",
   input: z.object({}),
-  output: parts(["name", "address", "public", "brand", "ownOrigin", "onSite", "languages", "readable", "boards", "newChangelog", "you", "widgetOnPortal"]),
+  output: z.object({
+    name: z.string(),
+    address: z.string(),
+    public: z.boolean(),
+    // The portal's look (Customize), as the layout, its metadata and the header and footer use it.
+    brand: z
+      .object({
+        logo: shownImage,
+        logoDark: shownImage,
+        favicon: shownImage,
+        color: z.string().nullable(),
+        headerLinks: z.array(link),
+        footerLinks: z.array(link),
+        poweredBy: z.boolean(),
+        contentActions: z.object({ menu: z.boolean(), copyMarkdown: z.boolean(), chatGpt: z.boolean(), claude: z.boolean(), updatedDate: z.boolean() }),
+        docsHome: z.object({ title: z.string(), subtitle: z.string(), popular: z.boolean(), lang: z.string().optional() }),
+        colorScheme: colorSchemeOutput,
+        themeSwitch: z.boolean(),
+        logoText: z.string(),
+        logoLink: z.string().nullable(),
+        sidebarLinks: z.array(link),
+        seo: z.object({ title: z.string(), description: z.string() }),
+        seoImage: shownImage,
+        fonts: fontsOutput,
+        customCss: z.string(),
+        customHtml: z.string(),
+      })
+      .nullable(),
+    ownOrigin: z.string().nullable(),
+    onSite: z.boolean(),
+    languages: languagesOutput.nullable(),
+    readable: z.boolean(),
+    boards: z.array(z.object({ slug: z.string(), name: z.string(), lang: z.string().optional() })),
+    newChangelog: z.boolean(),
+    you: z.object({ id: z.string(), name: z.string(), image: z.string().nullable() }).nullable(),
+    widgetOnPortal: z.boolean(),
+  }),
   run: async ({ projectId, pageLanguage }) => {
     const project = await prisma.project.findUniqueOrThrow({
       where: { id: projectId },
@@ -91,6 +128,11 @@ export const getPortalFrame = defineOperation({
       public: project.portalAccess === "PUBLIC",
       brand: brand && {
         ...brand,
+        // Its images as the page shows them: not their uploads' ids.
+        logo: shown(brand.logo),
+        logoDark: shown(brand.logoDark),
+        favicon: shown(brand.favicon),
+        seoImage: shown(brand.seoImage),
         // Docs' own (its sidebar links, home and article actions), which a private portal's sign-in page doesn't show: empty.
         // The docs home's words in the page's language where they're translated (docs/plan.md L15).
         docsHome: docsHomeIn(brand.docsHome, project.docsHomeTranslations, pageLanguage),
