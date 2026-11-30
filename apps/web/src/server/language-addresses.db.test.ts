@@ -9,13 +9,13 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { previewToken } from "@/server/auth/preview-session";
 import { proxy } from "@/proxy";
+import { call } from "@/test/call";
 import { createProject, onPortalHost, signUp } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { portalLanguages } from "./language-addresses";
 import { getLanguages, updateLanguages } from "./operations/languages";
 import { createRedirect } from "./operations/redirects";
-import { call } from "./operations/run";
 import { PREVIEW_READER_COOKIE } from "@/server/auth/portal-readers";
 import { portalHref, portalLinkBase, portalLinks } from "@/lib/portal-request";
 

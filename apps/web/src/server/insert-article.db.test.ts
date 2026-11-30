@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { anyArticleToSend, readerToSend, searchDocs } from "@/server/docs-search";
 import { createArticle, deleteArticle, publishArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** "Insert article" in a reply: which articles it offers, and where their links go. */

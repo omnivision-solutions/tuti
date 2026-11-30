@@ -5,6 +5,7 @@ import { prisma } from "@tuti/db";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { POST } from "@/app/api/license/refresh/route";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { issueLicense, testLicensePrivateKey } from "@/test/license";
 
@@ -13,7 +14,6 @@ import { DAY_MS, renewLicense } from "./license-renewal";
 import { signLicense } from "./license-server";
 import { getBranding, updateBranding } from "./operations/branding";
 import { checkLicense } from "./operations/license";
-import { call } from "./operations/run";
 
 vi.mock("@tuti/shared/license-key", async () => (await import("@/test/license")).testLicenseKey);
 

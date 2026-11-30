@@ -3,10 +3,10 @@ import { billingFile } from "@tuti/testkit";
 import { afterEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 import { getLanguages, updateLanguages } from "./languages";
-import { call } from "./run";
 
 afterEach(() => vi.unstubAllEnvs());
 

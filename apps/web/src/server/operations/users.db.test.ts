@@ -6,6 +6,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
 
 import { generateSsoSecret, verifySsoToken } from "@/server/auth/sso";
+import { call } from "@/test/call";
 import { createProject, findSimilarPosts, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 
 import { widgetToken, widgetTokenUser } from "@/server/auth/widget-session";
@@ -18,7 +19,6 @@ import { createComment, createPost } from "./create";
 import { createGroup } from "./groups";
 import { updatePost } from "./manage";
 import { likeComment, setSubscription, setVote, updateProject } from "./more";
-import { call } from "./run";
 import { deleteUser, getUser, listCompanies, listUsers, MAX_USERS_PER_SYNC, syncUsersOperation } from "./users";
 
 /** The project's users (users.*): what the team's app sends, and what reader groups match. */

@@ -8,13 +8,13 @@ import type { groupConditions as groupConditionsSchema } from "@tuti/shared/grou
 
 import { lastingMediaUrl, savedPicture } from "@tuti/shared/media-links";
 import type { Properties } from "@tuti/shared/user-properties";
+import { call } from "@/test/call";
 import { addMember, callerAs, createProject, inGroupNamed, signUp, type TestUser } from "@/test/helpers";
 
 import { syncUsers } from "../project-users";
 import { createCollection, updateCollection } from "./docs";
 import { createGroup, deleteGroup, listGroups, previewGroup, propertiesInUse, propertyNames, updateGroup } from "./groups";
 import { updateProject, updatePropertyFormats } from "./more";
-import { call } from "./run";
 
 /** Reader groups (groups.*, Settings → Groups); what their readers see is in reader-groups.db.test.ts. */
 
