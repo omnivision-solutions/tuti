@@ -1,8 +1,11 @@
 import { prisma } from "@tuti/db";
-import { applyGlossaryChanges, type Glossary, type GlossaryChanges, lockProject, planGlossaryChanges, projectGlossary } from "@tuti/jobs";
-import { contentHash, LANGUAGE_CODES } from "@tuti/shared";
+import { applyGlossaryChanges, type Glossary, type GlossaryChanges, type GlossaryPlan, glossaryRetranslation, lockProject, planGlossaryChanges, projectGlossary } from "@tuti/jobs";
+import { aiEnabled, contentHash, creditsEnabled, creditsPerUsageDollar, LANGUAGE_CODES, listModels } from "@tuti/shared";
 import { z } from "zod";
 
+import { translationCost } from "@/lib/model-tiers";
+
+import { aiModels } from "./ai-models";
 import { defineOperation, OperationError } from "./define";
 
 /** The glossary (docs/plan.md, Languages, L12): terms never translated, or translated one way per language. */
@@ -92,6 +95,13 @@ export const updateGlossary = defineOperation({
         .meta({ examples: ["3f2a9c1e"] }),
       retranslating: z.number().int().describe("Versions kept up to date that use a changed term, translated again").meta({ examples: [3] }),
       behind: z.number().int().describe("Versions the team writes with sections marked behind for a changed term").meta({ examples: [1] }),
+      cost: z
+        .object({
+          dollars: z.number().describe("At the translation model's prices").meta({ examples: [0.012] }),
+          credits: z.number().nullable().describe("In credits, where AI is paid with them; else null").meta({ examples: [1.2] }),
+        })
+        .nullable()
+        .describe("On a dry run, about what translating again costs at most; null when nothing is, or the model's prices aren't known"),
     })
     .describe("The glossary, and what saving it translates again or marks behind"),
   example: { terms: [{ term: "Acme", keep: true }, { term: "Board", translations: { de: "Board", fr: "Tableau" } }] },
@@ -113,6 +123,7 @@ export const updateGlossary = defineOperation({
     // and writes run in it. Planned against the glossary as it was read; saved under the project's lock only if it still is
     // (another save in between: planned again).
     let changes: GlossaryChanges | null = null;
+    let planned: GlossaryPlan | null = null;
     // The saved glossary's version as the save found it (a dry run's answer: what saving over it takes).
     let stored = "";
     // What this save wrote, read back in its transaction: its answer, never a teammate's save after it.
@@ -120,6 +131,7 @@ export const updateGlossary = defineOperation({
     for (let tries = 0; !changes; tries++) {
       const before = await projectGlossary(projectId);
       const plan = await planGlossaryChanges(projectId, before, after);
+      planned = plan;
       changes = await prisma.$transaction(
         async (tx) => {
           await lockProject(tx, projectId);
@@ -152,6 +164,18 @@ export const updateGlossary = defineOperation({
     if (!dryRun) {
       await changes.queue();
     }
-    return { ...(dryRun ? { terms: after.sort((a, b) => a.term.localeCompare(b.term)), hash: stored } : withHash(written)), retranslating: changes.retranslated, behind: changes.behind };
+    const cost = dryRun && changes.retranslated > 0 ? await retranslationCost(projectId, planned!) : null;
+    return { ...(dryRun ? { terms: after.sort((a, b) => a.term.localeCompare(b.term)), hash: stored } : withHash(written)), retranslating: changes.retranslated, behind: changes.behind, cost };
   },
 });
+
+/** About what a glossary save's translating again costs at most (its sections' text at the translation model's prices), or null without AI or prices. */
+async function retranslationCost(projectId: string, plan: GlossaryPlan) {
+  if (!aiEnabled()) {
+    return null;
+  }
+  const listed = new Map((await listModels().catch(() => [])).map((model) => [model.id, model]));
+  const { versions, characters } = glossaryRetranslation(plan);
+  const dollars = translationCost(versions, characters, listed.get((await aiModels(projectId, listed)).translation.used));
+  return dollars === null ? null : { dollars, credits: creditsEnabled() ? dollars * creditsPerUsageDollar() : null };
+}

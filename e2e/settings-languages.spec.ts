@@ -280,6 +280,25 @@ test("an owner edits the glossary: a term's word per language, one never transla
   await expect(terms.getByRole("textbox", { name: "Acme in Deutsch" })).toHaveCount(0);
   await checkpoint(owner, "glossary", { fullPage: false });
 
+  // A German page kept up to date that uses Board: saving would translate it again, so the dialog says about what that costs
+  // (the model's prices; no credits on this server). Cancelled, and the page taken away again: nothing asks the model.
+  const ideas = await api("/articles", { title: "Ideas", body: "Every Board takes ideas." });
+  await api(`/articles/${ideas.slug}/publish`, {});
+  const automaticVersion = (sql: string) => query(sql, [slug, ideas.slug]);
+  await automaticVersion(
+    `INSERT INTO article_translation (id, "articleId", "projectId", language, title, body, automatic, "publishedAt", "updatedAt")
+     SELECT gen_random_uuid()::text, a.id, a."projectId", 'de', 'Ideen', 'Jede Tafel nimmt Ideen.', true, now(), now()
+     FROM article a JOIN project p ON p.id = a."projectId" WHERE p.slug = $1 AND a.slug = $2`,
+  );
+  await pane.getByRole("button", { name: "Save changes" }).click();
+  const costly = owner.getByRole("alertdialog", { name: "Save the glossary?" });
+  await expect(costly).toContainText("Translated again1 page");
+  await expect(costly).toContainText(/CostUp to about \$0\.\d+/);
+  await checkpoint(owner, "glossary-confirm-cost", { fullPage: false });
+  await costly.getByRole("button", { name: "Cancel" }).click();
+  await expect(costly).toBeHidden();
+  await automaticVersion(`DELETE FROM article_translation t USING article a, project p WHERE t."articleId" = a.id AND p.id = a."projectId" AND p.slug = $1 AND a.slug = $2`);
+
   // Saving asks first: the German page using Board is the team's, so it gets its sections to update. What it asks about is
   // the terms as Save found them: an edit made while it works that out (its request held here) isn't saved with them.
   let release!: () => void;

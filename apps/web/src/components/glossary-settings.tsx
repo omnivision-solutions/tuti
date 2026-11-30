@@ -20,8 +20,10 @@ import { type GlossaryTermInput, glossaryKey, mergeMeanwhile, type MergeRow } fr
 
 type Language = { code: string; native: string };
 /** A save's answer: what it translates again and marks behind, and the new version; or why not, with the glossary as it is now when a teammate saved since. */
-type GlossarySaved = { error?: string; retranslating?: number; behind?: number; hash?: string; latest?: { terms: GlossaryTermInput[]; hash: string } };
+type GlossarySaved = { error?: string; retranslating?: number; behind?: number; cost?: Cost; hash?: string; latest?: { terms: GlossaryTermInput[]; hash: string } };
 type Row = MergeRow;
+/** About what translating again costs at most: in credits where AI is paid with them, else dollars; null when not known. */
+type Cost = { dollars: number; credits: number | null } | null;
 
 /** Languages side by side up to this many; with more, each term is a card (as on phones), its languages under it. */
 const MAX_COLUMNS = 3;
@@ -32,6 +34,12 @@ const MAX_COLUMNS = 3;
 const COLUMNS = "@min-[44rem]/settings:grid-cols-[minmax(8rem,1.2fr)_repeat(var(--languages),minmax(6rem,1fr))_7.5rem_2rem]";
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? `1 ${one}` : `${count.toLocaleString("en")} ${many}`);
+
+/** "Up to about 1.2 credits", or "Up to about $0.012" where AI isn't paid with credits. */
+function costLine({ dollars, credits }: NonNullable<Cost>): string {
+  const round = (n: number) => Number(n.toPrecision(2));
+  return credits === null ? `Up to about $${round(dollars)}` : `Up to about ${round(credits)} ${round(credits) === 1 ? "credit" : "credits"}`;
+}
 
 /**
  * Settings → Languages → Glossary (docs/plan.md, Languages, L12): a row per term, its word in each language ("Model decides"
@@ -72,7 +80,7 @@ function GlossaryEditor({ projectSlug, languages, terms, hash }: { projectSlug: 
   const saveGlossary = async (list: GlossaryTermInput[], over: string, dryRun = false): Promise<GlossarySaved> => {
     try {
       const done = await trpc.glossary.update.mutate({ project: projectSlug, terms: list as { term: string; keep: boolean; translations: Record<never, string> }[], hash: over, dryRun });
-      return { retranslating: done.retranslating, behind: done.behind, hash: done.hash };
+      return { retranslating: done.retranslating, behind: done.behind, cost: done.cost, hash: done.hash };
     } catch (error) {
       const refused = { error: errorMessage(error) };
       const now = await trpc.glossary.get.query({ project: projectSlug }).catch(() => null);
@@ -81,7 +89,7 @@ function GlossaryEditor({ projectSlug, languages, terms, hash }: { projectSlug: 
   };
   const [pending, startTransition] = useTransition();
   // The dialog's counts, and the terms they're for: what Save took when it was pressed (edits after it aren't in it, and stay unsaved).
-  const [confirm, setConfirm] = useState<{ retranslating: number; behind: number; terms: GlossaryTermInput[] } | null>(null);
+  const [confirm, setConfirm] = useState<{ retranslating: number; behind: number; cost: Cost; terms: GlossaryTermInput[] } | null>(null);
   const added = useRef(0);
   // The term just added: its field takes focus as it appears.
   const [fresh, setFresh] = useState<string | null>(null);
@@ -164,7 +172,7 @@ function GlossaryEditor({ projectSlug, languages, terms, hash }: { projectSlug: 
         return;
       }
       if ((preview.retranslating ?? 0) + (preview.behind ?? 0) > 0) {
-        setConfirm({ retranslating: preview.retranslating ?? 0, behind: preview.behind ?? 0, terms });
+        setConfirm({ retranslating: preview.retranslating ?? 0, behind: preview.behind ?? 0, cost: preview.cost ?? null, terms });
         return;
       }
       commit(terms);
@@ -256,6 +264,12 @@ function GlossaryEditor({ projectSlug, languages, terms, hash }: { projectSlug: 
                 <>
                   <dt className="text-muted-foreground">To update</dt>
                   <dd>{plural(confirm.behind, "page your team writes", "pages your team writes")}</dd>
+                </>
+              )}
+              {confirm.cost && (
+                <>
+                  <dt className="text-muted-foreground">Cost</dt>
+                  <dd>{costLine(confirm.cost)}</dd>
                 </>
               )}
             </dl>
