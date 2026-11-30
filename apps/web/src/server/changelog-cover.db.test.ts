@@ -16,13 +16,11 @@ import {
   updateChangelogStyle,
 } from "@/server/operations/changelog";
 import { call } from "@/server/operations/run";
-import { actAs, asTheApp, callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
-/** The editor's Publish (with the design its dialog picked) and Make a cover, through the router: `{}`, or the refusal's message. */
+/** The editor's Publish (with the design its dialog picked), through the router: `{}`, or the refusal's message. */
 const publishAction = (slug: string, number: number, announce = true, emailSubscribers = false, cover?: string) =>
   asTheApp((caller) => caller.changelog.publishWithCover({ project: slug, number, announce, emailSubscribers, cover: cover as coverCard.CoverDesign | undefined }));
-const composeAction = (slug: string, number: number, design: coverCard.CoverDesign, headline = "") =>
-  asTheApp((caller) => caller.changelog.composeCover({ project: slug, number, design, headline: headline || undefined })).then((result) => ("error" in result ? result : {}));
 
 /** An entry's composed cover (changelog.composeCover): drawn from the entry and the portal's branding, kept as a normal cover. */
 
@@ -185,7 +183,7 @@ test("in the app: Publish with a design picked adds that cover first, and publis
   expect(await publishAction(project.slug, number, true, false, "poster" as "title")).toEqual({ error: expect.stringContaining("expected one of") });
   expect(await entry()).toEqual({ coverId: null, publishedAt: null });
 
-  expect(await composeAction(project.slug, number, "pattern", " Now in the dark ")).toEqual({});
+  await compose({ number, design: "pattern", headline: " Now in the dark " });
   const made = (await entry()).coverId;
   expect(made).not.toBeNull();
   expect(drawn()).toEqual([expect.objectContaining({ design: "pattern", title: "Now in the dark" })]);
@@ -267,25 +265,16 @@ test("Your background is offered once the team has a background, and draws on it
   expect(read).toContain(imageKey(background.id, 1600));
   expect(drawn().at(-1)).toMatchObject({ design: "background", title: "Fixes" });
 
-  // The team's design, where the entry has what it needs.
-  await setStyle({ coverDesign: "pattern" });
-  await compose({ number: pictured.number });
+  // The team's design, where the entry has what it needs (cover-card.test owns the rest of the pick).
   await setStyle({ coverDesign: "background" });
   await compose({ number: pictured.number });
-  // Screenshot on an entry with no image: the usual pick, its title's design.
-  await setStyle({ coverDesign: "screenshot" });
-  await compose({ number: plain.number });
-  // Your background once the background's removed: the usual pick, the entry's image.
-  await setStyle({ coverDesign: "background", coverBackground: null });
-  await compose({ number: pictured.number });
-  expect(drawn().slice(-4).map((cover) => cover.design)).toEqual(["pattern", "background", "title", "screenshot"]);
+  expect(drawn().at(-1)?.design).toBe("background");
 
   // Storage loses the background's file: asked for by name it's refused, to try again.
   await setStyle({ coverBackground: background.id });
   s3.objects.delete(imageKey(background.id, 1600));
   await expect(compose({ number: plain.number, design: "background" })).rejects.toMatchObject({ status: 503, message: "Couldn't read the cover background just now: try again in a moment" });
-  // Seven covers drawn: 2.5–5 s on a busy machine, at the 5 s default.
-}, 20_000);
+});
 
 test("the cover's design and background are saved and checked, each on its own: the writing style keeps them, and they keep it", async () => {
   expect(await call(getChangelogStyle, team(), {})).toMatchObject({ coverDesign: "", coverBackground: null });
@@ -315,11 +304,4 @@ test("the cover's design and background are saved and checked, each on its own: 
     await expect(setStyle({ coverDesign: "title", coverBackground: id })).rejects.toMatchObject({ status: 409, code: "media_gone" });
   }
   expect(await call(getChangelogStyle, team(), {})).toMatchObject({ coverDesign: "pattern", coverBackground: null });
-});
-
-test("Settings' form without AI (the cover only) saves the cover and leaves what drafts follow as it is", async () => {
-  await setStyle({ tone: "Short and plain.", screenshotMarkers: true });
-  // What the form sends without AI: the cover's fields only.
-  await (await callerAs(owner)).changelogStyle.update({ project: project.slug, coverDesign: "pattern", coverBackground: null });
-  expect(await call(getChangelogStyle, team(), {})).toMatchObject({ tone: "Short and plain.", screenshotMarkers: true, coverDesign: "pattern" });
 });

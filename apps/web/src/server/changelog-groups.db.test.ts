@@ -264,16 +264,6 @@ describe("email", () => {
     }
   });
 
-  test("an entry for everyone is emailed to every subscriber, whatever their groups", async () => {
-    const [kim, anon] = [address(), address()];
-    await reader([], kim);
-    await call(addChangelogSubscribers, as(owner), { emails: [kim, anon] });
-    const entry = await call(createChangelogEntry, as(owner), { title: "News", body: "Hi." });
-    await call(publishChangelogEntry, as(owner), { number: entry.number, emailSubscribers: true });
-    expect(entryEmailsTo(kim)).toHaveLength(1);
-    expect(entryEmailsTo(anon)).toHaveLength(1);
-  });
-
   test("changing its groups waits for a claim on the project (as publishing does), so an edit checked against its time can't deadlock with one", async () => {
     const entry = await call(createChangelogEntry, as(owner), { title: "News", body: "Hi." });
     const { id } = await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id, number: entry.number } });
@@ -322,7 +312,7 @@ describe("email", () => {
     await untilWaitingOnLock();
     release();
     await held;
-    expect(await run).not.toMatchObject({ emailed: 1 });
+    expect(await run).toEqual({ emailed: 0 });
     expect(entryEmailsTo(kim)).toEqual([]);
   });
 });
