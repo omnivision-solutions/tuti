@@ -75,6 +75,13 @@ const SERVED: ArticleListing[] = ["EVERYWHERE", "UNLISTED"];
 const slug = z.string().trim().min(1).max(80);
 /** An article's slug, as an operation's path names it. */
 const articleSlug = slug.describe("The article's slug: the end of its address, /docs/<slug>").meta({ examples: ["getting-started"] });
+/**
+ * An article as the team's operations on a live one name it: its default-language slug, or its ID, which stays the same
+ * whatever its slug in any language (articles.get with a `language` gives the translation's slug, which these don't take).
+ */
+const articleRef = slug
+  .describe("The article's slug (the end of its address, /docs/<slug>, in the default language) or its ID (`a_…`, from its `id`)")
+  .meta({ examples: ["getting-started", "a_7k2m9x4p"] });
 const collectionSlug = slug.describe("The collection's slug").meta({ examples: ["basics"] });
 const tabSlug = slug.describe("The tab's slug: the end of its address, /docs/<slug>").meta({ examples: ["guides"] });
 /** Rich content: the editor's JSON document. */
@@ -174,7 +181,7 @@ const articleOutput = z
   .object({
     id: z
       .string()
-      .describe("Its ID: made once and never changed, so embeds and `articles.get` can refer to it whatever its slug becomes (other operations take its slug)")
+      .describe("Its ID: made once and never changed, so embeds and `articles.get` can refer to it whatever its slug becomes (the team's operations on one article take it in place of its slug, its default-language one)")
       .meta({ examples: ["a_7k2m9x4p"] }),
     slug: z
       .string()
@@ -422,8 +429,11 @@ async function articleByRef(projectId: string, ref: string, language: string | u
   return null;
 }
 
+/** A live article the team names by its default-language slug or its ID (articleRef). */
 export async function teamArticle(projectId: string, slug: string) {
-  const article = await findArticle(projectId, slug);
+  const article = ARTICLE_ID.test(slug)
+    ? await prisma.article.findFirst({ where: { projectId, publicId: slug, deletedAt: null }, select: articleSelect })
+    : await findArticle(projectId, slug);
   if (!article) {
     throw new OperationError(404, "not_found", `There's no article “${slug}”`);
   }
@@ -1182,7 +1192,7 @@ export const createArticle = defineOperation({
 });
 
 const updateInput = z.object({
-  slug: articleSlug,
+  slug: articleRef,
   ...articleFields,
   ...accessFields,
   title: articleFields.title.optional(),
@@ -1342,7 +1352,7 @@ export const listRevisions = defineOperation({
   path: "/articles/{slug}/revisions",
   scope: "read",
   access: "team",
-  input: z.object({ slug: articleSlug }),
+  input: z.object({ slug: articleRef }),
   output: z
     .object({
       revisions: z
@@ -1522,7 +1532,7 @@ export const publishArticle = defineOperation({
   access: "team",
   errors: [402, 409],
   input: z.object({
-    slug: articleSlug,
+    slug: articleRef,
     edits: z
       .array(z.string().min(1).max(100))
       .max(500)
@@ -1585,7 +1595,7 @@ export const publishArticle = defineOperation({
 });
 
 const changesInput = z.object({
-  slug: articleSlug,
+  slug: articleRef,
   savedAt: z.iso
     .datetime()
     .optional()
@@ -1706,7 +1716,7 @@ export const unpublishArticle = defineOperation({
   path: "/articles/{slug}/unpublish",
   scope: "write",
   access: "team",
-  input: z.object({ slug: articleSlug }),
+  input: z.object({ slug: articleRef }),
   output: articleOutput.describe("The article, now a draft"),
   run: async ({ projectId }, input) => {
     // Looked up before writing, like articles.create.
@@ -1733,7 +1743,7 @@ export const deleteArticle = defineOperation({
   path: "/articles/{slug}",
   scope: "write",
   access: "team",
-  input: z.object({ slug: articleSlug }),
+  input: z.object({ slug: articleRef }),
   output: z.object({ deleted: z.string().describe("The deleted article's slug").meta({ examples: ["getting-started"] }) }).describe("The article deleted"),
   run: async ({ projectId }, input) => {
     const article = await teamArticle(projectId, input.slug);
@@ -1762,7 +1772,7 @@ export const reorderArticle = defineOperation({
   scope: "write",
   access: "team",
   input: z.object({
-    slug: articleSlug,
+    slug: articleRef,
     collection: slug
       .nullable()
       .optional()
@@ -2525,7 +2535,7 @@ export const setArticleLanguageSlug = defineOperation({
   access: "team",
   errors: [409],
   input: z.object({
-    slug: articleSlug,
+    slug: articleRef,
     language: z.enum(LANGUAGE_CODES).describe("The language's code").meta({ examples: ["de"] }),
     newSlug: customSlug.describe("Its slug in that language: lowercase letters, digits and hyphens").meta({ examples: ["abrechnung"] }),
   }),

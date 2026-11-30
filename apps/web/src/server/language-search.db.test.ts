@@ -176,6 +176,11 @@ test("the API's article (articles.get) with a `language`: its translation there,
       language: "de",
     });
   }
+  // The team reads it in German, then changes it by the ID it came with (its German slug is no team operation's).
+  const read = await call(getArticle, as(), { slug: "abrechnung", language: "de" });
+  expect(read).toMatchObject({ id, slug: "abrechnung", language: "de" });
+  expect(await call(updateArticle, as(), { slug: read.id, keywords: ["invoice"] })).toMatchObject({ id, slug: "billing", keywords: ["invoice"] });
+  await expect(call(updateArticle, as(), { slug: read.slug, keywords: [] })).rejects.toMatchObject({ status: 404 });
   // Another live language's slug, in German: the German version, as /de/docs/facturation goes to it.
   await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }] });
   const billingId = (await prisma.article.findFirstOrThrow({ where: { publicId: id } })).id;
