@@ -1,4 +1,6 @@
-import { expect, test } from "vitest";
+import { prisma } from "@tuti/db";
+import { configFile } from "@tuti/testkit";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import { actAs, addMember, createProject, signUp } from "@/test/helpers";
 
@@ -18,4 +20,19 @@ test("a project's frame is its team's: the tab names the project; off the team, 
   expect(await generateMetadata({ params } as never)).toEqual({});
   actAs(null);
   await expect(layout()).rejects.toMatchObject({ digest: expect.stringMatching(/^NEXT_REDIRECT;replace;\/app\/auth\/sign-in;/) });
+});
+
+// project.shell is a query: what's paused is read, never the free credits a first look at the balance gives.
+test("opening a project gives it no credits: a project not given its free ones yet isn't paused, and still has none", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ credits: { enabled: true, free: 100 } }));
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  actAs(owner);
+  const params = Promise.resolve({ project: project.slug });
+  await expect(ProjectLayout({ children: "page", params } as never)).resolves.toBeTruthy();
+  expect(await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { freeCreditsGrantedAt: true } })).toEqual({ freeCreditsGrantedAt: null });
+  expect(await prisma.creditGrant.count({ where: { projectId: project.id } })).toBe(0);
 });

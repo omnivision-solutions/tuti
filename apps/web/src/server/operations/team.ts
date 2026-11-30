@@ -1,5 +1,5 @@
 import { Prisma, type TeamRole, prisma } from "@tuti/db";
-import { aiPaused, lockProject, pendingInvitation } from "@tuti/jobs";
+import { aiPausedRead, lockProject, pendingInvitation } from "@tuti/jobs";
 import { creditFeatures, effectivePlan, emailsSpendCredits, teamLimit, trialState } from "@tuti/shared";
 import { z } from "zod";
 
@@ -82,7 +82,8 @@ export const getProjectShell = defineOperation({
       role,
       portalUrl: await portalAddress(project.slug),
       trial: trial && { endsAt: trial.endsAt.toISOString(), ended: trial.ended },
-      paused: (await aiPaused(projectId)) ? `${creditFeatures(emailsSpendCredits(project.plan))} are paused` : null,
+      // A read gives no free credits (aiPausedRead): a project not given them yet isn't paused.
+      paused: (await aiPausedRead(projectId)) ? `${creditFeatures(emailsSpendCredits(project.plan))} are paused` : null,
     };
   },
 });

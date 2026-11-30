@@ -154,8 +154,8 @@ export async function aiPausedIn(tx: Prisma.TransactionClient, projectId: string
 }
 
 /**
- * aiPaused for a read (a GET writes nothing): gives no free credits, and a project not given them yet isn't paused (its
- * first look that may write, the app's layout, gives them).
+ * aiPaused for a read (a GET writes nothing): gives no free credits, and a project not given them yet isn't paused (the
+ * first check that may write, such as an AI action's meter, gives them).
  */
 export async function aiPausedRead(projectId: string): Promise<boolean> {
   if (!creditsEnabled()) {
