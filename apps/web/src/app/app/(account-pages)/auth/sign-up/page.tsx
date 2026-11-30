@@ -7,7 +7,7 @@ import { AuthForm } from "@/components/auth-form";
 import { TermsAgreement } from "@/components/terms-agreement";
 import { safeRedirectPath } from "@/lib/redirects";
 import { socialProviders, socialSignInError } from "@/lib/social-sign-in";
-import { getSession } from "@/server/session";
+import { unlessForbidden } from "@/server/trpc/server";
 
 import { continuingTo, SignUpPitch, WithPitch } from "../../with-pitch";
 
@@ -19,7 +19,7 @@ export default async function SignUpPage(props: PageProps<"/app/auth/sign-up">) 
   // Prefilled from invite links (/app/auth/invite/… → sign up with the invited address).
   const defaultEmail = typeof email === "string" ? email.slice(0, 320) : undefined;
   // Already signed in: straight to the app. With `next` or `email` it's "Use another account" (invites, /continue), so the form stays.
-  if (!nextPath && !defaultEmail && (await getSession())) {
+  if (!nextPath && !defaultEmail && (await unlessForbidden((caller) => caller.account.get({}), null))) {
     redirect("/app");
   }
   // From a portal's "Create an account": the account is for that portal, not a team.

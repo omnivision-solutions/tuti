@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import { actAs, createProject, signUp } from "@/test/helpers";
 
 import AccountPage from "./account/page";
+import NewProjectPage from "./new/page";
 
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
@@ -60,4 +61,20 @@ test("on a server without uploads, a photo can only be removed, and says why; wi
   expect(markup).toContain('aria-label="Remove photo"');
   expect(markup).toMatch(/aria-disabled="true"[^>]*aria-label="Upload photo"/);
   expect(markup).toContain(">Photo uploads aren't set up on this server.</p>");
+});
+
+/** Account and New project read who's signed in through the router (account.get), as the account's saves do. */
+test("Account and New project are the app account's: signed out, the sign-in page; an account a single sign-on identity holds, not found", async () => {
+  const pages = [() => AccountPage(), () => NewProjectPage()];
+  actAs(null);
+  for (const page of pages) {
+    await expect(page()).rejects.toMatchObject({ digest: expect.stringMatching(/^NEXT_REDIRECT;replace;\/app\/auth\/sign-in;/) });
+  }
+  const sso = await signUp("SSO reader");
+  const project = await createProject(await signUp("Owner"));
+  await prisma.ssoIdentity.create({ data: { projectId: project.id, externalId: `ext-${sso.id}`, userId: sso.id } });
+  actAs(sso);
+  for (const page of pages) {
+    await expect(page()).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+  }
 });

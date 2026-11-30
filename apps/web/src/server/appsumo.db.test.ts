@@ -1,6 +1,7 @@
 import { prisma } from "@tuti/db";
 import { grantCredits } from "@tuti/jobs";
 import { appsumoWebhook, type AppsumoFake, billingFile, startAppsumoFake, withAppsumoPlans } from "@tuti/testkit";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { GET as redirectRoute } from "@/app/api/appsumo/redirect/route";
@@ -295,11 +296,19 @@ test("the redirect answers AppSumo's check, and trades a buyer's code for a clai
   expect(await redirectTarget(redirectRoute(new Request(`https://app.tuti.example/api/appsumo/redirect?code=${dotted}`)))).toBe("/app/licenses/redeem?failed=1");
 });
 
-test("signed out, the redeem page sends the buyer to sign up and back", async () => {
-  actAs(null);
+test("signed out, or as an account a single sign-on identity holds, the redeem page sends the buyer to sign up and back; signed in, it names the account", async () => {
   const claim = claimToken("appsumo", crypto.randomUUID());
-  const target = await redirectTarget(RedeemPage({ searchParams: Promise.resolve({ claim }), params: Promise.resolve({}) } as unknown as PageProps<"/app/licenses/redeem">));
-  expect(target).toBe(`/app/auth/sign-up?next=${encodeURIComponent(`/app/licenses/redeem?claim=${encodeURIComponent(claim)}`)}`);
+  const page = () => RedeemPage({ searchParams: Promise.resolve({ claim }), params: Promise.resolve({}) } as unknown as PageProps<"/app/licenses/redeem">);
+  const signUpAndBack = `/app/auth/sign-up?next=${encodeURIComponent(`/app/licenses/redeem?claim=${encodeURIComponent(claim)}`)}`;
+  actAs(null);
+  expect(await redirectTarget(page())).toBe(signUpAndBack);
+  const sso = await signUp("SSO reader");
+  await prisma.ssoIdentity.create({ data: { projectId: (await createProject(await signUp("Owner"))).id, externalId: `ext-${sso.id}`, userId: sso.id } });
+  actAs(sso);
+  expect(await redirectTarget(page())).toBe(signUpAndBack);
+  const buyer = await signUp("Buyer");
+  actAs(buyer);
+  expect(renderToStaticMarkup(await page())).toContain(`signed in as ${buyer.email}.`);
 });
 
 test("a claim adds the license to the signed-in account, once: another account can't take it", async () => {

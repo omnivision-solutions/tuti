@@ -124,6 +124,11 @@ const EXEMPT = [
   { files: /^src\/app\/portal\/\[project\]\/\(site\)\/og\/\[\[\.\.\.path\]\]\/route\.tsx$/, imports: /^server\/portal-files\/(serve|card)\.ts$/ },
   // Signing in itself, built from server/auth: Better Auth's handler and the hand-offs on both sides.
   { files: /^src\/app\/(api\/auth\/|portal\/\[project\]\/\(site\)\/(continue|sso)\/route\.ts$|app\/\(account-pages\)\/auth\/continue\/page\.tsx$)/, imports: /^server\/auth\// },
+  // Sign-in and sign-up on the way back to a portal (their `next` is the hand-off's /app/auth/continue): that portal's name.
+  { files: /^src\/app\/app\/\(account-pages\)\/with-pitch\.tsx$/, imports: /^server\/auth\/portal-handoff\.ts$/ },
+  // A password reset's link (/app/auth/reset-password?token=…), opened signed out: the account its token names.
+  // Setting the password is passwordResets.complete.
+  { files: /^src\/app\/app\/\(account-pages\)\/auth\/reset-password\/page\.tsx$/, imports: /^server\/sign-in-link-lookup\.ts$/ },
   // The app's side of the portal's hand-off (/app/auth/continue): who's signed in, and the portal's address it shows and
   // sends them to; "Continue as" itself is portalHandoff.continue.
   { files: /^src\/app\/app\/\(account-pages\)\/auth\/continue\/page\.tsx$/, imports: /^server\/(session|custom-domains)\.ts$/ },
