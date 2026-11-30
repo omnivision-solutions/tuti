@@ -224,3 +224,14 @@ test("an operation's .md at a live language's address has the words there, its c
   expect(english!.body).not.toContain("Beiträge");
   expect(english!.headers.link).not.toContain("/de/");
 });
+
+test("an operation's .md at a language that isn't live yet (the team's preview) is canonical to the default language's page", async () => {
+  const as = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  await call(updateLanguages, as, { languages: [{ code: "de", live: false }, { code: "fr", live: true }] });
+  at("de");
+  const preview = await operationFile(project.slug, "api", "list-posts");
+  // Its words there, as its page shows the team; its canonical, the default's.
+  expect(preview!.body).toContain("Beiträge auflisten");
+  expect(preview!.headers.link).toMatch(/[^/]\/docs\/api\/list-posts>; rel="canonical"$/);
+  expect(preview!.headers.link).not.toContain("/de/");
+});
