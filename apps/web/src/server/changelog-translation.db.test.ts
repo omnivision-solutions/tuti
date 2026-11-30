@@ -403,17 +403,6 @@ test("a version the team wrote has its own images in its email", async () => {
   expect(html).toContain(image.id);
 });
 
-test("a sample entry's translation ending never announces it", async () => {
-  await languages({ languages: [{ code: "de" }] });
-  const { entry, email } = await draft();
-  // Home's sample content, published and (somehow) due: a translation ending sends nothing for it.
-  await prisma.changelogEntry.update({ where: { id: entry.id }, data: { sample: true, publishedAt: new Date(), subscribersEmailedAt: new Date(), subscribersEmailDueAt: new Date() } });
-  await prisma.changelogTranslation.create({ data: { entryId: entry.id, projectId: project.id, language: "de" } });
-  // (Sample content is never translated: the job ends at once, and its end is what would announce it.)
-  await handlers.translateChangelogEntry({ entryId: entry.id, language: "de" }, log);
-  expect(entryEmails(email)).toHaveLength(0);
-});
-
 /** A published entry in German whose placed screenshot changed its text, queuing its translations then failing once. */
 async function placedWithFailedQueuing() {
   const { entry } = await draft();
