@@ -21,9 +21,11 @@ const OUTSIDE_THE_TEAM = new Set(["reader", "portal", "messages", "anyone", "pub
 
 /** The paths in `schema` that take anything: `unknown`, `any`, `custom` and a transform's result (`posts[].author`, `byId{}`). */
 function takesAnything(schema: z.core.$ZodType, path = "", above = new Set<z.core.$ZodType>()): string[] {
-  // Only a schema inside itself (`z.lazy`) stops the walk: one used at two paths is reported at both.
+  // Only a schema inside itself (`z.lazy`) stops the walk: one used at two paths is reported at both. Inside itself
+  // through a record, it's any keys to any depth (`z.json()`): that takes anything too. A tree of named fields doesn't.
   if (above.has(schema)) {
-    return [];
+    const since = [...above].slice([...above].indexOf(schema));
+    return since.some((between) => (between as z.core.$ZodTypes)._zod.def.type === "record") ? [path] : [];
   }
   const def = (schema as z.core.$ZodTypes)._zod.def;
   const into = (inner: z.core.$ZodType, at = path) => takesAnything(inner, at, new Set(above).add(schema));
@@ -225,6 +227,7 @@ test("a field that takes anything is found wherever it sits, each time its schem
     summary: doc.describe("The same schema again"),
     tree,
     turned: z.object({ inside: z.unknown() }).transform((value) => value),
+    data: z.json(),
   });
-  expect(takesAnything(schema)).toEqual(["author", "posts[].tags", "byId{}.body", "either.b", "content{}", "summary{}", "tree.note", "turned"]);
+  expect(takesAnything(schema)).toEqual(["author", "posts[].tags", "byId{}.body", "either.b", "content{}", "summary{}", "tree.note", "turned", "data{}"]);
 });
