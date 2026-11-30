@@ -17,8 +17,14 @@ export function OnThisPage({ headings, lang }: { headings: Heading[]; /** What t
   // whenever the list's size changes, which is also when it shows after being hidden (reading mode, a narrower window).
   useLayoutEffect(() => {
     const place = () => {
-      const link = list.current?.querySelector<HTMLElement>("[aria-current=location]");
-      if (!dot.current || !link) return;
+      if (!dot.current) return;
+      // Hidden (nothing to measure): the dot goes too, so it shows again in place rather than sliding there.
+      if (!list.current?.getClientRects().length) {
+        dot.current.hidden = true;
+        return;
+      }
+      const link = list.current.querySelector<HTMLElement>("[aria-current=location]");
+      if (!link) return;
       const style = getComputedStyle(link);
       dot.current.style.top = `${link.offsetTop + parseFloat(style.paddingTop) + parseFloat(style.lineHeight) / 2 - 3}px`;
       dot.current.hidden = false;
