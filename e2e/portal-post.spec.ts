@@ -134,10 +134,8 @@ test("a portal post: the team's reply stands out, its status history and voters;
   await expect(visitor.getByRole("heading", { name: "Join the conversation" })).toHaveCount(0);
 
   // What's written is kept in this tab, through a reload, only in that post's box.
-  await expect(async () => {
-    await box.fill("Me too, please!");
-    await expect(box).toHaveText("Me too, please!", { timeout: 1000 });
-  }).toPass();
+  await box.fill("Me too, please!");
+  await expect(box).toHaveText("Me too, please!");
   await expect
     .poll(() => visitor.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith("tuti:comment-draft:")).length))
     .toBe(1);
@@ -171,10 +169,8 @@ test("a portal post: the team's reply stands out, its status history and voters;
   await expect(team.getByRole("textbox", { name: "Comment" })).toHaveText("");
 
   // Written again and sent: posted, and not kept any more.
-  await expect(async () => {
-    await box.fill("Me too, please!");
-    await expect(box).toHaveText("Me too, please!", { timeout: 1000 });
-  }).toPass();
+  await box.fill("Me too, please!");
+  await expect(box).toHaveText("Me too, please!");
   await visitor.getByRole("button", { name: "Comment", exact: true }).click();
   const mine = visitor.getByRole("region", { name: "Comments" }).getByRole("listitem").filter({ hasText: "Me too, please!" });
   await expect(mine).toBeVisible();
@@ -405,10 +401,8 @@ test("a post's thread: replies under their comment, likes with counts, Oldest or
   await createProject(team, "Acme", slug);
   const comment = async (page: Page, text: string) => {
     const box = page.getByRole("textbox", { name: "Comment" });
-    await expect(async () => {
-      await box.fill(text);
-      await expect(box).toHaveText(text, { timeout: 1000 });
-    }).toPass();
+    await box.fill(text);
+    await expect(box).toHaveText(text);
     await page.getByRole("button", { name: "Comment", exact: true }).click();
     await expect(page.getByRole("region", { name: "Comments" }).getByText(text)).toBeVisible();
   };
