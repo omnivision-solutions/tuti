@@ -297,7 +297,7 @@ test("the navigation's settings show its links' labels in each language: German 
   await expect(owner.getByText("Saved the Français labels")).toBeVisible();
   await expect(dialog).toBeHidden();
   await expect(row("fr")).toContainText("Tarifs");
-  await expect(row("fr")).toContainText("2 of 3 as written");
+  await expect(row("fr")).toContainText("1 of 2 as written");
   await expect(row("fr")).toContainText("Edited");
 
   // Readers at German's address see its labels, marked as German; at the default address, the team's.
@@ -364,7 +364,7 @@ test("the widget's settings show its panel's words in each language: German kept
   await expect(owner.getByText("Saved the Français words")).toBeVisible();
   await expect(dialog).toBeHidden();
   await expect(row("fr")).toContainText("Aide");
-  await expect(row("fr")).toContainText("1 of 2 as written");
+  await expect(row("fr")).toContainText("2 of 3 as written");
 
   // The panel at German's address: its heading and link in German, marked as German; at the default address, the team's.
   const reader = await (await browser.newContext({ baseURL: portalUrl(slug) })).newPage();
