@@ -1,6 +1,8 @@
 import { ApiReferenceTreeStyle, prisma } from "@tuti/db";
+import { wordBlocks } from "@tuti/shared/api-reference";
 import { z } from "zod";
 
+import type { SpecWords } from "@/lib/api-reference";
 import { articleDescription } from "@/lib/article-links";
 
 import { apiReferencePage, type ApiReferencePage } from "../api-reference-queries";
@@ -249,25 +251,43 @@ const portalLocked = ({ title, language, untranslated, collection, tab, signedIn
  * An API reference as its pages show it (apiReferencePage: only what's on the help center). Of the spec, what the pages
  * and the request console read: its format, version and description, servers and ways of signing; its groups; and each
  * operation as the tree and the overview list it, never what it takes or answers (its own page reads that one operation).
- * A locked one: its name and tab alone, never its operations.
+ * A locked one: its name and tab alone, never its operations. `alongside`: what the read sends with it of the spec (an
+ * operation's page: the operation, or a locked one's title), whose translated words it keeps too (wordsIn).
  */
-function portalReference(page: ApiReferencePage) {
+function portalReference(page: ApiReferencePage, alongside?: unknown) {
   if (page.kind === "locked") {
     const { kind, reference, tab, words, signedIn } = page;
-    return { kind, reference, tab, words, signedIn };
+    return { kind, reference, tab, words: wordsIn(words, alongside), signedIn };
   }
   const { kind, reference, tab, words, doc, groups, operations, restricted } = page;
   const { format, version, description, servers, auth } = doc;
-  return {
-    kind,
-    reference,
-    tab,
-    words,
+  const shown = {
     doc: { format, version, description, servers, auth },
     groups,
     operations: operations.map(({ slug, title, kind, group, deprecated, auth, servers }) => ({ slug, title, kind, group, deprecated, auth, servers })),
-    restricted,
   };
+  return { kind, reference, tab, words: wordsIn(words, [shown, alongside]), ...shown, restricted };
+}
+
+/**
+ * Of the spec's texts translated whole into the page's language (SpecWords), only those `shown` has: a text, or a block of
+ * one (a card shows a description's first block), as langOf looks them up. Never another operation's words.
+ */
+function wordsIn(words: SpecWords, shown: unknown): SpecWords {
+  const texts = new Set<string>();
+  const walk = (value: unknown) => {
+    if (typeof value === "string") {
+      texts.add(value);
+      // A line is one block, itself: only a text of several lines has others.
+      if (/[\r\n]/.test(value)) {
+        wordBlocks(value).forEach((block) => texts.add(block.text));
+      }
+    } else if (value && typeof value === "object") {
+      Object.values(value).forEach(walk);
+    }
+  };
+  walk(shown);
+  return { ...words, translated: words.translated.filter((text) => texts.has(text)) };
 }
 export type PortalReference = ReturnType<typeof portalReference>;
 
@@ -404,7 +424,7 @@ export const getPortalDocsOperation = defineOperation({
       throw missing();
     }
     const [docs, shell] = await Promise.all([docsContents(project), portalSite(projectId, project)]);
-    return { docs: portalDocs(docs), site: shell, reference: portalReference(reference), operation, title };
+    return { docs: portalDocs(docs), site: shell, reference: portalReference(reference, operation ?? title), operation, title };
   },
 });
 

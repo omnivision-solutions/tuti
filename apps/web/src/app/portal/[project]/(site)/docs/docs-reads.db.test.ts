@@ -34,8 +34,9 @@ paths:
     patch:
       tags: [Posts, Admin]
       summary: Edit a post
+      description: Changes a post.
       servers: [{ url: "https://{region}.acme.com", variables: { region: { default: eu, enum: [eu, us], description: Where } } }]
-      parameters: [{ name: number, in: path, required: true, schema: { type: integer, format: int64 } }]
+      parameters: [{ name: number, in: path, required: true, description: "The post's number", schema: { type: integer, format: int64 } }]
       requestBody:
         content:
           application/json:
@@ -99,6 +100,9 @@ async function docs() {
   await prisma.collection.updateMany({ where: { projectId: project.id, slug: "basics" }, data: { translations: german("Grundlagen") } });
   await call(createApiReference, as, { name: "Reference", spec: SPEC, tab: "api" });
   await call(updateApiReference, as, { slug: "reference", hide: ["DELETE /everything"] });
+  // The same API in the Partners tab, locked for others.
+  await call(createApiReference, as, { name: "Partner API", spec: SPEC, tab: "partners" });
+  await call(updateApiReference, as, { slug: "partner-api", hide: ["DELETE /everything"] });
   actAs(null);
   return { owner, project, group };
 }
@@ -137,6 +141,20 @@ test("the docs' reads (open to any reader at /api/trpc), in each of their shapes
   const german = await caller.docs.portalPage({ project: project_, slug: "basics" });
   expect(german.docs.tabs[0]).toMatchObject({ name: "Anleitungen", lang: "de" });
   expect(german.view).toMatchObject({ collection: { name: "Grundlagen", lang: "de" } });
+  // The references' words in German: an operation's page carries its own and the tree's titles, translated and marked so,
+  // never another operation's; a locked one's, only the title it shows.
+  const words = { "List posts": "Beiträge auflisten", "The posts": "Die Beiträge", "Edit a post": "Beitrag bearbeiten", "Changes a post.": "Ändert einen Beitrag.", "The post's number": "Die Nummer des Beitrags", Edited: "Bearbeitet" };
+  await prisma.apiReference.updateMany({ where: { projectId: project.id }, data: { translations: { de: { words, source: null } } } });
+  const [operation, lockedReference, lockedOperation] = await Promise.all([
+    caller.docs.portalOperation({ project: project_, reference: "reference", operation: "list-posts" }),
+    caller.docs.portalPage({ project: project_, slug: "partner-api" }),
+    caller.docs.portalOperation({ project: project_, reference: "partner-api", operation: "list-posts" }),
+  ]);
+  expect(operation.reference).toMatchObject({ words: { translated: expect.arrayContaining(["Beiträge auflisten", "Die Beiträge", "Beitrag bearbeiten"]) } });
+  expect(JSON.stringify(operation)).not.toMatch(/Ändert einen Beitrag|Nummer des Beitrags|Bearbeitet/);
+  expect(lockedOperation).toMatchObject({ title: "Beiträge auflisten", reference: { kind: "locked", words: { translated: ["Beiträge auflisten"] } } });
+  expect(lockedReference.view).toMatchObject({ reference: { kind: "locked", words: { translated: [] } } });
+  expect(JSON.stringify([lockedReference, lockedOperation])).not.toMatch(/Beitrag bearbeiten|Ändert einen Beitrag|Nummer des Beitrags|Bearbeitet/);
   const text = JSON.stringify(reads);
   // What they're for: the article, the locked one by its title, the reference's shown operation.
   expect(text).toContain("invite your team");
