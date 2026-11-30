@@ -49,6 +49,11 @@ test("sample content from the setup, left out of Home's numbers, removed from Ho
   // The team's own post, which removing leaves alone.
   const api = await apiFor(owner, slug);
   await api("/posts", { board: "feature-requests", title: "Single sign-on" });
+  // The setup added sample docs, an update and a conversation too: what the removal checks below find gone.
+  const listed = async (path: string) => JSON.stringify(await api(path, undefined, "GET"));
+  expect(await listed("/collections")).toContain('"Getting started"');
+  expect(await listed("/changelog")).toContain("Welcome to our changelog");
+  expect(await listed("/conversations")).toContain("Can I export my data?");
 
   // Home: the sample content to remove, and numbers that count only the team's own post.
   await owner.goto(`/app/${slug}`);
