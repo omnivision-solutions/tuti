@@ -43,8 +43,11 @@ test("Try again's Translating… shows on every message it re-queued, not only t
   expect(says("m1")).toContain("Translating…");
   expect(says("m2")).toContain("Translating…");
   expect(says("m3")).not.toContain("Translating…");
-  // A minute on, with no word from the job: the line goes.
+  // A long message's translation takes minutes: still translating after one.
   await act(async () => vi.advanceTimersByTime(60_000));
+  expect(says("m1")).toContain("Translating…");
+  // Ten minutes on, with no word from the job: the line goes.
+  await act(async () => vi.advanceTimersByTime(9 * 60_000));
   expect(says("m1")).not.toContain("Translating…");
   expect(says("m2")).not.toContain("Translating…");
 });
