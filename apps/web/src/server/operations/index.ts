@@ -391,6 +391,7 @@ import {
   getRssFile,
   getSitemapFile,
 } from "./portal-files";
+import { getPortalFrame } from "./portal-frame";
 import { continueToPortal } from "./portal-handoff";
 import { getPortalPost } from "./portal-post";
 import { getPortalRoadmap } from "./portal-roadmap";
@@ -614,6 +615,7 @@ export const all = [
   getPortalBoard,
   getPortalPost,
   getPortalShell,
+  getPortalFrame,
   getPortalSignIn,
   getPortalAccount,
   listInboxViews,

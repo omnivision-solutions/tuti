@@ -349,6 +349,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "planLicenses.unassign": (f) => ({ licenseId: f.planLicenseId }),
   "portal.access": () => ({}),
   // Like branding.update: admins only in the app. The team's keys keep working on a private portal (portal-access.db.test.ts).
+  "portal.frame": () => ({}),
   "portal.get": () => ({}),
   // What the portal shows anyone on its address (its sign-in page's name, branding and languages).
   "portal.shell": () => ({}),
