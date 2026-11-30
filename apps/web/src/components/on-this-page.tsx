@@ -13,13 +13,21 @@ export function OnThisPage({ headings, lang }: { headings: Heading[]; /** What t
   const t = useTranslations("docs");
   const list = useRef<HTMLUListElement>(null);
   const dot = useRef<HTMLSpanElement>(null);
-  // The dot beside the section being read, on its first line: it slides there as the reader moves on.
+  // The dot beside the section being read, on its first line: it slides there as the reader moves on. Placed again
+  // whenever the list's size changes, which is also when it shows after being hidden (reading mode, a narrower window).
   useLayoutEffect(() => {
-    const link = list.current?.querySelector<HTMLElement>("[aria-current=location]");
-    if (!dot.current || !link) return;
-    dot.current.style.top = `${link.offsetTop + parseFloat(getComputedStyle(link).paddingTop) + parseFloat(getComputedStyle(link).lineHeight) / 2 - 3}px`;
-    dot.current.hidden = false;
-  }, [current]);
+    const place = () => {
+      const link = list.current?.querySelector<HTMLElement>("[aria-current=location]");
+      if (!dot.current || !link) return;
+      const style = getComputedStyle(link);
+      dot.current.style.top = `${link.offsetTop + parseFloat(style.paddingTop) + parseFloat(style.lineHeight) / 2 - 3}px`;
+      dot.current.hidden = false;
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    if (list.current) observer.observe(list.current);
+    return () => observer.disconnect();
+  }, [current, headings]);
   useEffect(() => {
     const update = () => {
       const elements = headings.map((heading) => document.getElementById(heading.id)).filter((element) => element !== null);
