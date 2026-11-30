@@ -1,9 +1,11 @@
 import { type DocsNoAnswerCause, type DocsQuestionSource, prisma } from "@tuti/db";
 import { aiFor, lockProject, OutOfCredits } from "@tuti/jobs";
-import { type Ai, answersEnabled, complete, log } from "@tuti/shared";
+import { type Ai, answersEnabled, complete, type Language, log } from "@tuti/shared";
 import { z } from "zod";
 
+import { languagePrefix } from "@/lib/language-addresses";
 import { portalAddress } from "@/server/custom-domains";
+import { portalLanguages } from "@/server/portal-language";
 import type { Reader } from "@/lib/read-access";
 import { MAX_QUESTION } from "@/lib/widget-docs";
 
@@ -59,6 +61,34 @@ export const askFields = z.object({
     )
     .meta({ examples: ["cm3q5x0a1000008l4h2gk7v9e"] }),
 });
+
+/**
+ * An API caller's `language` (docs.ask, articles.search: docs/plan.md L10). The portal's and the widget's calls take the
+ * page's from their header instead (context.pageLanguage); a key has no page, so it says which.
+ */
+export const languageField = z
+  .string()
+  .trim()
+  .max(20)
+  .optional()
+  .describe("One of the portal's languages (its code): the articles translated into it are found and cited in it, at their pages there. Without it, the default language's")
+  .meta({ examples: ["de"] });
+
+/** The language an API call asked for, with its address's prefix; null for none or the default one. 400 for one the portal doesn't serve. */
+export async function apiLanguage(projectId: string, code: string | undefined): Promise<{ code: Language; prefix: string } | null> {
+  if (!code) {
+    return null;
+  }
+  const languages = await portalLanguages(projectId);
+  if (code === languages.default) {
+    return null;
+  }
+  const live = languages.live.find((served) => served === code);
+  if (!live) {
+    throw new OperationError(400, "invalid_input", `“${code}” isn't one of the portal's languages`);
+  }
+  return { code: live, prefix: languagePrefix(live) };
+}
 
 /** One earlier turn of a conversation: what was asked, and the answer (null: it had none). */
 export type Turn = { question: string; answer: string | null };
@@ -411,7 +441,10 @@ export const answerOutput = z
     sources: z
       .array(
         z.object({
-          slug: z.string().describe("The article's slug (an API reference's operation: its path under /docs)").meta({ examples: ["invite-your-team"] }),
+          slug: z
+            .string()
+            .describe("The article's slug (an API reference's operation: its path under /docs); one the answer cites in its translation (marked with its `language`), its slug in that language (the end of `url`)")
+            .meta({ examples: ["invite-your-team"] }),
           title: z.string().describe("Its title").meta({ examples: ["Invite your team"] }),
           url: z.string().nullable().describe("Its page; null for an AI-only article, which has none, so the answer names it without a link").meta({ examples: ["https://help.example.com/docs/invite-your-team"] }),
           language: z.string().optional().describe("The language its title is in, where it's a translation; none for the default language's").meta({ examples: ["de"] }),
@@ -430,11 +463,15 @@ export const askDocs = defineOperation({
   scope: "read",
   access: "anyone",
   errors: [404, 429, 503],
-  input: askFields,
+  input: askFields.extend({ language: languageField }),
   output: answerOutput,
   example: { q: "And on mobile?", followUpTo: "cm3q5x0a1000008l4h2gk7v9e" },
-  run: async ({ actor, projectId }, input) =>
-    answerQuestion(projectId, actor.kind === "apiKey" ? actor.keyId : actingUserId(actor), input.q, "API", await actorReader(actor, projectId), {
+  run: async ({ actor, projectId }, input) => {
+    // Checked first: a language the portal doesn't serve is refused before anything is asked or counted.
+    const language = await apiLanguage(projectId, input.language);
+    return answerQuestion(projectId, actor.kind === "apiKey" ? actor.keyId : actingUserId(actor), input.q, "API", await actorReader(actor, projectId), {
       followUpTo: input.followUpTo,
-    }),
+      language,
+    });
+  },
 });
