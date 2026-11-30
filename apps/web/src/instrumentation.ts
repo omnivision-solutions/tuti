@@ -11,6 +11,10 @@ export async function register() {
     billingConfig();
     // Not awaited: a slow or wrong AI provider is logged, never holds up the start (AI is optional).
     void checkAiProvider();
+    // Articles' hashes missing (from before they were stored, or a previous release's writes during the deploy), stored
+    // without waiting for the hourly job, which never runs with jobs inline (docs/plan.md L10). Not awaited either.
+    const { fillSourceHashes } = await import("@tuti/jobs");
+    void fillSourceHashes(log).catch((error: unknown) => log.error("Storing articles' hashes failed", { error }));
   }
   // Without Hatchet (jobs inline), nothing runs on a schedule: the server applies Autopilot's due updates itself, every minute,
   // emails posts' authors the comments due to them (comment-emails-due), and every 10 minutes analyses again what the AI
@@ -37,5 +41,7 @@ export async function register() {
     // or whose sending failed): every 10 minutes, as its cron runs on Hatchet.
     setInterval(() => void handlers.resubmitChangelogEmails({}, log).catch((error) => log.error("Resubmitting changelog emails failed", { error })), 10 * 60_000).unref();
     setInterval(() => void handlers.failStaleImports({}, log).catch((error) => log.error("Failing stale imports failed", { error })), 60 * 60_000).unref();
+    const { fillSourceHashes } = await import("@tuti/jobs");
+    setInterval(() => void fillSourceHashes(log).catch((error) => log.error("Storing articles' hashes failed", { error })), 60 * 60_000).unref();
   }
 }

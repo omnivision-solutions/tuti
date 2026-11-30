@@ -16,7 +16,7 @@ import { portalAddress } from "./custom-domains";
 import { searchDocsAsTyped } from "@/test/docs-readers";
 import { askDocs } from "@/test/ask-ai";
 import { searchesLogged, searchForReader } from "./docs-search";
-import { purgeArticles, translationSource } from "@tuti/jobs";
+import { fillSourceHashes, purgeArticles, translationSource } from "@tuti/jobs";
 import { answerQuestion } from "./operations/docs-ask";
 import { createArticle, publishArticle } from "./operations/docs";
 import { updateLanguages } from "./operations/languages";
@@ -306,6 +306,15 @@ test("outdated translations matching a search can't fill the translations looked
   await article("Payments", "How to pay.", { title: "Zahlung", slug: "zahlung", body: "Unsere Preise." });
   at("de");
   expect(await search("Preise")).toEqual([{ slug: "zahlung", title: "Zahlung", snippet: "Unsere Preise.", lang: "de" }]);
+});
+
+test("an article without its hash stored (as after the migration): its translation kept up to date is back once the hashes are filled, as the server does when it starts", async () => {
+  await article("Shipping", "We ship worldwide.", { title: "Versand", slug: "versand", body: "Versand mit Karte.", kept: true });
+  await prisma.$executeRaw`UPDATE article SET "sourceHash" = NULL WHERE "projectId" = ${project.id}`;
+  at("de");
+  expect(await search("Karte")).toEqual([]);
+  await fillSourceHashes(log);
+  expect((await search("Karte")).map((result) => result.slug)).toEqual(["versand"]);
 });
 
 test("however many outdated translations match a search, a current one kept up to date is found by its translation", async () => {

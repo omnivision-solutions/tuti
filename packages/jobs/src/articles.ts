@@ -174,10 +174,11 @@ export async function storeSourceHash(articleId: string) {
 
 /**
  * Stores the hash of every article without one (storeSourceHash): ones from before it was stored, and ones whose text
- * changed in a write that queued no articleChanged (the previous release's, during a deploy). Hourly, with purgeArticles.
+ * changed in a write that queued no articleChanged (the previous release's, during a deploy). When the server starts, and
+ * hourly (with purgeArticles on Hatchet; the server's own timer with jobs inline).
  * ponytail: reads every hashless article's id at once; batches if projects ever hold many thousands of new ones an hour.
  */
-async function fillSourceHashes(log: JobLogger) {
+export async function fillSourceHashes(log: JobLogger) {
   const articles = await prisma.article.findMany({ where: { sourceHash: null }, select: { id: true } });
   for (const { id } of articles) {
     await storeSourceHash(id).catch((error: unknown) => log.warn(`article ${id}'s hash wasn't stored: ${String(error)}`));
