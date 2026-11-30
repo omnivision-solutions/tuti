@@ -317,7 +317,7 @@ async function keepOldAddress(tx: Tx, job: ImportJob, address: string, slug: str
   if ("error" in from || from.from === redirectKey(to)) {
     return;
   }
-  const rules = await tx.portalRedirect.findMany({ where: { projectId: job.projectId, imported: false }, select: { from: true, to: true } });
+  const rules = await tx.portalRedirect.findMany({ where: { projectId: job.projectId }, select: { from: true, to: true } });
   // One of the portal's own pages (another article's or a collection's /docs/<slug>, its changelog, …): never hidden.
   if (portalPage(from.from)) {
     tally(job.counts, "notRedirected", "taken by the portal's own pages (not redirected)");
@@ -344,11 +344,13 @@ async function keepImportedAddresses(tx: Tx, job: ImportJob, addresses: { addres
     if ("error" in from || from.from === redirectKey(to)) {
       continue;
     }
-    const taken = await tx.portalRedirect.findUnique({ where: { projectId_from: { projectId: job.projectId, from: from.from } }, select: { imported: true } });
-    if (taken?.imported) {
+    const where = { projectId_from: { projectId: job.projectId, from: from.from } };
+    // Kept by an earlier import already.
+    if (await tx.importedRedirect.findUnique({ where, select: { id: true } })) {
       continue;
     }
-    kept ??= await tx.portalRedirect.count({ where: { projectId: job.projectId, imported: true } });
+    const taken = await tx.portalRedirect.findUnique({ where, select: { id: true } });
+    kept ??= await tx.importedRedirect.count({ where: { projectId: job.projectId } });
     if (portalPage(from.from)) {
       tally(job.counts, "notRedirected", "taken by the portal's own pages (not redirected)");
     } else if (taken) {
@@ -356,7 +358,7 @@ async function keepImportedAddresses(tx: Tx, job: ImportJob, addresses: { addres
     } else if (kept >= MAX_IMPORTED_REDIRECTS) {
       tally(job.counts, "notRedirected", `past the portal's ${MAX_IMPORTED_REDIRECTS.toLocaleString("en")} imported redirects (not redirected)`);
     } else {
-      await tx.portalRedirect.create({ data: { projectId: job.projectId, from: from.from, to, imported: true } });
+      await tx.importedRedirect.create({ data: { projectId: job.projectId, from: from.from, to } });
       kept++;
       tally(job.counts, "oldAddresses", null);
     }

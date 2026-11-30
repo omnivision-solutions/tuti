@@ -49,7 +49,7 @@ export const listRedirects = defineOperation({
   access: "team",
   input: z.object({}),
   output: z.object({ redirects: z.array(redirectOutput).describe("Each redirect, newest first: it sends requests for `from` to `to`") }).describe("The portal's redirects"),
-  run: async ({ projectId }) => ({ redirects: await prisma.portalRedirect.findMany({ where: { projectId, imported: false }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: view }) }),
+  run: async ({ projectId }) => ({ redirects: await prisma.portalRedirect.findMany({ where: { projectId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: view }) }),
 });
 
 export const createRedirect = defineOperation({
@@ -97,7 +97,7 @@ export const createRedirect = defineOperation({
     const redirect = await prisma.$transaction(async (tx) => {
       // One change at a time per project: the checks below hold for the rule that's added.
       await lockProject(tx, projectId);
-      const rules = await tx.portalRedirect.findMany({ where: { projectId, imported: false }, select: { from: true, to: true } });
+      const rules = await tx.portalRedirect.findMany({ where: { projectId }, select: { from: true, to: true } });
       if (rules.some((rule) => rule.from === from.from)) {
         throw new OperationError(409, "conflict", `${from.from} already has a redirect. Delete it first to change where it goes`);
       }
@@ -108,8 +108,6 @@ export const createRedirect = defineOperation({
       if ((target && rules.some((rule) => rule.from === target)) || rules.some((rule) => destinationKey(rule.to) === from.from)) {
         throw new OperationError(400, "invalid_input", "That address is already part of another redirect. Point both at where people should end up instead");
       }
-      // The team's rule wins over an import's for the same address.
-      await tx.portalRedirect.deleteMany({ where: { projectId, from: from.from, imported: true } });
       return tx.portalRedirect.create({ data: { projectId, from: from.from, to: to.to }, select: view });
     });
     forgetRedirects(slug);
@@ -128,7 +126,7 @@ export const deleteRedirect = defineOperation({
   input: z.object({ id: z.string().describe("The redirect's id, from redirects.list").meta({ examples: ["cm3redirect0001"] }) }),
   output: z.object({ deleted: z.string().describe("The id of the redirect deleted").meta({ examples: ["cm3redirect0001"] }) }).describe("The redirect deleted"),
   run: async ({ projectId }, input) => {
-    const { count } = await prisma.portalRedirect.deleteMany({ where: { id: input.id, projectId, imported: false } });
+    const { count } = await prisma.portalRedirect.deleteMany({ where: { id: input.id, projectId } });
     if (count === 0) {
       throw new OperationError(404, "not_found", "There's no such redirect");
     }

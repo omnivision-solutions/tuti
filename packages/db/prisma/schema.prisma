@@ -502,6 +502,7 @@ model Project {
   customDomain             CustomDomain?
   siteMount                SiteMount?
   portalRedirects          PortalRedirect[]
+  importedRedirects        ImportedRedirect[]
   docsSearchDays           DocsSearchDay[]
   docsFailedSearchDays     DocsFailedSearchDay[]
   docsQuestions            DocsQuestion[]
@@ -842,15 +843,29 @@ model PortalRedirect {
   projectId String
   from      String
   to        String
-  /// An API import's old address (docs/plan.md L19): not the team's (Redirects lists them as a count), up to
-  /// MAX_IMPORTED_REDIRECTS, followed only where the portal has no page and no team rule takes the path.
-  imported  Boolean  @default(false)
   createdAt DateTime @default(now())
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@unique([projectId, from])
   @@map("portal_redirect")
+}
+
+/// An API import's old address (docs/plan.md L19), its article's public address in one of the source's languages, sent on
+/// to its page here: apart from the team's rules (Redirects counts them), up to MAX_IMPORTED_REDIRECTS a project, followed
+/// only where the portal has no page and no team rule takes the path. `from` as PortalRedirect's: the whole path, lowercase.
+model ImportedRedirect {
+  id        String   @id @default(cuid())
+  projectId String
+  from      String
+  to        String
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  /// Its lookup, one path at a time (never a scan of the project's).
+  @@unique([projectId, from])
+  @@map("imported_redirect")
 }
 
 model SiteMount {

@@ -70,10 +70,9 @@ test("an imported translated address goes to the language's page while it's live
   await setLive(false);
   expect(await where("/de/articles/0200001-willkommen-bei-acme")).toBe(`307 http://${host()}/docs/welcome-to-acme`);
 
-  // The team's rule for the same address wins (and takes its place).
+  // The team's rule for the same address wins.
   await call(createRedirect, as(), { from: "/de/articles/0200001-willkommen-bei-acme", to: "/docs" });
   expect(await where("/de/articles/0200001-willkommen-bei-acme")).toBe(`308 http://${host()}/docs`);
-  expect(await prisma.portalRedirect.count({ where: { projectId: project.id, imported: true } })).toBe(1);
 });
 
 test("an address that's one of the portal's own pages isn't redirected, and is reported", async () => {
@@ -81,5 +80,22 @@ test("an address that's one of the portal's own pages isn't redirected, and is r
   await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
   await importsSettled();
   expect((await call(getImport, as(), {})).import!.counts.notRedirected).toEqual({ imported: 0, leftOut: { "taken by the portal's own pages (not redirected)": 1 } });
-  expect(await prisma.portalRedirect.count({ where: { projectId: project.id } })).toBe(0);
+  expect(await prisma.importedRedirect.count({ where: { projectId: project.id } })).toBe(0);
+});
+
+test("an address with the team's rule, or past 10,000 imported ones, isn't redirected, and is reported", async () => {
+  const [welcome, paying] = featurebase.fixtures.articles;
+  Object.assign(welcome!, { externalUrl: "https://help.acme.example/en/articles/0200001-welcome-to-acme" });
+  Object.assign(paying!, { externalUrl: "https://help.acme.example/en/articles/0200002-paying-by-card" });
+  await call(createRedirect, as(), { from: "/en/articles/0200001-welcome-to-acme", to: "/docs" });
+  // The allowance full (made in the database: 10,000 rows sent from here take seconds).
+  await prisma.$executeRaw`INSERT INTO imported_redirect (id, "projectId", "from", "to") SELECT 'seed-' || g, ${project.id}, '/old/' || g, '/docs' FROM generate_series(1, 10000) g`;
+  await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
+  await importsSettled();
+  expect((await call(getImport, as(), {})).import!.counts.notRedirected?.leftOut).toEqual({
+    "already part of another redirect (not redirected)": 1,
+    "past the portal's 10,000 imported redirects (not redirected)": 1,
+  });
+  expect(await where("/en/articles/0200001-welcome-to-acme")).toBe(`308 http://${host()}/docs`);
+  expect(await prisma.importedRedirect.count({ where: { projectId: project.id } })).toBe(10_000);
 });
