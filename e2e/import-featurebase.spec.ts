@@ -672,6 +672,7 @@ test("an import's old addresses go to their pages, and Settings → Domain → R
   await expect(imported).toBeVisible();
   await expect(owner.getByText("Your old help center's addresses, in each language.")).toBeVisible();
   await expect(owner.getByRole("heading", { level: 2, name: /^Redirects 0 of/ })).toBeVisible();
+  await expect(owner.getByText("None of your own yet.")).toBeVisible();
   await checkpoint(owner, "settings-imported-redirects");
   // Removing them asks first; then the old address is the portal's again.
   await owner.getByRole("button", { name: "Remove imported redirects" }).click();
@@ -682,6 +683,7 @@ test("an import's old addresses go to their pages, and Settings → Domain → R
   await removed;
   await expect(owner.getByText("Imported redirects removed")).toBeVisible();
   await expect(imported).toHaveCount(0);
+  await expect(owner.getByText("No redirects yet. Send your old help center's addresses to the new ones, so links and search results keep working.")).toBeVisible();
   await owner.goto(`${portalUrl(slug)}/de/articles/0200002-paying-by-card`);
   await expect(owner).not.toHaveURL(`${portalUrl(slug)}/docs/paying-by-card`);
 });
