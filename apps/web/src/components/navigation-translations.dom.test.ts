@@ -3,7 +3,10 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
-vi.mock("@/components/refreshing-save", () => ({ useRefreshingSave: () => ({ client: {}, save: vi.fn() }) }));
+const mutate = vi.fn(async () => ({}));
+vi.mock("@/components/refreshing-save", () => ({
+  useRefreshingSave: () => ({ client: { navigation: { updateTranslation: { mutate } } }, save: async (call: () => Promise<unknown>) => (await call(), {}) }),
+}));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 
 const { NavigationTranslations } = await import("./navigation-translations");
@@ -47,4 +50,19 @@ test("kept up to date with nothing made yet: being translated while AI can make 
   expect(box.textContent).toContain("Being translated: readers see the English labels");
   await render(false);
   expect(box.textContent).toContain("Not translated: readers see the English labels");
+});
+
+test("saving sends only the labels changed: one not translated when the dialog opened stays out, never sent as one to remove", async () => {
+  const { root } = mount();
+  const row = { language: "de", native: "Deutsch", texts: [{ text: "Pricing", translation: "Preise" }, { text: "Status", translation: null }], keepUpToDate: false };
+  await act(async () => root.render(h(NavigationTranslations, { projectSlug: "acme", defaultName: "English", translations: [row], ai: true })));
+  await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Edit Deutsch"]')!.click());
+  const pricing = document.querySelector<HTMLInputElement>('[role="dialog"] input[name="text-0"]')!;
+  // Typed, as a browser does: the value set, then its input event.
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(pricing, "Tarife");
+    pricing.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit());
+  expect(mutate).toHaveBeenCalledWith({ project: "acme", language: "de", keepUpToDate: false, texts: { Pricing: "Tarife" } });
 });
