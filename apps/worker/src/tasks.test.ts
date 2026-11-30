@@ -77,7 +77,7 @@ test("translating a long message isn't cut off at Hatchet's default 60 seconds, 
   expect(taskOptions("translateMessage")).toMatchObject({
     name: "translate-message",
     executionTimeout: "15m",
-    scheduleTimeout: "1h",
+    scheduleTimeout: "24h",
     concurrency: [{ expression: "'translate-message'", maxRuns: 6 }],
   });
 });

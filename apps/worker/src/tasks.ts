@@ -116,10 +116,10 @@ export function taskOptions(key: JobKey) {
     }),
     // A long message's request may take up to 5 minutes (translationTimeout), and one that failed its checks is asked
     // again: past Hatchet's default 60 seconds. A few at once on the whole server, so a burst of long messages (or a slow
-    // provider) can't hold every worker slot that long; the rest wait their turn.
+    // provider) can't hold every worker slot that long; the rest wait their turn, up to a day, rather than Hatchet's 5 minutes.
     ...(key === "translateMessage" && {
       executionTimeout: "15m" as const,
-      scheduleTimeout: "1h" as const,
+      scheduleTimeout: "24h" as const,
       concurrency: [...(own ? [own] : []), { expression: "'translate-message'", maxRuns: MESSAGE_TRANSLATION_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
     }),
     // No read starts after 8 minutes (SYNC_BUDGET_MS), and each has 15 seconds.

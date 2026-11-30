@@ -1529,7 +1529,7 @@ export const retryTranslation = defineOperation({
       for (const { id, translationError } of failed) {
         // Claimed by clearing why it failed: a second Try again meanwhile finds nothing to queue (no second paid translation),
         // and the job sets it again if this one fails too.
-        const { count } = await prisma.conversationMessage.updateMany({ where: { id, teamText: null, translationError: { not: null } }, data: { translationError: null, language: null } });
+        const { count } = await prisma.conversationMessage.updateMany({ where: { id, teamText: null, translationError: { not: null } }, data: { translationError: null } });
         if (count === 0) {
           continue;
         }

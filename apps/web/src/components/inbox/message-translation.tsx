@@ -31,8 +31,8 @@ const RetriedTranslations = createContext<{ retried: ReadonlySet<string>; markRe
  */
 export function TranslationRetries({ failed, children }: { failed: string[]; children: ReactNode }) {
   const [retried, setRetried] = useState<ReadonlySet<string>>(new Set());
-  // ponytail: a fixed time as the backstop; a retry the job skips without a language (nothing to translate after all,
-  // spam, translation turned off since) leaves no trace to wait on. A translation or failure later still shows through the live refresh.
+  // ponytail: a fixed time, not the job's own word; a retry the job skips (nothing to translate after all) leaves no trace to
+  // wait on. A translation or failure later still shows through the live refresh.
   useEffect(() => {
     if (retried.size === 0) {
       return;
@@ -93,13 +93,12 @@ export function MessageTranslation({
   const [retrying, startRetry] = useTransition();
   const trpc = useTRPCClient();
   const router = useRouter();
-  // Queued again (this one or another's Try again): "Translating…" until the result is in. Try again clears the
-  // message's language, and the job sets it again however it ends (translated, failed, or in the team's language after all).
+  // Queued again (this one or another's Try again): "Translating…" until the result is in.
   const { retried, markRetried } = useContext(RetriedTranslations);
   // Where the keyboard's focus goes once Try again's line is gone.
   const textRef = useRef<HTMLParagraphElement>(null);
   const bodyShown = teamText === null || other;
-  const line = translationLine({ teamText, error, fromTeam, retried: (retried.has(id) && language === null) || retrying });
+  const line = translationLine({ teamText, error, fromTeam, retried: retried.has(id) || retrying });
   const name = language && nativeLanguageName(language);
   return (
     <div>
