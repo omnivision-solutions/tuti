@@ -234,11 +234,15 @@ test("the API's article (articles.get) with a `language`: its translation there,
   expect(other).toMatchObject({ slug: "state", body: "Where things stand.", url: `${portal}/de/docs/state` });
   await call(updateArticle, as(), { slug: "state", listing: "hidden" });
   await expect(call(getArticle, reader, { slug: "status", language: "de" })).rejects.toMatchObject({ status: 404 });
-  // Deleted by its ID: the answer names its slug, which restores it.
+  // Deleted by its ID: the answer names its slug, which restores it; so does its ID.
   const { deleted } = await call(deleteArticle, as(), { slug: id });
   expect(deleted).toBe("billing");
   await call(restoreArticle, as(), { slug: deleted });
   expect(await call(getArticle, as(), { slug: "billing" })).toMatchObject({ id });
+  await call(deleteArticle, as(), { slug: id });
+  expect(await call(restoreArticle, as(), { slug: id })).toMatchObject({ id, slug: "billing" });
+  // Live, it isn't deleted: a version to restore is needed.
+  await expect(call(restoreArticle, as(), { slug: id })).rejects.toMatchObject({ status: 400, code: "invalid_input" });
   // A version of a live article brought back by its ID, as articles.revisions lists them by it.
   const { revisions } = await call(listRevisions, as(), { slug: id });
   const first = revisions.at(-1)!;
