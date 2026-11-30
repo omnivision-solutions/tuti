@@ -317,7 +317,8 @@ function AddLanguage({ projectSlug, defaultName, addable, pages, upgrade }: { pr
             <DialogFooter>
               <DialogClose render={<Button variant="outline" disabled={pending} />}>Cancel</DialogClose>
               <Button
-                disabled={!picked || pending}
+                // Not before its cost is known (or known not to be).
+                disabled={!picked || pending || estimate === null}
                 focusableWhenDisabled
                 onClick={() =>
                   picked &&
@@ -519,7 +520,7 @@ function InstructionsDialog({
   const [error, setError] = useState<string | null>(null);
   const trpc = useTRPCClient();
   // The switch changed with pages to translate again: asked first (docs/plan.md, "Nothing large without asking").
-  const [confirm, setConfirm] = useState<{ changes: { instructions: string; productAvailable: boolean }; estimate: Estimate } | null>(null);
+  const [confirm, setConfirm] = useState<{ changes: { instructions: string; productAvailable: boolean }; estimate: Estimate | "failed" } | null>(null);
   // Apart from `confirm`, so its text stays while it fades out.
   const [confirming, setConfirming] = useState(false);
   const id = `language-${language.code}`;
@@ -564,14 +565,9 @@ function InstructionsDialog({
               return;
             }
             startTransition(async () => {
-              let estimate: Estimate;
-              try {
-                estimate = await trpc.languages.cost.query({ project: projectSlug, code: language.code as LanguageCode, action: "product" });
-              } catch (failed) {
-                setError(errorMessage(failed));
-                return;
-              }
-              if (estimate.pages === 0) {
+              // A failed estimate still asks, saying so (as Retranslate does): it never blocks the switch.
+              const estimate = await trpc.languages.cost.query({ project: projectSlug, code: language.code as LanguageCode, action: "product" }).catch(() => "failed" as const);
+              if (estimate !== "failed" && estimate.pages === 0) {
                 commit(changes);
               } else {
                 setConfirm({ changes, estimate });
@@ -627,7 +623,7 @@ function InstructionsDialog({
             </AlertDialogHeader>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-muted-foreground">Pages</dt>
-              <dd>{confirm && pagesText(confirm.estimate.pages)}</dd>
+              <dd>{confirm && (confirm.estimate === "failed" ? "Couldn't count them" : pagesText(confirm.estimate.pages))}</dd>
               <CostRow estimate={confirm?.estimate ?? null} />
             </dl>
             <AlertDialogFooter>

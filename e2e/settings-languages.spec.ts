@@ -35,6 +35,9 @@ async function holdRefresh(page: Page, slug: string) {
   };
 }
 
+/** A request carrying languages.cost, by name in its (possibly batched) path. */
+const isCost = (url: string) => new URL(url).pathname.split("/api/trpc/")[1]?.split(",").includes("languages.cost") ?? false;
+
 test("an owner adds German in Settings → Languages, writes its instructions, makes it live, takes it offline and removes it", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -60,7 +63,14 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   // No glossary to set up with one language.
   await expect(pane.getByRole("link", { name: /^Glossary/ })).toHaveCount(0);
 
-  // Adding asks first: which language, the pages it takes on, offline until it's made live.
+  // Adding asks first: which language, the pages it takes on, offline until it's made live. Not before its cost is known
+  // (held back here until the test lets it go).
+  let releaseCost = () => {};
+  const costHeld = new Promise<void>((resolve) => (releaseCost = resolve));
+  await owner.route("**/api/trpc/**", async (route) => {
+    if (isCost(route.request().url())) await costHeld;
+    await route.continue();
+  });
   await pane.getByRole("button", { name: "Add language" }).click();
   const add = owner.getByRole("dialog", { name: "Add a language" });
   await expect(add).toContainText("only your team sees it until you make it live");
@@ -68,6 +78,10 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   await expect(add.getByRole("button", { name: "Add language" })).toBeDisabled();
   await add.getByRole("combobox", { name: "Language" }).click();
   await owner.getByRole("option", { name: "Deutsch (German)" }).click();
+  await expect(add.getByRole("button", { name: "Add Deutsch" })).toBeDisabled();
+  releaseCost();
+  await expect(add.getByRole("button", { name: "Add Deutsch" })).toBeEnabled();
+  await owner.unrouteAll({ behavior: "wait" });
   await checkpoint(owner, "settings-languages-add", { fullPage: false });
   // It closes with the page's refresh, not before: closed first, it could be opened again still offering Deutsch.
   const addRefresh = await holdRefresh(owner, slug);
@@ -121,7 +135,6 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   // Its estimate held back, then failing: Retranslate waits for the count and cost before it can start the work.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  const isCost = (url: string) => new URL(url).pathname.split("/api/trpc/")[1]?.split(",").includes("languages.cost") ?? false;
   await owner.route("**/api/trpc/**", async (route) => {
     if (!isCost(route.request().url())) return route.continue();
     await held;
@@ -138,6 +151,22 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   await expect(retranslate).toContainText("PagesCouldn't count them");
   await expect(retranslate).not.toContainText("Cost");
   await expect(retranslate.getByRole("button", { name: "Retranslate" })).toBeEnabled();
+  await retranslate.getByRole("button", { name: "Cancel" }).click();
+  await expect(retranslate).toBeHidden();
+  await owner.unrouteAll({ behavior: "wait" });
+  // Opened again, it counts afresh: never the last opening's answer while the new one is on its way.
+  let releaseAgain = () => {};
+  const heldAgain = new Promise<void>((resolve) => (releaseAgain = resolve));
+  await owner.route("**/api/trpc/**", async (route) => {
+    if (isCost(route.request().url())) await heldAgain;
+    await route.continue();
+  });
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Retranslate…" }).click();
+  await expect(retranslate).toContainText("Pages…");
+  await expect(retranslate.getByRole("button", { name: "Retranslate" })).toBeDisabled();
+  releaseAgain();
+  await expect(retranslate).toContainText(/Pages\d/);
   await owner.unrouteAll({ behavior: "wait" });
   await retranslate.getByRole("button", { name: "Cancel" }).click();
   await expect(retranslate).toBeHidden();
@@ -272,13 +301,30 @@ test("adding a language, Retranslate and the product switch say the pages they t
   await expect(owner.getByText("Retranslating Deutsch")).toBeVisible();
   await expect(retranslate).toBeHidden();
 
-  // The product switch too, once it's changed; cancelled, nothing is saved.
+  // The product switch too, once it's changed. Its estimate failing, it still asks, saying so; cancelled, nothing is saved.
+  await owner.route("**/api/trpc/**", (route) =>
+    isCost(route.request().url())
+      ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { message: "Down", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } }) })
+      : route.continue(),
+  );
   await menu.click();
   await owner.getByRole("menuitem", { name: "Instructions…" }).click();
   const instructions = owner.getByRole("dialog", { name: "Translating into Deutsch" });
   await instructions.getByRole("switch", { name: "Our product is available in Deutsch" }).check();
   await instructions.getByRole("button", { name: "Save" }).click();
   const product = owner.getByRole("alertdialog", { name: "Retranslate Deutsch?" });
+  await expect(product).toContainText("PagesCouldn't count them");
+  await expect(product).not.toContainText("Cost");
+  await product.getByRole("button", { name: "Cancel" }).click();
+  await expect(product).toBeHidden();
+  await instructions.getByRole("button", { name: "Cancel" }).click();
+  await expect(instructions).toBeHidden();
+  await owner.unrouteAll({ behavior: "wait" });
+  // With its estimate: pages and cost.
+  await menu.click();
+  await owner.getByRole("menuitem", { name: "Instructions…" }).click();
+  await instructions.getByRole("switch", { name: "Our product is available in Deutsch" }).check();
+  await instructions.getByRole("button", { name: "Save" }).click();
   await expect(product).toContainText("Button and screen names get translated in pages kept up to date.");
   await expect(product).toContainText("Pages1 page");
   await expect(product).toContainText(/CostAbout [\d.]+ credits?/);
