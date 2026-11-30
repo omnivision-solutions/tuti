@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "vitest";
 
-import { afterButton, autopilotRecordText, undoQuestion, changeRow, draftPick, partState, plainWhy, completingWarning, progressWarning, dismissOrder, lookAgainIn, nothingToShow, outcomeOf, postWaits, publishFirst, commentToApprove, reviewItem, statusChange, undoWarning, updateChips, withPostUpdate } from "./autopilot-words";
+import { afterButton, approvedSays, autopilotRecordText, undoQuestion, changeRow, draftPick, partState, plainWhy, completingWarning, progressWarning, dismissOrder, lookAgainIn, nothingToShow, outcomeOf, postWaits, publishFirst, commentToApprove, reviewItem, statusChange, undoWarning, updateChips, withPostUpdate } from "./autopilot-words";
 
 const progress = (status: string, waitReason: string | null = null) =>
   ({ id: "u1", kind: "moves_forward", status, waitReason, auto: false, decidedBy: null, decidedAt: null, post: { title: "Dark mode" } }) as unknown as Parameters<typeof afterButton>[0][number];
@@ -455,3 +455,13 @@ test("Undo on a new article's draft says the collection approving made goes too,
   expect(undoQuestion({ ...draft, undoRemovesCollection: "Exports" }, []).description).toBe("The draft is deleted, and so is Exports, the collection approving it made.");
 });
 
+
+test("an article's Approve says what happened: a new article refused publishing is a draft, with why", () => {
+  expect(approvedSays({ published: true }, true)).toEqual({ message: "Published" });
+  expect(approvedSays({ published: false, notPublished: "Your plan publishes up to 50 articles." }, true)).toEqual({
+    message: "Draft created, not published",
+    warning: "Your plan publishes up to 50 articles.",
+  });
+  expect(approvedSays({ published: false }, true)).toEqual({ message: "Draft created" });
+  expect(approvedSays({ published: false }, false)).toEqual({ message: "Approved" });
+});

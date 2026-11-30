@@ -28,7 +28,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { dismissOrder, type DraftPick, draftPick, lookAgainIn, STILL_AFTER, nothingToShow, partState as statusOf, POST_PART, undoQuestion, updateKind } from "@/lib/autopilot-words";
+import { dismissOrder, type DraftPick, draftPick, lookAgainIn, STILL_AFTER, nothingToShow, partState as statusOf, POST_PART, undoQuestion, updateKind, approvedSays } from "@/lib/autopilot-words";
 import type { TargetReview } from "@/server/operations/code-changes";
 
 type Update = TargetReview["actions"][number];
@@ -205,8 +205,8 @@ export function ArticleReview({
         return;
       }
       // What happened, as the server says (not as the page loaded).
-      // A new article written but not published (the plan's article limit): a draft, saying why.
-      done(result.published ? "Published" : isNew ? (result.notPublished ? "Draft created, not published" : "Draft created") : "Approved", result.notPublished);
+      const said = approvedSays(result, isNew);
+      done(said.message, said.warning);
     });
   // Out of date: each pull request's analysed again (writing its edit on the newest text), or each dismissed.
   const stale = updates.filter((update) => outOfDate.includes(update.id));

@@ -607,3 +607,17 @@ export type DraftPick = { against: string; value: string | null };
 export function draftPick(picked: DraftPick, against: string, offered: (string | null)[], proposed: string | null): string | null {
   return picked.against === against && offered.includes(picked.value) ? picked.value : proposed;
 }
+
+/**
+ * What an article's Approve says once it went (`result`, as the server answers): Published, Draft created, or
+ * Approved; a new article written but not published (the plan's article limit) a warning, with why.
+ */
+export function approvedSays(result: { published?: boolean; notPublished?: string }, isNew: boolean): { message: string; warning?: string } {
+  if (result.published) {
+    return { message: "Published" };
+  }
+  if (isNew && result.notPublished) {
+    return { message: "Draft created, not published", warning: result.notPublished };
+  }
+  return { message: isNew ? "Draft created" : "Approved" };
+}
