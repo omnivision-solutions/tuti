@@ -25,8 +25,9 @@ export function boardPath(board: { slug: string }): string {
   return `/feedback/${board.slug}`;
 }
 
-/** The post number from the last part of a post's URL, e.g. "dark-mode-123" → 123. */
+/** The post number from the last part of a post's URL, e.g. "dark-mode-123" → 123; none for "-0" (numbers start at 1). */
 export function postNumberFromParam(param: string): number | null {
   const match = /(?:^|-)(\d{1,9})$/.exec(param);
-  return match ? Number(match[1]) : null;
+  const number = match ? Number(match[1]) : 0;
+  return number >= 1 ? number : null;
 }

@@ -13,7 +13,7 @@ import { createCaller } from "@/server/trpc/server";
 import { actAs, createProject, onPortal, onPortalHost, signUp } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
-import PostPage from "./page";
+import PostPage, { generateMetadata } from "./page";
 
 /** The props of the first element of component `type` in the page's tree (components in it aren't run). */
 function propsOf<P>(node: ReactNode, type: (props: P) => ReactNode): P | undefined {
@@ -245,6 +245,15 @@ test("a public post on a Team only board doesn't name the board to readers: not 
   // The team sees where it is.
   actAs(owner);
   expect(await shown()).toContain("Enterprise escalations");
+});
+
+test("a post address ending in -0 is a missing post (404), its metadata none, never a server error", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  const params = Promise.resolve({ project: project.slug, board: "feature-requests", post: "dark-mode-0" });
+  actAs(null);
+  await expect(generateMetadata({ params } as never)).resolves.toEqual({});
+  await expect(PostPage({ params, searchParams: Promise.resolve({}) } as never)).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
 });
 
 test("Subscribe's line promises only what's still to come for the post: its moves forward and shipping, then shipping once it's in progress", async () => {
