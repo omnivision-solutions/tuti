@@ -45,7 +45,8 @@ import { claimsOf, levelSelect, MAX_READER_GROUPS, readerGroup } from "@/lib/rea
 
 import { attachMedia, displayDoc, readContent } from "../content";
 import { ARTICLE_ID, inTreeOrder, listedArticle, readableArticle, readingOrder } from "../docs-queries";
-import { searchDocs } from "../docs-search";
+import { searchFor } from "../docs-search";
+import { apiLanguage, languageField } from "./docs-ask";
 import { actorReader } from "../portal-access";
 import { isTeam } from "./changelog";
 import { saving } from "./create";
@@ -1027,6 +1028,7 @@ export const searchArticles = defineOperation({
       .max(200)
       .describe("What to search for, up to 200 characters. Each word also matches the words it starts (\"sig\" finds \"signing\"), so it works as someone types"),
     limit: z.coerce.number().int().min(1).max(20).default(10).describe("How many results at most, 1 to 20 (default 10)"),
+    language: languageField,
   }),
   output: z
     .object({
@@ -1036,7 +1038,8 @@ export const searchArticles = defineOperation({
             slug: z.string().describe("The article's slug").meta({ examples: ["invite-your-team"] }),
             title: z.string().describe("The article's title").meta({ examples: ["Invite your team"] }),
             snippet: z.string().describe("The passage that matched").meta({ examples: ["Owners and admins invite teammates from the Team page."] }),
-            url: z.string().describe("The article's page on the portal").meta({ examples: ["https://help.example.com/docs/invite-your-team"] }),
+            url: z.string().describe("The article's page on the portal (in `language`, where one was asked for)").meta({ examples: ["https://help.example.com/docs/invite-your-team"] }),
+            language: z.string().optional().describe("The language its title and snippet are in, where it was found by its translation; none for the default language's").meta({ examples: ["de"] }),
           }),
         )
         .describe("The articles found, best matches first"),
@@ -1044,8 +1047,10 @@ export const searchArticles = defineOperation({
     .describe("What the search found"),
   example: { q: "invite my team", limit: 5 },
   run: async ({ actor, projectId }, input) => {
-    const [results, portal] = await Promise.all([searchDocs(projectId, input.q, input.limit, await actorReader(actor, projectId)), portalOf(projectId)]);
-    return { results: results.map((result) => ({ ...result, url: `${portal}/docs/${result.slug}` })) };
+    const language = await apiLanguage(projectId, input.language);
+    const page = { language: language?.code ?? null, prefix: language?.prefix ?? "" } as const;
+    const [results, portal] = await Promise.all([searchFor(projectId, input.q, input.limit, await actorReader(actor, projectId), { page }), portalOf(projectId)]);
+    return { results: results.map(({ lang, ...result }) => ({ ...result, url: `${portal}${page.prefix}/docs/${result.slug}`, ...(lang && { language: lang }) })) };
   },
 });
 

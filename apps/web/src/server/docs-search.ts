@@ -158,7 +158,7 @@ export async function searchForReader(
  * as in it; then the rest the default language's search finds (and API references' operations), in the team's words (one
  * translated there links to its page there). At the default language's address, searchDocs as it is.
  */
-async function searchFor(projectId: string, query: string, limit: number, reader: Reader, options: SearchOptions): Promise<DocsSearchResult[]> {
+export async function searchFor(projectId: string, query: string, limit: number, reader: Reader, options: SearchOptions): Promise<DocsSearchResult[]> {
   const { language, prefix } = options.page ?? (await portalLanguage());
   if (!language || !prefix) {
     return searchDocs(projectId, query, limit, reader, options);
