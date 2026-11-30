@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import type { Route } from "@playwright/test";
+import type { Browser, Route } from "@playwright/test";
 import { FAKE_CANT_SIGN_IN, FAKE_SIGN_IN_REFUSED } from "@tuti/testkit";
 
 import { checkpoints } from "./checkpoint";
@@ -127,10 +127,10 @@ test("an owner sets up screenshots of their app, signing in with a password kept
   await checkpoint(owner, "team-settings-screenshots-sign-in-failed");
 });
 
-test("an app that signs in through Firebase: its hosts are found and allowed by themselves, removed without the password, and a domain typed asks for it", async ({ browser }, testInfo) => {
-  const checkpoint = checkpoints(testInfo);
-  // The team's app, on this machine: its script calls Firebase Auth.
-  const app = createServer((request, response) => {
+// The team's app, on this machine: its script calls Firebase Auth (at /plain, nothing is found).
+let firebaseApp: Server;
+test.beforeAll(async () => {
+  firebaseApp = createServer((request, response) => {
     if (request.url === "/plain") {
       response.writeHead(200, { "content-type": "text/html" }).end("<html></html>");
     } else if (request.url === "/main.js") {
@@ -139,190 +139,233 @@ test("an app that signs in through Firebase: its hosts are found and allowed by 
       response.writeHead(200, { "content-type": "text/html" }).end('<html><script src="/main.js"></script></html>');
     }
   });
-  await new Promise<void>((resolve) => app.listen(0, "127.0.0.1", resolve));
-  try {
-    const slug = `e2e-${randomUUID().slice(0, 8)}`;
-    const owner = await signUp(browser, APP_URL, "Fran Firebase");
-    await createProject(owner, "Acme", slug);
-    const password = `pw-${randomUUID()}`;
-    await owner.goto(`/app/${slug}/settings/screenshots`);
-    const save = owner.getByRole("button", { name: "Save changes" });
+  await new Promise<void>((resolve) => firebaseApp.listen(0, "127.0.0.1", resolve));
+});
+test.afterAll(() => new Promise<void>((resolve) => firebaseApp.close(() => resolve())));
 
-    await owner.getByLabel("App address").fill(`http://localhost:${(app.address() as AddressInfo).port}`);
-    await owner.getByRole("radiogroup", { name: "Sign in" }).getByText("Password", { exact: true }).click();
-    await owner.getByLabel("Username").fill("e2e-demo@example.com");
-    const passwordField = owner.getByLabel("Password", { exact: true }).and(owner.locator('input[type="password"]'));
+/** An owner's own project, its Screenshots settings filled in for the Firebase app with a password, not yet saved. */
+async function firebaseSettings(browser: Browser) {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Fran Firebase");
+  await createProject(owner, "Acme", slug);
+  const password = `pw-${randomUUID()}`;
+  const base = `http://localhost:${(firebaseApp.address() as AddressInfo).port}`;
+  await owner.goto(`/app/${slug}/settings/screenshots`);
+  const appAddress = owner.getByLabel("App address");
+  await appAddress.fill(base);
+  await owner.getByRole("radiogroup", { name: "Sign in" }).getByText("Password", { exact: true }).click();
+  await owner.getByLabel("Username").fill("e2e-demo@example.com");
+  const passwordField = owner.getByLabel("Password", { exact: true }).and(owner.locator('input[type="password"]'));
+  await passwordField.fill(password);
+  return {
+    owner,
+    password,
+    base,
+    appAddress,
+    passwordField,
+    save: owner.getByRole("button", { name: "Save changes" }),
+    identity: owner.getByRole("button", { name: "Remove identitytoolkit.googleapis.com" }),
+    token: owner.getByRole("button", { name: "Remove securetoken.googleapis.com" }),
+  };
+}
+
+/** Saved, and the app's sign-in hosts found. */
+async function firebaseSaved(browser: Browser) {
+  const settings = await firebaseSettings(browser);
+  await settings.save.click();
+  await expect(settings.identity).toBeVisible();
+  await expect(settings.token).toBeVisible();
+  await expect(settings.save).toBeDisabled();
+  return settings;
+}
+
+test("an app that signs in through Firebase: its hosts are found and allowed by themselves, found again for its address, and one removed without the password", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const { owner, password, base, appAddress, passwordField, save, identity, token } = await firebaseSettings(browser);
+  // The page's next ask, held while the checking chip is looked at (inline jobs have the answer by then).
+  const isPoll = (url: URL) => url.pathname.endsWith("/api/trpc/screenshotSettings.signInDomains");
+  let poll: Route | undefined;
+  await owner.route(isPoll, (route) => {
+    poll = route;
+  });
+  await save.click();
+  await expect(owner.getByText("Screenshot settings saved")).toBeVisible();
+
+  // The app's sign-in service, found in its script: read in the background while the field says so, then its hosts
+  // in the field, marked Auto, with nothing to add or save.
+  const checking = owner.getByText("Checking sign-in", { exact: true });
+  await expect(checking).toBeVisible();
+  await expect(owner.locator('[data-domains][aria-busy="true"]')).toBeAttached();
+  await checking.scrollIntoViewIfNeeded();
+  await checkpoint(owner, "team-settings-screenshots-checking");
+  await expect.poll(() => poll).toBeDefined();
+  await poll!.continue();
+  await owner.unroute(isPoll);
+  await expect(identity).toBeVisible();
+  await expect(token).toBeVisible();
+  await expect(checking).toBeHidden();
+  await expect(save).toBeDisabled();
+  // Why, on the label.
+  await owner.getByRole("button", { name: "Auto: why identitytoolkit.googleapis.com was added" }).hover();
+  await expect(owner.getByText("Added for Firebase sign-in", { exact: true })).toBeVisible();
+  await checkpoint(owner, "team-settings-screenshots-found");
+  await owner.mouse.move(0, 0);
+
+  // Another address on the same site, where nothing is found: the last one's are gone. (Any change of address asks
+  // for the password again.)
+  await appAddress.fill(new URL("plain", base).href);
+  await passwordField.fill(password);
+  await save.click();
+  // Saved, then read for the new address. The form is locked while it saves (typed into then, nothing lands): until
+  // the save and its refresh are in, the button reads "Saving…", so "Save changes" off means it's done.
+  await expect(save).toBeDisabled();
+  await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
+  await expect(identity).toBeHidden();
+  // Back: found again.
+  await appAddress.fill(base);
+  await passwordField.fill(password);
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(identity).toBeVisible();
+
+  // One removed, saved without the password; focus stays in the field, and screen readers are told.
+  const said = owner.locator("[data-domains-said]");
+  await expect(said).toHaveText("Added for Firebase sign-in: identitytoolkit.googleapis.com, securetoken.googleapis.com.");
+  await token.click();
+  await expect(token).toBeHidden();
+  await expect(owner.getByLabel("Other domains")).toBeFocused();
+  await expect(said).toHaveText("Removed securetoken.googleapis.com.");
+  await save.click();
+  await expect(owner.getByText("Screenshot settings saved").last()).toBeVisible();
+  await expect(save).toBeDisabled();
+});
+
+test("an app's found sign-in hosts: a domain typed asks for the password, a removed host typed again doesn't, and one also listed by hand is removed for good", async ({ browser }) => {
+  const { owner, password, save, identity, token } = await firebaseSaved(browser);
+  await token.click();
+  await save.click();
+  await expect(save).toBeDisabled();
+
+  // A domain typed while a password is saved asks for it, in a box under the field.
+  await owner.getByLabel("Other domains").fill("cdn.example.net,");
+  const again = owner.getByLabel("Enter the password again to add a domain.");
+  await expect(again).toBeVisible();
+  await again.fill(password);
+  await save.click();
+  await expect(again).toBeHidden();
+  await expect(save).toBeDisabled();
+
+  await owner.reload();
+  await expect(owner.getByRole("button", { name: "Remove cdn.example.net" })).toBeVisible();
+  await expect(identity).toBeVisible();
+  await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
+  await expect(token).toBeHidden();
+  // Typed again, it's found again (no password asked).
+  await owner.getByLabel("Other domains").fill("securetoken.googleapis.com ");
+  await expect(token).toBeVisible();
+  await expect(owner.getByLabel("Enter the password again to add a domain.")).toBeHidden();
+  await save.click();
+  await expect(save).toBeDisabled();
+  // A domain typed but not ended is a change by itself: Save takes it (and asks for the password).
+  await owner.getByLabel("Other domains").fill("api.example.net");
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(owner.getByText("Enter the password again to add another domain: it can be typed there")).toBeVisible();
+  await again.fill(password);
+  await save.click();
+  await expect(again).toBeHidden();
+  await owner.reload();
+  await expect(owner.getByRole("button", { name: "Remove api.example.net" })).toBeVisible();
+
+  // A found host also listed by hand (before it was found): removing it removes it, not back as Auto.
+  await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
+  await owner.getByLabel("Other domains").fill("identitytoolkit.googleapis.com ");
+  await expect(owner.getByRole("button", { name: "Auto: why identitytoolkit.googleapis.com was added" })).toBeHidden();
+  await identity.click();
+  await expect(identity).toBeHidden();
+  await save.click();
+  await expect(save).toBeDisabled();
+  await owner.reload();
+  await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
+  await expect(identity).toBeHidden();
+});
+
+test("an app's sign-in hosts removed are kept per address: found again away and back, and an edit undone or another save leaves them", async ({ browser }) => {
+  const { owner, password, base, appAddress, passwordField, save, identity, token } = await firebaseSaved(browser);
+  await identity.click();
+  await save.click();
+  await expect(save).toBeDisabled();
+
+  // What's removed is per address: away and back, both are found again.
+  for (const address of [new URL("plain", base).href, base]) {
+    await appAddress.fill(address);
     await passwordField.fill(password);
-    // The page's next ask, held while the checking chip is looked at (inline jobs have the answer by then).
-    const isPoll = (url: URL) => url.pathname.endsWith("/api/trpc/screenshotSettings.signInDomains");
-    let poll: Route | undefined;
-    await owner.route(isPoll, (route) => {
-      poll = route;
-    });
     await save.click();
-    await expect(owner.getByText("Screenshot settings saved")).toBeVisible();
-
-    // The app's sign-in service, found in its script: read in the background while the field says so, then its hosts
-    // in the field, marked Auto, with nothing to add or save.
-    const checking = owner.getByText("Checking sign-in", { exact: true });
-    await expect(checking).toBeVisible();
-    await expect(owner.locator('[data-domains][aria-busy="true"]')).toBeAttached();
-    await checking.scrollIntoViewIfNeeded();
-    await checkpoint(owner, "team-settings-screenshots-checking");
-    await expect.poll(() => poll).toBeDefined();
-    await poll!.continue();
-    await owner.unroute(isPoll);
-    const identity = owner.getByRole("button", { name: "Remove identitytoolkit.googleapis.com" });
-    const token = owner.getByRole("button", { name: "Remove securetoken.googleapis.com" });
-    await expect(identity).toBeVisible();
-    await expect(token).toBeVisible();
-    await expect(checking).toBeHidden();
+    await expect(passwordField).toHaveValue("");
     await expect(save).toBeDisabled();
-    // Why, on the label.
-    await owner.getByRole("button", { name: "Auto: why identitytoolkit.googleapis.com was added" }).hover();
-    await expect(owner.getByText("Added for Firebase sign-in", { exact: true })).toBeVisible();
-    await checkpoint(owner, "team-settings-screenshots-found");
-    await owner.mouse.move(0, 0);
-
-    // Another address on the same site, where nothing is found: the last one's are gone. (Any change of address asks
-    // for the password again.)
-    const appAddress = owner.getByLabel("App address");
-    const base = await appAddress.inputValue();
-    await appAddress.fill(new URL("plain", base).href);
-    await passwordField.fill(password);
-    await save.click();
-    // Saved, then read for the new address. The form is locked while it saves (typed into then, nothing lands): until
-    // the save and its refresh are in, the button reads "Saving…", so "Save changes" off means it's done.
-    await expect(save).toBeDisabled();
-    await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
-    await expect(identity).toBeHidden();
-    // Back: found again.
-    await appAddress.fill(base);
-    await passwordField.fill(password);
-    await expect(save).toBeEnabled();
-    await save.click();
-    await expect(identity).toBeVisible();
-
-    // One removed, saved without the password; focus stays in the field, and screen readers are told.
-    const said = owner.locator("[data-domains-said]");
-    await expect(said).toHaveText("Added for Firebase sign-in: identitytoolkit.googleapis.com, securetoken.googleapis.com.");
-    await token.click();
-    await expect(token).toBeHidden();
-    await expect(owner.getByLabel("Other domains")).toBeFocused();
-    await expect(said).toHaveText("Removed securetoken.googleapis.com.");
-    await save.click();
-    await expect(owner.getByText("Screenshot settings saved").last()).toBeVisible();
-    await expect(save).toBeDisabled();
-
-    // A domain typed while a password is saved asks for it, in a box under the field.
-    await owner.getByLabel("Other domains").fill("cdn.example.net,");
-    const again = owner.getByLabel("Enter the password again to add a domain.");
-    await expect(again).toBeVisible();
-    await again.fill(password);
-    await save.click();
-    await expect(again).toBeHidden();
-    await expect(save).toBeDisabled();
-
-    await owner.reload();
-    await expect(owner.getByRole("button", { name: "Remove cdn.example.net" })).toBeVisible();
-    await expect(identity).toBeVisible();
-    await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
-    await expect(token).toBeHidden();
-    // Typed again, it's found again (no password asked).
-    await owner.getByLabel("Other domains").fill("securetoken.googleapis.com ");
-    await expect(token).toBeVisible();
-    await expect(owner.getByLabel("Enter the password again to add a domain.")).toBeHidden();
-    await save.click();
-    await expect(save).toBeDisabled();
-    // A domain typed but not ended is a change by itself: Save takes it (and asks for the password).
-    await owner.getByLabel("Other domains").fill("api.example.net");
-    await expect(save).toBeEnabled();
-    await save.click();
-    await expect(owner.getByText("Enter the password again to add another domain: it can be typed there")).toBeVisible();
-    await again.fill(password);
-    await save.click();
-    await expect(again).toBeHidden();
-    await owner.reload();
-    await expect(owner.getByRole("button", { name: "Remove api.example.net" })).toBeVisible();
-
-    // A found host also listed by hand (before it was found): removing it removes it, not back as Auto.
-    await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
-    await owner.getByLabel("Other domains").fill("identitytoolkit.googleapis.com ");
-    await expect(owner.getByRole("button", { name: "Auto: why identitytoolkit.googleapis.com was added" })).toBeHidden();
-    await identity.click();
-    await expect(identity).toBeHidden();
-    await save.click();
-    await expect(save).toBeDisabled();
-
-    // What's removed is per address: away and back, both are found again.
-    for (const address of [new URL("plain", base).href, base]) {
-      await appAddress.fill(address);
-      await passwordField.fill(password);
-      await save.click();
-      await expect(passwordField).toHaveValue("");
-      await expect(save).toBeDisabled();
-      await expect(appAddress).toHaveValue(address);
-    }
-    await expect(identity).toBeVisible();
-    await expect(token).toBeVisible();
-    // Nothing left to save, and an edit undone is none.
-    await expect(save).toBeDisabled();
-    await owner.getByLabel("About your app").fill("x");
-    await owner.getByLabel("About your app").fill("");
-    await expect(save).toBeDisabled();
-    // Another save keeps them: the removals before the address changed aren't sent back.
-    await owner.getByLabel("About your app").fill("Close the welcome tour.");
-    await save.click();
-    await expect(save).toBeDisabled();
-    await owner.reload();
-    await expect(identity).toBeVisible();
-    await expect(token).toBeVisible();
-
-    // A save with another address that's refused (no password) leaves what's removed alone for the next one.
-    await token.click();
-    await appAddress.fill(new URL("plain", base).href);
-    await save.click();
-    await expect(owner.getByText("Enter the password again: the app's address changed")).toBeVisible();
-    await appAddress.fill(base);
-    await save.click();
-    await expect(save).toBeDisabled();
-    await owner.reload();
-    await expect(identity).toBeVisible();
-    await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
-    await expect(token).toBeHidden();
-
-    // Another address typed before the page's scripts ran, then the saved one again: nothing to save (what's removed
-    // for it is still what's saved).
-    let load!: () => void;
-    const loaded = new Promise<void>((resolve) => (load = resolve));
-    await owner.route("**/_next/static/chunks/**/*.js", async (route) => {
-      await loaded;
-      await route.fallback();
-    });
-    await owner.reload({ waitUntil: "commit" });
-    await appAddress.fill(new URL("plain", base).href);
-    load();
-    await expect(save).toBeEnabled();
-    await appAddress.fill(base);
-    await expect(save).toBeDisabled();
-    await owner.unroute("**/_next/static/chunks/**/*.js");
-
-    // Both removed, then another field saved: both stay removed.
-    await identity.click();
-    await expect(identity).toBeHidden();
-    await save.click();
-    await expect(save).toBeDisabled();
-    await owner.getByLabel("About your app").fill("Pick the Acme workspace.");
-    await save.click();
-    await expect(save).toBeDisabled();
-    await owner.reload();
-    await expect(owner.getByLabel("About your app")).toHaveValue("Pick the Acme workspace.");
-    await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
-    await expect(identity).toBeHidden();
-    await expect(token).toBeHidden();
-  } finally {
-    await new Promise((resolve) => app.close(resolve));
+    await expect(appAddress).toHaveValue(address);
   }
+  await expect(identity).toBeVisible();
+  await expect(token).toBeVisible();
+  // Nothing left to save, and an edit undone is none.
+  await expect(save).toBeDisabled();
+  await owner.getByLabel("About your app").fill("x");
+  await owner.getByLabel("About your app").fill("");
+  await expect(save).toBeDisabled();
+  // Another save keeps them: the removals before the address changed aren't sent back.
+  await owner.getByLabel("About your app").fill("Close the welcome tour.");
+  await save.click();
+  await expect(save).toBeDisabled();
+  await owner.reload();
+  await expect(identity).toBeVisible();
+  await expect(token).toBeVisible();
+});
+
+test("an app's sign-in hosts removed are left alone by a refused save, an address typed before the page's scripts ran, and another field's save", async ({ browser }) => {
+  const { owner, base, appAddress, save, identity, token } = await firebaseSaved(browser);
+
+  // A save with another address that's refused (no password) leaves what's removed alone for the next one.
+  await token.click();
+  await appAddress.fill(new URL("plain", base).href);
+  await save.click();
+  await expect(owner.getByText("Enter the password again: the app's address changed")).toBeVisible();
+  await appAddress.fill(base);
+  await save.click();
+  await expect(save).toBeDisabled();
+  await owner.reload();
+  await expect(identity).toBeVisible();
+  await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
+  await expect(token).toBeHidden();
+
+  // Another address typed before the page's scripts ran, then the saved one again: nothing to save (what's removed
+  // for it is still what's saved).
+  let load!: () => void;
+  const loaded = new Promise<void>((resolve) => (load = resolve));
+  await owner.route("**/_next/static/chunks/**/*.js", async (route) => {
+    await loaded;
+    await route.fallback();
+  });
+  await owner.reload({ waitUntil: "commit" });
+  await appAddress.fill(new URL("plain", base).href);
+  load();
+  await expect(save).toBeEnabled();
+  await appAddress.fill(base);
+  await expect(save).toBeDisabled();
+  await owner.unroute("**/_next/static/chunks/**/*.js");
+
+  // Both removed, then another field saved: both stay removed.
+  await identity.click();
+  await expect(identity).toBeHidden();
+  await save.click();
+  await expect(save).toBeDisabled();
+  await owner.getByLabel("About your app").fill("Pick the Acme workspace.");
+  await save.click();
+  await expect(save).toBeDisabled();
+  await owner.reload();
+  await expect(owner.getByLabel("About your app")).toHaveValue("Pick the Acme workspace.");
+  await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
+  await expect(identity).toBeHidden();
+  await expect(token).toBeHidden();
 });
 
 test("while the app is read again, the page keeps asking for as long as a read can take", async ({ browser }) => {
