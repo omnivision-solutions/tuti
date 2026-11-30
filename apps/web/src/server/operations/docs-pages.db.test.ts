@@ -108,7 +108,10 @@ test("an article's version's read: the way back is the article's own (its collec
   await caller.articles.create({ project: project.slug, title: "Refunds", body: "A week." });
   await caller.articles.publish({ project: project.slug, slug: "refunds" });
   expect((await read("refunds")).back).toEqual({ href: `/app/${project.slug}/docs`, label: "Docs" });
-  // A member reads it too, without Manage languages (Settings → Languages is the owners' and admins').
+  expect((await caller.docs.article({ project: project.slug, slug: "refunds" })).article!.canManageLanguages).toBe(true);
+  // A member reads them too, without Manage languages (Settings → Languages is the owners' and admins'), in either language.
   actAs(await addMember(project.id, "MEMBER"));
-  expect((await read("refunds", await callerNow())).canManageLanguages).toBe(false);
+  const member = await callerNow();
+  expect((await read("refunds", member)).canManageLanguages).toBe(false);
+  expect((await member.docs.article({ project: project.slug, slug: "refunds" })).article!.canManageLanguages).toBe(false);
 });

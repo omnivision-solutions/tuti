@@ -122,7 +122,7 @@ test("the team writes a published article's German from its editor's language pi
   await expect(row.getByRole("switch", { name: "Keep up to date" })).not.toBeChecked();
   // The top bar says where the German stands, as it does for the English: a draft, not on the help center yet.
   const badge = team.locator(".docs-editor-state [data-slot=badge]");
-  const open = team.getByRole("link", { name: "Open on help center" });
+  const open = team.locator(".docs-editor-state").getByRole("link", { name: "Open on help center" });
   await expect(badge).toHaveText("Draft");
   await expect(open).toHaveCount(0);
 
