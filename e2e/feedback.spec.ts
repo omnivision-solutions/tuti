@@ -2369,7 +2369,7 @@ test("Feedback's picked rows moved to a board and merged; Completed asks first",
 
   // Two merged: the most voted for is kept, the other gone from the list.
   // The list's first rows sit under the toasts (top center), and a toast the pointer touches expands and stays while
-  // hovered: those rows are ticked from the keyboard, as a keyboard user does, so the toasts never cover the box.
+  // hovered: rows picked while a toast may show are ticked from the keyboard, as a keyboard user does.
   const tick = async (title: string, checked: boolean) => {
     const box = team.getByRole("checkbox", { name: `Select ${title}` });
     // Disabled while a save refreshes the list (check() waited for that; a key press doesn't).
@@ -2391,7 +2391,7 @@ test("Feedback's picked rows moved to a board and merged; Completed asks first",
   await expect(merge).toHaveCount(0);
 
   // Picked again after a confirmed one: no dialog opens by itself. Completed confirmed closes too.
-  await team.getByRole("checkbox", { name: "Select Export to PDF" }).check();
+  await tick("Export to PDF", true);
   await expect(team.getByRole("alertdialog")).toHaveCount(0);
   await bar.getByRole("button", { name: "Set status" }).click();
   await team.getByRole("menuitem", { name: "Completed" }).click();
@@ -2402,7 +2402,7 @@ test("Feedback's picked rows moved to a board and merged; Completed asks first",
   await expect(team.getByRole("alertdialog")).toHaveCount(0);
 
   // Merge's choice of which to keep starts at the most voted for each time, not the last one picked.
-  await team.getByRole("checkbox", { name: "Select Calendar sync" }).check();
+  await tick("Calendar sync", true);
   await bar.getByRole("button", { name: "Merge…" }).click();
   const again = team.getByRole("alertdialog", { name: "Merge 2 posts into one?" });
   await again.getByRole("radio", { name: /Calendar sync/ }).check();
@@ -2410,7 +2410,7 @@ test("Feedback's picked rows moved to a board and merged; Completed asks first",
   await bar.getByRole("button", { name: "Merge…" }).click();
   await expect(again.getByRole("radio", { name: /Night theme/ })).toBeChecked();
   await again.getByRole("button", { name: "Cancel" }).click();
-  await team.getByRole("checkbox", { name: "Select Calendar sync" }).uncheck();
+  await tick("Calendar sync", false);
 
   // A box just ticked (focused) doesn't keep J: it opens the first post.
   await tick("Night theme", false);
