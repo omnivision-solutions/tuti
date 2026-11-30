@@ -116,6 +116,9 @@ test("the team's own labels in a language: never replaced, a new link's shown as
   await languageTranslationsDone();
   expect(await stored()).toEqual({ de: { auto: false, texts: { Pricing: "Preise" } } });
   await expect(call(updateNavigationTranslation, as(), { language: "fr", keepUpToDate: false, texts: {} })).rejects.toMatchObject({ status: 400 });
+  // A translation longer than its label (as the AI may make one) is kept as the team's.
+  const long = "Kontaktieren Sie unser Kundenerfolgsteam heute";
+  expect((await call(updateNavigationTranslation, as(), { language: "de", keepUpToDate: false, texts: { Pricing: long } })).texts[0]).toEqual({ text: "Pricing", translation: long });
   model.reply(labelsReply({ "0.n": "Preisliste", "1.n": "Status", "2.n": "Blog" }));
   await call(updateNavigationTranslation, as(), { language: "de", keepUpToDate: true });
   await languageTranslationsDone();

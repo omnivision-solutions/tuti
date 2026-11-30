@@ -15,8 +15,8 @@ import { Switch } from "@/components/ui/switch";
 
 export type NavigationTranslationRow = { language: string; native: string; texts: { text: string; translation: string | null }[]; keepUpToDate: boolean };
 
-/** Its labels' length, as navigation.updateTranslation takes them (a link's label). */
-const TEXT_MAX = 40;
+/** A translation's length, as navigation.updateTranslation takes it (roomier than a link's label: languages run longer). */
+const TEXT_MAX = 100;
 
 /**
  * Settings → Navigation → Translations (docs/plan.md, Languages, L15): a row per language with the links' labels there,

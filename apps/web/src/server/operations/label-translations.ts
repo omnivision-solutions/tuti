@@ -5,7 +5,6 @@ import { z } from "zod";
 
 import { DOCS_SUBTITLE_MAX, DOCS_TITLE_MAX } from "@/lib/portal-look";
 
-import { MAX_WIDGET_LINK_LABEL_LENGTH } from "./widget";
 
 import { defineOperation, OperationError } from "./define";
 
@@ -385,6 +384,9 @@ const navigationTranslation = z
   })
   .describe("The navigation's link labels in one of the project's languages");
 
+/** A text's translation's most: roomier than its source's (a link label's 40), since languages run longer, so one the AI made can be kept as the team's. */
+const MAX_TEXT_TRANSLATION = 100;
+
 const navigationOf = (db: Prisma.TransactionClient | typeof prisma, projectId: string, lock = false) =>
   db.$queryRaw<{ headerLinks: unknown; footerLinks: unknown; sidebarLinks: unknown; translations: TextTranslations }[]>`
     SELECT "headerLinks", "footerLinks", "sidebarLinks", "navigationTranslations" AS translations FROM project WHERE id = ${projectId} ${lock ? Prisma.sql`FOR NO KEY UPDATE` : Prisma.empty}`.then(([row]) => row!);
@@ -427,9 +429,9 @@ export const updateNavigationTranslation = defineOperation({
     language,
     keepUpToDate: z.boolean().describe("Kept up to date by AI (not with AI off); `texts` is then left out").meta({ examples: [false] }),
     texts: z
-      .record(z.string(), z.string().trim().max(MAX_WIDGET_LINK_LABEL_LENGTH))
+      .record(z.string(), z.string().trim().max(MAX_TEXT_TRANSLATION))
       .optional()
-      .describe(`Each link label's translation, by the label as the team wrote it (up to ${MAX_WIDGET_LINK_LABEL_LENGTH} characters; empty, or a label no link has: left out)`)
+      .describe(`Each link label's translation, by the label as the team wrote it (up to ${MAX_TEXT_TRANSLATION} characters; empty, or a label no link has: left out)`)
       .meta({ examples: [{ Pricing: "Preise" }] }),
   }),
   output: navigationTranslation,
