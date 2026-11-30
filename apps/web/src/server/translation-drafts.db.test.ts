@@ -801,7 +801,7 @@ test("on a version kept up to date, a section the team took out stays out until 
   await republish(doc("Intro", ["Setup", "Install it now"], ["Billing", "Pay by card or invoice"]), "de3");
   const back = await call(getTranslation, as(), de);
   expect(text(back.content)).toContain("[de3] Pay by card or invoice");
-  expect((await prisma.articleTranslation.findFirstOrThrow({ where: { language: "de", article: { slug: "getting-paid" } } })).removedSections).toEqual([]);
+  expect((await prisma.articleTranslation.findFirstOrThrow({ where: { projectId: project.id, language: "de", article: { slug: "getting-paid" } } })).removedSections).toEqual([]);
 });
 
 test("a section whose heading is longer than 400 characters can be named in `keep` (and `sections`) as `behind` names it", async () => {
@@ -1134,7 +1134,7 @@ test("a section taken out of the draft whose English changed since, published wi
   await languageTranslationsDone();
   const published = await call(getTranslation, as(), de);
   expect(text(published.content)).toContain("Pay by card or invoice");
-  expect((await prisma.articleTranslation.findFirstOrThrow({ where: { language: "de", article: { slug: "getting-paid" } } })).removedSections).toEqual([]);
+  expect((await prisma.articleTranslation.findFirstOrThrow({ where: { projectId: project.id, language: "de", article: { slug: "getting-paid" } } })).removedSections).toEqual([]);
 });
 
 /** The team's German (Manual) of V1, written and published; returns the article's English sections by heading. */

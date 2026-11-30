@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { costLabel, costPerUse } from "./model-tiers";
+import { costLabel, costPerUse, translationCost, translationCostLine } from "./model-tiers";
 
 const listed = [
   { id: "anthropic/claude-haiku-5.5", name: "Haiku", input: 1e-6, output: 5e-6, tools: true },
@@ -23,4 +23,13 @@ test("what one use costs, in dollars or credits", () => {
   expect(costLabel(costPerUse("edit_review", listed[1]), 100)).toBe("About 26 credits per edit reviewed");
   expect(costPerUse("answers", { id: "x", name: "x", input: null, output: null, tools: true })).toBeNull();
   expect(costLabel(null, null)).toBeNull();
+});
+
+test("what translating costs: the text in and out at about 4 characters a token, the instructions per page; its line in credits or dollars", () => {
+  // 2 pages, 4,000 characters: 2,000 + 1,000 tokens read at $1, 1,000 written at $5 per million.
+  expect(translationCost(2, 4000, listed[0])).toBeCloseTo(0.008, 9);
+  expect(translationCost(1, 100, { ...listed[0]!, input: null })).toBeNull();
+  expect(translationCostLine({ dollars: 0.0123, credits: 1.234 })).toBe("About 1.2 credits");
+  expect(translationCostLine({ dollars: 0.01, credits: 1 })).toBe("About 1 credit");
+  expect(translationCostLine({ dollars: 0.01234, credits: null })).toBe("About $0.012");
 });

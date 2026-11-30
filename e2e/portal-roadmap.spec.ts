@@ -6,7 +6,83 @@ import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { apiFor, createProject, newPerson, signUp } from "./helpers";
 
-test("the portal's roadmap: votes from the cards, what each column means, a board filter, shipped entries", async ({ browser }, testInfo) => {
+// Four journeys, each with its own project and data: as one, it ran within seconds of its 30 on a slow shard.
+
+test("the portal's roadmap: what each column means, shipped entries, a column at a time on a phone", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Tess Team");
+  await createProject(team, "Acme", slug);
+  const api = await apiFor(team, slug);
+  await api("/posts", { board: "feature-requests", title: "Dark mode" }); // 1
+  await api("/posts", { board: "feature-requests", title: "Login fails on Safari" }); // 2
+  await api("/posts", { board: "feature-requests", title: "CSV export" }); // 3
+  await api("/posts", { board: "feature-requests", title: "Webhooks" }); // 4
+  await api("/posts/1", { status: "planned" }, "PATCH");
+  // When the team expects it (far ahead: a month that's passed isn't shown).
+  await api("/posts/1", { eta: "2099-06" }, "PATCH");
+  await api("/posts/2", { status: "in_progress" }, "PATCH");
+  // CSV export shipped in a published entry; Webhooks is completed, its entry still a draft.
+  await api("/changelog", { title: "CSV export is here", posts: [3] });
+  await api("/changelog/1/publish", {});
+  await api("/posts/4", { status: "completed" }, "PATCH");
+  await api("/changelog", { title: "Webhooks (draft)", posts: [4] });
+
+  // Signed out, on a laptop: the columns side by side, about 1100px across.
+  const visitor = await newPerson(browser, portalUrl(slug));
+  await visitor.setViewportSize({ width: 1440, height: 900 });
+  await visitor.goto("/roadmap");
+  const content = visitor.getByRole("main").locator("> div");
+  await expect.poll(async () => (await content.boundingBox())!.width).toBeGreaterThan(1050);
+  expect((await content.boundingBox())!.width).toBeLessThan(1150);
+
+  // Each column says what it means, with its status's icon.
+  const column = (name: string) => visitor.getByRole("region", { name });
+  for (const [name, meaning] of [
+    ["Planned", "We've decided to build these."],
+    ["In progress", "We're building these now."],
+    ["Completed", "Shipped and ready to use."],
+  ]) {
+    await expect(column(name)).toHaveAccessibleDescription(meaning!);
+    await expect(column(name).getByRole("heading", { name }).locator("[data-status-icon]")).toBeVisible();
+  }
+  // The columns' headings have no line under them.
+  await expect(column("Planned").getByRole("heading", { name: "Planned" }).locator("..")).toHaveCSS("border-bottom-width", "0px");
+
+  // Votes on the cards; signed out, they ask to sign in.
+  const darkMode = column("Planned").getByRole("listitem").filter({ hasText: "Dark mode" });
+  await expect(darkMode.getByRole("link", { name: /^Sign in to vote/ })).toHaveAttribute("href", "/sign-in?next=%2Froadmap");
+  await expect(visitor.getByRole("main").getByText(/to vote\.$/)).toBeVisible();
+  // The card says when it's expected.
+  await expect(darkMode).toContainText("Expected June 2099");
+
+  // A completed card links to the published entry that shipped it, not to a draft.
+  const completed = column("Completed");
+  await expect(completed.getByRole("listitem").filter({ hasText: "CSV export" }).getByRole("link", { name: "In the changelog: CSV export is here" })).toHaveAttribute(
+    "href",
+    "/changelog/1",
+  );
+  await expect(completed.getByRole("listitem").filter({ hasText: "Webhooks" })).not.toContainText("In the changelog");
+  // Shipped, there's nothing left to vote for: its votes as text, no button.
+  const csvCard = completed.getByRole("listitem").filter({ hasText: "CSV export" });
+  await expect(csvCard.getByRole("button")).toHaveCount(0);
+  await expect(csvCard.getByText(/^\d+ votes?$/)).toBeAttached();
+
+  // On a phone, one column at a time: Planned first, the others from the tabs over it.
+  await visitor.setViewportSize({ width: 390, height: 844 });
+  const columns = visitor.getByRole("navigation", { name: "Columns" });
+  await expect(columns.getByRole("link")).toHaveText(["Planned 1", "In progress 1", "Completed 2"]);
+  await expect(column("Planned")).toBeVisible();
+  await expect(column("Completed")).toBeHidden();
+  await columns.getByRole("link", { name: "Completed 2" }).click();
+  await visitor.waitForURL("**/roadmap?column=completed");
+  await expect(column("Completed")).toBeVisible();
+  await visitor.goto("/roadmap?column=completed");
+  await expect(column("Planned")).toBeHidden();
+  await checkpoint(visitor, "roadmap-phone-completed", { fullPage: false });
+});
+
+test("the portal's roadmap: a board filter, New post in each board's words", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
@@ -34,91 +110,15 @@ test("the portal's roadmap: votes from the cards, what each column means, a boar
   await api("/posts", { board: "feature-requests", title: "Webhooks" }); // 4
   await api("/posts", { board: "feature-requests", title: "Night theme" }); // 5
   await api("/posts/1", { status: "planned" }, "PATCH");
-  // When the team expects it (far ahead: a month that's passed isn't shown).
-  await api("/posts/1", { eta: "2099-06" }, "PATCH");
   await api("/posts/5", { status: "planned" }, "PATCH");
   await api("/posts/2", { status: "in_progress" }, "PATCH");
-  // CSV export shipped in a published entry; Webhooks is completed, its entry still a draft.
-  await api("/changelog", { title: "CSV export is here", posts: [3] });
-  await api("/changelog/1/publish", {});
+  await api("/posts/3", { status: "completed" }, "PATCH");
   await api("/posts/4", { status: "completed" }, "PATCH");
-  await api("/changelog", { title: "Webhooks (draft)", posts: [4] });
-  // A public idea on a board then made Team only: still a card under All boards, the board without a pill.
-  await team.goto(`/app/${slug}/feedback/boards`);
-  await team.getByRole("button", { name: "New board" }).click();
-  await newBoard.getByLabel("Name").fill("Internal");
-  await newBoard.getByRole("button", { name: "Create board" }).click();
-  await expect(team.getByRole("listitem").filter({ hasText: "Internal" })).toBeVisible();
-  await api("/posts", { board: "internal", title: "Offline mode" }); // 6
-  await api("/posts/6", { status: "planned" }, "PATCH");
-  await team.getByRole("listitem").filter({ hasText: "Internal" }).getByRole("button", { name: "Edit" }).click();
-  await editBoard.getByRole("combobox", { name: "Who sees new posts" }).click();
-  await team.getByRole("option", { name: "Team only" }).click();
-  await editBoard.getByRole("button", { name: "Save" }).click();
-  await expect(editBoard).toBeHidden();
 
-  // Signed out, on a laptop: the columns side by side, about 1100px across.
   const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.setViewportSize({ width: 1440, height: 900 });
   await visitor.goto("/roadmap");
-  const content = visitor.getByRole("main").locator("> div");
-  await expect.poll(async () => (await content.boundingBox())!.width).toBeGreaterThan(1050);
-  expect((await content.boundingBox())!.width).toBeLessThan(1150);
-
-  // Each column says what it means, with its status's icon.
   const column = (name: string) => visitor.getByRole("region", { name });
-  for (const [name, meaning] of [
-    ["Planned", "We've decided to build these."],
-    ["In progress", "We're building these now."],
-    ["Completed", "Shipped and ready to use."],
-  ]) {
-    await expect(column(name)).toHaveAccessibleDescription(meaning!);
-    await expect(column(name).getByRole("heading", { name }).locator("[data-status-icon]")).toBeVisible();
-  }
-
-  // Votes on the cards; signed out, they ask to sign in.
-  const darkMode = column("Planned").getByRole("listitem").filter({ hasText: "Dark mode" });
-  await expect(darkMode.getByRole("link", { name: /^Sign in to vote/ })).toHaveAttribute("href", "/sign-in?next=%2Froadmap");
-  await expect(visitor.getByRole("main").getByText(/to vote\.$/)).toBeVisible();
-  // The card says when it's expected.
-  await expect(darkMode).toContainText("Expected June 2099");
-
-  // A completed card links to the published entry that shipped it, not to a draft.
-  const completed = column("Completed");
-  await expect(completed.getByRole("listitem").filter({ hasText: "CSV export" }).getByRole("link", { name: "In the changelog: CSV export is here" })).toHaveAttribute(
-    "href",
-    "/changelog/1",
-  );
-  await expect(completed.getByRole("listitem").filter({ hasText: "Webhooks" })).not.toContainText("In the changelog");
-  // Shipped, there's nothing left to vote for: its votes as text, no button.
-  const csvCard = completed.getByRole("listitem").filter({ hasText: "CSV export" });
-  await expect(csvCard.getByRole("button")).toHaveCount(0);
-  await expect(csvCard.getByText(/^\d+ votes?$/)).toBeAttached();
-
-  // On a phone, one column at a time: Planned first, the others from the tabs over it.
-  await visitor.setViewportSize({ width: 390, height: 844 });
-  const columns = visitor.getByRole("navigation", { name: "Columns" });
-  await expect(columns.getByRole("link")).toHaveText(["Planned 3", "In progress 1", "Completed 2"]);
-  await expect(column("Planned")).toBeVisible();
-  await expect(column("Completed")).toBeHidden();
-  await columns.getByRole("link", { name: "Completed 2" }).click();
-  await visitor.waitForURL("**/roadmap?column=completed");
-  await expect(column("Completed")).toBeVisible();
-  // New post is a round + beside the title, with the same menu.
-  await visitor.getByRole("button", { name: "New post" }).click();
-  await expect(visitor.getByRole("menuitem")).toHaveText(["Suggest a feature Feature requests", "New post Bug reports"]);
-  await visitor.keyboard.press("Escape");
-  // A board's pill keeps the column open, and so does All boards.
-  const boardPills = visitor.getByRole("navigation", { name: "Board" });
-  await boardPills.getByRole("link", { name: "Bug reports" }).click();
-  await visitor.waitForURL("**/roadmap?board=all&column=completed");
-  await expect(column("Completed")).toBeVisible();
-  await expect(boardPills.getByRole("link", { name: "All boards" })).toHaveAttribute("href", "/roadmap?column=completed");
-  await visitor.goto("/roadmap?column=completed");
-  await expect(column("Planned")).toBeHidden();
-  await checkpoint(visitor, "roadmap-phone-completed", { fullPage: false });
-  await visitor.goto("/roadmap");
-  await visitor.setViewportSize({ width: 1440, height: 900 });
 
   // With every board shown, New post asks which, in each board's own words (New post without them).
   await visitor.getByRole("button", { name: "New post" }).click();
@@ -129,10 +129,7 @@ test("the portal's roadmap: votes from the cards, what each column means, a boar
 
   // The boards' pills, with their ideas on the roadmap, narrow the cards and stay in the address.
   const boards = visitor.getByRole("navigation", { name: "Board" });
-  await expect(boards.getByRole("link")).toHaveText(["All boards 6", "Feature requests 4", "Bug reports 1"]);
-  await expect(visitor.getByRole("link", { name: "Offline mode" })).toBeVisible();
-  // Its Team only board goes unnamed.
-  await expect(visitor.getByRole("listitem").filter({ hasText: "Offline mode" })).not.toContainText("Internal");
+  await expect(boards.getByRole("link")).toHaveText(["All boards 5", "Feature requests 4", "Bug reports 1"]);
   await expect(boards.getByRole("link", { name: "All boards" })).toHaveAttribute("aria-current", "page");
   // Pills without an outline: the open one a neutral fill (not the accent), the others on the paper.
   const accent = await visitor.evaluate(() => {
@@ -157,8 +154,91 @@ test("the portal's roadmap: votes from the cards, what each column means, a boar
   await boards.getByRole("link", { name: "Feature requests" }).click();
   await visitor.waitForURL("**/roadmap?board=feature-requests");
   await expect(visitor.getByRole("link", { name: "Suggest a feature" })).toHaveAttribute("href", "/feedback/feature-requests?new");
-  // The columns' headings have no line under them.
-  await expect(column("Planned").getByRole("heading", { name: "Planned" }).locator("..")).toHaveCSS("border-bottom-width", "0px");
+
+  // On a phone, New post is a round + beside the title, with the same menu.
+  await visitor.setViewportSize({ width: 390, height: 844 });
+  await visitor.goto("/roadmap?column=completed");
+  await expect(column("Completed")).toBeVisible();
+  await visitor.getByRole("button", { name: "New post" }).click();
+  await expect(visitor.getByRole("menuitem")).toHaveText(["Suggest a feature Feature requests", "New post Bug reports"]);
+  await visitor.keyboard.press("Escape");
+  // A board's pill keeps the column open, and so does All boards.
+  await boards.getByRole("link", { name: "Bug reports" }).click();
+  await visitor.waitForURL("**/roadmap?board=all&column=completed");
+  await expect(column("Completed")).toBeVisible();
+  await expect(boards.getByRole("link", { name: "All boards" })).toHaveAttribute("href", "/roadmap?column=completed");
+});
+
+test("the portal's roadmap: a Team only board's card; the fullest roadmap in light and dark, and on a phone nothing runs off the page", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Tess Team");
+  await createProject(team, "Acme", slug);
+  // A second board, for the pills; and one that turns Team only.
+  await team.goto(`/app/${slug}/feedback/boards`);
+  const newBoard = team.getByRole("dialog", { name: "New board" });
+  for (const name of ["Bug reports", "Internal"]) {
+    await team.getByRole("button", { name: "New board" }).click();
+    await newBoard.getByLabel("Name").fill(name);
+    await newBoard.getByRole("button", { name: "Create board" }).click();
+    await expect(team.getByRole("listitem").filter({ hasText: name })).toBeVisible();
+  }
+  const api = await apiFor(team, slug);
+  await api("/posts", { board: "feature-requests", title: "Dark mode" }); // 1
+  await api("/posts", { board: "bug-reports", title: "Login fails on Safari" }); // 2
+  await api("/posts", { board: "feature-requests", title: "CSV export" }); // 3
+  await api("/posts", { board: "internal", title: "Offline mode" }); // 4
+  await api("/posts/1", { status: "planned" }, "PATCH");
+  await api("/posts/1", { eta: "2099-06" }, "PATCH");
+  await api("/posts/2", { status: "in_progress" }, "PATCH");
+  await api("/changelog", { title: "CSV export is here", posts: [3] });
+  await api("/changelog/1/publish", {});
+  await api("/posts/4", { status: "planned" }, "PATCH");
+  // A public idea on a board then made Team only: still a card under All boards, the board without a pill.
+  await team.goto(`/app/${slug}/feedback/boards`);
+  await team.getByRole("listitem").filter({ hasText: "Internal" }).getByRole("button", { name: "Edit" }).click();
+  const editBoard = team.getByRole("dialog", { name: "Edit board" });
+  await editBoard.getByRole("combobox", { name: "Who sees new posts" }).click();
+  await team.getByRole("option", { name: "Team only" }).click();
+  await editBoard.getByRole("button", { name: "Save" }).click();
+  await expect(editBoard).toBeHidden();
+
+  const visitor = await newPerson(browser, portalUrl(slug));
+  await visitor.setViewportSize({ width: 1440, height: 900 });
+  await visitor.goto("/roadmap");
+  const boards = visitor.getByRole("navigation", { name: "Board" });
+  await expect(boards.getByRole("link")).toHaveText(["All boards 4", "Feature requests 2", "Bug reports 1"]);
+  await expect(visitor.getByRole("link", { name: "Offline mode" })).toBeVisible();
+  // Its Team only board goes unnamed.
+  await expect(visitor.getByRole("listitem").filter({ hasText: "Offline mode" })).not.toContainText("Internal");
+
+  // Every part a card or the header can have (pills, an ETA, a Team only card, a changelog link), light and dark:
+  // on a phone the columns stack and nothing runs off the page.
+  await expect(visitor.getByRole("region", { name: "Planned" }).getByText("Expected June 2099")).toBeVisible();
+  await expect(visitor.getByRole("link", { name: "In the changelog: CSV export is here" })).toBeVisible();
+  await checkpoint(visitor, "roadmap-desktop-light");
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await visitor.reload();
+  await checkpoint(visitor, "roadmap-desktop-dark");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await visitor.emulateMedia({ colorScheme });
+    await visitor.setViewportSize({ width: 390, height: 844 });
+    await visitor.reload();
+    await expect(visitor.getByRole("link", { name: "Dark mode" })).toBeVisible();
+    expect(await visitor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await checkpoint(visitor, `roadmap-phone-${colorScheme}`);
+  }
+});
+
+test("the portal's roadmap: votes from the cards, signed in", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Tess Team");
+  await createProject(team, "Acme", slug);
+  const api = await apiFor(team, slug);
+  await api("/posts", { board: "feature-requests", title: "Dark mode" }); // 1
+  await api("/posts", { board: "feature-requests", title: "Night theme" }); // 2
+  await api("/posts/1", { status: "planned" }, "PATCH");
+  await api("/posts/2", { status: "planned" }, "PATCH");
 
   // Signed in, a vote from a card counts.
   const ada = await signUp(browser, portalUrl(slug), "Ada");
@@ -179,25 +259,11 @@ test("the portal's roadmap: votes from the cards, what each column means, a boar
   // A vote that can't count says why: Night theme was merged into Dark mode since the page was opened.
   const nightTheme = ada.getByRole("region", { name: "Planned" }).getByRole("listitem").filter({ hasText: "Night theme" });
   await expect(nightTheme).toBeVisible();
-  await api("/posts/5/merge", { into: 1 });
+  await api("/posts/2/merge", { into: 1 });
   await nightTheme.getByRole("button", { name: "Upvote" }).click();
   await expect(ada.getByText("This post was merged into another one; vote there instead")).toBeVisible();
   await ada.reload();
   await expect(nightTheme).toHaveCount(0);
-  await checkpoint(ada, "roadmap-desktop-light");
-
-  // Dark, and on a phone: the columns stack, and nothing runs off the page.
-  await ada.emulateMedia({ colorScheme: "dark" });
-  await ada.reload();
-  await checkpoint(ada, "roadmap-desktop-dark");
-  for (const colorScheme of ["light", "dark"] as const) {
-    await ada.emulateMedia({ colorScheme });
-    await ada.setViewportSize({ width: 390, height: 844 });
-    await ada.reload();
-    await expect(adaCard).toBeVisible();
-    expect(await ada.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    await checkpoint(ada, `roadmap-phone-${colorScheme}`);
-  }
 });
 
 test("the portal's roadmap: the columns' headings stay under the header as the cards scroll", async ({ browser }, testInfo) => {

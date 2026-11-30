@@ -95,6 +95,18 @@ test("a link labelled like an object's own property (\"constructor\") is transla
   });
 });
 
+test("a change to the footer's links alone, or the docs sidebar's alone, has them translated too", async () => {
+  await german();
+  model.reply(labelsReply({ "0.n": "Datenschutz" }));
+  await call(updateBranding, as(), { footerLinks: [link("Privacy")] });
+  await languageTranslationsDone();
+  expect(await stored()).toEqual({ de: { auto: true, texts: { Privacy: "Datenschutz" } } });
+  model.reply(labelsReply({ "0.n": "Anleitungen" }));
+  await call(updateBranding, as(), { sidebarLinks: [link("Guides")] });
+  await languageTranslationsDone();
+  expect(await stored()).toEqual({ de: { auto: true, texts: { Privacy: "Datenschutz", Guides: "Anleitungen" } } });
+});
+
 test("no links, or a language the team writes: nothing translated, nor claimed by the retry job", async () => {
   await call(updateLanguages, as(), { languages: [{ code: "de", newPages: "manual" }] });
   await call(updateBranding, as(), { headerLinks: [link("Pricing")] });
