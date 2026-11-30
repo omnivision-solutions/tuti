@@ -149,12 +149,25 @@ test("the news of someone's ideas: posts they posted or voted on that moved to a
 
   // A token for another project, or none that checks out: nothing.
   const other = await createProject(owner);
-  await expect(widgetIdeaNews(project.slug, widgetToken(other.id, sam.id))).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  await expect(widgetIdeaNews(project.slug, "not-a-token")).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  expect(await widgetIdeaNews(project.slug, widgetToken(other.id, sam.id))).toEqual([]);
+  expect(await widgetIdeaNews(project.slug, "not-a-token")).toEqual([]);
 
   // Once the portal is private, only for those who may read it: refused to someone who may not.
   await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
   await expect(news()).rejects.toMatchObject({ code: "FORBIDDEN" });
+});
+
+test("a private portal's reader whose access the team takes away gets no news of their ideas, though their widget token hasn't expired", async () => {
+  await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+  const reader = await signUp("Reader");
+  await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: true } });
+  const access = await prisma.portalReader.create({ data: { projectId: project.id, email: reader.email } });
+  await moved((await post("Secret roadmap item", "PLANNED", { voterId: reader.id })).id, "OPEN", "PLANNED");
+  const token = widgetToken(project.id, reader.id);
+  expect((await widgetIdeaNews(project.slug, token)).map((n) => n.title)).toEqual(["Secret roadmap item"]);
+
+  await prisma.portalReader.delete({ where: { id: access.id } });
+  await expect(widgetIdeaNews(project.slug, token)).rejects.toMatchObject({ code: "FORBIDDEN" });
 });
 
 test("three at most, newest first", async () => {

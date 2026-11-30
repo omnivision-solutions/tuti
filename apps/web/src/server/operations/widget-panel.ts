@@ -131,7 +131,11 @@ async function ideasFor(actor: Actor, projectId: string, mine: boolean): Promise
   }));
 }
 
-/** The news of the caller's ideas (Home's "Your ideas"): posts they posted or voted on that moved to a roadmap status. */
+/**
+ * The news of the caller's ideas (Home's "Your ideas"): posts they posted or voted on that moved to a roadmap status. For
+ * whoever may read the portal, as widgetIdeas.list; someone who may not act in the project (a token outlives a reader's
+ * access to a private portal) has none.
+ */
 export const getWidgetIdeaNews = defineOperation({
   name: "widgetIdeas.news",
   title: "Read the widget's idea news",
@@ -139,10 +143,13 @@ export const getWidgetIdeaNews = defineOperation({
   method: "GET",
   internal: true,
   scope: "read",
-  access: "anyone",
+  access: "reader",
   input: z.object({}),
   output: z.object({ news: z.array(z.object({ title: z.string(), status: z.string(), href: z.string(), at: z.string() })) }),
-  run: async ({ actor, projectId }) => ({ news: await ideaNews(projectId, actingUserId(actor), undefined, true) }),
+  run: async ({ actor, projectId }) => {
+    const userId = actor.kind === "user" && (await canActIn(actor.userId, projectId)) ? actor.userId : null;
+    return { news: userId ? await ideaNews(projectId, userId, undefined, true) : [] };
+  },
 });
 
 /** The reactions the caller left on a published entry (What's new in the widget): none on one that isn't. */

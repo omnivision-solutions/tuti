@@ -1408,7 +1408,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "widget.update": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.widget.update({ project: slug, label: "Help", color: "#5b21b6", position: "bottom-left" }) },
   // The widget's Feedback and Home: what the portal shows whoever's asking, and the news of their own ideas.
   "widgetIdeas.list": { allowed: "public", scope: "read", call: (caller, slug) => caller.widgetIdeas.list({ project: slug }) },
-  "widgetIdeas.news": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.widgetIdeas.news({ project: slug }) },
+  "widgetIdeas.news": { allowed: "public", scope: "read", call: (caller, slug) => caller.widgetIdeas.news({ project: slug }) },
   // The widget's Messages: the widget's person, a visitor by their token, or someone signed in who may act here (Messages
   // on); never a key. Their own conversations, and who's refused opening or adding to someone else's: widget-inbox.db.test.ts.
   "widgetMessages.askPerson": {

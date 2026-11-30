@@ -3,7 +3,7 @@ import { act, createElement as h, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { TrpcProvider, useTRPCClient } from "@/components/trpc";
+import { alone, TrpcProvider, useTRPCClient } from "@/components/trpc";
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import { PREVIEW } from "@/lib/portal-base";
 
@@ -55,4 +55,32 @@ test("a call from a page previewed as a reader (?preview=signed-out) says so; fr
   expect((await sentFrom("/de/docs?preview=signed-out")).get(PREVIEW.header)).toBe(PREVIEW.value);
   expect((await sentFrom("/docs/billing")).has(PREVIEW.header)).toBe(false);
   expect((await sentFrom("/docs/billing?preview=other")).has(PREVIEW.header)).toBe(false);
+});
+
+test("a call sent `alone` (the widget's sign-in) goes in a request of its own, never batched with another made in the same tick", async () => {
+  window.history.replaceState(null, "", "/widget");
+  const urls: URL[] = [];
+  const fetch = vi.fn(async (input: string | URL) => {
+    const url = new URL(String(input), window.location.origin);
+    urls.push(url);
+    const answer = { result: { data: { json: {} } } };
+    return Response.json(url.searchParams.has("batch") ? url.pathname.split(",").map(() => answer) : answer);
+  });
+  vi.stubGlobal("fetch", fetch);
+  const Panel = () => {
+    const client = useTRPCClient();
+    useEffect(() => {
+      // Its ideas read, and the page's person signed in, as the panel opens.
+      void client.widgetIdeas.list.query({ project: "acme" }).catch(() => {});
+      void client.widgetSession.signIn.mutate({ token: "a-token" }, alone).catch(() => {});
+    }, [client]);
+    return null;
+  };
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  roots.push(root);
+  await act(async () => root.render(h(TrpcProvider, { children: h(Panel) })));
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  const signIn = urls.find((url) => url.pathname.includes("widgetSession.signIn"))!;
+  expect([signIn.pathname, signIn.searchParams.has("batch")]).toEqual(["/api/trpc/widgetSession.signIn", false]);
+  expect(urls.map((url) => url.pathname)).toContain("/api/trpc/widgetIdeas.list");
 });
