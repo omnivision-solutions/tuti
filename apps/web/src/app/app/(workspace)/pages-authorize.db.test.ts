@@ -4,9 +4,9 @@ import { prisma } from "@tuti/db";
 import { isValidElement } from "react";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 import { createApiReference } from "@/server/operations/api-references";
-import { call } from "@/server/operations/run";
 
 import FeedbackPage from "./[project]/feedback/page";
 import AdminSettingsLayout from "./[project]/settings/(admin)/layout";

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { hashApiKey } from "@/lib/api-keys";
 import { createApiKey, revokeApiKey } from "@/test/developers";
 import { createPost as createPostOperation } from "@/server/operations/create";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, addMember, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { firstLine } from "@/server/api-reference-queries";

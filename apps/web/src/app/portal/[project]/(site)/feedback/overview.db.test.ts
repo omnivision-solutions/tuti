@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
 import { createPost } from "@/server/operations/create";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
 import { actAs, createProject, onPortalHost, signUp } from "@/test/helpers";

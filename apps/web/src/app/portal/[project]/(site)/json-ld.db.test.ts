@@ -4,7 +4,7 @@ import { beforeEach, expect, test } from "vitest";
 
 import { DocsArticle, DocsCollectionPage, DocsTabPage } from "@/components/portal-docs";
 import { createArticle, createCollection, createTab, publishArticle, updateArticle, updateTab } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, onPortalHost, signUp } from "@/test/helpers";
 
 import ChangelogEntryPage from "./changelog/[number]/page";

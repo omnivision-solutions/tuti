@@ -2,13 +2,13 @@ import { prisma } from "@tuti/db";
 import { type S3Fake, startS3Fake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 import { postEmail } from "@/test/inbound";
 
 import { attachmentLinks } from "./attachments";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { getConversation } from "./operations/conversations";
-import { call } from "./operations/run";
 
 /** Attachments of received email (docs/plan.md, Support inbox, item 9): kept in the media storage, linked to the message. */
 

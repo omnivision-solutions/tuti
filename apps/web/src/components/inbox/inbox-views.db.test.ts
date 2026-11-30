@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { SectionLink } from "@/components/pane";
 import { listConversations, listInboxViews } from "@/server/operations/conversations";
 import type { Actor } from "@/server/operations/define";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, addMember, createProject, signUp } from "@/test/helpers";
 
 import { InboxPanes } from "./inbox-panes";
