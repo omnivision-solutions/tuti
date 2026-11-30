@@ -232,7 +232,7 @@ export const groups = [
   {
     name: "Docs",
     description: "The help center: articles in collections and tabs, search, and the AI answers drawn from them.",
-    prefixes: ["articles", "collections", "tabs", "docs", "assistant"],
+    prefixes: ["articles", "collections", "tabs", "docs", "docsHome", "assistant"],
   },
   {
     name: "API references",
