@@ -8,7 +8,7 @@ import { MAX_COLLECTION_DEPTH } from "@/lib/collection-tree";
 import { importSummary } from "@/lib/import-parts";
 import { articleRevisions, deleteArticle, publishArticle, restoreArticle, updateArticle } from "@/server/operations/docs";
 import { getImport, startImport } from "@/server/operations/imports";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 

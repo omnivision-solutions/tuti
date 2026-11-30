@@ -5,6 +5,7 @@ import { startSesFake } from "@tuti/testkit/ses";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { POST } from "@/app/api/email/events/route";
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
@@ -12,7 +13,6 @@ import { mailbox } from "@/test/mailbox";
 import { mailSubdomain, supportAddress } from "./inbound";
 import { type InboxChange, notifyInboxNow, subscribeInbox } from "./live";
 import { replyToConversation } from "./operations/conversations";
-import { call } from "./operations/run";
 
 /** Amazon SES's events, through SNS to /api/email/events (docs/plan.md, Support inbox, item 11). */
 

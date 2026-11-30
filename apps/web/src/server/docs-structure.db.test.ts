@@ -2,6 +2,7 @@ import { prisma } from "@tuti/db";
 import { beforeEach, describe, expect, test } from "vitest";
 
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { collectionOptions, docsContents } from "./docs-queries";
@@ -22,7 +23,6 @@ import {
   updateArticle,
   updateCollection,
 } from "./operations/docs";
-import { call } from "./operations/run";
 
 /**
  * The docs' structure: collections in collections (5 levels deep at most), articles in

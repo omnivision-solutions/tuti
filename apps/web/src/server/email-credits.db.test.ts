@@ -6,13 +6,13 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { UsageMonths } from "@/components/usage-months";
 
+import { call } from "@/test/call";
 import { callerAs, createProject, signUp } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 import { createPost } from "./operations/create";
 import { updatePost } from "./operations/manage";
 import { setVote } from "./operations/more";
-import { call } from "./operations/run";
 
 /**
  * Emails past a paid plan's included ones spend the project's shared credits (credits.perEmail each:

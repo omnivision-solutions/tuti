@@ -24,8 +24,8 @@ import {
   restoreArticle,
   updateArticle,
 } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
 import { SIGNED_OUT } from "@/lib/read-access";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** Article revision history, restoring versions, deleting articles (restorable for 30 days) and the "Updated" date. */
@@ -48,8 +48,8 @@ const doc = (...paragraphs: string[]) => ({
   type: "doc",
   content: paragraphs.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })),
 });
-const history = async (slug: string, projectId = project.id) =>
-  (await call(listRevisions, as(owner, projectId), { slug })).revisions.map((r) => ({ title: r.title, body: r.body, author: r.author?.name }));
+const history = async (slug: string, projectId = project.id, reader = owner) =>
+  (await call(listRevisions, as(reader, projectId), { slug })).revisions.map((r) => ({ title: r.title, body: r.body, author: r.author?.name }));
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
 describe("revisions", () => {
@@ -297,7 +297,8 @@ test("another project's team sees and restores none of this project's versions o
   await call(createArticle, as(outsider, other.id), { title: "Secret", body: "theirs" });
 
   await expect(call(restoreArticle, as(outsider, other.id), { slug: "secret", revision: older!.id })).rejects.toMatchObject({ status: 404 });
-  expect(await history("secret", other.id)).toEqual([{ title: "Secret", body: "theirs", author: "Outsider" }]);
+  // Their own project's history, read by its team: their version only.
+  expect(await history("secret", other.id, outsider)).toEqual([{ title: "Secret", body: "theirs", author: "Outsider" }]);
   await call(deleteArticle, as(owner), { slug: "secret" });
   await call(deleteArticle, as(outsider, other.id), { slug: "secret" });
   expect((await call(listArticles, as(outsider, other.id), { status: "deleted" })).articles.map((a) => a.body)).toEqual(["theirs"]);

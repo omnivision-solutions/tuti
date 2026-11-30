@@ -3,6 +3,7 @@ import { prisma } from "@tuti/db";
 import { cappedProjects, claimProjectEmail, emailsThisMonth, grantLicenseCredits, handlers, releaseProjectEmail, resumeToken } from "@tuti/jobs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { actAs, createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
@@ -12,7 +13,6 @@ import { replyToConversation } from "./operations/conversations";
 import { createComment, createPost } from "./operations/create";
 import { updatePost } from "./operations/manage";
 import { setVote } from "./operations/more";
-import { call } from "./operations/run";
 import { resumeEmailSending } from "./email-pause";
 import { emailSignInLink } from "@/test/sign-in-links";
 
