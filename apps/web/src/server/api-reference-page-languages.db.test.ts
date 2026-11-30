@@ -131,3 +131,35 @@ test("an operation's page marks each of the spec's texts with its language: the 
   // The team's name for the reference: theirs.
   expect(of("API")).toEqual(["en"]);
 });
+
+test("the spec's Markdown (an operation's description, a parameter's) and a response carry the address's language once translated", async () => {
+  const as = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  const spec = JSON.stringify({
+    openapi: "3.1.0",
+    info: { title: "Acme API", version: "1" },
+    paths: {
+      "/posts": {
+        get: {
+          tags: ["Posts"],
+          summary: "List posts",
+          description: "Newest first.",
+          parameters: [{ name: "limit", in: "query", description: "How many to list.", schema: { type: "integer" } }],
+          responses: { 200: { description: "OK" }, 404: { description: "No such board." } },
+        },
+      },
+    },
+  });
+  await call(createApiReference, as, { name: "Words", spec });
+  await prisma.apiReference.updateMany({
+    where: { projectId: project.id, slug: "words" },
+    data: { translations: { de: { words: { "Newest first.": "Neueste zuerst.", "How many to list.": "Wie viele aufgelistet werden.", OK: "In Ordnung" }, source: null } } },
+  });
+  at("de");
+  const page = langs(await rendered(await DocsOperationPage({ params: Promise.resolve({ project: project.slug, slug: "words", operation: "list-posts" }) } as never)));
+  const of = (text: string) => [...new Set(page.filter(([, said]) => said.includes(text)).map(([lang]) => lang))];
+  expect(of("Neueste zuerst.")).toEqual(["de"]);
+  expect(of("Wie viele aufgelistet werden.")).toEqual(["de"]);
+  expect(of("In Ordnung")).toEqual(["de"]);
+  // A response not translated yet: the team's.
+  expect(of("No such board.")).toEqual(["en"]);
+});
