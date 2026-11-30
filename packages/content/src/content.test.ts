@@ -342,11 +342,11 @@ describe("headings", () => {
     expect(docHeadings(doc(p(text("No headings"))))).toEqual([]);
   });
 
-  test("a heading never takes the id of the page's title or its summary", () => {
+  test("a heading never takes the id of the page's title, and keeps its own beside the summary's", () => {
     expect(docHeadings(doc(h(2, text("Article title")), h(3, text("Article title")), h(2, text("Article summary"))))).toEqual([
       { id: "article-title-2", text: "Article title", level: 2 },
       { id: "article-title-3", text: "Article title", level: 3 },
-      { id: "article-summary-2", text: "Article summary", level: 2 },
+      { id: "article-summary", text: "Article summary", level: 2 },
     ]);
   });
 

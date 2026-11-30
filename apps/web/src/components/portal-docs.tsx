@@ -496,7 +496,7 @@ export async function DocsArticle({
           </div>
           {/* The team's own description (its meta description), when they wrote one. */}
           {summary && (
-            <p lang={textLang} id={ARTICLE_SUMMARY_ID} className="text-lg leading-7 text-reading">
+            <p lang={textLang} id={ARTICLE_SUMMARY_ID} className="text-lg leading-7 break-words text-reading">
               {summary}
             </p>
           )}
