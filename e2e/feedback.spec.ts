@@ -980,8 +980,9 @@ test("a board's posts are rows, in Trending, Top or New order, and its search na
   await visitor.keyboard.press("Escape");
   // It searches as it's typed, once they pause: no Enter needed, and the box keeps focus. The page's clock is ours from here,
   // and stopped (an installed clock runs on by itself), so a pause is one we make, not a slow runner's.
-  await visitor.clock.install();
-  await visitor.clock.pauseAt(new Date());
+  const clockStart = Date.now();
+  await visitor.clock.install({ time: clockStart });
+  await visitor.clock.pauseAt(clockStart + 60_000);
   await visitor.reload();
   const box = main.getByRole("searchbox", { name: "Search ideas" });
   const found = main.getByRole("status").filter({ hasText: /match/ });
