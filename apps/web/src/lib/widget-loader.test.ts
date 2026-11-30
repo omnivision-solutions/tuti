@@ -2445,3 +2445,33 @@ test("a popup showing when the token's language arrives is reworded in it", asyn
   const all = (element: FakeElement): FakeElement[] => element.children.flatMap((child) => (child instanceof FakeElement ? [child, ...all(child)] : []));
   expect(all(popup).filter((part) => part.tagName === "button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["Weiterlesen", "Schließen"]);
 });
+
+test("identify failing for a panel that another panel's token has moved meanwhile tells the page on its way out nothing; the new page asks for its own", async () => {
+  const german = tokenWith({ sub: "u1", locale: "de" });
+  const answers: { resolve: (token: string) => void; reject: (error: Error) => void }[] = [];
+  const page = loadWidget({
+    settings: { identify: () => new Promise<string>((resolve, reject) => answers.push({ resolve, reject })) },
+    latest: LANGUAGES,
+    browserLanguages: ["en"],
+    before: (page) => void inlineMount(page),
+  });
+  await settled();
+  page.Tuti.open();
+  const floating = page.frame!.contentWindow as { postMessage: ReturnType<typeof vi.fn> };
+  page.message(floating, { type: "tuti:ready" });
+  page.message(page.inlineFrames[0]!.contentWindow, { type: "tuti:ready" });
+  await settled();
+  answers[1]!.resolve(german);
+  await settled();
+  expect(page.frame!.src).toBe("https://acme.tuti.example/de/widget");
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  answers[0]!.reject(new Error("offline"));
+  await settled();
+  error.mockRestore();
+  expect(floating.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "tuti:identify" }), expect.anything());
+  page.message(floating, { type: "tuti:ready" });
+  await settled();
+  answers.at(-1)!.resolve(german);
+  await settled();
+  expect(floating.postMessage).toHaveBeenCalledWith({ type: "tuti:identify", token: german }, "https://acme.tuti.example");
+});
