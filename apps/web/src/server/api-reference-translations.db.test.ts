@@ -320,6 +320,27 @@ test("a provider that doesn't answer backs the language off, blocks left unsent 
   expect(waited.referencesRetryAt!.getTime()).toBeGreaterThan(Date.now());
 });
 
+test("a run that makes progress ends a run of failures: a later failure backs off from the first wait, not a longer one", async () => {
+  const [alpha, bravo] = ["Alpha ", "Bravo "].map((word) => word.repeat(3_500).trim());
+  const large = JSON.stringify({
+    openapi: "3.1.0",
+    info: { title: "Acme API", version: "1", description: `${alpha}\n\n${bravo}` },
+    paths: { "/posts": { get: { tags: ["Posts"], summary: "List posts", responses: { 200: { description: "OK" } } } } },
+  });
+  await call(updateLanguages, as(), { languages: [{ code: "de" }] });
+  // Three failures in a row before.
+  await prisma.projectLanguage.updateMany({ where: { projectId: project.id, code: "de" }, data: { referencesTries: 3 } });
+  // Run 1 makes progress; run 2's provider fails (its request and the retry).
+  model.reply(reply({ r0: "Alpha auf Deutsch" }), undefined, "Alpha Alpha");
+  model.reply(reply({ r1: "Beiträge", r2: "Beiträge auflisten", r3: "In Ordnung" }), undefined, "List posts");
+  model.fail(503);
+  model.fail(503);
+  await call(createApiReference, as(), { name: "API", spec: large });
+  await languageTranslationsDone();
+  const waited = await prisma.projectLanguage.findFirstOrThrow({ where: { projectId: project.id, code: "de" }, select: { referencesTries: true } });
+  expect(waited.referencesTries).toBe(1);
+});
+
 test("\"Our product is available in\" changing makes the references' words again at once", async () => {
   await add();
   model.reply(reply({ r0: "Beiträge (Produkt) verwalten.", r1: "Beiträge", r2: "Beiträge auflisten", r3: "In Ordnung" }));

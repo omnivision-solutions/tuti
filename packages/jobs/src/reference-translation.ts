@@ -174,6 +174,8 @@ export async function translateReferences({ projectId, language }: JobInput<"tra
   const unsent = fresh.filter((text) => !sentNow.has(text)).length;
   // A provider error (the model didn't answer) backs off whatever is left: the next run would only ask it again.
   if (!result.providerError && ((Object.keys(made).length > 0 && left > 0) || unsent > 0)) {
+    // Progress ends a run of failures (`referencesTries` counts them in a row): a later failure backs off from the start.
+    if (Object.keys(made).length > 0) await settled({ referencesTries: 0, referencesRetryAt: null });
     if (failed > 0) log.warn(`Translating project ${projectId}'s API references into ${language}: ${failedNow.size} block(s) failed, tried again after the rest (${(result.providerError ?? result.problems[0]?.reason ?? "").slice(0, 200)})`);
     await queueReferences(projectId, [language]);
     return { translated: written, left };
