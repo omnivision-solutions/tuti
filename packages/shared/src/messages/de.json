@@ -18,6 +18,7 @@
     "accountSettings": "Kontoeinstellungen",
     "signOut": "Abmelden",
     "signOutFailed": "Abmelden fehlgeschlagen. Bitte erneut versuchen.",
+    "languageFailed": "Sprache konnte nicht geändert werden. Bitte erneut versuchen.",
     "locked": "Gesperrt"
   },
   "helpCenter": {

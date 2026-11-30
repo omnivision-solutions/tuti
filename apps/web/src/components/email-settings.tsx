@@ -7,7 +7,7 @@ import { type ReactNode, startTransition, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Switch } from "@/components/ui/switch";
-import { errorMessage, useTRPCClient } from "@/components/trpc";
+import { refusalOr, useTRPCClient } from "@/components/trpc";
 
 type Setting = "ownPosts" | "followedPosts" | "changelog" | "unsubscribed";
 
@@ -65,7 +65,8 @@ export function EmailSettings({
         const now = await client.emailPreferences.update.mutate({ project: projectSlug, [setting]: wanted });
         result = setting === "unsubscribed" ? { changelog: now.changelog } : {};
       } catch (error) {
-        result = { error: errorMessage(error, t("saveFailed")) };
+        // A refusal says why (an address not confirmed, emails turned off); anything else (a 500, offline) the page's own line.
+        result = { error: refusalOr(error, t("saveFailed")) };
       }
       const { error } = result;
       if (!error) {

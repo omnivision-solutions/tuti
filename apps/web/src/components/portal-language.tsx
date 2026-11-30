@@ -12,7 +12,7 @@ import { TeamLanguageContext } from "@/components/portal-look";
 import { isPortalPath, languagePrefix } from "@/lib/language-addresses";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { errorMessage, useTRPCClient } from "@/components/trpc";
+import { refusalOr, useTRPCClient } from "@/components/trpc";
 
 declare module "next-intl" {
   interface AppConfig {
@@ -42,6 +42,7 @@ function useChooseLanguage(languages: Language[], current: Language) {
   const addressIn = useAddressIn();
   const path = usePortalPath();
   const client = useTRPCClient();
+  const t = useTranslations("header");
   const [pending, startTransition] = useTransition();
   const choose = (code: Language) =>
     startTransition(async () => {
@@ -50,7 +51,8 @@ function useChooseLanguage(languages: Language[], current: Language) {
       try {
         there = (await client.readerLanguage.choose.mutate({ code, at: { from: current, path } })).path ?? undefined;
       } catch (error) {
-        toast.error(errorMessage(error));
+        // A refusal says why; anything else (a 500, offline) in the page's language.
+        toast.error(refusalOr(error, t("languageFailed")));
         return;
       }
       // A full load: both addresses are one route to Next.js's router, which would keep the layout (the header's language) as it was.
