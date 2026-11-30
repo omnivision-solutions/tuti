@@ -1627,20 +1627,35 @@ test.each(Object.entries(PUBLIC_PROCEDURES).map(([name, call]) => ({ name, call 
  * sign-in page shows (`nonReader`: nothing that tells its contents).
  */
 const PORTAL_PROCEDURES = {
-  // Its name, branding, address and live languages; never the page it opens on (it names a board).
+  // Its name, address, live languages and the branding its sign-in page shows (the logo and its link, colours, fonts, the
+  // theme, the team's CSS, header and footer links); never the page it opens on (it names a board), the branding only a
+  // reader's pages use (Docs' sidebar links, home and article actions) or the team's HTML (Custom code).
   "portal.shell": {
     call: (caller: Caller) => caller.portal.shell({}),
-    nonReader: { name: expect.any(String), brand: expect.anything(), address: expect.any(String), languages: { default: "en", live: [] }, home: null },
+    nonReader: (shown: unknown) => {
+      const { brand, ...rest } = shown as { brand: Record<string, unknown> };
+      expect(rest).toEqual({ name: expect.any(String), address: expect.any(String), languages: { default: "en", live: [] }, home: null });
+      expect(Object.keys(brand).sort()).toEqual(
+        ["color", "colorScheme", "contentActions", "customCss", "customHtml", "docsHome", "favicon", "fonts", "footerLinks", "headerLinks", "logo", "logoDark", "logoLink", "logoText", "poweredBy", "seo", "seoImage", "sidebarLinks", "themeSwitch"],
+      );
+      expect({ contentActions: brand.contentActions, customHtml: brand.customHtml, docsHome: brand.docsHome, sidebarLinks: brand.sidebarLinks }).toEqual({
+        contentActions: null,
+        customHtml: null,
+        docsHome: null,
+        sidebarLinks: null,
+      });
+    },
   },
-} satisfies Partial<Record<OperationName, { call: (caller: Caller) => Promise<unknown>; nonReader: object }>>;
+} satisfies Partial<Record<OperationName, { call: (caller: Caller) => Promise<unknown>; nonReader: (shown: unknown) => void }>>;
 
 test.each(Object.entries(PORTAL_PROCEDURES).map(([name, rule]) => ({ name, rule })))("portal procedure $name", async ({ rule }) => {
   const fixture = await createFixture("domain");
-  await prisma.project.update({ where: { id: fixture.projectId }, data: { portalAccess: "PRIVATE" } });
+  // Its team's HTML and a docs home to keep from them.
+  await prisma.project.update({ where: { id: fixture.projectId }, data: { portalAccess: "PRIVATE", customHtml: "<script>team()</script>", docsTitle: "Acme's docs" } });
   request.host = `${fixture.slug}.localhost:3100`;
   // Signed out, and signed in as someone who isn't a reader: what the private portal's sign-in page shows, and only that.
-  expect(await rule.call(await callerAs(null))).toEqual(rule.nonReader);
-  expect(await rule.call(await callerAs(users.outsider))).toEqual(rule.nonReader);
+  rule.nonReader(await rule.call(await callerAs(null)));
+  rule.nonReader(await rule.call(await callerAs(users.outsider)));
   // Never a key, its own project's portal or not.
   expect(await procedureOutcome(rule.call(await callerAs({ apiKeyId: fixture.apiKeyId })))).toBe("FORBIDDEN");
   // Another portal's address: that portal's, never this one's (the portal is never an input).

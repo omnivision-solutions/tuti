@@ -11,8 +11,9 @@ import { defineOperation } from "./define";
 /**
  * What a portal shows anyone on its host before they may read it (`access: "portal"`): what a private portal's sign-in
  * page shows a signed-out visitor, and what its pages' search listings and link cards are made from. Its name, branding
- * (Customize), its address and its live languages; `home`, the page it opens on, only to someone who may read it (it
- * names a board). What tells a portal's contents (its boards, collections, what's new) is a `reader` read.
+ * (Customize), its address and its live languages. Only to someone who may read it (null for anyone else): `home`, the
+ * page it opens on (it names a board), and the branding only a reader's pages use. What tells a
+ * portal's contents (its boards, collections, what's new) is a `reader` read.
  */
 export const getPortalShell = defineOperation({
   name: "portal.shell",
@@ -41,7 +42,9 @@ export const getPortalShell = defineOperation({
     return {
       // As the portal shows it: its SEO title (Customize → SEO) where it has one, else the project's name.
       name: brand?.seo.title || project.name,
-      brand,
+      // Not what a private portal's sign-in page doesn't show: the docs' sidebar links, home and article actions (Docs is a
+      // reader's), and the team's HTML (Custom code), which never goes to someone who may not read the portal.
+      brand: brand && (readable ? brand : { ...brand, contentActions: null, customHtml: null, docsHome: null, sidebarLinks: null }),
       address,
       // Live ones only: one being prepared is the team's preview.
       languages: { default: languages!.default, live: languages!.live },
