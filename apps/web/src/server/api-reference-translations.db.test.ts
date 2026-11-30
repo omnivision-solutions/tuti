@@ -101,7 +101,7 @@ test("hiding a group drops its words without asking the model; a draft isn't tra
   expect((await german()).de!.words).toEqual({ "Manage posts.": "Beiträge verwalten." });
 });
 
-test("a block that fails its checks waits, the rest kept; the retry job sends only it", async () => {
+test("a block that fails its checks waits with the labels' backoff, the rest kept; the retry job then sends only it", async () => {
   await call(updateLanguages, as(), { languages: [{ code: "de" }] });
   // r3 missing, twice (the first reply and its retry).
   model.reply(reply({ r0: GERMAN.r0, r1: GERMAN.r1, r2: GERMAN.r2 }));
@@ -111,13 +111,21 @@ test("a block that fails its checks waits, the rest kept; the retry job sends on
   const waiting = await german();
   expect(waiting.de).toMatchObject({ source: null, words: { "Manage posts.": GERMAN.r0 } });
   expect(waiting.de!.words.OK).toBeUndefined();
+  // The language waits with the labels' backoff: a try counted, the next one later, so the retry job doesn't take it now.
+  const backoff = () => prisma.projectLanguage.findFirstOrThrow({ where: { projectId: project.id, code: "de" }, select: { labelsTries: true, labelsRetryAt: true } });
+  const waited = await backoff();
+  expect(waited.labelsTries).toBe(1);
+  expect(waited.labelsRetryAt!.getTime()).toBeGreaterThan(Date.now());
+  expect(await queueStaleLabels()).toBe(0);
 
+  // Its wait over, the retry job sends only that block; once it's made, the backoff starts again.
   await prisma.projectLanguage.updateMany({ where: { projectId: project.id }, data: { labelsRetryAt: new Date(0) } });
   model.reply(reply({ r0: GERMAN.r3 }));
   expect(await queueStaleLabels()).toBe(1);
   await languageTranslationsDone();
   expect(model.requests.at(-1)!.user).not.toContain("Manage posts.");
   expect((await german()).de).toMatchObject({ source: expect.any(String), words: { OK: GERMAN.r3 } });
+  expect(await backoff()).toEqual({ labelsTries: 0, labelsRetryAt: null });
 });
 
 test("Retranslate makes every word again, a glossary change those that use its term; the old ones show until replaced", async () => {
