@@ -358,7 +358,14 @@ async function keepImportedAddresses(tx: Tx, job: ImportJob, addresses: { addres
     // An API operation's page too (/docs/<reference>/<operation>).
     const reference = /^\/docs\/([^/]+)\/[^/]+$/.exec(bare)?.[1];
     references ??= reference ? new Set((await tx.apiReference.findMany({ where: { projectId: job.projectId }, select: { slug: true } })).map((row) => row.slug)) : undefined;
-    const operation = !!reference && !!references?.has(decodeURIComponent(reference));
+    // One with a stray % (/docs/100%/refunds) can't be a reference's.
+    let name: string | null = null;
+    try {
+      name = reference ? decodeURIComponent(reference) : null;
+    } catch {
+      name = null;
+    }
+    const operation = name !== null && !!references?.has(name);
     if (bare === "/" || portalPage(bare) || reservedPath(bare) || operation) {
       tally(job.counts, "notRedirected", "taken by the portal's own pages (not redirected)");
     } else if (taken) {

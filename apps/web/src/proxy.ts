@@ -186,6 +186,15 @@ function fromSite(request: NextRequest, mount: { origin: string; path: string })
   return headers;
 }
 
+/** A path segment decoded, or null for one with a stray % (a rule's target may have one). */
+function decoded(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * A portal page or file, for `slug`'s portal at `origin`: its readers only, if it's private.
  * `pathname` is the portal's own path; `mount`, where it is on the team's site, when the request came through it.
@@ -204,9 +213,11 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
     const isLive = (code: Language) => !!languages?.live.includes(code);
     // An API operation's page (`/docs/<reference>/<operation>`, or its `.md`): the references read once per request, if asked.
     let references: Promise<Set<string>> | undefined;
+    // A rule's target may hold a stray % (/docs/50%off/x): undecodable, so no reference's.
     const isOperation = async (path: string) => {
       const reference = /^\/docs\/([^/]+)\/[^/]+$/.exec(path)?.[1];
-      return !!reference && (await (references ??= apiReferenceSlugs(slug))).has(decodeURIComponent(reference));
+      const name = reference ? decoded(reference) : null;
+      return !!name && (await (references ??= apiReferenceSlugs(slug))).has(name);
     };
     // The rule a path takes, as above.
     const ruleFor = async (path: string) => {

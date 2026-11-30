@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { importsSettled } from "@tuti/jobs";
-import { FAKE_FEATUREBASE_KEY, FAKE_OPENAI_KEY, type FeaturebaseFake, featurebaseFixtures, type OpenAIFake, startFeaturebaseFake, startOpenAIFake } from "@tuti/testkit";
+import { billingFile, FAKE_FEATUREBASE_KEY, FAKE_OPENAI_KEY, type FeaturebaseFake, featurebaseFixtures, type OpenAIFake, startFeaturebaseFake, startOpenAIFake } from "@tuti/testkit";
 import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -129,4 +129,45 @@ test("an address with the team's rule, or past 10,000 imported ones, isn't redir
   });
   expect(await where("/en/articles/0200001-welcome-to-acme")).toBe(`308 http://${host()}/docs`);
   expect(await prisma.importedRedirect.count({ where: { projectId: project.id } })).toBe(10_000);
+});
+
+test("a version that didn't come goes to the default language's page; a draft's to its own address", async () => {
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  // Pro: German fits, French doesn't (the default, German, and one more already).
+  await prisma.project.update({ where: { id: project.id }, data: { plan: "pro", languages: { create: [{ code: "de", automatic: false }, { code: "it", automatic: false }] } } });
+  const [welcome, , , enterprise] = featurebase.fixtures.articles;
+  const at = (path: string) => `https://help.acme.example${path}`;
+  Object.assign(welcome!, {
+    publishedLocales: ["en", "fr", "tlh"],
+    translations: {
+      fr: { title: "Bienvenue", body: "<p>Bonjour</p>", externalUrl: at("/fr/articles/0200001-bienvenue") },
+      tlh: { title: "Acme", body: "<p>Qapla'</p>", externalUrl: at("/tlh/articles/0200001-acme") },
+    },
+  });
+  // Only some people could read it: a draft here, its German version too, at the source's slug.
+  Object.assign(enterprise!, {
+    publishedLocales: ["en", "de"],
+    translations: { de: { title: "Single Sign-on", body: "<p>Nur für Enterprise.</p>", slug: "0200004-single-sign-on", externalUrl: at("/de/articles/0200004-single-sign-on") } },
+  });
+  await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
+  await importsSettled();
+  expect((await call(getImport, as(), {})).import!.counts.oldAddresses).toEqual({ imported: 3, leftOut: {} });
+  expect(await where("/fr/articles/0200001-bienvenue")).toBe(`308 http://${host()}/docs/welcome-to-acme`);
+  expect(await where("/tlh/articles/0200001-acme")).toBe(`308 http://${host()}/docs/welcome-to-acme`);
+  await setLive(true);
+  expect(await where("/de/articles/0200004-single-sign-on")).toBe(`308 http://${host()}/de/docs/single-sign-on`);
+});
+
+test("an address with a stray % neither breaks the import nor the team's rules", async () => {
+  // Undecodable where a reference's name would be: not an API operation's page.
+  const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "guides", name: "Guides" } });
+  await prisma.apiReference.create({ data: { projectId: project.id, tabId: tab.id, slug: "api", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {} } });
+  Object.assign(featurebase.fixtures.articles[0]!, { externalUrl: "https://help.acme.example/docs/100%/refunds" });
+  await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
+  await importsSettled();
+  const run = (await call(getImport, as(), {})).import!;
+  expect([run.state, run.counts.oldAddresses]).toEqual(["done", { imported: 1, leftOut: {} }]);
+  // A team rule to such an address still answers.
+  await call(createRedirect, as(), { from: "/promo", to: "/docs/50%off/x" });
+  expect(await where("/promo")).toBe(`308 http://${host()}/docs/50%off/x`);
 });
