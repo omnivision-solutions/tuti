@@ -252,7 +252,12 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
         return null;
       }
       const bare = splitLanguage(path)?.path ?? path;
-      return !ownAddress(bare) && !(await isOperation(bare)) ? importedRedirect(slug, path) : null;
+      if (ownAddress(bare)) {
+        return null;
+      }
+      // The indexed lookup first: the API references are read only for a path that has a rule (an operation's page wins).
+      const rule = await importedRedirect(slug, path);
+      return rule && !(await isOperation(bare)) ? rule : null;
     };
     const own = await ruleFor(address);
     let to = own ?? (await importedFor(address));
