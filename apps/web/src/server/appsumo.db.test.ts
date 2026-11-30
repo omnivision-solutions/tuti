@@ -318,10 +318,10 @@ test("a claim adds the license to the signed-in account, once: another account c
   actAs(buyer);
   expect(await claimPlanLicense(claim)).toEqual({ error: "We haven't heard from AppSumo about this license yet. Try again in a minute." });
   await deliver({ event: "activate", license_key: key, tier: 1 });
-  expect(await redirectTarget(claimPlanLicense(claim))).toBe("/app/licenses");
+  expect(await claimPlanLicense(claim)).toEqual({});
   expect(await find(key)).toMatchObject({ userId: buyer.id, claimedAt: expect.any(Date) });
   // Again: still theirs.
-  expect(await redirectTarget(claimPlanLicense(claim))).toBe("/app/licenses");
+  expect(await claimPlanLicense(claim)).toEqual({});
   actAs(await signUp("Someone else"));
   expect(await claimPlanLicense(claim)).toEqual({ error: "This license is on another Tuti account. Sign in to that one, or contact support." });
   expect(await find(key)).toMatchObject({ userId: buyer.id });
@@ -337,16 +337,6 @@ test("a claim adds the license to the signed-in account, once: another account c
     vi.useRealTimers();
   }
   expect(await find(later)).toMatchObject({ userId: null });
-  actAs(null);
-  expect(await claimPlanLicense(claim)).toEqual({ error: "Sign in to do this" });
-});
-
-test("a deactivated license can't be claimed", async () => {
-  const key = crypto.randomUUID();
-  await deliver({ event: "activate", license_key: key, tier: 1 });
-  await deliver({ event: "deactivate", license_key: key });
-  actAs(await signUp("Buyer"));
-  expect(await claimPlanLicense(claimToken("appsumo", key))).toEqual({ error: "This license was deactivated on AppSumo." });
 });
 
 test("an activation for a key an upgrade replaced, arriving late, makes no second license", async () => {

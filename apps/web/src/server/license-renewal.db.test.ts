@@ -208,5 +208,8 @@ test("on Tuti's cloud a licence key doesn't hide the badge: only the add-on on a
   await prisma.project.update({ where: { id: project.id }, data: { licenseKey: key, poweredBy: false } });
   expect(await poweredBy()).toBe(true);
   expect((await projectLicense(project.id)).licensedUntil).toBeNull();
-  await expect(call(updateBranding, team(), { poweredBy: false })).rejects.toThrow();
+  await expect(call(updateBranding, team(), { poweredBy: false })).rejects.toMatchObject({
+    status: 400,
+    message: 'Hiding "Powered by tuti" needs its add-on on this project\'s paid plan, in Billing',
+  });
 });
