@@ -219,6 +219,7 @@ function Group({ projectSlug, trigger, workflows, groupNames }: { projectSlug: s
         </Link>
       }
     >
+      {order.length === 0 && <p className="sr-only">No workflows</p>}
       {order.length > 0 && (
         <ol
           aria-label={title}

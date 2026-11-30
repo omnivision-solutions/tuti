@@ -922,6 +922,11 @@ widths, in light and dark (in development only).
     repeat the page's, and so no count: its "New" button is in the pane's header (`SettingsPane`'s `actions`).
     What can't be done says why when it's tried, not in a line that's always there (Team & roles' "Leave project"
     for the only owner).
+  - A page that shows an order things happen in (Workflows' path) is a rail of stops instead of cards: each stop a dot
+    on a line (grey for a built-in step, its settings behind a chevron; green with a ring where the team's own go,
+    "Add" dashed at its right; filled for the end), its name as the heading with an ⓘ saying what it does, at most a
+    few words of status beside it, and what it holds as rows in one card under it. An empty stop shows no line and no
+    count: the rail going on says it, and screen readers hear "No workflows".
   - An upload is its thumbnail and an Upload button on the row; what files it takes is said when one is refused.
   - A number carries its unit in the field ("25 people").
 - **A pane of one form or settings** (New project, Setup, Account, the first Welcome): one `Pane` with its
