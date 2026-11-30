@@ -19,8 +19,12 @@ test("a reader reads an article in German at its German address, and in French s
   await createProject(team, "Acme", slug);
   const api = await apiFor(team, slug);
   await api("/languages", { languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }] }, "PATCH");
-  await api("/articles", { title: "Billing", body: "Pay by card." });
+  // In a collection, before Refunds (English only).
+  await api("/collections", { name: "Payments" });
+  await api("/articles", { title: "Billing", body: "Pay by card.", collection: "payments" });
   await api("/articles/billing/publish", {});
+  await api("/articles", { title: "Refunds", body: "Refunds take a week.", collection: "payments" });
+  await api("/articles/refunds/publish", {});
   // The team's German, written and published.
   const blank = (await api("/articles/billing/languages/de", undefined, "GET")) as unknown as { version: string };
   const content = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Mit Karte zahlen." }] }] };
@@ -43,6 +47,19 @@ test("a reader reads an article in German at its German address, and in French s
   await expect(entry).toHaveAttribute("href", /\/de\/docs\/abrechnung$/);
   await expect(entry.locator("[lang=de]")).toHaveText("Abrechnung");
   await checkpoint(reader, "article-in-german");
+  // Refunds, not in German, steps back to it by its German title and address.
+  await reader.goto("/de/docs/refunds");
+  const previous = reader.locator('a[rel="prev"]');
+  await expect(previous).toHaveAttribute("href", /\/de\/docs\/abrechnung$/);
+  await expect(previous.locator("[lang=de]")).toHaveText("Abrechnung");
+  // Its collection's page lists it the same way (as does the sidebar beside it).
+  await reader.goto("/de/docs/payments");
+  const listed = reader.getByRole("link", { name: "Abrechnung", exact: true });
+  await expect(listed).toHaveCount(2);
+  for (const link of await listed.all()) {
+    await expect(link).toHaveAttribute("href", /\/de\/docs\/abrechnung$/);
+    await expect(link.locator("[lang=de]")).toHaveText("Abrechnung");
+  }
 
   // Its English slug at the German address goes to its German one; in English, its English one.
   await reader.goto("/de/docs/billing");
