@@ -89,3 +89,23 @@ test("similar posts through /api/trpc name their boards in the page's language, 
   expect(await similar("de")).toEqual([{ boardName: "Funktionswünsche", boardLang: "de" }]);
   expect(await similar()).toEqual([{ boardName: "Feature requests", boardLang: "en" }]);
 });
+
+test("a board's reads give its name in the page's language only: never another language's text, nor a draft in one that isn't live", async () => {
+  // Italian is the team's unpublished draft (not live).
+  await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }, { code: "it", newPages: "manual" }] });
+  const board = await prisma.board.findFirstOrThrow({ where: { projectId: project.id }, select: { translations: true } });
+  const description = "Cosa dovremmo costruire.";
+  await prisma.board.updateMany({
+    where: { projectId: project.id },
+    data: { translations: { ...(board.translations as object), it: { name: "Richieste segrete", description, auto: true, source: labelSource("Feature requests", "What we should build.") } } },
+  });
+  const caller = createCaller(await requestContext(new Headers({ host: request.host })));
+  const reads = JSON.stringify([
+    await caller.feedback.portalBoard({ project: project.slug, board: "feature-requests" }),
+    await caller.feedback.portalOverview({ project: project.slug }),
+  ]);
+  expect(reads).toContain("Feature requests");
+  for (const elsewhere of ["Richieste segrete", description, "Funktionswünsche", "Was wir bauen sollten."]) {
+    expect(reads).not.toContain(elsewhere);
+  }
+});

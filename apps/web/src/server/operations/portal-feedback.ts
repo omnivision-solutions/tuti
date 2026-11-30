@@ -51,6 +51,16 @@ async function names({ projectId, pageLanguage }: Context) {
   return boardNames({ language: pageLanguage ?? language, defaultLanguage: language });
 }
 
+/**
+ * A board as the page shows it: its name and description in the page's language (boardNames), never its translations,
+ * whose other languages (one not live yet, the team's unpublished draft) aren't the reader's.
+ */
+function shown<T extends { translations: unknown }>(board: T): Omit<T, "translations"> {
+  const { translations, ...rest } = board;
+  void translations;
+  return rest;
+}
+
 const project = (projectId: string) => prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { id: true, name: true, slug: true, portalAccess: true } });
 
 /**
@@ -82,7 +92,7 @@ export const getPortalFeedback = defineOperation({
         : [],
       several && !q ? recentlyShipped(boards.map((board) => board.id), viewer, SHIPPED_SHOWN) : [],
     ]);
-    return { project: portal, boards, results, tops, shipped, ...who };
+    return { project: portal, boards: boards.map(shown), results, tops, shipped, ...who };
   },
 });
 
@@ -132,6 +142,6 @@ export const getPortalBoard = defineOperation({
       mediaUrls(),
     ]);
     const { project: owner, ...row } = named(board);
-    return { ...empty, project: owner, board: row, posts, more, shipped, boards, counts, uploads, tab: mine ? "mine" : filters.sort, ...who };
+    return { ...empty, project: owner, board: shown(row), posts, more, shipped, boards: boards.map(shown), counts, uploads, tab: mine ? "mine" : filters.sort, ...who };
   },
 });
