@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import { prisma } from "@tuti/db";
 import { emailConfigured } from "@tuti/email";
 import { ChevronUpIcon, LightbulbIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 
 import { EmailSettings } from "@/components/email-settings";
 import { AccountSections } from "@/components/account-sections";
@@ -19,14 +18,10 @@ import { SignOutButton } from "@/components/user-menu";
 import { ResendVerificationButton } from "@/components/resend-verification-button";
 import { appUrl } from "@/lib/hosts";
 import { postPath } from "@/lib/post-urls";
-import { accountEmails } from "@/server/operations/email-preferences";
-import { accountPosts, whyNotEmailedAboutPosts } from "@/server/post-lists";
-import { currentPostViewer } from "@/server/portal-access";
-import { firstBoardPath } from "@/server/portal-home";
-import { getSession } from "@/server/session";
+import { serverCaller } from "@/server/trpc/server";
 import { pageTranslator, portalLanguage, portalLinks } from "@/lib/portal-request";
 import { withLanguage } from "@/lib/language-addresses";
-import { PRIVATE_PAGE } from "@/server/portal-metadata";
+import { PRIVATE_PAGE } from "@/lib/portal-page-metadata";
 
 /** For the reader alone: not for search engines. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -36,27 +31,16 @@ export async function generateMetadata(): Promise<Metadata> {
 /** The signed-in person on this portal: who they're signed in as, their name (and Sign out), which emails the project sends them, and their posts and votes here. */
 export default async function PortalAccountPage(props: PageProps<"/portal/[project]/account">) {
   const at = await portalLinks();
-  const session = await getSession();
-  if (!session) {
-    // In the page's language: signing in comes back to it.
-    redirect(at(`/sign-in?${new URLSearchParams({ next: withLanguage((await portalLanguage()).prefix, "/account") })}`));
-  }
+  // In the page's language: signing in comes back to it.
+  const signIn = at(`/sign-in?${new URLSearchParams({ next: withLanguage((await portalLanguage()).prefix, "/account") })}`);
   const { project: slug } = await props.params;
-  const project = await prisma.project.findUnique({ where: { slug }, select: { id: true, name: true } });
-  if (!project) {
-    notFound();
+  // Who's signed in, which of the project's emails they get (and why not), and their posts and votes here (account.portal).
+  const read = await (await serverCaller(signIn)).account.portal({});
+  if (!read.user || !read.preferences || !read.changelog) {
+    redirect(signIn);
   }
-  const [{ preferences: saved, changelog }, { posts, votes }, whyNot, sso, boards] = await Promise.all([
-    accountEmails(project.id, session.user.id),
-    // Only those they may still see (a post made private or the team's since isn't theirs to see).
-    // As the page is seen: a team member previewing it signed out or as a reader sees what they would.
-    currentPostViewer(project.id).then((viewer) => accountPosts(project.id, session.user.id, viewer)),
-    // Switches only for people the project's emails about posts may reach (once confirmed); the rest are told why not.
-    whyNotEmailedAboutPosts(project.id, session.user.id),
-    prisma.ssoIdentity.findUnique({ where: { userId: session.user.id }, select: { id: true } }),
-    // The boards to browse, as /feedback finds them: none (a changelog-only portal), no link to them.
-    firstBoardPath(slug),
-  ]);
+  const { user, preferences: saved, changelog, posts, votes, whyNot, sso, boards } = read;
+  const project = { name: read.name };
   const never = whyNot === "unconfirmed" ? null : whyNot;
   // The portal's words in the page's language.
   const [{ t, language }, { t: f }] = await Promise.all([pageTranslator("account"), pageTranslator("feedback")]);
@@ -108,7 +92,7 @@ export default async function PortalAccountPage(props: PageProps<"/portal/[proje
       // Hairlines only between rows.
       <ul className="flex flex-col divide-y">
         {items.map((post) => (
-          <li key={post.id} className="flex items-center gap-3 py-3">
+          <li key={post.number} className="flex items-center gap-3 py-3">
             {post.status === "COMPLETED" ? (
               <VoteCount count={post.voteCount} shape="chip" />
             ) : (
@@ -154,9 +138,9 @@ export default async function PortalAccountPage(props: PageProps<"/portal/[proje
             t("profile"),
             t("profileDescription"),
             <div className="flex items-center gap-3 rounded-xl bg-card px-4 py-3.5 shadow-card ring-1 ring-card-edge sm:gap-4 sm:px-5 sm:py-4">
-              <PortalAvatar person={{ name: session.user.name, image: session.user.image ?? null }} className="size-10" />
+              <PortalAvatar person={{ name: user.name, image: user.image }} className="size-10" />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
-                <p className="text-[0.9375rem] font-medium break-words">{session.user.name}</p>
+                <p className="text-[0.9375rem] font-medium break-words">{user.name}</p>
                 {!sso && (
                   <a href={`${appUrl().origin}/app/account`} className="self-start text-primary underline underline-offset-4">
                     {t("changeName")}
@@ -186,7 +170,7 @@ export default async function PortalAccountPage(props: PageProps<"/portal/[proje
                       {!changelog.proven && (
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <p>{t("confirmEmail")}</p>
-                          <ResendVerificationButton email={session.user.email} callbackURL={at("/account")} />
+                          <ResendVerificationButton email={user.email} callbackURL={at("/account")} />
                         </div>
                       )}
                     </div>

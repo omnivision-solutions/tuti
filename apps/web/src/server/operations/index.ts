@@ -367,6 +367,10 @@ import {
   updatePortal,
 } from "./portal";
 import {
+  getPortalAccount,
+  getPortalSignIn,
+} from "./portal-account";
+import {
   getPortalBoard,
   getPortalFeedback,
 } from "./portal-feedback";
@@ -605,6 +609,8 @@ export const all = [
   getPortalBoard,
   getPortalPost,
   getPortalShell,
+  getPortalSignIn,
+  getPortalAccount,
   listInboxViews,
   getInboxList,
   getConversationLanguage,

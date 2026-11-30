@@ -41,6 +41,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "account.get": () => ({}),
   "account.licenses": () => ({}),
   // The account's own: the owner's projects (no project of its own; the `project` the matrix sends is ignored).
+  "account.portal": () => ({}),
   "account.projects": () => ({}),
   "account.setAutopilotEmails": () => ({ choice: "DIGEST", timeZone: "Europe/Berlin" }),
   "account.setAvatar": () => ({ media: null }),
@@ -348,6 +349,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "portal.get": () => ({}),
   // What the portal shows anyone on its address (its sign-in page's name, branding and languages).
   "portal.shell": () => ({}),
+  "portal.signIn": () => ({}),
   "portal.update": () => ({ access: "private", home: "docs" }),
   // What the portal's pages show, as Markdown: the fixture's published article, entry, post (308 to its current path) and reference.
   "portalFiles.article": () => ({ slug: "matrix-article" }),
