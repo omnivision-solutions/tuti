@@ -18,6 +18,7 @@
     "accountSettings": "Configuración de la cuenta",
     "signOut": "Cerrar sesión",
     "signOutFailed": "No se pudo cerrar la sesión. Inténtalo de nuevo.",
+    "languageFailed": "No se pudo cambiar el idioma. Inténtalo de nuevo.",
     "locked": "Bloqueado"
   },
   "helpCenter": {

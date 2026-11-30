@@ -18,6 +18,7 @@
     "accountSettings": "Configurações da conta",
     "signOut": "Sair",
     "signOutFailed": "Não foi possível sair. Tente novamente.",
+    "languageFailed": "Não foi possível mudar o idioma. Tente novamente.",
     "locked": "Bloqueado"
   },
   "helpCenter": {

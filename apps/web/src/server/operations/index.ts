@@ -391,6 +391,7 @@ import {
   rateReaderDocs,
   searchReaderDocs,
 } from "./reader-docs";
+import { chooseReaderLanguage } from "./reader-language";
 import {
   createRedirect,
   deleteRedirect,
@@ -701,6 +702,7 @@ export const all = [
   escalateReaderDocs,
   searchReaderDocs,
   logReaderDocsSearch,
+  chooseReaderLanguage,
   answerReaderArticle,
   countReaderArticleView,
   escalateDocs,

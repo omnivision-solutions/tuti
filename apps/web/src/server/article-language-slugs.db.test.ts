@@ -14,7 +14,7 @@ import { generateMetadata as slugMetadata } from "@/app/portal/[project]/(site)/
 
 import { articleNamed, docsPage } from "./docs-queries";
 import { createRedirect } from "./operations/redirects";
-import { chooseLanguage } from "./reader-language";
+import { chooseLanguage } from "@/test/portal-settings";
 import { createArticle, createCollection, customDocsSlug, deleteArticle, publishArticle, restoreArticle, setArticleLanguageSlug, updateArticle } from "./operations/docs";
 import { retranslateLanguage, updateLanguages } from "./operations/languages";
 import { call } from "./operations/run";

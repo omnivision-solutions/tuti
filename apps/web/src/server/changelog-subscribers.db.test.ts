@@ -28,7 +28,7 @@ import { actAs, createProject, onPortal, signUp, subscribeToChangelog, type Test
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 
-import { setEmailPreference } from "./email-preferences";
+import { setEmailPreference } from "@/test/portal-settings";
 import { addSampleContent } from "./sample-content";
 import { CONFIRM_LINK_HOURS } from "./changelog-subscription";
 import { resumeEmailSending } from "./email-pause";
@@ -1253,7 +1253,7 @@ describe("the Account's opt-out", () => {
     onTestFinished(() => {
       request.host = "";
     });
-    expect(await setEmailPreference(project.slug, "unsubscribed", true)).toEqual({ error: "Sign in first" });
+    expect(await setEmailPreference(project.slug, "unsubscribed", true)).toEqual({ error: "Sign in to do this" });
     // Signed in where no email is sent (onPortal): still refused, the address isn't proven.
     const smtp = process.env.SMTP_HOST;
     await onPortal(impostor, project);
@@ -1316,7 +1316,7 @@ describe("the Account's changelog switch", () => {
       request.host = "";
     });
     // On a server that sends email, not signed in at all (server/session.ts).
-    expect(await setEmailPreference(project.slug, "changelog", false)).toEqual({ error: "Sign in first" });
+    expect(await setEmailPreference(project.slug, "changelog", false)).toEqual({ error: "Sign in to do this" });
     // Signed in where no email is sent (onPortal): refused, either way, and their address's subscription isn't shown them
     // (it would tell anyone who signs up as an address whether it's subscribed).
     const smtp = process.env.SMTP_HOST;
