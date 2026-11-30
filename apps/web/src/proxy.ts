@@ -11,7 +11,7 @@ import { isArticleSlug } from "@/server/docs-queries";
 import { destinationKey, redirectKey, redirectLocation } from "@/lib/portal-redirects";
 import { PREVIEW_TOKEN_PARAM, PREVIEW_TTL_SECONDS } from "@/server/auth/preview-session";
 import { PREVIEW_READER_COOKIE, portalVisitor, previewTokenFor, teamPreview, WIDGET_READER_COOKIE } from "@/server/auth/portal-readers";
-import { importedRedirect, redirectFor } from "@/server/portal-redirects";
+import { hasImportedRedirects, importedRedirect, redirectFor } from "@/server/portal-redirects";
 import { LANGUAGE, languagePrefix, ownAddress, preferredLanguage, prefixedTarget, splitLanguage, withLanguage } from "@/lib/language-addresses";
 import { LANGUAGE_COOKIE } from "@/lib/reader-language";
 import { apiReferenceSlugs, inDefaultLanguage, portalLanguages } from "@/server/language-addresses";
@@ -247,6 +247,10 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
     // the portal has no page (nor its home or own addresses, under a prefix or not) and no team rule takes it. In the chain
     // below too, so a team rule and an import's can't send each other round.
     const importedFor = async (path: string) => {
+      // A portal without any (most) answers from the cache: no lookup, nor the API references' read below.
+      if (!(await hasImportedRedirects(slug))) {
+        return null;
+      }
       const bare = splitLanguage(path)?.path ?? path;
       return !ownAddress(bare) && !(await isOperation(bare)) ? importedRedirect(slug, path) : null;
     };

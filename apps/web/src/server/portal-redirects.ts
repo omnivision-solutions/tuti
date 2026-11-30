@@ -58,6 +58,11 @@ export function forgetRedirects(slug: string) {
  * cached with its rules, so an import's first ones answer within CACHE_MS). proxy.ts asks only for a path the portal has
  * no page for and no team rule takes.
  */
+/** Whether `slug`'s portal has any imported redirect, as cached: none, and nothing need be looked up. */
+export async function hasImportedRedirects(slug: string): Promise<boolean> {
+  return (await portalRedirects(slug)).imported !== null;
+}
+
 export async function importedRedirect(slug: string, path: string): Promise<string | null> {
   const { imported } = await portalRedirects(slug);
   if (!imported) {
