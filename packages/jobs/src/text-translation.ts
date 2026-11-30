@@ -1,22 +1,42 @@
 import { Prisma } from "@tuti/db";
 
 /**
- * Short texts' translations (docs/plan.md, Languages, L15): the navigation's link labels (header, footer and docs sidebar),
- * in `project.navigationTranslations`, per language `{ de: { auto, texts: { "Pricing": "Preise" } } }`: each text by its
- * own words, so a link renamed is a new text (its old translation is never shown for it) and two links saying the same
- * thing share one. Kept up to date (`auto`: made by the labels job, made again when a text is new) or the team's own,
- * per language (never replaced; a new link's text there is the team's to add, readers seeing it as written meanwhile).
+ * Short texts' translations (docs/plan.md, Languages, L15): the navigation's link labels (header, footer and docs sidebar,
+ * `project.navigationTranslations`) and the widget panel's words (Home's heading and greeting and its quick links' labels,
+ * `project.widgetTranslations`), per language `{ de: { auto, texts: { "Pricing": "Preise" } } }`: each text by its own
+ * words, so one changed is a new text (its old translation is never shown for it) and two saying the same thing share one.
+ * Kept up to date (`auto`: made by the labels job, made again when a text is new) or the team's own, per language (never
+ * replaced; a new text there is the team's to add, readers seeing it as written meanwhile).
  */
 export type TextTranslation = { auto: boolean; texts: Record<string, string> };
 export type TextTranslations = Record<string, TextTranslation>;
 
 type Link = { label?: unknown };
 
+const labelsOf = (...lists: unknown[]) => lists.flatMap((list) => (Array.isArray(list) ? (list as Link[]) : [])).map(({ label }) => (typeof label === "string" ? label : ""));
+const distinct = (texts: string[]) => [...new Set(texts.map((text) => text.trim()).filter(Boolean))];
+
 /** The navigation's texts: each link's label, header, footer then sidebar, once each. */
 export function navigationTexts(project: { headerLinks: unknown; footerLinks: unknown; sidebarLinks: unknown }): string[] {
-  const links = [project.headerLinks, project.footerLinks, project.sidebarLinks].flatMap((list) => (Array.isArray(list) ? (list as Link[]) : []));
-  return [...new Set(links.map(({ label }) => (typeof label === "string" ? label.trim() : "")).filter(Boolean))];
+  return distinct(labelsOf(project.headerLinks, project.footerLinks, project.sidebarLinks));
 }
+
+/**
+ * The widget panel's texts: Home's heading and greeting (where the team set them: else the panel's own, already in the
+ * reader's language), then its quick links' labels, once each. (The launcher's label waits for the widget's language, L20.)
+ */
+export function widgetTexts(project: { widgetTitle: string; widgetGreeting: string; widgetLinks: unknown }): string[] {
+  return distinct([project.widgetTitle, project.widgetGreeting, ...labelsOf(project.widgetLinks)]);
+}
+
+/** Each set of texts: its column, its texts' columns, and its texts (as the project row has them). */
+export const TEXT_SETS = {
+  navigation: { column: "navigationTranslations", select: { headerLinks: true, footerLinks: true, sidebarLinks: true }, texts: navigationTexts },
+  widget: { column: "widgetTranslations", select: { widgetTitle: true, widgetGreeting: true, widgetLinks: true }, texts: widgetTexts },
+} as const;
+export type TextSet = keyof typeof TEXT_SETS;
+/** `set`'s texts, from a project row with its columns (TEXT_SETS[set].select). */
+export const textsOf = (set: TextSet, row: object): string[] => (TEXT_SETS[set].texts as (row: object) => string[])(row);
 
 /** `text` in `language` where it's translated, else null (readers see it as written). */
 export function textIn(translations: unknown, language: string | null | undefined, text: string): string | null {
@@ -33,13 +53,19 @@ export function textsToTranslate(texts: string[], translations: unknown, languag
   return (entry ? entry.auto : automatic) ? texts.filter((text) => !entry?.texts[text]) : [];
 }
 
-/**
- * The project languages (`l`, as queueStaleLabels reads them) with a navigation text to translate, in SQL: as
- * textsToTranslate, for the retry job.
- */
-export const STALE_NAVIGATION = Prisma.sql`EXISTS (
-  SELECT 1 FROM project p, jsonb_array_elements(p."headerLinks" || p."footerLinks" || p."sidebarLinks") link
-  WHERE p.id = l."projectId" AND btrim(link ->> 'label') <> ''
-    AND ((p."navigationTranslations" -> l.code IS NULL AND l.automatic) OR (p."navigationTranslations" -> l.code ->> 'auto')::boolean)
-    AND NOT coalesce(p."navigationTranslations" -> l.code -> 'texts' ? btrim(link ->> 'label'), false)
+/** As textsToTranslate, in SQL, for project `p`'s texts (`texts`, a set of rows of `text`) and its column, in project language `l`. */
+const staleText = (column: Prisma.Sql, texts: Prisma.Sql) => Prisma.sql`EXISTS (
+  SELECT 1 FROM project p, ${texts}
+  WHERE p.id = l."projectId" AND btrim(text) <> ''
+    AND ((p.${column} -> l.code IS NULL AND l.automatic) OR (p.${column} -> l.code ->> 'auto')::boolean)
+    AND NOT coalesce(p.${column} -> l.code -> 'texts' ? btrim(text), false)
+)`;
+
+/** The project languages (`l`, as queueStaleLabels reads them) with a navigation or widget text to translate, for the retry job. */
+export const STALE_TEXTS = Prisma.sql`(
+  ${staleText(Prisma.raw(`"navigationTranslations"`), Prisma.sql`LATERAL (SELECT link ->> 'label' AS text FROM jsonb_array_elements(p."headerLinks" || p."footerLinks" || p."sidebarLinks") link) t`)}
+  OR ${staleText(
+    Prisma.raw(`"widgetTranslations"`),
+    Prisma.sql`LATERAL (SELECT p."widgetTitle" AS text UNION ALL SELECT p."widgetGreeting" UNION ALL SELECT link ->> 'label' FROM jsonb_array_elements(p."widgetLinks") link) t`,
+  )}
 )`;

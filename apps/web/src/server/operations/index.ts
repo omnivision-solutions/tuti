@@ -312,11 +312,13 @@ import {
   getDocsHomeTranslations,
   getNavigationTranslations,
   getTabTranslations,
+  getWidgetTranslations,
   updateBoardTranslation,
   updateCollectionTranslation,
   updateDocsHomeTranslation,
   updateNavigationTranslation,
   updateTabTranslation,
+  updateWidgetTranslation,
 } from "./label-translations";
 import {
   addLanguage,
@@ -963,6 +965,8 @@ export const all = [
   updateDocsHomeTranslation,
   getNavigationTranslations,
   updateNavigationTranslation,
+  getWidgetTranslations,
+  updateWidgetTranslation,
   getPortalPreview,
   getContentActionsPreview,
   // Before screenshots.get: /screenshots/settings isn't a run's id.

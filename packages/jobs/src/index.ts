@@ -28,7 +28,7 @@ import { translateMessage } from "./conversation-translation";
 import { retryArticleTranslations, translateArticle, translateChangelogEntry } from "./article-translation";
 import { translateLabels } from "./label-translation";
 export { type Glossary, glossaryChangedFor, glossaryFor, glossaryIn, projectGlossary } from "./glossary";
-export { navigationTexts, textIn, type TextTranslation, type TextTranslations } from "./text-translation";
+export { navigationTexts, TEXT_SETS, type TextSet, textIn, textsOf, type TextTranslation, type TextTranslations, widgetTexts } from "./text-translation";
 export { forgetLabels, labelIn, type LabelTranslation, type LabelTranslations, labelSource, queueLabels, queueStaleLabels, retranslateLabels, translateLabels } from "./label-translation";
 export { behindKey, behindSections, docOfSections, editedSections, metaOf, ownedByTeam, type Section, type SectionMeta, sourceSections, standingIn, versionSections, withTranslation } from "./translation-sections";
 import { checkPushReceipts, conversationPush } from "./push";
