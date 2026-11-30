@@ -146,12 +146,21 @@ test("the team writes a published article's German from its editor's language pi
   const text = team.getByRole("textbox", { name: "Text" });
   await text.click();
   await team.keyboard.press("ControlOrMeta+End");
-  for (let line = 1; line <= 40; line++) {
-    await team.keyboard.press("Enter");
-    await team.keyboard.type(`Absatz ${line}.`);
-  }
-  await team.getByRole("button", { name: "Save draft" }).click();
-  await expect(team.getByRole("region", { name: /Notifications/ }).getByText("Saved", { exact: true }).first()).toBeVisible();
+  // Pasted, as forty paragraphs.
+  await text.evaluate((element, html) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/html", html);
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  }, Array.from({ length: 40 }, (_, line) => `<p>Absatz ${line + 1}.</p>`).join(""));
+  await expect(text.getByText("Absatz 40.", { exact: true })).toBeAttached();
+  // Saved, and the form the save's new read mounts in place (the one there now marked).
+  const form = team.locator("form#changelog-version");
+  const saved = async () => {
+    await form.evaluate((element) => element.setAttribute("data-before-save", ""));
+    await team.getByRole("button", { name: "Save draft" }).click();
+    await expect(team.locator("form#changelog-version:not([data-before-save])")).toHaveCount(1);
+  };
+  await saved();
   const scroller = team.locator(".docs-editor-scroll");
   await text.getByText("Absatz 30.", { exact: true }).scrollIntoViewIfNeeded();
   await text.getByText("Absatz 30.", { exact: true }).click();
@@ -159,10 +168,7 @@ test("the team writes a published article's German from its editor's language pi
   await team.keyboard.type("!");
   const top = await scroller.evaluate((element) => element.scrollTop);
   expect(top).toBeGreaterThan(200);
-  // The form in place now, marked: the save's new read replaces it.
-  await team.locator("form#changelog-version").evaluate((element) => element.setAttribute("data-before-save", ""));
-  await team.getByRole("button", { name: "Save draft" }).click();
-  await expect(team.locator("form#changelog-version:not([data-before-save])")).toHaveCount(1);
+  await saved();
   await expect(text.getByText("Absatz 30.!", { exact: true })).toBeVisible();
   expect(await scroller.evaluate((element) => element.scrollTop)).toBe(top);
 

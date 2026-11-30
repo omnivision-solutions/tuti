@@ -207,13 +207,19 @@ export function ChangelogVersionEditor({ formKey, ...props }: Omit<Parameters<ty
       if (form && form.getBoundingClientRect().height >= height) release();
     });
     const timer = setTimeout(() => release(), 1000);
-    function release() {
+    function stop() {
       grown.disconnect();
       clearTimeout(timer);
       inner!.style.minHeight = "";
     }
+    function release() {
+      stop();
+      // Grown meanwhile (unrecorded while held): its height now, for the next save's hold. (Not when the next read
+      // replaces the form: then the column holds its new, empty form.)
+      kept.current.height = inner!.offsetHeight;
+    }
     if (form) grown.observe(form);
-    return release;
+    return stop;
   }, [formKey]);
   const form = <ChangelogVersionForm key={formKey} {...props} drafts={drafts} />;
   if (props.kind !== "article") {
