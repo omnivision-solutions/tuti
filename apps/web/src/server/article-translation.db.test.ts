@@ -4,11 +4,11 @@ import { handlers, languageTranslationsDone, lostAfterMs, PRODUCT_SETTING_CHANGE
 import { creditsOn, type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createArticle, deleteArticle, publishArticle, updateArticle } from "./operations/docs";
 import { getLanguages, retranslateLanguage, updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 import type { InputOf } from "@/server/operations/define";
 
 /** Article translations (docs/plan.md, Languages, L6): the translate-article job, run inline. */

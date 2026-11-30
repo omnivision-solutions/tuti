@@ -10,8 +10,8 @@ import { mediaUrls } from "@/server/media-urls";
 import { updateBranding } from "@/server/operations/branding";
 import { createChangelogEntry } from "@/server/operations/changelog";
 import { createArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
-import { actAs, uploadsAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { call } from "@/test/call";
+import { actAs, createProject, signUp, type TestUser, uploadsAs } from "@/test/helpers";
 
 /** File attachments in articles: the team's uploads, checked by name and content, kept by the content using them, and only ever downloaded. */
 

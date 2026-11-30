@@ -6,8 +6,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import { SIGNED_OUT } from "@/lib/read-access";
 import { answerQuestion } from "@/server/operations/docs-ask";
 import { createArticle, publishArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
 import { getUsage } from "@/server/operations/usage";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** AI usage per project (docs/plan.md): every answered AI request is recorded for its project, for billing. */

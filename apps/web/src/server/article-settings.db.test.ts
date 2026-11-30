@@ -7,12 +7,12 @@ import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { portalUrl } from "@/lib/hosts";
+import { call } from "@/test/call";
 import { actAs, createProject, saveFromEditor, saveSettingsFromEditor, signUp, type TestUser } from "@/test/helpers";
 
 import { docsContents } from "./docs-queries";
 import { searchDocs } from "./docs-search";
 import { createArticle, createCollection, createTab, getArticle, listArticles, publishArticle, updateArticle } from "./operations/docs";
-import { call } from "./operations/run";
 
 /** Article settings: a custom slug, a meta description, keywords and "Block search indexing" on articles.*. */
 

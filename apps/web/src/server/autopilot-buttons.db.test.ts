@@ -7,7 +7,7 @@ import { GET as act } from "@/app/app/(workspace)/[project]/autopilot/[id]/act/r
 import OldChangePage from "@/app/app/(workspace)/[project]/autopilot/[id]/page";
 import { publishCodeChangeActionNow, stopCodeChangeAction } from "@/server/operations/code-changes";
 import { createPost } from "@/server/operations/create";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 let owner: TestUser;

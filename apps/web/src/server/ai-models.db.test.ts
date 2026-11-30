@@ -14,8 +14,8 @@ import { CHECKS_UNAVAILABLE } from "@/lib/autopilot-words";
 import { getAiModels, updateAiModels } from "@/server/operations/ai-models";
 import { answerQuestion } from "@/server/operations/docs-ask";
 import { createArticle, publishArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
 import { TRPCError } from "@trpc/server";
+import { call } from "@/test/call";
 import { actAs, callerNow, createProject, signUp, type TestUser } from "@/test/helpers";
 import type { InputOf } from "@/server/operations/define";
 

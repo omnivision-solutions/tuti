@@ -4,13 +4,13 @@ import { type ApiFake, startApiFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { POST } from "@/app/portal/[project]/(site)/docs/[slug]/[operation]/try/route";
+import { call } from "@/test/call";
 import { actAs, callerAs, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
 
 import { TRIES_PER_CLIENT_PER_MINUTE, TRIES_PER_PROJECT_PER_HOUR, TRY_MAX_RESPONSE_BYTES, TRY_TIMEOUT_MS, type TryAnswer } from "./api-try";
 import { clientHash } from "./email-link-limits";
 import { createTab } from "./operations/docs";
 import { createApiReference, updateApiReference } from "./operations/api-references";
-import { call } from "./operations/run";
 
 /**
  * Try it through Tuti (server/api-try.ts): each of the proxy's limits. Upstream is a local fake (`startApiFake`); names

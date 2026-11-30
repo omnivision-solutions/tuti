@@ -6,7 +6,7 @@ import { applyCodeChangeAction, getCodeChangeTarget, undoCodeChangeAction } from
 import { createArticle, createCollection, createTab, deleteArticle, deleteCollection, publishArticle, updateArticle, updateCollection, updateTab } from "@/server/operations/docs";
 import { updateCollectionTranslation } from "@/server/operations/label-translations";
 import { updateLanguages } from "@/server/operations/languages";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** Where a new article's draft goes (docs/plan.md, D5): the place on its update, shown in its review, acted on by Approve. */

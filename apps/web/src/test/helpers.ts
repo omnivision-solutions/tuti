@@ -6,6 +6,7 @@ import { onTestFinished, vi } from "vitest";
 import { docOf, landEdit, lockProject } from "@tuti/jobs";
 
 import { auth } from "@/server/auth/auth";
+import type { Actor } from "@/server/operations/define";
 import { appUrl } from "@/lib/hosts";
 
 import { request } from "./next-headers";
@@ -131,20 +132,36 @@ export async function uploadsAs(slug: () => string) {
 
 /**
  * A tRPC caller (server/trpc), in process as pages, REST and MCP call the router: as a user by their cookie (on the app,
- * or the portal's host onPortal set), as nobody (null), or as a project API key by its id (with its creator's current
- * role). Each call names its project, as the app's do: `caller.aiFirst.get({ project: slug })`.
+ * or the portal's host onPortal set), as nobody (null), as a project API key by its id (with its creator's current
+ * role), or as an operation's actor (`call`'s context: a user's app session by their id, a key as given, a visitor as
+ * nobody). Each call names its project, as the app's do: `caller.aiFirst.get({ project: slug })`.
  */
-export async function callerAs(who: TestUser | null | { apiKeyId: string }) {
+export async function callerAs(who: TestUser | null | { apiKeyId: string } | Actor) {
   // Imported here: the router imports every operation, which a test file that doesn't call it needn't load.
   const [{ createCaller }, { keyContext, sessionContext }, { sessionFrom }] = await Promise.all([import("@/server/trpc/server"), import("@/server/trpc/context"), import("@/server/session")]);
+  const roleOf = async (projectId: string, userId: string) =>
+    (await prisma.teamMember.findUnique({ where: { projectId_userId: { projectId, userId } }, select: { role: true } }))?.role;
+  if (who && "kind" in who) {
+    if (who.kind === "apiKey") {
+      // Its creator's current role, as authenticate reads it: none (they left) refuses it, as the API does.
+      return createCaller(keyContext({ ...who, role: (await roleOf(who.projectId, who.createdById)) ?? (null as unknown as TeamRole) }));
+    }
+    if (who.kind === "visitor") {
+      return createCaller(sessionContext(null));
+    }
+    if (who.viaWidget) {
+      throw new Error("callerAs: the widget's person signs in by their widget token (test/widget-messages.ts)");
+    }
+    return createCaller({ ...sessionContext(null), who: { kind: "session", userId: who.userId, sessionId: who.sessionId ?? "test", boundTo: "app", via: "cookie" } });
+  }
   if (who && "apiKeyId" in who) {
     const key = await prisma.apiKey.findUniqueOrThrow({ where: { id: who.apiKeyId }, select: { id: true, projectId: true, scope: true, createdById: true } });
-    const member = await prisma.teamMember.findUnique({ where: { projectId_userId: { projectId: key.projectId, userId: key.createdById } }, select: { role: true } });
-    if (!member) {
+    const role = await roleOf(key.projectId, key.createdById);
+    if (!role) {
       throw new Error("This key's creator left the team: the key doesn't work (api-auth.ts: authenticate)");
     }
     const scope = key.scope === "WRITE" ? ("write" as const) : ("read" as const);
-    return createCaller(keyContext({ kind: "apiKey", keyId: key.id, projectId: key.projectId, scope, createdById: key.createdById, role: member.role }));
+    return createCaller(keyContext({ kind: "apiKey", keyId: key.id, projectId: key.projectId, scope, createdById: key.createdById, role }));
   }
   const headers = new Headers({ host: request.host || appUrl().host, ...(who && { cookie: who.cookie }) });
   return createCaller(sessionContext(who && (await sessionFrom(headers, { refresh: false }))));

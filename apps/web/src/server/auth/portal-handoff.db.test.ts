@@ -9,7 +9,6 @@ import { portalPreview } from "@/server/customize";
 import { setAutopilotEmails } from "@/test/account";
 import { setAvatar } from "@/test/account";
 import { askAPerson } from "@/server/operations/docs-escalate";
-import { call } from "@/server/operations/run";
 import { getChangelogEntry } from "@/server/operations/changelog";
 import { createComment as createCommentOperation } from "@/server/operations/create";
 import { listComments } from "@/server/operations/read";
@@ -22,6 +21,7 @@ import { portalReaderHome } from "@/server/widget-home";
 import { widgetPerson } from "@/server/widget-person";
 import { continueToPortal } from "@/test/portal-handoff";
 import { getAccountSession, getSession } from "@/server/session";
+import { call } from "@/test/call";
 import { actAs, addComment, createProject, findSimilarPosts, redirectTarget, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 

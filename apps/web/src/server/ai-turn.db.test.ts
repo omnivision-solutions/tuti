@@ -10,6 +10,7 @@ const later = vi.hoisted(() => [] as (() => unknown)[]);
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void later.push(task) }));
 
 import { AUTOMATED_REPLIES_PER_HOUR } from "@/lib/workflows";
+import { call } from "@/test/call";
 import { actAs, callerAs, createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 import { mailbox } from "@/test/mailbox";
@@ -22,7 +23,6 @@ import { createArticle, publishArticle } from "./operations/docs";
 import { replyToConversation, updateConversation } from "./operations/conversations";
 import { updateAiFirst } from "./operations/ai-first";
 import { aiReport } from "./operations/reports";
-import { call } from "./operations/run";
 import { createWorkflow } from "./operations/workflows";
 import { runDueInbox, runSpamChecks } from "./spam-models";
 

@@ -15,6 +15,7 @@ import { OnThisPage } from "@/components/on-this-page";
 import { DocsArticle, DocsCollectionPage, DocsLayout } from "@/components/portal-docs";
 import { PREVIEW_READER_COOKIE } from "@/server/auth/portal-readers";
 import { previewToken } from "@/server/auth/preview-session";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
@@ -23,7 +24,6 @@ import { shareCard } from "./share-card";
 import { docsPage } from "./docs-queries";
 import { createArticle, createCollection, createTab, publishArticle, reorderArticle, updateTab } from "./operations/docs";
 import { updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 
 // The share card's drawing is watched (what it's asked to draw), as share-cards.db.test.ts does.
 vi.mock("@/server/share-card", async (original) => {
