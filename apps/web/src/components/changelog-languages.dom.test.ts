@@ -115,7 +115,7 @@ const token = () => document.querySelector<HTMLInputElement>('input[name="versio
 
 test("a Publish that took new translations goes on from the saved version only with the page's refresh: typing in between stays against what was shown, so saving it is refused as changed", async () => {
   const held = holdRefresh();
-  // The publish answers when the test says, refreshing first (AGENTS.md), as ArticleVersionEditor's does.
+  // The publish answers when the test says; the hook then refreshes the page (held here).
   let answer = () => {};
   saveTranslation.mockImplementation(() => new Promise((resolve) => (answer = () => resolve({ version: "v2" }))));
   const { render: rerender } = await form();

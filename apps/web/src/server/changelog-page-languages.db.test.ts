@@ -190,4 +190,9 @@ test("an entry's title and text carry the language they're in: its version's whe
   const untranslated = list.find((html) => html.includes("Faster search"))!;
   expect([langOf(translated, "Dunkler Modus"), langOf(translated, "Wechsle das Design")]).toEqual(["de", "de"]);
   expect([langOf(untranslated, "Faster search"), langOf(untranslated, "Results come quicker")]).toEqual(["en", "en"]);
+  // At the default language's address: each as written.
+  at(null);
+  const written = entriesIn((await changelogPage(project.slug, 1)) as ReactNode).join("");
+  expect(written).toContain("Dark mode");
+  expect(written).not.toContain("Dunkler Modus");
 });
