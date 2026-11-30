@@ -3,12 +3,12 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { SIGN_IN_LINKS_PER_PORTAL_PER_HOUR } from "@/lib/sign-in-link";
 import { widgetToken } from "@/server/auth/widget-session";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
 
 import { mailSubdomain, supportAddress } from "./inbound";
 import { replyToConversation, startConversation, updateConversation } from "./operations/conversations";
-import { call } from "./operations/run";
 import { upsertProjectUser } from "./project-users";
 import { listening, notifyInboxNow, subscribeInbox } from "./live";
 import { widgetConversation, widgetConversations, widgetHere, widgetSendMessage, widgetStartConversation } from "@/test/widget-messages";

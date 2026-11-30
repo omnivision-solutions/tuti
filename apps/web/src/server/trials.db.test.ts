@@ -10,8 +10,8 @@ import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { acceptInvitation } from "@/test/joining";
 import { createInvitation } from "@/test/team";
 import { getPlan, requirePlan, subscribePlan } from "@/server/operations/plan";
-import { call } from "@/server/operations/run";
 import { createProject } from "@/test/projects";
+import { call } from "@/test/call";
 import { actAs, addMember, callerNow, createBoard, createProject as projectOf, redirectTarget, setBoardOff, signUp, type TestUser } from "@/test/helpers";
 
 /** Free trials (docs/plan.md, Plans): an account's first project is on the trial's plan until it ends, then on the default plan unless it bought one. */

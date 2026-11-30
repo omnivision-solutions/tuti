@@ -4,11 +4,11 @@ import { handlers, languageTranslationsDone, sourceSections, translationSource }
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createArticle, publishArticle } from "./operations/docs";
 import { updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 import { getTranslation, publishTranslation, saveTranslation } from "./operations/translations";
 
 /**

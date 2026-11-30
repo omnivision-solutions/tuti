@@ -7,8 +7,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { dismissCodeChangeAction, getCodeChangeTarget, undoCodeChangeAction } from "@/server/operations/code-changes";
 import { createArticle, publishArticle, publishChanges, restoreArticle, updateArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
 import { listVerifications, type VerificationView, verifyArticle, verifyUnavailable } from "@/server/operations/verify";
+import { call } from "@/test/call";
 import { actAs, createProject, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { homeOverview } from "@/server/home";

@@ -3,10 +3,10 @@ import { type S3Fake, startS3Fake } from "@tuti/testkit";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { widgetToken } from "@/server/auth/widget-session";
+import { call } from "@/test/call";
 import { actAs, createProject, signUp } from "@/test/helpers";
 
 import { getConversation } from "./operations/conversations";
-import { call } from "./operations/run";
 import { upsertProjectUser } from "./project-users";
 import { type WidgetAuth } from "./widget-person";
 import { widgetSendMessage, widgetStartConversation, widgetUploadAttachment } from "@/test/widget-messages";

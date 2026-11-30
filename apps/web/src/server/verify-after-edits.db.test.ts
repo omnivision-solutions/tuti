@@ -5,8 +5,8 @@ import { creditsOn, type GithubFake, type ModelFake, type OpenAIFake, startGithu
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { createArticle, publishArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
 import { listVerifications, verifyArticle } from "@/server/operations/verify";
+import { call } from "@/test/call";
 import { actAs, createProject, landArticleEdit, sectionsDoc, signUp, type TestUser } from "@/test/helpers";
 
 /**

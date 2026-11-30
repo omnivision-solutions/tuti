@@ -4,13 +4,13 @@ import { applyGlossaryChanges, type Glossary, glossaryChangedFor, planGlossaryCh
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createChangelogEntry, publishChangelogEntry, updateChangelogEntry } from "./operations/changelog";
 import { createArticle, createCollection, publishArticle, updateArticle } from "./operations/docs";
 import { getGlossary, updateGlossary, withHash } from "./operations/glossary";
 import { updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 import { getTranslation, publishTranslation, saveTranslation, updateTranslationSections } from "./operations/translations";
 
 // A save's plan and apply as they are, but a test may run something while they run (a second save landing then).
