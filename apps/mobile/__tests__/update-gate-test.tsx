@@ -216,6 +216,7 @@ describe("the update gate", () => {
   });
 
   it("raises no gate over a notification's conversation just opened: it only downloads", async () => {
+    jest.useFakeTimers();
     let answer!: (result: { isAvailable: boolean }) => void;
     mockUpdates.checkForUpdateAsync.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     let finish!: (result: { isNew: boolean }) => void;
@@ -224,8 +225,26 @@ describe("the update gate", () => {
     holdUpdates();
     await act(async () => answer({ isAvailable: true }));
     expect(mockUpdates.fetchUpdateAsync).toHaveBeenCalledTimes(1);
+    // Past the wait for the tap: the round's decided.
+    await act(() => jest.advanceTimersByTimeAsync(GATE_LIMIT_MS));
     expect(screen.queryByText("Updating Tuti…")).toBeNull();
     await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+  });
+
+  it("raises no gate for a tap that opens nothing only after the limit: it only downloads", async () => {
+    jest.useFakeTimers();
+    let answer!: (result: { isAvailable: boolean }) => void;
+    mockUpdates.checkForUpdateAsync.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    const release = holdUpdates();
+    await act(async () => answer({ isAvailable: true }));
+    await act(() => jest.advanceTimersByTimeAsync(GATE_LIMIT_MS));
+    await act(async () => release());
+    await act(async () => finish({ isNew: true }));
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
     expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
   });
 

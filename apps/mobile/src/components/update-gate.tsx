@@ -67,9 +67,9 @@ export function UpdateGate({ children }: { children: ReactNode }) {
         }
         const fetching = Updates.fetchUpdateAsync();
         void fetching.catch(() => {});
-        // A tap still being opened (its project being checked): the gate's decided once it opens or not, within the limit.
-        const settled = !open || (await Promise.race([holdsSettled(), limit]));
-        const gate = open && settled && !over && !restartOff();
+        // A tap still being opened (its project being checked): the gate's decided once it opens or not. Past the limit
+        // (`over`) it raises none; gone to the background, the wait ends without one.
+        const gate = open && (await holdsSettled()) && !over && !restartOff();
         if (gate) {
           setUpdating(true);
           Keyboard.dismiss();
