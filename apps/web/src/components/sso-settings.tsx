@@ -83,10 +83,12 @@ export function SsoSettings({
   const [tab, setTab] = useState<"prompt" | "code">("prompt");
   const secretRef = useRef<HTMLDivElement>(null);
   // A new key shows once, under the switch: bring it into view with focus on its Copy (Replace key is at the page's end).
+  // Queued: a confirm that leaves in the render that brings the key has queued handing focus back to Replace key, which
+  // would otherwise come after this and win.
   useEffect(() => {
     if (secret) {
       secretRef.current?.scrollIntoView({ block: "center" });
-      secretRef.current?.querySelector("button")?.focus({ preventScroll: true });
+      queueMicrotask(() => secretRef.current?.querySelector("button")?.focus({ preventScroll: true }));
     }
   }, [secret]);
   const ssoUrl = `${portal}/sso`;
