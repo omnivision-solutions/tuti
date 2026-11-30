@@ -290,6 +290,36 @@ test("an app that signs in through Firebase: its hosts are found and allowed by 
     await expect(identity).toBeVisible();
     await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
     await expect(token).toBeHidden();
+
+    // Another address typed before the page's scripts ran, then the saved one again: nothing to save (what's removed
+    // for it is still what's saved).
+    let load!: () => void;
+    const loaded = new Promise<void>((resolve) => (load = resolve));
+    await owner.route("**/_next/static/chunks/**/*.js", async (route) => {
+      await loaded;
+      await route.fallback();
+    });
+    await owner.reload({ waitUntil: "commit" });
+    await appAddress.fill(new URL("plain", base).href);
+    load();
+    await expect(save).toBeEnabled();
+    await appAddress.fill(base);
+    await expect(save).toBeDisabled();
+    await owner.unroute("**/_next/static/chunks/**/*.js");
+
+    // Both removed, then another field saved: both stay removed.
+    await identity.click();
+    await expect(identity).toBeHidden();
+    await save.click();
+    await expect(save).toBeDisabled();
+    await owner.getByLabel("About your app").fill("Pick the Acme workspace.");
+    await save.click();
+    await expect(save).toBeDisabled();
+    await owner.reload();
+    await expect(owner.getByLabel("About your app")).toHaveValue("Pick the Acme workspace.");
+    await expect(owner.locator('[data-domains][aria-busy="false"]')).toBeAttached();
+    await expect(identity).toBeHidden();
+    await expect(token).toBeHidden();
   } finally {
     await new Promise((resolve) => app.close(resolve));
   }
