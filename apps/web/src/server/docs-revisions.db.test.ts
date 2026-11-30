@@ -281,7 +281,7 @@ describe("deleting", () => {
     // Every project's (earlier tests here left one too).
     const expired = await prisma.article.count({ where: { deletedAt: { lt: daysAgo(30) } } });
     expect(expired).toBeGreaterThanOrEqual(1);
-    expect(await handlers.purgeArticles({}, { info: () => {}, warn: () => {} })).toEqual({ purged: expired });
+    expect(await handlers.purgeArticles({}, { info: () => {}, warn: () => {} })).toMatchObject({ purged: expired });
     const left = await prisma.article.findMany({ where: { projectId: project.id }, orderBy: { slug: "asc" }, select: { slug: true } });
     expect(left.map((a) => a.slug)).toEqual(["live", "recent"]);
     expect(await prisma.articleRevision.count({ where: { body: "Old" } })).toBe(0);

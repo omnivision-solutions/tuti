@@ -2614,6 +2614,10 @@ model Article {
   body            String         @default("")
   /// Rich content (@tuti/content "article" profile).
   content         Json?
+  /// The hash of its text as the translate job reads it (@tuti/jobs translationSource; storeSourceHash writes it): a
+  /// version kept up to date is current while its own sourceHash is this one. Null until it's written; a change to the
+  /// text that doesn't set it clears it (a trigger).
+  sourceHash      String?
   /// Null while it's a draft.
   publishedAt     DateTime?
   /// Set when it's deleted: the team can restore it (as a draft) for 30 days, then the
