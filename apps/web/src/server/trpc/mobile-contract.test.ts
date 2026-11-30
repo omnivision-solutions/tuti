@@ -21,7 +21,7 @@ const CALL = /\btrpc\s*\??\.\s*(\w+)\s*\??\.\s*(\w+)\s*\??\.\s*(?:query|mutate)\
 const ANY_CALL = /\.\s*(?:query|mutate)\s*\(/g;
 
 const RULE = [
-  "An operation the mobile app calls changed. Released builds keep calling the server they were built against, so its method stays (a query or a mutation), an input only gains optional fields, an output only gains fields, and an operation leaves this file only once no released build calls it.",
+  "An operation the mobile app calls changed. Released builds keep calling the server they were built against, so its method (a query or a mutation) and access (whether it takes a project, and who may call it) stay, an input only gains optional fields, an output only gains fields, and an operation leaves this file only once no released build calls it.",
   "A change within that rule: update the pinned file (pnpm vitest run --project unit apps/web/src/server/trpc/mobile-contract.test.ts -u).",
   "One outside it: say in its PR why no released build breaks.",
 ].join("\n");
@@ -42,7 +42,7 @@ test("the operations the mobile app calls keep the methods, inputs and outputs r
     [...called].sort().map((name) => {
       const operation = allOperations.find((candidate) => candidate.name === name);
       if (!operation) throw new Error(`The app calls ${name}, which the router doesn't have`);
-      return [name, { method: operation.method, input: z.toJSONSchema(operation.input, { io: "input", unrepresentable: "any" }), output: z.toJSONSchema(operation.output, { io: "output", unrepresentable: "any" }) }];
+      return [name, { method: operation.method, access: operation.access, input: z.toJSONSchema(operation.input, { io: "input", unrepresentable: "any" }), output: z.toJSONSchema(operation.output, { io: "output", unrepresentable: "any" }) }];
     }),
   );
   await expect(`${JSON.stringify(pinned, null, 2)}\n`).toMatchFileSnapshot("./mobile-contract.json", RULE);
