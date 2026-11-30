@@ -79,6 +79,11 @@ test("a reader reads an article in German at its German address, and in French s
   await expect(row.locator("[lang=de]")).toHaveText("Abrechnung");
   await reader.goto("/de/widget");
   await expect(reader.getByRole("list", { name: "Vorgeschlagene Artikel" }).getByRole("link", { name: "Abrechnung" }).locator("[lang=de]")).toHaveText("Abrechnung");
+  // The widget's Help center lists it the same way in its collection.
+  await reader.goto("/de/widget?tab=docs&collection=payments");
+  const listedInWidget = reader.getByRole("link", { name: "Abrechnung" });
+  await expect(listedInWidget).toHaveAttribute("href", /article=abrechnung/);
+  await expect(listedInWidget.locator("[lang=de]")).toHaveText("Abrechnung");
 
   // Its English slug at the German address goes to its German one; in English, its English one.
   await reader.goto("/de/docs/billing");
