@@ -34,6 +34,11 @@ test("an import's summary: what came across, what was left out and why, and why 
   const redirected = { articles: { imported: 4, leftOut: {} }, oldAddresses: { imported: 4, leftOut: {} } };
   expect(importSummary({ state: "done", counts: redirected, error: null } as never)).toBe("4 articles brought across; 4 old addresses redirected.");
   expect(importSummary({ state: "running", counts: redirected, error: null } as never)).toBe("4 articles so far; 4 old addresses redirected.");
+  // Those not redirected are still said, as left out (their own kind, notRedirected).
+  const notAll = { ...redirected, notRedirected: { imported: 0, leftOut: { "taken by the portal's own pages (not redirected)": 1 } } };
+  expect(importSummary({ state: "done", counts: notAll, error: null } as never)).toBe(
+    "4 articles brought across; 4 old addresses redirected. Left out: 1 old address taken by the portal's own pages (not redirected).",
+  );
   // In the kinds' order, however the database ordered them.
   const counts = { contacts: { imported: 3, leftOut: {} }, attachments: { imported: 1, leftOut: {} }, conversations: { imported: 4, leftOut: {} } };
   expect(importSummary({ state: "done", counts, error: null } as never)).toBe("3 contacts, 4 conversations, 1 attachment brought across.");
