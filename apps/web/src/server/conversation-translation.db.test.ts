@@ -291,6 +291,22 @@ test("reply, en → de: previewed, then sent with the preview; the customer gets
   expect(await prisma.aiUsage.count({ where: { projectId: project.id, feature: "translation" } })).toBe(3);
 });
 
+test("a long message gets minutes and room to translate, and a long reply as long as the team's request can wait", async () => {
+  const { team, conversation } = await german();
+  const timeouts = vi.spyOn(AbortSignal, "timeout");
+  onTestFinished(() => timeouts.mockRestore());
+  // The longest message there is: a short request's 30 seconds and 4,000 tokens would cut it off on every try.
+  model.reply(translated(ENGLISH));
+  await customerWrites(conversation.projectId, conversation.id, "Der Export-Knopf tut nichts. ".repeat(340));
+  expect(Math.max(...timeouts.mock.calls.map(([ms]) => ms))).toBeGreaterThan(200_000);
+  expect(model.requests.at(-1)!.maxTokens).toBeGreaterThan(10_000);
+  // A reply's translation runs inside the team's request: never past the proxy's limit.
+  model.reply(translated("Danke!"));
+  timeouts.mockClear();
+  await call(translateReply, team, { number: 1, body: "Thanks! ".repeat(1_200) });
+  expect(Math.max(...timeouts.mock.calls.map(([ms]) => ms))).toBe(90_000);
+});
+
 test("a user's message sent again with its requestId (an API key writing as them) gets the one already in, translated", async () => {
   const { project } = await setup();
   const owner = await prisma.user.findFirstOrThrow({ where: { teamMemberships: { some: { projectId: project.id } } } });

@@ -43,10 +43,12 @@ const ABOUT_MESSAGE = "a customer's message to a support team";
 const ABOUT_REPLY = "a support team's reply to a customer";
 
 /**
- * How long one translation request may take: a message is one request, and a long one (up to 10,000 characters, more
- * tokens still in Japanese or Chinese) takes minutes to write out, so the limit grows with what's sent.
+ * How long one translation request may take, and how much it may write: a message is one request, and a long one (up
+ * to 10,000 characters, more tokens still in Japanese or Chinese, wrapped in the reply's JSON) takes minutes and more
+ * than the usual 4,000 tokens to write out, so both grow with what's sent.
  */
-export const translationTimeout = (user: string) => Math.min(30_000 + user.length * 20, 300_000);
+const translationTimeout = (user: string) => Math.min(30_000 + user.length * 20, 300_000);
+const translationTokens = (user: string) => Math.min(4_000 + user.length, 16_000);
 
 /**
  * A reply's translation runs inside the team's request (its preview, or on send), which the proxy in front of the app
@@ -58,7 +60,7 @@ const REPLY_TIMEOUT_MS = 90_000;
 /** The model, for translateText: one request in the `translation` role, given up to `maxMs`. */
 async function asker(projectId: string, maxMs = Infinity) {
   const ai = await aiFor(projectId, "translation");
-  return (system: string, user: string) => complete({ system, user, timeoutMs: Math.min(translationTimeout(user), maxMs), ...ai });
+  return (system: string, user: string) => complete({ system, user, timeoutMs: Math.min(translationTimeout(user), maxMs), maxTokens: translationTokens(user), ...ai });
 }
 
 /**
