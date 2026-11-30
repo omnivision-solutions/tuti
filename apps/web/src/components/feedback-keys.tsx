@@ -8,11 +8,11 @@ import { restoredPlace } from "@/components/pane";
 import { pageShortcut } from "@/lib/shortcut-keys";
 
 /**
- * On a full load, the last J, K or Esc pressed before the page's scripts run (a slow machine): FeedbackKeys takes it
- * once it listens, as if pressed then, so the key isn't lost. Only the last: a second press, as nothing happened,
- * doesn't step twice.
+ * On a full load, the last key pressed before the page's scripts run (a slow machine): FeedbackKeys takes it once it
+ * listens, as if pressed then, so a J, K or Esc isn't lost. Only the last: a second press, as nothing happened,
+ * doesn't step twice, and one moved on from (typing after it, a click or tap) isn't taken.
  */
-const EARLY_KEY = `(function(){var e;function k(v){if(v.key==="j"||v.key==="k"||v.key==="Escape")e=v}addEventListener("keydown",k,true);window.tutiFeedbackKey=function(){removeEventListener("keydown",k,true);return e}})()`;
+const EARLY_KEY = `(function(){var e;function k(v){e=v}function c(){e=undefined}addEventListener("keydown",k,true);addEventListener("pointerdown",c,true);window.tutiFeedbackKey=function(){removeEventListener("keydown",k,true);removeEventListener("pointerdown",c,true);return e}})()`;
 
 /**
  * Feedback's keys: J and K open the next and the previous post of the list in its pane (J the first, with
