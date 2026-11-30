@@ -154,7 +154,7 @@ export async function callerAs(who: TestUser | null | { apiKeyId: string } | Act
     }
     // Their session as they're signed in now (the app's, or a portal's: a reader's there), their latest; none: the app's.
     const session = await prisma.session.findFirst({ where: { userId: who.userId, ...(who.sessionId && { id: who.sessionId }) }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, boundTo: true } });
-    return createCaller({ ...sessionContext(null), who: { kind: "session", userId: who.userId, sessionId: session?.id ?? "test", boundTo: session?.boundTo ?? "app", via: "cookie" } });
+    return createCaller({ ...sessionContext(null), who: { kind: "session", userId: who.userId, sessionId: session?.id ?? who.sessionId ?? "test", boundTo: session?.boundTo ?? "app", via: "cookie" } });
   }
   if (who && "apiKeyId" in who) {
     const key = await prisma.apiKey.findUniqueOrThrow({ where: { id: who.apiKeyId }, select: { id: true, projectId: true, scope: true, createdById: true } });
