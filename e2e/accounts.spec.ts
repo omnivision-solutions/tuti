@@ -427,6 +427,8 @@ test("a teammate renames the project in another tab: once this tab hears of it, 
   });
   await typed.goto(`/app/${slug}/settings/general`, { waitUntil: "commit" });
   await name(typed).fill("Typed here");
+  // Still held: Save shows only once the form's scripts have run.
+  await expect(save(typed)).toHaveCount(0);
   load();
   await expect(save(typed)).toBeEnabled();
   await expect(name(typed)).toHaveValue("Typed here");
