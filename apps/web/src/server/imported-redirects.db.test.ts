@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { proxy } from "@/proxy";
 import { forgetLanguages } from "@/server/language-addresses";
+import { forgetRedirects } from "@/server/portal-redirects";
 import { getImport, startImport } from "@/server/operations/imports";
 import { createRedirect, listRedirects, removeImportedRedirects } from "@/server/operations/redirects";
 import { call } from "@/test/call";
@@ -180,4 +181,18 @@ test("an address with a stray % neither breaks the import nor the team's rules",
   // A team rule to such an address still answers.
   await call(createRedirect, as(), { from: "/promo", to: "/docs/50%off/x" });
   expect(await where("/promo")).toBe(`308 http://${host()}/docs/50%off/x`);
+});
+
+test("a portal without imported redirects never looks one up: whether it has any is cached with its team rules", async () => {
+  const spies = [vi.spyOn(prisma.importedRedirect, "findUnique"), vi.spyOn(prisma.importedRedirect, "findFirst")];
+  const lookups = () => spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0);
+  expect(await where("/wp-login.php")).toBe("served");
+  expect(await where("/old/help")).toBe("served");
+  expect(lookups()).toBe(0);
+  // One added (as an import's page saves it): asked for once the portal's redirects are read again.
+  await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/old/help", to: "/docs" } });
+  forgetRedirects(project.slug);
+  expect(await where("/old/help")).toBe(`308 http://${host()}/docs`);
+  expect(lookups()).toBeGreaterThan(0);
+  spies.forEach((spy) => spy.mockRestore());
 });
