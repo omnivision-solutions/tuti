@@ -1,4 +1,4 @@
-import { segmentsOf } from "@tuti/content";
+import { fromPlainText, segmentsOf } from "@tuti/content";
 import { prisma } from "@tuti/db";
 import { handlers, languageTranslationsDone, lostAfterMs, PRODUCT_SETTING_CHANGED, queueArticleTranslations, retryBatch, retryDelay, translateArticle, translationSource } from "@tuti/jobs";
 import { creditsOn, type ModelFake, startModelFake } from "@tuti/testkit";
@@ -8,7 +8,8 @@ import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createArticle, deleteArticle, publishArticle, updateArticle } from "./operations/docs";
-import { getLanguages, retranslateLanguage, updateLanguages } from "./operations/languages";
+import { createChangelogEntry, publishChangelogEntry } from "./operations/changelog";
+import { getLanguages, languageCost, retranslateLanguage, updateLanguages } from "./operations/languages";
 import type { InputOf } from "@/server/operations/define";
 
 /** Article translations (docs/plan.md, Languages, L6): the translate-article job, run inline. */
@@ -119,6 +120,43 @@ test("adding a language translates every published article; Retranslate sends ev
   expect(model.requests.at(-1)!.user).toContain("Open Settings");
   expect(await translation()).toMatchObject({ title: "[de2] Getting started" });
   await expect(call(retranslateLanguage, as(), { code: "it" })).rejects.toMatchObject({ status: 404 });
+});
+
+test("languages.cost: the pages adding a language, Retranslate or the product switch would translate, at the translation model's prices", async () => {
+  await draft();
+  await publish();
+  const { number } = await call(createChangelogEntry, as(), { title: "New view", body: "See everything at once." });
+  await call(publishChangelogEntry, as(), { number });
+  const cost = (code: "de" | "fr", action: "add" | "retranslate" | "product") => call(languageCost, as(), { code, action });
+  // Adding: every published page. The default translation model's prices (the fake's), no credits.
+  const added = await cost("de", "add");
+  expect(added).toEqual({ pages: 2, cost: { dollars: expect.any(Number), credits: null } });
+  expect(added.cost!.dollars).toBeGreaterThan(2 * 1000 * 0.0000004);
+
+  // German, Automatic: the article's version kept up to date; the entry has none yet.
+  const { id: articleId } = await prisma.article.findFirstOrThrow({ where: { projectId: project.id } });
+  await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de" } });
+  await prisma.articleTranslation.create({ data: { articleId, projectId: project.id, language: "de", automatic: true } });
+  await prisma.article.updateMany({ where: { projectId: project.id }, data: { content: fromPlainText(BODY) } });
+  // Retranslate starts the entry's version too; the switch doesn't.
+  expect((await cost("de", "retranslate")).pages).toBe(2);
+  const product = await cost("de", "product");
+  expect(product.pages).toBe(1);
+  // Manual for new pages: only the version kept up to date.
+  await prisma.projectLanguage.updateMany({ where: { projectId: project.id, code: "de" }, data: { automatic: false } });
+  expect(await cost("de", "retranslate")).toEqual(product);
+  // Longer text costs more: about 4 characters a token, each way.
+  const more = " Then invite your team.".repeat(200);
+  await prisma.article.updateMany({ where: { projectId: project.id }, data: { content: fromPlainText(BODY + more) } });
+  expect((await cost("de", "product")).cost!.dollars - product.cost!.dollars).toBeCloseTo((more.length / 4) * (0.0000004 + 0.0000016), 6);
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perUsageDollar: 100 }));
+  const credited = (await cost("de", "product")).cost!;
+  expect(credited.credits).toBeCloseTo(credited.dollars * 100, 9);
+  // Nothing kept up to date there (French has no row; German's version is the team's): nothing to translate, no cost.
+  await prisma.articleTranslation.updateMany({ where: { articleId }, data: { automatic: false } });
+  expect(await cost("de", "retranslate")).toEqual({ pages: 0, cost: null });
+  expect(await cost("fr", "product")).toEqual({ pages: 0, cost: null });
+  expect(model.requests).toHaveLength(0);
 });
 
 test("the product setting changing: versions kept up to date retranslated anew under it, manual ones marked behind", async () => {

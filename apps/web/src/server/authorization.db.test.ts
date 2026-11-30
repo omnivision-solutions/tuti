@@ -1284,6 +1284,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     },
   },
   "languages.change": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.languages.change({ project: slug, code: "de", live: true, instructions: "Use du." }) },
+  "languages.cost": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.languages.cost({ project: slug, code: "de", action: "retranslate" }) },
   "languages.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.languages.get({ project: slug }) },
   "languages.remove": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.languages.remove({ project: slug, code: "de" }) },
   "languages.retranslate": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.languages.retranslate({ project: slug, code: "de", waiting: true }) },

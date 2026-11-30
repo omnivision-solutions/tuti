@@ -1,11 +1,12 @@
 import { prisma } from "@tuti/db";
-import { forgetLabels, forgetReferenceWords, lockProject, markProductSettingBehind, queueLabels, queueLanguageTranslations, queueReferences, retranslateLabels } from "@tuti/jobs";
+import { forgetLabels, forgetReferenceWords, languageTranslationSize, lockProject, markProductSettingBehind, queueLabels, queueLanguageTranslations, queueReferences, retranslateLabels } from "@tuti/jobs";
 import { aiEnabled, isLanguage, type Language, LANGUAGE_CODES, LANGUAGES, languageLimit, type PlanKey, planDisplay, upgradeFor } from "@tuti/shared";
 import { z } from "zod";
 
 import { forgetLanguages } from "../language-addresses";
 
 import { defineOperation, OperationError } from "./define";
+import { translationEstimate } from "./glossary";
 
 /** Languages (docs/plan.md, Languages): the project's default language, and the others its portal is in. */
 
@@ -400,5 +401,27 @@ export const retranslateLanguage = defineOperation({
     await queueLabels(projectId, [code]);
     await queueReferences(projectId, [code]);
     return { queued: await queueLanguageTranslations(projectId, code, { fresh: !waiting, waiting }) };
+  },
+});
+
+/** Internal: the cost line in Settings → Languages' confirm dialogs (adding a language, Retranslate, "Our product is available in"). */
+export const languageCost = defineOperation({
+  name: "languages.cost",
+  title: "Estimate a language's translating",
+  summary: "About what adding a language, retranslating one, or changing its \u201cOur product is available in\u201d translates and costs.",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "admin",
+  input: z.object({ code, action: z.enum(["add", "retranslate", "product"]) }),
+  output: z.object({
+    pages: z.number().int(),
+    /** About what it costs: in credits where AI is paid with them; null when nothing is translated, or the prices aren't known. */
+    cost: z.object({ dollars: z.number(), credits: z.number().nullable() }).nullable(),
+  }),
+  run: async ({ projectId }, { code, action }) => {
+    // As changeLanguages and languages.retranslate queue them: the switch starts no entry's version.
+    const size = await languageTranslationSize(projectId, code, { added: action === "add", newEntries: action !== "product" });
+    return { pages: size.versions, cost: size.versions > 0 ? await translationEstimate(projectId, size) : null };
   },
 });
