@@ -1311,6 +1311,12 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     call: (caller, slug) => caller.live.widget({ project: slug }),
   },
   // A teammate's own, for all their projects; a key reads its creator's, but changes nothing.
+  "navigation.getTranslations": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.navigation.getTranslations({ project: slug }) },
+  "navigation.updateTranslation": {
+    allowed: "ADMIN",
+    scope: "write",
+    call: (caller, slug) => caller.navigation.updateTranslation({ project: slug, language: "de", keepUpToDate: false, texts: { Docs: "Doku" } }),
+  },
   "notifications.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.notifications.get({ project: slug }) },
   "notifications.update": { allowed: "MEMBER", scope: "write", peopleOnly: true, call: (caller, slug) => caller.notifications.update({ project: slug, showMessageText: false }) },
   // Powered by tuti's add-on removed (adding is refused on the free plan; removing always works), with plans on for this call only.

@@ -14,7 +14,8 @@ export const PREVIEW_FRAME = "tuti-preview";
 import { isPortalFont, type PortalFont } from "./portal-fonts";
 
 export type LookImage = { url: string; width?: number; height?: number };
-export type LookLink = { label: string; url: string };
+/** `lang`: its label's language where it's a translation (else the team's). */
+export type LookLink = { label: string; url: string; lang?: string };
 
 /** What readers can do with an article: the "Copy page" menu at all (`menu`), what's in it, and the "Updated" date. */
 export type ContentActions = { menu: boolean; copyMarkdown: boolean; chatGpt: boolean; claude: boolean; updatedDate: boolean };

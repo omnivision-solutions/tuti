@@ -336,6 +336,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // The widget's Messages stream: Messages on (below), as the owner signed in on the portal's own site.
   "live.widget": () => ({}),
   // A key reads its creator's.
+  "navigation.getTranslations": () => ({}),
+  "navigation.updateTranslation": () => ({ language: "de", keepUpToDate: false, texts: { Docs: "Doku" } }),
   "notifications.get": () => ({}),
   "notifications.update": () => ({ showMessageText: false }),
   // A dead token: back to "Forgot your password?".
@@ -929,7 +931,7 @@ const snapshot = () =>
     prisma.postLink.findMany({ where: { projectId: project.id } }),
     prisma.vote.findMany({ where: { projectId: project.id } }),
     prisma.duplicateSuggestion.findMany({ where: { projectId: project.id } }),
-    prisma.changelogEntry.findMany({ where: { projectId: project.id }, include: { posts: true, reactions: true, comments: true } }),
+    prisma.changelogEntry.findMany({ where: { projectId: project.id }, include: { posts: true, reactions: true, comments: true }, orderBy: { number: "asc" } }),
     prisma.project.findUnique({
       where: { id: project.id },
       select: {
@@ -1122,12 +1124,15 @@ test.each(operations.map((operation) => ({ name: operation.name, operation })))(
   }
 
   if (["languages.update", "languages.retranslate"].includes(operation.name)) {
-    // The collection, tab and board names there are, translated into the language (docs/plan.md L13, L14), whichever project's key.
-    model.otherwise(JSON.stringify({ segments: { "0.n": "Abrechnung", "1.n": "Schnittstelle", "2.n": "Funktionswünsche" } }), '"0.n":"Billing"');
+    // The collection, tab and board names there are, and branding.update's "Docs" link, translated into the language
+    // (docs/plan.md L13, L14, L15), whichever project's key.
+    model.otherwise(JSON.stringify({ segments: { "0.n": "Abrechnung", "1.n": "Schnittstelle", "2.n": "Funktionswünsche", "3.n": "Doku" } }), '"0.n":"Billing"');
   }
   if (["languages.update", "languages.retranslate", "glossary.update"].includes(operation.name)) {
     // A project whose only label is its first board (L14): the other project's, whichever key.
     model.otherwise(JSON.stringify({ segments: { "0.n": "Funktionswünsche" } }), '"0.n":"Feature requests"');
+    // The "Docs" link alone (L15): its labels translated before it, or a glossary change remaking it.
+    model.otherwise(JSON.stringify({ segments: { "0.n": "Doku" } }), '"0.n":"Docs"');
   }
   // Another project's key: nothing of this project comes back, and nothing changes.
   if (operation.name === "conversations.summarize") {

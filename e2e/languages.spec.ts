@@ -165,7 +165,8 @@ test("the landmarks of the team's links are named in the reader's language, and 
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
   const api = await apiFor(team, slug);
-  await api("/languages", { languages: [{ code: "fr", live: true }] }, "PATCH");
+  // French written by the team, so the links stay as written (not translated, L15): what this checks is their language.
+  await api("/languages", { languages: [{ code: "fr", live: true, newPages: "manual" }] }, "PATCH");
   await api(
     "/branding",
     { headerLinks: [{ label: "Pricing", url: "https://example.com/pricing" }], footerLinks: [{ label: "Privacy", url: "https://example.com/privacy" }] },
