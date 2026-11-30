@@ -979,8 +979,10 @@ test("a board's posts are rows, in Trending, Top or New order, and its search na
   await expect(visitor.getByRole("dialog", { name: "Share an idea" })).toBeVisible();
   await visitor.keyboard.press("Escape");
   // It searches as it's typed, once they pause: no Enter needed, and the box keeps focus. The page's clock is ours from here,
-  // so a pause is one we make.
-  await visitor.clock.install();
+  // and stopped (an installed clock runs on by itself), so a pause is one we make, not a slow runner's.
+  const clockStart = Date.now();
+  await visitor.clock.install({ time: clockStart });
+  await visitor.clock.pauseAt(clockStart + 60_000);
   await visitor.reload();
   const box = main.getByRole("searchbox", { name: "Search ideas" });
   const found = main.getByRole("status").filter({ hasText: /match/ });
@@ -1014,6 +1016,7 @@ test("a board's posts are rows, in Trending, Top or New order, and its search na
   await expect(box).toHaveValue("calendar sync");
   await expect(box).toBeFocused();
   await visitor.unroute(held);
+  await visitor.clock.resume();
   // A search within the ideas not done yet (an old address asking for them) has no Recently shipped beside it either.
   await visitor.goto("/feedback/feature-requests?status=active&q=calendar");
   await expect(titles).toHaveText(["Calendar sync"]);
