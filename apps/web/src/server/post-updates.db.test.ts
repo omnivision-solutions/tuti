@@ -335,6 +335,14 @@ test("a part written to replace those waiting is the comment alone; dismissed, t
   expect((await review()).update).toMatchObject({ parts: [first.id], comment: "Weekly repeats are out." });
 });
 
+test("a part's replacement saved in the same millisecond, its id sorting first, still replaces it", async () => {
+  const at = new Date();
+  const replacing = await part("MOVES_FORWARD", "Weekly and monthly repeats are out.", { createdAt: at });
+  const replaced = await part("MOVES_FORWARD", "Weekly repeats are out.", { createdAt: at });
+  await prisma.codeChangeAction.update({ where: { id: replacing.id }, data: { payload: { comment: "Weekly and monthly repeats are out.", replaces: [replaced.id] } } });
+  expect((await review()).update).toMatchObject({ comment: "Weekly and monthly repeats are out." });
+});
+
 test("a comment written over a part dismissed since waits for the team, saying so: its words may still say what that part did", async () => {
   const first = await part("MOVES_FORWARD", "Dark mode is out.", { probability: 0.97 });
   const second = await part("MOVES_FORWARD", "Dark mode and high contrast are out.", { probability: 0.97, payload: { comment: "Dark mode and high contrast are out.", replaces: [first.id] } });

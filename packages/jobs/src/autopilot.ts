@@ -378,17 +378,10 @@ type CommentPart = { id: string; kind: CodeChangeActionKind; payload: Prisma.Jso
 
 /** The progress updates whose comments make the post update's (composeComment), in the order given. */
 export function commentParts<P extends CommentPart>(parts: P[]): P[] {
-  const replaced = new Set<string>();
-  const kept = new Set<string>();
-  for (const part of parts.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))) {
-    const { comment, replaces = [] } = (part.payload ?? {}) as { comment?: string; replaces?: string[] };
-    if (part.kind !== "MOVES_FORWARD" || !comment?.trim() || replaced.has(part.id)) {
-      continue;
-    }
-    kept.add(part.id);
-    replaces.forEach((id) => replaced.add(id));
-  }
-  return parts.filter((part) => kept.has(part.id));
+  // Whatever order they were saved in (two in the same millisecond too): one another lists is left out.
+  const commented = parts.filter((part) => part.kind === "MOVES_FORWARD" && ((part.payload ?? {}) as { comment?: string }).comment?.trim());
+  const replaced = new Set(commented.flatMap((part) => ((part.payload ?? {}) as { replaces?: string[] }).replaces ?? []));
+  return commented.filter((part) => !replaced.has(part.id));
 }
 
 /**
