@@ -549,7 +549,19 @@ type ProcedureCase = Omit<Case, "call" | "takesIds"> & {
   seed?: (fixture: Fixture) => Promise<unknown>;
   /** Takes ids of the project's rows: another project's team, with its own slug and this project's ids, changes nothing. */
   takesIds?: true;
+  /** The allowed call comes from the mobile app: their app session's token, which the operation needs (a cookie is refused). */
+  fromTheApp?: true;
   call: (caller: Caller, slug: string, fixture: Fixture) => Promise<unknown>;
+};
+
+/** The allowed member's phone, under their app session, for devices.remove. */
+const memberPhone = async () => {
+  const session = await prisma.session.findFirstOrThrow({ where: { userId: users.MEMBER.id }, orderBy: { createdAt: "desc" }, select: { id: true } });
+  await prisma.device.upsert({
+    where: { userId_deviceId: { userId: users.MEMBER.id, deviceId: "matrix-phone" } },
+    create: { userId: users.MEMBER.id, deviceId: "matrix-phone", token: "ExponentPushToken[matrix]", platform: "ios", sessionId: session.id },
+    update: {},
+  });
 };
 
 /** Conversation #1 linked to post #1, for Unlink. */
@@ -1003,6 +1015,16 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     call: (caller, slug) => caller.conversations.upload({ project: slug, filename: "invoice.pdf", contentType: "application/pdf", size: 1000 }),
   },
   "customize.preview": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.customize.preview({ project: slug, path: "/" }) },
+  // A teammate's own phones, from the app (each call names a project they're on): never a key, nor a portal's session.
+  "devices.register": {
+    allowed: "MEMBER",
+    scope: "write",
+    peopleOnly: true,
+    fromTheApp: true,
+    call: (caller, slug) => caller.devices.register({ project: slug, deviceId: "matrix-phone", token: "ExponentPushToken[matrix]", platform: "ios" }),
+  },
+  // The allowed member's phone, there for the refused calls to leave (and for the key's after the member removed it).
+  "devices.remove": { allowed: "MEMBER", scope: "write", peopleOnly: true, seed: memberPhone, call: (caller, slug) => caller.devices.remove({ project: slug, deviceId: "matrix-phone" }) },
   // Docs' pages: a collection's, the home, a tab's, the tree beside every page and a collection's Settings: the team's.
   "docs.article": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.article({ project: slug, slug: "matrix-article", verify: true, history: true }) },
   "docs.articleVersion": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.articleVersion({ project: slug, slug: "matrix-article", language: "de" }) },
@@ -1173,6 +1195,9 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
     seed: (f) => prisma.project.update({ where: { id: f.projectId }, data: { supportInbox: true } }),
     call: (caller, slug) => caller.live.widget({ project: slug }),
   },
+  // A teammate's own, for all their projects; a key reads its creator's, but changes nothing.
+  "notifications.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.notifications.get({ project: slug }) },
+  "notifications.update": { allowed: "MEMBER", scope: "write", peopleOnly: true, call: (caller, slug) => caller.notifications.update({ project: slug, showMessageText: false }) },
   // The fixture's admin's own license, onto the project.
   "planLicenses.assign": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.planLicenses.assign({ project: slug, licenseId: f.planLicenseId }) },
   "planLicenses.unassign": {
@@ -1585,7 +1610,10 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule: rule! 
   request.host = "";
 
   rule.before?.();
-  expect(await procedureOutcome(rule.call(await callerAs(userFor(allowedActor({ ...rule, call: async () => {} }))), fixture.slug, fixture))).toBe("ok");
+  const allowed = userFor(allowedActor({ ...rule, call: async () => {} }));
+  const appSession = rule.fromTheApp && (await prisma.session.findFirstOrThrow({ where: { userId: allowed!.id }, orderBy: { createdAt: "desc" }, select: { id: true } }));
+  const asAllowed = appSession ? await callerAs({ kind: "user", userId: allowed!.id, sessionId: appSession.id }) : await callerAs(allowed);
+  expect(await procedureOutcome(rule.call(asAllowed, fixture.slug, fixture))).toBe("ok");
   const byKey = rule.peopleOnly ? "FORBIDDEN" : "ok";
   if (rule.scope === "read") {
     expect(await procedureOutcome(rule.call(await callerAs(readKey), fixture.slug, fixture))).toBe(byKey);
