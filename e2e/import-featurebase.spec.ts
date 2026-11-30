@@ -622,7 +622,21 @@ test("a help center in another language asks first: the new portal takes its lan
   await expect(owner.getByRole("textbox", { name: "API key" })).toHaveValue(FAKE_FEATUREBASE_GERMAN_KEY);
 
   await start.click();
+  // While it starts (its request held here), the dialog stays: Cancel and Escape don't close it under the change.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const startRequest = "**/api/trpc/imports.start**";
+  await owner.route(startRequest, async (route) => {
+    await held;
+    await route.fallback();
+  });
   await dialog.getByRole("button", { name: "Change and import" }).click();
+  await expect(dialog.getByRole("button", { name: "Checking the key…" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await owner.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  release();
+  await owner.unroute(startRequest);
   await expect(owner.getByRole("status").filter({ hasText: "Featurebase" })).toContainText("Imported from Featurebase.", { timeout: 30_000 });
   await expect(dialog).toHaveCount(0);
 

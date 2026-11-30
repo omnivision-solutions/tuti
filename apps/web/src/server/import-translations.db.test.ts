@@ -227,3 +227,23 @@ test("Intercom's and Ferndesk's help center languages are checked too", async ()
   await prisma.docsTab.create({ data: { projectId: project.id, slug: "guides", name: "Guides" } });
   await expect(start("ferndesk", { takeLanguage: true })).rejects.toMatchObject({ status: 400, code: "other_language" });
 });
+
+test("any text of the project's own keeps its language: the help center's is refused", async () => {
+  featurebase.fixtures.helpCenters[0]!.defaultLocale = "de";
+  const board = (projectId: string) => prisma.board.findFirstOrThrow({ where: { projectId } });
+  const cases: [string, (projectId: string) => Promise<unknown>][] = [
+    ["a renamed board", async (projectId) => prisma.board.update({ where: { id: (await board(projectId)).id }, data: { name: "Ideas" } })],
+    ["a board's description", async (projectId) => prisma.board.update({ where: { id: (await board(projectId)).id }, data: { description: "Tell us" } })],
+    ["another board", (projectId) => prisma.board.create({ data: { projectId, slug: "bugs", name: "Bugs" } })],
+    ["a post", async (projectId) => prisma.post.create({ data: { projectId, boardId: (await board(projectId)).id, authorId: owner.id, title: "Dark mode", number: 1 } })],
+    ["a changelog entry", (projectId) => prisma.changelogEntry.create({ data: { projectId, title: "Dark mode", number: 1 } })],
+    ["an article", (projectId) => prisma.article.create({ data: { projectId, title: "Billing", slug: "billing" } })],
+    ["another language", (projectId) => prisma.projectLanguage.create({ data: { projectId, code: "fr" } })],
+  ];
+  for (const [what, make] of cases) {
+    project = await createProject(owner);
+    await make(project.id);
+    await expect(start("featurebase", { takeLanguage: true }), what).rejects.toMatchObject({ status: 400, code: "other_language" });
+    expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).language, what).toBe("en");
+  }
+});

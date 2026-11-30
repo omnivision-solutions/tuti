@@ -283,8 +283,8 @@ export function SetupImport({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-          <Button disabled={pending} onClick={() => confirmLanguage && start(confirmLanguage.field, true)}>
-            Change and import
+          <Button disabled={pending} focusableWhenDisabled onClick={() => confirmLanguage && start(confirmLanguage.field, true)}>
+            {pending ? "Checking the key…" : "Change and import"}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
