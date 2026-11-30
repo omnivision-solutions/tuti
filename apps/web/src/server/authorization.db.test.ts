@@ -1656,9 +1656,18 @@ test.each(Object.entries(PORTAL_PROCEDURES).map(([name, rule]) => ({ name, rule 
   request.host = "";
 });
 
-test("the portal's shell names the page it opens on to whoever may read the portal: anyone on a public one", async () => {
+test("the portal's shell names the page it opens on to whoever may read the portal: anyone on a public one, its readers on a private one", async () => {
   const fixture = await createFixture("domain");
   request.host = `${fixture.slug}.localhost:3100`;
   expect(await (await callerAs(null)).portal.shell({})).toMatchObject({ home: expect.stringMatching(/^\//) });
-  request.host = "";
+  // Private: a reader signed in on it (its session, as mayRead reads the request's) gets it; someone who isn't, none.
+  await prisma.project.update({ where: { id: fixture.projectId }, data: { portalAccess: "PRIVATE" } });
+  const reader = await signUp("Reader");
+  await prisma.user.update({ where: { id: reader.id }, data: { emailVerified: true } });
+  await prisma.portalReader.create({ data: { projectId: fixture.projectId, email: reader.email } });
+  await onPortal(reader, { id: fixture.projectId, slug: fixture.slug });
+  actAs(reader);
+  expect(await (await callerAs(reader)).portal.shell({})).toMatchObject({ home: expect.stringMatching(/^\//) });
+  await prisma.portalReader.deleteMany({ where: { projectId: fixture.projectId, email: reader.email } });
+  expect(await (await callerAs(reader)).portal.shell({})).toMatchObject({ home: null });
 });
