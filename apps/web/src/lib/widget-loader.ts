@@ -930,7 +930,6 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     // Opened for something else, an ask still waiting isn't wanted any more.
     // A turn comes only with \`ask: true\` (the portal's follow-up: the reader asks next), never with a question of its own.
     pendingAsk = ask === null ? null : { type: ${JSON.stringify(WIDGET_ASK_MESSAGE)}, ask: ask, turn: options.ask === true && options.turn && typeof options.turn === "object" ? options.turn : null };
-    if (pendingAsk && listening) sendAsk();
     var path = "/widget" + (query || "");
     // A page loading in it: until it says it can close itself, the loader's Close is there (on a phone).
     if (!frame) {
@@ -952,6 +951,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       // On the portal, a page in another language since: the panel in it.
       go(frame.__tutiPath);
     }
+    // Once it's where it's going: a page it moved to (another language) listens anew, so the ask waits for that one.
+    if (pendingAsk && listening) sendAsk();
     showStandIn();
     if (!opened) {
       returnFocus = from;

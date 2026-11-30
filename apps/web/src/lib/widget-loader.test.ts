@@ -2267,3 +2267,23 @@ test("the launcher's own name is put in its new updates' words as it is, a $ too
   await settled();
   expect(page.button!.getAttribute("aria-label")).toBe("Save $$ & $&, new updates");
 });
+
+test("on the portal, a question for a panel whose page has since moved to another language goes to the panel's page in it, once that listens", async () => {
+  const location = { origin: "https://acme.example", pathname: "/de/docs" };
+  const page = loadWidget({ attributes: { "data-on-portal": "" }, latest: LANGUAGES, before: (page) => Object.assign(page.window, { location }) });
+  await settled();
+  page.Tuti.open({ ask: true });
+  loaded(page);
+  const frameWindow = page.frame!.contentWindow as { postMessage: ReturnType<typeof vi.fn> };
+  const asked = () => frameWindow.postMessage.mock.calls.filter(([data]) => (data as { type?: string }).type === "tuti:ask");
+  page.message(frameWindow, { type: "tuti:ask-ready", href: "https://acme.example/de/widget" }, "https://acme.example");
+  expect(asked()).toHaveLength(1);
+  page.Tuti.close();
+  // The reader switched to English: the next question waits for the English page, not the German one on its way out.
+  location.pathname = "/docs";
+  page.Tuti.open({ ask: "How do I pay?" });
+  expect(page.frame!.src).toBe("https://acme.example/widget");
+  expect(asked()).toHaveLength(1);
+  page.message(frameWindow, { type: "tuti:ask-ready", href: "https://acme.example/widget" }, "https://acme.example");
+  expect(asked().at(-1)![0]).toEqual({ type: "tuti:ask", ask: "How do I pay?", turn: null });
+});
