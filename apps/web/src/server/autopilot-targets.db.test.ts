@@ -7,7 +7,7 @@ import { listMyProjects } from "@/server/membership";
 import { editedRange, getCodeChangeTarget, listCodeChangeTargets, waitingUpdates } from "@/server/operations/code-changes";
 import { createPost } from "@/server/operations/create";
 import { createArticle, publishArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, landArticleEdit, signUp, type TestUser } from "@/test/helpers";
 
 let owner: TestUser;

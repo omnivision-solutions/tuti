@@ -5,7 +5,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 import { analyseCodeChange, getCodeChangeTarget } from "@/server/operations/code-changes";
 import { createArticle, publishArticle } from "@/server/operations/docs";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
 // On Hatchet the analysis only queues: the job runs later. Here it's queued and never run.

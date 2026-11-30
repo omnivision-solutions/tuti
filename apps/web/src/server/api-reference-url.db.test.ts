@@ -5,6 +5,7 @@ import { type ApiFake, type SiteFake, startApiFake, startSiteFake } from "@tuti/
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { SIGNED_OUT } from "@/lib/read-access";
+import { call } from "@/test/call";
 import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { searchDocs } from "./docs-search";
@@ -17,7 +18,6 @@ import {
   syncApiReference,
   updateApiReference,
 } from "./operations/api-references";
-import { call } from "./operations/run";
 
 /**
  * API references read from a URL (docs/plan.md, API reference in Docs, A10): added from an address, synced on Sync now

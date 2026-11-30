@@ -7,8 +7,8 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { displayDoc } from "@/server/content";
 import { createArticle, publishArticle, publishChanges, updateArticle } from "@/server/operations/docs";
 import { applyCodeChangeAction, getCodeChangeTarget, undoCodeChangeAction } from "@/server/operations/code-changes";
-import { call } from "@/server/operations/run";
 import { articleScreenshots, articleScreenshotsRunning, placeLeftoverScreenshots, takeArticleScreenshots, updateScreenshotSettings } from "@/server/operations/screenshots";
+import { call } from "@/test/call";
 import { actAs, addMember, callerNow, createProject, landArticleEdit, signUp, type TestUser } from "@/test/helpers";
 
 /** Help center articles' "[Screenshot: …]" lines filled with screenshots (docs/plan.md, SC3): Browser Use's fake, jobs inline. */

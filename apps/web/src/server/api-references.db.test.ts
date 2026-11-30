@@ -1,6 +1,7 @@
 import { prisma } from "@tuti/db";
 import { beforeEach, describe, expect, test } from "vitest";
 
+import { call } from "@/test/call";
 import { callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import {
@@ -12,7 +13,6 @@ import {
   updateApiReference,
 } from "./operations/api-references";
 import { createArticle, createCollection, createTab, deleteTab, updateArticle, updateCollection, updateTab } from "./operations/docs";
-import { call } from "./operations/run";
 
 /**
  * API references in the docs: a spec's text becomes a reference with a page per operation, the
