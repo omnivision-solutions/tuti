@@ -9,6 +9,7 @@ import { IMPORT_PARTS, IMPORT_SOURCES, type ImportPart, type ImportSourceInfo, t
 
 import { forgetLanguages } from "../language-addresses";
 import { defineOperation, OperationError } from "./define";
+import { projectSlug } from "./read";
 
 /**
  * Imports from another tool (docs/plan.md, Switching from Featurebase): the first run's "Where are you coming from?"
@@ -214,42 +215,34 @@ async function textless(tx: Prisma.TransactionClient, projectId: string) {
 /**
  * The source's help center's default language must be the project's (docs/plan.md L19), so none of its text is relabelled:
  * a project with no text of its own yet takes it, once the team confirms (`take`), if it's a language Tuti offers; any
- * other is refused, saying why. A source that doesn't say passes.
+ * other is refused, saying why. A source that doesn't say passes. In the start's transaction, under the project's lock,
+ * so the import it starts is checked against the language as it stays. Whether it took the language.
  */
-async function sourceLanguage(projectId: string, source: ImportSourceDefinition, said: string | null, take: boolean) {
+async function sourceLanguage(tx: Prisma.TransactionClient, projectId: string, source: ImportSourceDefinition, said: string | null, take: boolean) {
   if (!said) {
-    return;
+    return false;
   }
   const code = offeredLanguage(said);
-  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { language: true, slug: true } });
-  if (code === project.language) {
-    return;
+  const { language } = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { language: true } });
+  if (code === language) {
+    return false;
   }
-  const ours = isLanguage(project.language) ? LANGUAGES[project.language].name : project.language;
+  const ours = isLanguage(language) ? LANGUAGES[language].name : language;
   if (!code) {
     throw new OperationError(400, "other_language", `${source.name}'s help center is in a language Tuti doesn't offer yet (${said}), and its articles can't come in as ${ours}. Leave Help center out.`);
   }
-  const theirs = LANGUAGES[code].name;
-  const refused = new OperationError(
-    400,
-    "other_language",
-    `${source.name}'s help center is in ${theirs} and your portal is in ${ours}, so its articles can't come in. Import it into a new project, or leave Help center out.`,
-  );
-  const taken = await prisma.$transaction(async (tx) => {
-    await lockProject(tx, projectId);
-    if (!(await textless(tx, projectId))) {
-      throw refused;
-    }
-    if (!take) {
-      return false;
-    }
-    await tx.project.update({ where: { id: projectId }, data: { language: code } });
-    return true;
-  });
-  if (!taken) {
+  if (!(await textless(tx, projectId))) {
+    throw new OperationError(
+      400,
+      "other_language",
+      `${source.name}'s help center is in ${LANGUAGES[code].name} and your portal is in ${ours}, so its articles can't come in. Import it into a new project, or leave Help center out.`,
+    );
+  }
+  if (!take) {
     throw new OperationError(409, CONFIRM_LANGUAGE, `Your portal's language becomes ${LANGUAGES[code].native}, including its own text.`);
   }
-  forgetLanguages(project.slug);
+  await tx.project.update({ where: { id: projectId }, data: { language: code } });
+  return true;
 }
 
 export const startImport = defineOperation({
@@ -351,33 +344,38 @@ export const startImport = defineOperation({
         refusal(source, error, { code: "cant_read", message: `This key can't read ${label(part)} in ${source.name}. Use a key that can, or leave ${label(part)} out.` }),
       );
     }
-    if (parts.includes("docs") && connection.read.language) {
-      const said = await connection.read.language().catch((error: unknown) =>
-        refusal(source, error, { code: "cant_read", message: `This key can't read ${label("docs")} in ${source.name}. Use a key that can, or leave ${label("docs")} out.` }),
-      );
-      await sourceLanguage(projectId, source, said, input.takeLanguage ?? false);
-    }
+    const said =
+      parts.includes("docs") && connection.read.language
+        ? await connection.read.language().catch((error: unknown) =>
+            refusal(source, error, { code: "cant_read", message: `This key can't read ${label("docs")} in ${source.name}. Use a key that can, or leave ${label("docs")} out.` }),
+          )
+        : null;
+    let tookLanguage = false;
     // Under the project's lock: two starts at once make one.
     const started = await prisma.$transaction(async (tx) => {
       await lockProject(tx, projectId);
       const running = await tx.dataImport.findFirst({ where: { projectId, state: "RUNNING" }, select: { id: true } });
-      return (
-        running ??
-        (await tx.dataImport.create({
-          data: {
-            projectId,
-            source: sourceRow,
-            startedById: actor.userId,
-            apiKey: sealValue(IMPORT_KEY, input.key),
-            parts,
-            publishArticles: (IMPORT_SOURCES[input.source] as ImportSourceInfo).askPublish ? (input.publishArticles ?? false) : true,
-            publicPosts: (IMPORT_SOURCES[input.source] as ImportSourceInfo).askPostVisibility ? (input.publicPosts ?? false) : true,
-            step: nextStep(parts, null) ?? "",
-          },
-          select: { id: true },
-        }))
-      );
+      if (running) {
+        return running;
+      }
+      tookLanguage = await sourceLanguage(tx, projectId, source, said, input.takeLanguage ?? false);
+      return tx.dataImport.create({
+        data: {
+          projectId,
+          source: sourceRow,
+          startedById: actor.userId,
+          apiKey: sealValue(IMPORT_KEY, input.key),
+          parts,
+          publishArticles: (IMPORT_SOURCES[input.source] as ImportSourceInfo).askPublish ? (input.publishArticles ?? false) : true,
+          publicPosts: (IMPORT_SOURCES[input.source] as ImportSourceInfo).askPostVisibility ? (input.publicPosts ?? false) : true,
+          step: nextStep(parts, null) ?? "",
+        },
+        select: { id: true },
+      });
     });
+    if (tookLanguage) {
+      forgetLanguages(await projectSlug(projectId));
+    }
     await continueImport(started.id, log, inBackground());
     return importView(await prisma.dataImport.findUniqueOrThrow({ where: { id: started.id }, select: importSelect }));
   },

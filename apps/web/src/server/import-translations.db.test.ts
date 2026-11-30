@@ -14,10 +14,12 @@ import {
   type IntercomFake,
   intercomFixtures,
   type OpenAIFake,
+  type S3Fake,
   startFeaturebaseFake,
   startFerndeskFake,
   startIntercomFake,
   startOpenAIFake,
+  startS3Fake,
 } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -31,13 +33,14 @@ let featurebase: FeaturebaseFake;
 let intercom: IntercomFake;
 let ferndesk: FerndeskFake;
 let openai: OpenAIFake;
+let s3: S3Fake;
 let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;
 
 beforeAll(async () => {
-  [featurebase, intercom, ferndesk, openai] = await Promise.all([startFeaturebaseFake(), startIntercomFake(), startFerndeskFake(), startOpenAIFake()]);
+  [featurebase, intercom, ferndesk, openai, s3] = await Promise.all([startFeaturebaseFake(), startIntercomFake(), startFerndeskFake(), startOpenAIFake(), startS3Fake()]);
 });
-afterAll(() => Promise.all([featurebase.close(), intercom.close(), ferndesk.close(), openai.close()]));
+afterAll(() => Promise.all([featurebase.close(), intercom.close(), ferndesk.close(), openai.close(), s3.close()]));
 afterEach(() => vi.unstubAllEnvs());
 beforeEach(async () => {
   vi.stubEnv("FEATUREBASE_API_URL", featurebase.url);
@@ -47,6 +50,7 @@ beforeEach(async () => {
   vi.stubEnv("OPENAI_API_KEY", FAKE_OPENAI_KEY);
   vi.stubEnv("OPENAI_BASE_URL", openai.url);
   featurebase.fixtures = featurebaseFixtures();
+  featurebase.onFile = undefined;
   intercom.fixtures = intercomFixtures();
   ferndesk.fixtures = ferndeskFixtures();
   owner = await signUp("Olive Owner");
@@ -145,6 +149,24 @@ test("Featurebase's other locales come as translations the team writes, adding l
     { retryAt: null, tries: 0 },
     { retryAt: null, tries: 0 },
   ]);
+});
+
+test("a version that can't come is never converted: its images aren't copied", async () => {
+  for (const [name, value] of Object.entries(s3.env)) {
+    vi.stubEnv(name, value);
+  }
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  // Free: the default language only.
+  const fetched: string[] = [];
+  featurebase.onFile = (name) => fetched.push(name);
+  Object.assign(featurebase.fixtures.articles[0]!, {
+    publishedLocales: ["en", "ja"],
+    translations: { ja: { title: "Acmeへようこそ", body: `<p>請求書</p><img src="${FAKE_FEATUREBASE_FILES}ja.png">` } },
+  });
+  const run = await importDocs("featurebase");
+  expect(fetched).toContain("welcome.png");
+  expect(fetched).not.toContain("ja.png");
+  expect(run.counts.translations?.leftOut).toEqual({ "in Japanese, past the plan's 1 language (not brought)": 1 });
 });
 
 test("Intercom's and Ferndesk's published translations come across", async () => {

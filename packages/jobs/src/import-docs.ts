@@ -480,9 +480,10 @@ async function saveVersions(
       count("translations", ALREADY_HERE);
       continue;
     }
-    const limit = await haveLanguage(tx, project.id, project.plan, code);
-    if (limit !== null || !text) {
-      count("translations", limit === null ? `in ${name} (import again to bring it)` : `in ${name}, past the plan's ${limit === 1 ? "1 language" : `${limit} languages`} (not brought)`);
+    // Not converted: past the plan's limit when the page was read (`limit`, null only were it raised since).
+    const limit = text ? await haveLanguage(tx, project.id, project.plan, code) : languageLimit(project.plan);
+    if (!text || limit !== null) {
+      count("translations", `in ${name}, past the plan's ${limit === null ? "languages" : limit === 1 ? "1 language" : `${limit} languages`} (not brought)`);
       continue;
     }
     count("translations", null);

@@ -274,14 +274,15 @@ export function SetupImport({
     start(event.currentTarget.elements.namedItem("key") as HTMLInputElement);
   };
   const languageDialog = (
-    <AlertDialog open={confirmLanguage !== null} onOpenChange={(open) => !open && setConfirmLanguage(null)}>
+    // Not closed while its start runs: it'd go on unseen.
+    <AlertDialog open={confirmLanguage !== null} onOpenChange={(open) => !open && !pending && setConfirmLanguage(null)}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Change your portal&apos;s language?</AlertDialogTitle>
           <AlertDialogDescription>{confirmLanguage?.message}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
           <Button disabled={pending} onClick={() => confirmLanguage && start(confirmLanguage.field, true)}>
             Change and import
           </Button>
