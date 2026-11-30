@@ -116,9 +116,10 @@ jobs:
       - run: pnpm db:generate
       - run: pnpm test
 
-  # Split three ways, each with its own Postgres: the slowest check when it ran on one runner.
+  # Split four ways, each with its own Postgres: the slowest check when it ran on one runner. The authorization matrix
+  # is a seventh of the time in one file, which --shard can't split: on a runner of its own, the rest split by file.
   test-db-shard:
-    name: Database tests (${{ matrix.shard }}/3)
+    name: Database tests (${{ matrix.shard }})
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
@@ -126,7 +127,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1/3, 2/3, 3/3, authorization]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -139,7 +140,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:generate
       # Testcontainers starts Postgres with the runner's Docker.
-      - run: pnpm test:db --shard=${{ matrix.shard }}/3
+      - if: ${{ matrix.shard == 'authorization' }}
+        run: pnpm test:db apps/web/src/server/authorization.db.test.ts
+      - if: ${{ matrix.shard != 'authorization' }}
+        run: pnpm test:db --shard=${{ matrix.shard }} --exclude=apps/web/src/server/authorization.db.test.ts
 
   # The required check: passes only when every shard did.
   test-db:
