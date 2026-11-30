@@ -122,6 +122,50 @@ test("approved and published at once (publishDraft); refused by the plan's artic
   });
 });
 
+test("published on approve, then something after it failing: it says Published, with no Undo; the published mark failing doesn't fail it", async () => {
+  const { id } = await billing();
+  // Publishing commits, then fails (its search indexing, say).
+  const transaction = prisma.$transaction.bind(prisma) as (run: (tx: unknown) => Promise<unknown>, options?: object) => Promise<unknown>;
+  const spy = vi.spyOn(prisma, "$transaction").mockImplementation((async (run: unknown, options?: object) => {
+    if (typeof run !== "function") {
+      return transaction(run as never, options);
+    }
+    let publishing = false;
+    const result = await transaction(
+      (tx) =>
+        (run as (tx: unknown) => Promise<unknown>)(
+          new Proxy(tx as object, {
+            get: (target, key) =>
+              key === "article"
+                ? new Proxy((target as { article: object }).article, {
+                    get: (article, method) => {
+                      publishing ||= method === "updateMany";
+                      return Reflect.get(article, method);
+                    },
+                  })
+                : Reflect.get(target, key),
+          }),
+        ),
+      options,
+    );
+    if (publishing) {
+      throw new Error("connection lost");
+    }
+    return result;
+  }) as never);
+  const live = await draft({ collection: id, after: null });
+  expect(await call(applyCodeChangeAction, team(), { id: live.id, publishDraft: true })).toMatchObject({ status: "applied", published: true });
+  expect(await call(getCodeChangeTarget, team(), { type: "articles", id: live.id })).toMatchObject({ actions: [expect.objectContaining({ publishedNew: true, canUndo: false })] });
+  spy.mockRestore();
+
+  // Published, but its published mark not saved: still applied, said as published.
+  const update = prisma.codeChangeAction.update.bind(prisma.codeChangeAction);
+  vi.spyOn(prisma.codeChangeAction, "update").mockImplementation(((args: { data: { payload?: { published?: boolean } } }) =>
+    args.data.payload?.published ? Promise.reject(new Error("connection lost")) : update(args as never)) as never);
+  const unmarked = await draft();
+  expect(await call(applyCodeChangeAction, team(), { id: unmarked.id, publishDraft: true })).toMatchObject({ status: "applied", published: true });
+});
+
 test("first in a collection (after: null)", async () => {
   const { id } = await billing();
   await approve((await draft({ collection: id, after: null })).id);
