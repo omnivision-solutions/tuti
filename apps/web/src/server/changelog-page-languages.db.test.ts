@@ -9,7 +9,7 @@ import ChangelogEntryPage, { generateMetadata } from "@/app/portal/[project]/(si
 import { GET as shareImage } from "@/app/portal/[project]/(site)/og/[[...path]]/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { ChangelogMenu, changelogPage } from "@/components/changelog-pages";
-import { createProject, signUp, type TestUser } from "@/test/helpers";
+import { createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { portalAddress } from "./custom-domains";
@@ -39,6 +39,7 @@ const german: Doc = { type: "doc", content: [{ type: "paragraph", content: [{ ty
 beforeEach(async () => {
   owner = await signUp("Owner");
   project = await createProject(owner);
+  onPortalHost(project.slug);
   request.headers = {};
   await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }] });
   ({ number } = await call(createChangelogEntry, as(), { title: "Dark mode", body: "Switch themes from your profile menu." }));
@@ -140,7 +141,7 @@ test("the header's menu (phones and tablets) names each entry in the page's lang
       walk(props.children as ReactNode);
     }
   };
-  walk((await ChangelogMenu({ slug: project.slug, current: number, projectId: project.id })) as ReactNode);
+  walk((await ChangelogMenu({ slug: project.slug, current: number })) as ReactNode);
   const titles = all.filter(({ type, props }) => type === "span" && typeof props.lang === "string").map(({ props }) => ({ title: text(props.children), lang: props.lang }));
   expect(titles).toEqual([
     { title: "Faster search", lang: "en" },

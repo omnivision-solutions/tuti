@@ -9,7 +9,7 @@ import { updateLanguages } from "@/server/operations/languages";
 import { call } from "@/server/operations/run";
 import { sessionContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
-import { actAs, createProject, onPortal, signUp } from "@/test/helpers";
+import { actAs, createProject, onPortal, onPortalHost, signUp } from "@/test/helpers";
 import { request as nextRequest } from "@/test/next-headers";
 
 import { GET as feed } from "./changelog/rss.xml/route";
@@ -229,6 +229,7 @@ test("a published changelog entry is served as Markdown at its .md URL, with its
   }
   expect((await get(other.slug, "1")).status).toBe(404);
 
+  onPortalHost(project.slug);
   const alternates = async (number: string) => (await entryMetadata({ params: Promise.resolve({ project: project.slug, number }) } as never)).alternates;
   expect(await alternates("1")).toEqual({
     canonical: `http://${project.slug}.localhost:3100/changelog/1`,

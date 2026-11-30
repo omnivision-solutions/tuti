@@ -25,13 +25,13 @@ export async function boardGetUpdates({
   back,
 }: {
   project: Parameters<typeof changelogByEmail>[0] & { id: string };
-  session: Parameters<typeof changelogByEmail>[1];
+  session: { user: { id: string; email: string } } | null;
   voter: string | null;
   reach: Awaited<ReturnType<typeof emailReach>> | null;
   back: string;
 }) {
   const at = await portalLinks();
-  const [byEmail, { t }] = await Promise.all([changelogByEmail(project, session, true), pageTranslator("feedback")]);
+  const [byEmail, { t }] = await Promise.all([changelogByEmail(project, true), pageTranslator("feedback")]);
   return function getUpdates(round: boolean) {
     return (
     <Popover>

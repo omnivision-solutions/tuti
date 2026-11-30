@@ -26,6 +26,7 @@ export const getPortalShell = defineOperation({
   input: z.object({}),
   output: z.object({
     name: z.string(),
+    projectName: z.string().nullable(),
     brand: z.unknown(),
     address: z.string(),
     languages: z.object({ default: z.string(), live: z.array(z.string()) }),
@@ -42,6 +43,9 @@ export const getPortalShell = defineOperation({
     return {
       // As the portal shows it: its SEO title (Customize → SEO) where it has one, else the project's name.
       name: brand?.seo.title || project.name,
+      // The project's own name, for sentences that name it ("What's new … in Acme."): a reader's, as the sign-in page
+      // shows the SEO title.
+      projectName: readable ? project.name : null,
       // Not what a private portal's sign-in page doesn't show: the docs' sidebar links, home and article actions (Docs is a
       // reader's), and the team's HTML (Custom code), which never goes to someone who may not read the portal.
       brand: brand && (readable ? brand : { ...brand, contentActions: null, customHtml: null, docsHome: null, sidebarLinks: null }),

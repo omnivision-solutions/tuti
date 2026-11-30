@@ -1,5 +1,6 @@
 import type { Language } from "@tuti/shared";
 import type { Metadata } from "next";
+import { createElement } from "react";
 
 import { languagePrefix } from "@/lib/language-addresses";
 
@@ -108,3 +109,69 @@ export function pageMetadata(
     ...(preview && { robots: { index: false, follow: false } }),
   };
 }
+
+/** A page that's for the reader alone (signing in, their account, a link from an email): not for search engines. */
+export const PRIVATE_PAGE = { robots: { index: false, follow: false } } satisfies Metadata;
+
+/** The portal a page's schema.org data is about: its real address, its name, and whether it's public (none on a private one). */
+export type JsonLdSite = { address: string; name: string; public: boolean };
+
+/**
+ * An article's or changelog entry's schema.org data for search and answer engines (rich results): a `<script
+ * type="application/ld+json">` with its headline, description, canonical address (`path` on the portal's real
+ * address, as pageMetadata), dates and the portal as publisher, and a `BreadcrumbList` of `breadcrumb` (portal paths, the
+ * page last; with steps before it). None on a private portal: callers leave out pages that aren't for search engines or signed-out readers.
+ */
+export function articleJsonLd(
+  site: JsonLdSite,
+  page: {
+    type: "TechArticle" | "BlogPosting";
+    title: string;
+    description?: string | null;
+    path: string;
+    published?: Date | null;
+    modified?: Date | null;
+    breadcrumb?: { name: string; path: string }[];
+  },
+) {
+  if (!site.public) {
+    return null;
+  }
+  const url = `${site.address}${page.path}`;
+  const data: object[] = [
+    {
+      "@context": "https://schema.org",
+      "@type": page.type,
+      headline: page.title,
+      ...(page.description && { description: page.description }),
+      url,
+      mainEntityOfPage: url,
+      ...(page.published && { datePublished: page.published.toISOString() }),
+      ...((page.modified ?? page.published) && { dateModified: (page.modified ?? page.published)!.toISOString() }),
+      publisher: { "@type": "Organization", name: site.name, url: site.address },
+    },
+  ];
+  // A trail with steps before the page (one with the page alone says nothing).
+  if (page.breadcrumb && page.breadcrumb.length > 1) {
+    data.push(breadcrumbList(site.address, page.breadcrumb));
+  }
+  return jsonLd(data.length === 1 ? data[0]! : data);
+}
+
+/**
+ * A page's breadcrumb alone, as schema.org data (a collection's page: docs/plan.md L9): `breadcrumb` portal paths, the page
+ * last, at the portal's real address. None on a private portal, nor for a trail with the page alone.
+ */
+export function breadcrumbJsonLd(site: JsonLdSite, breadcrumb: { name: string; path: string }[]) {
+  return site.public && breadcrumb.length >= 2 ? jsonLd(breadcrumbList(site.address, breadcrumb)) : null;
+}
+
+const breadcrumbList = (address: string, breadcrumb: { name: string; path: string }[]) => ({
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  itemListElement: breadcrumb.map((crumb, i) => ({ "@type": "ListItem", position: i + 1, name: crumb.name, item: `${address}${crumb.path}` })),
+});
+
+/** schema.org data as a `<script type="application/ld+json">`; `<` as \u003c (still the same JSON), so no name can close the tag. */
+const jsonLd = (data: object) =>
+  createElement("script", { type: "application/ld+json", dangerouslySetInnerHTML: { __html: JSON.stringify(data).replace(/</g, "\\u003c") } });

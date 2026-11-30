@@ -16,12 +16,10 @@ import { SignInLink } from "@/components/sign-in-link";
 import { buttonVariants } from "@/components/ui/button";
 import { displayDoc } from "@/lib/display-doc";
 import { ChangelogMenu, changelogByEmail } from "@/components/changelog-pages";
-import { getSession } from "@/server/session";
-import { unlessForbidden } from "@/server/trpc/server";
-import { portalLanguage, portalLinkBase, portalLinks, teamLanguage } from "@/lib/portal-request";
-import { portalTranslator } from "@/server/portal-language";
-import { mediaUrls, shareImage } from "@/server/media-urls";
-import { portalArticleJsonLd, portalPageMetadata } from "@/server/portal-metadata";
+import { serverCaller, unlessForbidden } from "@/server/trpc/server";
+import { pageTranslator, portalLanguage, portalLinkBase, portalLinks, teamLanguage } from "@/lib/portal-request";
+import { articleJsonLd } from "@/lib/portal-page-metadata";
+import { shellPageMetadata } from "@/lib/portal-shell-metadata";
 import { summary } from "@/lib/article-links";
 import { COMMENTS_HEADING } from "@/lib/comment-threads";
 
@@ -45,40 +43,41 @@ export async function generateMetadata(props: PageProps<"/portal/[project]/chang
   if (!entry) {
     return {};
   }
-  return portalPageMetadata(project, {
+  return shellPageMetadata({
     title: entry.title,
     description: summary(entry.body),
     path: `/changelog/${Number(number)}`,
     addresses: entry.addresses,
     article: { publishedTime: entry.publishedAt },
-    noindex: entry.sample || entry.groups.length > 0,
+    noindex: entry.sample || entry.forGroups,
     // Its Markdown copy is for everyone only (it's kept in shared caches).
-    markdown: entry.groups.length === 0,
+    markdown: !entry.forGroups,
     // Its featured image, once processed, is its link card.
-    image: shareImage(entry.cover),
+    image: entry.shareImage,
   });
 }
 
 export default async function ChangelogEntryPage(props: PageProps<"/portal/[project]/changelog/[number]">) {
   const { project: slug, number: param } = await props.params;
   // In the page's language where it's translated there, else the default language's (docs/plan.md L17).
-  const [read, session] = await Promise.all([entryPage(slug, param), getSession()]);
+  const read = await entryPage(slug, param);
   if (!read) {
     notFound();
   }
-  const { project, entry, comments, commenter, listing: listed } = read;
+  const { project, entry, comments, commenter, listing: listed, you, media } = read;
   // The reader's own comments: they edit and delete them.
   const mine = new Set(comments.filter((comment) => comment.mine).map((comment) => comment.id));
   const { number } = entry;
-  const commentMedia = await mediaUrls(...comments.map(displayDoc));
+  const commentMedia = media.comments;
   // Images only once signed in: uploads are someone's. Those already in a comment show in its editor.
   const uploads = commenter && mediaStorage() ? { projectSlug: slug, mediaUrls: commentMedia ?? {} } : undefined;
   // For search engines; sample content and an entry for some groups only aren't for them, as in generateMetadata.
   const { prefix } = await portalLanguage();
+  const shell = await (await serverCaller()).portal.shell({});
   const jsonLd =
     !listed.sample &&
-    listed.groups.length === 0 &&
-    (await portalArticleJsonLd(slug, {
+    !listed.forGroups &&
+    articleJsonLd({ address: shell.address, name: shell.name, public: project.portalAccess === "PUBLIC" }, {
       type: "BlogPosting",
       title: listed.title,
       description: summary(listed.body),
@@ -86,19 +85,19 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
       path: `${listed.translated ? prefix : ""}/changelog/${number}`,
       // Its publishing date alone: emails going out change updatedAt too.
       published: listed.publishedAt,
-    }));
+    });
   // The entry's and its comments' words: the team's and people's, in the default language under another's address
   // (teamLanguage); not the portal's own text around them.
   const lang = await teamLanguage();
   // The portal's own words in the page's language.
-  const [{ t, language }, { t: f }] = await Promise.all([portalTranslator(project.id, "changelog"), portalTranslator(project.id, "feedback")]);
+  const [{ t, language }, { t: f }] = await Promise.all([pageTranslator("changelog"), pageTranslator("feedback")]);
   // Not in the page's language yet: shown in the default language's, with a line in the page's saying so (docs/plan.md, "A
   // page not yet translated", as an article's).
   const notTranslated = entry.untranslated ? createTranslator({ locale: language, messages: MESSAGES[language], namespace: "docs" })("notTranslated") : null;
   return (
     <div className="flex flex-col gap-6">
       {jsonLd}
-      <ChangelogMenu slug={slug} current={entry.number} projectId={project.id} />
+      <ChangelogMenu slug={slug} current={entry.number} />
       {notTranslated && (
         <p lang={language} className="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 text-sm text-muted-foreground">
           <LanguagesIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -108,9 +107,9 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
       <ChangelogEntryView
         entry={entry}
         back={<BackLink href={(await portalLinks())("/changelog")}>{MESSAGES[language].header.changelog}</BackLink>}
-        mediaUrls={await mediaUrls(entry.doc, entry.cover)}
+        mediaUrls={media.entry}
         heading="h1"
-        react={{ projectSlug: slug, signedIn: !!session }}
+        react={{ projectSlug: slug, signedIn: !!you }}
         base={await portalLinkBase()}
         lang={lang}
         language={language}
@@ -120,15 +119,15 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
           {f("comments", { count: comments.length })}
         </h2>
         {/* The box before the thread; signed out, a bar to sign in instead. */}
-        {commenter && session ? (
+        {commenter && you ? (
           <div className="flex gap-3 border-b pb-5">
-            <PortalAvatar person={{ name: session.user.name, image: session.user.image ?? null }} className="size-8 text-[0.8125rem]" />
+            <PortalAvatar person={you} className="size-8 text-[0.8125rem]" />
             <div className="min-w-0 flex-1">
               <CommentForm postId={entry.id} entry={{ project: slug, number: entry.number }} signedIn uploads={uploads} />
             </div>
           </div>
         ) : (
-          !session && (
+          !you && (
             <div className="flex flex-col gap-4 rounded-xl bg-muted p-5 sm:flex-row sm:items-center sm:py-4">
               <span aria-hidden className="hidden size-10 shrink-0 place-items-center rounded-lg bg-card text-muted-foreground sm:grid">
                 <MessageCircleIcon className="size-[1.125rem]" />
@@ -166,7 +165,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
         </div>
       </section>
       {/* After reading: the way to hear about the next one. */}
-      <div className="mt-4 border-t pt-8">{await changelogByEmail(project, session)}</div>
+      <div className="mt-4 border-t pt-8">{await changelogByEmail(project)}</div>
     </div>
   );
 }
