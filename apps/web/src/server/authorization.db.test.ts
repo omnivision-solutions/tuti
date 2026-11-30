@@ -143,7 +143,9 @@ let ideas = 0;
 function matrixIdea() {
   const n = ideas++;
   const title = `Matrix idea ${n}`;
-  model.embeddings.setVector(title, Array.from({ length: n + 1 }, (_, i) => (i === n ? 1 : 0)));
+  // The fake takes 64 numbers at most: a rerun's or repeat's titles reuse slots, still unrelated within one project.
+  const slot = n % 64;
+  model.embeddings.setVector(title, Array.from({ length: slot + 1 }, (_, i) => (i === slot ? 1 : 0)));
   return title;
 }
 
