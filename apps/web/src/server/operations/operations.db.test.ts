@@ -275,6 +275,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // The portal's Feedback: a board's page (searched, Mine), and the boards' overview searched.
   "feedback.portalBoard": () => ({ board: "feature-requests", q: "matrix", sort: "mine", page: 2 }),
   "feedback.portalOverview": () => ({ q: "matrix" }),
+  "feedback.portalPost": () => ({ number: 1 }),
   "github.disconnect": () => ({}),
   "github.refreshRepositories": () => ({}),
   // Removing the fixture's repository (adding needs it listed by GitHub: app/api/github/github.db.test.ts).
