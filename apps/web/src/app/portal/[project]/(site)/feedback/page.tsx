@@ -20,7 +20,7 @@ import { ACTIVE_STATUSES, nextPageHref, parsePostFilters, TEAM_SORTS } from "@/l
 import { boardPath, postPath } from "@/lib/post-urls";
 import { canActIn } from "@/server/membership";
 import { currentPostViewer } from "@/server/portal-access";
-import { portalLinks, teamLanguage } from "@/server/portal-base";
+import { portalLinks, teamLanguage } from "@/lib/portal-request";
 import { portalTranslator } from "@/server/portal-language";
 import { portalPageMetadata } from "@/server/portal-metadata";
 import { boardPosts, boardsWithCounts, recentlyShipped } from "@/server/post-lists";

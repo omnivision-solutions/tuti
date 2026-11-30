@@ -4,7 +4,7 @@ import Link from "next/link";
 import { PortalNotFoundMark } from "@/components/portal-menu";
 import { MESSAGE_TEXT, MESSAGE_TITLE, PortalMessage } from "@/components/portal-message";
 import { buttonVariants } from "@/components/ui/button";
-import { portalLinks } from "@/server/portal-base";
+import { portalLinks } from "@/lib/portal-request";
 import { cn } from "@/lib/utils";
 
 /** A page of the portal that isn't there (a board, post, entry or article gone, or a mistyped address): in the portal's own header and footer, with the way home. */

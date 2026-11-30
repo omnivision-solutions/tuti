@@ -60,8 +60,7 @@ import { PortalMenuPart } from "@/components/portal-menu";
 import { SampleBadge } from "@/components/sample-badge";
 import { MAX_POST_TITLE } from "@/server/operations/create";
 import { askAPerson, supportContact } from "@/server/operations/docs-escalate";
-import { portalLanguage, portalLinks, teamLanguage } from "@/server/portal-base";
-import { pageTranslator } from "@/server/portal-language";
+import { pageTranslator, portalLanguage, portalLinks, teamLanguage } from "@/lib/portal-request";
 import { mediaUrls } from "@/server/media-urls";
 import { firstBoardPath } from "@/server/portal-home";
 

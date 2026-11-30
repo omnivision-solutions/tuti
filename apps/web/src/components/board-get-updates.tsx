@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ResendVerificationButton } from "@/components/resend-verification-button";
 import { cn } from "@/lib/utils";
 import { emailReach } from "@/server/post-lists";
-import { portalLinks } from "@/server/portal-base";
+import { portalLinks } from "@/lib/portal-request";
 import { portalTranslator } from "@/server/portal-language";
 import type { getSession } from "@/server/session";
 

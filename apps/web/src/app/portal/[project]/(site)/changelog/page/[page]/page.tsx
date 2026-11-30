@@ -1,7 +1,7 @@
 import { notFound, permanentRedirect } from "next/navigation";
 
 import { changelogMetadata, changelogPage, changelogPath, changelogTag } from "@/components/changelog-pages";
-import { portalLinks } from "@/server/portal-base";
+import { portalLinks } from "@/lib/portal-request";
 
 export async function generateMetadata(props: PageProps<"/portal/[project]/changelog/page/[page]">) {
   const { project, page } = await props.params;

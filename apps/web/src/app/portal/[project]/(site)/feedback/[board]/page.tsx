@@ -29,7 +29,7 @@ import { canActIn } from "@/server/membership";
 import { getSession } from "@/server/session";
 import { currentPostViewer } from "@/server/portal-access";
 import { seesBoard } from "@/server/post-visibility";
-import { portalLinks, teamLanguage } from "@/server/portal-base";
+import { portalLinks, teamLanguage } from "@/lib/portal-request";
 import { portalTranslator } from "@/server/portal-language";
 import { portalPageMetadata } from "@/server/portal-metadata";
 import { mediaUrls } from "@/server/media-urls";

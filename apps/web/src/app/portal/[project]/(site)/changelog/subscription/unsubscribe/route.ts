@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { findSubscription } from "@/server/changelog-subscription";
-import { portalHref } from "@/server/portal-base";
+import { portalHref } from "@/lib/portal-request";
 
 /**
  * Stops a changelog subscription's emails. Mail apps POST here straight from the List-Unsubscribe header (one

@@ -1,7 +1,7 @@
 import { diffBlocks, nearChanges } from "@tuti/content";
 import { RichText } from "@tuti/content/react";
 
-import { displayDoc } from "@/server/content";
+import { displayDoc } from "@/lib/display-doc";
 import { mediaUrls } from "@/server/media-urls";
 
 type ArticleVersion = { title: string; body: string; content: unknown; collection: { name: string } | null };

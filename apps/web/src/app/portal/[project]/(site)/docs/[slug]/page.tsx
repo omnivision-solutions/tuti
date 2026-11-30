@@ -5,9 +5,8 @@ import { DocsArticle, DocsCollectionPage, docsPageListing, DocsTabPage } from "@
 import { ApiReferenceLanding, referenceListing } from "@/components/portal-api-operation";
 import { apiReferencePage } from "@/server/api-reference-queries";
 import { articleAddresses, articleNamed, docsPage, landingAddresses } from "@/server/docs-queries";
-import { portalLinks } from "@/server/portal-base";
+import { pageTranslator, portalLinks } from "@/lib/portal-request";
 import { portalPageMetadata } from "@/server/portal-metadata";
-import { pageTranslator } from "@/server/portal-language";
 
 /**
  * Search results show the page's title and its first lines (an article's) or its description (a

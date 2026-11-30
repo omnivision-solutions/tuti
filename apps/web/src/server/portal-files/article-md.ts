@@ -1,7 +1,7 @@
 import { portalAddress } from "@/server/custom-domains";
 import { articleMarkdown, articleNamed, movedArticle, publishedArticle } from "@/server/docs-queries";
 import { pageLanguages } from "@/server/language-addresses";
-import { portalHref, portalLanguage } from "@/server/portal-base";
+import { portalHref, portalLanguage } from "@/lib/portal-request";
 
 import type { PortalFile } from "./file";
 

@@ -25,7 +25,7 @@ import { hidesLauncher } from "@/lib/widget-launcher";
 import { DAY_MS, renewLicense } from "@/server/license-renewal";
 import { hasUnseenAnnouncement } from "@/server/operations/changelog-seen";
 import { currentReader, mayRead } from "@/server/portal-access";
-import { portalBase, portalLanguage } from "@/server/portal-base";
+import { portalBase, portalLanguage } from "@/lib/portal-request";
 import { pageLanguages } from "@/server/language-addresses";
 import { TeamHtml } from "@/components/team-html";
 import { TrpcProvider } from "@/components/trpc";

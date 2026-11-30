@@ -2,7 +2,7 @@ import { cookies, headers } from "next/headers";
 
 import { PREVIEW_READER_COOKIE, teamPreview } from "@/server/auth/portal-readers";
 import { pageLanguages } from "@/server/language-addresses";
-import { portalLanguage } from "@/server/portal-base";
+import { portalLanguage } from "@/lib/portal-request";
 
 /**
  * Whether this request may have the portal's files in the language it asks for: the default or a live one, or another

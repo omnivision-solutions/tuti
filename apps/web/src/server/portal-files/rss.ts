@@ -7,7 +7,7 @@ import { SIGNED_OUT } from "@/lib/read-access";
 import { portalAddress } from "@/server/custom-domains";
 import { pageLanguages } from "@/server/language-addresses";
 import { entryLanguageAsked, publishedEntries } from "@/server/changelog-queries";
-import { portalLanguage } from "@/server/portal-base";
+import { portalLanguage } from "@/lib/portal-request";
 import { portalTranslator } from "@/server/portal-language";
 
 /** Characters XML 1.0 forbids (most control characters): one would make the whole feed invalid. */

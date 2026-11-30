@@ -1,6 +1,6 @@
 import { labelIn } from "@tuti/jobs";
 
-import { portalLanguage } from "./portal-base";
+import { portalLanguage } from "@/lib/portal-request";
 
 /**
  * Names the team gives boards, for this portal page (docs/plan.md, Languages, L14; as L9 does a collection's): a board's
