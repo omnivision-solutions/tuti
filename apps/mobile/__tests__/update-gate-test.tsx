@@ -337,6 +337,19 @@ describe("the update gate", () => {
     expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
   });
 
+  it("ends the wait for a tap still being opened when the app goes to the background, and checks again on return", async () => {
+    let answer!: (result: { isAvailable: boolean }) => void;
+    mockUpdates.checkForUpdateAsync.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await app();
+    holdUpdates();
+    await act(async () => answer({ isAvailable: true }));
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
+    await act(async () => foreground!("background"));
+    await comeBack();
+    expect(mockUpdates.checkForUpdateAsync).toHaveBeenCalledTimes(2);
+    expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps another tap's hold when one opens nothing", async () => {
     let finish!: (result: { isNew: boolean }) => void;
     mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
