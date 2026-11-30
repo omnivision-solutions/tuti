@@ -640,6 +640,20 @@ const collectionLevels = cache((projectId: string) =>
   }),
 );
 
+/**
+ * What article `articleId` is to `reader`, by the levels its page decides it by (articleAt): one they may read, one shown to
+ * them with a lock, or hidden from them (null). For a caller with no page's request (the API).
+ */
+export async function articleSeenAs(projectId: string, articleId: string, reader: Reader): Promise<"read" | "locked" | null> {
+  const article = await prisma.article.findUnique({ where: { id: articleId }, select: { ...levelSelect, collection: { select: { id: true } } } });
+  if (!article) {
+    return null;
+  }
+  const up = article.collection ? ancestry(await collectionLevels(projectId), article.collection.id) : [];
+  const levels = [article.collection ? up.at(-1)?.tab : await firstTabLevel(projectId), ...up.toReversed(), article];
+  return readable(reader, ...levels) ? "read" : locks(...levels) ? "locked" : null;
+}
+
 /** What article `slug` is to this reader: one they may read, one locked for them, or nothing (missing, or hidden from them). */
 const articleAt = cache(async (projectSlug: string, slug: string) => {
   const found = await prisma.article.findFirst({

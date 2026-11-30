@@ -189,6 +189,15 @@ test("the API's article (articles.get) with a `language`: its translation there,
   const billingId = (await prisma.article.findFirstOrThrow({ where: { publicId: id } })).id;
   await prisma.articleTranslation.create({ data: { articleId: billingId, projectId: project.id, language: "fr", title: "Facturation", slug: "facturation", body: "Par carte.", publishedAt: new Date() } });
   expect(await call(getArticle, reader, { slug: "facturation", language: "de" })).toMatchObject({ id, slug: "abrechnung", language: "de" });
+  // A slug that's another language's for one article and an old default-language one of another: the other language's,
+  // as /de/docs/invoices shows (the page reaches old default-language slugs last).
+  await article("Invoices", "Where invoices are.");
+  await call(updateArticle, as(), { slug: "invoices", newSlug: "invoice-list" });
+  const setupId = (await prisma.article.findFirstOrThrow({ where: { projectId: project.id, slug: "setup" } })).id;
+  await prisma.articleTranslation.create({ data: { articleId: setupId, projectId: project.id, language: "fr", title: "Factures", slug: "invoices", body: "Installer.", publishedAt: new Date() } });
+  expect(await call(getArticle, reader, { slug: "invoices", language: "de" })).toMatchObject({ slug: "setup", url: `${portal}/de/docs/setup` });
+  // Without a language, the default language's: its old slug.
+  expect(await call(getArticle, reader, { slug: "invoices" })).toMatchObject({ slug: "invoice-list" });
   // A version not named yet (its slug comes in a job of its own): at the default language's slug.
   await prisma.articleTranslation.update({ where: { articleId_language: { articleId: billingId, language: "de" } }, data: { slug: null } });
   expect(await call(getArticle, reader, { slug: "billing", language: "de" })).toMatchObject({ slug: "billing", title: "Abrechnung", url: `${portal}/de/docs/billing`, language: "de" });
@@ -215,6 +224,9 @@ test("the API's article (articles.get) with a `language`: its translation there,
   // For some readers only (its page shows them a lock): missing to the rest, never the other article the slug names.
   await prisma.article.updateMany({ where: { projectId: project.id, slug: "health" }, data: { access: "GROUPS", noAccess: "LOCK" } });
   await expect(call(getArticle, reader, { slug: "status", language: "de" })).rejects.toMatchObject({ status: 404 });
+  // Hidden from the rest (its page passes over it to the next article the slug names, as if it weren't there): that one.
+  await prisma.article.updateMany({ where: { projectId: project.id, slug: "health" }, data: { noAccess: "HIDE" } });
+  expect(await call(getArticle, reader, { slug: "status", language: "de" })).toMatchObject({ slug: "state", body: "Where things stand." });
   await prisma.article.updateMany({ where: { projectId: project.id, slug: "health" }, data: { access: "INHERIT", noAccess: "INHERIT" } });
   // One without a page (hidden) is passed over for the next the slug names: the German one hidden, the other (not translated).
   await call(updateArticle, as(), { slug: "health", listing: "hidden" });

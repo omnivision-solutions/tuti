@@ -44,7 +44,7 @@ import { type Access, ACCESSES, fromNoAccess, fromReadAccess, type Level, NO_ACC
 import { claimsOf, levelSelect, MAX_READER_GROUPS, readerGroup } from "@/lib/reader-groups";
 
 import { attachMedia, displayDoc, readContent } from "../content";
-import { ARTICLE_ID, currentVersions, inTreeOrder, listedArticle, readableArticle, readingOrder } from "../docs-queries";
+import { ARTICLE_ID, articleSeenAs, currentVersions, inTreeOrder, listedArticle, readableArticle, readingOrder } from "../docs-queries";
 import { searchFor } from "../docs-search";
 import { apiLanguage, languageField } from "./docs-ask";
 import { actorReader } from "../portal-access";
@@ -391,11 +391,16 @@ type Candidate = Prisma.ArticleGetPayload<{ select: typeof candidateSelect }>;
 
 /**
  * The first live article `ref` names that `accept` takes, looked up in order, each step only if the ones before found
- * none: by ID; else its slug, then an old one. In `language`, as its page there (/de/docs/<ref>) finds it (articleNamed):
- * its slug there, its default-language slug, an old slug there, an old default-language one, then another language's slug
- * (in Settings order) and another language's old slug (newest first).
+ * none: by ID; else its slug, then an old one. In `language`, in its page's order there (/de/docs/<ref>, articleNamed):
+ * its slug there, its default-language slug, an old slug there, another language's slug (in Settings order), another
+ * language's old slug (newest first), and last an old default-language one (which the page reaches after those, movedPage).
  */
-async function articleByRef(projectId: string, ref: string, language: string | undefined, accept: (candidate: Candidate) => boolean): Promise<ArticleRow | null> {
+async function articleByRef(
+  projectId: string,
+  ref: string,
+  language: string | undefined,
+  accept: (candidate: Candidate) => boolean | Promise<boolean>,
+): Promise<ArticleRow | null> {
   const live = { projectId, deletedAt: null } as const;
   const where = (filter: Prisma.ArticleWhereInput) => () => prisma.article.findMany({ where: { ...live, ...filter }, select: candidateSelect });
   // ponytail: up to this many articles share a slug across the other languages, as articleNamed's.
@@ -406,7 +411,6 @@ async function articleByRef(projectId: string, ref: string, language: string | u
         ...(language ? [where({ translations: { some: { language, slug: ref } } })] : []),
         where({ slug: ref }),
         ...(language ? [where({ oldSlugs: { some: { language, slug: ref } } })] : []),
-        where({ redirects: { some: { projectId, slug: ref } } }),
         ...(language
           ? [
               () =>
@@ -419,11 +423,13 @@ async function articleByRef(projectId: string, ref: string, language: string | u
                   .then((rows) => rows.flatMap((row) => (row.article ? [row.article] : []))),
             ]
           : []),
+        where({ redirects: { some: { projectId, slug: ref } } }),
       ];
   for (const lookup of lookups) {
-    const found = (await lookup()).find(accept);
-    if (found) {
-      return prisma.article.findFirst({ where: { ...live, id: found.id }, select: articleSelect });
+    for (const found of await lookup()) {
+      if (await accept(found)) {
+        return prisma.article.findFirst({ where: { ...live, id: found.id }, select: articleSelect });
+      }
     }
   }
   return null;
@@ -1054,13 +1060,22 @@ export const getArticle = defineOperation({
     // Checked first: a language the portal doesn't serve is refused whatever the slug.
     const language = await apiLanguage(projectId, input.language);
     const team = await isTeam(actor, projectId);
-    // An article without a page (a draft, hidden or AI only) is as good as missing to everyone but the team: the first
-    // candidate with one. Nor one that isn't for them (see articles.list): missing then, never another the slug names
-    // (its page may show it to them with a lock).
-    const article = await articleByRef(projectId, input.slug, language?.code, (candidate) => team || (!!candidate.publishedAt && SERVED.includes(candidate.listing)));
-    const visible = async (id: string) =>
-      (await prisma.article.count({ where: { id, ...(await readableArticle(projectId, await actorReader(actor, projectId))) } })) > 0;
-    if (!article || (!team && !(await visible(article.id)))) {
+    // As its page decides (articleNamed): the first candidate with a page (not a draft, hidden or AI only) that the reader
+    // reads or is shown with a lock; one hidden from them is passed over, as if it weren't there (the page shows the next).
+    // A locked one is missing here: the API gives no locked view.
+    const reader = team ? null : await actorReader(actor, projectId);
+    const seen = new Map<string, "read" | "locked" | null>();
+    const article = await articleByRef(projectId, input.slug, language?.code, async (candidate) => {
+      if (team) {
+        return true;
+      }
+      if (!candidate.publishedAt || !SERVED.includes(candidate.listing)) {
+        return false;
+      }
+      seen.set(candidate.id, await articleSeenAs(projectId, candidate.id, reader));
+      return seen.get(candidate.id) !== null;
+    });
+    if (!article || (!team && seen.get(article.id) !== "read")) {
       throw new OperationError(404, "not_found", `There's no article “${input.slug}”`);
     }
     const portal = await portalOf(projectId);
