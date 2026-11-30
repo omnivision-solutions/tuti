@@ -165,7 +165,7 @@ export default async function ChangelogEntryPage(props: PageProps<"/portal/[proj
         </div>
       </section>
       {/* After reading: the way to hear about the next one. */}
-      <div className="mt-4 border-t pt-8">{await changelogByEmail(project)}</div>
+      <div className="mt-4 border-t pt-8">{await changelogByEmail({ slug })}</div>
     </div>
   );
 }

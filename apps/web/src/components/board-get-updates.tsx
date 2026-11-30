@@ -8,12 +8,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ResendVerificationButton } from "@/components/resend-verification-button";
 import { cn } from "@/lib/utils";
 import { pageTranslator, portalLinks } from "@/lib/portal-request";
-import type { emailReach } from "@/server/post-lists";
+import type { Reach } from "@tuti/jobs";
 
 /**
  * Feedback's Get updates (a board, the boards' overview): a popover saying where the reader stands, the changelog by email,
  * its page and feed. Read once, drawn by the function it returns: `round`, a round bell in the header's row; else the bell
- * and its words (phones, under the list). `voter`: their id if they may vote here, `reach` whether the shipped email would
+ * and its words (phones, under the list). `voter`: whether they may vote here, `reach` whether the shipped email would
  * reach them (the page's read says both); `back`: where confirming their email comes back to. (A function, not an async
  * component: pages are rendered to HTML in tests, which can't await one.)
  */
@@ -24,10 +24,10 @@ export async function boardGetUpdates({
   reach,
   back,
 }: {
-  project: Parameters<typeof changelogByEmail>[0] & { id: string };
-  session: { user: { id: string; email: string } } | null;
-  voter: string | null;
-  reach: Awaited<ReturnType<typeof emailReach>> | null;
+  project: Parameters<typeof changelogByEmail>[0];
+  session: { user: { email: string } } | null;
+  voter: boolean;
+  reach: { status: Reach["status"] } | null;
   back: string;
 }) {
   const at = await portalLinks();

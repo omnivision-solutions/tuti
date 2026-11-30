@@ -62,15 +62,13 @@ export default async function FeedbackOverview(props: PageProps<"/portal/[projec
   const filters = parsePostFilters(searchParams, TEAM_SORTS, "trending");
   const bySlug = new Map(boards.map((board) => [board.slug, board]));
   const getUpdates = await boardGetUpdates({ project, session, voter, reach, back: "/feedback" });
-  const byId = new Map(boards.map((board) => [board.id, board]));
-  const latest = shipped.map((post) => ({ ...post, board: byId.get(post.boardId)! }));
   const total = boards.reduce((sum, board) => sum + board._count.posts, 0);
 
-  const vote = (post: { id: string; number: number; status: string; voteCount: number; votes: unknown[] }, shape: "chip" | "box") =>
+  const vote = (post: { number: number; status: string; voteCount: number; voted: boolean }, shape: "chip" | "box") =>
     post.status === "COMPLETED" ? (
       <VoteCount count={post.voteCount} shape={shape} />
     ) : (
-      <VoteButton shape={shape} project={slug} number={post.number} count={post.voteCount} voted={post.votes.length > 0} disabled={!voter} signedOut={!session} />
+      <VoteButton shape={shape} project={slug} number={post.number} count={post.voteCount} voted={post.voted} disabled={!voter} signedOut={!session} />
     );
   const search = (className?: string) => <BoardSearch action={at("/feedback")} q={q ?? ""} className={className} />;
   const newPost = (round: boolean) => (
@@ -137,7 +135,7 @@ export default async function FeedbackOverview(props: PageProps<"/portal/[projec
               {results.posts.map((post) => {
                 const board = bySlug.get(post.board.slug)!;
                 return (
-                  <li key={post.id} className="flex items-start gap-4 py-5">
+                  <li key={post.number} className="flex items-start gap-4 py-5">
                     <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
                       {post.status !== "OPEN" && <StatusLabel status={post.status} />}
                       <h2 className="font-sans text-base leading-snug font-[650] break-words">
@@ -168,12 +166,12 @@ export default async function FeedbackOverview(props: PageProps<"/portal/[projec
               const ideas = tops[i]!;
               return (
                 <section
-                  key={board.id}
-                  aria-labelledby={`board-${board.id}`}
+                  key={board.slug}
+                  aria-labelledby={`board-${board.slug}`}
                   className="flex flex-col gap-4 rounded-xl bg-card p-5 shadow-card ring-1 ring-card-edge sm:p-6"
                 >
                   <div className="flex flex-col gap-0.5">
-                    <h2 id={`board-${board.id}`} lang={board.lang} className="font-heading text-lg leading-snug font-[650] break-words">
+                    <h2 id={`board-${board.slug}`} lang={board.lang} className="font-heading text-lg leading-snug font-[650] break-words">
                       {board.name}
                     </h2>
                     {board.description && (
@@ -185,7 +183,7 @@ export default async function FeedbackOverview(props: PageProps<"/portal/[projec
                   {ideas.length > 0 ? (
                     <ul className="flex flex-col gap-2.5">
                       {ideas.map((post) => (
-                        <li key={post.id} className="flex items-center gap-3">
+                        <li key={post.number} className="flex items-center gap-3">
                           {vote(post, "chip")}
                           <Link lang={lang} href={at(postPath({ ...post, board }))} className="min-w-0 flex-1 truncate text-[0.9375rem] hover:underline">
                             {post.title}
@@ -212,16 +210,16 @@ export default async function FeedbackOverview(props: PageProps<"/portal/[projec
               );
             })}
           </div>
-          {latest.length > 0 && (
+          {shipped.length > 0 && (
             <section aria-labelledby="recently-shipped" className="flex flex-col gap-1">
               <h2 id="recently-shipped" className="text-[0.8125rem] font-medium text-muted-foreground">
                 {t("recentlyShipped")}
               </h2>
               <ul className="flex flex-col divide-y border-b">
-                {latest.map((post) => (
-                  <li key={post.id} className="flex items-center gap-3 py-3">
+                {shipped.map((post) => (
+                  <li key={post.number} className="flex items-center gap-3 py-3">
                     <CircleCheckIcon aria-hidden className="size-4 shrink-0 text-status-completed" />
-                    <Link lang={lang} href={at(postPath({ ...post, board: post.board }))} className="min-w-0 flex-1 truncate text-[0.9375rem] hover:underline">
+                    <Link lang={lang} href={at(postPath(post))} className="min-w-0 flex-1 truncate text-[0.9375rem] hover:underline">
                       {post.title}
                     </Link>
                     <span className="shrink-0 text-sm text-muted-foreground">

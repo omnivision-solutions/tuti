@@ -161,7 +161,7 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
   // A signed-in reader has seen the latest announcement (the nav's "New" goes) on the first page, as it's what's new, and on
   // any other page (older, or a tag's) that shows that very entry. Seen is a time, so only ever that entry's own.
   const seen =
-    announced && ((page === 1 && !tag) || entries.some((entry) => entry.id === announced.id)) ? announced.publishedAt! : null;
+    announced && ((page === 1 && !tag) || entries.some((entry) => entry.number === announced.number)) ? announced.publishedAt! : null;
   // A chip for each tag some entry has, in the editor's order.
   const tags = (Object.keys(TAG_LABELS) as ChangelogTag[]).filter((t) => dates.some((entry) => entry.tags.includes(t)));
   // The month index: each month the (picked) entries span, how many, and the page its newest one is on.
@@ -173,7 +173,7 @@ export async function changelogPage(slug: string, page: number, tag?: ChangelogT
     month.count++;
   });
   // The anchors: each month's first entry on this page.
-  const subscribe = await changelogByEmail(project, false, true);
+  const subscribe = await changelogByEmail({ slug }, false, true);
   // Its form (not where a reader who gets it stands): in a popover from the header's Subscribe.
   const subscribable = !!subscribe && subscribe.type === ChangelogSubscribe;
   // Beside the title on a phone, both are the size of Feedback's round buttons there.

@@ -9,16 +9,15 @@ import { boardNames } from "../portal-labels";
 import { shownBoards, visiblePosts } from "../post-visibility";
 import { getSession } from "../session";
 import { defineOperation } from "./define";
+import { date, person, portalBoard, POST_STATUSES, POST_VISIBILITIES } from "./portal-feedback";
 import { ROADMAP, roadmapColumns } from "./read";
-
-/** A page's own parts, by name, as it shows them: an internal read, in no spec and no MCP tool, so each is the page's type. */
-const parts = (keys: string[]) => z.object(Object.fromEntries(keys.map((key) => [key, z.unknown()])));
 
 /**
  * The portal's roadmap, for whoever may read the portal: the posts they may see in its columns (all boards, or `board`'s),
- * each as its card shows it (never anyone's id; its board by its slug alone, named only from the boards they see), the
- * boards they see (their names in the page's language) with how many ideas each has on the roadmap, the changelog entry
- * that shipped each completed one, and whether they may vote and for which they did.
+ * each as its card shows it (never an id, its own or anyone's; its board by its slug alone, named only from the boards
+ * they see), the boards they see (their names in the page's language) with how many ideas each has on the roadmap (by
+ * their slugs), the changelog entry that shipped each completed one and the ideas they voted for (by their numbers), and
+ * whether they may vote.
  */
 export const getPortalRoadmap = defineOperation({
   name: "roadmap.portal",
@@ -29,7 +28,31 @@ export const getPortalRoadmap = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({ board: z.string().max(200).optional() }),
-  output: parts(["boards", "board", "columns", "counts", "voted", "shipped", "voter", "signedIn"]),
+  output: z.object({
+    boards: z.array(portalBoard),
+    board: portalBoard.nullable(),
+    columns: z.array(
+      z.array(
+        z.object({
+          number: z.number(),
+          title: z.string(),
+          body: z.string(),
+          status: z.enum(POST_STATUSES),
+          visibility: z.enum(POST_VISIBILITIES),
+          voteCount: z.number(),
+          commentCount: z.number(),
+          eta: date.nullable(),
+          board: z.object({ slug: z.string() }),
+          author: person,
+        }),
+      ),
+    ),
+    counts: z.object({ all: z.number(), boards: z.record(z.string(), z.number()) }),
+    voted: z.array(z.number()),
+    shipped: z.record(z.string(), z.object({ number: z.number(), title: z.string() })),
+    voter: z.boolean(),
+    signedIn: z.boolean(),
+  }),
   run: async ({ projectId, pageLanguage }, input) => {
     const [viewer, reader, session, project] = await Promise.all([
       currentPostViewer(projectId),
@@ -46,9 +69,9 @@ export const getPortalRoadmap = defineOperation({
         select: { id: true, slug: true, name: true, description: true, translations: true, postButton: true },
       })
     )
-      .map(named)
-      .map(({ id, slug, name, lang, postButton }) => ({ id, slug, name, lang, postButton }));
-    const board = boards.find((one) => one.slug === input.board) ?? null;
+      .map(named);
+    const shown = boards.map(({ slug, name, lang, postButton }) => ({ slug, name, lang, postButton }));
+    const board = shown.find((one) => one.slug === input.board) ?? null;
     // As voting checks it: someone signed in through another project's single sign-on can't vote here.
     const voter = session && (await canActIn(session.user.id, projectId)) ? session.user.id : null;
     const columns = await roadmapColumns(projectId, viewer, { board: board?.slug });
@@ -70,18 +93,19 @@ export const getPortalRoadmap = defineOperation({
         _count: true,
       }),
     ]);
+    // By the posts' numbers and the boards' slugs, as the page finds them: no ids.
+    const numbers = new Map(columns.flat().map((post) => [post.id, post.number]));
     const entries: Record<string, { number: number; title: string }> = {};
     for (const { postId, entry } of shipped) {
-      entries[postId] ??= entry;
+      entries[numbers.get(postId)!] ??= entry;
     }
-    const listed = new Set(boards.map((one) => one.id));
+    const slugs = new Map(boards.map((one) => [one.id, one.slug]));
     return {
-      boards,
+      boards: shown,
       board,
       // Each card as it shows it: never its author's id; its board by its slug (a Team only one isn't among the boards, so it goes unnamed).
       columns: columns.map((posts) =>
         posts.map((post) => ({
-          id: post.id,
           number: post.number,
           title: post.title,
           body: post.body,
@@ -94,12 +118,12 @@ export const getPortalRoadmap = defineOperation({
           author: { name: post.author.name, image: post.author.image },
         })),
       ),
-      // All boards' count, and each listed board's: never a Team only board's (not even its id).
+      // All boards' count, and each listed board's: never a Team only board's (not even its slug).
       counts: {
         all: perBoard.reduce((sum, row) => sum + row._count, 0),
-        boards: Object.fromEntries(perBoard.filter((row) => listed.has(row.boardId)).map((row) => [row.boardId, row._count])),
+        boards: Object.fromEntries(perBoard.filter((row) => slugs.has(row.boardId)).map((row) => [slugs.get(row.boardId)!, row._count])),
       },
-      voted: votes.map((vote) => vote.postId),
+      voted: votes.map((vote) => numbers.get(vote.postId)!),
       shipped: entries,
       voter: !!voter,
       signedIn: !!session,

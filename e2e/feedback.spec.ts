@@ -1600,14 +1600,13 @@ test("Feedback's search keeps what was typed before the page's scripts ran", asy
   await team.goto(`/app/${slug}/feedback`, { waitUntil: "commit" });
   const search = team.getByRole("searchbox", { name: "Search feedback" });
   await search.fill("dark");
-  release();
-  // Hydrated, its effects run: J (Feedback's keys, listening from an effect in the same page, hydrated and run with
-  // the field's) opens the first post only then. Tried until it does, from the page (not typed into the field).
+  // J, from the page (not typed into the field), still before the scripts: kept, and it opens the first post once the
+  // page has hydrated, so this also waits for that.
   await search.blur();
-  await expect(async () => {
-    await team.keyboard.press("j");
-    await expect(team).toHaveURL(/[?&]post=\d+/, { timeout: 1000 });
-  }).toPass();
+  await team.keyboard.press("j");
+  await expect(team).toHaveURL(`/app/${slug}/feedback`);
+  release();
+  await expect(team).toHaveURL(/[?&]post=\d+/);
   // What was typed is still there, and Enter searches for it.
   await expect(search).toHaveValue("dark");
   await search.press("Enter");
