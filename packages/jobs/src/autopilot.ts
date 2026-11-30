@@ -377,7 +377,7 @@ export const composeComment = (parts: CommentPart[]) =>
 type CommentPart = { id: string; kind: CodeChangeActionKind; payload: Prisma.JsonValue; createdAt: Date };
 
 /** The progress updates whose comments make the post update's (composeComment), in the order given. */
-function commentParts<P extends CommentPart>(parts: P[]): P[] {
+export function commentParts<P extends CommentPart>(parts: P[]): P[] {
   const replaced = new Set<string>();
   const kept = new Set<string>();
   for (const part of parts.toSorted((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))) {

@@ -24,7 +24,7 @@ import { z } from "zod";
 import { DECISION_DIFF_CHARS, GATE, gateResult, namedPosts, POST_QUESTION, type PostCandidate, postProposal, postState, pullRequestState, thresholds } from "./code-change-decisions";
 import { aiFor } from "./ai-usage";
 import { landEdit } from "./article-layers";
-import { autopilotSettingsSelect, composeComment, inReview, POST_UPDATE, scheduleByItself, schedulePost } from "./autopilot";
+import { autopilotSettingsSelect, commentParts, composeComment, inReview, POST_UPDATE, scheduleByItself, schedulePost } from "./autopilot";
 import { queueAutopilotNotices } from "./autopilot-email";
 import { aiPaused, OutOfCredits } from "./credits";
 import { isUniqueViolation } from "./project-users";
@@ -842,7 +842,8 @@ async function writeProposals(
     // (Not this pull request's own earlier part: it's this one's to replace, not gone.)
     const own = await prisma.codeChangeAction.findMany({ where: { postId: proposal.postId, codeChangeId }, select: { id: true } });
     const known = new Set([...parts, ...own].map((part) => part.id));
-    const gone = commented.flatMap((part) => (((part.payload ?? {}) as { replaces?: string[] }).replaces ?? []).filter((id) => !known.has(id)));
+    // (From the comments it was shown only: one those replaced lists parts long since replaced themselves.)
+    const gone = commentParts(parts).flatMap((part) => (((part.payload ?? {}) as { replaces?: string[] }).replaces ?? []).filter((id) => !known.has(id)));
     return { text: composeComment(parts), replaces: [...new Set([...commented.map((part) => part.id), ...gone])] };
   };
   const keyed = await Promise.all(
