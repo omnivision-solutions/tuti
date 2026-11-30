@@ -850,8 +850,14 @@ export async function queueLanguageTranslations(
 /** What a glossary save touches (applyGlossaryChanges): versions kept up to date retranslated, versions the team writes marked behind. */
 export type GlossaryChanges = { retranslated: number; behind: number; queue: () => Promise<void> };
 
+/** A glossary plan's versions translated again (kept up to date), and at most how many characters of their sections are sent. */
+export function glossaryRetranslation(plan: GlossaryPlan): { versions: number; characters: number } {
+  const automatic = plan.touched.filter((version) => version.automatic);
+  return { versions: automatic.length, characters: automatic.reduce((sum, version) => sum + version.characters, 0) };
+}
+
 /** A version a glossary save touches: its source, and for one the team writes, its sections' reasons to be behind. */
-type TouchedVersion = { kind: Kind; sourceId: string; id: string; language: string; automatic: boolean; reasons: Record<string, string> };
+type TouchedVersion = { kind: Kind; sourceId: string; id: string; language: string; automatic: boolean; reasons: Record<string, string>; characters: number };
 
 /**
  * What saving a glossary would change (docs/plan.md L12: "Changing a term retranslates only the sections that use it"), worked
@@ -915,7 +921,10 @@ export async function planGlossaryChanges(projectId: string, before: Glossary, a
     if (used.size === 0) continue;
     // Its sections that use one, each with the terms it uses (in order): read once, whatever the languages. A version the team
     // writes gets them marked behind; one kept up to date, asked for (its team's edits there replaced, the others' kept).
-    const sectionTerms = sourceSections(source.text).map(({ key, blocks }) => ({ key, terms: keys(toPlainText({ type: "doc", content: blocks })) }));
+    const sectionTerms = sourceSections(source.text).map(({ key, blocks }) => {
+      const text = toPlainText({ type: "doc", content: blocks });
+      return { key, terms: keys(text), characters: text.length };
+    });
     for (const version of row.translations) {
       const terms = changed.get(version.language)!;
       if (![...used].some((term) => terms.has(term))) continue;
@@ -925,7 +934,9 @@ export async function planGlossaryChanges(projectId: string, before: Glossary, a
           return term ? [[key, glossaryChangedFor(union.find((entry) => entry.term.toLowerCase() === term)!.term)]] : [];
         }),
       );
-      touched.push({ kind, sourceId: row.id, id: version.id, language: version.language, automatic: version.automatic, reasons });
+      // The text of those sections: at most what translating it again sends (only their segments using a changed term are).
+      const characters = sectionTerms.filter(({ key }) => key in reasons).reduce((sum, section) => sum + section.characters, 0);
+      touched.push({ kind, sourceId: row.id, id: version.id, language: version.language, automatic: version.automatic, reasons, characters });
     }
   }
   // Labels (kept up to date ones are made again).

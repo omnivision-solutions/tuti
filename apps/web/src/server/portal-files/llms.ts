@@ -12,6 +12,7 @@ import { SIGNED_OUT } from "@/lib/read-access";
 import { firstLine, shownOperations } from "@/server/api-reference-queries";
 import { type DocsCollection, type DocsReferenceLink, docsContents, docsTabPath } from "@/server/docs-queries";
 import { PORTAL_BOARDS } from "@/server/post-visibility";
+import { entryLanguageAsked, inLanguage } from "@/server/changelog-queries";
 
 const text = (value: string, href?: string) => ({ type: "text", text: value, ...(href && { marks: [{ type: "link", attrs: { href } }] }) });
 const heading = (level: number, value: string, href?: string) => ({ type: "heading", attrs: { level }, content: [text(value, href)] });
@@ -44,7 +45,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
         where: { publishedAt: { not: null }, sample: false, ...visibleEntry(SIGNED_OUT) },
         orderBy: [{ publishedAt: "desc" }, { number: "desc" }],
         take: LLMS_ENTRIES,
-        select: { number: true, title: true, publishedAt: true },
+        select: { id: true, number: true, title: true, body: true, content: true, publishedAt: true },
       },
       boards: { where: PORTAL_BOARDS, orderBy: { createdAt: "asc" }, select: { slug: true, name: true, description: true } },
     },
@@ -54,6 +55,8 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
   }
   // Under a language's prefix (/de/llms.txt) its links are that language's addresses (docs/plan.md, Languages).
   const portal = `${await portalAddress(slug)}${(await portalLanguage()).prefix}`;
+  // Each entry's title in that language where it's translated there, else the default language's (docs/plan.md L17).
+  const entries = await inLanguage(project.changelogEntries, await entryLanguageAsked());
   // For AI tools, like search engines: what's for everyone (nothing for signed-in readers or some groups only),
   // and not the articles whose team blocked search indexing.
   const docs = await docsContents(slug, { reader: SIGNED_OUT, indexable: true, locks: false });
@@ -149,7 +152,7 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
     heading(2, "Changelog"),
     links([
       { name: "Changelog", url: `${portal}/changelog`, note: `What's new, improved and fixed in ${project.name}` },
-      ...project.changelogEntries.map((entry) => ({ name: entry.title, url: `${portal}/changelog/${entry.number}.md`, note: formatDate(entry.publishedAt!) })),
+      ...entries.map((entry) => ({ name: entry.title, url: `${portal}/changelog/${entry.number}.md`, note: formatDate(entry.publishedAt!) })),
     ]),
     heading(2, "Feedback"),
     links([

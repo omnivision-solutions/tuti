@@ -128,7 +128,23 @@ const ALL = ["contact", "endpoints", "getting-started"];
  * Two tabs: Guides (first: Basics with "Getting started", and "Contact" in no collection) and API
  * (Reference with "Endpoints"). Every article says "widget", with a section close to QUESTION.
  */
-beforeEach(async () => {
+beforeEach(() => buildDocs());
+
+// The file's cold start (the first sign-in, the docs operations' and every reading way's first run) once, here: billed
+// to whichever test came first, it took that test past its time on a loaded runner.
+beforeAll(async () => {
+  for (const [name, value] of Object.entries({ ...model.env })) {
+    vi.stubEnv(name, value);
+  }
+  owner = await signUp("Owner");
+  project = await createProject(owner);
+  await buildDocs();
+  await seen(null);
+  await seen(owner);
+  vi.unstubAllEnvs();
+});
+
+async function buildDocs() {
   await prisma.readerGroup.createMany({
     data: ["enterprise", "beta"].map((key) => ({ projectId: project.id, key, name: key[0]!.toUpperCase() + key.slice(1), conditions: inGroupNamed(key) })),
   });
@@ -146,7 +162,7 @@ beforeEach(async () => {
     const { slug } = await call(createArticle, as(), { title, body, collection });
     await call(publishArticle, as(), { slug });
   }
-});
+}
 
 const params = (slug?: string) => ({ params: Promise.resolve({ project: project.slug, ...(slug && { slug }) }) });
 /** The strings in a server component's output (without rendering the components in it). */
@@ -207,7 +223,8 @@ describe("each level restricts what's under it", () => {
   test("a tab for signed-in readers: hidden from people signed out, there for anyone signed in", async () => {
     await restrict("tab", "api", "SIGNED_IN");
     expect(await seen(null)).toEqual(everyWay(["contact", "getting-started"], false));
-    expect(await seen(await signUp("Stranger"))).toEqual(everyWay(ALL));
+    const stranger = await signUp("Stranger");
+    expect(await seen(stranger)).toEqual(everyWay(ALL));
     expect(await seen(await ssoReader([]))).toEqual(everyWay(ALL));
     expect(await seen(owner)).toEqual(everyWay(ALL));
     // Its tab and collection pages too.
@@ -215,7 +232,7 @@ describe("each level restricts what's under it", () => {
     expect(await docsPage(project.slug, "api")).toBeNull();
     expect(await docsPage(project.slug, "reference")).toBeNull();
     expect((await docsContents(project.slug)).tabs.map((t) => t.slug)).toEqual(["guides"]);
-    actAs(await signUp("Stranger"));
+    actAs(stranger);
     expect(await docsPage(project.slug, "api")).toMatchObject({ kind: "tab" });
     expect(await docsPage(project.slug, "reference")).toMatchObject({ kind: "collection" });
   });
