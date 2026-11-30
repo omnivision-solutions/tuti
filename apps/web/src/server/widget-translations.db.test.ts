@@ -69,6 +69,18 @@ test("Home's heading, greeting and quick links are translated into a language ke
   expect(await stored()).toEqual({ de: { auto: true, texts: { "Hi!": "Hallo!", Status: "Status", "How can we help?": "Wie können wir helfen?" } } });
 });
 
+test("a save changing only the greeting, or only the quick links, has them translated too", async () => {
+  await german();
+  model.reply(labelsReply({ "0.n": "Hallo!" }));
+  await call(updateWidgetSettings, as(), { greeting: "Hi!" });
+  await languageTranslationsDone();
+  expect(await stored()).toEqual({ de: { auto: true, texts: { "Hi!": "Hallo!" } } });
+  model.reply(labelsReply({ "0.n": "Statusseite" }));
+  await call(updateWidgetSettings, as(), { links: [link("Status")] });
+  await languageTranslationsDone();
+  expect(await stored()).toEqual({ de: { auto: true, texts: { "Hi!": "Hallo!", Status: "Statusseite" } } });
+});
+
 test("words written another way are found by the retry job; Retranslate and a glossary change make them again; the team's own stay; a removed language's go", async () => {
   await german();
   await prisma.project.update({ where: { id: project.id }, data: { widgetTitle: "Board help" } });
