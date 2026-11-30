@@ -1244,6 +1244,8 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
         JSON.stringify({ segments: { "0.n": "Bases", "1.n": "Guides pratiques", "2.n": "Documentation", "3.n": "Demandes de fonctionnalités", "4.n": "Vide" } }),
         '"0.n":"Basics"',
       );
+      // Its API reference's words too (L18).
+      model.otherwise(JSON.stringify({ segments: { r0: "Autre", r1: "Lister les publications", r2: "D'accord" } }), '"r1":"List posts"');
     },
     call: async (caller, slug) => {
       const result = await caller.languages.add({ project: slug, code: "fr" });

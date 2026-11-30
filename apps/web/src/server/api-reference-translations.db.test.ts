@@ -141,6 +141,17 @@ test("Retranslate makes every word again, a glossary change those that use its t
   expect((await german()).de!.words).toEqual({ "Manage posts.": "Posts verwalten.", Posts: "Posts", "List posts": "Posts auflisten", OK: "In Ordnung" });
 });
 
+test("a run going when Retranslate lands writes nothing: the run after it makes the words", async () => {
+  await call(updateLanguages, as(), { languages: [{ code: "de" }] });
+  const stale = { r0: "Alt verwalten.", r1: "Alt", r2: "Alt auflisten", r3: "Alt" };
+  model.reply(reply(stale), () => call(retranslateLanguage, as(), { code: "de" }));
+  model.reply(reply(GERMAN));
+  await call(createApiReference, as(), { name: "API", spec: spec("List posts") });
+  await languageTranslationsDone();
+  expect(model.requests).toHaveLength(2);
+  expect((await german()).de).toEqual({ source: expect.any(String), words: { "Manage posts.": GERMAN.r0, Posts: GERMAN.r1, "List posts": GERMAN.r2, OK: GERMAN.r3 } });
+});
+
 test("a language switched to Manual loses its words, and a job translating meanwhile writes nothing", async () => {
   await add();
   expect(Object.keys((await german()).de!.words)).toHaveLength(4);

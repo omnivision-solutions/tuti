@@ -1126,6 +1126,8 @@ test.each(operations.map((operation) => ({ name: operation.name, operation })))(
   if (["languages.update", "languages.retranslate", "glossary.update"].includes(operation.name)) {
     // A project whose only label is its first board (L14): the other project's, whichever key.
     model.otherwise(JSON.stringify({ segments: { "0.n": "Funktionswünsche" } }), '"0.n":"Feature requests"');
+    // Its API reference's words too (L18), whichever project's key.
+    model.otherwise(JSON.stringify({ segments: { r0: "Andere", r1: "Matrix auflisten" } }), '"r1":"List matrix"');
   }
   // Another project's key: nothing of this project comes back, and nothing changes.
   if (operation.name === "conversations.summarize") {
