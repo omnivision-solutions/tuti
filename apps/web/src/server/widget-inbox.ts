@@ -256,6 +256,8 @@ export async function widgetStartConversation(
   address?: string,
   /** Files they uploaded for it (someone already known here: a new visitor gets their token with this message). */
   attachments: string[] = [],
+  /** The panel's page language (the context's `pageLanguage`): what a message too short to tell is translated from. */
+  pageLanguage?: string,
 ): Promise<Result<{ number: number; visitor?: string }>> {
   const parsed = body.safeParse(text);
   let who = here;
@@ -300,6 +302,7 @@ export async function widgetStartConversation(
       body: parsed.data,
       origin: "WIDGET",
       channel: "WIDGET",
+      pageLanguage,
       // Checked again under the project's lock: starts at once can't all pass the check above.
       perDay: { where: who.where, max: NEW_CONVERSATIONS_PER_DAY },
       // The spam filter: someone the team blocked is blocked here too. A visitor's typed address proves nothing to it.
@@ -357,7 +360,7 @@ export async function widgetUploadAttachment(
 }
 
 /** Adds their message to one of their conversations (opening it again if it was waiting or closed). */
-export async function widgetSendMessage(who: Person, number: number, text: string, attachments: string[] = []): Promise<Result<object>> {
+export async function widgetSendMessage(who: Person, number: number, text: string, attachments: string[] = [], pageLanguage?: string): Promise<Result<object>> {
   const conversation = await theirConversation(who, number);
   if (!conversation) {
     return { error: "Conversation not found" };
@@ -379,7 +382,7 @@ export async function widgetSendMessage(who: Person, number: number, text: strin
     message = await addMessage(
       conversation.id,
       who.projectId,
-      { author: "USER", authorId: who.userId, channel: "WIDGET", body: parsed.data },
+      { author: "USER", authorId: who.userId, channel: "WIDGET", body: parsed.data, pageLanguage },
       files.uploads.length > 0 ? (tx, messageId) => claimUploads(tx, files.uploads, messageId) : undefined,
     );
   } catch (error) {

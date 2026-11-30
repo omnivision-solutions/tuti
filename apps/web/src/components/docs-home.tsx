@@ -8,7 +8,7 @@ import { usePortalLook, useTeamLanguage } from "@/components/portal-look";
 
 /**
  * The docs' home's heading, centred over its search: the team's title and subtitle (Customize → Docs home, in their
- * language), or the defaults (the portal's, in the page's).
+ * language, or translated into the page's), or the defaults (the portal's, in the page's).
  */
 export function DocsHomeHeader() {
   const { docsHome } = usePortalLook();
@@ -16,10 +16,10 @@ export function DocsHomeHeader() {
   const team = useTeamLanguage();
   return (
     <div className="flex flex-col items-center gap-3 text-center">
-      <h1 lang={docsHome.title ? team : undefined} className="font-heading text-[2.25rem] leading-[1.05] font-[650] tracking-[-0.03em] break-words sm:text-[3.5rem]">
+      <h1 lang={docsHome.title ? (docsHome.lang ?? team) : undefined} className="font-heading text-[2.25rem] leading-[1.05] font-[650] tracking-[-0.03em] break-words sm:text-[3.5rem]">
         {docsHome.title || t("headingTitle")}
       </h1>
-      <p lang={docsHome.subtitle ? team : undefined} className="text-base text-muted-foreground sm:text-lg">
+      <p lang={docsHome.subtitle ? (docsHome.lang ?? team) : undefined} className="text-base text-muted-foreground sm:text-lg">
         {docsHome.subtitle || t("headingSubtitle")}
       </p>
     </div>

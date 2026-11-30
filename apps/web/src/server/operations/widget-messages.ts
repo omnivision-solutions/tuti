@@ -10,13 +10,14 @@ import {
   widgetStartConversation,
   widgetUploadAttachment,
 } from "../widget-inbox";
+import { languageOfPage } from "../portal-language";
 import { messagesPerson, type WidgetPerson } from "../widget-person";
 import { type Context, defineOperation, OperationError } from "./define";
 
 /**
  * The widget's Messages (docs/plan.md, Support inbox), for whoever's here: the widget's person by their token, the
- * portal's own signed-in reader, or a signed-out visitor by their token (messagesPerson), whatever the portal's privacy
- * (`access: "messages"`). Internal: the panel's own reads and saves. Refused while the project's Messages are off.
+ * portal's own signed-in reader, or a signed-out visitor by their token (messagesPerson); on a private portal only its
+ * readers (`access: "messages"`). Internal: the panel's own reads and saves. Refused while the project's Messages are off.
  */
 
 /** What widget-inbox.ts says of a conversation that isn't one of theirs. */
@@ -169,7 +170,7 @@ export const startWidgetMessages = defineOperation({
   input: z.object({ text, email: z.string().max(400).optional(), attachments }),
   output: z.object({ number: z.number().int(), visitor: z.string().optional() }),
   run: async (context, { text, email, attachments }) =>
-    answered(await widgetStartConversation(context.projectId, await messagesPerson(context), text, email, attachments)),
+    answered(await widgetStartConversation(context.projectId, await messagesPerson(context), text, email, attachments, await languageOfPage(context.projectId, context.pageLanguage))),
 });
 
 export const uploadWidgetAttachment = defineOperation({
@@ -197,7 +198,7 @@ export const sendWidgetMessage = defineOperation({
   scope: "write",
   input: z.object({ number, text, attachments }),
   output: z.object({}),
-  run: async (context, { number, text, attachments }) => answered(await widgetSendMessage(await here(context), number, text, attachments)),
+  run: async (context, { number, text, attachments }) => answered(await widgetSendMessage(await here(context), number, text, attachments, await languageOfPage(context.projectId, context.pageLanguage))),
 });
 
 export const askWidgetPerson = defineOperation({

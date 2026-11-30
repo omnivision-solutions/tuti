@@ -1,5 +1,6 @@
-import { labelIn } from "@tuti/jobs";
+import { labelIn, textIn } from "@tuti/jobs";
 
+import type { DocsHome, LookLink } from "@/lib/portal-look";
 import { portalLanguage } from "@/lib/portal-request";
 
 /**
@@ -20,4 +21,29 @@ export async function boardNames(languages?: { language: string | null; defaultL
     }
     return { ...board, lang: defaultLanguage ?? undefined };
   };
+}
+
+/**
+ * The docs home's title and subtitle in `language` where they're translated and current (docs/plan.md, Languages, L15),
+ * with that language as its `lang`; else the team's, as they are (marked with the team's language by the page). None
+ * where the team has neither.
+ */
+export function docsHomeIn(home: DocsHome, translations: unknown, language: string | null | undefined): DocsHome {
+  // Without words of the team's, the portal's own (already in the reader's language), whatever translation is left.
+  if (!home.title && !home.subtitle) {
+    return home;
+  }
+  const translated = labelIn({ name: home.title, description: home.subtitle, translations }, language);
+  return translated ? { ...home, title: translated.name, subtitle: translated.description, lang: language! } : home;
+}
+
+/**
+ * The team's links with their labels in `language` where they're translated (docs/plan.md, Languages, L15), each marked
+ * with that language as its `lang`; else as they are (marked with the team's language by the page).
+ */
+export function linksIn(links: LookLink[], translations: unknown, language: string | null | undefined): LookLink[] {
+  return links.map((link) => {
+    const translated = textIn(translations, language, link.label);
+    return translated ? { ...link, label: translated, lang: language! } : link;
+  });
 }

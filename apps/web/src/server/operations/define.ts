@@ -78,8 +78,9 @@ type Fields<I extends z.ZodType> = {
    * Who may run it: the project's team, only its owners and admins (project settings, like the Settings page), only its
    * owners (settings only they change, like Autopilot's: a key works only while whoever created it owns the project),
    * anyone signed in who may post in the project, or anyone who can read its portal, signed in or not (a visitor
-   * too). `messages`: the widget's Messages, for whoever writes in it (a visitor, the widget's person, someone signed in),
-   * whatever the portal's privacy, as the support inbox has always been (the operation says who: messagesPerson). Keys
+   * too). `messages`: the widget's Messages, for whoever writes in it (a visitor, the widget's person, someone signed in)
+   * and may read the portal: anyone on a public one, its readers on a private one (the operation says who:
+   * messagesPerson). Keys
    * count as the team, with their creator's current role. `account`: the account's own, acting in no project (the projects
    * someone is on): someone signed in to the app, never a key, a visitor, the widget's person or a portal's session; its
    * run's `projectId` is empty. `public`: signing in itself (a sign-in link, a password reset), for anyone, signed in or
@@ -207,7 +208,7 @@ const roleIn = async (projectId: string, userId: string) =>
  * act in the project (canActIn: not another project's single sign-on user, a reader of a private portal); `reader`
  * needs someone who can read the project's portal (`mayRead`: the middleware's answer for the request's reader, its
  * preview and widget cookies included; else the actor's), and a key counts as the team; `messages` lets in whoever writes
- * in the widget's Messages, whatever the portal's privacy (the operation decides who: messagesPerson). A visitor (nobody
+ * in the widget's Messages and can read the portal, as `reader` (the operation decides who: messagesPerson). A visitor (nobody
  * signed in) acts only where `access` is `reader` or `messages`, and the widget's person (`viaWidget`) only where it's
  * `anyone`, `reader` or `messages`. `role`: the actor's, when the caller already read it. Returns the context to run
  * with (with `ownerId` for owner operations).
@@ -240,7 +241,7 @@ export async function authorize<C extends Context>(
     if (operation.access !== "reader" && operation.access !== "messages") {
       throw new OperationError(401, "unauthorized", "Sign in to do this");
     }
-    if (operation.access === "reader" && !(await (mayRead ?? (() => canRead(null)))())) {
+    if (!(await (mayRead ?? (() => canRead(null)))())) {
       throw refusedReader();
     }
     return context;
@@ -264,7 +265,7 @@ export async function authorize<C extends Context>(
   if (needsRole && !current) {
     throw new OperationError(403, "forbidden", actor.kind === "apiKey" ? "This API key stopped working when whoever created it left the team" : "You're not on this project's team");
   }
-  if (operation.access === "reader" && actor.kind === "user" && !(await (mayRead ?? (() => canRead(userId)))())) {
+  if ((operation.access === "reader" || operation.access === "messages") && actor.kind === "user" && !(await (mayRead ?? (() => canRead(userId)))())) {
     throw refusedReader();
   }
   if (operation.access === "anyone" && actor.kind === "user" && !(await (await import("../membership")).canActIn(userId, projectId))) {

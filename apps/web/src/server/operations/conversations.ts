@@ -1035,6 +1035,8 @@ export async function startConversation(
     body: string;
     origin: ConversationOrigin;
     channel: MessageChannel;
+    /** A widget message: its page's language (ConversationMessage's `pageLanguage`). */
+    pageLanguage?: string;
     /** Messages after the user's first, oldest first: an AI answer and the AI's summary as a note, for an escalated question. */
     then?: { author: "AI"; body: string; note?: boolean }[];
     /** Refused (429) when the conversations `where` matches started this many in the last day: checked under the lock, so starts at once can't all pass. */
@@ -1099,6 +1101,7 @@ export async function startConversation(
         authorId: start.userId,
         channel: start.channel,
         body: start.body,
+        pageLanguage: start.pageLanguage ?? null,
         ...start.received,
         createdAt: now,
       },
@@ -1155,6 +1158,8 @@ export async function addMessage(
     /** A translated reply: the team's own text, and the language `body` is in. */
     teamText?: string;
     language?: string;
+    /** A widget message: its page's language (ConversationMessage's `pageLanguage`). */
+    pageLanguage?: string;
   } & Partial<ReceivedEmail>,
   /** More to write in the same transaction (a received email's status), with the new message's id. */
   alongside?: (tx: Prisma.TransactionClient, messageId: string) => Promise<void>,

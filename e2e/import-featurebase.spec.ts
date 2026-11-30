@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { expect, test } from "./fixtures";
-import { FAKE_FEATUREBASE_KEY, FAKE_FEATUREBASE_LIMITED_KEY, FAKE_FEATUREBASE_SLOW_KEY } from "@tuti/testkit";
+import { FAKE_FEATUREBASE_GERMAN_KEY, FAKE_FEATUREBASE_KEY, FAKE_FEATUREBASE_LIMITED_KEY, FAKE_FEATUREBASE_SLOW_KEY } from "@tuti/testkit";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, CLOUD_URL, cloudPortalUrl, portalUrl } from "./env";
@@ -592,4 +592,58 @@ test("the inbox comes across from Featurebase: its conversations with their mess
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: "How do I reset my password?" })).toHaveCount(1);
   await expect(rows.filter({ hasText: "Dark mode?" })).toHaveCount(1);
+});
+
+test("a help center in another language asks first: the new portal takes its language, then the import starts", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await owner.goto("/app/new");
+  await owner.getByLabel("Name").fill("Acme");
+  await owner.getByLabel("URL").fill(slug);
+  await owner.getByRole("button", { name: "Create project" }).click();
+  await owner.waitForURL(`**/app/${slug}/setup`);
+  await owner.getByRole("radio", { name: /^Featurebase/ }).check();
+  for (const part of ["Team", "Contacts", "Profile pictures"]) {
+    await owner.getByRole("checkbox", { name: new RegExp(`^${part}`) }).uncheck();
+  }
+  await owner.getByRole("checkbox", { name: /^Help center/ }).check();
+  await owner.getByRole("textbox", { name: "API key" }).fill(FAKE_FEATUREBASE_GERMAN_KEY);
+
+  // Its help center is in German: asked before anything changes; Cancel leaves the portal as it is.
+  const start = owner.getByRole("button", { name: "Check the key and start" });
+  await start.click();
+  const dialog = owner.getByRole("alertdialog", { name: "Change your portal's language?" });
+  await expect(dialog).toContainText("Your portal's language becomes Deutsch, including its own text.");
+  await checkpoint(owner, "setup-featurebase-language");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(owner.getByRole("textbox", { name: "API key" })).toHaveValue(FAKE_FEATUREBASE_GERMAN_KEY);
+
+  await start.click();
+  // Asked again (that start answered) before the next is held.
+  await expect(dialog).toBeVisible();
+  // While it starts (its request held here), the dialog stays: Cancel and Escape don't close it under the change.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const startRequest = "**/api/trpc/imports.start**";
+  await owner.route(startRequest, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await dialog.getByRole("button", { name: "Change and import" }).click();
+  await expect(dialog.getByRole("button", { name: "Checking the key…" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  // Open, not closing: a closing dialog stays visible through its animation, so visible alone would pass either way.
+  await owner.keyboard.press("Escape");
+  await expect(dialog).toHaveAttribute("data-open");
+  release();
+  await owner.unroute(startRequest);
+  await expect(owner.getByRole("status").filter({ hasText: "Featurebase" })).toContainText("Imported from Featurebase.", { timeout: 30_000 });
+  await expect(dialog).toHaveCount(0);
+
+  // The portal is in German now.
+  await owner.goto(`/app/${slug}/settings/languages`);
+  await expect(owner.getByRole("region", { name: "Languages" }).getByRole("combobox", { name: "Default language" })).toContainText("Deutsch");
 });

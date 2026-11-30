@@ -135,6 +135,9 @@ export type FerndeskArticle = {
   updatedAt: string;
 };
 
+/** An article's translation (GET /v1/articles/{id}/translations/{locale}?format=html); its list (GET …/translations) has `language` and `status` only. */
+export type FerndeskTranslation = { language: string; title?: string | null; contentHtml?: string | null; url?: string | null; status?: string | null };
+
 /** An article's open draft (GET /v1/articles/{id}/drafts, without its body; GET …/drafts/{draftId} with it). */
 export type FerndeskDraft = { id: string; language: string | null; status: string; stale: boolean; title?: string | null; contentHtml?: string | null };
 

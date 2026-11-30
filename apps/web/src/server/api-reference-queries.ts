@@ -1,8 +1,10 @@
 import { prisma } from "@tuti/db";
-import { type ApiDoc, type ApiReferenceState, onHelpCenter } from "@tuti/shared/api-reference";
+import { type ApiDoc, apiDocIn, type ApiReferenceState, type ApiReferenceTranslations, onHelpCenter } from "@tuti/shared/api-reference";
 import { cache } from "react";
 
 import { locks, readable, restricted } from "@/lib/read-access";
+import type { SpecWords } from "@/lib/api-reference";
+import { portalLanguage } from "@/lib/portal-request";
 import { levelSelect } from "@/lib/reader-groups";
 
 import { firstTabLevel } from "./docs-queries";
@@ -31,21 +33,31 @@ export const apiReferencePage = cache(async (projectSlug: string, slug: string) 
       tryIt: true,
       doc: true,
       state: true,
+      translations: true,
       tab: { select: { slug: true, ...levelSelect } },
     },
   });
   if (!row) {
     return null;
   }
+  // The spec's words in the address's language where they're translated (docs/plan.md, Languages, L18), the rest as written.
+  const { language, defaultLanguage } = await portalLanguage().catch(() => ({ language: null, defaultLanguage: null }));
+  const translated = language && language !== defaultLanguage ? (row.translations as ApiReferenceTranslations)[language] : undefined;
   const spec = row.doc as unknown as ApiDoc;
-  const { groups, operations, types } = shownInOrder(spec, row.state);
+  const help = shownInOrder(spec, row.state);
   // Only what's on the help center: never an operation, group or type the team hid, nor what the reader warned the team of,
-  // nor a signing scheme only hidden operations use (the help center shows the schemes its operations name).
-  const used = new Set(operations.flatMap((operation) => operation.auth.flat()));
-  const doc: ApiDoc = { ...spec, auth: spec.auth.filter((scheme) => used.has(scheme.key)), groups, operations, types, warnings: [] };
+  // nor a signing scheme only hidden operations use (the help center shows the schemes its operations name). Translated
+  // after that, so nothing else's words come with it.
+  const used = new Set(help.operations.flatMap((operation) => operation.auth.flat()));
+  const onIt: ApiDoc = { ...spec, auth: spec.auth.filter((scheme) => used.has(scheme.key)), ...help, warnings: [] };
+  // The words made before a Retranslate or a glossary change are shown until theirs replace them.
+  const shown = translated ? apiDocIn(onIt, { ...translated.old, ...translated.words }) : { doc: onIt, whole: new Set<string>() };
+  const { doc } = shown;
+  const { groups, operations } = doc;
   const level = row.tab ?? (await firstTabLevel(row.projectId));
   const isRestricted = restricted([level]);
   const reader = isRestricted ? await currentReader(row.projectId) : null;
+  const words: SpecWords = { translated: [...shown.whole], language: language ?? undefined, team: defaultLanguage ?? undefined };
   const reference = { slug: row.slug, name: row.name };
   const tab = row.tab?.slug ?? null;
   if (!readable(reader, level)) {
@@ -53,12 +65,15 @@ export const apiReferencePage = cache(async (projectSlug: string, slug: string) 
       return null;
     }
     // Picked field by field: nothing of what they say.
-    return { kind: "locked" as const, reference, tab, operations: operations.map(({ slug, title }) => ({ slug, title })), signedIn: reader?.signedIn ?? false };
+    // Its words' languages too, of the titles alone.
+    const titles = words.translated.filter((text) => operations.some((operation) => operation.title === text));
+    return { kind: "locked" as const, reference, tab, words: { ...words, translated: titles }, operations: operations.map(({ slug, title }) => ({ slug, title })), signedIn: reader?.signedIn ?? false };
   }
   return {
     kind: "reference" as const,
     reference: { ...reference, baseUrl: row.baseUrl, treeStyle: row.treeStyle, tryIt: row.tryIt },
     tab,
+    words,
     doc,
     groups,
     operations,

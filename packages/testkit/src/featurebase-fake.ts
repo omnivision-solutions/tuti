@@ -14,6 +14,8 @@ export const FAKE_FEATUREBASE_SLOW_KEY = "sk_fake_featurebase_slow";
  * answered 429, asking for ten minutes (Retry-After): an import that waits for its rate limit.
  */
 export const FAKE_FEATUREBASE_LIMITED_KEY = "sk_fake_featurebase_limited";
+/** A key the fake also takes whose help center is in German (its `defaultLocale`): an import's confirm step asks about the portal's language. */
+export const FAKE_FEATUREBASE_GERMAN_KEY = "sk_fake_featurebase_german";
 
 type Row = Record<string, unknown>;
 
@@ -544,7 +546,8 @@ export async function startFeaturebaseFake(): Promise<FeaturebaseFake> {
     fake.requests.push(`${req.method} ${url.pathname}${url.search}`);
     const slow = req.headers.authorization === `Bearer ${FAKE_FEATUREBASE_SLOW_KEY}`;
     const limited = req.headers.authorization === `Bearer ${FAKE_FEATUREBASE_LIMITED_KEY}`;
-    if (req.headers.authorization !== `Bearer ${FAKE_FEATUREBASE_KEY}` && !slow && !limited) {
+    const german = req.headers.authorization === `Bearer ${FAKE_FEATUREBASE_GERMAN_KEY}`;
+    if (req.headers.authorization !== `Bearer ${FAKE_FEATUREBASE_KEY}` && !slow && !limited && !german) {
       return send(401, { success: false, message: "Invalid API key" });
     }
     if (limited && url.searchParams.get("limit") === "100") {
@@ -595,7 +598,8 @@ export async function startFeaturebaseFake(): Promise<FeaturebaseFake> {
       const detail = "detail" in list ? list.detail : undefined;
       const rows = (list.rows as (Row | null)[])
         .filter((row) => (list.rows !== fake.fixtures.articles && list.rows !== fake.fixtures.changelogs) || state === "all" || row?.state === state)
-        .map((row) => (row && detail ? Object.fromEntries(Object.entries(row).filter(([key]) => !detail.includes(key))) : row));
+        .map((row) => (row && detail ? Object.fromEntries(Object.entries(row).filter(([key]) => !detail.includes(key))) : row))
+        .map((row) => (row && german && list.rows === fake.fixtures.helpCenters ? { ...row, defaultLocale: "de", locale: "de" } : row));
       // Changelog entries by date, newest first unless `sortOrder` says asc, as Featurebase sorts them.
       if (list.rows === fake.fixtures.changelogs) {
         const asc = url.searchParams.get("sortOrder") === "asc";

@@ -12,13 +12,22 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useDocsSaves } from "@/components/docs-saves";
+import { DOCS_SUBTITLE_MAX, DOCS_TITLE_MAX } from "@/lib/portal-look";
 
 export type LabelTranslationRow = { language: string; native: string; name: string | null; description?: string | null; keepUpToDate: boolean };
-/** What's translated: a collection or a board (a name and description), or a tab (a name). */
-type Kind = "collection" | "tab" | "board";
+/** What's translated: a collection or a board (a name and description), a tab (a name), or the docs home (a title and subtitle). */
+type Kind = "collection" | "tab" | "board" | "docsHome";
 /** Each kind's limits, as its operation's. */
-const NAME_MAX: Record<Kind, number> = { collection: 60, tab: 40, board: 60 };
-const DESCRIPTION_MAX: Partial<Record<Kind, number>> = { collection: 300, board: 280 };
+const NAME_MAX: Record<Kind, number> = { collection: 60, tab: 40, board: 60, docsHome: DOCS_TITLE_MAX };
+const DESCRIPTION_MAX: Partial<Record<Kind, number>> = { collection: 300, board: 280, docsHome: DOCS_SUBTITLE_MAX };
+/** Its fields' names: the docs home's are a title and subtitle (either may be empty). */
+const fields = (kind: Kind) => (kind === "docsHome" ? { name: "Title", description: "Subtitle", word: "title" } : { name: "Name", description: "Description", word: "name" });
+/**
+ * What of the default language's readers see where it's not translated: a label's name; the docs home's title, subtitle,
+ * or both, as the team wrote them (`own`: which; where it wrote none, the portal's own words are already in the reader's).
+ */
+const shownWord = (kind: Kind, own?: { title: boolean; subtitle: boolean }) =>
+  kind === "docsHome" && own ? (own.title && own.subtitle ? "title and subtitle" : own.subtitle ? "subtitle" : "title") : fields(kind).word;
 
 /**
  * A collection's, a tab's or a board's settings → Translations (docs/plan.md, Languages, L13 and L14): a row per language with its name (and a
@@ -31,6 +40,7 @@ export function LabelTranslations({
   defaultName,
   translations,
   ai,
+  own,
 }: {
   kind: Kind;
   projectSlug: string;
@@ -40,19 +50,21 @@ export function LabelTranslations({
   translations: LabelTranslationRow[];
   /** AI is on on this server: Keep up to date is offered. */
   ai: boolean;
+  /** The docs home's: whether the team wrote a title and a subtitle (what readers see where it's not translated). */
+  own?: { title: boolean; subtitle: boolean };
 }) {
   return (
     <SettingsCard title="Translations">
       <ul aria-label="Translations" className="flex flex-col divide-y">
         {translations.map((row) => (
-          <TranslationRow key={row.language} kind={kind} projectSlug={projectSlug} slug={slug} defaultName={defaultName} row={row} ai={ai} />
+          <TranslationRow key={row.language} kind={kind} projectSlug={projectSlug} slug={slug} defaultName={defaultName} row={row} ai={ai} word={shownWord(kind, own)} />
         ))}
       </ul>
     </SettingsCard>
   );
 }
 
-function TranslationRow({ kind, projectSlug, slug, defaultName, row, ai }: { kind: Kind; projectSlug: string; slug: string; defaultName: string; row: LabelTranslationRow; ai: boolean }) {
+function TranslationRow({ kind, projectSlug, slug, defaultName, row, ai, word }: { kind: Kind; projectSlug: string; slug: string; defaultName: string; row: LabelTranslationRow; ai: boolean; word: string }) {
   const [open, setOpen] = useState(false);
   const translated = row.name !== null;
   return (
@@ -68,9 +80,11 @@ function TranslationRow({ kind, projectSlug, slug, defaultName, row, ai }: { kin
       <div className="flex min-w-0 flex-1 flex-col">
         {translated ? (
           <>
-            <span lang={row.language} className="font-medium break-words">
-              {row.name}
-            </span>
+            {row.name && (
+              <span lang={row.language} className="font-medium break-words">
+                {row.name}
+              </span>
+            )}
             {row.description && (
               <span lang={row.language} className="text-sm break-words text-muted-foreground">
                 {row.description}
@@ -83,7 +97,7 @@ function TranslationRow({ kind, projectSlug, slug, defaultName, row, ai }: { kin
           </>
         ) : (
           // Being translated only while something will (AI on, not a sample): else it's not, whatever it was set to.
-          <span className="text-sm text-muted-foreground">{row.keepUpToDate && ai ? `Being translated: readers see the ${defaultName} name` : `Not translated: readers see the ${defaultName} name`}</span>
+          <span className="text-sm text-muted-foreground">{row.keepUpToDate && ai ? `Being translated: readers see the ${defaultName} ${word}` : `Not translated: readers see the ${defaultName} ${word}`}</span>
         )}
       </div>
       {translated && (
@@ -160,7 +174,7 @@ function TranslationDialog({
               // Closed in the save's transition, so it commits with the save's refresh: opened again, the dialog reads the
               // saved row, not the one from before (a close straight after the await lands first).
               startTransition(() => onOpenChange(false));
-              toast.success(`Saved the ${row.native} name`);
+              toast.success(`Saved the ${row.native} ${fields(kind).word}`);
             });
           }}
         >
@@ -169,7 +183,7 @@ function TranslationDialog({
           </DialogHeader>
           <div className="flex flex-col gap-2">
             <label htmlFor={`${id}-name`} className="text-sm font-medium">
-              Name
+              {fields(kind).name}
             </label>
             <Input
               id={`${id}-name`}
@@ -177,7 +191,8 @@ function TranslationDialog({
               lang={row.language}
               defaultValue={row.name ?? ""}
               maxLength={NAME_MAX[kind]}
-              required={!keep}
+              // The docs home's may be empty (its subtitle alone).
+              required={!keep && kind !== "docsHome"}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? `${id}-error` : undefined}
               onChange={() => setKeep(false)}
@@ -186,7 +201,7 @@ function TranslationDialog({
           {DESCRIPTION_MAX[kind] && (
             <div className="flex flex-col gap-2">
               <label htmlFor={`${id}-description`} className="text-sm font-medium">
-                Description
+                {fields(kind).description}
               </label>
               <Textarea id={`${id}-description`} name="description" lang={row.language} defaultValue={row.description ?? ""} maxLength={DESCRIPTION_MAX[kind]} className="min-h-16" onChange={() => setKeep(false)} />
             </div>

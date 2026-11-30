@@ -649,6 +649,7 @@
     "helpCenter": "Centro de ayuda",
     "messages": "Mensajes",
     "whatsNew": "Novedades",
+    "newUpdates": "{label}, novedades",
     "newCount": "{count, plural, one {# nueva} other {# nuevas}}",
     "unread": "No leído",
     "close": "Cerrar",
@@ -788,5 +789,8 @@
     "unreadable": "Parte de este texto no se puede mostrar aquí, probablemente por una actualización recién publicada. Recarga la página para editarlo: hasta entonces no se puede guardar nada en esta página, y el texto guardado se queda como está.",
     "imageUnusable": "{name} no se pudo usar como imagen",
     "imageTooLong": "La imagen está tardando demasiado. Inténtalo de nuevo."
+  },
+  "project": {
+    "defaultBoard": "Solicitudes de funciones"
   }
 }

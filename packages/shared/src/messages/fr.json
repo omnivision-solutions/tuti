@@ -649,6 +649,7 @@
     "helpCenter": "Centre d’aide",
     "messages": "Messages",
     "whatsNew": "Nouveautés",
+    "newUpdates": "{label}, nouveautés",
     "newCount": "{count, plural, one {# nouvelle} other {# nouvelles}}",
     "unread": "Non lu",
     "close": "Fermer",
@@ -788,5 +789,8 @@
     "unreadable": "Une partie de ce texte ne peut pas s’afficher ici, sans doute à cause d’une mise à jour qui vient de sortir. Rechargez la page pour le modifier : rien sur cette page ne peut être enregistré d’ici là, et le texte enregistré reste tel quel.",
     "imageUnusable": "{name} n’a pas pu être utilisé comme image",
     "imageTooLong": "L’image prend trop de temps. Réessayez."
+  },
+  "project": {
+    "defaultBoard": "Demandes de fonctionnalités"
   }
 }

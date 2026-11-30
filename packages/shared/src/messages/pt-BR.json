@@ -649,6 +649,7 @@
     "helpCenter": "Central de ajuda",
     "messages": "Mensagens",
     "whatsNew": "Novidades",
+    "newUpdates": "{label}, novidades",
     "newCount": "{count, plural, one {# nova} other {# novas}}",
     "unread": "Não lido",
     "close": "Fechar",
@@ -788,5 +789,8 @@
     "unreadable": "Parte deste texto não pode ser mostrada aqui, provavelmente por causa de uma atualização que acabou de sair. Recarregue a página para editá-lo: nada nesta página pode ser salvo até lá, e o texto salvo continua como está.",
     "imageUnusable": "{name} não pôde ser usado como imagem",
     "imageTooLong": "A imagem está demorando demais. Tente de novo."
+  },
+  "project": {
+    "defaultBoard": "Solicitações de recursos"
   }
 }

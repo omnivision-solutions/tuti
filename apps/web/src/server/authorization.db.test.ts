@@ -124,6 +124,13 @@ beforeAll(async () => {
   // An article of theirs with the fixture's draft's slug: a row taking this project's revision ids reaches the revision
   // check through their own article (another project's revision, through it, reads nothing).
   await prisma.article.create({ data: { projectId: otherProject.id, slug: "matrix-draft", title: "Their draft" } });
+  // Their own post #1 and published changelog entry #1: a row taking this project's comment ids gets past the post or
+  // entry to the comment's check (another project's comment, through them, reaches nothing).
+  await prisma.post.create({ data: { projectId: otherProject.id, boardId: otherProject.boards[0]!.id, authorId: users.outsider.id, number: 1, title: "Their post", body: "" } });
+  await prisma.changelogEntry.create({ data: { projectId: otherProject.id, number: 1, title: "Their entry", publishedAt: new Date() } });
+  // Messages on, so its "Ask a person" and the widget's Messages refuse another project's ids and its private portal's
+  // non-readers for that, not for being off.
+  await prisma.project.update({ where: { id: otherProject.id }, data: { postCount: 1, changelogCount: 1, supportInbox: true } });
 });
 
 afterAll(() => Promise.all([s3.close(), receiver.close(), model.close(), dns.close(), site.close(), githubFake.close(), stripe.close(), featurebaseFake.close(), ses.close(), browserUse.close()]));
@@ -918,6 +925,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     allowed: "signed in",
     refusesSsoUsers: true,
     uploadersOwn: true,
+    takesIds: true,
     scope: "write",
     seed: (f) =>
       prisma.changelogComment.upsert({
@@ -936,6 +944,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     refusesSsoUsers: true,
     peopleOnly: true,
     uploadersOwn: true,
+    takesIds: true,
     scope: "write",
     call: (caller, slug, f) => caller.changelogComments.update({ project: slug, number: 1, id: f.entryCommentId, body: `Edited by the matrix ${crypto.randomUUID()}` }),
   },
@@ -1040,7 +1049,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   // A post's comment and its like, from the portal's and the team's post pages: anyone who may act in the project.
   "commandMenu.search": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.commandMenu.search({ project: slug, q: "matrix" }) },
   "comments.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.comments.create({ project: slug, number: 1, body: "Me too" }) },
-  "comments.like": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug, f) => caller.comments.like({ project: slug, number: 1, id: f.commentId, liked: true }) },
+  "comments.like": { allowed: "signed in", refusesSsoUsers: true, takesIds: true, scope: "write", call: (caller, slug, f) => caller.comments.like({ project: slug, number: 1, id: f.commentId, liked: true }) },
   "comments.list": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.comments.list({ project: slug, number: 1 }) },
   "companies.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.companies.list({ project: slug }) },
   // Its details beside it (who it's with is inbox.conversation's `person`): its Activity, and its posts (Link a post's
@@ -1115,6 +1124,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     allowed: "signed in",
     refusesSsoUsers: true,
     uploadersOwn: true,
+    takesIds: true,
     scope: "write",
     seed: async (f) => {
       const { escalatedAt } = await prisma.docsQuestion.findUniqueOrThrow({ where: { id: f.questionId }, select: { escalatedAt: true } });
@@ -1135,6 +1145,12 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "docs.portalSearch": { allowed: "public", scope: "read", call: (caller, slug) => caller.docs.portalSearch({ project: slug, q: "invite" }) },
   "docs.tab": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.tab({ project: slug, slug: "docs" }) },
   "docs.tree": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.tree({ project: slug }) },
+  "docsHome.getTranslations": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docsHome.getTranslations({ project: slug }) },
+  "docsHome.updateTranslation": {
+    allowed: "ADMIN",
+    scope: "write",
+    call: (caller, slug) => caller.docsHome.updateTranslation({ project: slug, language: "de", keepUpToDate: false, title: "Hilfe", subtitle: "" }),
+  },
   "domain.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.domain.get({ project: slug }) },
   // Back for the next caller once one removed it.
   "domain.remove": {
@@ -1258,6 +1274,8 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
         JSON.stringify({ segments: { "0.n": "Bases", "1.n": "Guides pratiques", "2.n": "Documentation", "3.n": "Demandes de fonctionnalités", "4.n": "Vide" } }),
         '"0.n":"Basics"',
       );
+      // Its API reference's words too (L18).
+      model.otherwise(JSON.stringify({ segments: { r0: "Autre", r1: "Lister les publications", r2: "D'accord" } }), '"r1":"List posts"');
     },
     call: async (caller, slug) => {
       const result = await caller.languages.add({ project: slug, code: "fr" });
@@ -1298,6 +1316,12 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     call: (caller, slug) => caller.live.widget({ project: slug }),
   },
   // A teammate's own, for all their projects; a key reads its creator's, but changes nothing.
+  "navigation.getTranslations": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.navigation.getTranslations({ project: slug }) },
+  "navigation.updateTranslation": {
+    allowed: "ADMIN",
+    scope: "write",
+    call: (caller, slug) => caller.navigation.updateTranslation({ project: slug, language: "de", keepUpToDate: false, texts: { Docs: "Doku" } }),
+  },
   "notifications.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.notifications.get({ project: slug }) },
   "notifications.update": { allowed: "MEMBER", scope: "write", peopleOnly: true, call: (caller, slug) => caller.notifications.update({ project: slug, showMessageText: false }) },
   // Powered by tuti's add-on removed (adding is refused on the free plan; removing always works), with plans on for this call only.
@@ -1567,8 +1591,8 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "team.remove": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.team.remove({ project: slug, memberId: f.targetMemberId }) },
   // Anyone who may post in the project may upload; finishing and status are the uploader's own. A person's, never a key's.
   "uploads.create": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, scope: "write", call: (caller, slug) => caller.uploads.create({ project: slug, type: "image/png", size: 1000 }) },
-  "uploads.finish": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "write", call: (caller, slug, f) => caller.uploads.finish({ project: slug, mediaId: f.mediaId }) },
-  "uploads.status": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, scope: "read", call: (caller, slug, f) => caller.uploads.status({ project: slug, mediaId: f.mediaId }) },
+  "uploads.finish": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, takesIds: true, scope: "write", call: (caller, slug, f) => caller.uploads.finish({ project: slug, mediaId: f.mediaId }) },
+  "uploads.status": { allowed: "signed in", refusesSsoUsers: true, peopleOnly: true, uploadersOwn: true, takesIds: true, scope: "read", call: (caller, slug, f) => caller.uploads.status({ project: slug, mediaId: f.mediaId }) },
   "usage.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.usage.get({ project: slug, months: 3 }) },
   // A person from the project's app, made again for the next caller.
   "users.delete": {
@@ -1754,7 +1778,8 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule })))("p
     expect(await procedureOutcome(rule.call(await callerAs(readKey), fixture.slug, fixture))).toBe("FORBIDDEN");
   }
   expect(await snapshot()).toEqual(before);
-  // What anyone who can read a portal may do, on another project's private one (its team only).
+  // What anyone who can read a portal may do, on another project's private one (its team only; its Messages are on, so
+  // the widget's Messages are refused for the privacy, not for being off).
   if (rule.allowed === "public") {
     await prisma.project.update({ where: { id: otherProject.id }, data: { portalAccess: "PRIVATE" } });
     expect(await procedureOutcome(rule.call(await callerAs(users.OWNER), otherProject.slug, fixture))).toMatch(REFUSED);

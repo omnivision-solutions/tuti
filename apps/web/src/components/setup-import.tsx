@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
 
+import { TRPCClientError } from "@trpc/client";
+
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { CardContent, CardFooter } from "@/components/ui/card";
@@ -239,20 +242,25 @@ export function SetupImport({
   // Images and files need media storage: said before starting, while a part that has them is offered.
   const noMedia = !mediaStorage && parts.some(([, part]) => part.media);
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  // The import's confirm step: the help center's language becoming the portal's (imports.start's 409), with the key to start again with.
+  const [confirmLanguage, setConfirmLanguage] = useState<{ message: string; field: HTMLInputElement } | null>(null);
+  const start = (field: HTMLInputElement, takeLanguage?: boolean) => {
     // Starting fresh has no form to send.
     if (from === "fresh") {
       return;
     }
-    const field = event.currentTarget.elements.namedItem("key") as HTMLInputElement;
     const key = field.value;
     startTransition(async () => {
       // The page's refresh below runs inside this transition: Start stays off till the page shows the import running.
-      const result: { error?: string; import?: ImportView } = await trpc.imports.start
-        .mutate({ project: projectSlug, source: from, key, parts: chosen, publishArticles: asksPublish ? publishArticles : undefined, publicPosts: asksVisibility ? publicPosts : undefined })
-        .then((started) => ({ import: started }), (error: unknown) => ({ error: errorMessage(error) }));
+      const result: { error?: string; confirm?: string; import?: ImportView } = await trpc.imports.start
+        .mutate({ project: projectSlug, source: from, key, parts: chosen, publishArticles: asksPublish ? publishArticles : undefined, publicPosts: asksVisibility ? publicPosts : undefined, takeLanguage })
+        .then(
+          (started) => ({ import: started }),
+          (error: unknown) =>
+            error instanceof TRPCClientError && error.shape && error.data?.code === "confirm_language" ? { confirm: errorMessage(error) } : { error: errorMessage(error) },
+        );
       setError(result.error ?? null);
+      setConfirmLanguage(result.confirm ? { message: result.confirm, field } : null);
       if (result.import) {
         // Kept on the server while it runs, not in the page.
         field.value = "";
@@ -261,6 +269,27 @@ export function SetupImport({
       }
     });
   };
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    start(event.currentTarget.elements.namedItem("key") as HTMLInputElement);
+  };
+  const languageDialog = (
+    // Not closed while its start runs: it'd go on unseen.
+    <AlertDialog open={confirmLanguage !== null} onOpenChange={(open) => !open && !pending && setConfirmLanguage(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Change your portal&apos;s language?</AlertDialogTitle>
+          <AlertDialogDescription>{confirmLanguage?.message}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+          <Button disabled={pending} focusableWhenDisabled onClick={() => confirmLanguage && start(confirmLanguage.field, true)}>
+            {pending ? "Checking the key…" : "Change and import"}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
   // While a check runs, its answer is the picked source's: no switching under it.
   const pick = (value: typeof from) => {
     if (pending) {
@@ -277,6 +306,7 @@ export function SetupImport({
     const [where, ...more] = source?.credential.help.split(/(?<=\.) /) ?? [];
     return (
       <form className="contents" onSubmit={onSubmit}>
+        {languageDialog}
         <RefreshWhile on={running} />
         {/* While an import runs only its progress shows: one runs at a time, so there's nothing to pick until it ends. */}
         {source && !running && (
@@ -449,6 +479,7 @@ export function SetupImport({
 
   return (
     <form className="contents" onSubmit={onSubmit}>
+      {languageDialog}
       <RefreshWhile on={running} />
       {/* While an import runs only its progress shows: one runs at a time, so there's nothing to pick until it ends. */}
       {!running && (

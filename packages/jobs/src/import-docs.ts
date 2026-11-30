@@ -2,17 +2,19 @@ import { isDeepStrictEqual } from "node:util";
 
 import { type HtmlContent, htmlToContent, type LeftOut, type LeftOutReason, type MediaImporter } from "@tuti/content/html";
 import { Prisma, prisma } from "@tuti/db";
-import { articleLimit, MAX_ARTICLE_LENGTH } from "@tuti/shared";
+import { articleLimit, isLanguage, type Language, LANGUAGE_CODES, LANGUAGES, languageLimit, MAX_ARTICLE_LENGTH } from "@tuti/shared";
 import { destinationKey, MAX_REDIRECTS, portalPage, redirectFrom, redirectKey } from "@tuti/shared/portal-redirects";
 
 import { recordRevision } from "./article-layers";
-import { freeDocsSlug } from "./docs-slugs";
-import type { FeaturebaseArticle } from "./featurebase";
+import { lostAfterMs, translationSource, versionPublished } from "./article-translation";
+import { freeDocsSlug, freeLanguageSlug } from "./docs-slugs";
+import type { ArticleVersion, FeaturebaseArticle } from "./featurebase";
 import { mediaImporter } from "./import-media";
 import { IMPORT_SOURCES } from "./import-sources";
 import { adminMember, ALREADY_HERE, type ImportJob, loadAdmins, type StepPage, tally } from "./imports";
 import { enqueue } from "./index";
 import { portalAddress } from "./portal-address";
+import { metaOf, sourceSections, versionSections } from "./translation-sections";
 
 /**
  * The help center (docs/plan.md, Switching from Featurebase, I4), in two passes so links between articles resolve
@@ -385,6 +387,138 @@ async function draftOf(job: ImportJob, article: FeaturebaseArticle): Promise<Fea
 
 type Text = { title: string; content: HtmlContent };
 
+/** A source's language code as one Tuti offers (`pt-br` → pt-BR, `de-DE` → de), or null for one it doesn't. */
+export function offeredLanguage(said: string): Language | null {
+  const lower = said.trim().toLowerCase().replace("_", "-");
+  const match = (wanted: string) => LANGUAGE_CODES.find((code) => code.toLowerCase() === wanted) ?? null;
+  return match(lower) ?? match(lower.split("-")[0]!);
+}
+
+/**
+ * Whether the project has `code` among its other languages, adding it (offline, Manual for new pages, translating nothing)
+ * where its plan's limit allows: null when it has it now, else the plan's limit. Under the page's lock.
+ */
+async function haveLanguage(tx: Tx, projectId: string, plan: Parameters<typeof languageLimit>[0], code: Language): Promise<number | null> {
+  const others = (await tx.projectLanguage.findMany({ where: { projectId }, select: { code: true, createdAt: true } })).filter((row) => isLanguage(row.code));
+  if (others.some((row) => row.code === code)) {
+    return null;
+  }
+  const limit = languageLimit(plan);
+  if (limit !== null && 1 + others.length >= limit) {
+    return limit;
+  }
+  // After every language already there, as Settings adds one.
+  const latest = Math.max(0, ...others.map((row) => row.createdAt.getTime() + 1));
+  await tx.projectLanguage.create({ data: { projectId, code, automatic: false, createdAt: new Date(Math.max(Date.now(), latest)) } });
+  return null;
+}
+
+/** An article's version in another language, converted (or why it can't come); null: not converted, as it can't come. */
+type VersionText = { version: ArticleVersion; text: Text | { error: string } | null };
+
+/**
+ * Which of the source's languages a page's versions may come in, read before converting them (no lock held), so a version
+ * that can't come never copies its media: one Tuti offers, not the portal's default, that the project has or that fits
+ * the plan's limit (the save checks again, under the lock).
+ */
+async function versionLanguages(projectId: string) {
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true, language: true, languages: { select: { code: true } } } });
+  const have = new Set(project.languages.map((row) => row.code).filter(isLanguage));
+  const limit = languageLimit(project.plan);
+  let room = limit === null ? Infinity : limit - 1 - have.size;
+  return (locale: string) => {
+    const code = offeredLanguage(locale);
+    if (!code || code === project.language) {
+      return false;
+    }
+    if (!have.has(code) && room > 0) {
+      have.add(code);
+      room--;
+    }
+    return have.has(code);
+  };
+}
+
+/**
+ * An imported article's versions in the source's other languages (docs/plan.md L19), as translations the team writes (Keep
+ * up to date off), each with the source's slug in its language where it's free: published with the article, else its
+ * draft. A language the project hasn't got is added where the plan allows; the rest are counted, not brought. Returns the
+ * versions published, to make searchable once saved.
+ */
+async function saveVersions(
+  tx: Tx,
+  project: { id: string; plan: Parameters<typeof languageLimit>[0]; language: string },
+  article: { id: string; externalId: string; slug: string; published: boolean; at: Date },
+  versions: VersionText[],
+  count: (kind: string, reason: string | null) => void,
+) {
+  const published: { id: string; marker: Date }[] = [];
+  // The media left out of those brought (counted with the article's).
+  const leftOut: LeftOut[] = [];
+  if (versions.length === 0) {
+    return { published, leftOut };
+  }
+  const row = await tx.article.findUniqueOrThrow({ where: { id: article.id }, select: { title: true, description: true, keywords: true, body: true, content: true } });
+  const source = translationSource(row);
+  const parts = sourceSections(source.text);
+  for (const { version, text } of versions) {
+    const code = offeredLanguage(version.locale);
+    if (!code) {
+      count("translations", `in ${version.locale}, a language Tuti doesn't offer (not brought)`);
+      continue;
+    }
+    const name = LANGUAGES[code].name;
+    if (code === project.language) {
+      count("translations", `in ${name}, the portal's default language (not brought)`);
+      continue;
+    }
+    if (text && "error" in text) {
+      count("translations", `${text.error} (not brought)`);
+      continue;
+    }
+    if (await tx.articleTranslation.findUnique({ where: { articleId_language: { articleId: article.id, language: code } }, select: { id: true } })) {
+      count("translations", ALREADY_HERE);
+      continue;
+    }
+    // Not converted: past the plan's limit when the page was read (`limit`, null only were it raised since).
+    const limit = text ? await haveLanguage(tx, project.id, project.plan, code) : languageLimit(project.plan);
+    if (!text || limit !== null) {
+      count("translations", `in ${name}, past the plan's ${limit === null ? "languages" : limit === 1 ? "1 language" : `${limit} languages`} (not brought)`);
+      continue;
+    }
+    count("translations", null);
+    leftOut.push(...text.content.leftOut);
+    const doc = text.content.doc;
+    const sections = metaOf(versionSections(doc, null, parts)) as Prisma.InputJsonValue;
+    const description = version.description?.trim().slice(0, 300) ?? "";
+    // Published with the article; else its draft, which the team publishes once the article is. Its address either way:
+    // the source's slug in its language where it's free (an import's redirects point at it).
+    // Made searchable once saved; a marker as a publish's, so the retry job does it if that's lost.
+    const marker = new Date(Date.now() + lostAfterMs());
+    const { id } = await tx.articleTranslation.create({
+      data: {
+        articleId: article.id,
+        projectId: project.id,
+        language: code,
+        automatic: false,
+        description,
+        ...(article.published
+          ? { title: text.title, content: doc, body: text.content.text, sections, sourceHash: source.hash, publishedAt: article.at, retryAt: marker, tries: 1 }
+          : { draft: { title: text.title, titleEdited: true, content: doc, sections } as Prisma.InputJsonValue }),
+      },
+      select: { id: true },
+    });
+    const wanted = slugOf({ id: article.externalId, slug: version.slug });
+    const slug = await freeLanguageSlug(tx, project.id, code, wanted || text.title, { id, articleId: article.id, slug: null }, article.slug);
+    await tx.articleTranslation.update({ where: { id }, data: { slug, customSlug: Boolean(wanted) } });
+    if (!article.published) {
+      continue;
+    }
+    published.push({ id, marker });
+  }
+  return { published, leftOut };
+}
+
 /**
  * Pass 2: a page of articles' content (those whose content hasn't landed), their media copied and links pointed at
  * their new pages first, outside the lock. Each is published as it was in Featurebase (dated when it was last
@@ -413,6 +547,7 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
   // left out. Past it, an article that isn't the run's first is left whole to the next run (Later), which reads it first
   // and copies its media with time of its own; the first leaves out what didn't make it, so a run always gets on.
   const deadline = started + contentBudget.mediaMs;
+  const versionComes = todo.length > 0 ? await versionLanguages(job.projectId) : () => false;
   const copies = job.startedById ? mediaImporter({ projectId: job.projectId, uploaderId: job.startedById, cache, deadline }) : undefined;
   const late = () => texts.length > 0 && Date.now() >= deadline;
   const media: MediaImporter | undefined =
@@ -430,7 +565,7 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
     });
   // `draftLost`: why its unpublished changes didn't come (the published version did), said in the summary.
   // `drafted`: it has a draft that differs, not converted (the team asked for drafts: only its published text is kept).
-  const texts: { article: FeaturebaseArticle; live: Text | { error: string }; draft: Text | null; draftLost: string | null; drafted: boolean }[] = [];
+  const texts: { article: FeaturebaseArticle; live: Text | { error: string }; draft: Text | null; draftLost: string | null; drafted: boolean; versions: VersionText[] }[] = [];
   // How many of `todo` this run got to (one a source no longer has too): the page is read again for the rest.
   let reached = 0;
   // How long the source asked to be left, when it did after this page had work to save (StepPage's `waitMs`).
@@ -479,7 +614,9 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
     // Its draft is read first, while the page is within its time (contentBudget): converting copies media, which
     // Featurebase's read deadline (import-step's PAGE_READ_MS) doesn't wait for.
     const draftVersion = await draftOf(job, article);
-    const link = await linksTo(job, portal, [article.body ?? "", draftVersion?.body ?? ""]);
+    // Its other languages (docs/plan.md L19), read here too where the list doesn't carry them.
+    const sourceVersions = article.versions ?? (job.read.articleVersions ? await job.read.articleVersions(article) : []);
+    const link = await linksTo(job, portal, [article.body ?? "", draftVersion?.body ?? "", ...sourceVersions.map((version) => version.body ?? "")]);
     // `error`: why it's left out, as the summary says it (the article stays an empty draft).
     const convert = async (version: FeaturebaseArticle): Promise<Text | { error: string }> => {
       const content = await htmlToContent("article", version.body ?? "", { media, link });
@@ -494,10 +631,14 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
     };
     let live: Text | { error: string };
     let draft: Text | { error: string } | null;
+    const versions: VersionText[] = [];
     try {
       live = await convert(article);
       // Brought as a draft of its published text, its draft isn't converted: its media would be copied for nothing, using up the quota.
       draft = draftVersion && job.publishArticles && !("error" in live) ? await convert(draftVersion) : null;
+      for (const version of "error" in live ? [] : sourceVersions) {
+        versions.push({ version, text: versionComes(version.locale) ? await convert({ id: article.id, title: version.title, body: version.body }) : null });
+      }
     } catch (error) {
       // Past the media deadline: this article is the next run's first (not reached in this one).
       if (error instanceof Later) {
@@ -507,7 +648,7 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
       throw error;
     }
     const differs = draft && !("error" in draft) && !("error" in live) && !isDeepStrictEqual([draft.title, draft.content.doc], [live.title, live.content.doc]);
-    texts.push({ article: item, live, draft: differs ? (draft as Text) : null, draftLost: draft && "error" in draft ? draft.error : null, drafted: Boolean(draftVersion) && !job.publishArticles && (draftVersion!.title !== article.title || draftVersion!.body !== article.body) });
+    texts.push({ article: item, live, draft: differs ? (draft as Text) : null, draftLost: draft && "error" in draft ? draft.error : null, drafted: Boolean(draftVersion) && !job.publishArticles && (draftVersion!.title !== article.title || draftVersion!.body !== article.body), versions });
   }
   const next = reached < todo.length ? `${AGAIN}${listCursor ?? ""}` : listNext;
   if (!next) {
@@ -515,14 +656,16 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
   }
 
   let published: string[] = [];
+  let publishedVersions: { id: string; marker: Date }[] = [];
   return {
     next,
     waitMs,
     save: async (tx) => {
       published = [];
+      publishedVersions = [];
       await makeArticles(tx, job, items);
       const locals = await recorded(tx, job, "article", items.map((article) => article.id));
-      const { plan } = await tx.project.findUniqueOrThrow({ where: { id: job.projectId }, select: { plan: true } });
+      const { plan, language } = await tx.project.findUniqueOrThrow({ where: { id: job.projectId }, select: { plan: true, language: true } });
       const limit = articleLimit(plan);
       let room = limit === null ? Infinity : limit - (await tx.article.count({ where: { projectId: job.projectId, publishedAt: { not: null }, deletedAt: null } }));
       const countedRecords: string[] = [];
@@ -596,7 +739,6 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
         const { title, content } = publish || held ? text.live : (text.draft ?? text.live);
         const changes = publish ? text.draft : null;
         const leftOut = new Map<string, LeftOut>([...content.leftOut, ...(changes?.content.leftOut ?? [])].map((item) => [item.url, item]));
-        leftOut.forEach((item) => count(DOCS_MEDIA[item.kind], MEDIA_LEFT_OUT[item.reason]));
         const at = dateOf(article.updatedAt) ?? dateOf(article.createdAt) ?? new Date();
         const saved = await tx.article.update({
           where: { id: local.id },
@@ -611,6 +753,11 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
           await tx.articleChanges.create({ data: { articleId: local.id, title: changes.title, content: changes.content.doc, body: changes.content.text, collectionId: saved.collectionId } });
           await recordRevision(tx, local.id, local.createdById);
         }
+        const versions = await saveVersions(tx, { id: job.projectId, plan, language }, { id: local.id, externalId: article.id, slug: local.slug, published: publish, at }, text.versions, count);
+        publishedVersions.push(...versions.published);
+        // Each image, file or video left out once, its versions' with the article's.
+        versions.leftOut.forEach((item) => leftOut.has(item.url) || leftOut.set(item.url, item));
+        leftOut.forEach((item) => count(DOCS_MEDIA[item.kind], MEDIA_LEFT_OUT[item.reason]));
       }
       await tx.importedRecord.updateMany({ where: { id: { in: countedRecords } }, data: { countedIn: job.id } });
       await tx.importedRecord.updateMany({ where: { id: { in: landedRecords } }, data: { contentLanded: true } });
@@ -619,6 +766,9 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
     after: async () => {
       for (const articleId of published) {
         await enqueue("articleChanged", { articleId }).catch(() => {});
+      }
+      for (const { id, marker } of publishedVersions) {
+        await versionPublished(job.projectId, id, false, marker, 0);
       }
     },
   };
