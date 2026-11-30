@@ -43,7 +43,13 @@ export const getDocsArticle = defineOperation({
   access: "team",
   // As the address has it, untrimmed and of any length: a slug no article has (an over-long one, one with a space or
   // only spaces) finds nothing, so the page is a 404.
-  input: z.object({ slug: z.string().min(1), verify: z.boolean().optional(), history: z.boolean().optional() }),
+  input: z.object({
+    slug: z.string().min(1),
+    verify: z.boolean().optional(),
+    history: z.boolean().optional(),
+    /** History's picked version (`?revision=`): the one its diff shows, whose media is signed; else the one before the current. */
+    revision: z.string().max(100).optional(),
+  }),
   output: z.object({
     article: z
       .object({
@@ -85,7 +91,7 @@ export const getDocsArticle = defineOperation({
       })
       .nullable(),
   }),
-  run: async ({ actor, projectId }, { slug, verify, history }) => {
+  run: async ({ actor, projectId }, { slug, verify, history, revision }) => {
     const where = { projectId, slug, deletedAt: null };
     // The newest version, read before the text (see above); its time is the header's "Edited …" (`updatedAt` moves on
     // writes that aren't saves, a move).
@@ -128,15 +134,23 @@ export const getDocsArticle = defineOperation({
     const parent = article.collection ? collections.find((c) => c.slug === article.collection!.slug) : access.firstTab;
     const paused = aiEnabled() && (await aiPausedRead(projectId));
     const imagesOn = imagesEnabled() && Boolean(mediaStorage());
-    const [languages, media, screenshots, logo, runs, unavailable, revisions] = await Promise.all([
+    const versions = history ? versionsOf(article.id) : Promise.resolve(undefined);
+    // Its media: the text being edited, and what its diffs show beside it: the published text under unpublished changes,
+    // and in History only the saved version its diff shows (the one picked, else the one before the current), never every
+    // version kept.
+    const shownRevision = (list: Awaited<typeof versions>) => list?.find((version) => version.id === revision) ?? (revision === undefined ? list?.[1] : undefined);
+    const [languages, screenshots, logo, runs, unavailable, revisions, media] = await Promise.all([
       articleLanguages(projectId, project.slug, article),
-      mediaUrls(content),
       articleScreenshots(projectId, article, newest?.id ?? null, { settle: false }),
       imagesOn ? generatorSources(projectId, { type: "doc", content: [] }).then((sources) => sources.logo) : undefined,
       // As the portal measures it (portal-docs' `outlined`).
       verify ? readVerifications(article.id) : undefined,
       verify ? verifyUnavailable(projectId, article.publishedAt !== null) : undefined,
-      history ? versionsOf(article.id) : undefined,
+      versions,
+      versions.then((list) => {
+        const shownVersion = shownRevision(list);
+        return mediaUrls(content, ...(article.changes ? [displayDoc(article)] : []), ...(shownVersion ? [displayDoc(shownVersion)] : []));
+      }),
     ]);
     const shown = (version: typeof edited) => ({ title: version.title, body: version.body, content: version.content, collection: version.collection });
     return {

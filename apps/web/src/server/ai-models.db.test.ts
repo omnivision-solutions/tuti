@@ -9,7 +9,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import AutopilotSettingsPage from "@/app/app/(workspace)/[project]/settings/(admin)/autopilot/page";
 
 import { SIGNED_OUT } from "@/lib/read-access";
-import { aiModelSetting, checksSwitch } from "@/lib/ai-model-setting";
+import { checksSwitch } from "@/lib/ai-model-setting";
+import { aiModelSetting } from "./operations/ai-model-setting";
 import { CHECKS_UNAVAILABLE } from "@/lib/autopilot-words";
 import { getAiModels, updateAiModels } from "@/server/operations/ai-models";
 import { answerQuestion } from "@/server/operations/docs-ask";

@@ -1,5 +1,6 @@
 import { changedParagraphs } from "@/lib/docs-review";
 import { diffBlocks } from "@tuti/content";
+import type { MediaUrls } from "@tuti/content/media";
 import { displayDoc } from "@/lib/display-doc";
 import { plural } from "@/lib/autopilot-words";
 import { HistoryIcon } from "lucide-react";
@@ -40,6 +41,7 @@ export async function ArticleHistory({
   selectedId,
   keep = "",
   limit = 10,
+  mediaUrls,
 }: {
   projectSlug: string;
   /** More of the page's address its links keep (`&from=autopilot`). */
@@ -49,11 +51,13 @@ export async function ArticleHistory({
   revisions: ArticleVersionRow[];
   current: Version;
   selectedId: string | undefined;
+  /** The media of the version its diff shows (docs.article's: the one picked, else the one before the current), not every version it lists. */
+  mediaUrls: MediaUrls | null;
 }) {
   const shown = revisions.slice(0, Math.max(10, limit, revisions.findIndex((r) => r.id === selectedId) + 1));
   const selected = revisions.find((revision) => revision.id === selectedId) ?? (selectedId === undefined ? revisions[1] : undefined);
-  const diff = selected && await ArticleDiff({ before: selected, after: current, around: 0, same: "No changes: it's the same as the current version." });
-  const fullDiff = selected && await ArticleDiff({ before: selected, after: current, same: "No changes: it's the same as the current version." });
+  const diff = selected && ArticleDiff({ before: selected, after: current, around: 0, same: "No changes: it's the same as the current version.", mediaUrls });
+  const fullDiff = selected && ArticleDiff({ before: selected, after: current, same: "No changes: it's the same as the current version.", mediaUrls });
   return (
     <>
       {/* Each save: who, when, and what it was called then; the open one marked, the newest the current. */}
