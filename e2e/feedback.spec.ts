@@ -2437,7 +2437,7 @@ test("Feedback's picked rows moved to a board and merged; Completed asks first",
   await expect(row("Calendar sync").getByText("Planned", { exact: true })).toHaveCount(0);
   await checkpoint(team, "team-feedback-one-status");
   // A picked post that leaves the list another way (its own status menu) isn't picked any more either.
-  await team.getByRole("checkbox", { name: "Select Calendar sync" }).check();
+  await tick("Calendar sync", true);
   await expect(bar).toContainText("1 selected");
   await row("Calendar sync").getByRole("button", { name: "Status: Planned" }).click();
   await team.getByRole("menuitemradio", { name: "Under review" }).click();
