@@ -166,10 +166,13 @@ export async function translateReferences({ projectId, language }: JobInput<"tra
     if (words.some((text) => failedNow.has(text))) failed++;
     written += await writeReference(reference, projectId, language, setting, words, made, failedNow);
   }
-  // Some made and more left (the next chunk, or blocks that failed before): the next run at once, never at backoff pace.
-  // Only a run that made nothing backs off.
+  // Some made and more left (the next chunk, or blocks that failed before), or blocks never sent yet whatever this run made
+  // (its chunk was one long block that failed): the next run at once, never at backoff pace. Only a run that made nothing
+  // and left nothing unsent backs off.
   const left = untranslated.filter((text) => wordOf(made, text) === undefined).length;
-  if (Object.keys(made).length > 0 && left > 0) {
+  const sentNow = new Set(sent);
+  const unsent = fresh.filter((text) => !sentNow.has(text)).length;
+  if ((Object.keys(made).length > 0 && left > 0) || unsent > 0) {
     if (failed > 0) log.warn(`Translating project ${projectId}'s API references into ${language}: ${failedNow.size} block(s) failed, tried again after the rest (${(result.providerError ?? result.problems[0]?.reason ?? "").slice(0, 200)})`);
     await queueReferences(projectId, [language]);
     return { translated: written, left };
