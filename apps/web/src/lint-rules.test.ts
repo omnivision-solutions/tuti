@@ -49,7 +49,7 @@ test("the boundary: pages, components and lib/ take only serverCaller, types and
   // The pages signed email links open read what their token names (docs/plan.md, "Routes that stay routes"), and only that.
   const unsubscribe = "src/app/portal/[project]/(site)/unsubscribe/page.tsx";
   expect(await warnings(unsubscribe, 'import { findOptOut } from "@/server/unsubscribe";\n\nvoid findOptOut;\n')).toEqual([]);
-  expect(await warnings(unsubscribe, 'import { pageTranslator } from "@/server/portal-language";\n\nvoid pageTranslator;\n')).toEqual(["tuti/server-boundary"]);
+  expect(await warnings(unsubscribe, 'import { portalTranslator } from "@/server/portal-language";\n\nvoid portalTranslator;\n')).toEqual(["tuti/server-boundary"]);
   const resume = "src/app/app/(account-pages)/admin/email/resume/page.tsx";
   expect(await warnings(resume, 'import { prisma } from "@tuti/db";\nimport { portalAddress } from "@/server/custom-domains";\n\nvoid prisma;\nvoid portalAddress;\n')).toEqual([]);
   expect(await warnings(resume, 'import { getMembership } from "@/server/membership";\n\nvoid getMembership;\n')).toEqual(["tuti/server-boundary"]);

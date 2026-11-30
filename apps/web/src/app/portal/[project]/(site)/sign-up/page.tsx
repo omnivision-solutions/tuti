@@ -6,9 +6,8 @@ import { redirect } from "next/navigation";
 import { AuthForm } from "@/components/auth-form";
 import { PortalMark } from "@/components/portal-look";
 import { safeRedirectPath } from "@/lib/redirects";
-import { portalLinks } from "@/server/portal-base";
+import { pageTranslator, portalLinks } from "@/lib/portal-request";
 import { PRIVATE_PAGE } from "@/server/portal-metadata";
-import { pageTranslator } from "@/server/portal-language";
 
 /** For the reader alone: not for search engines. */
 export async function generateMetadata(): Promise<Metadata> {

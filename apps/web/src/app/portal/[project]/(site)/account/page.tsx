@@ -24,9 +24,8 @@ import { accountPosts, whyNotEmailedAboutPosts } from "@/server/post-lists";
 import { currentPostViewer } from "@/server/portal-access";
 import { firstBoardPath } from "@/server/portal-home";
 import { getSession } from "@/server/session";
-import { portalLanguage, portalLinks } from "@/server/portal-base";
+import { pageTranslator, portalLanguage, portalLinks } from "@/lib/portal-request";
 import { withLanguage } from "@/lib/language-addresses";
-import { pageTranslator } from "@/server/portal-language";
 import { PRIVATE_PAGE } from "@/server/portal-metadata";
 
 /** For the reader alone: not for search engines. */

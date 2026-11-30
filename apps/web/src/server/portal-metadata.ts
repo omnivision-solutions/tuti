@@ -7,7 +7,7 @@ import { portalAddress } from "@/server/custom-domains";
 import { portalHomePath } from "@/server/portal-home";
 import { languagePrefix } from "@/lib/language-addresses";
 import { pageLanguages } from "@/server/language-addresses";
-import { portalLanguage } from "@/server/portal-base";
+import { portalLanguage } from "@/lib/portal-request";
 
 /**
  * A portal's branding and name (its search listing's title, Customize → SEO, else the project's), read once per request by

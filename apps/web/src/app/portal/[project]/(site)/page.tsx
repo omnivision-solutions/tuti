@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 
 import { portalHomePath } from "@/server/portal-home";
-import { portalLinks } from "@/server/portal-base";
+import { portalLinks } from "@/lib/portal-request";
 
 /** The portal's home: what the team picked (Customize → Navigation → Home page), Feedback unless they did. */
 export default async function PortalHome(props: PageProps<"/portal/[project]">) {

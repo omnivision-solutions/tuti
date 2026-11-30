@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { findConfirmation } from "@/server/changelog-subscription";
-import { portalHref } from "@/server/portal-base";
+import { portalHref } from "@/lib/portal-request";
 
 /**
  * Confirms a changelog subscription with the request's own link (the confirmation email's, then its page's button),

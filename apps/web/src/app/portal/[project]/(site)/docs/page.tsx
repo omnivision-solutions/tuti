@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 
+import { pageTranslator } from "@/lib/portal-request";
 import { referenceListing } from "@/components/portal-api-operation";
 import { DocsLayout, docsPageListing, DocsSearchResults, DocsTabPage } from "@/components/portal-docs";
 import { docsHome, docsTree, landingAddresses } from "@/server/docs-queries";
 import { portalPageMetadata, portalSite } from "@/server/portal-metadata";
-import { pageTranslator } from "@/server/portal-language";
 
 const searchQuery = (q: string | string[] | undefined) => (typeof q === "string" ? q.trim().slice(0, 200) : "");
 

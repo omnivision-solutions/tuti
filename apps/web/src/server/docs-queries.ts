@@ -12,7 +12,7 @@ import { displayDoc } from "./content";
 import { portalAddress } from "./custom-domains";
 import { mediaUrls } from "./media-urls";
 import { currentReader, readableProject } from "./portal-access";
-import { portalLanguage } from "./portal-base";
+import { portalLanguage } from "@/lib/portal-request";
 import { portalLanguages } from "./portal-language";
 
 /** Reads for the docs pages: the team's editor and the portal. */

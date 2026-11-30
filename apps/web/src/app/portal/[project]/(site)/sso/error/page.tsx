@@ -4,11 +4,10 @@ import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
 import { SSO_ERROR_CODES, type SsoErrorCode } from "@/server/auth/sso";
-import { portalLinks } from "@/server/portal-base";
+import { pageTranslator, portalLinks } from "@/lib/portal-request";
 import { MESSAGE_TEXT, MESSAGE_TITLE, PortalMessage } from "@/components/portal-message";
 import { cn } from "@/lib/utils";
 import { PRIVATE_PAGE } from "@/server/portal-metadata";
-import { pageTranslator } from "@/server/portal-language";
 
 /** For the reader alone: not for search engines. */
 export async function generateMetadata(): Promise<Metadata> {

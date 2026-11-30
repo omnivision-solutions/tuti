@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { portalHref } from "@/server/portal-base";
+import { portalHref } from "@/lib/portal-request";
 import { findOptOut } from "@/server/unsubscribe";
 
 /**

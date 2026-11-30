@@ -17,7 +17,7 @@ import { getLanguages, updateLanguages } from "./operations/languages";
 import { createRedirect } from "./operations/redirects";
 import { call } from "./operations/run";
 import { PREVIEW_READER_COOKIE } from "@/server/auth/portal-readers";
-import { portalHref, portalLinkBase, portalLinks } from "./portal-base";
+import { portalHref, portalLinkBase, portalLinks } from "@/lib/portal-request";
 
 /** Language addresses (docs/plan.md, Languages: L3): /de/… on a portal with German live, read from the database. */
 
