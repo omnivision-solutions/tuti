@@ -661,7 +661,7 @@ the list picks none to approve at once.
     and Contact us as quiet buttons) on a soft grey fill. With two or more
     sections, "On this page" on the right from 1280px (13rem, after a list icon, no rule; the section being read in the accent, a dot sliding beside it). With a tree, the docs
     span the window, as Mintlify's: the tree at the window's left padding (24px, from tablet width; it doesn't line up
-    with the logo) and "On this page" at its right padding. The text is a 648px (40.5rem) column between the two, never
+    with the logo, and the header and docs tabs' row stay in the header's container) and "On this page" at its right padding. The text is a 648px (40.5rem) column between the two, never
     wider, centred in the window from 1280px (where both side columns grow alike); below 1280px "On this page" is a compact
     menu under the title and the text is centred in the room right of the tree. Without sections the text is the same
     column in the same place, with the outline's column left empty, so moving between articles never shifts it. Pages
