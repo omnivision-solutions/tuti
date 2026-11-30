@@ -22,6 +22,12 @@ const NAME_MAX: Record<Kind, number> = { collection: 60, tab: 40, board: 60, doc
 const DESCRIPTION_MAX: Partial<Record<Kind, number>> = { collection: 300, board: 280, docsHome: DOCS_SUBTITLE_MAX };
 /** Its fields' names: the docs home's are a title and subtitle (either may be empty). */
 const fields = (kind: Kind) => (kind === "docsHome" ? { name: "Title", description: "Subtitle", word: "title" } : { name: "Name", description: "Description", word: "name" });
+/**
+ * What of the default language's readers see where it's not translated: a label's name; the docs home's title, subtitle,
+ * or both, as the team wrote them (`own`: which; where it wrote none, the portal's own words are already in the reader's).
+ */
+const shownWord = (kind: Kind, own?: { title: boolean; subtitle: boolean }) =>
+  kind === "docsHome" && own ? (own.title && own.subtitle ? "title and subtitle" : own.subtitle ? "subtitle" : "title") : fields(kind).word;
 
 /**
  * A collection's, a tab's or a board's settings → Translations (docs/plan.md, Languages, L13 and L14): a row per language with its name (and a
@@ -34,6 +40,7 @@ export function LabelTranslations({
   defaultName,
   translations,
   ai,
+  own,
 }: {
   kind: Kind;
   projectSlug: string;
@@ -43,19 +50,21 @@ export function LabelTranslations({
   translations: LabelTranslationRow[];
   /** AI is on on this server: Keep up to date is offered. */
   ai: boolean;
+  /** The docs home's: whether the team wrote a title and a subtitle (what readers see where it's not translated). */
+  own?: { title: boolean; subtitle: boolean };
 }) {
   return (
     <SettingsCard title="Translations">
       <ul aria-label="Translations" className="flex flex-col divide-y">
         {translations.map((row) => (
-          <TranslationRow key={row.language} kind={kind} projectSlug={projectSlug} slug={slug} defaultName={defaultName} row={row} ai={ai} />
+          <TranslationRow key={row.language} kind={kind} projectSlug={projectSlug} slug={slug} defaultName={defaultName} row={row} ai={ai} word={shownWord(kind, own)} />
         ))}
       </ul>
     </SettingsCard>
   );
 }
 
-function TranslationRow({ kind, projectSlug, slug, defaultName, row, ai }: { kind: Kind; projectSlug: string; slug: string; defaultName: string; row: LabelTranslationRow; ai: boolean }) {
+function TranslationRow({ kind, projectSlug, slug, defaultName, row, ai, word }: { kind: Kind; projectSlug: string; slug: string; defaultName: string; row: LabelTranslationRow; ai: boolean; word: string }) {
   const [open, setOpen] = useState(false);
   const translated = row.name !== null;
   return (
@@ -88,7 +97,7 @@ function TranslationRow({ kind, projectSlug, slug, defaultName, row, ai }: { kin
           </>
         ) : (
           // Being translated only while something will (AI on, not a sample): else it's not, whatever it was set to.
-          <span className="text-sm text-muted-foreground">{row.keepUpToDate && ai ? `Being translated: readers see the ${defaultName} ${fields(kind).word}` : `Not translated: readers see the ${defaultName} ${fields(kind).word}`}</span>
+          <span className="text-sm text-muted-foreground">{row.keepUpToDate && ai ? `Being translated: readers see the ${defaultName} ${word}` : `Not translated: readers see the ${defaultName} ${word}`}</span>
         )}
       </div>
       {translated && (

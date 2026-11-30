@@ -30,7 +30,7 @@ export default async function DocsHomePage(props: PageProps<"/app/[project]/sett
     <PortalSettingsPane page="docs-home" preview={preview}>
       <div className="flex flex-col gap-4">
         <DocsHomeSettings projectSlug={slug} home={brand.docsHome} />
-        {own && rows.length > 0 && <LabelTranslations kind="docsHome" projectSlug={slug} slug="" defaultName={languages.default.name} translations={rows} ai={aiEnabled()} />}
+        {own && rows.length > 0 && <LabelTranslations kind="docsHome" projectSlug={slug} slug="" defaultName={languages.default.name} translations={rows} ai={aiEnabled()} own={{ title: brand.docsHome.title !== "", subtitle: brand.docsHome.subtitle !== "" }} />}
       </div>
     </PortalSettingsPane>
   );
