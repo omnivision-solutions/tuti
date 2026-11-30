@@ -10,6 +10,7 @@ import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import { call } from "@/test/call";
 import { actAs, asTheApp, createProject, inGroupNamed, onPortalHost, signUp } from "@/test/helpers";
 import { request } from "@/test/next-headers";
+import { rendered as tree } from "@/test/rendered";
 
 import { requestContext } from "../trpc/context";
 import { createCaller } from "../trpc/server";
@@ -229,5 +230,19 @@ test("each read returns what its output says in every shape it has (checked fail
   expect(whatsNew.entries[0]).toMatchObject({ tags: ["NEW"], cover: { type: "doc" } });
   expect(Object.keys(whatsNew.media ?? {})).not.toHaveLength(0);
   expect(list.view).toMatchObject({ kind: "list", docs: { tabs: [{ slug: "guides", collections: [{ slug: "basics", collections: [{ slug: "billing", articles: [{ slug }] }] }] }] } });
+  // A collection opened in the panel keeps its tab: the way back to the one it's in goes there.
+  const links: string[] = [];
+  const seenObjects = new WeakSet<object>();
+  JSON.stringify(await tree(await WidgetDocs({ projectSlug: p, query: "", collection: "billing" })), (key, value: unknown) => {
+    if (typeof value === "object" && value !== null) {
+      // Props loop back to objects: each once.
+      return seenObjects.has(value) ? undefined : (seenObjects.add(value), value);
+    }
+    if (key === "href" && typeof value === "string") {
+      links.push(value);
+    }
+    return value;
+  });
+  expect(links.filter((href) => href.includes("docsTab=guides")), links.join(" ")).not.toHaveLength(0);
   expect(article.view).toMatchObject({ kind: "article", article: { collection: { slug: "billing" } }, links: { articles: { "getting-started": { slug: "getting-started" } } } });
 });

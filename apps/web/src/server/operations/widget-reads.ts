@@ -369,10 +369,28 @@ export const getWidgetDocs = defineOperation({
     }
     // The widget lists articles: a tab of API references only isn't one of its tabs, and it links none.
     const docs = await docsContents(slug);
-    const tabs = articleTabs(docs).map(({ slug, name, collections, uncollected, locked, lang }) => ({ slug, name, collections: collections.map(listed), uncollected, locked, lang }));
-    return { view: { kind: "list" as const, docs: { collections: docs.collections.map(listed), uncollected: docs.uncollected, tabs, signedIn: docs.signedIn } } };
+    // Each collection once: a tab's are the same objects as the top level's, which is how findCollection finds its tab.
+    const shown = new Map(docs.collections.map((collection) => [collection, listed(collection)]));
+    const tabs = articleTabs(docs).map(({ slug, name, collections, uncollected, locked, lang }) => ({
+      slug,
+      name,
+      collections: collections.map((collection) => shown.get(collection) ?? listed(collection)),
+      uncollected,
+      locked,
+      lang,
+    }));
+    return { view: { kind: "list" as const, docs: { collections: [...shown.values()], uncollected: docs.uncollected, tabs, signedIn: docs.signedIn } } };
   },
 });
 
 /** A collection as the panel lists it, and the ones in it: whether it's sample content isn't shown there. */
-const listed = ({ sample: _, collections, ...rest }: DocsCollection): DocsCollection => ({ ...rest, collections: collections.map(listed) });
+const listed = ({ slug, name, description, icon, articles, collections, locked, lang }: DocsCollection): DocsCollection => ({
+  slug,
+  name,
+  description,
+  icon,
+  articles,
+  collections: collections.map(listed),
+  locked,
+  lang,
+});
