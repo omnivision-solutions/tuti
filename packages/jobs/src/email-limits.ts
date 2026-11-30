@@ -107,7 +107,7 @@ async function canPayForEmails(projectIds: string[], now: Date): Promise<Set<str
       (COALESCE((SELECT SUM(g."remaining") FROM "credit_grant" g
         WHERE g."projectId" = p."id" AND g."kind" = 'AI' AND g."remaining" > 0 AND (g."expiresAt" IS NULL OR g."expiresAt" > ${now})), 0)
         - p."aiCreditDebt"
-        + CASE WHEN p."freeCreditsGrantedAt" IS NULL THEN ${freeCredits()} ELSE 0 END)::float8 AS "balance"
+        + CASE WHEN p."freeCreditsGrantedAt" IS NULL THEN ${freeCredits()}::numeric ELSE 0 END)::float8 AS "balance"
     FROM "project" p WHERE p."id" = ANY(${projectIds})`;
   const perEmail = toCredits(creditsPerEmail()).toNumber();
   return new Set(rows.filter((row) => emailsSpendCredits(row.plan) && row.balance >= perEmail).map(({ id }) => id));

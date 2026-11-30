@@ -70,8 +70,12 @@ async function twoReplies(project: { id: string; slug: string }, team: { actor: 
 
 // The sweep skips a project whose month's emails are used and that can't pay (monthCappedProjects): free credits it
 // hasn't been given yet count, as the email that's paid gives them (payForEmail).
-test("at the monthly limit, a project not given its free credits yet has its next reply sent, paid from them", async () => {
-  vi.stubEnv("TUTI_CONFIG", creditsOn({ free: 5 }));
+// A fractional credits.free too (0.5: two emails at 0.2, then 0.1 left, too little for a third).
+test.each([
+  { free: 5, held: false },
+  { free: 0.5, held: true },
+])("at the monthly limit, a project not given its free credits ($free) yet has its next replies sent, paid from them", async ({ free, held }) => {
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ free }));
   vi.stubEnv("BILLING_CONFIG", billingFile((_, { free, pro }) => {
     free.limits.emailsPerMonth = 1;
     pro.limits.emailsPerMonth = 1;
@@ -85,7 +89,7 @@ test("at the monthly limit, a project not given its free credits yet has its nex
   await handlers.sendConversationReplies({}, log);
   expect(emailed()).toBe(2);
   expect(await prisma.creditGrant.count({ where: { projectId: project.id, source: "FREE" } })).toBe(1);
-  expect(await emailsThisMonth(project.id)).toMatchObject({ left: 0, held: false });
+  expect(await emailsThisMonth(project.id)).toMatchObject({ left: 0, held });
 });
 
 test("past the plan's monthly limit, replies are saved but their email waits; the owner is told once; next month they go", async () => {
