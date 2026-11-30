@@ -2,7 +2,7 @@ import { prisma } from "@tuti/db";
 import { planIncludes, reportingRangeNeeded } from "@tuti/shared";
 import { z } from "zod";
 
-import { RANGE_KEYS, type RangeKey, reportRange } from "@/lib/report-range";
+import { RANGE_KEYS, type RangeKey, type ReportRange, reportRange } from "@/lib/report-range";
 import { isAdminRole } from "@/lib/roles";
 
 import { sampleAiReport, sampleDocsReport, sampleGaps, sampleInboxReport } from "../reporting";
@@ -15,9 +15,13 @@ import { AI_CONVERSATION_FILTERS, aiReport, defaultRange, docsReport, inboxRepor
  * (`locked`), and whether the report is made-up numbers (`sample`: a plan without Reporting, blurred behind a card saying so), so a
  * project without Reporting is never sent its own. reports.get is the API's.
  */
+/** A ReportRange as it travels: its dates as ISO strings (shownRange turns them back). */
+export type SerializedRange = Omit<ReportRange, "since" | "until" | "previous"> & { since: string; until: string; previous: { since: string; days: string[] } };
+
 /** What a Reporting page reads: the range shown and how it may change, and the one report it asked for. */
 export type ReportsPage = {
-  range: RangeKey;
+  /** The range the report is over, as worked out for it (its dates as ISO strings): the page shows this one, never its own. */
+  range: SerializedRange;
   locked: { ranges: RangeKey[]; hint: string };
   sample: boolean;
   admin: boolean;
@@ -46,7 +50,15 @@ export const getReportsPage = defineOperation({
     perPage: z.number().int().min(1).max(100).optional(),
   }),
   output: z.object({
-    range: z.enum(RANGE_KEYS),
+    range: z.object({
+      key: z.enum(RANGE_KEYS),
+      label: z.string(),
+      since: z.string(),
+      until: z.string(),
+      days: z.array(z.string()),
+      previous: z.object({ since: z.string(), days: z.array(z.string()) }),
+      today: z.string(),
+    }),
     locked: z.object({ ranges: z.array(z.enum(RANGE_KEYS)), hint: z.string() }),
     sample: z.boolean(),
     /** Owners and admins: the upgrade card's button, and the past-history notice's. */
@@ -67,7 +79,7 @@ export const getReportsPage = defineOperation({
     const range = reportRange(key);
     const sample = !planIncludes(plan, "reporting");
     const shown = {
-      range: key,
+      range: { ...range, since: range.since.toISOString(), until: range.until.toISOString(), previous: { ...range.previous, since: range.previous.since.toISOString() } },
       locked: { ranges, hint: reportingRangeNeeded(plan) },
       sample,
       admin: !!member && isAdminRole(member.role),

@@ -1,4 +1,5 @@
-import { reportRange } from "@/lib/report-range";
+import type { ReportRange } from "@/lib/report-range";
+import type { SerializedRange } from "@/server/operations/reports-page";
 import { serverCaller } from "@/server/trpc/server";
 
 /**
@@ -13,5 +14,14 @@ export async function reportingPage(
   ai: { show?: "escalated" | "unanswered"; page?: number; perPage?: number } = {},
 ) {
   const read = await (await serverCaller()).reports.page({ project: slug, report, range: typeof given === "string" ? given : undefined, ...ai });
-  return { read, range: reportRange(read.range), locked: read.locked, upgrade: read.sample ? { slug, admin: read.admin } : null };
+  // The range the report was worked out over: worked out again here, it could be the next day's (around midnight UTC).
+  return { read, range: shownRange(read.range), locked: read.locked, upgrade: read.sample ? { slug, admin: read.admin } : null };
 }
+
+/** A range as reports.page sent it, its dates Dates again. */
+const shownRange = (range: SerializedRange): ReportRange => ({
+  ...range,
+  since: new Date(range.since),
+  until: new Date(range.until),
+  previous: { ...range.previous, since: new Date(range.previous.since) },
+});

@@ -691,3 +691,18 @@ test("on Free, Reporting's pages are made-up numbers, blurred under a card sayin
   expect(pro).toContain("|Past 30 days|");
   expect(pro).not.toContain("Past year");
 });
+
+test("a page shows the days its report was worked out over, even when midnight UTC passes while it's read", async () => {
+  vi.setSystemTime(new Date("2026-11-29T23:59:59.900Z"));
+  // Midnight passes as the report is read: a range worked out again after it would be the next day's.
+  const read = prisma.$queryRaw.bind(prisma);
+  const midnight = vi.spyOn(prisma, "$queryRaw").mockImplementation(((...args: Parameters<typeof prisma.$queryRaw>) => {
+    vi.setSystemTime(new Date("2026-11-30T00:00:01Z"));
+    return read(...args);
+  }) as typeof prisma.$queryRaw);
+  actAs(owner);
+  const { read: reports, range } = await reportingPage(project.slug, "docs", "7d");
+  midnight.mockRestore();
+  expect(range.today).toBe("2026-11-29");
+  expect(range.days).toEqual(reports.docs!.days);
+});
