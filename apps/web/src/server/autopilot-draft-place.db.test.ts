@@ -1,8 +1,9 @@
 import { prisma } from "@tuti/db";
+import { billingFile } from "@tuti/testkit";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { docsContents } from "@/server/docs-queries";
-import { applyCodeChangeAction, getCodeChangeTarget, undoCodeChangeAction } from "@/server/operations/code-changes";
+import { applyCodeChangeAction, getCodeChangeTarget, listCodeChangeTargets, undoCodeChangeAction } from "@/server/operations/code-changes";
 import { createArticle, createCollection, createTab, deleteArticle, deleteCollection, publishArticle, updateArticle, updateCollection, updateTab } from "@/server/operations/docs";
 import { updateCollectionTranslation } from "@/server/operations/label-translations";
 import { updateLanguages } from "@/server/operations/languages";
@@ -14,7 +15,10 @@ import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 beforeEach(async () => {
   owner = await signUp("Olive Owner");
@@ -67,6 +71,99 @@ test("into an existing collection, after the article it follows; the review says
   // One version, in Billing: Undo can take it back.
   await call(undoCodeChangeAction, team(), { id: action.id });
   expect(await titlesIn(id)).toEqual(["Invoices", "Refunds", "Taxes"]);
+});
+
+test("approved and published at once (publishDraft); refused by the plan's article limit, it's applied as a draft, saying why", async () => {
+  const { id } = await billing();
+  const first = await draft({ collection: id, after: null });
+  const published = await call(applyCodeChangeAction, team(), { id: first.id, publishDraft: true });
+  expect(published).toMatchObject({ status: "applied", published: true });
+  // Said as published in Reviewed, with no Undo (it deletes a draft, never a published article).
+  expect((await call(listCodeChangeTargets, team(), { view: "decided" })).helpCenter).toEqual([expect.objectContaining({ outcome: expect.objectContaining({ outcome: "published" }) })]);
+  expect((await call(getCodeChangeTarget, team(), { type: "articles", id: first.id })).actions[0]).toMatchObject({ publishedNew: true, canUndo: false });
+  expect(await prisma.article.findFirstOrThrow({ where: { projectId: project.id, title: "Export your data" }, select: { publishedAt: true } })).toMatchObject({ publishedAt: expect.any(Date) });
+
+  vi.stubEnv("BILLING_CONFIG", billingFile((_, { free }) => { free.limits.articles = 1; }));
+  const full = await draft();
+  expect(await call(applyCodeChangeAction, team(), { id: full.id, publishDraft: true })).toMatchObject({
+    status: "applied",
+    published: false,
+    notPublished: expect.stringMatching(/^Your plan publishes up to 1 article/),
+  });
+  // Written, as a draft, and applied.
+  expect(await prisma.codeChangeAction.findUniqueOrThrow({ where: { id: full.id }, select: { status: true } })).toEqual({ status: "APPLIED" });
+  expect(await prisma.article.count({ where: { projectId: project.id, title: "Export your data", publishedAt: null } })).toBe(1);
+  // Publishing failing otherwise (the database, say): still applied, a draft, saying to publish it from Docs.
+  vi.unstubAllEnvs();
+  // (Publishing's write fails; the draft's own writes don't use it.)
+  const transaction = prisma.$transaction.bind(prisma) as (run: (tx: unknown) => Promise<unknown>, options?: object) => Promise<unknown>;
+  vi.spyOn(prisma, "$transaction").mockImplementation(((run: unknown, options?: object) =>
+    typeof run !== "function"
+      ? transaction(run as never, options)
+      : transaction(
+          (tx) =>
+            (run as (tx: unknown) => Promise<unknown>)(
+              new Proxy(tx as object, {
+                get: (target, key) =>
+                  key === "article"
+                    ? new Proxy((target as { article: object }).article, {
+                        get: (article, method) => (method === "updateMany" ? () => Promise.reject(new Error("connection lost")) : Reflect.get(article, method)),
+                      })
+                    : Reflect.get(target, key),
+              }),
+            ),
+          options,
+        )) as never);
+  const failing = await draft();
+  expect(await call(applyCodeChangeAction, team(), { id: failing.id, publishDraft: true })).toMatchObject({
+    status: "applied",
+    published: false,
+    notPublished: "Something went wrong publishing it: publish it from Docs.",
+  });
+});
+
+test("published on approve, then something after it failing: it says Published, with no Undo; the published mark failing doesn't fail it", async () => {
+  const { id } = await billing();
+  // Publishing commits, then fails (its search indexing, say).
+  const transaction = prisma.$transaction.bind(prisma) as (run: (tx: unknown) => Promise<unknown>, options?: object) => Promise<unknown>;
+  const spy = vi.spyOn(prisma, "$transaction").mockImplementation((async (run: unknown, options?: object) => {
+    if (typeof run !== "function") {
+      return transaction(run as never, options);
+    }
+    let publishing = false;
+    const result = await transaction(
+      (tx) =>
+        (run as (tx: unknown) => Promise<unknown>)(
+          new Proxy(tx as object, {
+            get: (target, key) =>
+              key === "article"
+                ? new Proxy((target as { article: object }).article, {
+                    get: (article, method) => {
+                      publishing ||= method === "updateMany";
+                      return Reflect.get(article, method);
+                    },
+                  })
+                : Reflect.get(target, key),
+          }),
+        ),
+      options,
+    );
+    if (publishing) {
+      throw new Error("connection lost");
+    }
+    return result;
+  }) as never);
+  const live = await draft({ collection: id, after: null });
+  expect(await call(applyCodeChangeAction, team(), { id: live.id, publishDraft: true })).toMatchObject({ status: "applied", published: true });
+  expect(await call(getCodeChangeTarget, team(), { type: "articles", id: live.id })).toMatchObject({ actions: [expect.objectContaining({ publishedNew: true, canUndo: false })] });
+  spy.mockRestore();
+
+  // Published, but its published mark not saved: still applied, said as published.
+  const update = prisma.codeChangeAction.update.bind(prisma.codeChangeAction);
+  vi.spyOn(prisma.codeChangeAction, "update").mockImplementation(((args: { data: { payload?: { published?: boolean } } }) =>
+    args.data.payload?.published ? Promise.reject(new Error("connection lost")) : update(args as never)) as never);
+  const unmarked = await draft();
+  expect(await call(applyCodeChangeAction, team(), { id: unmarked.id, publishDraft: true })).toMatchObject({ status: "applied", published: true });
 });
 
 test("first in a collection (after: null)", async () => {

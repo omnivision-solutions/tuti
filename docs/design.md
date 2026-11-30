@@ -345,8 +345,8 @@ the list picks none to approve at once.
   with Dismiss, Stop and Publish now; one a teammate stopped says who and when it would have gone out. A post's review is what
   happens to the post and nothing else: its status change ("Open → In progress · emails up to N people" while it
   waits for the team, as approving it emails them, nobody when it goes out by itself; "Open → Completed · emails up to
-  N people"), the one comment that goes with it in a text box to edit, and one Approve (asking first, naming whom a
-  progress update emails) and Dismiss in a bar at the bottom; no list of updates, no
+  N people"), the one comment that goes with it in a text box to edit, and one Approve (at once: the status change
+  above says whom it emails) and Dismiss in a bar at the bottom; no list of updates, no
   checkboxes, no per-pull-request summaries. Each pull request's part (what it is, why, what
   became of it, its Dismiss and Undo) is in its chip's popover, as on an article's. A link
   isn't a review item (it changes nothing customers see): Autopilot applies the ones it's sure
@@ -362,13 +362,13 @@ the list picks none to approve at once.
   the article as readers see it, a segmented Changes and Article at the top (Changes:
   every waiting change inline, removed blocks struck out in the destructive tint, added
   ones in `soft`; Article: the new text alone) with "Change 1 of N" and up and down from two changes,
-  the change stepped to outlined; one Approve (publishes it, asking first) and Dismiss in
-  a bar at the bottom, with Edit before publishing (its editor, whose ← leads back to the review). A new article's draft is
+  the change stepped to outlined; one Approve (publishes it at once; asking first when its changes hold a teammate's unpublished edit) and Dismiss (asking first) in
+  a bar at the bottom, flush with the pane's bottom at the end of the scroll too, with Edit before publishing (its editor, whose ← leads back to the review). A new article's draft is
   the same view, all of it added, saying where it goes ("A new article, in Billing, after “Invoices”", "in a new
   collection, Exports", or "in no collection"), with Docs' collection picker in the bar to put it elsewhere (last
-  there, or none), and its Approve says it saves a draft (Approve as a draft). Edits on a draft (an article not
-  published) are the same view, the Changes against its text before them, with Edit the draft and Approve (asking
-  first: they stay in the draft, which the team publishes from Docs). In the article's
+  there, or none), and its Approve publishes it (Approve and publish, a split button), with Approve as a draft in its menu. Edits on a draft (an article not
+  published) are the same view, the Changes against its text before them, with Edit the draft and Approve (they stay in the
+  draft, which the team publishes from Docs). In the article's
   editor, a save refused because the article changed since it opened (Autopilot's
   edit to the same part, or a teammate's save) keeps what was typed and shows the
   newest version beside it, to merge by hand; the next Save goes on top of it.
@@ -977,7 +977,9 @@ widths, in light and dark (in development only).
   there saves on Enter or on leaving its box, with what the server refuses said under it (the one field that doesn't
   wait for the page's Save, since it belongs to the control above the form).
 - Anything that can't be undone (delete, merge, remove) asks first in an
-  `AlertDialog` that says what will happen.
+  `AlertDialog` that says what will happen. Autopilot's Approve is the exception: its review is the
+  check, so it goes at once (the post's status change says whom it emails), except when an article's changes hold a
+  teammate's unpublished edit, which goes live with it: that asks first.
 - Feedback for actions goes in a toast (`sonner`): short and in the past tense
   ("Merged into #12", "Status: Planned").
 - Disable buttons while their action runs.

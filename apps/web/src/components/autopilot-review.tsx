@@ -25,7 +25,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
-import { commentToApprove, type Outcome as OutcomeKind, outcomeOf, plural, POST_COMMENT_LIMIT, postWaits, progressWarning, STATUS_LABELS, statusChange, undoQuestion, whenApproved } from "@/lib/autopilot-words";
+import { commentToApprove, type Outcome as OutcomeKind, outcomeOf, plural, POST_COMMENT_LIMIT, postWaits, progressWarning, STATUS_LABELS, statusChange, undoQuestion } from "@/lib/autopilot-words";
 import { timeAgo } from "@/lib/format";
 import type { TargetReview } from "@/server/operations/code-changes";
 
@@ -98,9 +98,6 @@ export function PostReview({
   const actions = useAutopilotActions(projectSlug);
   const markDecided = useDecided();
   const [pending, startTransition] = useTransition();
-  const [confirming, setConfirming] = useState(false);
-  // Gone with its bar once done: focus goes to the chip row once the refresh is in.
-  const went = useRef(false);
   // The team's words, kept per version: one whose parts changed shows (and posts) its new comment.
   const [edits, setEdits] = useState<Record<string, string>>({});
   const key = update && `${viewer}:${update.id}@${update.version ?? ""}`;
@@ -132,13 +129,10 @@ export function PostReview({
   const waiting = update.status === "pending";
   // Completing it with no comment of its own: the team may write one, which goes into the email.
   const optional = update.kind === "resolves" && !commented;
-  const sending = commented || (optional && text.trim() !== "");
-  const lines = whenApproved([{ kind: update.kind, ...(sending && text.trim() && { comment: text }) }], emails);
   const parts = update.parts ?? [update];
 
   const done = (message: string) => {
     commentDrafts.save(key, null);
-    went.current = true;
     focusChipsAfterRefresh();
     toast.success(message);
     markDecided();
@@ -148,7 +142,6 @@ export function PostReview({
     startTransition(async () => {
       const comment = commentToApprove(update, text);
       const result = await actions.approve({ id: update.id, ...(comment !== undefined && { comment }), ...(update.version && { revision: update.version }) });
-      setConfirming(false);
       const failed = result.error;
       if (failed) {
         toast.error(failed);
@@ -224,7 +217,7 @@ export function PostReview({
       {notice}
       {/* One bar: while a part waits for someone, none goes out by itself (Approve takes them all). */}
       {update.status === "scheduled" && (
-        <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-between launcher:pr-24">
+        <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:-mb-7 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-between launcher:pr-24">
           <p className="text-sm font-medium">{update.dueAt && <GoesOut at={update.dueAt} />}</p>
           <ScheduledButtons
             projectSlug={projectSlug}
@@ -239,30 +232,13 @@ export function PostReview({
       )}
       {waiting && (
         // Stays at the bottom of the screen.
-        <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-end launcher:pr-24">
+        <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:-mb-7 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-end launcher:pr-24">
           <DismissButton disabled={pending} onDismiss={dismiss} />
-          <Button className="w-full sm:w-auto" disabled={pending || says.blocked} focusableWhenDisabled onClick={() => setConfirming(true)}>
-            Approve
+          <Button className="w-full sm:w-auto" disabled={pending || says.blocked} focusableWhenDisabled onClick={approve}>
+            {pending ? "Approving…" : "Approve"}
           </Button>
         </div>
       )}
-      {/* Emails and comments go out as they're approved: it asks first. */}
-      <AlertDialog open={confirming} onOpenChange={(open) => !pending && setConfirming(open)}>
-        <AlertDialogContent closeDisabled={pending} finalFocus={() => !went.current}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Approve the update?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {lines.join(". ")}.{update.kind === "moves_forward" && emails > 0 && ` ${progressWarning(emails)}`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-            <AlertDialogAction disabled={pending} focusableWhenDisabled onClick={approve}>
-              {pending ? "Approving…" : "Approve"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

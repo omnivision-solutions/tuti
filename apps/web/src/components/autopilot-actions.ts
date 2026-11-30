@@ -20,10 +20,13 @@ export function useAutopilotActions(projectSlug: string) {
     resume: (): Promise<{ error?: string; failed?: number }> => client.codeChanges.resume.mutate({ project }).then(({ failed }) => ({ failed }), said),
     /**
      * An article's edit approved (`revision`, the version reviewed, and `reviewedAs`), or a new article's draft created
-     * (`collection`, the one picked instead of its place): `published`, whether it published.
+     * (`collection`, the one picked instead of its place; `publishDraft`, published at once): `published`, whether it published; `notPublished`, why not when asked.
      */
-    apply: (id: string, options: { revision?: string; reviewedAs?: "published" | "draft"; collection?: string | null } = {}): Promise<{ error?: string; published?: boolean }> =>
-      client.codeChangeActions.apply.mutate({ project, id, ...options }).then((applied) => ({ published: (applied as { published?: boolean }).published }), said),
+    apply: (id: string, options: { revision?: string; reviewedAs?: "published" | "draft"; collection?: string | null; publishDraft?: boolean } = {}): Promise<{ error?: string; published?: boolean; notPublished?: string }> =>
+      client.codeChangeActions.apply.mutate({ project, id, ...options }).then((applied) => {
+        const { published, notPublished } = applied as { published?: boolean; notPublished?: string };
+        return { published, notPublished };
+      }, said),
     /** The review page's Approve of a post's update, with its comment (empty: none posted) and its version: `error`, why it didn't go. */
     approve: (update: { id: string; comment?: string; revision?: string }): Promise<{ error?: string }> =>
       client.codeChangeActions.applyMany.mutate({ project, actions: [update] }).then(({ results }) => {

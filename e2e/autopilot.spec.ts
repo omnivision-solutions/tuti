@@ -287,13 +287,22 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(owner.getByRole("button", { name: "Approve and publish" })).toBeInViewport();
   await checkpoint(owner, "autopilot-article-phone-changes", { fullPage: false });
   await expectClearOfLauncher(owner, owner.getByRole("button", { name: "Approve and publish" }));
-  // On a phone it asks as every dialog does: left-aligned, with an × that cancels.
-  await owner.getByRole("button", { name: "Approve and publish" }).click();
-  const onPhone = owner.getByRole("alertdialog", { name: `Publish “${article}”?` });
-  await expect(onPhone.getByText(`Publish “${article}”?`)).toHaveCSS("text-align", "start");
-  await checkpoint(owner, "autopilot-article-phone-confirm", { fullPage: false });
-  await onPhone.getByRole("button", { name: "Close" }).click();
-  await expect(onPhone).toHaveCount(0);
+  // Its bar stays put at the end of the scroll too (not lifted by the page's bottom padding), in a window short
+  // enough that the page scrolls.
+  await owner.setViewportSize({ width: 1280, height: 480 });
+  const approveAt = async () => (await owner.getByRole("button", { name: "Approve and publish" }).boundingBox())!.y;
+  const atTop = await approveAt();
+  const toEnd = await owner.getByRole("button", { name: "Approve and publish" }).evaluate((button) => {
+    let moved = 0;
+    for (let at: Element | null = button; at; at = at.parentElement) {
+      const before = at.scrollTop;
+      at.scrollTop = at.scrollHeight;
+      moved += at.scrollTop - before;
+    }
+    return moved;
+  });
+  expect(toEnd).toBeGreaterThan(0);
+  expect(await approveAt()).toBe(atTop);
   await owner.setViewportSize({ width: 1280, height: 720 });
   // Edit before publishing: its changes in the article's editor, which leads back to the review.
   await owner.getByRole("link", { name: "Edit before publishing" }).click();
@@ -314,9 +323,11 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(view.getByRole("insertion").filter({ hasText: "On every device." })).toBeVisible();
   // Said as the team's (it's the reviewer's own here), not a teammate's.
   await expect(owner.getByText("Includes your team's unpublished edit")).toBeVisible();
-  // Approved on its page, asking first.
+  // Approved on its page: with the team's unpublished edit in it, which goes live too, it asks first.
   await owner.getByRole("button", { name: "Approve and publish" }).click();
-  await owner.getByRole("alertdialog", { name: `Publish “${article}”?` }).getByRole("button", { name: "Publish" }).click();
+  const publishing = owner.getByRole("alertdialog", { name: `Publish “${article}”?` });
+  await expect(publishing).toContainText("Its changes include your team's unpublished edit, which goes live too.");
+  await publishing.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(owner.locator("[data-sonner-toast]").getByText("Published", { exact: true })).toBeVisible();
 
   // Nothing of it waits now: the post opens by itself. Its review is what happens to the post (its status change and
@@ -406,8 +417,6 @@ test("a merged pull request becomes a code change; the team completes the post i
   // Completing it can take a comment of the team's, which goes into the email and on the post.
   await happens.getByRole("textbox", { name: "Comment on #1 (optional)" }).fill("Dark is here: pick Dark in Settings.");
   await owner.getByRole("button", { name: "Approve", exact: true }).click();
-  await expect(owner.getByRole("alertdialog", { name: "Approve the update?" })).toContainText("1 comment posted with it");
-  await owner.getByRole("alertdialog", { name: "Approve the update?" }).getByRole("button", { name: "Approve" }).click();
   await expect(owner.getByText("Approved", { exact: true })).toBeVisible();
   // What became of it is in its pull request's chip.
   await chip.click();
@@ -741,7 +750,7 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
   await expect(owner.locator("p[aria-hidden]", { hasText: draft })).toBeInViewport();
   await expect(phoneList).toBeHidden();
   // Approve stays at the bottom of the screen.
-  await expect(owner.getByRole("button", { name: "Approve as a draft" })).toBeInViewport();
+  await expect(owner.getByRole("button", { name: "Approve and publish" })).toBeInViewport();
   await checkpoint(owner, "autopilot-phone", { fullPage: false });
   await owner.getByRole("link", { name: "Autopilot", exact: true }).click();
   await expect(phoneList.getByRole("link", { name: draft })).toBeInViewport();
@@ -750,8 +759,9 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
   await owner.setViewportSize({ width: 1280, height: 720 });
   await owner.goto(page);
   const changesList = owner.getByRole("complementary", { name: "Changes" });
-  await owner.getByRole("button", { name: "Approve as a draft" }).click();
-  await owner.getByRole("alertdialog", { name: "Approve the draft?" }).getByRole("button", { name: "Approve" }).click();
+  await owner.getByRole("button", { name: "More ways to approve" }).click();
+  await checkpoint(owner, "autopilot-new-article-approve-menu", { fullPage: false });
+  await owner.getByRole("menuitem", { name: "Approve as a draft" }).click();
   await expect(owner.getByText("Draft created")).toBeVisible();
   await expect(owner.getByRole("heading", { name: nextDraft })).toBeVisible();
   // Saved where it said.
@@ -798,8 +808,8 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
   await owner.goto(`/app/${slug}/docs`);
   await expect(owner.getByRole("link", { name: draft })).toHaveCount(0);
 
-  // The last one, approved on its page into another collection than the new one it says: drafted, last in Billing, and
-  // nothing's left to review.
+  // The last one, approved and published on its page into another collection than the new one it says: last in Billing,
+  // and nothing's left to review.
   await owner.goto(`/app/${slug}/autopilot`);
   await changesList.getByRole("link", { name: nextDraft }).click();
   await expect(owner.getByText("A new article, in a new collection, Imports")).toBeVisible();
@@ -808,9 +818,8 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
   await checkpoint(owner, "autopilot-new-article-collection", { fullPage: false });
   await owner.getByRole("option", { name: "Billing" }).click();
   await expect(owner.getByRole("combobox", { name: "Collection" })).toHaveText(/^Billing/);
-  await owner.getByRole("button", { name: "Approve as a draft" }).click();
-  await owner.getByRole("alertdialog", { name: "Approve the draft?" }).getByRole("button", { name: "Approve" }).click();
-  await expect(owner.getByText("Draft created")).toBeVisible();
+  await owner.getByRole("button", { name: "Approve and publish" }).click();
+  await expect(owner.locator("[data-sonner-toast]").getByText("Published", { exact: true })).toBeVisible();
   // (It moves to Reviewed, which the list shows.)
   await expect(changesList.getByRole("tab", { name: "To review 0" })).toBeVisible();
   await changesList.getByRole("tab", { name: "Reviewed" }).click();
@@ -1055,7 +1064,6 @@ test("updates going out by themselves: Dismiss beside Stop on an article's and a
   await update.fill("Typed, then it went out by itself.");
   await setPostUpdate(slug, posts[0]!, "SCHEDULED");
   await owner.getByRole("button", { name: "Approve", exact: true }).click();
-  await owner.getByRole("alertdialog", { name: "Approve the update?" }).getByRole("button", { name: "Approve" }).click();
   await expect(owner.getByRole("button", { name: "Stop" })).toBeVisible();
   await expect(update).toHaveValue(`${posts[0]!} are out.`);
   await expect.poll(kept).toBe(0);
@@ -1112,9 +1120,6 @@ test("an article approved on its page, with the keyboard, when nothing else wait
   await owner.getByRole("complementary", { name: "Changes" }).getByRole("link", { name: article }).click();
   await expect(owner.getByRole("heading", { name: article, level: 1 })).toBeVisible();
   await owner.getByRole("button", { name: "Approve and publish" }).focus();
-  await owner.keyboard.press("Enter");
-  const confirm = owner.getByRole("alertdialog", { name: `Publish “${article}”?` });
-  await confirm.getByRole("button", { name: "Publish" }).focus();
   // The page comes back slowly (as under load, a minute later here): focus still goes where it's asked.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
@@ -1187,10 +1192,6 @@ test("a pull request's edit to a draft: the review shows what it changes in the 
   await expect(owner.getByRole("button", { name: "Approve and publish" })).toHaveCount(0);
   await checkpoint(owner, "autopilot-draft-edit");
   await owner.getByRole("button", { name: "Approve", exact: true }).click();
-  const confirm = owner.getByRole("alertdialog", { name: "Approve this edit?" });
-  await expect(confirm).toContainText("It stays in the draft, which only your team sees until it's published from Docs.");
-  await checkpoint(owner, "autopilot-draft-edit-confirm");
-  await confirm.getByRole("button", { name: "Approve" }).click();
   await expect(owner.locator("[data-sonner-toast]").getByText("Approved", { exact: true })).toBeVisible();
   // Still a draft, with the edit in it.
   const saved = (await api(`/articles/${draftSlug}`, undefined, "GET")) as unknown as { status: string; body: string };
@@ -1647,16 +1648,11 @@ test("pull requests' progress updates on one post are one update: its status cha
   await expect(box).toHaveValue(`${parts[0]!.comment}\n\n${parts[1]!.comment}`);
 
   // Approved once: one comment, both pull requests linked, both parts done (each chip says so; the third's, Dismissed).
-  // It asks first, saying whom moving it emails.
-  await owner.getByRole("button", { name: "Approve", exact: true }).click();
-  const approving = owner.getByRole("alertdialog", { name: "Approve the update?" });
-  await expect(approving).toContainText("1 progress update posted. Moving the post to In progress emails up to 1 person who asked for it. That can't be taken back.");
-  await checkpoint(owner, "post-update-approve-emails", { fullPage: false });
+  // It goes at once (the card says whom moving it emails).
   // While it's on its way, the button keeps focus (disabled, still focusable).
   const releaseApproval = await holdActions(owner);
-  const approve = approving.getByRole("button", { name: "Approve" });
-  await approve.click();
-  const approvingNow = approving.getByRole("button", { name: "Approving…" });
+  await owner.getByRole("button", { name: "Approve", exact: true }).click();
+  const approvingNow = owner.getByRole("button", { name: "Approving…" });
   await expect(approvingNow).toHaveAttribute("aria-disabled", "true");
   await expect(approvingNow).toBeFocused();
   await releaseApproval();

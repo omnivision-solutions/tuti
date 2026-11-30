@@ -378,37 +378,6 @@ function undoesOne(update: Update): string {
   }
 }
 
-/** What approving the chosen updates does, a line per kind (`emails`: how many people it emails, in all). */
-export function whenApproved(chosen: { kind: string; comment?: string }[], emails: number): string[] {
-  const count = (kind: string) => chosen.filter((update) => update.kind === kind).length;
-  const lines: string[] = [];
-  const closes = count("resolves");
-  if (closes) {
-    lines.push(`${plural(closes, "post")} completed${emails ? `, up to ${plural(emails, "person", "people")} emailed` : ""}`);
-  }
-  // Completing with progress updates folded in: their comment goes with it.
-  const folded = chosen.filter((update) => update.kind === "resolves" && update.comment !== undefined).length;
-  if (folded) {
-    lines.push(`${plural(folded, "comment")} posted with ${folded === 1 ? "it" : "them"}`);
-  }
-  if (count("moves_forward")) {
-    lines.push(`${plural(count("moves_forward"), "progress update")} posted`);
-  }
-  if (count("links")) {
-    lines.push(`${plural(count("links"), "post")} linked to the pull request`);
-  }
-  if (count("article_edit")) {
-    lines.push(`${plural(count("article_edit"), "article edit")} published`);
-  }
-  if (count("new_article")) {
-    lines.push(`${plural(count("new_article"), "new article")} drafted (only your team sees ${count("new_article") === 1 ? "it" : "them"})`);
-  }
-  if (count("changelog_line")) {
-    lines.push("The changelog line updated (still a draft)");
-  }
-  return lines;
-}
-
 /** Publish now's confirm when it completes posts: how many, and how many people that emails. */
 export function completingWarning(posts: number, emails: number): string {
   const people = `${emails} ${emails === 1 ? "person" : "people"}`;
@@ -427,11 +396,6 @@ export const progressWarning = (emails: number) =>
  */
 export function dismissOrder<T extends { status: string; createdAt: string }>(updates: T[]): T[] {
   return updates.filter((update) => ["pending", "scheduled", "stale"].includes(update.status)).toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
-
-/** What an article's Approve publishes: those of them in its changes (saved as a revision; one the previous release wrote, out of date, isn't). */
-export function goesLive<T extends { status: string; createdAt: string; revision?: string }>(updates: T[]): T[] {
-  return dismissOrder(updates).filter((update) => update.revision);
 }
 
 /**
@@ -566,7 +530,7 @@ export type Outcome = "completed" | "in_progress" | "published" | "approved" | "
  * outcome in the past tense (what the applied ones did, the most first; else dismissed or undone), the update that
  * decided it (`by`), and who did it, said as a row says it ("Approved by Olive", "Published by Autopilot").
  */
-export function outcomeOf<U extends { kind: string; status: string; auto: boolean; decidedBy: string | null; decidedAt: string | null; unpublished?: boolean; unsure?: boolean }>(
+export function outcomeOf<U extends { kind: string; status: string; auto: boolean; decidedBy: string | null; decidedAt: string | null; unpublished?: boolean; publishedNew?: boolean; unsure?: boolean }>(
   decided: U[],
 ): { outcome: Outcome; by: U; line: string; unsure: boolean } | null {
   // A link changes nothing customers see (a sure one Autopilot applies by itself): it says what happened only when
@@ -596,7 +560,8 @@ export function outcomeOf<U extends { kind: string; status: string; auto: boolea
     return null;
   }
   // An edit approved into the article's unpublished changes (the previous release could): approved, not published.
-  const outcome = found === "published" && by.unpublished ? "approved" : found;
+  // A new article published as it was approved: published, not drafted.
+  const outcome = found === "published" && by.unpublished ? "approved" : found === "drafted" && by.publishedNew ? "published" : found;
   // Autopilot's only while what it applied stands: undone, it's whoever undid it.
   const auto = by.auto && by.status === "applied";
   const who = auto ? "Autopilot" : (by.decidedBy?.split(" ")[0] ?? null);
@@ -616,13 +581,13 @@ export function outcomeOf<U extends { kind: string; status: string; auto: boolea
 }
 
 /**
- * Whether a post's review asks to publish the same pull request's article edit first (`other`: codeChanges.target's `also`):
+ * Whether a post's review asks to publish the same pull request's article edit or new article first (`other`: codeChanges.target's `also`):
  * completing the post emails people, who should find docs that already say how.
  */
 export const publishFirst = (update: { kind: string; emails?: number } | null, other: { kind: string; stale?: boolean }) =>
-  // An article edit, which approving publishes (not one out of date, which can't be until it's written again); not a
-  // new article's draft, which approving only drafts.
-  update?.kind === "resolves" && (update.emails ?? 0) > 0 && other.kind === "article_edit" && !other.stale;
+  // An article edit or a new article, which approving publishes (not one out of date, which can't be until it's
+  // written again).
+  update?.kind === "resolves" && (update.emails ?? 0) > 0 && (other.kind === "article_edit" || other.kind === "new_article") && !other.stale;
 
 /**
  * The comment a post's review approves its update with: a progress update's, or a completion's box as it is (empty:
@@ -641,4 +606,18 @@ export type DraftPick = { against: string; value: string | null };
  */
 export function draftPick(picked: DraftPick, against: string, offered: (string | null)[], proposed: string | null): string | null {
   return picked.against === against && offered.includes(picked.value) ? picked.value : proposed;
+}
+
+/**
+ * What an article's Approve says once it went (`result`, as the server answers): Published, Draft created, or
+ * Approved; a new article written but not published (the plan's article limit) a warning, with why.
+ */
+export function approvedSays(result: { published?: boolean; notPublished?: string }, isNew: boolean): { message: string; warning?: string } {
+  if (result.published) {
+    return { message: "Published" };
+  }
+  if (isNew && result.notPublished) {
+    return { message: "Draft created, not published", warning: result.notPublished };
+  }
+  return { message: isNew ? "Draft created" : "Approved" };
 }

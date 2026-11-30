@@ -26,8 +26,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { dismissOrder, type DraftPick, draftPick, goesLive, lookAgainIn, STILL_AFTER, nothingToShow, partState as statusOf, plural, POST_PART, undoQuestion, updateKind } from "@/lib/autopilot-words";
+import { dismissOrder, type DraftPick, draftPick, lookAgainIn, STILL_AFTER, nothingToShow, partState as statusOf, POST_PART, undoQuestion, updateKind, approvedSays } from "@/lib/autopilot-words";
 import type { TargetReview } from "@/server/operations/code-changes";
 
 type Update = TargetReview["actions"][number];
@@ -93,7 +94,8 @@ export function ArticleChangesView({ changes, article, count }: { changes: React
 
 /**
  * An article's review: what changed (the overview, folded away), then the whole article (`view`), and one Approve (publishes the
- * changes, asking first, and saying so when they hold a teammate's edit) and Dismiss for all of it. Each pull request's
+ * changes, asking first only when they hold a teammate's unpublished edit; a new article's, published or saved as a
+ * draft) and Dismiss (asking first) for all of it. Each pull request's
  * part is in its chip's popover (`PartChip`). When nothing waiting changes what readers see, it says why: edits
  * out of date (written on an earlier version), with Write them again and Dismiss them; or changes saved back to the
  * published text.
@@ -117,7 +119,7 @@ export function ArticleReview({
 }: {
   projectSlug: string;
   title: string;
-  /** A new article's draft (approving writes it as a draft, not published). */
+  /** A new article's draft (approving publishes it, or writes it as a draft). */
   isNew: boolean;
   /** The newest revision shown: approving publishes this version or nothing. */
   revision: string | null;
@@ -145,6 +147,11 @@ export function ArticleReview({
   const markDecided = useDecided();
   const [pending, startTransition] = useTransition();
   const [asking, setAsking] = useState<"approve" | "dismiss" | null>(null);
+  // What the dialog asks, kept while it closes (so its words don't change as it fades out).
+  const [asked, setAsked] = useState<"approve" | "dismiss">("dismiss");
+  if (asking !== null && asking !== asked) {
+    setAsked(asking);
+  }
   // Once Approve or Dismiss went, the bar with their buttons goes too: focus goes to the pull requests' chip row once the
   // refresh is in, their popovers saying what became of them (unless the list opens the next article and focuses that).
   const went = useRef(false);
@@ -167,21 +174,28 @@ export function ArticleReview({
   const article = updates.find((update) => update.article)?.article ?? null;
   // Edits on a draft: approving keeps them in it (the team publishes it from Docs).
   const onDraft = !isNew && Boolean(article?.draft);
+  // Publishing a teammate's unpublished edit with it can't be taken back (Undo takes out only Autopilot's): it asks first.
+  const asksFirst = teammateEdit && !isNew && !onDraft;
   const edits = dismissOrder(updates).length;
 
-  const done = (message: string) => {
+  const done = (message: string, warning?: string) => {
     went.current = true;
     focusChipsAfterRefresh();
-    toast.success(message);
+    if (warning) {
+      toast.warning(message, { description: warning });
+    } else {
+      toast.success(message);
+    }
     markDecided();
     router.refresh();
   };
-  const approve = () =>
+  // A new article: published at once (`publish`), or saved as a draft.
+  const approve = (publish = false) =>
     startTransition(async () => {
       // An article's edit: the version reviewed, and whether it was published then (unpublished since, it's refused).
       const result = await actions.apply(
         waiting[0]!.id,
-        revision ? { revision, reviewedAs: onDraft ? "draft" : "published" } : collection !== proposed ? { collection } : {},
+        revision ? { revision, reviewedAs: onDraft ? "draft" : "published" } : { ...(collection !== proposed && { collection }), ...(publish && { publishDraft: true }) },
       );
       went.current = !result.error;
       setAsking(null);
@@ -191,7 +205,8 @@ export function ArticleReview({
         return;
       }
       // What happened, as the server says (not as the page loaded).
-      done(isNew ? "Draft created" : result.published ? "Published" : "Approved");
+      const said = approvedSays(result, isNew);
+      done(said.message, said.warning);
     });
   // Out of date: each pull request's analysed again (writing its edit on the newest text), or each dismissed.
   const stale = updates.filter((update) => outOfDate.includes(update.id));
@@ -325,7 +340,7 @@ export function ArticleReview({
       {view}
       {/* One bar: while any edit waits for someone, none goes out by itself (Approve takes them all). */}
       {scheduled.length > 0 && waiting.length === 0 && (
-        <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-between launcher:pr-24">
+        <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:-mb-7 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-between launcher:pr-24">
           <p className="text-sm font-medium">
             <GoesOut at={scheduled[0]!.dueAt!} />
             {teammateEdit && <span className="block font-normal text-muted-foreground">Includes your team&apos;s unpublished edit: it waits for you</span>}
@@ -348,7 +363,7 @@ export function ArticleReview({
       )}
       {waiting.length > 0 && (
         // Stays at the bottom of the screen while the article scrolls.
-        <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-end launcher:pr-24">
+        <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col gap-2 border-t bg-card px-4 py-3 @min-[48rem]/app:-mx-8 @min-[48rem]/app:-mb-7 @min-[48rem]/app:px-8 sm:flex-row sm:items-center sm:justify-end launcher:pr-24">
           {(stopped || teammateEdit) && (
             <p className="text-sm text-muted-foreground">
               {stopped && <Stopped by={stopped.waitReason!} at={stopped.wouldHaveGoneOutAt ?? null} />}
@@ -373,60 +388,66 @@ export function ArticleReview({
           <Button variant="outline" className="w-full sm:w-auto" disabled={pending} focusableWhenDisabled onClick={() => setAsking("dismiss")}>
             Dismiss
           </Button>
-          <Button className="w-full sm:w-auto" disabled={pending} focusableWhenDisabled onClick={() => setAsking("approve")}>
-            {isNew ? "Approve as a draft" : onDraft ? "Approve" : "Approve and publish"}
-          </Button>
+          {isNew ? (
+            // Approve and publish, and in its menu Approve as a draft (only the team sees it, to publish from Docs).
+            <div className="inline-flex w-full items-center rounded-lg shadow-xs sm:w-auto">
+              <Button className="flex-1 rounded-r-none border-r-0 bg-clip-border shadow-none" disabled={pending} focusableWhenDisabled onClick={() => approve(true)}>
+                Approve and publish
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      size="icon"
+                      className="rounded-l-none border-l border-l-primary-foreground/25 bg-clip-border shadow-none"
+                      aria-label="More ways to approve"
+                      disabled={pending}
+                      focusableWhenDisabled
+                    />
+                  }
+                >
+                  <ChevronDownIcon />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-max">
+                  <DropdownMenuItem onClick={() => approve()}>Approve as a draft</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          ) : (
+            <Button className="w-full sm:w-auto" disabled={pending} focusableWhenDisabled onClick={() => (asksFirst ? setAsking("approve") : approve())}>
+              {onDraft ? "Approve" : "Approve and publish"}
+            </Button>
+          )}
         </div>
       )}
       {/* Nothing waits: the page's outcome says what became of it, with Open the article. */}
-      {/* Publishing and dismissing can't be taken back as one: they ask first. */}
+      {/* Dismissing can't be taken back, nor publishing a teammate's edit: they ask first. */}
       <AlertDialog open={asking !== null} onOpenChange={(open) => !pending && !open && setAsking(null)}>
         <AlertDialogContent closeDisabled={pending} finalFocus={() => !went.current}>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {asking === "dismiss"
-                ? isNew
-                  ? "Dismiss this draft?"
-                  : `Dismiss ${edits === 1 ? "this edit" : `these ${edits} edits`}?`
-                : isNew
-                  ? "Approve the draft?"
-                  : onDraft
-                    ? `Approve ${edits === 1 ? "this edit" : `these ${edits} edits`}?`
-                    : `Publish “${title}”?`}
+              {asked === "approve" ? `Publish “${title}”?` : isNew ? "Dismiss this draft?" : `Dismiss ${edits === 1 ? "this edit" : `these ${edits} edits`}?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {asking === "dismiss"
-                ? isNew
-                  ? "It isn't written, and isn't suggested again for this pull request."
-                  : onDraft
-                    ? `${edits === 1 ? "Its changes come" : "Their changes come"} out of the draft. The rest of it stays.`
-                    : "Their changes come out of the article. Anything else in its unpublished changes stays."
+              {asked === "approve"
+                ? "Its changes include your team's unpublished edit, which goes live too."
                 : isNew
-                  ? "It's saved as a draft only your team sees, to publish from Docs."
-                  : onDraft
-                    ? `${edits === 1 ? "It stays" : "They stay"} in the draft, which only your team sees until it's published from Docs.`
-                  : `Readers get the changes from ${partsHeading(goesLive(updates))} now.${
-                      teammateEdit ? " They include your team's unpublished edit, which goes live too." : ""
-                    }`}
+                ? "It isn't written, and isn't suggested again for this pull request."
+                : onDraft
+                  ? `${edits === 1 ? "Its changes come" : "Their changes come"} out of the draft. The rest of it stays.`
+                  : "Their changes come out of the article. Anything else in its unpublished changes stays."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-            <AlertDialogAction disabled={pending} onClick={asking === "dismiss" ? dismissAll : approve}>
-              {asking === "dismiss" ? (pending ? "Dismissing…" : "Dismiss") : pending ? "Approving…" : isNew || onDraft ? "Approve" : "Publish"}
+            <AlertDialogAction disabled={pending} onClick={asked === "approve" ? () => approve() : dismissAll}>
+              {asked === "approve" ? (pending ? "Publishing…" : "Publish") : pending ? "Dismissing…" : "Dismiss"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </div>
   );
-}
-
-/** "2 pull requests", "Verify", "1 pull request and Verify": whose parts these are. */
-function partsHeading(updates: Update[]): string {
-  const prs = updates.filter((update) => update.number !== null).length;
-  const verify = updates.length > prs;
-  return prs === 0 ? (verify ? "Verify" : plural(0, "pull request")) : `${plural(prs, "pull request")}${verify ? " and Verify" : ""}`;
 }
 
 type PullRequest = TargetReview["pullRequests"][number];

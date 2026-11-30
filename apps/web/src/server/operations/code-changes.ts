@@ -50,7 +50,7 @@ import { lucideIcon } from "@/lib/lucide-icons";
 import { createComment } from "./create";
 import { linkEntryPosts } from "./changelog";
 import { aiOrRefuse } from "./credits";
-import { collectionNamed, createArticle, indexArticle, keepText, publishArticleChanges, recordRevision, reorderArticle, saveArticle, updateArticle } from "./docs";
+import { collectionNamed, createArticle, indexArticle, keepText, publishArticle, publishArticleChanges, recordRevision, reorderArticle, saveArticle, updateArticle } from "./docs";
 import { actingUserId, type Actor, defineOperation, OperationError, runOperation } from "./define";
 import { updatePost } from "./manage";
 import { requirePlan } from "./plan";
@@ -576,10 +576,15 @@ async function actionViews(projectId: string, actions: ActionRow[]) {
       unsure: Boolean((payload as { unsure?: boolean }).unsure),
       /** An article edit approved into the article's unpublished changes, not published (the previous release could). */
       unpublished: undoOf(action.payload, action.kind)?.published === false,
+      /** A new article published as it was approved (`publishDraft`). */
+      publishedNew: publishedNew(action.payload),
       /** Approved, with what it changed recorded: Undo can put it back. */
       // An edit kept unpublished is finished (or discarded) in the editor: no Undo for it.
       // A tagged edit is taken out by section.
-      canUndo: action.status === "APPLIED" && (tagged !== null || (undoOf(action.payload, action.kind) !== null && undoOf(action.payload, action.kind)?.published !== false)),
+      canUndo:
+        action.status === "APPLIED" &&
+        !publishedNew(action.payload) &&
+        (tagged !== null || (undoOf(action.payload, action.kind) !== null && undoOf(action.payload, action.kind)?.published !== false)),
       /** A new article's draft: the collection approving made, by name, which Undo removes too (as it was made, nothing else in it). */
       ...(made[i] && { undoRemovesCollection: made[i] }),
       /** Undo puts the post's status back (applying moved it): a completed post's shipped emails still due won't go. */
@@ -755,6 +760,7 @@ export async function autopilotTargets(projectId: string, { decided = false } = 
                 status: ACTION_STATUSES[row.status],
                 auto: Boolean((row.payload as { auto?: boolean } | null)?.auto),
                 unpublished: undoOf(row.payload, row.kind)?.published === false,
+                publishedNew: publishedNew(row.payload),
                 unsure: Boolean((row.payload as { unsure?: boolean } | null)?.unsure),
                 decidedBy: row.decidedBy?.name ?? null,
                 decidedAt: row.decidedAt?.toISOString() ?? null,
@@ -1215,6 +1221,7 @@ const actionFields = {
   auto: z.boolean().describe("Applied by Autopilot itself, nobody approving it").meta({ examples: [false] }),
   unsure: z.boolean().describe("Autopilot went to apply it by itself and couldn't tell whether it went out: someone should check").meta({ examples: [false] }),
   unpublished: z.boolean().describe("An article edit approved into the article's unpublished changes, not published").meta({ examples: [false] }),
+  publishedNew: z.boolean().describe("A new article published as it was approved (`publishDraft`): no Undo, unpublish or delete it in Docs").meta({ examples: [false] }),
   canUndo: z.boolean().describe("Applied, with what it changed recorded: codeChangeActions.undo can put it back").meta({ examples: [false] }),
   undoRemovesCollection: z.string().optional().describe("A new article's draft: the collection approving made, by name, which Undo removes too").meta({ examples: ["Scheduling"] }),
   putsBackStatus: z.boolean().describe("Undo puts the post's status back (applying moved it)").meta({ examples: [false] }),
@@ -1317,7 +1324,16 @@ const appliedOut = z
     status: z.literal("applied").meta({ examples: ["applied"] }),
     post: z.number().int().optional().describe("The post's number, for a post's update or link").meta({ examples: [42] }),
     article: z.string().optional().describe("The article's slug, for an article's edit or a new article's draft").meta({ examples: ["repeating-events"] }),
-    published: z.boolean().optional().describe("Whether the article is published: false on a draft, whose edits stay in the draft, and for a new article's draft").meta({ examples: [true] }),
+    published: z
+      .boolean()
+      .optional()
+      .describe("Whether the article is published: false on a draft, whose edits stay in the draft, and for a new article's draft unless `publishDraft` published it")
+      .meta({ examples: [true] }),
+    notPublished: z
+      .string()
+      .optional()
+      .describe("A new article's draft asked to be published (`publishDraft`) but refused (the plan's article limit): why. It's saved as a draft")
+      .meta({ examples: ["Your plan publishes up to 50 articles. Unpublish some, or upgrade to Pro."] }),
     changelog: z.number().int().optional().describe("The changelog entry's number, for the changelog line").meta({ examples: [18] }),
   })
   .describe("The action, applied");
@@ -1726,6 +1742,11 @@ export const applyCodeChangeAction = defineOperation({
       .describe(
         "For a new article's draft: the collection's slug to save it in, last there, instead of its `place` (which may be a new collection made for it, readers seeing that only once an article in it is published); `collection` puts it in another, null in none",
       ),
+    publishDraft: z
+      .boolean()
+      .optional()
+      .describe("For a new article's draft: publish it once it's written (true), instead of leaving it a draft for the team to publish from Docs")
+      .meta({ examples: [true] }),
     publish: noPublish,
   }),
   output: appliedOut,
@@ -1758,7 +1779,32 @@ export const applyCodeChangeAction = defineOperation({
       return approveArticle(context, action, input.revision, input.reviewedAs);
     }
     if (action.kind === "NEW_ARTICLE") {
-      return applyDocs(context, action, input.collection);
+      const applied = await applyDocs(context, action, input.collection);
+      if (!input.publishDraft) {
+        return applied;
+      }
+      // Written first, so from here it's applied whatever happens: a publish refused (the plan's article limit) or
+      // failing leaves it a draft, saying why. (Failing after it went live: published after all.)
+      try {
+        await runOperation(publishArticle, context, { slug: applied.article });
+      } catch (error) {
+        const live = await prisma.article
+          .findFirst({ where: { projectId, slug: applied.article, publishedAt: { not: null } }, select: { id: true } })
+          .catch(() => null);
+        if (!live) {
+          if (!(error instanceof OperationError)) {
+            log.error("code change: couldn't publish the new article", { actionId: action.id, error: String(error) });
+          }
+          return { ...applied, notPublished: error instanceof OperationError ? error.message : "Something went wrong publishing it: publish it from Docs." };
+        }
+      }
+      // Said as published, not drafted; and no Undo (it deletes a draft, never a published article). Not recorded, it
+      // only says Drafted (Undo is refused on a published article anyway).
+      await prisma.codeChangeAction
+        .findUniqueOrThrow({ where: { id: action.id }, select: { payload: true } })
+        .then(({ payload }) => prisma.codeChangeAction.update({ where: { id: action.id }, data: { payload: { ...(payload as object), published: true } } }))
+        .catch((error: unknown) => log.error("code change: couldn't record the new article as published", { actionId: action.id, error: String(error) }));
+      return { ...applied, published: true };
     }
     // Only an article edit can be a Verify fix (no pull request): what's below is a pull request's.
     if (!action.codeChange) {
@@ -2186,6 +2232,9 @@ const unknown = (error: unknown, cause: unknown): never => {
  * Keeps what applying changed (`undo`) with the action's payload, for codeChangeActions.undo. It's
  * applied either way: if this fails, Undo says to change it by hand.
  */
+/** A new article's draft published as it was approved (codeChangeActions.apply's `publishDraft`). */
+const publishedNew = (payload: Prisma.JsonValue) => Boolean((payload as { published?: boolean } | null)?.published);
+
 const recordUndo = (id: string, payload: object, undo: object) =>
   prisma.codeChangeAction
     .update({ where: { id }, data: { payload: { ...payload, undo } as Prisma.InputJsonValue } })
@@ -2303,7 +2352,7 @@ async function approveArticle(
   return { id: action.id, kind: KINDS[action.kind], status: "applied", article: article.slug, published: Boolean(article.publishedAt) };
 }
 
-/** A new article becomes a draft. Claimed first, and back to waiting if saving fails. */
+/** A new article becomes a draft (apply publishes it when asked). Claimed first, and back to waiting if saving fails. */
 async function applyDocs(
   context: { actor: Actor; projectId: string },
   action: { id: string; kind: CodeChangeActionKind; payload: Prisma.JsonValue; decidedById: string | null },

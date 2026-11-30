@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "vitest";
 
-import { afterButton, autopilotRecordText, undoQuestion, changeRow, draftPick, partState, plainWhy, completingWarning, progressWarning, dismissOrder, goesLive, lookAgainIn, nothingToShow, outcomeOf, postWaits, publishFirst, commentToApprove, reviewItem, statusChange, undoWarning, updateChips, withPostUpdate } from "./autopilot-words";
+import { afterButton, approvedSays, autopilotRecordText, undoQuestion, changeRow, draftPick, partState, plainWhy, completingWarning, progressWarning, dismissOrder, lookAgainIn, nothingToShow, outcomeOf, postWaits, publishFirst, commentToApprove, reviewItem, statusChange, undoWarning, updateChips, withPostUpdate } from "./autopilot-words";
 
 const progress = (status: string, waitReason: string | null = null) =>
   ({ id: "u1", kind: "moves_forward", status, waitReason, auto: false, decidedBy: null, decidedAt: null, post: { title: "Dark mode" } }) as unknown as Parameters<typeof afterButton>[0][number];
@@ -122,15 +122,6 @@ test("an article's Dismiss takes out every edit still to go out, scheduled ones 
     { id: "d", status: "stale", createdAt: "2026-11-02T09:00:00Z" },
   ];
   expect(dismissOrder(edits).map((edit) => edit.id)).toEqual(["b", "a", "d"]);
-});
-
-test("an article's Approve counts the edits in its changes, not an out-of-date one the previous release wrote", () => {
-  const edits = [
-    { id: "a", status: "pending", createdAt: "2026-11-02T10:00:00Z", revision: "r1" },
-    { id: "b", status: "stale", createdAt: "2026-11-02T11:00:00Z", revision: "r2" },
-    { id: "c", status: "stale", createdAt: "2026-11-02T09:00:00Z" },
-  ];
-  expect(goesLive(edits).map((edit) => edit.id)).toEqual(["b", "a"]);
 });
 
 test("a post's update is one card: a waiting part's id (one going out by itself can't be approved as such), and a completion with no comment folded in posts none", () => {
@@ -340,7 +331,7 @@ test("why an update waits, in plain words: never how sure Autopilot is, nor a se
 });
 
 describe("outcomeOf", () => {
-  const decided = (kind: string, status: string, extra: Partial<{ auto: boolean; decidedBy: string | null; decidedAt: string; unpublished: boolean; unsure: boolean }> = {}) => ({
+  const decided = (kind: string, status: string, extra: Partial<{ auto: boolean; decidedBy: string | null; decidedAt: string; unpublished: boolean; publishedNew: boolean; unsure: boolean }> = {}) => ({
     kind,
     status,
     auto: false,
@@ -376,6 +367,11 @@ describe("outcomeOf", () => {
 
   it("says approved, not published, for an edit kept in the article's unpublished changes", () => {
     expect(outcomeOf([decided("article_edit", "applied", { unpublished: true })])).toMatchObject({ outcome: "approved", line: "Approved by Olive" });
+  });
+
+  it("says published, not drafted, for a new article published as it was approved", () => {
+    expect(outcomeOf([decided("new_article", "applied", { publishedNew: true })])).toMatchObject({ outcome: "published" });
+    expect(outcomeOf([decided("new_article", "applied")])).toMatchObject({ outcome: "drafted" });
   });
 
   it("says to check one Autopilot couldn't tell went out, whichever of its parts says so", () => {
@@ -414,13 +410,14 @@ describe("outcomeOf", () => {
 describe("publishFirst", () => {
   it("asks to publish the same pull request's article first when completing the post emails people", () => {
     expect(publishFirst({ kind: "resolves", emails: 27 }, { kind: "article_edit" })).toBe(true);
+    // A new article too: its review's Approve and publish publishes it.
+    expect(publishFirst({ kind: "resolves", emails: 27 }, { kind: "new_article" })).toBe(true);
   });
 
-  it("doesn't when nobody is emailed, the update only moves it forward, or the other is a post or a new article's draft (approving it publishes nothing)", () => {
+  it("doesn't when nobody is emailed, the update only moves it forward, or the other is a post", () => {
     expect(publishFirst({ kind: "resolves", emails: 0 }, { kind: "article_edit" })).toBe(false);
     expect(publishFirst({ kind: "moves_forward" }, { kind: "article_edit" })).toBe(false);
     expect(publishFirst({ kind: "resolves", emails: 3 }, { kind: "resolves" })).toBe(false);
-    expect(publishFirst({ kind: "resolves", emails: 3 }, { kind: "new_article" })).toBe(false);
     // Out of date: it can't be published until it's written again.
     expect(publishFirst({ kind: "resolves", emails: 3 }, { kind: "article_edit", stale: true })).toBe(false);
     expect(publishFirst(null, { kind: "article_edit" })).toBe(false);
@@ -459,3 +456,13 @@ test("Undo on a new article's draft says the collection approving made goes too,
   expect(undoQuestion({ ...draft, undoRemovesCollection: "Exports" }, []).description).toBe("The draft is deleted, and so is Exports, the collection approving it made.");
 });
 
+
+test("an article's Approve says what happened: a new article refused publishing is a draft, with why", () => {
+  expect(approvedSays({ published: true }, true)).toEqual({ message: "Published" });
+  expect(approvedSays({ published: false, notPublished: "Your plan publishes up to 50 articles." }, true)).toEqual({
+    message: "Draft created, not published",
+    warning: "Your plan publishes up to 50 articles.",
+  });
+  expect(approvedSays({ published: false }, true)).toEqual({ message: "Draft created" });
+  expect(approvedSays({ published: false }, false)).toEqual({ message: "Approved" });
+});
