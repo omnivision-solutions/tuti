@@ -2,7 +2,8 @@
 
 import type { Heading } from "@tuti/content";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { TableOfContentsIcon } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -10,6 +11,15 @@ import { cn } from "@/lib/utils";
 export function OnThisPage({ headings, lang }: { headings: Heading[]; /** What the headings are in (the article's text's language). */ lang?: string }) {
   const [current, setCurrent] = useState<string | null>(null);
   const t = useTranslations("docs");
+  const list = useRef<HTMLUListElement>(null);
+  const dot = useRef<HTMLSpanElement>(null);
+  // The dot beside the section being read, on its first line: it slides there as the reader moves on.
+  useLayoutEffect(() => {
+    const link = list.current?.querySelector<HTMLElement>("[aria-current=location]");
+    if (!dot.current || !link) return;
+    dot.current.style.top = `${link.offsetTop + parseFloat(getComputedStyle(link).paddingTop) + parseFloat(getComputedStyle(link).lineHeight) / 2 - 3}px`;
+    dot.current.hidden = false;
+  }, [current]);
   useEffect(() => {
     const update = () => {
       const elements = headings.map((heading) => document.getElementById(heading.id)).filter((element) => element !== null);
@@ -35,18 +45,22 @@ export function OnThisPage({ headings, lang }: { headings: Heading[]; /** What t
     };
   }, [headings]);
   return (
-    <nav aria-label={t("onThisPage")} className="flex flex-col gap-3 text-sm">
-      <p className="font-medium text-muted-foreground">{t("onThisPage")}</p>
-      {/* Flush with its label: one left edge, the section being read in the text colour. */}
-      <ul lang={lang} className="flex flex-col">
+    <nav aria-label={t("onThisPage")} className="flex flex-col gap-2 text-sm">
+      <p className="flex items-center gap-2 font-medium text-muted-foreground">
+        <TableOfContentsIcon aria-hidden className="size-3.5" />
+        {t("onThisPage")}
+      </p>
+      {/* The section being read in the accent, a dot beside it. */}
+      <ul ref={list} lang={lang} className="relative flex flex-col">
+        <span ref={dot} hidden aria-hidden data-toc-dot className="absolute left-0 size-1.5 rounded-full bg-primary motion-safe:transition-[top] motion-safe:duration-[160ms] motion-safe:ease-[cubic-bezier(0.25,0.75,0.2,1)]" />
         {headings.map((heading) => (
           <li key={heading.id}>
             <a
               href={`#${heading.id}`}
               aria-current={heading.id === current ? "location" : undefined}
               className={cn(
-                "block py-1 break-words text-muted-foreground transition-colors hover:text-foreground aria-[current=location]:font-medium aria-[current=location]:text-foreground",
-                heading.level === 3 && "pl-3",
+                "block py-1 pl-4 leading-6 break-words text-muted-foreground transition-colors hover:text-foreground aria-[current=location]:text-primary",
+                heading.level === 3 && "pl-7",
               )}
             >
               {heading.text}
