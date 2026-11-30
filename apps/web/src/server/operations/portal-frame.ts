@@ -58,7 +58,7 @@ export const getPortalFrame = defineOperation({
   access: "portal",
   input: z.object({}),
   output: parts(["name", "address", "public", "brand", "ownOrigin", "onSite", "languages", "readable", "boards", "newChangelog", "you", "widgetOnPortal"]),
-  run: async ({ projectId }) => {
+  run: async ({ projectId, pageLanguage }) => {
     const project = await prisma.project.findUniqueOrThrow({
       where: { id: projectId },
       select: {
@@ -79,7 +79,7 @@ export const getPortalFrame = defineOperation({
       whereOf(project.slug),
     ]);
     // Only what the browser shows of each board: its other languages' names (some not live yet) stay on the server.
-    const named = await boardNames();
+    const named = await boardNames({ language: pageLanguage ?? project.language, defaultLanguage: project.language });
     const boards = readable ? project.boards.map(named).map(({ slug, name, lang }) => ({ slug, name, lang })) : [];
     // An announcement they haven't seen anywhere (here, or in the widget on any device).
     const newChangelog = readable && !!session && (await hasUnseenAnnouncement(projectId, session.user.id, await currentReader(projectId)));
