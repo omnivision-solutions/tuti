@@ -350,6 +350,20 @@ describe("the update gate", () => {
     expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
   });
 
+  it("never restarts over a conversation a tap opens after a trip to the background", async () => {
+    mockUpdates.checkForUpdateAsync.mockResolvedValueOnce({ isAvailable: false });
+    await app();
+    await settle();
+    // Taken before the background, its conversation only opens after the return, while that round downloads.
+    const { keep } = holdUpdates();
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await comeBack();
+    keep();
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+  });
+
   it("keeps another tap's hold when one opens nothing", async () => {
     let finish!: (result: { isNew: boolean }) => void;
     mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));

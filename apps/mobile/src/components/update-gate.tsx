@@ -21,11 +21,10 @@ export function holdUpdates() {
   const hold = {};
   pending.add(hold);
   const decide = (keep: boolean) => {
-    if (pending.delete(hold)) {
-      kept ||= keep;
-      if (pending.size === 0) {
-        tell(true);
-      }
+    // A conversation opened holds the restart even when the tap was taken before a trip to the background.
+    kept ||= keep;
+    if (pending.delete(hold) && pending.size === 0) {
+      tell(true);
     }
   };
   return { keep: () => decide(true), release: () => decide(false) };
