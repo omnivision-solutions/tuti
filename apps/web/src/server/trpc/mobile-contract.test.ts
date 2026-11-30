@@ -15,10 +15,10 @@ vi.hoisted(() => {
 import { allOperations } from "../operations";
 
 const mobile = fileURLToPath(new URL("../../../../mobile/src/", import.meta.url));
-// How the app calls the router: `trpc.<group>.<name>.query(…)` or `.mutate(…)` (apps/mobile/src/lib/trpc.ts).
-const CALL = /\btrpc\s*\??\.\s*(\w+)\s*\??\.\s*(\w+)\s*\??\.\s*(?:query|mutate)\s*\(/g;
-// Every `.query(` or `.mutate(`: one CALL doesn't also match (an alias, a computed name) is a call this test can't pin.
-const ANY_CALL = /\.\s*(?:query|mutate)\s*\(/g;
+// How the app calls the router: `trpc.<group>.<name>.query(…)` or `.mutate(…)` (apps/mobile/src/lib/trpc.ts), called there or handed on.
+const CALL = /\btrpc\s*\??\.\s*(\w+)\s*\??\.\s*(\w+)\s*\??\.\s*(?:query|mutate)\b/g;
+// Every `.query` or `.mutate`: one CALL doesn't also match (an alias, a computed name) is a call this test can't pin.
+const ANY_CALL = /\.\s*(?:query|mutate)\b/g;
 
 const RULE = [
   "An operation the mobile app calls changed. Released builds keep calling the server they were built against, so its method (a query or a mutation) and access (whether it takes a project, and who may call it) stay, an input only gains optional fields, an output only gains fields, and an operation leaves this file only once no released build calls it.",
