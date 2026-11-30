@@ -1452,6 +1452,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     call: (caller, slug, f) => caller.redirects.delete({ project: slug, id: f.redirectId }),
   },
   "redirects.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.redirects.list({ project: slug }) },
+  "redirects.removeImported": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.redirects.removeImported({ project: slug }) },
   "reports.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.reports.get({ project: slug }) },
   // Reporting's pages (a project without Reporting reads made-up numbers).
   "reports.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.reports.page({ project: slug, report: "docs" }) },
