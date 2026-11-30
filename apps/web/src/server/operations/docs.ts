@@ -181,7 +181,7 @@ const articleOutput = z
   .object({
     id: z
       .string()
-      .describe("Its ID: made once and never changed, so embeds and `articles.get` can refer to it whatever its slug becomes (the team's operations on one article take it in place of its slug, its default-language one)")
+      .describe("Its ID: made once and never changed, so embeds and `articles.get` can refer to it whatever its slug becomes (the team's operations on a live article take it in place of its default-language slug; articles.restore, for a deleted one, takes the slug)")
       .meta({ examples: ["a_7k2m9x4p"] }),
     slug: z
       .string()
@@ -1756,7 +1756,7 @@ export const deleteArticle = defineOperation({
       await tx.article.updateMany({ where: { id: article.id, deletedAt: null }, data: { deletedAt: new Date(), publishedAt: null } });
       await tx.articleChunk.deleteMany({ where: { articleId: article.id } });
     });
-    return { deleted: input.slug };
+    return { deleted: article.slug };
   },
 });
 

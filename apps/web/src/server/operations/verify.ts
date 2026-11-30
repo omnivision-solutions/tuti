@@ -4,6 +4,7 @@ import { codeChangesEnabled, creditsEnabled, creditsPerUsageDollar, log } from "
 import { z } from "zod";
 
 import { aiOrRefuse } from "./credits";
+import { ARTICLE_ID } from "../docs-queries";
 import { actingUserId, defineOperation, OperationError } from "./define";
 
 /**
@@ -12,7 +13,13 @@ import { actingUserId, defineOperation, OperationError } from "./define";
  * date is an Autopilot update, reviewed on the article's review like a pull request's edit.
  */
 
-const slug = z.string().trim().min(1).max(80).describe("The article's slug: the end of its address, /docs/<slug>").meta({ examples: ["getting-started"] });
+const slug = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .describe("The article's slug (the end of its address, /docs/<slug>, in the default language) or its ID (`a_…`, from its `id`)")
+  .meta({ examples: ["getting-started"] });
 
 const isoTime = (what: string) => z.string().describe(`${what} (ISO 8601)`).meta({ examples: ["2026-11-02T09:30:00.000Z"] });
 const nullableTime = (what: string) => z.string().nullable().describe(`${what} (ISO 8601)`).meta({ examples: ["2026-11-02T09:31:12.000Z"] });
@@ -162,8 +169,12 @@ export type VerificationView = ReturnType<typeof verificationView>;
 export const readVerifications = async (articleId: string) =>
   (await prisma.articleVerification.findMany({ where: { articleId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 20, select: verificationSelect })).map(verificationView);
 
+/** A live article by its slug or its ID (`a_…`, as docs' articleRef). */
 const teamArticle = async (projectId: string, articleSlug: string) => {
-  const article = await prisma.article.findFirst({ where: { projectId, slug: articleSlug, deletedAt: null }, select: { id: true, publishedAt: true } });
+  const article = await prisma.article.findFirst({
+    where: { projectId, ...(ARTICLE_ID.test(articleSlug) ? { publicId: articleSlug } : { slug: articleSlug }), deletedAt: null },
+    select: { id: true, publishedAt: true },
+  });
   if (!article) {
     throw new OperationError(404, "not_found", `There's no article “${articleSlug}”`);
   }

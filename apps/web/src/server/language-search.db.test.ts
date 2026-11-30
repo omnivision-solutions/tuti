@@ -18,7 +18,8 @@ import { askDocs } from "@/test/ask-ai";
 import { searchesLogged, searchForReader } from "./docs-search";
 import { articleChanged, fillSourceHashes, purgeArticles, translationSource } from "@tuti/jobs";
 import { answerQuestion, askDocs as askDocsOperation } from "./operations/docs-ask";
-import { createArticle, getArticle, publishArticle, searchArticles, updateArticle } from "./operations/docs";
+import { createArticle, deleteArticle, getArticle, publishArticle, restoreArticle, searchArticles, updateArticle } from "./operations/docs";
+import { listVerifications } from "./operations/verify";
 import { updateLanguages } from "./operations/languages";
 
 /** Search and AI answers in the reader's language, citing its articles (docs/plan.md L10). */
@@ -181,6 +182,8 @@ test("the API's article (articles.get) with a `language`: its translation there,
   expect(read).toMatchObject({ id, slug: "abrechnung", language: "de" });
   expect(await call(updateArticle, as(), { slug: read.id, keywords: ["invoice"] })).toMatchObject({ id, slug: "billing", keywords: ["invoice"] });
   await expect(call(updateArticle, as(), { slug: read.slug, keywords: [] })).rejects.toMatchObject({ status: 404 });
+  // Verify's by the ID too (deleting by it: at the end).
+  expect(await call(listVerifications, as(), { slug: read.id })).toEqual({ verifications: [] });
   // Another live language's slug, in German: the German version, as /de/docs/facturation goes to it.
   await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }] });
   const billingId = (await prisma.article.findFirstOrThrow({ where: { publicId: id } })).id;
@@ -219,6 +222,11 @@ test("the API's article (articles.get) with a `language`: its translation there,
   expect(other).toMatchObject({ slug: "state", body: "Where things stand.", url: `${portal}/de/docs/state` });
   await call(updateArticle, as(), { slug: "state", listing: "hidden" });
   await expect(call(getArticle, reader, { slug: "status", language: "de" })).rejects.toMatchObject({ status: 404 });
+  // Deleted by its ID: the answer names its slug, which restores it.
+  const { deleted } = await call(deleteArticle, as(), { slug: id });
+  expect(deleted).toBe("billing");
+  await call(restoreArticle, as(), { slug: deleted });
+  expect(await call(getArticle, as(), { slug: "billing" })).toMatchObject({ id });
   // A hidden article is missing to a reader in any language.
   await call(updateArticle, as(), { slug: "setup", listing: "hidden" });
   await expect(call(getArticle, reader, { slug: "setup", language: "de" })).rejects.toMatchObject({ status: 404 });
