@@ -221,11 +221,27 @@ describe("the update gate", () => {
     let finish!: (result: { isNew: boolean }) => void;
     mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     await app();
-    holdUpdates();
+    holdUpdates().keep();
     await act(async () => answer({ isAvailable: true }));
     expect(mockUpdates.fetchUpdateAsync).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Updating Tuti…")).toBeNull();
     await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+  });
+
+  it("raises no gate for a tap that opens nothing only after the limit: it only downloads", async () => {
+    jest.useFakeTimers();
+    let answer!: (result: { isAvailable: boolean }) => void;
+    mockUpdates.checkForUpdateAsync.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    const { release } = holdUpdates();
+    await act(async () => answer({ isAvailable: true }));
+    await act(() => jest.advanceTimersByTimeAsync(GATE_LIMIT_MS));
+    await act(async () => release());
+    await act(async () => finish({ isNew: true }));
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
     expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
   });
 
@@ -270,13 +286,95 @@ describe("the update gate", () => {
     await app();
     await settle();
     // The tap's conversation opens while the update downloads.
-    holdUpdates();
+    holdUpdates().keep();
     await act(async () => finish({ isNew: true }));
     expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+    // The gate goes as the download's done, not over the conversation till the limit.
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
     // Back from the background, the next round restarts on it.
     mockUpdates.fetchUpdateAsync.mockResolvedValue({ isNew: true });
     await comeBack();
     expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("restarts once the tap holding it turns out to open nothing", async () => {
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    await settle();
+    const { release } = holdUpdates();
+    release();
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("raises the gate and restarts when a tap still being opened as the check answers opens nothing", async () => {
+    let answer!: (result: { isAvailable: boolean }) => void;
+    mockUpdates.checkForUpdateAsync.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    // A launch by a tap: its project still being checked as the check answers.
+    const { release } = holdUpdates();
+    await act(async () => answer({ isAvailable: true }));
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
+    await act(async () => release());
+    expect(screen.getByText("Updating Tuti…")).toBeTruthy();
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("restarts when a tap during the download opens nothing after it finishes", async () => {
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    await settle();
+    expect(screen.getByText("Updating Tuti…")).toBeTruthy();
+    const { release } = holdUpdates();
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+    await act(async () => release());
+    expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends the wait for a tap still being opened when the app goes to the background, and checks again on return", async () => {
+    let answer!: (result: { isAvailable: boolean }) => void;
+    mockUpdates.checkForUpdateAsync.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await app();
+    holdUpdates();
+    await act(async () => answer({ isAvailable: true }));
+    expect(screen.queryByText("Updating Tuti…")).toBeNull();
+    await act(async () => foreground!("background"));
+    await comeBack();
+    expect(mockUpdates.checkForUpdateAsync).toHaveBeenCalledTimes(2);
+    expect(mockUpdates.reloadAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("never restarts over a conversation a tap opens after a trip to the background", async () => {
+    mockUpdates.checkForUpdateAsync.mockResolvedValueOnce({ isAvailable: false });
+    await app();
+    await settle();
+    // Taken before the background, its conversation only opens after the return, while that round downloads.
+    const { keep } = holdUpdates();
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await comeBack();
+    keep();
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
+  });
+
+  it("keeps another tap's hold when one opens nothing", async () => {
+    let finish!: (result: { isNew: boolean }) => void;
+    mockUpdates.fetchUpdateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await app();
+    await settle();
+    // Two taps while the update downloads: one opens nothing, the other's still being opened.
+    const nothing = holdUpdates();
+    holdUpdates();
+    nothing.release();
+    await act(async () => finish({ isNew: true }));
+    expect(mockUpdates.reloadAsync).not.toHaveBeenCalled();
   });
 
   it("checks nothing coming back from Notification Center or the app switcher (inactive, never in the background)", async () => {
