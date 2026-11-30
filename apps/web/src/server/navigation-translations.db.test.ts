@@ -170,6 +170,15 @@ test("the team's own labels saved in part: those left out stay, an empty one is 
   expect(await stored()).toEqual({ de: { auto: false, texts: { Pricing: "Preise", Blog: "Blog" } } });
 });
 
+test("Keep up to date turned off with one label edited: the AI's other labels stay, now the team's", async () => {
+  await german();
+  model.reply(labelsReply({ "0.n": "Preise", "1.n": "Status" }));
+  await call(updateBranding, as(), { headerLinks: [link("Pricing"), link("Status")] });
+  await languageTranslationsDone();
+  await call(updateNavigationTranslation, as(), { language: "de", keepUpToDate: false, texts: { Pricing: "Tarife" } });
+  expect(await stored()).toEqual({ de: { auto: false, texts: { Pricing: "Tarife", Status: "Status" } } });
+});
+
 test("readers at a language's address get the links' labels in it where they're translated, marked with its lang (the frame, from the client's header); else as written", async () => {
   await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }] });
   onPortalHost(project.slug);
