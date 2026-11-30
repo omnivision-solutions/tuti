@@ -692,7 +692,7 @@ async function DocsTree({ tree, current, extra }: { tree: DocsTree; current: str
       {tree.collections.length > 0 && (
         <div className="flex flex-col gap-5">
           {tree.collections.map((collection) => (
-            <div key={collection.slug} role="group" aria-label={collection.name} lang={collection.lang ?? lang}>
+            <div key={collection.slug} role="group" aria-label={collection.name}>
               {link(collection.slug, collection.name, locked(collection.name, collection.locked, collection.lang), "gap-2 py-1 text-[0.8125rem] font-semibold text-foreground aria-[current=page]:font-semibold")}
               {contents(collection)}
             </div>
