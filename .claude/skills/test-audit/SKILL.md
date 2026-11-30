@@ -25,10 +25,10 @@ Before adding a test, or keeping one in an audit, answer:
 3. **Why doesn't existing proof catch that?** Each contract has one owner, at the strongest
    boundary that can see it:
    - an operation's behaviour: its db test, calling it the way the app does (`callerAs`,
-     `actAs` and the server action, or the REST/MCP route), not its internals;
+     or the REST/MCP route), not its internals;
    - who may call it: the authorization matrix (`apps/web/src/server/authorization.db.test.ts`)
      and the operations matrix (`apps/web/src/server/operations/operations.db.test.ts`);
-   - who may open a page: `pages-authorize.db.test.ts` (the matrix checks operations, not which one a page calls);
+   - who may open a workspace page (`apps/web/src/app/app/(workspace)/`): `pages-authorize.db.test.ts` (the matrix checks operations, not which one a page calls);
    - a screen's flow: its journey in `e2e/`;
    - a pure helper's edge cases: its unit test.
 
@@ -51,7 +51,8 @@ Reject these in new tests; in an audit they're candidates (still check the reten
   computed by the code under test.
 - Copied inventories: a test that lists every operation, route, enum value or translation key a
   second time, so it changes with every addition and catches nothing. The matrices aren't this:
-  typecheck forces a row, and each row asserts a real refusal.
+  typecheck forces a row, and each row makes a real call (in the authorization matrix, a real
+  refusal).
 - Source greps and exact-string checks of code, unless they guard a user-facing key, path or
   byte and survive a rename.
 - Call-shape assertions: `toHaveBeenCalledWith` on an internal function, a mocked Prisma, a
