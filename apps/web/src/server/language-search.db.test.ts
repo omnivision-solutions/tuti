@@ -132,6 +132,10 @@ test("the API's search (articles.search) with a `language`: its translations the
   expect((await call(searchArticles, as(), { q: "Karte", language: "de" })).results).toEqual([
     { slug: "abrechnung", title: "Abrechnung", snippet: "Mit Karte zahlen.", url: `${portal}/de/docs/abrechnung`, language: "de" },
   ]);
+  // Found by its English though translated there: its own slug (no `language`), at its page there.
+  expect((await call(searchArticles, as(), { q: "card", language: "de" })).results).toEqual([
+    { slug: "billing", title: "Billing", snippet: "Pay by card.", url: `${portal}/de/docs/billing` },
+  ]);
   expect((await call(searchArticles, as(), { q: "install", language: "de" })).results).toEqual([
     { slug: "setup", title: "Setup", snippet: "Install the app.", url: `${portal}/de/docs/setup` },
   ]);

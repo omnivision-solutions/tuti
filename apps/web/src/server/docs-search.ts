@@ -62,6 +62,11 @@ export type SearchOptions = {
    * address isn't the page's). Without it, the request's own (the page's, as the proxy says).
    */
   page?: { language: Language | null; prefix: string };
+  /**
+   * At a language's address, an article found by its English keeps its own slug (the API's: a slug articles.get reads),
+   * rather than its translation's there (the portal's, which links to its page there). Found by its translation, it's that one's.
+   */
+  ownSlugs?: boolean;
 };
 
 /**
@@ -185,7 +190,7 @@ export async function searchFor(projectId: string, query: string, limit: number,
     ...byTranslation.map((result) => ({ ...result, slug: there.get(result.slug)!, lang: language })),
     ...inDefault
       .filter((result) => result.method || !found.has(result.slug))
-      .map((result) => (!result.method && there.has(result.slug) ? { ...result, slug: there.get(result.slug)! } : result)),
+      .map((result) => (!options.ownSlugs && !result.method && there.has(result.slug) ? { ...result, slug: there.get(result.slug)! } : result)),
   ].slice(0, limit);
   if (options.log !== false) {
     logSearch(projectId, query, results.length);

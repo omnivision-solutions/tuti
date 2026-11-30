@@ -1037,7 +1037,7 @@ export const searchArticles = defineOperation({
           z.object({
             slug: z
               .string()
-              .describe("The article's slug; with `language`, its slug in that language where it was found by its translation (the end of `url`)")
+              .describe("The article's slug; one found by its translation (marked with its `language`), its slug in that language (the end of `url`)")
               .meta({ examples: ["invite-your-team"] }),
             title: z.string().describe("The article's title").meta({ examples: ["Invite your team"] }),
             snippet: z.string().describe("The passage that matched").meta({ examples: ["Owners and admins invite teammates from the Team page."] }),
@@ -1052,7 +1052,7 @@ export const searchArticles = defineOperation({
   run: async ({ actor, projectId }, input) => {
     const language = await apiLanguage(projectId, input.language);
     const page = { language: language?.code ?? null, prefix: language?.prefix ?? "" } as const;
-    const [results, portal] = await Promise.all([searchFor(projectId, input.q, input.limit, await actorReader(actor, projectId), { page }), portalOf(projectId)]);
+    const [results, portal] = await Promise.all([searchFor(projectId, input.q, input.limit, await actorReader(actor, projectId), { page, ownSlugs: true }), portalOf(projectId)]);
     return { results: results.map(({ lang, ...result }) => ({ ...result, url: `${portal}${page.prefix}/docs/${result.slug}`, ...(lang && { language: lang }) })) };
   },
 });

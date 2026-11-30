@@ -443,7 +443,7 @@ export const answerOutput = z
         z.object({
           slug: z
             .string()
-            .describe("The article's slug (an API reference's operation: its path under /docs); with `language`, its slug in that language where the answer cites its translation (the end of `url`)")
+            .describe("The article's slug (an API reference's operation: its path under /docs); one the answer cites in its translation (marked with its `language`), its slug in that language (the end of `url`)")
             .meta({ examples: ["invite-your-team"] }),
           title: z.string().describe("Its title").meta({ examples: ["Invite your team"] }),
           url: z.string().nullable().describe("Its page; null for an AI-only article, which has none, so the answer names it without a link").meta({ examples: ["https://help.example.com/docs/invite-your-team"] }),
