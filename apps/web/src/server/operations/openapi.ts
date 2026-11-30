@@ -232,7 +232,7 @@ export const groups = [
   {
     name: "Docs",
     description: "The help center: articles in collections and tabs, search, and the AI answers drawn from them.",
-    prefixes: ["articles", "collections", "tabs", "docs", "assistant"],
+    prefixes: ["articles", "collections", "tabs", "docs", "docsHome", "assistant"],
   },
   {
     name: "API references",
@@ -256,8 +256,8 @@ export const groups = [
   },
   {
     name: "Portal",
-    description: "The public site for feedback, changelog and docs: who may read it, its address, redirects, branding, widget and languages.",
-    prefixes: ["portal", "site", "domain", "redirects", "branding", "widget", "languages", "glossary"],
+    description: "The public site for feedback, changelog and docs: who may read it, its address, redirects, branding, navigation, widget and languages.",
+    prefixes: ["portal", "site", "domain", "redirects", "branding", "navigation", "widget", "languages", "glossary"],
   },
   {
     name: "Project",
