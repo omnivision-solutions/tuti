@@ -20,7 +20,7 @@ import {
 import { entryTold, publishedEntries } from "@/server/changelog-queries";
 import { createPost } from "@/server/operations/create";
 import { type InputOf, OperationError } from "@/server/operations/define";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 

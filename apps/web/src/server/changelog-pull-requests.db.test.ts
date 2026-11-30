@@ -15,7 +15,7 @@ import {
   removeChangelogPullRequest,
   updateChangelogEntry,
 } from "@/server/operations/changelog";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** The editor's Add changes…'s Add, through the router (changelog.addPicked): what it added, or the refusal's message. */

@@ -7,8 +7,8 @@ import { type BrowserUseFake, creditsOn, type S3Fake, startBrowserUseFake, start
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { createChangelogEntry, publishChangelogEntry, updateChangelogEntry } from "@/server/operations/changelog";
-import { call } from "@/server/operations/run";
 import { entryScreenshots, entryScreenshotsRunning, SCREENSHOTS_PLACED, takeChangelogScreenshots, takeScreenshots, updateScreenshotSettings } from "@/server/operations/screenshots";
+import { call } from "@/test/call";
 import { actAs, asTheApp, callerNow, createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 
 /** The editor's Save, through the router (changelog.update) as the request's own session: `{}`, or the refusal's message. */

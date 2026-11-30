@@ -15,7 +15,7 @@ import {
   publishChangelogEntry,
   updateChangelogStyle,
 } from "@/server/operations/changelog";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, asTheApp, createProject, signUp, type TestUser } from "@/test/helpers";
 
 /** The editor's Publish (with the design its dialog picked), through the router: `{}`, or the refusal's message. */

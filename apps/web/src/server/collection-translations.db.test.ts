@@ -3,12 +3,12 @@ import { labelIn, languageTranslationsDone } from "@tuti/jobs";
 import { type ModelFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { createCollection, updateCollection } from "./operations/docs";
 import { getCollectionTranslations, updateCollectionTranslation } from "./operations/label-translations";
 import { updateLanguages } from "./operations/languages";
-import { call } from "./operations/run";
 
 /** A collection's settings → Translations (docs/plan.md, Languages, L13): its name and description in each language. */
 

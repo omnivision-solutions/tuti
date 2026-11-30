@@ -5,7 +5,7 @@ import { createComment, createPost, orNoSuchComment } from "@/server/operations/
 import { mergePost } from "@/server/operations/manage";
 import { likeComment } from "@/server/operations/more";
 import { listComments } from "@/server/operations/read";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { createProject, signUp } from "@/test/helpers";
 
 async function setup() {

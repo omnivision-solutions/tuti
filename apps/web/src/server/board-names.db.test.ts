@@ -6,6 +6,7 @@ import { generateMetadata as boardMetadata } from "@/app/portal/[project]/(site)
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
+import { call } from "@/test/call";
 import { createProject, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
@@ -13,7 +14,6 @@ import { boardNames } from "./portal-labels";
 import { updateLanguages } from "./operations/languages";
 import { boardsWithCounts } from "./post-lists";
 import { SIGNED_OUT_VIEWER } from "./post-visibility";
-import { call } from "./operations/run";
 
 /** Readers see boards' names in their language (docs/plan.md, Languages, L14), as L9 does collections'. */
 

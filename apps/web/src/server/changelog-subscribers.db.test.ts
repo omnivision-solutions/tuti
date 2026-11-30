@@ -23,7 +23,7 @@ import { createPost } from "@/server/operations/create";
 import { addChangelogSubscribers, listChangelogSubscribers, removeChangelogSubscribers } from "@/server/operations/changelog-subscribers";
 import { emailPreferences, updateEmailPreferences } from "@/server/operations/email-preferences";
 import { syncUsersOperation } from "@/server/operations/users";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { actAs, createProject, onPortal, signUp, subscribeToChangelog, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
@@ -1609,6 +1609,8 @@ describe("the changelog.unsubscribed webhook: once whenever the changelog stops 
     await prisma.user.update({ where: { id: ada.id }, data: { emailVerified: true } });
     actAs(ada);
     expect(await setEmailPreference(project.slug, "changelog", true)).toEqual({});
+    // Her key works while she's on the team (it stops when its creator leaves).
+    await prisma.teamMember.create({ data: { projectId: project.id, userId: ada.id, role: "MEMBER" } });
     const key = { actor: { kind: "apiKey" as const, keyId: "k", projectId: project.id, scope: "write" as const, createdById: ada.id }, projectId: project.id };
     await call(updateEmailPreferences, key, { changelog: false });
     expect(await told()).toEqual([{ event: "changelog.unsubscribed", email: ada.email.toLowerCase(), userId: null, source: "api", allEmails: false }]);

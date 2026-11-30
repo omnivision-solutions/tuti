@@ -15,7 +15,7 @@ import {
   updateChangelogStyle,
 } from "@/server/operations/changelog";
 import { createPost } from "@/server/operations/create";
-import { call } from "@/server/operations/run";
+import { call } from "@/test/call";
 import { createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 
 /** Drafting a changelog entry with AI (changelog.draft), against the model fake. */
