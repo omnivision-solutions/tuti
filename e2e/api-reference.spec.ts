@@ -125,6 +125,8 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   await expect(tree.getByRole("link", { name: "GET List posts", exact: true })).toHaveAttribute("aria-current", "page");
   // A deprecated one says so in its name: the line through it isn't read out.
   await expect(tree.getByRole("link", { name: "DELETE Delete a post (deprecated)", exact: true })).toBeVisible();
+  // Its method shown short in its pill, to fit: "del" (in capitals), the word itself only for screen readers.
+  await expect(tree.getByRole("link", { name: "DELETE Delete a post (deprecated)", exact: true }).locator("[aria-hidden]")).toHaveText("del");
   await expect(tree.getByText("Purge everything")).toHaveCount(0);
   await tree.getByRole("link", { name: "POST Create a post", exact: true }).click();
 
