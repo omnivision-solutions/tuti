@@ -934,6 +934,12 @@ test("the team arranges the docs: collections three levels deep, moves with the 
   // Above its title, the level above: the one it's in (here on a phone, where the tree isn't beside it).
   await visitor.setViewportSize({ width: 390, height: 844 });
   await expect(main.getByRole("link", { name: "Invoices" })).toHaveAttribute("href", "/docs/invoices");
+  // With every collection open the tree runs past a short window: the current page is scrolled into view in it.
+  await visitor.setViewportSize({ width: 1280, height: 240 });
+  await visitor.goto("/docs/inviting-your-team");
+  const lastRow = tree.getByRole("link", { name: "Inviting your team" });
+  await expect(lastRow).toHaveAttribute("aria-current", "page");
+  await expect(lastRow).toBeInViewport({ ratio: 1 });
   await visitor.setViewportSize({ width: 1280, height: 720 });
 
   // The widget's Docs tab goes a level at a time: a collection opens its own list, with a way back.
