@@ -808,7 +808,7 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "autopilot.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.autopilot.list({ project: slug }) },
   "autopilot.notices": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.autopilot.notices({ project: slug }) },
   "autopilot.reviewPath": { allowed: "MEMBER", scope: "read", call: (caller, slug, f) => caller.autopilot.reviewPath({ project: slug, change: f.codeChangeId, update: f.linkActionId }) },
-  "autopilot.target": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.autopilot.target({ project: slug, type: "feedback", id: "none" }) },
+  "autopilot.target": { allowed: "MEMBER", scope: "read", call: (caller, slug, f) => caller.autopilot.target({ project: slug, type: "feedback", id: f.postId }) },
   "autopilot.update": { allowed: "OWNER", scope: "write", call: (caller, slug) => caller.autopilot.update({ project: slug, switches: { complete: true }, tellAdmins: true }) },
   // Feedback → Boards: the team reads it; owners and admins change boards.
   "boards.create": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.boards.create({ project: slug, name: "Ideas", slug: `ideas-${crypto.randomUUID().slice(0, 8)}` }) },
@@ -1632,6 +1632,18 @@ test.each(Object.entries(procedures).map(([name, rule]) => ({ name, rule: rule! 
   }
   await rule.seed?.(fixture);
   expect(await procedureOutcome(rule.call(await callerAs(writeKey), fixture.slug, fixture))).toBe(byKey);
+});
+
+test("Autopilot's pages: another project's team, with its own slug and this project's ids, finds nothing", async () => {
+  const fixture = await createFixture();
+  const caller = await callerAs(users.outsider);
+  const project = otherProject.slug;
+  expect((await caller.autopilot.activity({ project, id: fixture.codeChangeId })).change).toBeNull();
+  expect((await caller.autopilot.reviewPath({ project, change: fixture.codeChangeId, update: fixture.linkActionId })).path).toBeNull();
+  expect((await caller.autopilot.target({ project, type: "feedback", id: fixture.postId })).review).toBeNull();
+  // The same ids find it in its own project, so the nulls above are the project's scoping.
+  const team = await callerAs(users.MEMBER);
+  expect((await team.autopilot.target({ project: fixture.slug, type: "feedback", id: fixture.postId })).review).not.toBeNull();
 });
 
 /**
