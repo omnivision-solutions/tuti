@@ -10,6 +10,7 @@ import {
   widgetStartConversation,
   widgetUploadAttachment,
 } from "../widget-inbox";
+import { languageOfPage } from "../portal-language";
 import { messagesPerson, type WidgetPerson } from "../widget-person";
 import { type Context, defineOperation, OperationError } from "./define";
 
@@ -169,7 +170,7 @@ export const startWidgetMessages = defineOperation({
   input: z.object({ text, email: z.string().max(400).optional(), attachments }),
   output: z.object({ number: z.number().int(), visitor: z.string().optional() }),
   run: async (context, { text, email, attachments }) =>
-    answered(await widgetStartConversation(context.projectId, await messagesPerson(context), text, email, attachments, context.pageLanguage)),
+    answered(await widgetStartConversation(context.projectId, await messagesPerson(context), text, email, attachments, await languageOfPage(context.projectId, context.pageLanguage))),
 });
 
 export const uploadWidgetAttachment = defineOperation({
@@ -197,7 +198,7 @@ export const sendWidgetMessage = defineOperation({
   scope: "write",
   input: z.object({ number, text, attachments }),
   output: z.object({}),
-  run: async (context, { number, text, attachments }) => answered(await widgetSendMessage(await here(context), number, text, attachments, context.pageLanguage)),
+  run: async (context, { number, text, attachments }) => answered(await widgetSendMessage(await here(context), number, text, attachments, await languageOfPage(context.projectId, context.pageLanguage))),
 });
 
 export const askWidgetPerson = defineOperation({

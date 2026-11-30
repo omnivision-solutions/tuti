@@ -1625,8 +1625,8 @@ model ConversationMessage {
   language           String?
   /// Why a customer's message couldn't be translated (the checks failed, the provider didn't answer, no credits).
   translationError   String?
-  /// A widget message: the language of the page it was written on (its address's, `/de/widget`), where that wasn't the
-  /// default's. A message too short to tell its language takes it when the conversation's isn't known yet (L22).
+  /// A widget message: the language of the page it was written on (its address's, `/de/widget`, else the project's
+  /// default). A message too short to tell its language takes it when the conversation's isn't known yet (L22).
   pageLanguage       String?
   /// A user's message: when its trigger's workflows ran for it (server/inbox-path.ts), written with what they changed, so
   /// they never run for it twice. Null until then, and on every message from before workflows.

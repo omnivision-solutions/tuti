@@ -221,7 +221,7 @@ test("too short to tell: the conversation's last known language; none known, not
   expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: other.project.id } })).toMatchObject({ teamText: null, language: null, translationError: null });
 });
 
-test("too short to tell, in a new widget conversation: the language of the widget page it was written on", async () => {
+test("too short to tell, in a new widget conversation: the language of the widget page it was written on (its address's, else the default)", async () => {
   const { project } = await setup();
   await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
   await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", live: true } });
@@ -245,6 +245,18 @@ test("too short to tell, in a new widget conversation: the language of the widge
   expect(await widgetSendMessage(project.slug, auth, 1, "ok")).toEqual({});
   expect(model.requests).toHaveLength(1);
   expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id, body: "ok" } })).toMatchObject({ teamText: null, pageLanguage: "de" });
+
+  // At the panel's own address (/widget), its language is the project's default.
+  const other = await setup();
+  await prisma.project.update({ where: { id: other.project.id }, data: { supportInbox: true, language: "de" } });
+  await call(updateSupportSettings, other.team, { teamLanguage: "en" });
+  const otherUser = await upsertProjectUser(other.project.id, "user-43", { name: "Kai", email: `e2e-kai-${other.project.slug}@example.com` });
+  actAs(null);
+  request.headers = {};
+  model.reply(translated("Thanks!"));
+  expect(await widgetStartConversation(other.project.slug, { token: widgetToken(other.project.id, otherUser) }, "Danke!")).toEqual({ number: 1 });
+  expect(model.requests[1]!.system).toContain("from German into English");
+  expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: other.project.id } })).toMatchObject({ teamText: "Thanks!", language: "de", pageLanguage: "de" });
 });
 
 test("reply, en → de: previewed, then sent with the preview; the customer gets the German, the team's English kept", async () => {

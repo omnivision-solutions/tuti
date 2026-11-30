@@ -9,6 +9,7 @@ import { visibleArticleSql } from "@/lib/reader-groups";
 import { readerCookieId, readerId } from "../docs-asker";
 import { logSearch, searchForReader } from "../docs-search";
 import { canActIn } from "../membership";
+import { languageOfPage } from "../portal-language";
 import { currentReader } from "../portal-access";
 import { widgetPersonOf } from "../widget-person";
 import { type Context, defineOperation, OperationError } from "./define";
@@ -119,7 +120,7 @@ export const escalateReaderDocs = defineOperation({
     // before, their question goes as a new visitor's, with the address they typed.
     const { actor } = context;
     const person = actor.kind === "user" && !actor.viaWidget && !(await canActIn(actor.userId, context.projectId)) ? null : await widgetPersonOf(context);
-    const escalated = await escalateQuestion(context.projectId, askerId, input, await headers(), { person, pageLanguage: context.pageLanguage });
+    const escalated = await escalateQuestion(context.projectId, askerId, input, await headers(), { person, pageLanguage: await languageOfPage(context.projectId, context.pageLanguage) });
     return { conversation: escalated.conversation, ...(escalated.visitor && { visitor: escalated.visitor }) };
   },
 });
