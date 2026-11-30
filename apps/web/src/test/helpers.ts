@@ -42,6 +42,17 @@ export async function signUp(name = "Test user", email = `e2e-${randomUUID()}@ex
 }
 
 /**
+ * The request on `slug`'s portal's own address (its subdomain, as proxy.ts serves it) till the test ends: where a portal
+ * page's shell (portal.shell) and its signing in find the portal, from the request's host, never an input.
+ */
+export function onPortalHost(slug: string) {
+  request.host = `${slug}.localhost:3100`;
+  onTestFinished(() => {
+    request.host = "";
+  });
+}
+
+/**
  * `user`'s sessions as if started on the project's portal ("Continue as"), and requests on its host for the rest of the
  * test. An unverified one's only on a server that sends no email, as the rest of the test then is.
  */

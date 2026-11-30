@@ -1,4 +1,3 @@
-import { prisma } from "@tuti/db";
 import { MESSAGES } from "@tuti/shared/messages";
 import type { Metadata } from "next";
 import { ArrowRightIcon, CircleCheckIcon, SearchIcon } from "lucide-react";
@@ -16,31 +15,18 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { VoteButton, VoteCount } from "@/components/vote-button";
 import { formatDay } from "@/lib/format";
-import { ACTIVE_STATUSES, nextPageHref, parsePostFilters, TEAM_SORTS } from "@/lib/post-filters";
+import { nextPageHref, parsePostFilters, TEAM_SORTS } from "@/lib/post-filters";
 import { boardPath, postPath } from "@/lib/post-urls";
-import { canActIn } from "@/server/membership";
-import { currentPostViewer } from "@/server/portal-access";
-import { portalLinks, teamLanguage } from "@/lib/portal-request";
-import { portalTranslator } from "@/server/portal-language";
-import { portalPageMetadata } from "@/server/portal-metadata";
-import { boardPosts, boardsWithCounts, recentlyShipped } from "@/server/post-lists";
-import { getSession } from "@/server/session";
-
-/** How many open ideas each board's card shows, and how many shipped ones are listed under the cards. */
-const TOP_IDEAS = 3;
-const SHIPPED_SHOWN = 3;
+import { pageTranslator, portalLinks, teamLanguage } from "@/lib/portal-request";
+import { shellPageMetadata } from "@/lib/portal-shell-metadata";
+import { serverCaller } from "@/server/trpc/server";
 
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
 /** Searched (`?q=`), it's still the overview: one address for search engines. */
-export async function generateMetadata(props: PageProps<"/portal/[project]/feedback">): Promise<Metadata> {
-  const { project } = await props.params;
-  const found = await prisma.project.findUnique({ where: { slug: project }, select: { id: true } });
-  if (!found) {
-    return {};
-  }
-  const { t, language } = await portalTranslator(found.id, "feedback");
-  return portalPageMetadata(project, { title: MESSAGES[language].header.feedback, description: t("description"), path: "/feedback" });
+export async function generateMetadata(): Promise<Metadata> {
+  const { t, language } = await pageTranslator("feedback");
+  return shellPageMetadata({ title: MESSAGES[language].header.feedback, description: t("description"), path: "/feedback" });
 }
 
 /**
@@ -52,36 +38,30 @@ export default async function FeedbackOverview(props: PageProps<"/portal/[projec
   // Posts' titles: people's words, in the default language under another's address (teamLanguage).
   const lang = await teamLanguage();
   const { project: slug } = await props.params;
-  const project = await prisma.project.findUnique({ where: { slug }, select: { id: true, name: true, slug: true, portalAccess: true } });
-  if (!project) {
-    notFound();
-  }
-  const viewer = await currentPostViewer(project.id);
-  const { t, language } = await portalTranslator(project.id, "feedback");
-  const boards = await boardsWithCounts(project.id, viewer);
+  const searchParams = await props.searchParams;
+  const q = first(searchParams.q)?.trim().slice(0, 255) || undefined;
+  const page = Number(first(searchParams.page));
+  // Everything the page shows, as the reader sees it (feedback.portalOverview).
+  const { project, boards, results, tops, shipped, you, voter, reach } = await (await serverCaller()).feedback.portalOverview({
+    project: slug,
+    q,
+    // Past what any of them can be, a value is none (parsePostFilters' fallback), never a refused read.
+    status: first(searchParams.status)?.slice(0, 40),
+    sort: first(searchParams.sort)?.slice(0, 40),
+    page: Number.isSafeInteger(page) && page > 1 && page <= 10_000 ? page : undefined,
+  });
+  const { t, language } = await pageTranslator("feedback");
   if (boards.length === 0) {
     notFound();
   }
-  const searchParams = await props.searchParams;
-  const q = first(searchParams.q)?.trim().slice(0, 255) || undefined;
   if (boards.length === 1) {
     // A search (an old link, or the overview's while its other boards went) is that board's.
     redirect(`${at(boardPath(boards[0]!))}${q ? `?${new URLSearchParams({ q })}` : ""}`);
   }
-  const session = await getSession();
-  // As voting checks it: someone signed in through another project's single sign-on can't vote here.
-  const voter = session && (await canActIn(session.user.id, project.id)) ? session.user.id : null;
+  const session = you && { user: you };
   const filters = parsePostFilters(searchParams, TEAM_SORTS, "trending");
   const bySlug = new Map(boards.map((board) => [board.slug, board]));
-
-  const [found, tops, shipped, getUpdates] = await Promise.all([
-    // A search: every board's ideas they see, every status (as a board's search), Trending's order; only on the boards shown.
-    q ? boardPosts({ projectId: project.id }, filters, viewer, { q, boardIds: boards.map((board) => board.id) }) : null,
-    q ? [] : Promise.all(boards.map(async (board) => (await boardPosts({ projectId: project.id, slug: board.slug }, filters, viewer, { statuses: ACTIVE_STATUSES, take: TOP_IDEAS, boardIds: [board.id] })).posts)),
-    q ? [] : recentlyShipped(boards.map((board) => board.id), viewer, SHIPPED_SHOWN),
-    boardGetUpdates({ project, session, voter, back: "/feedback" }),
-  ]);
-  const results = found;
+  const getUpdates = await boardGetUpdates({ project, session, voter, reach, back: "/feedback" });
   const byId = new Map(boards.map((board) => [board.id, board]));
   const latest = shipped.map((post) => ({ ...post, board: byId.get(post.boardId)! }));
   const total = boards.reduce((sum, board) => sum + board._count.posts, 0);

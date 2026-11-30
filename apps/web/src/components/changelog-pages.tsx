@@ -124,7 +124,7 @@ const changelogDescription = (t: Awaited<ReturnType<typeof portalTranslator<"cha
  */
 export async function changelogByEmail(
   project: { id: string; name: string; slug: string; portalAccess: string },
-  session: Awaited<ReturnType<typeof getSession>>,
+  session: { user: { id: string; email: string } } | null,
   inCard = false,
   bare = false,
 ) {

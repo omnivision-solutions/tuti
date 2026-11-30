@@ -1,14 +1,14 @@
 import { notFound, redirect } from "next/navigation";
 
-import { portalHomePath } from "@/server/portal-home";
 import { portalLinks } from "@/lib/portal-request";
+import { serverCaller } from "@/server/trpc/server";
 
-/** The portal's home: what the team picked (Customize → Navigation → Home page), Feedback unless they did. */
-export default async function PortalHome(props: PageProps<"/portal/[project]">) {
-  const { project: slug } = await props.params;
-  const path = await portalHomePath(slug);
-  if (!path) {
+/** The portal's home: what the team picked (Customize → Navigation → Home page), Feedback unless they did (portal.shell). */
+export default async function PortalHome() {
+  const { home } = await (await serverCaller()).portal.shell({});
+  // None for someone who may not read the portal (proxy.ts sends them to sign in first).
+  if (!home) {
     notFound();
   }
-  redirect((await portalLinks())(path));
+  redirect((await portalLinks())(home));
 }

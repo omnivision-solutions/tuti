@@ -37,3 +37,15 @@ test("a board's rows say how many comments in words to screen readers, the numbe
   // No label on a role-less span (screen readers mostly skip those).
   expect(html).not.toMatch(/<span[^>]*aria-label="\d+ comments?"/);
 });
+
+test("a ?status= or ?sort= longer than any there is is none: the board's page still opens, as with any other it doesn't know", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  await call(createPost, { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id }, { board: "feature-requests", title: "Dark mode" });
+  actAs(null);
+  const searchParams = { status: "x".repeat(41), sort: "y".repeat(41) };
+  const html = renderToStaticMarkup(
+    await BoardPage({ params: Promise.resolve({ project: project.slug, board: "feature-requests" }), searchParams: Promise.resolve(searchParams) } as never),
+  );
+  expect(html).toContain("Dark mode");
+});

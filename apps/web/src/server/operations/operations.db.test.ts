@@ -272,6 +272,9 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "feedback.list": () => ({ status: "OPEN", board: "feature-requests", group: "beta", q: "matrix", sort: "trending", page: 2 }),
   // Internal (tRPC only): through the caller, below.
   "feedback.menu": () => ({}),
+  // The portal's Feedback: a board's page (searched, Mine), and the boards' overview searched.
+  "feedback.portalBoard": () => ({ board: "feature-requests", q: "matrix", sort: "mine", page: 2 }),
+  "feedback.portalOverview": () => ({ q: "matrix" }),
   "github.disconnect": () => ({}),
   "github.refreshRepositories": () => ({}),
   // Removing the fixture's repository (adding needs it listed by GitHub: app/api/github/github.db.test.ts).
@@ -514,6 +517,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
 };
 
 let owner: TestUser;
+/** The fixture's waiting upload (createFixture), replaced by each new one. */
+let fixtureUpload = "";
 /** A member of the team, for Team & roles' changes (team.leave leaves as them: the owner is the only one). */
 let teammate: TestUser;
 let model: ModelFake;
@@ -815,8 +820,11 @@ async function createFixture(own: "domain" | "site" = "domain") {
     create: { projectId: project.id, appUrl: "https://app.example.com" },
     update: { appUrl: "https://app.example.com", signIn: "NONE", username: "", password: null, window: "DESKTOP" },
   });
-  // The owner's upload, waiting to be finished (uploads.finish, uploads.status).
+  // The owner's upload, waiting to be finished (uploads.finish, uploads.status): made afresh each time, the last one gone,
+  // so the fixture's uploads don't add up to the owner's hourly limit (UPLOADS_PER_HOUR_TEAM) as the file runs.
+  await prisma.media.deleteMany({ where: { id: fixtureUpload } });
   const upload = await prisma.media.create({ data: { projectId: project.id, uploaderId: owner.id, size: 4 } });
+  fixtureUpload = upload.id;
   s3.objects.set(originalKey(upload.id), { body: Buffer.from("fake"), contentType: "image/png" });
   const screenshotRun = await prisma.screenshotRun.create({
     data: { projectId: project.id, startedById: owner.id, state: "DONE", screenshots: { create: { projectId: project.id, position: 0, show: marker, failed: "Not reached" } } },

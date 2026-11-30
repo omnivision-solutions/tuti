@@ -1038,6 +1038,9 @@ const procedures: { [N in OperationName]?: ProcedureCase } = {
   "feedback.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.feedback.list({ project: slug }) },
   // Feedback's menu, beside its list, the Roadmap, Boards and a post.
   "feedback.menu": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.feedback.menu({ project: slug }) },
+  // The portal's Feedback: for whoever may read the portal.
+  "feedback.portalBoard": { allowed: "public", scope: "read", call: (caller, slug) => caller.feedback.portalBoard({ project: slug, board: "feature-requests" }) },
+  "feedback.portalOverview": { allowed: "public", scope: "read", call: (caller, slug) => caller.feedback.portalOverview({ project: slug }) },
   // Back for the next caller once one disconnected it.
   "github.disconnect": {
     allowed: "ADMIN",

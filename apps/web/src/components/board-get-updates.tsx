@@ -7,35 +7,31 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ResendVerificationButton } from "@/components/resend-verification-button";
 import { cn } from "@/lib/utils";
-import { emailReach } from "@/server/post-lists";
-import { portalLinks } from "@/lib/portal-request";
-import { portalTranslator } from "@/server/portal-language";
-import type { getSession } from "@/server/session";
+import { pageTranslator, portalLinks } from "@/lib/portal-request";
+import type { emailReach } from "@/server/post-lists";
 
 /**
  * Feedback's Get updates (a board, the boards' overview): a popover saying where the reader stands, the changelog by email,
  * its page and feed. Read once, drawn by the function it returns: `round`, a round bell in the header's row; else the bell
- * and its words (phones, under the list). `voter`: their id if they may vote here; `back`: where confirming their email
- * comes back to. (A function, not an async component: pages are rendered to HTML in tests, which can't await one.)
+ * and its words (phones, under the list). `voter`: their id if they may vote here, `reach` whether the shipped email would
+ * reach them (the page's read says both); `back`: where confirming their email comes back to. (A function, not an async
+ * component: pages are rendered to HTML in tests, which can't await one.)
  */
 export async function boardGetUpdates({
   project,
   session,
   voter,
+  reach,
   back,
 }: {
   project: Parameters<typeof changelogByEmail>[0] & { id: string };
-  session: Awaited<ReturnType<typeof getSession>>;
+  session: Parameters<typeof changelogByEmail>[1];
   voter: string | null;
+  reach: Awaited<ReturnType<typeof emailReach>> | null;
   back: string;
 }) {
   const at = await portalLinks();
-  // Whether the shipped email would reach them, by the rule that sends it.
-  const [reach, byEmail, { t }] = await Promise.all([
-    voter ? emailReach(project.id, voter) : undefined,
-    changelogByEmail(project, session, true),
-    portalTranslator(project.id, "feedback"),
-  ]);
+  const [byEmail, { t }] = await Promise.all([changelogByEmail(project, session, true), pageTranslator("feedback")]);
   return function getUpdates(round: boolean) {
     return (
     <Popover>

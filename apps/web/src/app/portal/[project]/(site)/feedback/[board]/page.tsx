@@ -1,7 +1,7 @@
-import { prisma } from "@tuti/db";
 import type { Metadata } from "next";
 import { CircleCheckIcon, Clock3Icon, FlameIcon, MessageSquareIcon, SearchIcon, TrendingUpIcon, UserIcon } from "lucide-react";
 import Link from "next/link";
+import { cache } from "react";
 import { notFound, permanentRedirect } from "next/navigation";
 
 import { BoardSearch } from "@/components/board-search";
@@ -23,18 +23,11 @@ import { VoteButton, VoteCount } from "@/components/vote-button";
 import { boardTexts } from "@/lib/board-texts";
 import { formatDay, timeAgo } from "@/lib/format";
 import { ACTIVE_STATUSES, boardStatuses, nextPageHref, parsePostFilters, STATUS_PARAMS, TEAM_SORTS } from "@/lib/post-filters";
+import { shellPageMetadata } from "@/lib/portal-shell-metadata";
 import { boardPath, postPath } from "@/lib/post-urls";
 import { cn } from "@/lib/utils";
-import { canActIn } from "@/server/membership";
-import { getSession } from "@/server/session";
-import { currentPostViewer } from "@/server/portal-access";
-import { seesBoard } from "@/server/post-visibility";
-import { portalLinks, teamLanguage } from "@/lib/portal-request";
-import { portalTranslator } from "@/server/portal-language";
-import { portalPageMetadata } from "@/server/portal-metadata";
-import { mediaUrls } from "@/server/media-urls";
-import { boardPosts, boardStatusCounts, boardsWithCounts, recentlyShipped } from "@/server/post-lists";
-import { boardNames } from "@/server/portal-labels";
+import { pageTranslator, portalLinks, teamLanguage } from "@/lib/portal-request";
+import { unlessForbidden } from "@/server/trpc/server";
 import { VisibilityBadge } from "@/components/visibility-badge";
 
 /** A board's tabs, its orders (each named by its message): Trending (the most votes in the last 7 days, then the most votes) first. */
@@ -49,19 +42,33 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
 /** Sorted, searched or filtered (`?sort=`, `?q=`, `?status=`), it's still the board: one address for search engines. */
 export async function generateMetadata(props: PageProps<"/portal/[project]/feedback/[board]">): Promise<Metadata> {
   const { project, board: slug } = await props.params;
-  const board = await prisma.board.findFirst({
-    where: { slug, project: { slug: project } },
-    select: { projectId: true, name: true, description: true, translations: true, postVisibility: true, off: true },
-  });
-  // Only a board this reader sees (the page is "not found" otherwise).
-  if (!board || !seesBoard(await currentPostViewer(board.projectId), board)) {
+  // Only a board this reader sees (the page is "not found" otherwise): its name and description in the page's language.
+  const board = (await boardPage(project, slug, ...listOf((await props.searchParams) ?? {})))?.board;
+  if (!board) {
     return {};
   }
-  const { t } = await portalTranslator(board.projectId, "feedback");
-  // Its name and description in the page's language where they're translated (docs/plan.md L14).
-  const named = (await boardNames())(board);
-  return portalPageMetadata(project, { title: named.name, description: named.description || t("description"), path: boardPath({ slug }) });
+  const { t } = await pageTranslator("feedback");
+  return shellPageMetadata({ title: board.name, description: board.description || t("description"), path: boardPath({ slug }) });
 }
+
+/** The address's list (`?q=`, `?status=`, `?sort=`, `?page=`), as feedback.portalBoard takes it: plain values, so the cache below matches. */
+function listOf(searchParams: Record<string, string | string[] | undefined>) {
+  const page = Number(first(searchParams.page));
+  return [
+    first(searchParams.q)?.trim().slice(0, 255) || undefined,
+    first(searchParams.status)?.slice(0, 40),
+    first(searchParams.sort)?.slice(0, 40),
+    Number.isSafeInteger(page) && page > 1 && page <= 10_000 ? page : undefined,
+  ] as const;
+}
+
+/**
+ * A board's page as the reader sees it (feedback.portalBoard), once per request (its metadata and the page read the same
+ * list); null where the reader may not read the portal.
+ */
+const boardPage = cache((project: string, board: string, q?: string, status?: string, sort?: string, page?: number) =>
+  unlessForbidden((caller) => caller.feedback.portalBoard({ project, board: board.slice(0, 200), q, status, sort, page })),
+);
 
 export default async function BoardPage(props: PageProps<"/portal/[project]/feedback/[board]">) {
   const at = await portalLinks();
@@ -72,48 +79,23 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
   const q = first(searchParams.q)?.trim().slice(0, 255) || undefined;
   // "Post this as feedback" from the docs starts the post with the question.
   const title = typeof searchParams.title === "string" ? searchParams.title : undefined;
-  const session = await getSession();
-
-  const found = await prisma.board.findFirst({
-    where: { slug: boardSlug, project: { slug: projectSlug } },
-    include: { project: { select: { id: true, name: true, slug: true, portalAccess: true } } },
-  });
-  // A Team only board, or one turned off, is the team's: not on the portal for anyone else (post-visibility.ts).
-  const viewer = found && (await currentPostViewer(found.projectId));
-  const board = found && viewer && seesBoard(viewer, found) ? found : null;
-  if (!board || !viewer) {
-    // An old URL of a board that has since moved?
-    const moved =
-      !found &&
-      (await prisma.boardRedirect.findFirst({
-        where: { slug: boardSlug, project: { slug: projectSlug } },
-        select: { board: { select: { slug: true, postVisibility: true, off: true, projectId: true } } },
-      }));
-    // Not to the team's own board, but for the team: its new address is the team's too.
-    if (moved && seesBoard(await currentPostViewer(moved.board.projectId), moved.board)) {
-      permanentRedirect(at(boardPath(moved.board)));
-    }
+  // Everything the page shows, as the reader sees it (feedback.portalBoard). A Team only board, or one turned off, is the
+  // team's: not on the portal for anyone else (post-visibility.ts); one that moved, at its new address.
+  const read = await boardPage(projectSlug, boardSlug, ...listOf(searchParams));
+  if (read?.moved) {
+    permanentRedirect(at(boardPath({ slug: read.moved })));
+  }
+  if (!read?.board || !read.project || !read.tab) {
     notFound();
   }
-  // Its name and description in the page's language where they're translated, with their `lang` (docs/plan.md L14).
-  const named = (await boardNames())(board);
-
-  // As voting checks it: someone signed in through another project's single sign-on can't vote here.
-  const voter = session && (await canActIn(session.user.id, board.projectId)) ? session.user.id : null;
-  // Mine (`?sort=mine`): what they posted or voted for, newest first; only for someone who may vote here.
-  const mine = !!voter && first(searchParams.sort) === "mine";
+  const { board: named, project, posts, more, shipped, boards, counts, you, voter, reach, uploads, tab } = read;
+  const board = named;
+  const session = you && { user: you };
+  const mine = tab === "mine";
   const filters = parsePostFilters(searchParams, TEAM_SORTS, mine ? "new" : "trending");
-  const tab = mine ? "mine" : filters.sort;
   // A search looks through every status (it's for one idea, shipped or not), unless the address asks for one; so does Mine.
   const statuses = (q || mine) && !first(searchParams.status) ? undefined : boardStatuses(searchParams);
-  const [{ posts, more }, shipped, boards, counts] = await Promise.all([
-    boardPosts(board, filters, viewer, { statuses, q, mine }),
-    // Beside the default list (however it's asked for), which leaves completed ideas out; not beside a search's results.
-    !q && statuses && statuses.length > 1 ? recentlyShipped(board.id, viewer) : [],
-    boardsWithCounts(board.projectId, viewer),
-    boardStatusCounts(board.id, viewer),
-  ]);
-  const { t, language } = await portalTranslator(board.projectId, "feedback");
+  const { t, language } = await pageTranslator("feedback");
   const texts = boardTexts(board, { postButton: t("submitPost"), titlePlaceholder: t("titlePlaceholder"), detailsPlaceholder: t("detailsPlaceholder") });
   // The board's own links built from its address (Load more) leave out `new` and `title`: New idea's, taken out of the
   // address as it opens (NewIdea), never to open it again.
@@ -163,7 +145,7 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
       </p>
     </section>
   );
-  const getUpdates = await boardGetUpdates({ project: board.project, session, voter, back: boardPath(board) });
+  const getUpdates = await boardGetUpdates({ project, session, voter, reach, back: boardPath(board) });
   // The header's primary: the board's own button text (Boards → Button), else "New post".
   const postLabel = postButtonText(board, t("newPost"));
   // A search that found nothing: it's the next step, and says so.
@@ -184,7 +166,7 @@ export default async function BoardPage(props: PageProps<"/portal/[project]/feed
       opened={searchParams.new !== undefined}
       projectSlug={projectSlug}
       boardSlug={boardSlug}
-      mediaUrls={await mediaUrls()}
+      mediaUrls={uploads}
       defaultTitle={title}
       {...texts}
     >
