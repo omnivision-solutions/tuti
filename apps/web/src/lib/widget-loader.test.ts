@@ -2596,3 +2596,32 @@ test("a panel asked a question before its page loaded keeps it when the token's 
   expect(page.frame!.src).toBe("https://acme.tuti.example/widget");
   expect(floating.postMessage).toHaveBeenCalledWith({ type: "tuti:identify", token: german }, "https://acme.tuti.example");
 });
+
+test("an inline panel moved by the floating panel's token isn't handed its own answer on the page it left; its new page asks", async () => {
+  const german = tokenWith({ sub: "u1", locale: "de" });
+  const answers: ((token: string) => void)[] = [];
+  const page = loadWidget({
+    settings: { identify: () => new Promise<string>((resolve) => answers.push(resolve)) },
+    latest: LANGUAGES,
+    browserLanguages: ["en"],
+    before: (page) => void inlineMount(page),
+  });
+  await settled();
+  page.Tuti.open();
+  const inline = page.inlineFrames[0]!;
+  const inlineWindow = inline.contentWindow as { postMessage: ReturnType<typeof vi.fn> };
+  page.message(page.frame!.contentWindow, { type: "tuti:ready" });
+  page.message(inlineWindow, { type: "tuti:ready" });
+  await settled();
+  answers[0]!(german);
+  await settled();
+  expect(inline.src).toBe("https://acme.tuti.example/de/widget?display=inline");
+  answers[1]!(german);
+  await settled();
+  expect(inlineWindow.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "tuti:identify" }), expect.anything());
+  page.message(inlineWindow, { type: "tuti:ready" });
+  await settled();
+  answers.at(-1)!(german);
+  await settled();
+  expect(inlineWindow.postMessage).toHaveBeenCalledWith({ type: "tuti:identify", token: german }, "https://acme.tuti.example");
+});
