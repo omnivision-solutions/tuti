@@ -176,6 +176,14 @@ test("the API's article (articles.get) with a `language`: its translation there,
       language: "de",
     });
   }
+  // Another live language's slug, in German: the German version, as /de/docs/facturation goes to it.
+  await call(updateLanguages, as(), { languages: [{ code: "de", live: true, newPages: "manual" }, { code: "fr", live: true, newPages: "manual" }] });
+  const billingId = (await prisma.article.findFirstOrThrow({ where: { publicId: id } })).id;
+  await prisma.articleTranslation.create({ data: { articleId: billingId, projectId: project.id, language: "fr", title: "Facturation", slug: "facturation", body: "Par carte.", publishedAt: new Date() } });
+  expect(await call(getArticle, reader, { slug: "facturation", language: "de" })).toMatchObject({ id, slug: "abrechnung", language: "de" });
+  // A version not named yet (its slug comes in a job of its own): at the default language's slug.
+  await prisma.articleTranslation.update({ where: { articleId_language: { articleId: billingId, language: "de" } }, data: { slug: null } });
+  expect(await call(getArticle, reader, { slug: "billing", language: "de" })).toMatchObject({ slug: "billing", title: "Abrechnung", url: `${portal}/de/docs/billing`, language: "de" });
   // Not translated there, or only by a version made from an older English: the default language's, no `language`.
   for (const slug of ["setup", outdated.slug]) {
     const shown = await call(getArticle, reader, { slug, language: "de" });
@@ -188,7 +196,7 @@ test("the API's article (articles.get) with a `language`: its translation there,
   }
   await expect(call(getArticle, reader, { slug: "abrechnung" })).rejects.toMatchObject({ status: 404 });
   // A language the portal doesn't serve: refused.
-  await expect(call(getArticle, reader, { slug: "billing", language: "fr" })).rejects.toMatchObject({ status: 400, code: "invalid_input" });
+  await expect(call(getArticle, reader, { slug: "billing", language: "es" })).rejects.toMatchObject({ status: 400, code: "invalid_input" });
   // A slug that's one article's in German and another's old default-language one: the German one's there, as its page
   // /de/docs/status shows; the other's in the default language.
   await article("Status", "Where things stand.");

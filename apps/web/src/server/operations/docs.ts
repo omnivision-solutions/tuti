@@ -380,8 +380,8 @@ const findArticle = (projectId: string, slug: string) =>
  */
 /**
  * The live articles `ref` may name, in order: by ID; else its slug, then an old one. In `language`, as its page there
- * (/de/docs/<ref>) finds it (articleNamed): its slug there, its default-language slug, an old slug there, then an old
- * default-language one.
+ * (/de/docs/<ref>) finds it (articleNamed): its slug there, its default-language slug, an old slug there, an old
+ * default-language one, then another language's slug (in Settings order) and another language's old slug (newest first).
  */
 async function articlesByRef(projectId: string, ref: string, language?: string): Promise<ArticleRow[]> {
   const live = { projectId, deletedAt: null } as const;
@@ -393,6 +393,17 @@ async function articlesByRef(projectId: string, ref: string, language?: string):
     prisma.article.findMany({ where: { ...live, slug: ref }, select: articleSelect }),
     language ? prisma.article.findMany({ where: { ...live, oldSlugs: { some: { language, slug: ref } } }, select: articleSelect }) : [],
     prisma.article.findMany({ where: { ...live, redirects: { some: { projectId, slug: ref } } }, select: articleSelect }),
+    ...(language
+      ? [
+          // ponytail: up to this many articles share a slug across the other languages, as articleNamed's.
+          prisma.articleTranslation
+            .findMany({ where: { projectId, slug: ref, article: live }, orderBy: [{ projectLanguage: { createdAt: "asc" } }, { id: "asc" }], take: 20, select: { article: { select: articleSelect } } })
+            .then((rows) => rows.map((row) => row.article)),
+          prisma.articleOldSlug
+            .findMany({ where: { projectId, slug: ref, article: live }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 20, select: { article: { select: articleSelect } } })
+            .then((rows) => rows.flatMap((row) => (row.article ? [row.article] : []))),
+        ]
+      : []),
   ]);
   return [...new Map(found.flat().map((article) => [article.id, article])).values()];
 }
@@ -1040,14 +1051,16 @@ export const getArticle = defineOperation({
     }
     // Its version there while it's current (as its page there reads); else the default language's, at its page there.
     const version = (await currentVersions([article], [language.code])).get(article.id)?.[0];
+    // A version not named yet is served at the default language's slug.
+    const own = version?.slug ?? article.slug;
     return version
       ? {
           ...view,
-          slug: version.slug,
+          slug: own,
           title: version.title,
           body: version.body,
           content: displayDoc(version),
-          url: `${portal}${language.prefix}/docs/${version.slug}`,
+          url: `${portal}${language.prefix}/docs/${own}`,
           language: version.language,
         }
       : { ...view, url: `${portal}${language.prefix}/docs/${article.slug}` };
