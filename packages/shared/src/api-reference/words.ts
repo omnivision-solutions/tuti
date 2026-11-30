@@ -15,10 +15,11 @@ export type ApiWords = Record<string, string>;
 /**
  * A reference's `translations` column: by language, `words` (each block on the help center by its text, translated; a sync
  * sends only the blocks it doesn't have, and drops the ones the spec no longer has) and `source` (the reference's
- * `updatedAt` when they were made from it, so any change to it is looked at again; null while some are missing). Always
- * kept up to date by the labels job: the team has no editor for them.
+ * `updatedAt` when they were made from it, so any change to it is looked at again; null while some are missing) and `old`
+ * (words being made again, after Retranslate or a glossary change: shown until theirs replace them). Kept up to date by the
+ * labels job in a language that's Automatic for new pages: the team has no editor for them.
  */
-export type ApiReferenceTranslations = Record<string, { words: ApiWords; source: string | null }>;
+export type ApiReferenceTranslations = Record<string, { words: ApiWords; source: string | null; old?: ApiWords }>;
 
 /** A Markdown text's blocks, in order, joined back exactly: each with whether it's words to translate. */
 export function wordBlocks(text: string): { text: string; words: boolean }[] {

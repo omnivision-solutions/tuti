@@ -7,7 +7,7 @@ import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 
 import { apiReferencePage } from "./api-reference-queries";
-import { createApiReference } from "./operations/api-references";
+import { createApiReference, updateApiReference } from "./operations/api-references";
 import { createTab } from "./operations/docs";
 import { updateLanguages } from "./operations/languages";
 
@@ -69,6 +69,30 @@ test("a locked page's words carry the titles' languages, nothing the operations 
   at("de");
   const found = await apiReferencePage(project.slug, "api");
   expect(found).toMatchObject({ kind: "locked", words: { translated: ["Beiträge auflisten"], language: "de" } });
+});
+
+test("a hidden operation's words aren't on a page, translated or not; words being made again show until replaced", async () => {
+  const as = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  const spec = JSON.stringify({
+    openapi: "3.1.0",
+    info: { title: "Acme API", version: "1" },
+    paths: {
+      "/posts": { get: { tags: ["Posts"], summary: "List posts", responses: { 200: { description: "OK" } } } },
+      "/purge": { delete: { tags: ["Admin"], summary: "Purge", description: "Wipes every post.", responses: { 200: { description: "OK" } } } },
+    },
+  });
+  await call(createApiReference, as, { name: "Internal", spec });
+  await call(updateApiReference, as, { slug: "internal", hideGroups: ["Admin"] });
+  await prisma.apiReference.updateMany({
+    where: { projectId: project.id, slug: "internal" },
+    data: { translations: { de: { words: { "Wipes every post.": "Löscht jeden Beitrag.", Purge: "Leeren" }, old: { "List posts": "Beiträge auflisten" }, source: null } } },
+  });
+  at("de");
+  const found = await apiReferencePage(project.slug, "internal");
+  if (found?.kind !== "reference") throw new Error("No reference page");
+  expect(found.words.translated).toEqual(["Beiträge auflisten"]);
+  expect(JSON.stringify(found)).not.toContain("Löscht");
+  expect(found.operations.map((operation) => operation.title)).toEqual(["Beiträge auflisten"]);
 });
 
 test("at the default language's address, or one with no translation yet, the spec's words are as written", async () => {
