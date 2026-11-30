@@ -81,8 +81,9 @@ export async function translateReferences({ projectId, language }: JobInput<"tra
     await settled({ referencesTries: 0, referencesRetryAt: null });
     return { skipped: "up to date" };
   }
-  const waits = async (why: string) => {
-    const tries = setting.referencesTries + 1;
+  // `progressed`: this run made something, which ends the failures in a row: this one is the first of a new run of them.
+  const waits = async (why: string, progressed = false) => {
+    const tries = (progressed ? 0 : setting.referencesTries) + 1;
     await settled({ referencesTries: tries, referencesRetryAt: new Date(Date.now() + retryDelay(tries)) });
     return { failed: why };
   };
@@ -182,7 +183,7 @@ export async function translateReferences({ projectId, language }: JobInput<"tra
   }
   if (failed > 0) {
     log.warn(`Translating project ${projectId}'s API references into ${language}: ${failed} of ${references.length} waiting (${(result.providerError ?? result.problems[0]?.reason ?? "").slice(0, 200)})`);
-    return { translated: written, ...(await waits(result.providerError ? "The translation provider didn't answer" : "The translation failed its checks")) };
+    return { translated: written, ...(await waits(result.providerError ? "The translation provider didn't answer" : "The translation failed its checks", Object.keys(made).length > 0)) };
   }
   await settled({ referencesTries: 0, referencesRetryAt: null });
   return { translated: written };

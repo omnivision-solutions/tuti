@@ -341,6 +341,22 @@ test("a run that makes progress ends a run of failures: a later failure backs of
   expect(waited.referencesTries).toBe(1);
 });
 
+test("a run that makes progress and then hits a provider error backs off from the first wait, not a longer one", async () => {
+  await call(updateLanguages, as(), { languages: [{ code: "de" }] });
+  // Three failures in a row before.
+  await prisma.projectLanguage.updateMany({ where: { projectId: project.id, code: "de" }, data: { referencesTries: 3 } });
+  // One run, two requests: the description's long paragraph comes back; the short blocks' request (and its retry) fails.
+  const alpha = "Alpha ".repeat(1_500).trim();
+  model.reply(reply({ r0: "Alpha auf Deutsch" }), undefined, "Alpha Alpha");
+  model.fail(503);
+  model.fail(503);
+  await call(createApiReference, as(), { name: "API", spec: spec("List posts", alpha) });
+  await languageTranslationsDone();
+  expect((await german()).de!.words[alpha]).toBe("Alpha auf Deutsch");
+  const waited = await prisma.projectLanguage.findFirstOrThrow({ where: { projectId: project.id, code: "de" }, select: { referencesTries: true } });
+  expect(waited.referencesTries).toBe(1);
+});
+
 test("\"Our product is available in\" changing makes the references' words again at once", async () => {
   await add();
   model.reply(reply({ r0: "Beiträge (Produkt) verwalten.", r1: "Beiträge", r2: "Beiträge auflisten", r3: "In Ordnung" }));
