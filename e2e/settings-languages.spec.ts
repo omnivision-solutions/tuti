@@ -63,13 +63,14 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   // No glossary to set up with one language.
   await expect(pane.getByRole("link", { name: /^Glossary/ })).toHaveCount(0);
 
-  // Adding asks first: which language, the pages it takes on, offline until it's made live. Not before its cost is known
-  // (held back here until the test lets it go).
+  // Adding asks first: which language, the pages it takes on, offline until it's made live. Not before its cost is known,
+  // or known not to be (held back here until the test lets it fail).
   let releaseCost = () => {};
   const costHeld = new Promise<void>((resolve) => (releaseCost = resolve));
   await owner.route("**/api/trpc/**", async (route) => {
-    if (isCost(route.request().url())) await costHeld;
-    await route.continue();
+    if (!isCost(route.request().url())) return route.continue();
+    await costHeld;
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { message: "Down", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } }) });
   });
   await pane.getByRole("button", { name: "Add language" }).click();
   const add = owner.getByRole("dialog", { name: "Add a language" });
@@ -79,8 +80,10 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
   await add.getByRole("combobox", { name: "Language" }).click();
   await owner.getByRole("option", { name: "Deutsch (German)" }).click();
   await expect(add.getByRole("button", { name: "Add Deutsch" })).toBeDisabled();
+  // It fails: no cost, and the language can still be added.
   releaseCost();
   await expect(add.getByRole("button", { name: "Add Deutsch" })).toBeEnabled();
+  await expect(add).not.toContainText("Cost");
   await owner.unrouteAll({ behavior: "wait" });
   await checkpoint(owner, "settings-languages-add", { fullPage: false });
   // It closes with the page's refresh, not before: closed first, it could be opened again still offering Deutsch.
