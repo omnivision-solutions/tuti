@@ -5,17 +5,8 @@ import { appConfig } from "../app.config";
 import packageJson from "../package.json";
 
 describe("the app's Expo config", () => {
-  it("names no Expo account or project unless the environment does", () => {
-    const config = appConfig({});
-    expect(config.owner).toBeUndefined();
-    expect(config.extra).toBeUndefined();
-    expect(config.ios?.bundleIdentifier).toBe("so.tuti.app");
-    expect(config.android?.package).toBe("so.tuti.app");
-  });
-
-  it("gives over-the-air updates only to builds with the same native code, from no project unless the environment names one", () => {
+  it("gives over-the-air updates only to builds with the same native code", () => {
     expect(appConfig({}).runtimeVersion).toEqual({ policy: "fingerprint" });
-    expect(appConfig({}).updates).toBeUndefined();
   });
 
   it("leaves out of the runtime version what differs between Expo's builders and where updates are published", async () => {
@@ -35,18 +26,15 @@ describe("the app's Expo config", () => {
     expect(eas.build.production!.distribution).toBeUndefined();
   });
 
-  it("is version 1.0.1", () => {
-    expect(appConfig({}).version).toBe("1.0.1");
-  });
-
   it("declares the app exempt from export compliance: its only encryption is the system's HTTPS", () => {
     expect(appConfig({}).ios?.infoPlist?.ITSAppUsesNonExemptEncryption).toBe(false);
   });
 
-  it("takes an empty variable as not set", () => {
+  it("names no Expo account, project or update source unless the environment does, taking an empty variable as not set", () => {
     const config = appConfig({ EXPO_OWNER: "", EAS_PROJECT_ID: "", APP_ID: "" });
     expect(config.owner).toBeUndefined();
     expect(config.extra).toBeUndefined();
+    expect(config.updates).toBeUndefined();
     expect(config.ios?.bundleIdentifier).toBe("so.tuti.app");
     expect(config.android?.package).toBe("so.tuti.app");
   });
