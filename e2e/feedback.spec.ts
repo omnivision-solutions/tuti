@@ -307,6 +307,10 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   await team.waitForURL(`**/app/${slug}/feedback?board=feature-requests&status=all`);
   await expect(row).toContainText("Ada·");
   await expect(row).not.toContainText("Feature requests");
+  // Its other tabs keep the board's link marked: the pills say the status.
+  await tabs.getByRole("link", { name: /^Planned/ }).click();
+  await team.waitForURL(`**/app/${slug}/feedback?board=feature-requests&status=planned`);
+  await expect(menu.getByRole("link", { name: /^Feature requests/ })).toHaveAttribute("aria-current", "page");
 });
 
 test("Feedback's statuses are one row of tabs at laptop width and on a phone: too narrow, it scrolls sideways to the current one", async ({ browser }, testInfo) => {
@@ -2762,6 +2766,7 @@ test("Feedback's picked rows' bar takes the header's row on a phone, the status 
   await team.waitForURL(/status=planned/);
   await expect(bar).toHaveCount(0);
   await expect(team.getByText("No posts match", { exact: true })).toBeVisible();
+  await expect(team.getByText("Try another board or tab.", { exact: true })).toBeVisible();
 });
 
 test("Completed's question fits a phone, whatever the post's title (a long link)", async ({ browser }) => {

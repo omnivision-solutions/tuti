@@ -26,8 +26,8 @@ export async function feedbackMenu({
   counts?: { all: number; duplicates: number };
   className?: string;
 }) {
-  // On the list: a board's own link for its All, else the tab's link (a board's other tabs mark the status).
-  const open = (link: string) => (view === undefined ? undefined : board && view === "all" ? link === `board:${board}` : link === view);
+  // On the list: a board's own link for any of its status tabs (the pills say which), else the tab's link.
+  const open = (link: string) => (view === undefined ? undefined : board && view !== "duplicates" ? link === `board:${board}` : link === view);
   const base = `/app/${project.slug}/feedback`;
   const menu = await (await serverCaller()).feedback.menu({ project: project.slug, counts: !given });
   const counts = given ?? menu.counts!;
