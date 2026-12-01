@@ -434,9 +434,11 @@ the list picks none to approve at once.
   their covers look), a `SettingsPane` with no preview. Reporting is a
   `SectionPane` (Help center, AI support, Inbox, each page with its icon; a drawer on phones), its links keeping the
   range. Each report is a pane (`ReportPane`): its title in the `PaneHeader`, the date range picker at its right
-  (`?range=`; on phones in a row under the title; its dates beside it from 64rem of sidebar inset); never a sentence
+  (`?range=`; on phones in a row under the title; each range's dates in its menu, none beside it); never a sentence
   under it. Its numbers sit in one strip as `StatStrip`'s (`Stats`, each `Stat` a
-  labelled group; as Ferndesk's, its change on as many days just before as a badge, `soft` when
+  labelled group of its label, number and change, nothing more: a note only it can give behind an ⓘ beside the label;
+  its label, number and line rows shared with its neighbours', so a label on two lines moves them together; as
+  Ferndesk's, its change on as many days just before as a badge (said in its spoken text), `soft` when
   better, `destructive` when worse, `secondary` when neither, with an arrow so it isn't colour
   alone, and a line of the range's days in its chart's colour: `countTrend`, `shareTrend` in
   points, `timeTrend`), then a chart (`DailyChart`: a bar a day up to a month, a week up to a
