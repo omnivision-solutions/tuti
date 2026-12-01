@@ -1,6 +1,6 @@
 "use client";
 
-import { SendHorizontalIcon, SparklesIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon, XIcon, MessageCircleIcon } from "lucide-react";
+import { ArrowUpIcon, SendHorizontalIcon, SparklesIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon, XIcon, MessageCircleIcon } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -12,6 +12,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useWidgetSignIn } from "@/components/widget-feedback";
+import { somethingOpen, typing, useShortcutLabel } from "@/lib/shortcut-keys";
 import { MAX_QUESTION, widgetSourceHref } from "@/lib/widget-docs";
 import { WIDGET_ASK_MESSAGE, WIDGET_ASK_READY_MESSAGE } from "@/lib/widget-messages";
 import { useAskAi } from "@/components/ask-ai-calls";
@@ -554,49 +555,94 @@ export function AskAIButton({ question, onAsk }: { question?: string; onAsk?: ()
 /** Where the project answers messages (supportContact): Messages in the widget, and its email address. */
 export type SupportContact = { messages: boolean; email: string | null };
 
-/**
- * "Can't find it?" on the docs' home (`home`), "Still stuck?" elsewhere with Ask AI (where the portal has the assistant),
- * and a way to reach the team: "Contact us" where the project answers messages (`support`, ContactUsLink).
- * Only what's set up; nothing without any of them.
- */
-export function StillStuck({ support, home = false }: { support: SupportContact | null; home?: boolean }) {
-  const assistant = useDocsAssistant();
+/** The docs' home's "Can't find it?": "Contact us", where the project answers messages (ContactUsLink). Its search has Ask AI. */
+export function CantFindIt({ support }: { support: SupportContact }) {
   const t = useTranslations("answers");
-  // The docs' home has Ask AI in its search: there, "Can't find it?" is the way to the team.
-  const ask = !home && assistant;
-  if (!ask && !support) {
-    return null;
-  }
   return (
     <section
-      aria-labelledby="still-stuck"
+      aria-labelledby="cant-find-it"
       className="flex flex-wrap items-center gap-4 rounded-xl bg-secondary p-5 sm:flex-nowrap sm:px-6"
     >
       <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-lg bg-card max-sm:hidden">
         <MessageCircleIcon className="size-5" />
       </span>
       <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
-        <h2 id="still-stuck" className="font-sans text-[1.0625rem] font-semibold">
-          {home ? t("cantFind") : t("stillStuck")}
+        <h2 id="cant-find-it" className="font-sans text-[1.0625rem] font-semibold">
+          {t("cantFind")}
         </h2>
-        <p className="text-[0.9375rem] text-muted-foreground">
-          {ask && support ? t("askOrWrite") : ask ? t("askQuick") : t("write")}
-        </p>
+        <p className="text-[0.9375rem] text-muted-foreground">{t("write")}</p>
       </div>
-      <div className="flex shrink-0 gap-2">
-        {ask && (
-          <Button variant="ghost" onClick={assistant.open} className="font-semibold portal:hover:bg-secondary-hover">
-            <SparklesIcon />
-            {t("askAI")}
-          </Button>
-        )}
-        {support && (
-          <ContactUsLink support={support} className={buttonVariants({ variant: "ghost", className: "font-semibold portal:hover:bg-secondary-hover" })}>
-            {t("contactUs")}
-          </ContactUsLink>
-        )}
-      </div>
+      <ContactUsLink support={support} className={buttonVariants({ variant: "ghost", className: "shrink-0 font-semibold portal:hover:bg-secondary-hover" })}>
+        {t("contactUs")}
+      </ContactUsLink>
     </section>
+  );
+}
+
+/**
+ * An article's "Ask a question" bar, as Mintlify's: held at the bottom of the window in the article's column (its natural
+ * place the article's end, so it never covers Previous and Next or the footer), asking the assistant (where the portal has
+ * it) and emptying. ⌘I / Ctrl+I focuses it, unless the reader is typing elsewhere or a dialog or menu is open. The one AI
+ * entry point there: while it shows, the widget's launcher is hidden; Contact us still opens Messages.
+ */
+export function AskQuestionBar() {
+  const assistant = useDocsAssistant();
+  const t = useTranslations("answers");
+  const shortcut = useShortcutLabel("I");
+  const [question, setQuestion] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (field.current && event.key.toLowerCase() === "i" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && (event.target === field.current || (!typing(event.target) && !somethingOpen()))) {
+        event.preventDefault();
+        field.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  if (!assistant) {
+    return null;
+  }
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    if (question.trim()) {
+      // The field, not Send (which goes disabled as the bar empties), is where focus comes back once the assistant closes.
+      field.current?.focus();
+      assistant.ask(question.trim());
+      setQuestion("");
+    }
+  };
+  return (
+    <form
+      onSubmit={send}
+      data-ask-bar
+      className="sticky bottom-[calc(1.125rem+env(safe-area-inset-bottom))] z-30 mt-2 flex items-center gap-2 rounded-full border bg-card py-1.5 pr-1.5 pl-5 shadow-lg focus-within:ring-3 focus-within:ring-ring/50"
+    >
+      {/* While the bar is on the page (unlayered, over the loader's own styles): no launcher (nor, the loader sees the bar,
+          a new announcement's popup), and what scrolls into view (a link tabbed to, a match found) stops above the bar. */}
+      <style>{'body > button[aria-controls="tuti-widget"] { display: none !important; } html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); } @media (width < 48rem) { html body { padding-bottom: 0; } }'}</style>
+      <input
+        ref={field}
+        value={question}
+        onChange={(event) => setQuestion(event.target.value)}
+        maxLength={MAX_QUESTION}
+        placeholder={t("askQuestion")}
+        aria-label={t("askQuestion")}
+        className="h-8 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-[0.9375rem]"
+      />
+      <kbd aria-hidden className="shrink-0 rounded-md border border-b-2 bg-muted px-1.5 font-sans text-xs text-muted-foreground max-md:hidden">
+        {shortcut}
+      </kbd>
+      <button
+        type="submit"
+        aria-label={t("send")}
+        disabled={!question.trim()}
+        className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-40"
+      >
+        <ArrowUpIcon aria-hidden className="size-4" />
+      </button>
+    </form>
   );
 }
 

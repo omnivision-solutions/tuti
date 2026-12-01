@@ -346,9 +346,6 @@
     "failedShort": "AI 暂时无法回答。",
     "askAIColon": "询问 AI：",
     "cantFind": "找不到？",
-    "stillStuck": "还没解决？",
-    "askOrWrite": "向 AI 获取快速回答，或联系团队。",
-    "askQuick": "向 AI 获取快速回答。",
     "write": "联系团队，我们会帮你。",
     "contactUs": "联系我们"
   },

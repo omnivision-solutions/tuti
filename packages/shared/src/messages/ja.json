@@ -346,9 +346,6 @@
     "failedShort": "AIは現在回答できませんでした。",
     "askAIColon": "AIに質問：",
     "cantFind": "見つかりませんか？",
-    "stillStuck": "まだ解決しませんか？",
-    "askOrWrite": "AIにすぐ質問するか、チームに問い合わせてください。",
-    "askQuick": "AIにすぐ質問してみましょう。",
     "write": "チームにお問い合わせいただければお手伝いします。",
     "contactUs": "お問い合わせ"
   },

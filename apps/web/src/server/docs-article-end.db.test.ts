@@ -5,8 +5,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { ArticleFeedback } from "@/components/article-feedback";
-import { StillStuck } from "@/components/docs-assistant";
-import { DocsAssistantContext } from "@/components/docs-assistant-context";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { createProject, signUp } from "@/test/helpers";
 
@@ -158,21 +156,6 @@ test("related follows an article's sections as they're embedded again, and leave
   expect((await end("sso", "one")).related).toEqual(["webhooks"]);
   await embed("webhooks", null);
   expect((await end("sso", "one")).related).toEqual([]);
-});
-
-test("“Still stuck?” offers only what's set up: nothing without the assistant or messages answered, Ask AI with the assistant, Contact us where messages are answered", async () => {
-  const stillStuck = (support: Parameters<typeof StillStuck>[0]["support"] = null) => createElement(StillStuck, { support });
-  expect(renderToStaticMarkup(stillStuck())).toBe("");
-  const assistant = { ask: () => {}, open: () => {}, continueWith: () => {} };
-  const html = renderToStaticMarkup(createElement(DocsAssistantContext, { value: assistant }, stillStuck()));
-  expect(html).toContain("Still stuck?");
-  expect(html).toContain("Ask AI");
-  expect(html).not.toContain("Contact us");
-  // Messages answered and no assistant: "Contact us" alone, an email to the address, else the widget's Messages.
-  const contactOnly = renderToStaticMarkup(stillStuck({ messages: true, email: "support@acme.example" }));
-  expect(contactOnly).toContain("Still stuck?");
-  expect(contactOnly).toContain('href="mailto:support@acme.example"');
-  expect(contactOnly).not.toContain("Ask AI");
 });
 
 test("an article's “Was this page helpful?” row has “Contact us” only where messages are answered: an email to the address, else the widget's Messages", () => {

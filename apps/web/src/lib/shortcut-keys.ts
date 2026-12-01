@@ -15,7 +15,7 @@ export function useShortcutLabel(key: string) {
 }
 
 /** Whether a dialog, menu or list of choices is showing (a closed one may stay in the page, hidden), or the page's More actions. */
-const somethingOpen = () =>
+export const somethingOpen = () =>
   [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [aria-label="More actions"][aria-expanded="true"]')].some(
     (element) => element.getAttribute("aria-expanded") === "true" || element.checkVisibility(),
   );
@@ -26,7 +26,7 @@ const somethingOpen = () =>
  * reply's Email voters); nor does a tab, unless it's a form's (a reply's Reply and Internal note): leaving it would lose
  * what's written.
  */
-const typing = (target: EventTarget | null) =>
+export const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   !(target instanceof HTMLInputElement && ["checkbox", "radio"].includes(target.type) && !target.closest("form")) &&
   (target.isContentEditable ||

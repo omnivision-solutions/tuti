@@ -75,7 +75,7 @@ export async function askAPerson(projectSlug: string): Promise<{ email: string }
 }
 
 /**
- * Where this project answers messages, for the portal's "Contact us" (StillStuck), as the Inbox gets
+ * Where this project answers messages, for the portal's "Contact us" (CantFindIt, ArticleFeedback), as the Inbox gets
  * them: Messages in the widget (toInbox), and its email address where this server receives email (the
  * team's own that forwards to it, once an email has come through it, else the project's support
  * address, Settings → Inbox and email, once the inbox is on or an email to it has started a conversation: every project sending email

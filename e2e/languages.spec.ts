@@ -1561,7 +1561,8 @@ test("an article's own words in German at /de/docs: its actions, reading time, s
   await checkpoint(reader, "article-own-words-in-german");
   await main.getByRole("button", { name: "Nein" }).click();
   await main.getByLabel("Wonach hast du gesucht? (optional)").fill("Mehr zu Rechnungen.");
-  await main.getByRole("button", { name: "Senden" }).click();
+  // Its own Send (the Ask a question bar has one too).
+  await main.getByRole("region", { name: "War diese Seite hilfreich?" }).getByRole("button", { name: "Senden" }).click();
   await expect(main.getByText("Danke für dein Feedback.")).toBeVisible();
   // The next one's way back.
   await main.getByRole("navigation", { name: "Zurück und weiter" }).getByRole("link", { name: /Weiter/ }).click();

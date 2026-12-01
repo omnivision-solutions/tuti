@@ -202,10 +202,10 @@ async function notLiveYet(languages: { live: string[] } | null) {
 
 /**
  * The loader's version the portal needs, in its address: up it when the portal starts relying on something new in it, so
- * no browser's copy of an older one (cached an hour) runs (5: its panel in the page's language; 4: its panel never over the portal's header; 3: its elements added once the page is parsed, so hydrating it
+ * no browser's copy of an older one (cached an hour) runs (6: no announcement popup beside an article's Ask a question bar; 5: its panel in the page's language; 4: its panel never over the portal's header; 3: its elements added once the page is parsed, so hydrating it
  * keeps them; 2: Tuti.open({ ask }); before it, `?path`: the path it's under).
  */
-const PORTAL_LOADER = 5;
+const PORTAL_LOADER = 6;
 
 /** The page with Ask AI (the widget's assistant), where the portal has it. */
 function WithAssistant({ assistant, children }: { assistant: boolean; children: React.ReactNode }) {

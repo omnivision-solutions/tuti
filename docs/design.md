@@ -640,7 +640,7 @@ the list picks none to approve at once.
     **Ask AI** at its end (the page's one filled primary), and the three most-read articles as chips (grey fills); then a
     card per collection (its icon on a 40px neutral tile beside its name, the description, how many articles the reader
     may open at the bottom; two per row), Popular articles as rows on the paper in two columns (three or more, a tab's
-    own), the articles in no collection as rows, and "Can't find it?" (Contact us) where the project answers messages,
+    own), the articles in no collection as rows, and "Can't find it?" (Contact us, `CantFindIt`) where the project answers messages,
     a soft grey fill. The overview takes the container's width.
   - **Content first.** A page's core content gets the room it needs before anything goes beside it: a long read (an
     article with sections) 70–80 characters a line, from 1280px up too. Short pages and lists stay as compact as
@@ -667,7 +667,15 @@ the list picks none to approve at once.
     the row's right where the team answers messages, a quiet "Contact us" (13px, muted, a message icon); then "Related
     articles" (14px muted) over a plain list of titles after a file icon (15px, no rules or chevrons, each only as wide as
     its text, the accent on hover); then Previous and Next as hairline-outlined cards (no fill or shadow): the title first
-    (16px medium, one line, cut with an ellipsis) over "‹ Previous" or "Next ›" (14px muted), Next at the right. With two or more
+    (16px medium, one line, cut with an ellipsis) over "‹ Previous" or "Next ›" (14px muted), Next at the right. Where the
+    reader has the assistant, an "Ask a question" bar after them, as Mintlify's (`AskQuestionBar`): held 18px above the
+    window's bottom (and its safe area) in the text's column, at the article's end its own place, so it never covers the
+    cards or the footer; a rounded-full field on the card colour with a soft shadow, ⌘I / Ctrl I (from tablet width;
+    the shortcut focuses it unless the reader's typing elsewhere or a dialog or menu is open) and a round accent button with an up arrow, faded until
+    there's a question. Enter asks the assistant and empties it. It's the page's one AI entry point: the widget's
+    launcher hides while it shows (a new announcement's popup waits for the reader's next page with it), Contact us still
+    opening Messages, and what scrolls into view stops above the bar. Not on the docs home
+    (its search has Ask AI) or API pages. With two or more
     sections, "On this page" on the right from 1280px (13rem, after a list icon, no rule; the section being read in the accent, a dot sliding beside it). With a tree, the docs
     span the window, as Mintlify's: the tree at the window's left padding (24px, from tablet width; it doesn't line up
     with the logo, and the header and docs tabs' row stay in the header's container) and "On this page" at its right padding. The text is a 648px (40.5rem) column between the two, never
