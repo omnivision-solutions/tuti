@@ -28,6 +28,9 @@ test("in the first run the team comes from Frill: a bad key is refused, a good o
   for (const part of ["Contacts", "Feedback", "Changelog", "Profile pictures"]) {
     await expect(owner.getByRole("checkbox", { name: new RegExp(`^${part}`) })).toBeChecked();
   }
+  // Each part in a few words, Frill's own: one board of ideas.
+  const feedbackBrings = owner.locator('[data-slot="setting-row"]').filter({ has: owner.getByRole("checkbox", { name: /^Feedback/ }) }).locator('[data-slot="brings"]');
+  await expect(feedbackBrings).toHaveText("Your ideas, votes and comments, in one board");
   // Frill can't say which ideas were private: asked, a Private board to begin with.
   const where = owner.getByRole("radiogroup", { name: "Ideas from Frill" });
   await expect(where.getByRole("radio", { name: "Private board" })).toBeChecked();
