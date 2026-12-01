@@ -2102,6 +2102,25 @@ test("beside a portal article's Ask a question bar (which hides the launcher), n
   bar = true;
   page.mutated();
   expect(page.popup).toBeUndefined();
+
+  // The answer may come while the article is still loading, before its bar is in the page: nothing's decided till it's parsed.
+  bar = false;
+  const loading = loadWidget({
+    attributes: { "data-on-portal": "" },
+    latest: ANNOUNCED,
+    before: (p) => {
+      visitedAt("2026-10-17T00:00:00.000Z")(p);
+      p.window.location = location;
+      Object.assign(p.document, { readyState: "loading", querySelector: (selector: string) => (selector === "[data-ask-bar]" && bar ? {} : null) });
+    },
+  });
+  await settled();
+  bar = true;
+  Object.assign(loading.document, { readyState: "interactive" });
+  loading.documentListeners.DOMContentLoaded?.forEach((listener) => listener({}));
+  expect(loading.popup).toBeUndefined();
+  expect(loading.stored.get("tuti:popup:acme")).toBeUndefined();
+  expect(loading.stored.get("tuti:visit:acme")).toBe("2026-10-17T00:00:00.000Z");
 });
 
 test("no popup with the launcher hidden, inline or as a sidebar; on the left with a left launcher", async () => {

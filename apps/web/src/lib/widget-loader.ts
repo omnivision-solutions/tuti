@@ -374,12 +374,13 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   var popupShown = null;
   // A portal article's "Ask a question" bar is on the page, and the launcher gives way to it (the page hides it): no
   // popup, and the visit isn't recorded, so it shows on the reader's next page with the launcher (gaveWay: once it's gone
-  // without a reload, too).
+  // without a reload, too). On the portal both wait for the page to be parsed, the bar near its end.
   function askBarHere() {
     return onPortal && !!document.querySelector("[data-ask-bar]");
   }
   var gaveWay = false;
   function popupWanted() {
+    if (onPortal && !placed) return false;
     if (askBarHere()) {
       gaveWay = true;
       return false;
@@ -393,6 +394,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     storage(function (s) { s.setItem(popupKey, number); });
     return true;
   }
+  whenBody(function () { showPopup(); });
   // Closed or read: never again for this entry in this browser.
   function dismissPopup() {
     var number = String(announcement.number);
@@ -871,7 +873,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       latest = data && typeof data.latest === "string" ? data.latest : null;
       everyones = latest;
       // Only the server's time: without an answer this visit saw nothing, so the last one still counts.
-      if (data && typeof data.now === "string" && !askBarHere()) recordVisit(data.now);
+      var now = data && typeof data.now === "string" ? data.now : null;
+      if (now) whenBody(function () { if (!askBarHere()) recordVisit(now); });
       var entry = data && data.announcement;
       announcement = entry && typeof entry.number === "number" && typeof entry.title === "string" ? entry : null;
       inbox = !!(data && data.inbox === true);
