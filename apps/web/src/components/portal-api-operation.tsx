@@ -1,4 +1,4 @@
-import { ARTICLE_SUMMARY_ID, ARTICLE_TITLE_ID, type Doc, MAX_CODE_TABS, toPlainText } from "@tuti/content";
+import { ARTICLE_SUMMARY_ID, ARTICLE_TITLE_ID, toPlainText } from "@tuti/content";
 import { RichText } from "@tuti/content/react";
 import {
   type ApiAuth,
@@ -22,7 +22,7 @@ import { Fragment, type ReactNode } from "react";
 
 import { Method } from "@/components/api-method";
 import { ArticleActions } from "@/components/article-actions";
-import { CodeCopyButtons } from "@/components/code-copy-buttons";
+import { ApiExampleCard } from "@/components/portal-api-examples";
 import { TryIt } from "@/components/portal-api-try";
 import { DocsLayout, LockedMessage } from "@/components/portal-docs";
 import { cn } from "@/lib/utils";
@@ -416,12 +416,6 @@ const PLACES: [ApiParam["in"], "pathParameters" | "queryParameters" | "headers" 
 const statusColour = (status: string) =>
   status.startsWith("2") ? "bg-status-completed" : status.startsWith("4") ? "bg-status-in-progress" : status.startsWith("5") ? "bg-destructive" : "bg-muted-foreground";
 
-/** Code blocks as RichText shows an article's (tabs without scripts, and CodeCopyButtons' Copy): `tabs`, or one labelled block. */
-function codeDoc(tabs: { name: string; code: string }[]): Doc {
-  const blocks = tabs.map(({ name, code }) => ({ type: "codeBlock", attrs: { filename: name }, content: code ? [{ type: "text", text: code }] : [] }));
-  return { type: "doc", content: blocks.length > 1 ? [{ type: "codeTabs", content: blocks }] : blocks };
-}
-
 /**
  * A response's example as it's sent: JSON under a JSON content type (a string in its quotes), else text as it is.
  * JSON is application/json and the "+json" types: lines of JSON (application/x-ndjson, jsonl) are text, a line each.
@@ -446,28 +440,13 @@ async function Examples({ page, operation }: { page: Reference; operation: ApiOp
     ? [{ name: t("response"), code: JSON.stringify(graphqlResponse(operation), null, 2) }]
     : operation.responses
         .filter((response) => response.example !== undefined)
-        // ponytail: the tabs' styles show eight (MAX_CODE_TABS); a ninth status's example is in no tab, its fields still under Responses.
-        .slice(0, MAX_CODE_TABS)
         .map((response) => ({ name: response.status, code: exampleText(response.example, response.contentType) }));
   const variables = operation.query && Object.keys(operation.query.variables).length > 0 ? JSON.stringify(operation.query.variables, null, 2) : null;
   return (
     <>
-      <div className="flex min-w-0 flex-col gap-4">
-        <section aria-label={t("requestExample")}>
-          <RichText doc={codeDoc(requests)} className="rich-text article-text" />
-        </section>
-        {variables && (
-          <section aria-label={t("variables")}>
-            <RichText doc={codeDoc([{ name: t("variables"), code: variables }])} className="rich-text article-text" />
-          </section>
-        )}
-        {responses.length > 0 && (
-          <section aria-label={t("responseExample")}>
-            <RichText doc={codeDoc(responses)} className="rich-text article-text" />
-          </section>
-        )}
-      </div>
-      <CodeCopyButtons />
+      <ApiExampleCard label={t("requestExample")} title={{ text: operation.title, lang: langOf(page.words, operation.title) }} examples={requests} />
+      {variables && <ApiExampleCard label={t("variables")} examples={[{ name: t("variables"), code: variables }]} />}
+      {responses.length > 0 && <ApiExampleCard label={t("responseExample")} examples={responses} />}
     </>
   );
 }
@@ -663,7 +642,9 @@ export async function ApiOperationPage({ docs, site, page, operation }: { docs: 
             </Section>
           )}
         </article>
-        <div className="flex min-w-0 flex-col xl:sticky xl:top-[calc(var(--portal-header-height,0px)+1.5rem)] xl:max-h-[calc(100dvh-var(--portal-header-height,0px)-3rem)] xl:overflow-y-auto">
+        {/* Two cards that stay in view from 1280px; a card taller than the room left scrolls its code, never the column,
+            unless the window is too short for both cards' smallest heights: then the column scrolls, so nothing is out of reach. */}
+        <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-[calc(var(--portal-header-height,0px)+1.5rem)] xl:max-h-[calc(100dvh-var(--portal-header-height,0px)-3rem)] xl:overflow-y-auto">
           <Examples page={page} operation={operation} />
         </div>
       </div>

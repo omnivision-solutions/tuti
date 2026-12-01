@@ -689,6 +689,13 @@ the list picks none to approve at once.
     chip, its description at 15px/24px, its limits, default and allowed values as chips under it, and "2 properties" a
     small outlined toggle opening the nested rows behind a rule. A response's row: its status's dot and code, its
     description, its content type at the right.
+    The examples are cards (Mintlify's) that stay in view under the header as the page scrolls, from 1280px: the request
+    (the operation's name at 13px medium, the language as a compact dropdown, Copy as an icon), then the responses
+    (statuses as tabs, the picked one in the accent with an underline, and Copy); a GraphQL operation's variables get a
+    card between them. Each is a soft grey fill (16px corners) around the code in a white panel (`card` in dark; a
+    hairline, 12px corners) at 12.5px on 21px lines. Long lines are cut at the edge (still selectable; Copy takes them
+    whole) and a card taller than the room left scrolls its code inside itself, never the column. Below 1280px the cards
+    stack under the text and their code scrolls sideways.
     **Reading mode** hides the tree and "On this page", leaving the article alone; the same
     button (pressed, soft green) brings them back. Remembered per browser (`localStorage`, set on `<html>` before the
     page shows, `lib/docs-reading.ts`). A collection's page: its icon and name, a card

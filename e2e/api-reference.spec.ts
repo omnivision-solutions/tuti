@@ -55,7 +55,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Post" }
-              example: { number: 128, title: Dark mode for the editor }
+              example: { number: 128, title: Dark mode for the editor, labels: ${JSON.stringify(Array.from({ length: 30 }, (_, i) => `label-${i + 1}`))} }
         "400":
           description: The body isn't valid
           content: { application/json: { schema: { type: object, properties: { error: { type: string } } }, example: { error: Title is required } } }
@@ -66,7 +66,35 @@ paths:
       deprecated: true
       parameters:
         - { name: number, in: path, required: true, description: The post's number., schema: { type: integer, minimum: 1 } }
-      responses: { "204": { description: Deleted } }
+      responses:
+        "204": { description: Deleted }
+        "400": { description: Bad request, content: { application/json: { example: { error: Bad request (400) } } } }
+        "401": { description: Unauthorized, content: { application/json: { example: { error: Unauthorized (401) } } } }
+        "403": { description: Forbidden, content: { application/json: { example: { error: Forbidden (403) } } } }
+        "404": { description: Not found, content: { application/json: { example: { error: Not found (404) } } } }
+        "409": { description: Conflict, content: { application/json: { example: { error: Conflict (409) } } } }
+        "410": { description: Gone, content: { application/json: { example: { error: Gone (410) } } } }
+        "422": { description: Unprocessable, content: { application/json: { example: { error: Unprocessable (422) } } } }
+        "412": { description: Precondition failed, content: { application/json: { example: { error: Precondition failed (412) } } } }
+        "413": { description: Too large, content: { application/json: { example: { error: Too large (413) } } } }
+        "415": { description: Unsupported type, content: { application/json: { example: { error: Unsupported type (415) } } } }
+        "418": { description: Teapot, content: { application/json: { example: { error: Teapot (418) } } } }
+        "423": { description: Locked, content: { application/json: { example: { error: Locked (423) } } } }
+        "502": { description: Bad gateway, content: { application/json: { example: { error: Bad gateway (502) } } } }
+        "503": { description: Unavailable, content: { application/json: { example: { error: Unavailable (503) } } } }
+        "429": { description: Too many requests, content: { application/json: { example: { error: Too many requests (429) } } } }
+        "500": { description: Server error, content: { application/json: { example: { error: Server error (500) } } } }
+  /posts/{number}/archive:
+    post:
+      tags: [Posts]
+      summary: Archive a post
+      parameters:
+        - { name: number, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { reason: { type: string, example: Done }, notify: { type: boolean, example: true }, note: { type: string, example: Shipped in 2.0 } } }
+      responses: { "204": { description: Archived } }
   /internal/purge:
     post:
       tags: [Internal]
@@ -168,17 +196,18 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   await expect(inner).toHaveText(/^Hide\s+1 property/, { useInnerText: true });
   await expect(responses.getByText("The team's name.")).toBeVisible();
 
-  // Beside it: the request as cURL, then Python; Copy copies the one shown.
+  // Beside it, a card headed by the operation's name: the request as cURL, then Python from its dropdown; Copy copies the one shown.
   const request = reader.getByRole("region", { name: "Request example" });
-  await expect(request.getByRole("radio", { name: "cURL", exact: true })).toBeChecked();
+  const language = request.getByRole("combobox", { name: "Request example" });
+  await expect(request.getByText("Create a post", { exact: true })).toBeVisible();
+  await expect(language.locator("option:checked")).toHaveText("cURL");
   await expect(request.getByText("curl 'https://api.acme.example/v1/posts'")).toBeVisible();
   await expect(request.getByText("Authorization: Bearer YOUR_API_KEY")).toBeVisible();
   expect((await request.boundingBox())!.x).toBeGreaterThan((await page.boundingBox())!.x + (await page.boundingBox())!.width);
   // From the top, for the picture.
   await reader.evaluate(() => window.scrollTo(0, 0));
   await checkpoint(reader, "operation-desktop", { fullPage: false });
-  await request.getByText("Python", { exact: true }).click();
-  await expect(request.getByRole("radio", { name: "Python", exact: true })).toBeChecked();
+  await language.selectOption("Python");
   await expect(request.getByText("response = requests.post(")).toBeVisible();
   await expect(request.getByText("curl 'https://api.acme.example/v1/posts'")).toBeHidden();
   await reader.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -187,10 +216,24 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   // And each response's example, by status.
   const response = reader.getByRole("region", { name: "Response example" });
   await expect(response.getByText('"number": 128')).toBeVisible();
+  // Taller than the room left, it scrolls inside its card: the column doesn't, and the request stays whole.
+  const scrolls = (element: HTMLElement) => element.scrollHeight > element.clientHeight;
+  expect(await response.locator("pre").evaluate(scrolls)).toBe(true);
+  expect(await request.locator("pre").evaluate(scrolls)).toBe(false);
+  expect(await request.locator("..").evaluate(scrolls)).toBe(false);
   await response.getByText("400", { exact: true }).click();
   await expect(response.getByText('"error": "Title is required"')).toBeVisible();
   await expect(response.getByText('"number": 128')).toBeHidden();
   await checkpoint(reader, "operation-python-and-400", { fullPage: false });
+  // The cards stay in view as the page scrolls past its top.
+  await reader.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect.poll(async () => (await page.getByRole("heading", { name: "Create a post", level: 1 }).boundingBox())!.y).toBeLessThan(0);
+  for (const card of [request, response]) {
+    const box = (await card.boundingBox())!;
+    expect(box.y).toBeGreaterThan(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(900);
+  }
+  await reader.evaluate(() => window.scrollTo(0, 0));
   // The docs span the window: the tree at its left padding, and the page (text and examples) at most 61rem, 79rem from
   // 1536px, centred in the room right of the tree.
   const placed = async (width: number) => {
@@ -215,6 +258,14 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   expect((await page.boundingBox())!.width).toBeGreaterThan(narrow + 100);
   await reader.setViewportSize({ width: 1440, height: 900 });
 
+  // With no response example the request is the only card: on a short window it takes the whole column, not half.
+  await reader.setViewportSize({ width: 1440, height: 480 });
+  await tree.getByRole("link", { name: "POST Archive a post", exact: true }).click();
+  await expect(reader.getByRole("heading", { name: "Archive a post", level: 1 })).toBeVisible();
+  await expect(response).toHaveCount(0);
+  expect(await request.locator("pre").evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(false);
+  await reader.setViewportSize({ width: 1440, height: 900 });
+
   // A deprecated operation says so, and its path's parameter is marked.
   await tree.getByRole("link", { name: "DELETE Delete a post (deprecated)", exact: true }).click();
   const deleting = reader.getByRole("article", { name: "Delete a post" });
@@ -223,6 +274,32 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   const number = deleting.getByRole("region", { name: "Path parameters" }).getByRole("listitem");
   await expect(number.getByText("integer", { exact: true })).toBeVisible();
   await expect(number.getByText("at least 1", { exact: true })).toBeVisible();
+  // Every status with an example gets a tab, past the eighth too (the row scrolls sideways): picking one shows its example.
+  await expect(response.getByText("500", { exact: true })).toBeAttached();
+  await response.getByText("500", { exact: true }).click();
+  await expect(response.getByText('"error": "Server error (500)"')).toBeVisible();
+  // On a phone the row is too narrow for nine: it scrolls with the picked one in view, faded at the start where there's more.
+  await expect(response.locator("[data-active]")).toHaveText("500");
+  await reader.setViewportSize({ width: 390, height: 844 });
+  await expect(response.locator("[data-more]")).toHaveAttribute("data-more", /^(start|both)$/);
+  const inRow = await response.locator("[data-active]").evaluate((tab) => {
+    const [own, row] = [tab.getBoundingClientRect(), tab.parentElement!.getBoundingClientRect()];
+    return own.left >= row.left && own.right <= row.right;
+  });
+  expect(inRow).toBe(true);
+  // A status in the middle of the long row, picked, is in view clear of the fades at both ends (3rem each).
+  await response.getByText("413", { exact: true }).click();
+  await expect(response.locator("[data-active]")).toHaveText("413");
+  await expect(response.locator("[data-more]")).toHaveAttribute("data-more", "both");
+  const clear = await response.locator("[data-active]").evaluate((tab) => {
+    const [own, row] = [tab.getBoundingClientRect(), tab.parentElement!.getBoundingClientRect()];
+    return { left: own.left - row.left, right: row.right - own.right };
+  });
+  expect(clear.left).toBeGreaterThanOrEqual(48);
+  expect(clear.right).toBeGreaterThanOrEqual(48);
+  // Centred in the row, as the row measures its tabs from itself.
+  expect(Math.abs(clear.left - clear.right)).toBeLessThanOrEqual(2);
+  await reader.setViewportSize({ width: 1440, height: 900 });
 
   // On a phone the examples come after the page, and the tree is in the menu.
   await reader.setViewportSize({ width: 390, height: 844 });
