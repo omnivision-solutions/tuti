@@ -74,15 +74,13 @@ test("in the first run the team comes from Canny: a bad key is refused, a good o
   await expect(owner.getByRole("region", { name: "Comments" }).getByRole("listitem").getByText("Internal note", { exact: true })).toBeVisible();
 });
 
-test("on a plan with a board limit, the setup step names Canny in what happens to boards past it", async ({ browser }) => {
+test("on a plan with a board limit, the setup step says nothing about the boards past it when Canny is picked", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
   await createProject(owner, "Acme", slug, cloudPortalUrl);
   await owner.goto(`/app/${slug}/setup`);
   await owner.getByRole("radio", { name: /^Canny/ }).check();
-  await expect(
-    owner.getByText(
-      "Projects on the Free plan have up to 2 feedback boards: Canny's boards past that come across turned off, seen only by your team in the app until an upgrade lets you turn them on. Pro has up to 5, and Business any number.",
-    ),
-  ).toBeVisible();
+  await owner.getByText("Choose what to import").click();
+  await expect(owner.getByRole("checkbox", { name: /^Feedback/ })).toBeChecked();
+  await expect(owner.getByText(/come across turned off/)).toHaveCount(0);
 });

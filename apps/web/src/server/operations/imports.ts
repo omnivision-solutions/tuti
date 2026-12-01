@@ -1,6 +1,6 @@
 import { type ImportSource, prisma, type Prisma } from "@tuti/db";
 import { continueImport, failStaleImports, type ImportCounts, IMPORT_KEY, IMPORT_SOURCES as SOURCES, type ImportSourceDefinition, importStale, importDue, lockProject, nextStep, offeredLanguage, resumeImport } from "@tuti/jobs";
-import { boardLimit, isLanguage, LANGUAGES, log, planDisplay, type PlanKey, plansAbove } from "@tuti/shared";
+import { isLanguage, LANGUAGES, log } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
 import { sealValue } from "@tuti/shared/signed";
 import { mediaStorage } from "@tuti/shared/storage";
@@ -125,25 +125,6 @@ export async function latestImport(projectId: string): Promise<ImportView | null
   return importView(await prisma.dataImport.findUniqueOrThrow({ where: { id: latest.id }, select: importSelect }));
 }
 
-/**
- * What an import does past the plan's board limit (the source's boards come turned off), and the plan that has room,
- * by source (null: no limit).
- */
-export function boardsNotes(plan: PlanKey): Record<ImportSourceKey, string> | null {
-  const limit = boardLimit(plan);
-  if (limit === null) {
-    return null;
-  }
-  // The plans above it with more: " Pro has up to 5, and Business any number."
-  const more = plansAbove(plan)
-    .filter(({ limits }) => limits.boards === null || limits.boards > limit)
-    .map(({ name, limits }, index) => `${name}${index === 0 ? " has" : ""} ${limits.boards === null ? "any number" : `up to ${limits.boards}`}`)
-    .join(", and ");
-  const note = (name: string) =>
-    `Projects on the ${planDisplay(plan).name} plan have up to ${limit} feedback boards: ${name}'s boards past that come across turned off, seen only by your team in the app${more ? ` until an upgrade lets you turn them on. ${more}.` : "."}`;
-  return Object.fromEntries(Object.entries(IMPORT_SOURCES).map(([key, { name }]) => [key, note(name)])) as Record<ImportSourceKey, string>;
-}
-
 const label = (part: ImportPart) => IMPORT_PARTS[part].label;
 
 /** How long starting an import may spend asking the source (the key, then each part's list). */
@@ -174,22 +155,19 @@ function refusal(source: ImportSourceDefinition, error: unknown, cant: { code: s
 
 /**
  * Settings → Import, page-shaped (internal): what the screen shows beside the latest import (imports.get): whether this
- * server keeps uploads (images come across with them), and the plan's note on how many boards it takes, per source.
+ * server keeps uploads (images come across with them).
  */
 export const getImportSettings = defineOperation({
   name: "settings.import",
   title: "Get the import settings",
-  summary: "Settings → Import: whether uploads are set up, and the plan's note on how many boards an import brings.",
+  summary: "Settings → Import: whether uploads are set up.",
   method: "GET",
   internal: true,
   scope: "read",
   access: "admin",
   input: z.object({}),
-  output: z.object({ mediaStorage: z.boolean(), boardsNotes: z.record(z.string(), z.string()).nullable() }),
-  run: async ({ projectId }) => {
-    const { plan } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true } });
-    return { mediaStorage: mediaStorage() !== null, boardsNotes: boardsNotes(plan as PlanKey) };
-  },
+  output: z.object({ mediaStorage: z.boolean() }),
+  run: async () => ({ mediaStorage: mediaStorage() !== null }),
 });
 
 /** What imports.start answers when the team must confirm the portal's language first (its message asks it). */
