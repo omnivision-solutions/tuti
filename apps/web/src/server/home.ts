@@ -11,7 +11,7 @@ import { failedSearchesSql, insightsSince } from "@/server/operations/docs-insig
 import { supportDomain } from "@/server/inbound";
 import { hasOwnContent } from "@/server/sample-content";
 
-/** Home's numbers, what needs the team (by kind, oldest first), what's left to set up and the trending feedback. */
+/** What needs the team (by kind, oldest first), what's left to set up and the trending feedback. */
 export type HomeOverview = Awaited<ReturnType<typeof homeOverview>>;
 
 /** How much each of "Needs your attention"'s groups lists; past it, "See all" opens its list. */
@@ -31,7 +31,7 @@ export type AttentionItem = {
 };
 
 /**
- * A project's Home (docs/plan.md, the redesign's step 3): four numbers that each open their list; what
+ * A project's Home (docs/plan.md, the redesign's step 3; its numbers are operations/home.ts's): what
  * needs the team, by kind in the order it matters (conversations needing a reply, Autopilot's posts and articles to review,
  * posts to triage, possible duplicates, docs searches that found nothing), each kind's oldest few (the
  * searches: the most searched) with their action and its list; "Get set up" while a step is neither done nor skipped (verifying the person's own email
@@ -51,9 +51,8 @@ export async function homeOverview(projectId: string, slug: string) {
   const toTriage = { projectId, sample: false, duplicateOfId: null, status: "OPEN" as const };
   // As Feedback's Possible duplicates lists them: neither post merged since.
   const duplicate = { projectId, status: "PENDING" as const, post: { duplicateOfId: null }, original: { duplicateOfId: null } };
-  const [newPosts, replies, replyCount, triage, triageCount, duplicates, duplicateCount, targets, failedSearches, failedQueries, failedTotal, setup, trendingVotes, started, [firstEmail], portal] =
+  const [replies, replyCount, triage, triageCount, duplicates, duplicateCount, targets, failedSearches, failedQueries, setup, trendingVotes, started, [firstEmail], portal] =
     await Promise.all([
-    prisma.post.count({ where: { projectId, sample: false, duplicateOfId: null, createdAt: { gte: week } } }),
     // Set back to Open by hand, one has no `waitingSince`: its last message says how long. Both kinds' oldest, merged below.
     Promise.all([
       prisma.conversation.findMany({ where: { ...needsReply, waitingSince: { not: null } }, orderBy: { waitingSince: "asc" }, take: ATTENTION, select: conversationSelect }),
@@ -76,8 +75,6 @@ export async function homeOverview(projectId: string, slug: string) {
     // The most searched first, as Reporting → Searches lists them (the page its link opens).
     prisma.$queryRaw<{ query: string; count: number; firstDay: Date }[]>`SELECT * FROM (${failedSearchesSql(projectId, month)}) s ORDER BY count DESC, query LIMIT ${ATTENTION}`,
     prisma.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS count FROM (${failedSearchesSql(projectId, month)}) s`,
-    // Every search that found nothing, as Reporting → Searches counts them (past the queries kept each day).
-    prisma.docsSearchDay.aggregate({ where: { projectId, day: { gte: month } }, _sum: { failed: true } }),
     prisma.project.findUniqueOrThrow({
       where: { id: projectId },
       select: {
@@ -242,12 +239,6 @@ export async function homeOverview(projectId: string, slug: string) {
   });
 
   return {
-    numbers: {
-      newPosts,
-      needReply: replyCount,
-      toReview: targets.length,
-      searchesFailed: failedTotal._sum.failed ?? 0,
-    },
     attention,
     // Nothing of its own yet (sample content aside): Home offers sample content, and says how to start rather than "all caught up".
     started,

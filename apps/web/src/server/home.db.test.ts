@@ -25,7 +25,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("Home: the numbers, what needs the team by kind (oldest first) with its action, and this week's trending feedback", async () => {
+test("Home: what needs the team by kind (oldest first) with its action, and this week's trending feedback", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   actAs(owner);
@@ -45,10 +45,7 @@ test("Home: the numbers, what needs the team by kind (oldest first) with its act
   await prisma.conversation.create({ data: { projectId: project.id, number: 3, subject: "Reopened", status: "OPEN", origin: "API", lastMessageAt: ago(1) } });
   // A docs search that found nothing, twice, two days ago.
   await prisma.docsFailedSearchDay.create({ data: { projectId: project.id, day: ago(2), query: "refund", count: 2 } });
-  // That day, one more found nothing past the queries kept: Docs → Insights counts 3, and so does Home.
-  await prisma.docsSearchDay.create({ data: { projectId: project.id, day: ago(2), searches: 10, failed: 3 } });
-  // A month ago, the day before Insights' 30: in neither.
-  await prisma.docsSearchDay.create({ data: { projectId: project.id, day: ago(30), searches: 50, failed: 40 } });
+  // A month ago, the day before Insights' 30: not listed.
   await prisma.docsFailedSearchDay.create({ data: { projectId: project.id, day: ago(30), query: "old question", count: 40 } });
   // Votes: two on SSO this week (one old one doesn't count), one on Exports.
   const voters = await Promise.all(["Vera", "Val", "Vic"].map((name) => signUp(name)));
@@ -63,8 +60,6 @@ test("Home: the numbers, what needs the team by kind (oldest first) with its act
   });
 
   const home = await homeOverview(project.id, project.slug);
-  // New this week: Dark mode and Exports (not SSO, from 20 days ago).
-  expect(home.numbers).toEqual({ newPosts: 2, needReply: 2, toReview: 0, searchesFailed: 3 });
   // Customers waiting first, then posts to triage, then searches; each with how many wait and the list of them all.
   expect(home.attention.map((group) => [group.key, group.total, group.href, group.items.map((item) => [item.title, item.action, item.href])])).toEqual([
     [
@@ -379,7 +374,7 @@ test("Home groups what needs the team, customers waiting first, five of each wit
 
   const home = await homeOverview(project.id, project.slug);
   // A new article's draft each (no article yet): 104 to review, as To review counts them.
-  expect(home.numbers.toReview).toBe(104);
+  expect(home.attention.find((group) => group.key === "autopilot")?.total).toBe(104);
   // Conversations, then Autopilot's posts and articles to review (To review's rows), then posts to triage (no
   // duplicates: the one suggested is settled); at most three each.
   expect(home.attention.map((group) => [group.key, group.title, group.total, group.items.length])).toEqual([
