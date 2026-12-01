@@ -604,7 +604,7 @@
     "readerFooter": "Jeśli się tego nie spodziewasz, możesz zignorować tę wiadomość.",
     "readerEyebrow": "Masz zaproszenie",
     "readerTitle": "{inviter} dał(a) Ci dostęp do portalu {name}",
-    "readerText": "Czytaj dokumentację, śledź changelog i dziel się opiniami z zespołem {name}.",
+    "readerText": "Czytaj dokumentację, śledź nowości i dziel się opiniami z zespołem {name}.",
     "readerButton": "Otwórz portal",
     "readerNote": "Zaloguj się jako <b>{email}</b>. „{button}” działa, nawet jeśli nie masz jeszcze konta."
   },
@@ -645,7 +645,7 @@
   "widget": {
     "nav": "Widżet",
     "home": "Start",
-    "feedback": "Feedback",
+    "feedback": "Sugestie",
     "helpCenter": "Centrum pomocy",
     "messages": "Wiadomości",
     "whatsNew": "Nowości",
@@ -667,7 +667,7 @@
     "shareIdeaLine": "Zaproponuj funkcję lub zgłoś problem",
     "quickLinks": "Szybkie linki",
     "noBoards": "Nie ma jeszcze tablic",
-    "noBoardsLine": "Feedback ruszy, gdy zespół doda tablicę.",
+    "noBoardsLine": "Sugestie ruszą, gdy zespół doda tablicę.",
     "theTeam": "Zespół",
     "teamOf": "Zespół {name}",
     "nothingNew": "Na razie nic nowego",

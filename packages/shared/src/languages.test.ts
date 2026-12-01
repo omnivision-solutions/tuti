@@ -57,3 +57,13 @@ test("each language offered has the portal's message file, with every message En
     expect(flatten(MESSAGES[code]), code).toEqual(english);
   }
 });
+
+test("each language names the changelog and feedback as its portal's menu does, in the widget and every email", () => {
+  const strings = (value: unknown): string[] =>
+    typeof value === "string" ? [value] : Object.values(value as object).flatMap(strings);
+  for (const code of LANGUAGE_CODES) {
+    const { header, widget } = MESSAGES[code];
+    expect(widget.feedback, code).toBe(header.feedback);
+    if (code !== "en") expect(strings(MESSAGES[code]).filter((text) => /changelog/i.test(text)), code).toEqual([]);
+  }
+});
