@@ -307,6 +307,10 @@ export async function answerTurn(
         operationIds: [...new Set(answer?.cited.filter((section) => section.operation).map((section) => section.articleId))],
       },
     });
+    // The project's first answer, kept on it (Home's "Get set up").
+    if (status === "answered") {
+      await prisma.project.updateMany({ where: { id: projectId, aiAnsweredAt: null }, data: { aiAnsweredAt: new Date() } });
+    }
     return { id, status, answer: answer?.answer ?? null, sources: sourcesOf(answer?.cited ?? fallback, `${await portalAddress(slug)}${language?.prefix ?? ""}`) };
   };
 
