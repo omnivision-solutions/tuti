@@ -974,6 +974,7 @@ widths, in light and dark (in development only).
   question a screen on the left (a bar per step, this one and those before it in primary, "Step 1 of 4" to screen
   readers; the question as a large heading, 32px, 24px on phones; no card), and beside it, from 61rem of the shell,
   the project's portal live in Portal settings' frame (`PortalPreview`); with less room the frame comes under the question.
+  Tuti's own chat launcher stays off it, as off Portal settings' pages: the frame shows the project's widget.
 - **`StatStrip`**: a page's numbers in one card, side by side between lines; under 40rem two tiles to a row. A number
   with `href` opens its list (the whole number, named "Need a reply: 4"); `attention` (people waiting) in the highlight colour with its dot.
 - **Pill buttons**: every `Button` in the admin is a pill (`--button-radius`, set while the sidebar's shell is on
