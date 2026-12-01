@@ -85,20 +85,21 @@ export function ReportPane({
 /**
  * A report page's content. With `upgrade` (a plan without Reporting: made-up numbers, see reportingPage), blurred and out of reach under a
  * card saying which plan has it, with the way to Billing for owners and admins. Each page decides it, as it decides the numbers: the layout
- * stays as the team moves between pages, so it could disagree with them.
+ * stays as the team moves between pages, so it could disagree with them. `fit`: a short report (Home's row of tiles), the card
+ * centred over it and the report at least as tall as the card.
  */
-export function ReportBody({ upgrade, children }: { upgrade: { slug: string; admin: boolean } | null; children: ReactNode }) {
+export function ReportBody({ upgrade, fit = false, children }: { upgrade: { slug: string; admin: boolean } | null; fit?: boolean; children: ReactNode }) {
   if (!upgrade) {
     return children;
   }
   return (
-    <div className="relative flex flex-col gap-6">
+    <div className={cn("relative flex flex-col gap-6", fit && "min-h-56")}>
       {/* Less blurred on phones, where the chart's bars are thin: more would melt them into a wave. */}
       <div aria-hidden inert className="flex flex-col gap-6 blur-[3px] select-none sm:blur-sm">
         {children}
       </div>
-      <div className="absolute inset-0 flex justify-center px-4 pt-16">
-        <Card className="sticky top-1/3 h-fit w-full max-w-sm text-center shadow-lg">
+      <div className={cn("absolute inset-0 flex justify-center px-4", fit ? "items-center" : "pt-16")}>
+        <Card className={cn("h-fit w-full max-w-sm text-center shadow-lg", !fit && "sticky top-1/3")}>
           <CardHeader>
             <LockIcon aria-hidden className="mx-auto size-5 text-muted-foreground" />
             <CardTitle>
