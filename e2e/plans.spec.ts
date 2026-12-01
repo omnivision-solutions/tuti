@@ -591,6 +591,8 @@ test("on Tuti's cloud, signing up (or continuing with Google or GitHub from sign
   await expect(selfHosted.getByText(/free trial/)).toHaveCount(0);
   await expect(selfHosted.getByText("By signing up")).toHaveCount(0);
   await selfHosted.goto("/app/auth/sign-in");
+  // Sign in says Tuti the same way.
+  await expect(selfHosted.getByRole("heading", { name: "Ship code. Your help center keeps up." })).toBeVisible();
   await expect(selfHosted.getByRole("button", { name: "Sign in" })).toBeVisible();
   await expect(selfHosted.getByText("By continuing")).toHaveCount(0);
 });

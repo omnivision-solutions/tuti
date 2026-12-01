@@ -282,6 +282,8 @@ export function AuthForm({
 
   // A portal's sign-in (links): centred under the portal's mark, roomier, its other ways as lines of links.
   const portal = !usePassword;
+  // The app's forms have no line under their title: the pitch beside them says what Tuti is.
+  const line = description ?? (portal ? t("linkDescription") : null);
   return (
     <Card className={cn("mx-auto w-full max-w-sm", portal && "gap-6 pt-8 shadow-card sm:pt-10")}>
       <CardHeader className={cn(portal && "justify-items-center gap-2 px-6 text-center sm:px-10")}>
@@ -289,9 +291,7 @@ export function AuthForm({
         <CardTitle className={cn("font-heading text-xl font-bold", portal && "text-2xl font-[650] tracking-[-0.022em] sm:text-[1.625rem]")}>
           {title ?? (isSignUp ? t("createAccount") : h("signIn"))}
         </CardTitle>
-        <CardDescription className={cn(portal && "text-[0.9375rem]")}>
-          {description ?? (isSignUp ? "Start collecting feedback in minutes." : usePassword ? "Welcome back." : t("linkDescription"))}
-        </CardDescription>
+        {line && <CardDescription className={cn(portal && "text-[0.9375rem]")}>{line}</CardDescription>}
       </CardHeader>
       <form onSubmit={onSubmit}>
         <CardContent className={cn(portal && "px-6 sm:px-10")}>

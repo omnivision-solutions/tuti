@@ -31,7 +31,7 @@ test("a team adds, renames and deletes boards; old board links keep working", as
   const row = (name: string) => owner.getByRole("main").getByRole("listitem").filter({ hasText: name });
   // Each board's card says what it counts: the posts Feedback lists (merged duplicates aside), and the open ones as the portal counts them.
   await expect(row("Feature requests")).toContainText("/feedback/feature-requests");
-  await expect(row("Feature requests").locator("dd")).toHaveText(["2", "1"]);
+  await expect(row("Feature requests")).toContainText("2 posts · 1 open");
   await row("Feature requests").getByRole("button", { name: "More for Feature requests" }).click();
   await expect(owner.getByRole("menuitem", { name: "Turn off" })).toBeVisible();
   await expect(owner.getByRole("menuitem", { name: "Delete" })).toHaveCount(0);
@@ -43,6 +43,7 @@ test("a team adds, renames and deletes boards; old board links keep working", as
   const newBoard = owner.getByRole("dialog", { name: "New board" });
   await newBoard.getByLabel("Name").fill("Bug reports");
   await expect(newBoard.getByLabel("URL")).toHaveValue("bug-reports");
+  await expect(newBoard.getByLabel("URL")).toHaveAccessibleDescription("/feedback/");
   await newBoard.getByLabel("Description").fill("Something broken? Tell us here.");
   const created = trpcRequest(owner, "boards.create");
   await newBoard.getByRole("button", { name: "Create board" }).click();
@@ -52,7 +53,7 @@ test("a team adds, renames and deletes boards; old board links keep working", as
   await owner.setViewportSize({ width: 1280, height: 720 });
   await expect(row("Bug reports")).toContainText("Something broken? Tell us here.");
   await expect(row("Bug reports")).toContainText("/feedback/bug-reports");
-  await expect(row("Bug reports").locator("dd")).toHaveText(["0", "0"]);
+  await expect(row("Bug reports")).toContainText("0 posts · 0 open");
   await checkpoint(owner, "team-boards");
   // A board's name opens its posts in Feedback, all of them: as many rows as its count says.
   await row("Feature requests").getByRole("link", { name: "Feature requests" }).click();
@@ -192,7 +193,7 @@ test("a team adds, renames and deletes boards; old board links keep working", as
   await api("/posts", { board: "bugs", title: "Crash on dark mode" });
   await api("/posts/4/merge", { into: 1 });
   await owner.reload();
-  await expect(row("Bug reports").locator("dd")).toHaveText(["0", "0"]);
+  await expect(row("Bug reports")).toContainText("0 posts · 0 open");
   await row("Bug reports").getByRole("button", { name: "More for Bug reports" }).click();
   await expect(owner.getByRole("menuitem", { name: "Delete" })).toBeVisible();
   await owner.keyboard.press("Escape");
