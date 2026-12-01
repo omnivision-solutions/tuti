@@ -495,7 +495,7 @@ export function TakeOver({ projectSlug, number, ai, children }: Props & { ai: bo
   );
 }
 
-/** "Summarize": the AI's summary of the conversation, added as a note (disabled while the project is out of credits). */
+/** "Summarize": the AI's summary of the conversation, added as a note (disabled while the project is out of credits: the strip at the top of the page says so, AiPaused). */
 export function SummarizeButton({ projectSlug, number, paused }: Props & { paused: boolean }) {
   const [pending, startTransition] = useTransition();
   const save = useSave(projectSlug, number);
@@ -513,7 +513,7 @@ export function SummarizeButton({ projectSlug, number, paused }: Props & { pause
         })
       }
     >
-      {pending ? "Summarizing…" : paused ? "Summarize with AI: out of credits" : "Summarize with AI"}
+      {pending ? "Summarizing…" : "Summarize with AI"}
     </DropdownMenuItem>
   );
 }
