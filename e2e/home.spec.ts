@@ -281,7 +281,7 @@ test("a new project: Home leads with sample content and each setup step's action
   await createProject(owner, "Acme", slug);
 
   await expect(owner.getByText("Nothing here yet")).toBeVisible();
-  await expect(owner.getByText("Share your portal or add the widget: new posts show up here. Or add sample content to try things with.")).toBeVisible();
+  await expect(owner.getByText("New posts from your portal and widget show up here.")).toBeVisible();
   await expect(owner.getByText("You're all caught up")).toHaveCount(0);
   // No row of 0s before there's anything to count.
   await expect(owner.getByRole("region", { name: "Last 30 days" })).toHaveCount(0);
@@ -294,7 +294,7 @@ test("a new project: Home leads with sample content and each setup step's action
   await expect(owner.getByRole("button", { name: "Add sample content" })).toHaveCount(1);
   // Get set up: every step in a list by stage, in the order a team does them; the next one shown beside it with its button.
   const setup = owner.getByRole("region", { name: "Get set up" });
-  const rows = setup.getByRole("button", { name: /\((to do|done|skipped)\)$/ });
+  const rows = setup.getByRole("button", { name: /\((to do|done|skipped|in progress)\)$/ });
   await expect(rows).toHaveText([
     "Import from your old tool(to do)",
     "Add your logo and colour(to do)",
@@ -334,6 +334,37 @@ test("a new project: Home leads with sample content and each setup step's action
   await expect(ask).toHaveAttribute("href", `${portalUrl(slug)}/docs`);
   await expect(ask).toHaveAttribute("target", "_blank");
   await checkpoint(owner, "home-new-project");
+  // An import running: in progress, nothing to do on it, so the next step is shown; it says it's importing, with no Import.
+  const imports = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+  await imports.connect();
+  try {
+    const run = randomUUID();
+    await imports.query(`INSERT INTO data_import (id, "projectId", source) SELECT $1, id, 'CANNY' FROM project WHERE slug = $2`, [run, slug]);
+    await owner.reload();
+    await expect(rows.first()).toHaveText("Import from your old tool(in progress)");
+    await expect(shown).toHaveText("Add your logo and colour");
+    await owner.setViewportSize({ width: 390, height: 844 });
+    await checkpoint(owner, "home-import-running-phone");
+    await owner.setViewportSize({ width: 1280, height: 720 });
+    await rows.first().click();
+    await expect(setup.getByText("Importing now")).toBeVisible();
+    await expect(setup.getByRole("link", { name: "Import", exact: true })).toHaveCount(0);
+    await checkpoint(owner, "home-import-running");
+    // The import the only step left (the rest skipped): Get set up shows it, still with nothing to press.
+    await imports.query(`UPDATE project SET "setupSkipped" = ARRAY['brand', 'article', 'ask', 'github', 'changelog', 'widget', 'support', 'sso', 'team'] WHERE slug = $1`, [slug]);
+    await owner.reload();
+    await expect(shown).toHaveText("Import from your old tool");
+    await expect(setup.getByText("Importing now")).toBeVisible();
+    await expect(setup.getByRole("link", { name: "Import", exact: true })).toHaveCount(0);
+    await expect(setup.getByRole("button", { name: "Skip", exact: true })).toHaveCount(0);
+    await imports.query(`UPDATE project SET "setupSkipped" = '{}' WHERE slug = $1`, [slug]);
+    // One that failed is to do again.
+    await imports.query(`UPDATE data_import SET state = 'FAILED' WHERE id = $1`, [run]);
+    await owner.reload();
+    await expect(rows.first()).toHaveText("Import from your old tool(to do)");
+  } finally {
+    await imports.end();
+  }
   // Skip: the next step takes its place, and the skipped one is marked so in the list.
   await rows.first().click();
   await setup.getByRole("button", { name: "Skip", exact: true }).click();
