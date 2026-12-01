@@ -1351,7 +1351,7 @@ Autopilot:
 
 Reporting:
 
-- [ ] C17. Every report: a tile is its label, number and change (no second line), "Changes are on the 30 days before." goes, and so do the dates beside the range menu
+- [x] C17. Every report: a tile is its label, number and change (no second line), "Changes are on the 30 days before." goes, and so do the dates beside the range menu
 - [ ] C18. Searches, Feedback and Unanswered questions: the lines under the lists' titles go; "Write an article" and "Dismiss" are ghost buttons; the "No matching article" badge on every row goes
 - [ ] C19. AI conversations: only the exceptions keep a badge (no "Answered" on every row), and "Latest conversations" with its pills sits inside the list's section. Conversations: where they began is "Widget", "Passed from AI" and "API"
 

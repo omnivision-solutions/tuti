@@ -20,10 +20,10 @@ export default async function ReportingSearchesPage(props: PageProps<"/app/[proj
   const unlisted = totals.failedSearches - report.failedSearches.reduce((sum, search) => sum + search.count, 0);
   return (
     <ReportPane title="Searches" range={range} locked={locked} upgrade={upgrade}>
-      <Stats compared={range}>
-        <Stat label="Searches" value={count(totals.searches)} hint={searchesSince(report.searchesSince) ?? "Portal, widget and API"} trend={countTrend(range, report.daily.searches, before.searches, "up")} />
-        <Stat label="Found nothing" value={count(totals.failedSearches)} hint={searchesSince(report.searchesSince) ?? "Searches without a single result"} trend={countTrend(range, report.daily.failed, before.failedSearches, "down")} />
-        <Stat label="Found something" value={percent(totals.searches - totals.failedSearches, totals.searches)} hint="Searches with a result"
+      <Stats>
+        <Stat label="Searches" value={count(totals.searches)} info={searchesSince(report.searchesSince)} trend={countTrend(range, report.daily.searches, before.searches, "up")} />
+        <Stat label="Found nothing" value={count(totals.failedSearches)} info={searchesSince(report.searchesSince)} trend={countTrend(range, report.daily.failed, before.failedSearches, "down")} />
+        <Stat label="Found something" value={percent(totals.searches - totals.failedSearches, totals.searches)}
           trend={shareTrend(range, found, report.daily.searches, before.searches === null ? null : { part: before.searches - before.failedSearches!, whole: before.searches }, "up")}
         />
       </Stats>
