@@ -206,7 +206,7 @@ test("Docs surfaces in laptop light, laptop dark and phone layouts", async ({ br
         await team.getByRole("option", { name: "Signed-in readers", exact: true }).click();
         await expect(team.getByText("1 unsaved change", { exact: true })).toBeVisible();
       }
-      if (name === "01-overview") await expect(team.locator(".docs-live-footer")).toContainText(hostname);
+      if (name === "01-overview") await expect(team.locator(`a[href*="//${hostname}"]`).first()).toBeAttached();
       await team.evaluate(() => document.fonts.ready);
       expect(await team.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       if (path.includes("history")) await expect(team.getByRole("region", { name: "Changes since this version" })).toBeVisible();

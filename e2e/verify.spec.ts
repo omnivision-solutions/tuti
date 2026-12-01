@@ -209,7 +209,7 @@ test("Verify all says what it will cost first, then shows its progress, opened a
 
   // Docs' "More actions": Verify all, saying what it will cost before anything runs.
   await owner.goto(`/app/${slug}/docs`);
-  await owner.getByRole("button", { name: "Start verifying" }).click();
+  await owner.getByRole("button", { name: "Verify all", exact: true }).click();
   const confirm = owner.getByRole("dialog", { name: "Verify all 2 published articles?" });
   await expect(confirm).toContainText("Articles verified at that commit and unchanged since are skipped.");
   // Credits are on (like Tuti's cloud): about 5 an article before the project has run any, of its 1,000 free.
@@ -241,7 +241,7 @@ test("Verify all says what it will cost first, then shows its progress, opened a
   // Opened again elsewhere while it runs: the one running, not a new start.
   const other = await owner.context().newPage();
   await other.goto(`/app/${slug}/docs`);
-  await other.getByRole("button", { name: "Start verifying" }).click();
+  await other.getByRole("button", { name: "Verify all", exact: true }).click();
   await expect(other.getByRole("dialog", { name: "Verifying all articles" })).toContainText("Checked 1 of 2 articles.");
   await releaseModelReply(`verify-all-${id}`);
 

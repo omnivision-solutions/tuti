@@ -354,7 +354,7 @@ test("Publish all reports a deleted draft and publishes the other confirmed arti
   await expect(confirm).toBeHidden();
   await expect(queue).toContainText("Everything is published.");
   await expect(queue.getByRole("heading", { name: "Waiting to publish" })).toBeFocused();
-  await expect(team.locator(".docs-live-footer")).toContainText("2 articles live");
+  await expect(team.getByRole("region", { name: "At a glance" }).locator("div")).toHaveText("2Live articles");
 });
 
 test("Publish all closes with partial success after a publish loses its connection", async ({ browser }, testInfo) => {
@@ -383,7 +383,7 @@ test("Publish all closes with partial success after a publish loses its connecti
   await expect(queue.getByRole("button", { name: "Publish all", exact: true })).toBeVisible();
   await expect(queue.getByRole("link", { name: "Review article", exact: true })).toHaveCount(0);
   await expect(queue.getByRole("link", { name: "Unreachable draft", exact: true })).toBeFocused();
-  await expect(team.locator(".docs-live-footer")).toContainText("1 article live");
+  await expect(team.getByRole("region", { name: "At a glance" }).locator("div")).toHaveText("1Live articles");
   expect(requests).toBe(2);
   await checkpoints(testInfo)(team, "docs-publish-connection-failure", { fullPage: false });
   await queue.getByRole("button", { name: "Publish all", exact: true }).click();
@@ -392,7 +392,7 @@ test("Publish all closes with partial success after a publish loses its connecti
   await expect(retry).toBeHidden();
   await expect(unattempted).toHaveCount(0);
   await expect(queue.getByRole("listitem")).toHaveCount(0);
-  await expect(team.locator(".docs-live-footer")).toContainText("3 articles live");
+  await expect(team.getByRole("region", { name: "At a glance" }).locator("div")).toHaveText("3Live articles");
   expect(requests).toBe(4);
 });
 
@@ -429,7 +429,7 @@ test("Publish all stops at the article limit, reports partial success and keeps 
   await expect(queue.getByRole("button", { name: "Publish all", exact: true })).toBeVisible();
   await expect(queue.getByRole("link", { name: "Review article", exact: true })).toHaveCount(0);
   await expect(queue.getByRole("link", { name: "Limit draft", exact: true })).toBeFocused();
-  await expect(team.locator(".docs-live-footer")).toContainText("50 articles live");
+  await expect(team.getByRole("region", { name: "At a glance" }).locator("div")).toHaveText("50Live articles");
 });
 
 test("the phone Docs sheet keeps app navigation reachable without a breadcrumb bar", async ({ browser }) => {
@@ -597,9 +597,9 @@ test("the publish queue leaves unseen Autopilot edits for review and singularise
   const queue = team.getByRole("region", { name: "Waiting to publish" });
   const blocked = queue.getByRole("listitem").filter({ hasText: "Invite your team" });
   await expect(blocked.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
-  await expect(blocked.getByRole("link", { name: "Review Autopilot edit", exact: true })).toBeVisible();
+  await expect(blocked.getByRole("link", { name: "Review", exact: true })).toBeVisible();
   await team.setViewportSize({ width: 390, height: 844 });
-  await expect(blocked.getByRole("link", { name: "Review Autopilot edit", exact: true })).toBeVisible();
+  await expect(blocked.getByRole("link", { name: "Review", exact: true })).toBeVisible();
   await queue.getByRole("button", { name: "Publish all", exact: true }).click();
   const confirm = team.getByRole("alertdialog", { name: "Publish 1 article?", exact: true });
   await expect(confirm).toBeVisible();
@@ -607,7 +607,7 @@ test("the publish queue leaves unseen Autopilot edits for review and singularise
   await expect(team.getByText("Published 1 article", { exact: true })).toBeVisible();
   await expect(queue.getByRole("listitem")).toHaveCount(1);
   await expect(queue.getByRole("button", { name: "Publish all", exact: true })).toHaveCount(0);
-  await expect(team.locator(".docs-live-footer")).toContainText("1 article live");
+  await expect(team.getByRole("region", { name: "At a glance" }).locator("div")).toHaveText("1Live articles");
   await checkpoints(testInfo)(team, "docs-unseen-edits-need-review", { fullPage: false });
 });
 
@@ -632,14 +632,14 @@ test("published articles with waiting Autopilot changes stay out of queue publis
   const queue = team.getByRole("region", { name: "Waiting to publish" });
   const blocked = queue.getByRole("listitem").filter({ hasText: "Invite your team" });
   await expect(blocked.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
-  await expect(blocked.getByRole("link", { name: "Review Autopilot edit", exact: true })).toBeVisible();
+  await expect(blocked.getByRole("link", { name: "Review", exact: true })).toBeVisible();
   await queue.getByRole("button", { name: "Publish all", exact: true }).click();
   const confirm = team.getByRole("alertdialog", { name: "Publish 1 article?", exact: true });
   await confirm.getByRole("button", { name: "Publish all", exact: true }).click();
   await expect(team.getByText("Published 1 article", { exact: true })).toBeVisible();
   await expect(blocked).toBeVisible();
   await expect(queue.getByRole("button", { name: "Publish all", exact: true })).toHaveCount(0);
-  await expect(team.locator(".docs-live-footer")).toContainText("2 articles live");
+  await expect(team.getByRole("region", { name: "At a glance" }).locator("div")).toHaveText("2Live articles");
 });
 
 test("a late Autopilot edit gets a review link and Publish all continues with the remaining articles", async ({ browser }) => {
@@ -653,15 +653,14 @@ test("a late Autopilot edit gets a review link and Publish all continues with th
   await pendingQueueEdit(slug, "first-steps");
   await confirm.getByRole("button", { name: "Publish all", exact: true }).click();
   await expect(confirm).toBeHidden();
-  const review = queue.getByRole("link", { name: "Review Autopilot edit", exact: true });
+  const review = queue.getByRole("listitem").filter({ hasText: "First steps" }).getByRole("link", { name: "Review", exact: true });
   await expect(review).toBeVisible();
-  await expect(review).toHaveAccessibleName("Review Autopilot edit");
   await expect(review).toHaveAttribute("href", `/app/${slug}/docs/first-steps`);
   await expect(queue.getByRole("button", { name: /Publish/ })).toHaveCount(0);
   await expect(queue.getByRole("listitem")).toHaveCount(1);
   await expect(queue.getByRole("listitem")).toContainText("First steps");
   await expect(queue.getByRole("link", { name: "First steps", exact: true })).toBeFocused();
-  await expect(team.locator(".docs-live-footer")).toContainText("1 article live");
+  await expect(team.getByRole("region", { name: "At a glance" }).locator("div")).toHaveText("1Live articles");
 });
 
 test("the portaled article title belongs to its form and blocks an empty title", async ({ browser }) => {
@@ -690,7 +689,7 @@ test("a late Autopilot edit restores focus after Publish loses its control", asy
   await pendingQueueEdit(slug, "invite-your-team");
   await confirm.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(confirm).toBeHidden();
-  await expect(queue.getByRole("link", { name: "Review Autopilot edit", exact: true })).toBeVisible();
+  await expect(queue.getByRole("link", { name: "Review", exact: true })).toBeVisible();
   await expect(queue.getByRole("button", { name: /Publish/ })).toHaveCount(0);
   await expect(queue.getByRole("link", { name: "Invite your team", exact: true })).toBeFocused();
 });
@@ -711,14 +710,14 @@ test("Publish all skips a published article changed by a late Autopilot edit and
   await pendingQueueEdit(slug, "invite-your-team");
   refresh();
   // The live render now knows about the edit, but the open dialog still confirms the earlier versions.
-  await expect(team.locator(".docs-publish-queue li").filter({ hasText: "Invite your team" }).locator(".docs-review-link")).toHaveText("Review Autopilot edit");
+  await expect(team.locator(".docs-publish-queue li").filter({ hasText: "Invite your team" }).getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
   await expect(confirm).toHaveAccessibleName("Publish 2 articles?");
   await confirm.getByRole("button", { name: "Publish all", exact: true }).click();
   await expect(confirm).toBeHidden();
   await expect(queue.getByRole("listitem")).toHaveCount(1);
-  await expect(queue.getByRole("link", { name: "Review Autopilot edit", exact: true })).toBeVisible();
+  await expect(queue.getByRole("link", { name: "Review", exact: true })).toBeVisible();
   await expect(queue.getByRole("link", { name: "Invite your team", exact: true })).toBeFocused();
-  await expect(team.locator(".docs-live-footer")).toContainText("2 articles live");
+  await expect(team.getByRole("region", { name: "At a glance" }).locator("div")).toHaveText("2Live articles");
 });
 
 test("More actions restores focus after cancelling article dialogs", async ({ browser }) => {
@@ -745,10 +744,9 @@ test("More actions restores focus after cancelling article dialogs", async ({ br
   await expect(more).toBeFocused();
 });
 
-test("the collection drag hint requires two articles and a mouse-sized layout", async ({ browser }) => {
+test("a collection's More actions leaves out View on help center while the header shows it", async ({ browser }) => {
   const { team, slug, api } = await editor(browser);
   await api("/collections", { name: "Guides" });
-  const hint = team.getByText("Drag rows to reorder them; readers see this order.", { exact: true });
   await team.goto(`/app/${slug}/docs/collections/guides`);
   const more = team.getByRole("button", { name: "More actions", exact: true });
   await more.click();
@@ -760,24 +758,6 @@ test("the collection drag hint requires two articles and a mouse-sized layout", 
   await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(confirm).toBeHidden();
   await expect(more).toBeFocused();
-  await expect(hint).toBeHidden();
-  await api("/collections", { name: "Subguides", parent: "guides" });
-  await team.reload();
-  await expect(hint).toBeHidden();
-  await api("/articles", { title: "One guide", body: "Words.", collection: "guides" });
-  await team.reload();
-  await expect(hint).toBeHidden();
-  await api("/articles", { title: "Another guide", body: "Words.", collection: "guides" });
-  await team.reload();
-  await expect(hint).toBeVisible();
-  await team.setViewportSize({ width: 390, height: 844 });
-  await expect(hint).toBeHidden();
-  const touch = await browser.newContext({ hasTouch: true, viewport: { width: 1440, height: 900 }, storageState: await team.context().storageState() });
-  try {
-    const page = await touch.newPage();
-    await page.goto(`${APP_URL}/app/${slug}/docs/collections/guides`);
-    await expect(page.getByText("Drag rows to reorder them; readers see this order.", { exact: true })).toBeHidden();
-  } finally { await touch.close(); }
 });
 
 for (const published of [true, false]) {
@@ -812,12 +792,12 @@ for (const published of [true, false]) {
     await expect(queue.getByRole("listitem")).toHaveCount(2);
     await expect(queue.getByRole("link", { name: "Later article", exact: true })).toBeVisible();
     await expect(queue.getByRole("link", { name: "Invite your team", exact: true })).toBeFocused();
-    await expect(team.locator(".docs-live-footer")).toContainText(`${published ? 2 : 1} article${published ? "s" : ""} live`);
+    await expect(team.getByRole("region", { name: "At a glance" }).locator("div")).toHaveText(`${published ? 2 : 1}Live articles`);
     await team.setViewportSize({ width: 390, height: 844 });
     const review = queue.getByRole("link", { name: "Review changes", exact: true });
     await expect(review).toBeVisible();
     await expect(review).toHaveAccessibleName("Review changes");
-    await expect(queue.getByRole("link", { name: "Review Autopilot edit", exact: true })).toHaveCount(0);
+    await expect(queue.getByRole("link", { name: "Review", exact: true })).toHaveCount(0);
   });
 }
 
@@ -845,7 +825,7 @@ test("Publish all holds an imported draft whose first revision arrived after con
   await expect(imported.getByRole("link", { name: "Review changes", exact: true })).toBeVisible();
   await expect(imported.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
   await expect(queue.getByRole("link", { name: "Imported draft", exact: true })).toBeFocused();
-  await expect(team.locator(".docs-live-footer")).toContainText("1 article live");
+  await expect(team.getByRole("region", { name: "At a glance" }).locator("div")).toHaveText("1Live articles");
   await checkpoints(testInfo)(team, "docs-import-first-revision-held");
 });
 
