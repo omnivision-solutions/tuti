@@ -256,7 +256,7 @@ const PICTURES: Record<string, (props: { projectName: string }) => ReactNode> = 
 };
 
 function Frame({ className, children }: { className?: string; children: ReactNode }) {
-  return <div aria-hidden className={cn("w-68 overflow-hidden rounded-2xl border bg-card text-[0.8125rem] leading-snug shadow-lg", className)}>{children}</div>;
+  return <div aria-hidden className={cn("w-68 overflow-hidden rounded-xl border bg-card text-[0.8125rem] leading-snug shadow-lg", className)}>{children}</div>;
 }
 
 /** A line of text, drawn. */
