@@ -1942,6 +1942,8 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await visitor.emulateMedia({ colorScheme: "dark" });
   await checkpoint(visitor, "portal-docs-ask-bar-dark", { fullPage: false });
   await visitor.setViewportSize({ width: 390, height: 844 });
+  // No room kept under the page for the launcher it hides.
+  await expect(visitor.locator("body")).toHaveCSS("padding-bottom", "0px");
   await checkpoint(visitor, "portal-docs-ask-bar-phone", { fullPage: false });
   await visitor.setViewportSize(desktop);
   await visitor.emulateMedia({ colorScheme: null });

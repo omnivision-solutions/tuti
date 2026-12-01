@@ -621,7 +621,7 @@ export function AskQuestionBar() {
     >
       {/* While the bar is on the page (unlayered, over the loader's own styles): no launcher (nor, the loader sees the bar,
           a new announcement's popup), and what scrolls into view (a link tabbed to, a match found) stops above the bar. */}
-      <style>{'body > button[aria-controls="tuti-widget"] { display: none !important; } html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }'}</style>
+      <style>{'body > button[aria-controls="tuti-widget"] { display: none !important; } html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); } @media (width < 48rem) { html body { padding-bottom: 0; } }'}</style>
       <input
         ref={field}
         value={question}
