@@ -257,8 +257,8 @@ export function SetupImport({
           (started) => ({ import: started }),
           (error: unknown) => {
             const code = error instanceof TRPCClientError && error.shape ? error.data?.code : undefined;
-            // A refusal that names a part opens the parts, where it's left out.
-            if (["other_language", "cant_read", "needs_part"].includes(code)) {
+            // A refusal or question that comes of a part opens the parts, where it's left out.
+            if (["confirm_language", "other_language", "cant_read", "needs_part"].includes(code)) {
               setChoosing(true);
             }
             return code === "confirm_language" ? { confirm: errorMessage(error) } : { error: errorMessage(error) };

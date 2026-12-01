@@ -622,14 +622,10 @@ test("a help center in another language asks first: the new portal takes its lan
   await owner.getByRole("button", { name: "Create project" }).click();
   await owner.waitForURL(`**/app/${slug}/setup`);
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
-  await onlyThePeople(owner);
-  for (const part of ["Team", "Contacts", "Profile pictures"]) {
-    await owner.getByRole("checkbox", { name: new RegExp(`^${part}`) }).uncheck();
-  }
-  await owner.getByRole("checkbox", { name: /^Help center/ }).check();
   await owner.getByRole("textbox", { name: "API key" }).fill(FAKE_FEATUREBASE_GERMAN_KEY);
 
-  // Its help center is in German: asked before anything changes; Cancel leaves the portal as it is.
+  // Its help center (brought with everything else, "Choose what to import" closed) is in German: asked before anything
+  // changes; Cancel leaves the portal as it is, and the parts open, where Help center can be left out.
   const start = owner.getByRole("button", { name: "Import", exact: true });
   await start.click();
   const dialog = owner.getByRole("alertdialog", { name: "Change your portal's language?" });
@@ -638,6 +634,11 @@ test("a help center in another language asks first: the new portal takes its lan
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(owner.getByRole("textbox", { name: "API key" })).toHaveValue(FAKE_FEATUREBASE_GERMAN_KEY);
+  await expect(owner.getByRole("checkbox", { name: /^Help center/ })).toBeChecked();
+  // The help center alone.
+  for (const part of ["Team", "Contacts", "Changelog"]) {
+    await owner.getByRole("checkbox", { name: new RegExp(`^${part}`) }).uncheck();
+  }
 
   await start.click();
   // Asked again (that start answered) before the next is held.
