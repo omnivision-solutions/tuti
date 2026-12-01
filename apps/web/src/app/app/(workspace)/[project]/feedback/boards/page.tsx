@@ -11,6 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { InOrderProvider } from "@/components/trpc";
+import { plural } from "@/lib/autopilot-words";
 import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Boards" };
@@ -61,12 +62,12 @@ export default async function BoardsPage(props: PageProps<"/app/[project]/feedba
         </Alert>
       )}
 
-      {/* A card a board: its name and who sees it, its description, its posts, where it is on the portal; then its actions. */}
+      {/* A card a board: its name and who sees it, its description, its counts and where it is on the portal; then its actions. */}
       {/* One queue for the page's saves (useInOrder): turning a board on and off again land in the order asked. */}
       <InOrderProvider>
       <ul aria-label="Boards" className="grid gap-4 md:grid-cols-2">
         {boards.map((board) => (
-          <li key={board.id}>
+          <li key={board.id} className="min-w-0">
             {/* The whole card opens its posts (its name's link stretched over it); its buttons sit above that. */}
             <Card className="relative h-full gap-4 transition-shadow hover:shadow-sm">
               <CardContent className="flex flex-1 flex-col gap-3">
@@ -91,27 +92,21 @@ export default async function BoardsPage(props: PageProps<"/app/[project]/feedba
                 {/* What Off means, in words everyone sees (not a hover). */}
                 {board.off && <p className="text-sm text-muted-foreground">Not on the portal: only the team sees it and its posts.</p>}
                 {board.description && <p className="text-sm break-words text-muted-foreground">{board.description}</p>}
-                <dl className="flex gap-6">
-                  <div className="flex flex-col">
-                    <dt className="text-xs text-muted-foreground">Posts</dt>
-                    <dd className="text-xl font-semibold tabular-nums">{board.posts}</dd>
-                  </div>
-                  <div className="flex flex-col">
-                    <dt className="text-xs text-muted-foreground">Still open</dt>
-                    <dd className="text-xl font-semibold tabular-nums">{board.open}</dd>
-                  </div>
-                </dl>
-                {/* Where it is on one line, its actions on the next (the same on every card, whatever the URL's length). */}
-                <div className="relative mt-auto flex flex-col gap-2 border-t pt-3">
-                  {/* Where it is on the portal (whether it's on it, its badge says). */}
-                  <span className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-                    <a href={`${portal}/feedback/${board.slug}`} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1 hover:text-foreground hover:underline">
-                      <span className="truncate">/feedback/{board.slug}</span>
-                      <ArrowUpRightIcon aria-hidden className="size-3.5 shrink-0" />
-                    </a>
+                {/* Its counts and where it is on the portal (whether it's on it, its badge says): one line, the address under the counts on phones. */}
+                <p className="flex min-w-0 flex-col items-start gap-1 text-sm text-muted-foreground sm:flex-row sm:items-center sm:gap-0">
+                  <span className="shrink-0 tabular-nums">
+                    {plural(board.posts, "post")} · {board.open} open
                   </span>
-                  {isAdmin && (
-                    <div className="-mb-1 flex items-center gap-1">
+                  <span aria-hidden className="hidden px-1.5 sm:inline">
+                    ·
+                  </span>
+                  <a href={`${portal}/feedback/${board.slug}`} target="_blank" rel="noreferrer" className="relative inline-flex max-w-full min-w-0 items-center gap-1 hover:text-foreground hover:underline">
+                    <span className="truncate">/feedback/{board.slug}</span>
+                    <ArrowUpRightIcon aria-hidden className="size-3.5 shrink-0" />
+                  </a>
+                </p>
+                {isAdmin && (
+                    <div className="relative mt-auto -mb-1 flex items-center gap-1">
                       <EditBoardDialog projectSlug={project.slug} board={board} translations={board.translations ?? undefined} />
                       {board.off && <BoardOnButton projectSlug={project.slug} boardId={board.id} name={board.name} off teamOnly={board.postVisibility === "TEAM"} stuck={limit !== null && on > limit} />}
                       <BoardMenu
@@ -124,8 +119,7 @@ export default async function BoardsPage(props: PageProps<"/app/[project]/feedba
                         deletable={board.posts === 0 && boards.length > 1}
                       />
                     </div>
-                  )}
-                </div>
+                )}
               </CardContent>
             </Card>
           </li>
