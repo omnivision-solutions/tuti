@@ -1319,6 +1319,11 @@ test("the team's roadmap: a card dragged to another column changes its status; a
   await expect(column("Planned").getByRole("listitem")).toHaveCount(2);
   // The column says the status: its cards don't repeat it (a dot only by the column's name). Instead, the ETA and the owner.
   await expect(column("Planned").locator("[data-status-dot]")).toHaveCount(1);
+  // Only Completed says how far back it goes, on its heading's line, so every column's cards start level.
+  const since = (await column("Completed").getByText("Last 90 days").boundingBox())!;
+  const heading = (await column("Completed").getByRole("heading").boundingBox())!;
+  expect(since.y).toBeLessThan(heading.y + heading.height);
+  await expect(column("Planned").getByRole("heading").locator("xpath=following-sibling::*")).toHaveCount(0);
   await expect(card("Dark mode")).toContainText("ETA Dec 2030");
   // The owner's face; their name on hover and to screen readers.
   await expect(card("Dark mode")).toContainText("Owner: Tess Team");
