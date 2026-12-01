@@ -159,7 +159,7 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   await expect(properties.getByRole("list", { name: "Merged posts" }).getByRole("link")).toHaveText(["#2 Night theme for the editor"]);
   await checkpoint(team, "team-planned");
   // On a phone its properties come first, folded to a line (status, owner, ETA) that opens them; then the post and its
-  // activity; then its voters, as faces and how many, and their names.
+  // activity; then its voters, as faces (how many is read aloud only: the post's "▲ N votes" says it), and their names.
   await team.setViewportSize({ width: 390, height: 844 });
   const comments = (await team.getByRole("region", { name: "Comments" }).boundingBox())!;
   const fold = (await team.getByRole("button", { name: "Show properties" }).boundingBox())!;
@@ -169,6 +169,9 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   const phoneVoters = team.getByRole("main").getByRole("group", { name: "Voters" });
   expect((await phoneVoters.boundingBox())!.y).toBeGreaterThanOrEqual(comments.y + comments.height);
   await expect(phoneVoters).toContainText("2 voters");
+  await expect(phoneVoters.getByText("2 voters")).toHaveClass(/\bsr-only\b/);
+  // Its rows name themselves: no "Properties" over them.
+  await expect(properties.getByRole("heading", { name: "Properties" })).toHaveCount(0);
   await expect(team.getByRole("main").getByRole("list", { name: "Voters" }).getByRole("listitem")).toHaveText([/Bo$/, /Ada$/]);
   // From the top: scrolled, the full-page shot draws the top bar where the window was.
   await team.evaluate(() => window.scrollTo(0, 0));
