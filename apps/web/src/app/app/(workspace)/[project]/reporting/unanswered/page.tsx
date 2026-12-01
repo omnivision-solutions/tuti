@@ -5,15 +5,14 @@ import { ItemList, ItemRow } from "@/components/item-list";
 import { ReportPane } from "@/components/reports";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { timeAgo } from "@/lib/format";
 import { reportingPage } from "@/lib/reporting-page";
 
 export const metadata = { title: "Unanswered questions · Reporting" };
 
-/** Why a question's latest "I don't know" happened (none for questions asked before causes were kept). */
+/** Why a question's latest "I don't know" happened, when it's an exception (no matching article is the usual one, so it has no badge). */
 const CAUSES: Record<string, string> = {
-  no_relevant_section: "No matching article",
   no_valid_citation: "AI found no answer",
   source_unpublished: "Article unpublished",
   off_limits: "Off-limits",
@@ -29,7 +28,6 @@ export default async function ReportingUnansweredPage(props: PageProps<"/app/[pr
       <Card>
         <CardHeader>
           <CardTitle>Topics to write about</CardTitle>
-          <CardDescription>What the AI couldn&apos;t answer, or answered unhelpfully, most asked first.</CardDescription>
         </CardHeader>
         <CardContent>
           {gaps.length === 0 ? (
@@ -69,7 +67,7 @@ export default async function ReportingUnansweredPage(props: PageProps<"/app/[pr
                         <Link
                           href={`/app/${slug}/docs/${gap.article.slug}`}
                           aria-label={`Improve the article “${gap.article.title}”`}
-                          className={buttonVariants({ variant: "outline", size: "sm" })}
+                          className={buttonVariants({ variant: "ghost", size: "sm" })}
                         >
                           Improve the article
                         </Link>
@@ -77,7 +75,7 @@ export default async function ReportingUnansweredPage(props: PageProps<"/app/[pr
                         <Link
                           href={`/app/${slug}/docs/new?${new URLSearchParams({ title: gap.question })}`}
                           aria-label={`Write an article about “${gap.question}”`}
-                          className={buttonVariants({ variant: "outline", size: "sm" })}
+                          className={buttonVariants({ variant: "ghost", size: "sm" })}
                         >
                           Write an article
                         </Link>

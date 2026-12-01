@@ -2059,7 +2059,6 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await team.goto(`/app/${slug}/reporting/unanswered`);
   const gap = (text: string) => team.getByRole("list", { name: "Unanswered questions" }).getByRole("listitem").filter({ hasText: text });
   await expect(gap(unrelated)).toContainText("1 unanswered");
-  await expect(gap(unrelated)).toContainText("No matching article");
   // A follow-up says what it followed.
   await expect(gap(unrelated)).toContainText("Asked after “Is there an API?”");
   await expect(gap(another)).toBeVisible();
