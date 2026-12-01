@@ -215,8 +215,10 @@ test("a message with nothing of the customer's own (a pasted log) goes to the tr
   model.decide({ needs_translation: 0.02, own_words: 0.03 }, "TypeError");
   // The model gives it back as it was, in English.
   model.reply(translated(log, "en"));
-  await customerWrites(project.id, conversation.id, log);
+  const pasted = await customerWrites(project.id, conversation.id, log);
   expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversation.id } })).toMatchObject({ language: "de" });
+  // No language kept on it either, so an older message settling later still sets the conversation's.
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: pasted.id } })).toMatchObject({ teamText: null, language: null });
   model.reply(translated("Danke, wir sehen es uns an."));
   expect(await call(translateReply, team, { number: 1, body: "Thanks, we're looking into it." })).toMatchObject({ status: "translated", language: "de" });
 });
@@ -227,8 +229,8 @@ test("a forwarded email in another language, with nothing of the customer's own,
   model.decide({ needs_translation: 0.01, own_words: 0.02 }, "Berichtsseite");
   model.reply(translated(ENGLISH, "de"));
   await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
-  expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ teamText: ENGLISH, language: "de" });
-  // Not what the customer writes in: the conversation's language isn't taken from it.
+  expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ teamText: ENGLISH, language: null });
+  // Not what the customer writes in: no language is kept from it, for the message or the conversation.
   expect(await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ language: null });
 });
 

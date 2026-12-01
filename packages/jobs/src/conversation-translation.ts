@@ -359,14 +359,15 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
     await settle({ language: teamLanguage, translationError: null }, teamLanguage);
     return { skipped: "in the team's language" };
   }
-  // Nothing of their own (a forwarded email, a pasted log): translated as before (a foreign one is still read in the
-  // team's language), but it doesn't say which language the customer writes in, so the conversation's stays as it is.
-  const ownLanguage = (language: string | null | undefined) => (check && !check.ownWords ? undefined : (language ?? undefined));
   const result = await translateText(message.body, { ...(from && { from: languageName(from) }), to: languageName(teamLanguage), about: ABOUT_MESSAGE, ask });
-  const language = from ?? (result.detected ? languageCode(result.detected) : null);
-  if (language && sameLanguage(language, teamLanguage)) {
+  // Nothing of their own (a forwarded email, a pasted log): translated as before (a foreign one is still read in the
+  // team's language), but it doesn't say which language the customer writes in: none is kept on it, so neither the
+  // conversation's nor an older message's settling later is changed by it.
+  const detected = from ?? (result.detected ? languageCode(result.detected) : null);
+  const language = check && !check.ownWords ? null : detected;
+  if (detected && sameLanguage(detected, teamLanguage)) {
     // Already the team's: nothing to show, but the conversation now knows its customer's language.
-    await settle({ language, translationError: null }, ownLanguage(language));
+    await settle({ language, translationError: null }, language ?? undefined);
     return { skipped: "in the team's language" };
   }
   if (result.providerError && !lastTry) {
@@ -376,18 +377,18 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
   if (result.problem || result.providerError) {
     const why = result.providerError ? "The translation provider didn't answer" : `The translation failed its checks: ${result.problem!.reason}`;
     log.warn(`Translating message ${messageId}: ${why}`);
-    await settle({ language, translationError: why.slice(0, 500) }, ownLanguage(language));
+    await settle({ language, translationError: why.slice(0, 500) }, language ?? undefined);
     return { failed: why };
   }
   // A message that was only links, code or numbers comes back as it was: nothing to translate, but its language (where
   // the model said) is kept, so a page waiting on Try again sees it settled.
   if (result.text === message.body) {
     if (language) {
-      await settle({ language, translationError: null }, ownLanguage(language));
+      await settle({ language, translationError: null }, language);
     }
     return { skipped: "nothing to translate" };
   }
-  await settle({ teamText: result.text, language, translationError: null }, ownLanguage(language));
+  await settle({ teamText: result.text, language, translationError: null }, language ?? undefined);
   return { translated: language ?? "unknown" };
 }
 
