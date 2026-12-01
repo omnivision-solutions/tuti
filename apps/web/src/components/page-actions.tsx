@@ -84,7 +84,7 @@ export function PageActions({ children, more, pinned = false }: { children?: Rea
           ref={phoneToggle}
           {...toggleProps}
           aria-controls={id}
-          className={cn("hidden", (!pinned || more) && "phonebar:fixed phonebar:top-2 phonebar:right-2 phonebar:z-20 phonebar:inline-flex")}
+          className={cn("hidden", (!pinned || more) && "phonebar:fixed phonebar:top-[calc(0.5rem+var(--app-top))] phonebar:right-2 phonebar:z-20 phonebar:inline-flex")}
         >
           <EllipsisIcon aria-hidden />
         </Button>
@@ -107,7 +107,7 @@ export function PageActions({ children, more, pinned = false }: { children?: Rea
           "flex max-w-full shrink-0 flex-wrap items-center gap-2 topbar:relative topbar:flex-nowrap",
           pinned
             ? "phonebar:contents"
-            : "phonebar:fixed phonebar:top-12 phonebar:right-2 phonebar:z-30 phonebar:w-60 phonebar:flex-col phonebar:items-stretch phonebar:gap-0 phonebar:rounded-lg phonebar:bg-popover phonebar:p-1 phonebar:text-popover-foreground phonebar:shadow-md phonebar:ring-1 phonebar:ring-foreground/10 phonebar:*:justify-start",
+            : "phonebar:fixed phonebar:top-[calc(3rem+var(--app-top))] phonebar:right-2 phonebar:z-30 phonebar:w-60 phonebar:flex-col phonebar:items-stretch phonebar:gap-0 phonebar:rounded-lg phonebar:bg-popover phonebar:p-1 phonebar:text-popover-foreground phonebar:shadow-md phonebar:ring-1 phonebar:ring-foreground/10 phonebar:*:justify-start",
           // In the menu every action is a row alike: Publish's fill and Unpublish's outline are for the bar.
           !pinned && "phonebar:[&>button]:border-transparent phonebar:[&>button]:bg-transparent phonebar:[&>button]:text-foreground phonebar:[&>button]:shadow-none phonebar:[&>button:hover]:bg-accent",
           !open && !pinned && "phonebar:hidden",
@@ -142,7 +142,7 @@ export function PageActions({ children, more, pinned = false }: { children?: Rea
                 open ? "topbar:flex" : "topbar:hidden",
                 // Pinned, on phones it's the menu by itself.
                 pinned &&
-                  "phonebar:fixed phonebar:top-12 phonebar:right-2 phonebar:z-30 phonebar:w-60 phonebar:flex-col phonebar:items-stretch phonebar:gap-0 phonebar:rounded-lg phonebar:bg-popover phonebar:p-1 phonebar:text-popover-foreground phonebar:shadow-md phonebar:ring-1 phonebar:ring-foreground/10",
+                  "phonebar:fixed phonebar:top-[calc(3rem+var(--app-top))] phonebar:right-2 phonebar:z-30 phonebar:w-60 phonebar:flex-col phonebar:items-stretch phonebar:gap-0 phonebar:rounded-lg phonebar:bg-popover phonebar:p-1 phonebar:text-popover-foreground phonebar:shadow-md phonebar:ring-1 phonebar:ring-foreground/10",
                 pinned && (open ? "phonebar:flex" : "phonebar:hidden"),
               )}
             >

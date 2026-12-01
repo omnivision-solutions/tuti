@@ -65,7 +65,8 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   const size = owner.viewportSize()!;
   await owner.setViewportSize({ width: 390, height: 844 });
   await owner.mouse.wheel(0, 600);
-  await expect.poll(async () => (await owner.locator("header.sticky").first().boundingBox())?.y).toBeGreaterThanOrEqual(stripBox.height);
+  await expect.poll(() => owner.evaluate(() => window.scrollY)).toBeGreaterThan(stripBox.height);
+  expect((await owner.locator("header.sticky").first().boundingBox())!.y).toBeGreaterThanOrEqual(stripBox.height);
   await owner.setViewportSize(size);
   // Its one way in, the header's Ask AI (Draft with AI is in its dialog).
   const headerAskAi = owner.getByRole("button", { name: "Ask AI", exact: true });

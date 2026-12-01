@@ -19,7 +19,7 @@ export function AiPaused({ projectSlug, stops, admin }: { projectSlug: string; s
     >
       <PauseCircleIcon aria-hidden className="size-4 flex-none text-status-under-review" />
       <span className="truncate">
-        This project is out of credits.<span className="max-sm:hidden"> AI features and translation are paused.</span>
+        This project is out of credits.<span className="max-sm:hidden"> {stops.includes("emails") ? "AI features, translation and emails past the plan's allowance are paused." : "AI features and translation are paused."}</span>
         <span className="sr-only"> {stops} until it has more.</span>
       </span>
       {admin ? (
