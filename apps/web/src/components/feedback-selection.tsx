@@ -95,8 +95,9 @@ export function SelectPost({ post }: { post: Picked }) {
 }
 
 /**
- * A post's row in Feedback's list, the same at every width: its votes; its board (a small label), the title, a line of
- * the post and the meta line (who, when, comments); at the right its owner's face (from tablet width up) and its status
+ * A post's row in Feedback's list, the same at every width: its votes; on phones its board (a line over the title;
+ * from tablet width up the page puts it in the meta line), the title, a line of the post and the meta line (who, when,
+ * comments); at the right its owner's face (from tablet width up) and its status
  * menu. The checkbox in the left padding. Filled while it's open beside the list (`selected`), tinted green while it's
  * picked.
  */
@@ -116,7 +117,8 @@ export function PickedRow({
   postId: string;
   select: ReactNode;
   votes: ReactNode;
-  board: string;
+  /** None when the list is one board's. */
+  board?: string;
   title: ReactNode;
   badges?: ReactNode;
   excerpt?: string;
@@ -140,7 +142,7 @@ export function PickedRow({
       <div className="flex self-center sm:absolute sm:top-1/2 sm:left-2.5 sm:-translate-y-1/2">{select}</div>
       <div className="shrink-0">{votes}</div>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-xs font-medium tracking-[0.04em] text-muted-foreground uppercase">{board}</span>
+        {board && <span className="truncate text-xs text-muted-foreground sm:hidden">{board}</span>}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="min-w-0 text-[1.0625rem] leading-snug font-semibold break-words">{title}</span>
           {badges}
