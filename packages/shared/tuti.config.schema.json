@@ -400,7 +400,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1,
-              "description": "A link Autopilot applies by itself from this probability (with \"Link posts by itself\" on); at least `autopilot.decisions.links.maybe` (a number from 0 to 1)"
+              "description": "A link Autopilot applies by itself from this probability (with \"Link posts\" on); at least `autopilot.decisions.links.maybe` (a number from 0 to 1)"
             }
           },
           "additionalProperties": false

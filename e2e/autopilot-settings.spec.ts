@@ -122,7 +122,7 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
   // post emails people.
   // On, what it does, what off means and a review's price (Checks on Sonnet, the server's own), read out with the switch.
   await expect(checks).toHaveAccessibleDescription("Reviews every article edit and double-checks new articles. Off, edits written from then on wait for your team. About 26 credits per edit reviewed");
-  for (const name of ["Analyse merged pull requests", "Link posts by itself", "Write drafts", "Publish article edits", "Post progress updates"]) {
+  for (const name of ["Analyse merged pull requests", "Link posts", "Write drafts", "Publish article edits", "Post progress updates"]) {
     await expect(owner.getByRole("switch", { name, exact: true })).toHaveAccessibleDescription("");
   }
   await expect(owner.getByRole("switch", { name: "Complete posts" })).toHaveAccessibleDescription("Emails the people who asked.");
@@ -219,6 +219,10 @@ test("Autopilot's limits read as sentences with their unit in the field and save
 
   // The cards: what it does by itself, when it waits, who gets its emails.
   await expect(pane.getByRole("heading", { level: 2 })).toHaveText(["Does by itself", "Waits for your team when", "Emails", "How it's doing"]);
+  // How it's doing says what "kept as written" means behind its ⓘ.
+  await pane.locator("section", { has: owner.getByRole("heading", { name: "How it's doing" }) }).getByRole("button", { name: "More about this setting" }).click();
+  await expect(owner.getByText("Kept as written: not edited before approving, nor undone since. New articles, and drafts finished in the editor, aren't counted.")).toBeVisible();
+  await owner.keyboard.press("Escape");
   // Each limit is a sentence: its label, then the number with its unit in the field (read out with it).
   const limits = [
     ["It's less sure than", "%", "95"],

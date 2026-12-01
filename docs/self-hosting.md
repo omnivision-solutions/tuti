@@ -196,7 +196,7 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `autopilot.decisions.movesForward.likely` | `0.75` | Moving a post forward: proposed as likely from this probability (a number from 0 to 1) |
 | `autopilot.decisions.links.maybe` | `0.65` | Linking a post: below this the pull request isn't linked to it at all (links are only applied by themselves, see `autopilot.decisions.autoLink`) (a number from 0 to 1) |
 | `autopilot.decisions.links.likely` | `0.85` | Linking a post: an applied link is labelled likely from this probability (a number from 0 to 1) |
-| `autopilot.decisions.autoLink` | `0.95` | A link Autopilot applies by itself from this probability (with "Link posts by itself" on); at least `autopilot.decisions.links.maybe` (a number from 0 to 1) |
+| `autopilot.decisions.autoLink` | `0.95` | A link Autopilot applies by itself from this probability (with "Link posts" on); at least `autopilot.decisions.links.maybe` (a number from 0 to 1) |
 | `autopilot.propose.edit.maybe` | `0.5` | Editing an article: proposed, as "maybe", from this probability (a number from 0 to 1) |
 | `autopilot.propose.edit.likely` | `0.75` | Editing an article: proposed as likely from this probability (a number from 0 to 1) |
 | `autopilot.propose.newArticle.maybe` | `0.3` | A new article: proposed, as "maybe", from this probability (a number from 0 to 1) |

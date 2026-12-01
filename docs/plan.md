@@ -1364,7 +1364,7 @@ Settings:
 - [x] C24. One line a row: Widget's "Announcement popup"; Who's asking's "Totals a property over each post's voters." with the rest behind ⓘ; Inbox and email's "Read in your language, reply in theirs." (the credits note behind ⓘ) and "What your team reads and writes."; Developers' "No webhooks yet."; Billing's Usage line goes (the table has both numbers)
 - [ ] C25. Spam: "Matching new conversations go to Spam." goes; "The AI checks what the rules miss."; "Try a message" is one row with "Try it", opening its form in a dialog
 - [x] C26. A new workflow: When's and If's lines go behind ⓘ; "One that's off never runs." and the summary that repeats the form go; "+ Add action"
-- [ ] C27. Autopilot and Advanced tuning: "Link posts"; "2 of its last 2 updates kept as written." (one: "Its one update so far was kept as written."); each tuning row's trade-off behind its ⓘ
+- [x] C27. Autopilot and Advanced tuning: "Link posts"; "2 of its last 2 updates kept as written." (one: "The one update it can count was kept as written."); each tuning row's trade-off behind its ⓘ Done (2026-12-01): "Link posts"; How it's doing says "N of its last M updates kept as written." with what that means, and what isn't counted, behind the card's ⓘ; Advanced tuning's trade-offs behind each row's ⓘ
 - [x] C28. Screenshots: the lines that restate their labels go; Window's sizes and the proxy's cost go behind ⓘ; Test says "Takes a few minutes."
 - Tests: each PR updates the journeys and tests that name a text it changes, and adds one where behaviour changes (a fold, a dialog, a tab opened first)
 

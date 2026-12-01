@@ -87,7 +87,7 @@ test("an owner finds Advanced tuning on Settings → Autopilot, where it opens t
   await expect(owner.getByRole("button", { name: "Save changes" })).toHaveCount(0);
   await expect(owner.getByRole("button", { name: "Reset to defaults" })).toHaveCount(0);
   // What's behind a label's ⓘ still opens there.
-  await owner.getByRole("button", { name: "More about this setting" }).click();
+  await owner.locator('[data-slot="setting-row"]', { hasText: "Change shown up front" }).getByRole("button", { name: "More about this setting" }).click();
   await expect(owner.getByText("From 1,000 to 500,000.", { exact: false })).toBeVisible();
   await owner.keyboard.press("Escape");
   await checkpoint(owner, "team-settings-ai-tuning-locked");
@@ -114,11 +114,15 @@ test("an owner finds Advanced tuning on Settings → Autopilot, where it opens t
   await expect(resetAll).toBeDisabled();
   await expect(fix).toHaveValue("50");
   await expect(fix).toHaveAttribute("max", "75");
-  // Each value says its tradeoff in one line; its unit is in the field, read out with its range.
-  await expect(fix).toHaveAccessibleDescription("How sure it must be Lower catches more; higher means fewer to review. % , from 0 to 75");
-  await expect(deciding).toHaveAccessibleDescription("More finds more, costs more. 1–50");
-  await expect(owner.getByRole("spinbutton", { name: "Change shown up front" })).toHaveAccessibleDescription("Characters of the diff read at once. chars , from 1,000 to 500,000");
-  await expect(thinking).toHaveAccessibleDescription("Better on hard changes, slower.");
+  // Each row is its label and its control: its tradeoff is behind the label's ⓘ; its unit is in the field, read out with its range.
+  await expect(owner.getByText("Lower catches more; higher means fewer to review.")).toHaveCount(0);
+  await owner.locator('[data-slot="setting-row"]', { hasText: "To fix an article" }).getByRole("button", { name: "More about this setting" }).click();
+  await expect(owner.getByText("Lower catches more; higher means fewer to review.")).toBeVisible();
+  await owner.keyboard.press("Escape");
+  await expect(fix).toHaveAccessibleDescription("How sure it must be % , from 0 to 75");
+  await expect(deciding).toHaveAccessibleDescription("1–50");
+  await expect(owner.getByRole("spinbutton", { name: "Change shown up front" })).toHaveAccessibleDescription("chars , from 1,000 to 500,000");
+  await expect(thinking).toHaveAccessibleDescription("");
   // A value typed and not saved is one "Reset to defaults" puts back too, leaving nothing to save.
   await deciding.fill("7");
   await expect(save).toBeEnabled();
@@ -147,7 +151,7 @@ test("an owner finds Advanced tuning on Settings → Autopilot, where it opens t
   // On a phone nothing runs off the side; Thinking's options go under its label, a number stays beside its own.
   await owner.setViewportSize({ width: 390, height: 844 });
   await expect.poll(async () => (await top(thinking)) - (await bottom(owner.getByText("Thinking", { exact: true })))).toBeGreaterThanOrEqual(0);
-  expect(await top(fix)).toBeLessThan(await bottom(owner.getByText("Lower catches more; higher means fewer to review.")));
+  expect(await top(fix)).toBeLessThan(await bottom(owner.getByText("To fix an article", { exact: true })));
   // The header keeps the way back whole there: "Reset to defaults" shows as "Reset".
   await expect(resetAll.getByText("Reset to defaults")).toBeHidden();
   await expect(resetAll.getByText("Reset", { exact: true })).toBeVisible();

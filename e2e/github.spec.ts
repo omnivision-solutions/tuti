@@ -111,7 +111,7 @@ test("an admin connects two projects to one GitHub account, gives each its repos
   // It doesn't promise that nothing changes until the team approves: some updates go out by themselves.
   await expect(owner.getByText(/until your team approves/)).toHaveCount(0);
   // Linking by itself is on for a new project; its owner can turn it off.
-  const autoLinks = owner.getByRole("switch", { name: "Link posts by itself" });
+  const autoLinks = owner.getByRole("switch", { name: "Link posts", exact: true });
   await expect(autoLinks).toBeChecked();
   // Flipped from the keyboard, the switch keeps focus while it saves and after.
   await autoLinks.focus();

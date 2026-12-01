@@ -984,7 +984,7 @@ async function finish(
     await tx.codeChange.update({ where: { id }, data });
     const linked = ready ? await linkByItself(tx, ready.projectId, id, ready.pullRequest) : 0;
     // A link not applied by itself isn't kept: it would wait where Autopilot's review never shows it (proposals are
-    // only sure ones, but "Link posts by itself" may have been turned off since they were read).
+    // only sure ones, but "Link posts" may have been turned off since they were read).
     await tx.codeChangeAction.deleteMany({ where: { codeChangeId: id, kind: "LINKS", status: "PENDING" } });
     // What it's sure of goes out by itself (drafts at once, the rest after the hold; the web app applies them when due).
     const scheduled = ready ? await scheduleByItself(ready.projectId, id, tx) : 0;
