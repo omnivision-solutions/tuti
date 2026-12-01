@@ -42,6 +42,12 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
   await expect(aiModel.getByRole("radio")).toHaveText(["Affordable", "Balanced", "Best", "Custom"]);
   await expect(level("Balanced")).toBeChecked();
   await expect(aiModel).toHaveAccessibleDescription("Decides Claude Haiku 5.5 · Checks Claude Sonnet 5.5 · Writes Claude Sonnet 5.5");
+  // On the page, the models are behind the row's ⓘ, a role a line.
+  await owner.locator('[data-slot="setting-row"]').nth(1).getByRole("button", { name: "More about this setting" }).click();
+  for (const line of ["Decides Claude Haiku 5.5", "Checks Claude Sonnet 5.5", "Writes Claude Sonnet 5.5"]) {
+    await expect(owner.getByText(line, { exact: true })).toBeVisible();
+  }
+  await owner.keyboard.press("Escape");
   // Chosen from the keyboard, the level saves and keeps focus.
   await level("Affordable").focus();
   await owner.keyboard.press("Enter");
