@@ -1601,10 +1601,26 @@ test("pull requests' progress updates on one post are one update: its status cha
   await expect(box).toHaveValue(parts[1]!.comment);
   await expect(owner.getByRole("checkbox")).toHaveCount(0);
   await expect(owner.getByRole("navigation", { name: "Updates" })).toHaveCount(0);
-  // Each pull request's part is in its chip.
-  await chips.getByRole("button", { name: `PR #${number + 1}: ${parts[1]!.pr}` }).click();
-  await expect(owner.getByRole("dialog").filter({ hasText: parts[1]!.pr })).toContainText(`${parts[1]!.pr} is part of it.`);
+  // Each pull request's part is in its chip. Opened from the keyboard, focus is on the popover itself (no ring on a
+  // button nobody picked), named for its pull request; Tab goes on to its first link.
+  const secondChip = chips.getByRole("button", { name: `PR #${number + 1}: ${parts[1]!.pr}` });
+  await secondChip.focus();
+  await owner.keyboard.press("Enter");
+  const secondPart = owner.getByRole("dialog", { name: `PR #${number + 1}: ${parts[1]!.pr}` });
+  await expect(secondPart).toBeFocused();
+  await expect(secondPart).toContainText(`${parts[1]!.pr} is part of it.`);
+  await owner.keyboard.press("Tab");
+  await expect(secondPart.getByRole("link", { name: "Open on GitHub" })).toBeFocused();
   await owner.keyboard.press("Escape");
+
+  // Its post reaches the team's setting (its author and Ada: 2): the next part waits for its followers, and the card
+  // says how many on its status line.
+  await owner.goto(`/app/${slug}/settings/autopilot`);
+  const reach = owner.getByRole("spinbutton", { name: "A post has at least", exact: true });
+  await reach.fill("2");
+  await reach.press("Enter");
+  await expect(owner.getByText("Autopilot's settings saved")).toBeVisible();
+  await owner.goBack();
 
   // A third pull request's part lands (its comment is the one now); the comment edited, then that part dismissed from
   // its chip: the comment is the second's again, not the words edited while the third was in it.
@@ -1613,6 +1629,7 @@ test("pull requests' progress updates on one post are one update: its status cha
   await owner.reload();
   await expect(chips.getByRole("button", { name: /^PR #/ })).toHaveCount(3);
   await expect(box).toHaveValue(third.comment);
+  await expect(happens.locator("p").first()).toHaveText("Open → In progress · emails up to 1 person · 2 followers");
   await checkpoint(owner, "post-update-three-prs");
   await owner.emulateMedia({ colorScheme: "dark" });
   await checkpoint(owner, "post-update-three-prs-dark");
