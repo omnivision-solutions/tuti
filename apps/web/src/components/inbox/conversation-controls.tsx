@@ -346,11 +346,11 @@ export function SpamButton({
   }
   return (
     <>
-        <DropdownMenuItem disabled={pending} onClick={() => mark(true)}>
-          Report spam
-        </DropdownMenuItem>
-        {blockSender && <ReportItem label="Report spam and block sender" blocks={blockSender} disabled={pending} onClick={() => mark(true, { blockSender })} />}
-        {blockDomain && <ReportItem label="Report spam and block domain" blocks={blockDomain} disabled={pending} onClick={() => mark(true, { blockDomain })} />}
+      <DropdownMenuItem disabled={pending} onClick={() => mark(true)}>
+        Report spam
+      </DropdownMenuItem>
+      {blockSender && <ReportItem label="Report spam and block sender" blocks={blockSender} disabled={pending} onClick={() => mark(true, { blockSender })} />}
+      {blockDomain && <ReportItem label="Report spam and block domain" blocks={blockDomain} disabled={pending} onClick={() => mark(true, { blockDomain })} />}
     </>
   );
 }
@@ -502,29 +502,29 @@ export function SummarizeButton({ projectSlug, number, paused }: Props & { pause
   const why = useId();
   return (
     <>
-    <DropdownMenuItem
-      disabled={pending || paused}
-      // Why it's off, read with it (a disabled item shows no tooltip); the strip at the top says so for everyone.
-      aria-describedby={paused ? why : undefined}
-      onClick={() =>
-        startTransition(async () => {
-          const result = await save("summarize");
-          if (result.error) {
-            toast.error(result.error);
-          } else {
-            toast.success("Summary added as a note");
-          }
-        })
-      }
-    >
-      {pending ? "Summarizing…" : "Summarize with AI"}
-    </DropdownMenuItem>
-    {/* Beside it, not in it: inside, it would be part of its name. */}
-    {paused && (
-      <span id={why} className="sr-only">
-        This project is out of credits
-      </span>
-    )}
+      <DropdownMenuItem
+        disabled={pending || paused}
+        // Why it's off, read with it (a disabled item shows no tooltip); the strip at the top says so for everyone.
+        aria-describedby={paused ? why : undefined}
+        onClick={() =>
+          startTransition(async () => {
+            const result = await save("summarize");
+            if (result.error) {
+              toast.error(result.error);
+            } else {
+              toast.success("Summary added as a note");
+            }
+          })
+        }
+      >
+        {pending ? "Summarizing…" : "Summarize with AI"}
+      </DropdownMenuItem>
+      {/* Beside it, not in it: inside, it would be part of its name. */}
+      {paused && (
+        <span id={why} className="sr-only">
+          This project is out of credits
+        </span>
+      )}
     </>
   );
 }
