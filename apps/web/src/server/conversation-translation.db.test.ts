@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { handlers, noticeText, noticeWait, translateMessage, translationSettings } from "@tuti/jobs";
-import { creditsOn, type ModelFake, startExpoPushFake, startModelFake } from "@tuti/testkit";
+import { configFile, creditsOn, type ModelFake, startExpoPushFake, startModelFake } from "@tuti/testkit";
 import { TRPCError } from "@trpc/server";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
@@ -517,15 +517,39 @@ test("internal notes are never translated, and with Translate conversations off 
   await expect(call(replyToConversation, off.team, { number: 1, body: "Thanks!", translation: "Danke!" })).rejects.toMatchObject({ status: 400 });
 });
 
-test("out of credits: the message keeps why, and the model isn't asked", async () => {
+test("out of credits: a message in a language known not to be the team's keeps why; one whose language isn't known is left as written", async () => {
   const { project, team } = await setup({ translate: false });
   await call(createConversation, team, { email: "e2e-kai@example.com", body: GERMAN });
   await prisma.project.update({ where: { id: project.id }, data: { translateConversations: true } });
-  const { id } = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } });
+  await prisma.conversation.updateMany({ where: { projectId: project.id }, data: { language: "de" } });
+  const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
+  const short = await addMessage(conversation.id, project.id, { author: "USER", authorId: null, channel: "EMAIL", body: "Danke schön!" });
+  const long = await addMessage(conversation.id, project.id, { author: "USER", authorId: null, channel: "EMAIL", body: "Hi, I can't sign in to my account since yesterday, can you help?" });
   vi.stubEnv("TUTI_CONFIG", creditsOn());
-  expect(await translateMessage({ messageId: id }, { info: () => {}, warn: () => {} })).toEqual({ failed: "out of credits" });
+  const log = { info: () => {}, warn: () => {} };
+  const decided = model.decisions.length;
+  // Too short to tell, so it takes the conversation's German: not the team's, so why it wasn't translated is said.
+  expect(await translateMessage({ messageId: short.id }, log)).toEqual({ failed: "out of credits" });
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: short.id } })).toMatchObject({ teamText: null, translationError: "Out of credits" });
+  // Long enough that only the decision model would say: likely the team's, so no failure shown on it.
+  expect(await translateMessage({ messageId: long.id }, log)).toEqual({ skipped: "out of credits, its language unknown" });
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: long.id } })).toMatchObject({ teamText: null, translationError: null });
   expect(model.requests).toHaveLength(0);
-  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id } })).toMatchObject({ teamText: null, translationError: "Out of credits" });
+  expect(model.decisions).toHaveLength(decided);
+});
+
+test("the translation check's model is the config file's ai.translationCheck; off, every message is translated", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ ai: { translationCheck: "acme/checker" } }));
+  const { project, team } = await setup();
+  model.reply(translated(ENGLISH, "de"));
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  expect(model.decisions.at(-1)).toMatchObject({ model: "acme/checker" });
+  vi.stubEnv("TUTI_CONFIG", configFile({ ai: { translationCheck: "off" } }));
+  const asked = model.decisions.length;
+  model.reply(translated(ENGLISH, "de"));
+  const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
+  expect(await customerWrites(project.id, conversation.id, GERMAN)).toMatchObject({ teamText: ENGLISH });
+  expect(model.decisions).toHaveLength(asked);
 });
 
 test("the app: Try again translates a failed message again; the composer hears why a reply wasn't sent, then sends it as written", async () => {

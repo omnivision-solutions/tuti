@@ -1,6 +1,6 @@
 import { hasTextToTranslate, translateText } from "@tuti/content";
 import { INBOX_CHANNEL, prisma } from "@tuti/db";
-import { aiEnabled, complete, decide, decisionsAvailable, type DecisionQuestion, type JobInput, log as serverLog, providerDidNotAnswer } from "@tuti/shared";
+import { aiEnabled, complete, config, decide, decisionsAvailable, type DecisionQuestion, type JobInput, log as serverLog, providerDidNotAnswer } from "@tuti/shared";
 
 import { aiFor } from "./ai-usage";
 import { OutOfCredits } from "./credits";
@@ -64,9 +64,9 @@ const REPLY_TIMEOUT_MS = 45_000;
  * Before a message is translated, a decision model says whether the customer's own text needs it: most messages are in
  * the team's language already, and a decision costs a small part of a translation. It also judges only what the
  * customer wrote now, so an English reply over a quoted German email, or under a foreign signature, isn't "translated".
- * The model and the cut-off were chosen by an evaluation on a labelled set of messages.
+ * The model (the config file's `ai.translationCheck`, `off` for none) and the cut-off were chosen by an evaluation on a
+ * labelled set of messages.
  */
-const GATE_MODEL = "typesafe/jev-1.14";
 const GATE_CUT = 0.25;
 /** What the decision model reads of a message: its start, where the customer's own text is. */
 const GATE_CHARS = 4_000;
@@ -90,13 +90,14 @@ function gateQuestion(team: string): Record<string, DecisionQuestion> {
  * never left untranslated to save a request.
  */
 async function needsTranslation(projectId: string, body: string, teamLanguage: string): Promise<boolean> {
-  if (!decisionsAvailable()) {
+  const model = config().ai.translationCheck;
+  if (model === "off" || !decisionsAvailable()) {
     return true;
   }
   const team = languageName(teamLanguage);
   try {
     const { meter } = await aiFor(projectId, "translation");
-    const answers = await decide({ team_language: team, customer_message: body.slice(0, GATE_CHARS) }, gateQuestion(team), { meter, model: GATE_MODEL, timeoutMs: 15_000 });
+    const answers = await decide({ team_language: team, customer_message: body.slice(0, GATE_CHARS) }, gateQuestion(team), { meter, model, timeoutMs: 15_000 });
     const answer = answers.needs_translation;
     return answer?.type !== "noul" || answer.noul >= GATE_CUT;
   } catch (error) {
@@ -330,6 +331,10 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
     ask = await asker(message.projectId);
   } catch (error) {
     if (error instanceof OutOfCredits) {
+      // Its language not known yet, it's most likely the team's (finding out costs credits too): left as written, unmarked.
+      if (!from) {
+        return { skipped: "out of credits, its language unknown" };
+      }
       await settle({ translationError: "Out of credits" });
       // A failure, so the reason stays for Try again (a skip would clear it).
       return { failed: "out of credits" };
