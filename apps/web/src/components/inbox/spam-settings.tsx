@@ -454,7 +454,7 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
       <SettingRow label="Try a message" info="What the filter would do with a message, and why." inline>
         <Dialog>
           <DialogTrigger render={<Button variant="outline" />}>Try it</DialogTrigger>
-          <DialogContent keepMounted className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+          <DialogContent keepMounted className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>Try a message</DialogTitle>
               <DialogDescription>Nothing is sent or saved.</DialogDescription>

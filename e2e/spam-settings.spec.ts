@@ -124,6 +124,11 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   const desktop = owner.viewportSize()!;
   await owner.setViewportSize({ width: 390, height: 844 });
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // A message of one long line wraps in the dialog: it stays the screen's width (Try it in view).
+  const message = attempt.getByLabel("Message");
+  await message.fill(`Visit https://prizes.example/${"claim".repeat(40)} now`);
+  expect(await attempt.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBeLessThanOrEqual(0);
+  await message.fill("Can I export to CSV?");
   await checkpoint(owner, "spam-settings-phone");
   // Closed, focus is back on Try it; opened again, what was typed and said is still there.
   await owner.keyboard.press("Escape");
