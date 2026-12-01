@@ -19,30 +19,29 @@ test("in the first run the team comes from Frill: a bad key is refused, a good o
   // Where are you coming from: Frill, with its key and what it has to bring (no team, help center or inbox).
   await owner.waitForURL(`**/app/${slug}/setup`);
   await owner.getByRole("radio", { name: /^Frill/ }).check();
-  await expect(owner.getByText("Bring your users, ideas and announcements across with an API key.")).toBeVisible();
   await expect(owner.getByRole("link", { name: /^Get your API key.*opens in a new tab/ })).toHaveAttribute("href", "https://app.frill.co/settings/company");
-  await expect(owner.getByText("In Frill, Settings → Company. It's kept only while the import runs.")).toBeVisible();
+  await expect(owner.getByText("In Frill, Settings → Company.", { exact: true })).toBeVisible();
+  await owner.getByText("Choose what to import").click();
   await expect(owner.getByRole("checkbox", { name: /^Team/ })).toHaveCount(0);
   await expect(owner.getByRole("checkbox", { name: /^Help center/ })).toHaveCount(0);
   await expect(owner.getByRole("checkbox", { name: /^Inbox/ })).toHaveCount(0);
-  await expect(owner.getByRole("checkbox", { name: /^Contacts/ })).toBeChecked();
-  await owner.getByRole("checkbox", { name: /^Feedback/ }).check();
-  await expect(owner.getByText(/Bugs come as Private/)).toBeVisible();
+  for (const part of ["Contacts", "Feedback", "Changelog", "Profile pictures"]) {
+    await expect(owner.getByRole("checkbox", { name: new RegExp(`^${part}`) })).toBeChecked();
+  }
   // Frill can't say which ideas were private: asked, a Private board to begin with.
   const where = owner.getByRole("radiogroup", { name: "Ideas from Frill" });
-  await expect(where).toHaveAccessibleDescription("Frill doesn't tell Tuti which ideas only some people could see, so a Public board could show private ones.");
-  await expect(where.getByRole("radio", { name: /^On a Private board/ })).toBeChecked();
-  await where.getByRole("radio", { name: /^On a Public board/ }).check();
-  await owner.getByRole("checkbox", { name: /^Changelog/ }).check();
+  await expect(where.getByRole("radio", { name: "Private board" })).toBeChecked();
+  await where.getByText("Public board").click();
+  await expect(where.getByRole("radio", { name: "Public board" })).toBeChecked();
   await checkpoint(owner, "setup-frill");
 
   const key = owner.getByRole("textbox", { name: "API key" });
   await key.fill("not_a_real_key");
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   await expect(owner.getByText("Frill didn't accept this API key. Check you copied all of it, or make a new one.")).toBeVisible();
 
   await key.fill(FAKE_FRILL_KEY);
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   const status = owner.getByRole("status").filter({ hasText: "Frill" });
   await expect(status).toContainText(
     "Imported from Frill. 3 contacts, 1 board, 6 posts, 9 votes, 2 comments, 1 note, 2 images, 3 changelog entries, 1 image in the changelog, 1 profile picture brought across.",

@@ -38,11 +38,14 @@ export function ArticleTools({
   settings,
   history,
   verify,
+  verifyInfo,
 }: {
   children: ReactNode;
   settings: ReactNode;
   history: ReactNode;
   verify: ReactNode;
+  /** Beside the Verify panel's title: what Verify does (an ⓘ). */
+  verifyInfo?: ReactNode;
 }) {
   const pathname = usePathname();
   const search = useSearchParams();
@@ -126,7 +129,10 @@ export function ArticleTools({
   const content = active && (
     <>
       <div className="docs-tools-heading flex items-center justify-between p-[20px_18px_10px] [&_h2]:[font:600_17px_var(--font-sans)]">
-        {desktop ? <h2 ref={heading} tabIndex={-1} className="outline-none">{active}</h2> : <SheetTitle tabIndex={-1} className="outline-none">{active === "Settings" ? "Article settings" : active}</SheetTitle>}
+        <div className="flex items-center gap-1.5">
+          {desktop ? <h2 ref={heading} tabIndex={-1} className="outline-none">{active}</h2> : <SheetTitle tabIndex={-1} className="outline-none">{active === "Settings" ? "Article settings" : active}</SheetTitle>}
+          {active === "Verify" && verifyInfo}
+        </div>
         <IconTooltip label="Collapse article tools"><Button variant="ghost" size="icon-sm" aria-label="Collapse article tools" onClick={() => select(null)}>
           <PanelRightCloseIcon />
         </Button></IconTooltip>

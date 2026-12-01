@@ -1,11 +1,21 @@
 import { randomUUID } from "node:crypto";
 
+import type { Page } from "@playwright/test";
+
 import { expect, test } from "./fixtures";
 import { FAKE_FEATUREBASE_GERMAN_KEY, FAKE_FEATUREBASE_KEY, FAKE_FEATUREBASE_LIMITED_KEY, FAKE_FEATUREBASE_SLOW_KEY } from "@tuti/testkit";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, CLOUD_URL, cloudPortalUrl, portalUrl } from "./env";
 import { createProject, moreView, newPerson, signUp } from "./helpers";
+
+/** The first run brings everything Featurebase has: "Choose what to import" opened, and only its people left ticked (team, contacts, profile pictures). */
+async function onlyThePeople(owner: Page) {
+  await owner.getByText("Choose what to import").click();
+  for (const part of ["Feedback", "Changelog", "Help center", "Inbox"]) {
+    await owner.getByRole("checkbox", { name: new RegExp(`^${part}`) }).uncheck();
+  }
+}
 
 test("in the first run the team comes from Featurebase: a bad key is refused, a good one brings its contacts across as Users while setup goes on, and its team as invitations to send", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -21,13 +31,13 @@ test("in the first run the team comes from Featurebase: a bad key is refused, a 
   await owner.waitForURL(`**/app/${slug}/setup`);
   await expect(owner.getByRole("img", { name: "Step 1 of 4" })).toBeVisible();
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
+  await onlyThePeople(owner);
   // Where the key is made, beside its field, in a new tab.
   const keysLink = owner.getByRole("link", { name: /^Get your API key.*opens in a new tab/ });
   await expect(keysLink).toHaveAttribute("href", "https://auth.featurebase.app/login?redirect=/settings/api");
   await expect(keysLink).toHaveAttribute("target", "_blank");
   // Their team, as invitations to review and send, and Contacts, ticked to begin with.
   await expect(owner.getByRole("checkbox", { name: /^Team/ })).toBeChecked();
-  await expect(owner.getByText("Your Featurebase team, as invitations you review and send. They join as members; owners can change roles in Team & roles.")).toBeVisible();
   await expect(owner.getByRole("checkbox", { name: /^Contacts/ })).toBeChecked();
   // Profile pictures too: copied last, so nothing waits for them.
   await expect(owner.getByRole("checkbox", { name: /^Profile pictures/ })).toBeChecked();
@@ -37,7 +47,7 @@ test("in the first run the team comes from Featurebase: a bad key is refused, a 
   const key = owner.getByRole("textbox", { name: "API key" });
   await expect(key).toHaveAttribute("type", "password");
   await key.fill("sk_not_a_real_key");
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   await expect(owner.getByText("Featurebase didn't accept this API key. Check you copied all of it, or make a new one.")).toBeVisible();
   await checkpoint(owner, "setup-featurebase-bad-key");
 
@@ -46,7 +56,7 @@ test("in the first run the team comes from Featurebase: a bad key is refused, a 
   await key.fill(FAKE_FEATUREBASE_SLOW_KEY);
   // Started through tRPC (imports.start), not a server action.
   const started = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/trpc/imports.start"));
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   await started;
   const status = owner.getByRole("status").filter({ hasText: "Featurebase" });
   const continueLink = owner.getByRole("link", { name: "Continue" });
@@ -323,6 +333,7 @@ test("Feedback comes across with Contacts: the posts with their dates, votes and
   await owner.getByRole("button", { name: "Create project" }).click();
   await owner.waitForURL(`**/app/${slug}/setup`);
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
+  await onlyThePeople(owner);
 
   // Feedback needs Contacts: ticking it keeps Contacts ticked, and unticking Contacts unticks it.
   const contacts = owner.getByRole("checkbox", { name: /^Contacts/ });
@@ -340,7 +351,7 @@ test("Feedback comes across with Contacts: the posts with their dates, votes and
   await checkpoint(owner, "setup-featurebase-feedback");
 
   await owner.getByRole("textbox", { name: "API key" }).fill(FAKE_FEATUREBASE_KEY);
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   const status = owner.getByRole("status").filter({ hasText: "Featurebase" });
   await expect(status).toContainText("Imported from Featurebase", { timeout: 30_000 });
   for (const count of ["3 contacts", "2 boards", "6 posts", "9 votes", "3 comments", "1 note", "1 profile picture"]) {
@@ -394,6 +405,7 @@ test("on a plan with a board limit, the setup step and Settings → Import say b
   await createProject(owner, "Acme", slug, cloudPortalUrl);
   await owner.goto(`/app/${slug}/setup`);
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
+  await onlyThePeople(owner);
   const note = owner.getByText(
     "Projects on the Free plan have up to 2 feedback boards: Featurebase's boards past that come across turned off, seen only by your team in the app until an upgrade lets you turn them on. Pro has up to 5, and Business any number.",
   );
@@ -425,11 +437,12 @@ test("the help center comes across from Featurebase: the portal's docs have its 
 
   // The help center alone.
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
+  await onlyThePeople(owner);
   await owner.getByRole("checkbox", { name: /^Help center/ }).check();
   await owner.getByRole("checkbox", { name: /^Contacts/ }).uncheck();
   await owner.getByRole("textbox", { name: "API key" }).fill(FAKE_FEATUREBASE_KEY);
   await checkpoint(owner, "setup-featurebase-help-center");
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   const status = owner.getByRole("status").filter({ hasText: "Featurebase" });
   await expect(status).toContainText("Imported from Featurebase", { timeout: 30_000 });
   await expect(status).toContainText("3 collections, 3 articles, 1 article as a draft (only some people could see it) brought across.");
@@ -478,13 +491,13 @@ test("the changelog comes across from Featurebase: its entries on the portal at 
 
   // The changelog alone.
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
+  await onlyThePeople(owner);
   await owner.getByRole("checkbox", { name: /^Changelog/ }).check();
-  await expect(owner.getByText("Your updates, published at their dates (drafts stay drafts), with their images; categories like New, Improved and Fixed become tags. Nothing is emailed.")).toBeVisible();
   await owner.getByRole("checkbox", { name: /^Team/ }).uncheck();
   await owner.getByRole("checkbox", { name: /^Contacts/ }).uncheck();
   await owner.getByRole("textbox", { name: "API key" }).fill(FAKE_FEATUREBASE_KEY);
   await checkpoint(owner, "setup-featurebase-changelog");
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   const status = owner.getByRole("status").filter({ hasText: "Featurebase" });
   await expect(status).toContainText("Imported from Featurebase", { timeout: 30_000 });
   await expect(status).toContainText("3 changelog entries, 2 images in the changelog brought across.");
@@ -534,6 +547,7 @@ test("the inbox comes across from Featurebase: its conversations with their mess
   await owner.getByRole("button", { name: "Create project" }).click();
   await owner.waitForURL(`**/app/${slug}/setup`);
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
+  await onlyThePeople(owner);
 
   // The inbox needs contacts: they're ticked with it.
   await owner.getByRole("checkbox", { name: /^Contacts/ }).uncheck();
@@ -541,7 +555,7 @@ test("the inbox comes across from Featurebase: its conversations with their mess
   await expect(owner.getByRole("checkbox", { name: /^Contacts/ })).toBeChecked();
   await checkpoint(owner, "setup-featurebase-inbox");
   await owner.getByRole("textbox", { name: "API key" }).fill(FAKE_FEATUREBASE_KEY);
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   const status = owner.getByRole("status").filter({ hasText: "Featurebase" });
   await expect(status).toContainText("Imported from Featurebase", { timeout: 30_000 });
   await expect(status).toContainText("3 contacts, 4 conversations, 1 attachment brought across.");
@@ -608,14 +622,11 @@ test("a help center in another language asks first: the new portal takes its lan
   await owner.getByRole("button", { name: "Create project" }).click();
   await owner.waitForURL(`**/app/${slug}/setup`);
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
-  for (const part of ["Team", "Contacts", "Profile pictures"]) {
-    await owner.getByRole("checkbox", { name: new RegExp(`^${part}`) }).uncheck();
-  }
-  await owner.getByRole("checkbox", { name: /^Help center/ }).check();
   await owner.getByRole("textbox", { name: "API key" }).fill(FAKE_FEATUREBASE_GERMAN_KEY);
 
-  // Its help center is in German: asked before anything changes; Cancel leaves the portal as it is.
-  const start = owner.getByRole("button", { name: "Check the key and start" });
+  // Its help center (brought with everything else, "Choose what to import" closed) is in German: asked before anything
+  // changes; Cancel leaves the portal as it is, and the parts open, where Help center can be left out.
+  const start = owner.getByRole("button", { name: "Import", exact: true });
   await start.click();
   const dialog = owner.getByRole("alertdialog", { name: "Change your portal's language?" });
   await expect(dialog).toContainText("Your portal's language becomes Deutsch, including its own text.");
@@ -623,6 +634,11 @@ test("a help center in another language asks first: the new portal takes its lan
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(owner.getByRole("textbox", { name: "API key" })).toHaveValue(FAKE_FEATUREBASE_GERMAN_KEY);
+  await expect(owner.getByRole("checkbox", { name: /^Help center/ })).toBeChecked();
+  // The help center alone.
+  for (const part of ["Team", "Contacts", "Changelog"]) {
+    await owner.getByRole("checkbox", { name: new RegExp(`^${part}`) }).uncheck();
+  }
 
   await start.click();
   // Asked again (that start answered) before the next is held.
