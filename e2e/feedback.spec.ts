@@ -2236,7 +2236,7 @@ test("Feedback's rows picked: the bar at four widths, and Set status", async ({ 
   await expect(newPost).toHaveAttribute("href", `${portalUrl(slug)}/feedback`);
   await expect(newPost).toHaveAttribute("target", "_blank");
   // A vote count says it's votes; each row has its status's menu.
-  await expect(row("Night theme")).toContainText(/^\s*2 votes\s*Night theme/, { useInnerText: true });
+  await expect(row("Night theme")).toContainText(/^\s*2\s*votes\s*Night theme/, { useInnerText: true });
   await expect(row("Night theme").getByRole("button", { name: "Status: Open" })).toBeVisible();
   const background = (title: string) => row(title).evaluate((li) => getComputedStyle(li).backgroundColor);
   // (By its address: under the bar for picked rows it's out of the accessibility tree, still there.)
@@ -2455,11 +2455,11 @@ test("Feedback's picked rows moved to a board and merged; Completed asks first",
   await team.keyboard.press("Escape");
 
   // At 1280px with the labelled sidebar, the bar covers the pane header's first row (the status pills' row under it
-  // stays); Feedback's menu beside the list still works while rows are picked, and changing the view clears the picks.
+  // stays) and still works while rows are picked, and changing the view clears the picks.
   await expect(bar).toContainText("1 selected");
   await expect(team.getByRole("navigation", { name: "Statuses" })).toBeVisible();
   await checkpoint(team, "team-feedback-bulk-statuses-laptop");
-  await team.getByRole("navigation", { name: "Feedback" }).getByRole("link", { name: /^Planned/ }).focus();
+  await team.getByRole("navigation", { name: "Statuses" }).getByRole("link", { name: /^Planned/ }).focus();
   await team.keyboard.press("Enter");
   await team.waitForURL(/status=planned/);
   await expect(bar).toHaveCount(0);
