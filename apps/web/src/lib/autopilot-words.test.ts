@@ -252,7 +252,9 @@ test("a post's card says who stopped its update, a comment too long to post (App
   const stopped = { ...pending("Stopped by Sam"), wouldHaveGoneOutAt: "2026-11-03T20:25:00.000Z" };
   expect(postWaits({ kind: "resolves", parts: [pending("Autopilot asks first for these", "resolves"), stopped], text: "Out now.", commented: true, waitReason: "Autopilot asks first for these" })).toEqual({
     stopped,
-    lines: ["Waits for you: Completing emails everyone on the post."],
+    followers: null,
+    // Whom it emails is on the status line.
+    lines: [],
     blocked: false,
   });
   // A completion with a progress update asked about first: the progress update's reason, in its words.
@@ -263,21 +265,30 @@ test("a post's card says who stopped its update, a comment too long to post (App
   expect(postWaits({ kind: "moves_forward", parts: [pending("Less than 95% sure")], text: "Out now.", commented: true }).lines).toEqual([]);
   const long = "x".repeat(5_001);
   expect(postWaits({ kind: "moves_forward", parts: [pending(null)], text: long, commented: true, waitReason: "Its comment is too long to post (5,001 of 5,000 characters): shorten it" })).toEqual({
+    followers: null,
     lines: ["Its comment is too long to post (5,001 of 5,000 characters): shorten it."],
     blocked: true,
   });
   // Shortened in the box: it can go.
-  expect(postWaits({ kind: "moves_forward", parts: [pending(null)], text: "Short now.", commented: true, waitReason: "Its comment is too long to post (5,001 of 5,000 characters): shorten it" })).toEqual({ lines: [], blocked: false });
+  expect(postWaits({ kind: "moves_forward", parts: [pending(null)], text: "Short now.", commented: true, waitReason: "Its comment is too long to post (5,001 of 5,000 characters): shorten it" })).toEqual({ followers: null, lines: [], blocked: false });
   expect(postWaits({ kind: "moves_forward", parts: [pending(null)], text: " ", commented: true }).blocked).toBe(true);
   // A completion can go without its comment (one maybe already on the post): Approve stays on.
   expect(postWaits({ kind: "resolves", parts: [pending(null), pending(null, "resolves")], text: "", commented: true }).blocked).toBe(false);
   // One part sure, one not: the sure one's "another part waits" isn't said on the card, which lists no parts; the other's reason is.
   expect(postWaits({ kind: "moves_forward", parts: [pending("Another part of its update waits for you"), pending(null)], text: "Out now.", commented: true, waitReason: "Another part of its update waits for you" }).lines).toEqual([]);
   expect(
-    postWaits({ kind: "moves_forward", parts: [pending("Another part of its update waits for you"), pending("Its post reaches 25 people or more")], text: "Out now.", commented: true, waitReason: "Another part of its update waits for you", reach: 41 }).lines,
-  ).toEqual(["Waits for you: 41 people follow this post."]);
+    postWaits({ kind: "moves_forward", parts: [pending("Another part of its update waits for you"), pending("Its post reaches 25 people or more")], text: "Out now.", commented: true, waitReason: "Another part of its update waits for you", reach: 41 }),
+  ).toMatchObject({ followers: 41, lines: [] });
+  // One part asked about first, another waiting for its followers: the count still on the status line.
+  expect(
+    postWaits({ kind: "resolves", parts: [pending("Autopilot asks first for these", "resolves"), pending("Its post reaches 25 people or more")], text: "Out now.", commented: true, reach: 41, emails: 41 }),
+  ).toMatchObject({ followers: 41, lines: [] });
+  // Fewer follow it now than the setting: no count, the setting it passed.
+  expect(
+    postWaits({ kind: "moves_forward", parts: [pending("Its post reaches 25 people or more")], text: "Out now.", commented: true, reach: 18 }),
+  ).toMatchObject({ followers: null, lines: ["Waits for you: 25 people or more follow this post."] });
   // A completion with no comment to post: nothing to say, nothing in the way.
-  expect(postWaits({ kind: "moves_forward", parts: [pending(null)], text: "", commented: false })).toEqual({ lines: [], blocked: false });
+  expect(postWaits({ kind: "moves_forward", parts: [pending(null)], text: "", commented: false })).toEqual({ followers: null, lines: [], blocked: false });
   expect(postWaits({ kind: "moves_forward", parts: [{ kind: "moves_forward", status: "dismissed", waitReason: "Stopped by Sam" }], text: "Out.", commented: true }).lines).toEqual([]);
 });
 
@@ -297,6 +308,8 @@ test("a part's chip says what became of it: Autopilot's own link, post update an
   expect(applied("article_edit", true)).toBe("Published by Autopilot");
   expect(applied("moves_forward", false)).toBe("Approved by Sam");
   expect(partState({ status: "pending", kind: "moves_forward", auto: false, number: 7, waitReason: "Less than 95% sure" })).toBe("Waits for you");
+  // A post's part waiting for its followers: its popover says it waits, the card how many follow.
+  expect(partState({ status: "pending", kind: "moves_forward", auto: false, number: 7, waitReason: "Its post reaches 25 people or more" }, 41)).toBe("Waits for you");
   expect(partState({ status: "pending", kind: "article_edit", auto: false, number: 7, waitReason: "Its article was read 200 times or more in 30 days" }, 230)).toBe("Waits for you: Read 230 times in the last 30 days");
   expect(partState({ status: "dismissed", kind: "moves_forward", auto: false, number: 7, decidedBy: "Sam", dismissReason: "Not this time" })).toBe("Dismissed by Sam: Not this time");
 });

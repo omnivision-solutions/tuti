@@ -119,9 +119,10 @@ published article's Changes keep what its edits changed.
 While a post's update waits, its review shows what's needed to decide: "What they asked" (a group label; the
 description's first lines quoted, the voters' faces with the first names and how many more, its Inbox conversations
 linked), and, under the status card in the highlight colour, the same pull request's other updates still waiting ("Also
-from PR #221: Change the theme (waits)", and when completing the post emails people and the other is an article edit or a new
-article, "Publish it first, so the email points people to docs that say how."); an article's chip popover names them too.
-Completing a post takes an optional comment of the team's, sent with the completion email and posted on the post. A pull request is a chip
+from PR #221: Change the theme", and when completing the post emails people and the other is an article edit or a new
+article, "Publish it first."); an article's chip popover names them too.
+Completing a post takes an optional comment of the team's ("Add a comment to the email (optional)"), sent with the
+completion email and posted on the post. A pull request is a chip
 (`PullRequestChip`): GitHub's mark and "PR #130" in a pill, nothing beside it on a
 review (its activity page adds its author's GitHub avatar, login and "merged 1 month
 ago"); hovering or clicking it shows its title, who merged it when, a link to it on
@@ -329,7 +330,8 @@ the list picks none to approve at once.
   team or going out by themselves) and Reviewed, each in two sections, Feedback (posts
   on every board) then Help center (articles, and new articles' drafts), the ones that
   reach the most people first; and Activity, every merged pull request (those with
-  nothing to do folded away at the end, To review pointing to those not read yet).
+  nothing to do folded away at the end under the group label "Nothing to do · N" with
+  the app's chevron, To review pointing to those not read yet).
   Its list is a pane titled Autopilot (the page's heading while nothing is open beside it, a level-2 heading once
   something is), To review, Reviewed and Activity as pills in a row of their own under the title (the pane is too
   narrow for them beside it); they are tabs, not links (the rows' pages don't say which one they're in).
@@ -345,7 +347,8 @@ the list picks none to approve at once.
   with Dismiss, Stop and Publish now; one a teammate stopped says who and when it would have gone out. A post's review is what
   happens to the post and nothing else: its status change ("Open → In progress · emails up to N people" while it
   waits for the team, as approving it emails them, nobody when it goes out by itself; "Open → Completed · emails up to
-  N people"), the one comment that goes with it in a text box to edit, and one Approve (at once: the status change
+  N people"; one waiting because many follow it, "Stays In progress · 42 followers"), "Open the post" as a small outline
+  button, the one comment that goes with it in a text box to edit, and one Approve (at once: the status change
   above says whom it emails) and Dismiss in a bar at the bottom; no list of updates, no
   checkboxes, no per-pull-request summaries. Each pull request's part (what it is, why, what
   became of it, its Dismiss and Undo) is in its chip's popover, as on an article's. A link
@@ -404,8 +407,9 @@ the list picks none to approve at once.
   articles", a bar) and at the end what it found, with Review in Autopilot. Its fix is a part of
   the article's review like a pull request's, named Verify. A pull request's
   activity page (`/autopilot/activity/<id>`) has its chip, what changed for users,
-  "Why Autopilot made this change" folded away, and what it touched as a tree (Help
-  center → collection → article, then Feedback), each opening its review. On phones
+  "Why" folded away (the app's chevron), and what it touched as a tree (Help
+  center → collection → article, then Feedback), each opening its review, then
+  "Changelog: <release>". On phones
   and tablets it's the list right under the page's title, then the page picked.
   Users is a pane (Panes): People and Companies as pills in its header, Sync from your app at its right end, its
   tables on the pane at its whole width: who (name, email, and their id from tablet width up), the properties the team
@@ -943,12 +947,13 @@ widths, in light and dark (in development only).
   - A setting is one row. Under its label, at most one short line; a label that says it needs none. What takes longer
     to explain goes in `info` (an ⓘ beside the label, opening on hover or a press) or behind a link ("See
     details", "Show example"). No intro paragraphs, and no card title repeating the page's title or a field's label.
-  - A page that connects the team's own code to Tuti (Single sign-on) is the exception: what it does only makes sense
-    as a round trip, so the steps show under its switch (a short numbered list), and a card gives a prompt for the
-    team's coding agent with Copy (no secret in it) and the code as the other tab. The rows to fill in by hand follow.
+  - A page that connects the team's own code to Tuti (Single sign-on): the round trip it makes is behind the switch's
+    ⓘ, and a card gives a prompt for the team's coding agent with Copy (no secret in it) and the code as the other
+    tab. The rows to fill in by hand follow.
   - A prompt for the team's coding agent (Single sign-on, Sub-folder) is an `AgentPrompt`: "Paste into your coding
-    agent. It will:", two or three short steps, Copy prompt, and the full text only behind "Show full prompt". It's
-    the first tab; doing it by hand (code, rules) is the other.
+    agent.", with "It will:" and two or three short steps only where the page doesn't already say them (Sub-folder),
+    Copy prompt, and the full text only behind "Show full prompt". It's the first tab; doing it by hand (code, rules)
+    is the other.
   - The page's title stands alone: no line on what the page is for. A rule someone may need goes behind an ⓘ on its
     card or row, or in the help center.
   - One Save: "Save changes" in the pane's header, there once the page has a form (`useCustomizeForm`), enabled once

@@ -341,6 +341,10 @@ test("AI conversations: a question and its follow-ups are one conversation, answ
   expect(html).toContain("|Partly answered|");
   expect(html).toContain("|Passed to your team|");
   expect(html).not.toContain("|Is there SSO?|");
+  // Answered is the norm: the tile says it, no row's badge does.
+  const all = await page(ReportingAiConversationsPage);
+  expect(all).toContain("|Is there SSO?|");
+  expect(all.match(/\|Answered\|/g)).toHaveLength(1);
 });
 
 test("a question passed to the team links to the Inbox conversation it started; those from before it was kept are found by the migration", async () => {
@@ -418,6 +422,8 @@ test("inbox: new conversations by day and where they began, the median first rep
   const html = await page(ReportingInboxPage);
   expect(html).toContain("|First reply|||1 h|");
   expect(html).toContain("|member user||3||2|");
+  // Where they began, by channel name.
+  expect(html).toContain("|Widget||1||||Email||1||||Passed from AI||1||||API||1|");
   // Those from AI answers are a row of Where they began, not a tile too.
   expect(html).toContain("|Open now|||1|");
   // A tile is its label, number and change: no line under them.

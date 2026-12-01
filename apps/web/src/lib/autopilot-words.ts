@@ -65,6 +65,9 @@ export function plainWhy(why: string | null | undefined, kind: string, reach?: n
   return why;
 }
 
+/** plainWhy's reason for a post that waits because many follow it, said while it's still past the setting. */
+const FOLLOWED = /\b\d+ (person follows|people follow) this post$/;
+
 /**
  * What a post's card says while its update waits, and why Approve is off (`blocked`): who stopped it (`stopped`, its
  * part, said with when it would have gone out), its comment too long to post (as the server's `tooLong` says it, counted
@@ -98,11 +101,15 @@ export function postWaits({
   // A waiting part's reason, else the update's: not "Another part of its update waits for you", which points at parts a
   // whole-update card doesn't list.
   // Each part's reason in its own kind's words first: the update's is a part's, under the whole update's kind.
-  const other = [...parts.filter((part) => part.status === "pending").map((part) => plainWhy(part.waitReason, part.kind ?? kind, reach, emails)), plainWhy(waitReason, kind, reach, emails)].find(
-    (why) => why && !/^(Stopped by|Its comment is too long|Another part of its update)/.test(why),
-  );
+  const whys = [...parts.filter((part) => part.status === "pending").map((part) => plainWhy(part.waitReason, part.kind ?? kind, reach, emails)), plainWhy(waitReason, kind, reach, emails)];
+  // Any part waiting because many follow it (still past the setting): the status line says how many, and each part's
+  // popover only that it waits (see partState).
+  const followers = whys.some((why) => why && FOLLOWED.test(why)) ? reach! : null;
+  // Completing it emails everyone: the status line says whom.
+  const other = whys.find((why) => why && !FOLLOWED.test(why) && why !== ASKS_FIRST.resolves && !/^(Stopped by|Its comment is too long|Another part of its update)/.test(why));
   return {
     stopped,
+    followers,
     lines: tooLong ? [`${tooLong}.`] : other ? [`Waits for you: ${other}.`] : [],
     // A completion can go without a comment (one already on the post, say): only a progress update needs one.
     blocked: (commented && kind !== "resolves" && !text.trim()) || tooLong !== null,
@@ -469,7 +476,8 @@ export function partState(update: {
   if (update.status === "pending") {
     // A Verify fix always waits: no reason to give.
     const why = update.number !== null && plainWhy(update.waitReason, update.kind, reach, update.emails);
-    return why ? `Waits for you: ${why}` : "Waits for you";
+    // A post's part waiting for its followers: the post's card says how many.
+    return why && !(POST_PART.has(update.kind) && FOLLOWED.test(why)) ? `Waits for you: ${why}` : "Waits for you";
   }
   if (update.status === "stale") {
     return "Out of date: the article changed since it was written";

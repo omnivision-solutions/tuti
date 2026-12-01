@@ -1345,19 +1345,19 @@ Changelog:
 
 Autopilot:
 
-- [ ] C14. A post's review and the pull request popover: the reach on the status line ("Stays In progress · 42 followers") in place of "Waits for you: …"; "Open the post" as the small outline button; "(waits)" goes; completing keeps one line on its email, with "Add a comment to the email (optional)" in the box; the popover loses what its chip and the page say, and "Its activity" is "Activity"
+- [x] C14. A post's review and the pull request popover: the reach on the status line ("Stays In progress · 42 followers") in place of "Waits for you: …"; "Open the post" as the small outline button; "(waits)" goes; completing keeps one line on its email, with "Add a comment to the email (optional)" in the box; the popover loses what its chip and the page say, and "Its activity" is "Activity"
 - [x] C15. An article's review: "What changed" folds with the app's chevron; a new article's opens on "Article", without "A new article, in no collection"
-- [ ] C16. Activity: "Nothing to do · 1" as a group label with the app's chevron; "Changelog: Next release"; an item's "Why" with the app's chevron
+- [x] C16. Activity: "Nothing to do · 1" as a group label with the app's chevron; "Changelog: Next release"; an item's "Why" with the app's chevron
 
 Reporting:
 
 - [x] C17. Every report: a tile is its label, number and change (no second line), "Changes are on the 30 days before." goes, and so do the dates beside the range menu
-- [ ] C18. Searches, Feedback and Unanswered questions: the lines under the lists' titles go; "Write an article" and "Dismiss" are ghost buttons; the "No matching article" badge on every row goes
-- [ ] C19. AI conversations: only the exceptions keep a badge (no "Answered" on every row), and "Latest conversations" with its pills sits inside the list's section. Conversations: where they began is "Widget", "Passed from AI" and "API"
+- [x] C18. Searches, Feedback and Unanswered questions: the lines under the lists' titles go; "Write an article" and "Dismiss" are ghost buttons; the "No matching article" badge on every row goes
+- [x] C19. AI conversations: only the exceptions keep a badge (no "Answered" on every row), and "Latest conversations" with its pills sits inside the list's section. Conversations: where they began is "Widget", "Passed from AI" and "API"
 
 Settings:
 
-- [ ] C20. Single sign-on: the three step cards go behind the row's ⓘ; the prompt block says "Paste into your coding agent."; the return address's line goes behind its ⓘ
+- [x] C20. Single sign-on: the three step cards go behind the row's ⓘ; the prompt block says "Paste into your coding agent."; the return address's line goes behind its ⓘ Done (2026-12-01): the round trip is the switch row's ⓘ; `AgentPrompt`'s steps are optional (Sub-folder keeps its "It will:")
 - [ ] C21. Import (after O7, which shares its component): "What to bring"'s right-hand lines go (each row has its ⓘ); the line saying where the key is goes (the link stays)
 - [ ] C22. Changelog: the Cover's two lines become one ⓘ beside "Cover"
 - [ ] C23. Languages and Glossary: "What your team writes in."; "Only English so far."; Terms' ⓘ holds what the Glossary's line and footer said; "No terms yet."

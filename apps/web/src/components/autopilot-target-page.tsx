@@ -249,10 +249,10 @@ export async function AutopilotTargetPage({
                             Also from PR #{other.number}:{" "}
                             <Link href={`/app/${slug}/autopilot/${other.path}`} className="font-medium underline underline-offset-4">
                               {other.title}
-                            </Link>{" "}
-                            ({other.stale ? "out of date" : "waits"}).
+                            </Link>
+                            {other.stale && " (out of date)"}.
                             {/* Its email sends people to the docs: they should say so first. */}
-                            {publishFirst(postUpdate, other) && " Publish it first, so the email points people to docs that say how."}
+                            {publishFirst(postUpdate, other) && " Publish it first."}
                           </li>
                         ))}
                       </ul>

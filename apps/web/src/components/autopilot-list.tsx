@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { FileTextIcon, FolderIcon, LayersIcon, LightbulbIcon, type LucideIcon, MessageSquareIcon, SquareKanbanIcon } from "lucide-react";
+import { ChevronRightIcon, FileTextIcon, FolderIcon, LayersIcon, LightbulbIcon, type LucideIcon, MessageSquareIcon, SquareKanbanIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams, useSelectedLayoutSegments } from "next/navigation";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
@@ -317,8 +317,12 @@ export function AutopilotPanes({
               <TabsContent value="activity">
                 {activity.length > 0 && list(activity)}
                 {nothingToDo.length > 0 && (
-                  <details>
-                    <summary className="cursor-pointer font-heading text-base font-medium">Nothing to do ({nothingToDo.length})</summary>
+                  <details className="group/fold">
+                    {/* The list's group label, folding with the chevron Docs' groups have. */}
+                    <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 py-1 group-label hover:text-foreground [&::-webkit-details-marker]:hidden">
+                      <ChevronRightIcon aria-hidden className="size-4 shrink-0 transition-transform group-open/fold:rotate-90" />
+                      Nothing to do · {nothingToDo.length}
+                    </summary>
                     <div className="pt-4">{list(nothingToDo)}</div>
                   </details>
                 )}

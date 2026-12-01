@@ -220,7 +220,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(owner.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   await expect(owner.getByRole("region", { name: "What they asked" })).toContainText("The dashboard is too bright at night.");
   const also = owner.locator("li", { hasText: `Also from PR #${number}:` });
-  await expect(also).toContainText(`Also from PR #${number}: ${article} (waits).`);
+  await expect(also).toContainText(`Also from PR #${number}: ${article}.`);
   await expect(also.getByRole("link", { name: article })).toHaveAttribute("href", new RegExp(`/autopilot/articles/`));
   await checkpoint(owner, "autopilot-post-context");
 
@@ -234,7 +234,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   // Not how sure Autopilot is: the app doesn't say.
   await expect(owner.getByRole("dialog").filter({ hasText: pr })).not.toContainText("sure");
   // Its popover names the post the same pull request completes, still waiting.
-  await expect(owner.getByRole("dialog").filter({ hasText: pr })).toContainText(`Also from PR #${number}: ${title} (waits)`);
+  await expect(owner.getByRole("dialog").filter({ hasText: pr })).toContainText(`Also from PR #${number}: ${title}`);
   await owner.keyboard.press("Escape");
   // What changed is folded away until opened.
   const whatChanged = owner.getByRole("group", { name: "What changed" });
@@ -477,14 +477,14 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(list.getByRole("tab", { name: "Activity" })).toHaveAttribute("aria-selected", "true");
   await expect(owner.getByText(summary)).toBeVisible();
   await expect(owner.getByText("It ships the dark theme people asked for.")).toBeHidden();
-  await owner.getByText("Why Autopilot made this change").click();
+  await owner.getByText("Why", { exact: true }).click();
   await expect(owner.getByText("It ships the dark theme people asked for.")).toBeVisible();
   const touched = owner.getByRole("region", { name: "Review changes" });
   await expect(touched.getByRole("region", { name: "Help center" }).getByRole("link", { name: new RegExp(article) })).toContainText("Approved");
   await expect(touched.getByRole("region", { name: "Help center" })).toContainText("No collection");
   const touchedPost = touched.getByRole("region", { name: "Feedback" }).getByRole("link", { name: new RegExp(title) });
   await expect(touchedPost).toContainText("Completing");
-  await expect(touched).toContainText("Its line in the changelog is in Next release.");
+  await expect(touched).toContainText("Changelog: Next release");
   await checkpoint(owner, "autopilot-activity");
   // A change's old addresses (in emails and webhooks already sent, and bookmarks) land on its activity.
   const activityPage = new URL(owner.url()).pathname;
@@ -508,7 +508,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await list.getByRole("tab", { name: "Activity" }).click();
   // Beside the list, Activity's first row.
   await expect(owner.getByRole("heading", { name: pr, level: 1 })).toBeVisible();
-  await owner.getByText("Nothing to do (1)").click();
+  await owner.getByText("Nothing to do · 1", { exact: true }).click();
   const row = owner.getByRole("listitem").filter({ hasText: chore });
   await expect(row).toContainText("Only the team sees this: refactoring, tests, CI or tooling.");
   // Why it has nothing to do, in full beside its button (in three lines at most).
@@ -520,7 +520,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await nextModelReply(JSON.stringify({ why: "", changelog: "A tidier theme store", proposals: {} }), chore);
   await row.getByRole("button", { name: "Analyse anyway" }).click();
   await expect(owner.getByText("Analysed", { exact: true })).toBeVisible();
-  await expect(owner.getByText("Nothing to do (1)")).toHaveCount(0);
+  await expect(owner.getByText("Nothing to do · 1", { exact: true })).toHaveCount(0);
   await expect(list.getByRole("tab", { name: "To review 0" })).toBeVisible();
   // Nothing to review, nothing open: the pane beside the list says what Autopilot is, never an empty panel.
   await owner.goto(`/app/${slug}/autopilot`);
@@ -791,7 +791,7 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
   await owner.goto(page);
   const chip = owner.getByRole("list", { name: "Pull requests" }).getByRole("button", { name: new RegExp(`^PR #${number}:`) });
   await chip.click();
-  const part = owner.getByRole("dialog").filter({ hasText: "Its activity" });
+  const part = owner.getByRole("dialog").filter({ hasText: "Open on GitHub" });
   await expect(part).toContainText("Approved by Olive Owner");
   // Undo asks first; cancelled, focus is back on its chip.
   await part.getByRole("button", { name: "Undo" }).click();
@@ -1419,7 +1419,7 @@ test("restoring an earlier version while a pull request's edit waits: it says fi
   await owner.getByRole("complementary", { name: "Changes" }).getByRole("tab", { name: "Reviewed" }).click();
   await owner.getByRole("complementary", { name: "Changes" }).getByRole("link", { name: article }).click();
   await owner.getByRole("list", { name: "Pull requests" }).getByRole("button", { name: new RegExp(`^PR #${number}:`) }).click();
-  await expect(owner.getByRole("dialog").filter({ hasText: "Its activity" })).toContainText("Dismissed by Olive Owner: Taken out by restoring an earlier version");
+  await expect(owner.getByRole("dialog").filter({ hasText: "Open on GitHub" })).toContainText("Dismissed by Olive Owner: Taken out by restoring an earlier version");
 });
 
 test("on their account, someone picks when they hear from Autopilot; a choice that isn't saved goes back", async ({ browser }, testInfo) => {
@@ -1603,10 +1603,26 @@ test("pull requests' progress updates on one post are one update: its status cha
   await expect(box).toHaveValue(parts[1]!.comment);
   await expect(owner.getByRole("checkbox")).toHaveCount(0);
   await expect(owner.getByRole("navigation", { name: "Updates" })).toHaveCount(0);
-  // Each pull request's part is in its chip.
-  await chips.getByRole("button", { name: `PR #${number + 1}: ${parts[1]!.pr}` }).click();
-  await expect(owner.getByRole("dialog").filter({ hasText: parts[1]!.pr })).toContainText(`${parts[1]!.pr} is part of it.`);
+  // Each pull request's part is in its chip. Opened from the keyboard, focus is on the popover itself (no ring on a
+  // button nobody picked), named for its pull request; Tab goes on to its first link.
+  const secondChip = chips.getByRole("button", { name: `PR #${number + 1}: ${parts[1]!.pr}` });
+  await secondChip.focus();
+  await owner.keyboard.press("Enter");
+  const secondPart = owner.getByRole("dialog", { name: `PR #${number + 1}: ${parts[1]!.pr}` });
+  await expect(secondPart).toBeFocused();
+  await expect(secondPart).toContainText(`${parts[1]!.pr} is part of it.`);
+  await owner.keyboard.press("Tab");
+  await expect(secondPart.getByRole("link", { name: "Open on GitHub" })).toBeFocused();
   await owner.keyboard.press("Escape");
+
+  // Its post reaches the team's setting (its author and Ada: 2): the next part waits for its followers, and the card
+  // says how many on its status line.
+  await owner.goto(`/app/${slug}/settings/autopilot`);
+  const reach = owner.getByRole("spinbutton", { name: "A post has at least", exact: true });
+  await reach.fill("2");
+  await reach.press("Enter");
+  await expect(owner.getByText("Autopilot's settings saved")).toBeVisible();
+  await owner.goBack();
 
   // A third pull request's part lands (its comment is the one now); the comment edited, then that part dismissed from
   // its chip: the comment is the second's again, not the words edited while the third was in it.
@@ -1615,6 +1631,7 @@ test("pull requests' progress updates on one post are one update: its status cha
   await owner.reload();
   await expect(chips.getByRole("button", { name: /^PR #/ })).toHaveCount(3);
   await expect(box).toHaveValue(third.comment);
+  await expect(happens.locator("p").first()).toHaveText("Open → In progress · emails up to 1 person · 2 followers");
   await checkpoint(owner, "post-update-three-prs");
   await owner.emulateMedia({ colorScheme: "dark" });
   await checkpoint(owner, "post-update-three-prs-dark");
