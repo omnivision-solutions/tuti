@@ -271,6 +271,8 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   });
   expect(clear.left).toBeGreaterThanOrEqual(48);
   expect(clear.right).toBeGreaterThanOrEqual(48);
+  // Centred in the row, as the row measures its tabs from itself.
+  expect(Math.abs(clear.left - clear.right)).toBeLessThanOrEqual(2);
   await reader.setViewportSize({ width: 1440, height: 900 });
 
   // On a phone the examples come after the page, and the tree is in the menu.
