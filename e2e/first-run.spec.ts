@@ -116,21 +116,21 @@ test("after Create project, the team starts fresh, picks what it will use, gets 
   await checkpoint(owner, "setup-invite-team");
   await owner.getByRole("link", { name: "Go to Home" }).click();
 
-  // Home's Get set up follows the picks, in the order a team does them: the changelog's step, no article's (Docs wasn't picked), the invite done, under the rest.
-  // Each left to do says what it's for; a done one is a line.
+  // Home's Get set up follows the picks, in the order a team does them: the changelog's step, no article's (Docs wasn't picked), the invite done, in its place.
   await owner.waitForURL(`**/app/${slug}`);
-  const setup = owner.getByRole("list", { name: "Get set up" });
-  await expect(setup.getByRole("listitem")).toHaveText([
-    "Add your logo and colour(to do)Your portal, widget and emails look like yours.Add logo",
-    "Connect GitHub(to do)Autopilot follows what you ship.Connect",
-    "Publish an update(to do)Show users what shipped.New entry",
-    "Add the widget to your site(to do)Help, feedback and news inside Acme.Get snippet",
-    "Set up single sign-on(to do)Posts and messages say who they're from.Set up",
+  const setup = owner.getByRole("region", { name: "Get set up" });
+  await expect(setup.getByRole("button", { name: /\((to do|done|skipped)\)$/ })).toHaveText([
     // Starting fresh skipped the import: Settings → Import is still there.
     "Import from your old tool(skipped)",
+    "Add your logo and colour(to do)",
+    "Connect GitHub(to do)",
+    "Publish an update(to do)",
+    "Add the widget to your site(to do)",
+    "Set up single sign-on(to do)",
     "Invite your team(done)",
   ]);
-  await expect(owner.getByRole("progressbar", { name: "Steps done" })).toHaveAttribute("aria-valuenow", "2");
+  // The next step is the first neither done nor skipped.
+  await expect(setup.getByText("Step 2 of 7")).toBeVisible();
   await checkpoint(owner, "home-get-set-up");
 
   // Back in setup, the picks are kept, and unticking them all can still be saved (all of Get set up again); Skip setup goes straight to Home.
@@ -162,5 +162,5 @@ test("with a tool picked, a refusal that names a part opens Choose what to impor
   await owner.getByRole("button", { name: "Skip", exact: true }).click();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
   await owner.goto(`/app/${slug}`);
-  await expect(owner.getByRole("list", { name: "Get set up" }).getByRole("listitem").filter({ hasText: "Import from your old tool" })).toHaveText("Import from your old tool(skipped)");
+  await expect(owner.getByRole("region", { name: "Get set up" }).getByRole("button", { name: /^Import from your old tool\(/ })).toHaveText("Import from your old tool(skipped)");
 });

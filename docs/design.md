@@ -782,8 +782,9 @@ Use these instead of hand-rolling layout:
   keep one column. On phones the properties are a card folded to one line (status, owner, ETA) over the post, the
   rest of the sidebar after the comments (in a post's pane under 48rem wide: a tablet). Feedback's menu shows beside
   it only from 76rem of the shell, so on a laptop the pane has room for both columns.
-- **The team's roadmap**: no column fill (the cards make the lanes), each column's header an icon in its status's
-  colour, its name, count and a one-line note; cards: board, the vote pill and "⋯" (status menu) on top, a 16px
+- **The team's roadmap**: no column fill (the cards make the lanes), each column's header its status's icon (the
+  one Feedback's groups use, `StatusIcon`), its name and count, and only Completed's "Last 90 days" beside them, so
+  every column's cards start level; cards: board, the vote pill and "⋯" (status menu) on top, a 16px
   title, two lines of the post, then the owner and ETA when there are. On phones one column at a time, picked from a
   segmented row with counts. A card dropped (or moved from its menu) where its people are emailed asks first: "Mark
   “<title>” in progress?", "This emails up to N people who asked for it that it's in progress."; one that emails
