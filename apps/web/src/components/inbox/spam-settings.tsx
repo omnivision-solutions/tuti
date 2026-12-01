@@ -476,13 +476,16 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
                 <Textarea id="spam-try-text" name="text" rows={3} maxLength={10_000} />
               </SettingBlock>
               <SettingBlock className="gap-2 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center">
-                <Button type="submit" variant="outline" disabled={pending} focusableWhenDisabled className="self-start">
+                {/* The result and any error on the left; the dialog's one (primary) button at its right. */}
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <p role="status" className="text-sm wrap-anywhere">
+                    {!pending && state.why && (state.aiCheck ? "The AI spam check would decide this one." : state.spam ? `This would go to Spam: ${state.why}.` : `This would reach the Inbox: ${state.why}.`)}
+                  </p>
+                  {!pending && state.error && <FieldError>{state.error}</FieldError>}
+                </div>
+                <Button type="submit" disabled={pending} focusableWhenDisabled className="shrink-0 self-end @min-[34rem]/settings:self-center">
                   {pending ? "Trying…" : "Try it"}
                 </Button>
-                <p role="status" className="min-w-0 text-sm wrap-anywhere">
-                  {!pending && state.why && (state.aiCheck ? "The AI spam check would decide this one." : state.spam ? `This would go to Spam: ${state.why}.` : `This would reach the Inbox: ${state.why}.`)}
-                </p>
-                {!pending && state.error && <FieldError>{state.error}</FieldError>}
               </SettingBlock>
             </form>
           </DialogContent>
