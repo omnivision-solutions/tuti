@@ -81,28 +81,41 @@ function gateQuestion(team: string): Record<string, DecisionQuestion> {
         false: `The customer's own new text is in ${team}, or has no words to translate.`,
       },
     },
+    // "No" above covers two cases: written in the team's language (the conversation's language follows) and nothing of
+    // their own (a pasted log, a forwarded email: the conversation keeps its language). Asked in the same request.
+    own_words: {
+      type: "noul",
+      instructions: "Did the customer write any words of their own in this message, beyond quoted earlier emails, reply headers, signatures, legal disclaimers, \"Sent from my phone\" lines, logs, code, URLs and names?",
+      criteria: {
+        true: "The customer wrote at least a sentence or a few words of their own.",
+        false: "The message is only quoted or pasted material, with nothing the customer wrote now.",
+      },
+    },
   };
 }
+
+/** The decision model's verdict: whether to translate, and whether the customer wrote words of their own (when it doesn't). */
+type Check = { translate: boolean; ownWords: boolean };
 
 /**
  * Whether a message needs translating into the team's language, by the decision model (charged as Translation). Where
  * the server can't ask one (no OpenRouter), or it fails, the message is translated, as before: a foreign message is
  * never left untranslated to save a request.
  */
-async function needsTranslation(projectId: string, body: string, teamLanguage: string): Promise<boolean> {
+async function checkMessage(projectId: string, body: string, teamLanguage: string): Promise<Check> {
   const model = config().ai.translationCheck;
   if (model === "off" || !decisionsAvailable()) {
-    return true;
+    return { translate: true, ownWords: true };
   }
   const team = languageName(teamLanguage);
   try {
     const { meter } = await aiFor(projectId, "translation");
     const answers = await decide({ team_language: team, customer_message: body.slice(0, GATE_CHARS) }, gateQuestion(team), { meter, model, timeoutMs: 15_000 });
-    const answer = answers.needs_translation;
-    return answer?.type !== "noul" || answer.noul >= GATE_CUT;
+    const [needs, own] = [answers.needs_translation, answers.own_words];
+    return { translate: needs?.type !== "noul" || needs.noul >= GATE_CUT, ownWords: own?.type !== "noul" || own.noul >= 0.5 };
   } catch (error) {
     serverLog.warn("Asking whether a message needs translating failed: translating it", { projectId, error });
-    return true;
+    return { translate: true, ownWords: true };
   }
 }
 
@@ -340,10 +353,12 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
     throw error;
   }
   // Its language unknown (long enough to tell): the decision model says first whether there's anything to translate.
-  if (!from && !(await needsTranslation(message.projectId, message.body, teamLanguage))) {
-    // "No" also covers a message with no words of the customer's own (a pasted log, a forwarded email): a conversation
-    // whose customer's language is known keeps it, so replies still go out in it; one without takes the team's.
-    await settle({ language: teamLanguage, translationError: null }, conversation.language ? undefined : teamLanguage);
+  const check = from ? null : await checkMessage(message.projectId, message.body, teamLanguage);
+  if (check && !check.translate) {
+    // Written in the team's language: the customer's language is the team's now, so replies go out as written. Nothing
+    // of their own (a pasted log, a forwarded email): a conversation whose language is known keeps it.
+    const language = check.ownWords || !conversation.language ? teamLanguage : undefined;
+    await settle({ language: teamLanguage, translationError: null }, language);
     return { skipped: "in the team's language" };
   }
   const result = await translateText(message.body, { ...(from && { from: languageName(from) }), to: languageName(teamLanguage), about: ABOUT_MESSAGE, ask });

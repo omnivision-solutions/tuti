@@ -10,7 +10,7 @@ import { modelRequests, nextDecision, nextModelReply } from "./model";
 test.use({ viewport: { width: 1440, height: 900 } });
 
 /** The decision model's answer, asked before a customer's message is translated: it needs translating. */
-const needsTranslation = (match: string) => nextDecision({ needs_translation: 0.99 }, match);
+const needsTranslation = (match: string) => nextDecision({ needs_translation: 0.99, own_words: 0.99 }, match);
 
 /** The model's answer to a translation request: the language it says (when asked) and the one segment's text. */
 const translated = (text: string, language?: string) => JSON.stringify({ ...(language && { language }), segments: { "1": text } });
