@@ -1760,16 +1760,16 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
     { tone: "", instructions: "Friendly and plain\n\nCall the product Acme." },
   ]);
 
-  // The AI model, first on the page: a level, saved as it's chosen, with the model each role runs on under its label.
+  // The AI model, first on the page: a level, saved as it's chosen, with the model each role runs on behind its ⓘ.
   // (A server without plans has every level; ai-answers-settings.spec.ts has the plans.)
   const aiModel = team.getByRole("radiogroup", { name: "AI model" });
   await expect(aiModel.getByRole("radio")).toHaveText(["Affordable", "Balanced", "Best", "Custom"]);
   await expect(aiModel.getByRole("radio", { name: "Balanced" })).toBeChecked();
-  await expect(team.getByText("Answers Claude Haiku 5.5 · Summaries Claude Haiku 5.5", { exact: true })).toBeVisible();
+  await expect(aiModel).toHaveAccessibleDescription("Answers Claude Haiku 5.5 · Summaries Claude Haiku 5.5");
   await aiModel.getByRole("radio", { name: "Best" }).click();
   await expect(team.getByText("AI model saved")).toBeVisible();
   await expect(aiModel.getByRole("radio", { name: "Best" })).toBeChecked();
-  await expect(team.getByText("Answers Claude Opus 5.5 · Summaries Claude Sonnet 5.5", { exact: true })).toBeVisible();
+  await expect(aiModel).toHaveAccessibleDescription("Answers Claude Opus 5.5 · Summaries Claude Sonnet 5.5");
   await checkpoint(team, "team-ai-answers-settings");
 
   // A published article whose only section is close to the visitor's question (this project's own: the model fake's log is
