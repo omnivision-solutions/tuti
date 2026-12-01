@@ -45,7 +45,7 @@ const at = (language: string | null) =>
  * A published article; with `german`, its German version (written by the team, so current; `stale`: one kept up to date
  * made from an older English; `kept`: one kept up to date made from the English as it is).
  */
-async function article(title: string, body: string, german?: { title: string; slug: string; body: string; stale?: true; kept?: true }) {
+async function article(title: string, body: string, german?: { title: string; slug: string; body: string; description?: string; stale?: true; kept?: true }) {
   const { slug } = await call(createArticle, as(), { title, body });
   await call(publishArticle, as(), { slug });
   if (german) {
@@ -58,6 +58,7 @@ async function article(title: string, body: string, german?: { title: string; sl
         title: german.title,
         slug: german.slug,
         body: german.body,
+        description: german.description,
         publishedAt: new Date(),
         ...(german.stale ? { automatic: true, sourceHash: "an older English" } : german.kept ? { automatic: true, sourceHash } : { automatic: false }),
       },
@@ -90,6 +91,9 @@ test("searching at a language's address: its translations, at their slug there a
   // A translated one its German doesn't match but its English does: listed as its German version (its title, its text's
   // start), at its German page and marked as in German.
   expect(await search("card")).toEqual([{ slug: "abrechnung", title: "Abrechnung", snippet: "Mit Karte zahlen.", lang: "de" }]);
+  // One with a description there: that, rather than its text's start.
+  await article("Invoices", "Invoices come by email.", { title: "Rechnungen", slug: "rechnungen", body: "Rechnungen kommen per Post.", description: "Wo Rechnungen ankommen." });
+  expect(await search("email")).toEqual([{ slug: "rechnungen", title: "Rechnungen", snippet: "Wo Rechnungen ankommen.", lang: "de" }]);
   // At the default language's address: the team's words only.
   at(null);
   expect(await search("Karte")).toEqual([]);
