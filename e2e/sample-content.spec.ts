@@ -42,7 +42,7 @@ test("sample content from the setup, left out of Home's numbers, removed from Ho
   await owner.getByRole("checkbox", { name: /^Add sample content/ }).check();
   await checkpoint(owner, "setup-sample-content");
   await owner.getByRole("button", { name: "Continue" }).click();
-  await owner.waitForURL(`**/app/${slug}/setup?step=widget`);
+  await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
   // The portal beside the next question is opened again: it has the samples.
   await expect(owner.frameLocator('iframe[title="Portal preview"]').getByRole("link", { name: /Export reports to CSV/ })).toBeVisible();
   await owner.getByRole("link", { name: "Skip setup" }).click();

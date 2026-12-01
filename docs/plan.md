@@ -1295,7 +1295,7 @@ Decided (2026-12-01), from mocks of each:
 - [x] O6. The first run's frame: every screen as one question on the left with the live portal beside it (under it on phones), and bars for where you are in place of "Step 1 of 4". The screens' own content stays as it is. `docs/design.md`'s rule for a pane of one form names Setup: it says Setup's layout instead, and keeps the centred form for New project, Account and Welcome. Done (2026-12-01): the line of explanation under each question goes with the card's header
 - [x] O7. "Where are you coming from?": the tools as tiles with a logo and a name, the picked tool's key or address under them, the rest behind "Choose what to import". "Starting fresh" records the import step as skipped (O1): it stays in "Get set up", ticked, and Settings → Import is where to change one's mind Done (2026-12-01): closed, everything the tool has comes across, with the drafts and Private board answers; Skip records the step as skipped too; "Your help center" reads "My help site" on its tile
 - [x] O8. "What will you use?": all four ticked to begin with, a short line each, and sample content offered only to a team with no import started (Skip and "Starting fresh" both count) Done (2026-12-01): the four as tiles with their sidebar icons; a saved empty pick counts as nothing saved (all four ticked); the sample offer is one line, also gone once the project has samples
-- [ ] O9. "Make it yours" as the third screen (logo and colour, saved as Settings → Branding saves them), ending on Home; the widget and team screens go, their addresses opening Settings → Widget and Settings → Team
+- [x] O9. "Make it yours" as the third screen (logo and colour, saved as Settings → Branding saves them), ending on Home; the widget and team screens go, their addresses opening Settings → Widget and Settings → Team Done (2026-12-01): on phones the portal comes before the question on this screen, so the logo and colour show as they're picked; Skip leaves without asking, Skip setup asks first when something is picked
 - Tests: database tests for each done check, the order, Skip (two at once both stay), a finished project staying finished, and Home's numbers (for a team using everything, with and without a server whose AI can answer; one using only Feedback; and one using only Changelog, which has none); the new-project journey goes through the three screens and ends on Home with its steps ticked; Home's journey skips a step and filters the list
 
 ## Less text, one look: the sixth screen review (asked 2026-12-01)
@@ -1316,7 +1316,7 @@ Shared:
 
 - [x] C1. Settings: no line beside a page's title, on the 20 pages that have one (and above the cards on phones); `docs/design.md`'s rule for a pane's title Done (2026-12-01): `SettingsPane` and `PortalSettingsPane` lost `description`. Import's, Glossary's and AI answers' rules went behind an ⓘ (`SettingsCard`'s new `info` on From and Terms; beside Instructions); Advanced tuning's "Only owners change these." stays, above the cards
 - [x] C2. Feedback, Docs and Changelog: no line beside the title on Boards, Roadmap, Users, Docs' overview, a collection, a collection's settings and the Changelog's list
-- [ ] C3. AI model rows (Settings → Changelog, AI answers, Inbox, Autopilot): the models' names behind the row's ⓘ, so the row is one line
+- [x] C3. AI model rows (Settings → Changelog, AI answers, Inbox, Autopilot): the models' names behind the row's ⓘ, so the row is one line
 
 Account and sign-in:
 
@@ -1345,7 +1345,7 @@ Changelog:
 
 Autopilot:
 
-- [ ] C14. A post's review and the pull request popover: the reach on the status line ("Stays In progress · 42 followers") in place of "Waits for you: …"; "Open the post" as the small outline button; "(waits)" goes; completing keeps one line on its email, with "Add a comment to the email (optional)" in the box; the popover loses what its chip and the page say, and "Its activity" is "Activity"
+- [x] C14. A post's review and the pull request popover: the reach on the status line ("Stays In progress · 42 followers") in place of "Waits for you: …"; "Open the post" as the small outline button; "(waits)" goes; completing keeps one line on its email, with "Add a comment to the email (optional)" in the box; the popover loses what its chip and the page say, and "Its activity" is "Activity"
 - [x] C15. An article's review: "What changed" folds with the app's chevron; a new article's opens on "Article", without "A new article, in no collection"
 - [x] C16. Activity: "Nothing to do · 1" as a group label with the app's chevron; "Changelog: Next release"; an item's "Why" with the app's chevron
 
@@ -1353,14 +1353,14 @@ Reporting:
 
 - [x] C17. Every report: a tile is its label, number and change (no second line), "Changes are on the 30 days before." goes, and so do the dates beside the range menu
 - [x] C18. Searches, Feedback and Unanswered questions: the lines under the lists' titles go; "Write an article" and "Dismiss" are ghost buttons; the "No matching article" badge on every row goes
-- [ ] C19. AI conversations: only the exceptions keep a badge (no "Answered" on every row), and "Latest conversations" with its pills sits inside the list's section. Conversations: where they began is "Widget", "Passed from AI" and "API"
+- [x] C19. AI conversations: only the exceptions keep a badge (no "Answered" on every row), and "Latest conversations" with its pills sits inside the list's section. Conversations: where they began is "Widget", "Passed from AI" and "API"
 
 Settings:
 
 - [x] C20. Single sign-on: the three step cards go behind the row's ⓘ; the prompt block says "Paste into your coding agent."; the return address's line goes behind its ⓘ Done (2026-12-01): the round trip is the switch row's ⓘ; `AgentPrompt`'s steps are optional (Sub-folder keeps its "It will:")
 - [ ] C21. Import (after O7, which shares its component): "What to bring"'s right-hand lines go (each row has its ⓘ); the line saying where the key is goes (the link stays)
 - [ ] C22. Changelog: the Cover's two lines become one ⓘ beside "Cover"
-- [ ] C23. Languages and Glossary: "What your team writes in."; "Only English so far."; Terms' ⓘ holds what the Glossary's line and footer said; "No terms yet."
+- [x] C23. Languages and Glossary: "What your team writes in."; "Only English so far."; Terms' ⓘ holds what the Glossary's line and footer said; "No terms yet."
 - [ ] C24. One line a row: Widget's "Announcement popup"; Who's asking's "Totals a property over each post's voters." with the rest behind ⓘ; Inbox and email's "Read in your language, reply in theirs." (the credits note behind ⓘ) and "What your team reads and writes."; Developers' "No webhooks yet."; Billing's Usage line goes (the table has both numbers)
 - [ ] C25. Spam: "Matching new conversations go to Spam." goes; "The AI checks what the rules miss."; "Try a message" is one row with "Try it", opening its form in a dialog
 - [ ] C26. A new workflow: When's and If's lines go behind ⓘ; "One that's off never runs." and the summary that repeats the form go; "+ Add action"

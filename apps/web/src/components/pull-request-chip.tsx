@@ -59,6 +59,8 @@ function OutOfDate() {
 
 /** A pill (`pill`, then `after` beside it) that shows `popup` when hovered or clicked (Enter, from the keyboard). */
 function Chip({ label, pill, after, popup, part }: { label: string; pill: ReactNode; after?: ReactNode; popup: ReactNode; part?: ChipPart }) {
+  // Focus goes to the popover itself, not its first button: no ring on a button nobody picked.
+  const popover = useRef<HTMLDivElement>(null);
   return (
     <Popover open={part?.open} onOpenChange={part?.onOpenChange} onOpenChangeComplete={part?.onOpenChangeComplete}>
       <PopoverTrigger
@@ -75,7 +77,7 @@ function Chip({ label, pill, after, popup, part }: { label: string; pill: ReactN
         </span>
         {after}
       </PopoverTrigger>
-      <PopoverContent finalFocus={part?.finalFocus} className="flex w-80 flex-col gap-2 p-3 text-sm">
+      <PopoverContent ref={popover} initialFocus={popover} aria-label={label} finalFocus={part?.finalFocus} className="flex w-80 flex-col gap-2 p-3 text-sm">
         {popup}
         {part?.children}
       </PopoverContent>
@@ -123,12 +125,14 @@ export function PullRequestChip({ projectSlug, pr, byline = false, part }: { pro
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {author && <GithubAvatar login={author.login} />}
             <span className="min-w-0 truncate">
-              {author && (
+              {author ? (
                 <>
-                  {author.login} · <span title={formatDate(author.merged)}>merged {timeAgo(author.merged)}</span> ·{" "}
+                  {/* The repository, not its number again: the chip says "PR #N", and a project can have several. */}
+                  {author.login} · <span title={formatDate(author.merged)}>merged {timeAgo(author.merged)}</span> · {pr.repo}
                 </>
+              ) : (
+                `${pr.repo}#${pr.number}`
               )}
-              {pr.repo}#{pr.number}
             </span>
           </p>
           {/* After the part's actions. */}
@@ -139,7 +143,7 @@ export function PullRequestChip({ projectSlug, pr, byline = false, part }: { pro
             </a>
             {pr.id && (
               <Link href={`/app/${projectSlug}/autopilot/activity/${pr.id}`} className="hover:underline">
-                Its activity
+                Activity
               </Link>
             )}
           </div>

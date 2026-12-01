@@ -5,7 +5,7 @@ import { reportingPage } from "@/lib/reporting-page";
 
 export const metadata = { title: "Inbox · Reporting" };
 
-const ORIGINS = { widget: "Messages in the widget", email: "Email", escalation: "“Ask a person” after an AI answer", api: "The API" } as const;
+const ORIGINS = { widget: "Widget", email: "Email", escalation: "Passed from AI", api: "API" } as const;
 
 /**
  * Reporting → Inbox → Conversations: new conversations, where they began (those from AI answers among them), how soon the team replied,

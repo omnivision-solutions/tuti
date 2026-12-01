@@ -574,8 +574,8 @@ export function PartChip({
           Also from PR #{other.number}:{" "}
           <Link href={`/app/${projectSlug}/autopilot/${other.path}`} className="text-foreground underline underline-offset-4">
             {other.title}
-          </Link>{" "}
-          ({other.stale ? "out of date" : "waits"})
+          </Link>
+          {other.stale && " (out of date)"}
         </p>
       )),
     ],

@@ -1999,7 +1999,7 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   await expect(team.getByRole("link", { name: "Open on GitHub" })).toHaveAttribute("href", `https://github.com/${repo}/pull/14`);
   // Autopilot is off here, so it never read it: no who merged it when, no activity page.
   await expect(team.getByText(`${repo}#14`, { exact: true })).toBeVisible();
-  await expect(team.getByRole("link", { name: "Its activity" })).toHaveCount(0);
+  await expect(team.getByRole("dialog").getByRole("link", { name: "Activity", exact: true })).toHaveCount(0);
   await team.keyboard.press("Escape");
 
   // Four more it has already (from another repository): the ones added go past the first five.
@@ -2148,6 +2148,7 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   );
   await team.reload();
   await chip(11, "Add a dark theme").click();
-  await expect(team.getByRole("link", { name: "Its activity" })).toHaveAttribute("href", `/app/${slug}/autopilot/activity/${readId}`);
-  await expect(team.getByText(/^ada · merged .+ · /)).toContainText(`${repo}#11`);
+  await expect(team.getByRole("dialog").getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", `/app/${slug}/autopilot/activity/${readId}`);
+  // The chip says "PR #11": the byline names its repository (a project can have several), not the number again.
+  await expect(team.getByText(/^ada · merged /)).toHaveText(new RegExp(`^ada · merged [^·]+ · ${repo}$`));
 });

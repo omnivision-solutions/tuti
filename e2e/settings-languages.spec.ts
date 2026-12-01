@@ -59,7 +59,7 @@ test("an owner adds German in Settings → Languages, writes its instructions, m
     await expect(owner.getByText(`Default language: ${option}`)).toBeVisible();
     await expect(defaultLanguage).toContainText(shown);
   }
-  await expect(pane.getByText("Only English so far.", { exact: false })).toBeVisible();
+  await expect(pane.getByText("Only English so far", { exact: true })).toBeVisible();
   // No glossary to set up with one language.
   await expect(pane.getByRole("link", { name: /^Glossary/ })).toHaveCount(0);
 

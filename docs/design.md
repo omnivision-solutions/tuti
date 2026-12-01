@@ -119,9 +119,10 @@ published article's Changes keep what its edits changed.
 While a post's update waits, its review shows what's needed to decide: "What they asked" (a group label; the
 description's first lines quoted, the voters' faces with the first names and how many more, its Inbox conversations
 linked), and, under the status card in the highlight colour, the same pull request's other updates still waiting ("Also
-from PR #221: Change the theme (waits)", and when completing the post emails people and the other is an article edit or a new
-article, "Publish it first, so the email points people to docs that say how."); an article's chip popover names them too.
-Completing a post takes an optional comment of the team's, sent with the completion email and posted on the post. A pull request is a chip
+from PR #221: Change the theme", and when completing the post emails people and the other is an article edit or a new
+article, "Publish it first."); an article's chip popover names them too.
+Completing a post takes an optional comment of the team's ("Add a comment to the email (optional)"), sent with the
+completion email and posted on the post. A pull request is a chip
 (`PullRequestChip`): GitHub's mark and "PR #130" in a pill, nothing beside it on a
 review (its activity page adds its author's GitHub avatar, login and "merged 1 month
 ago"); hovering or clicking it shows its title, who merged it when, a link to it on
@@ -346,7 +347,8 @@ the list picks none to approve at once.
   with Dismiss, Stop and Publish now; one a teammate stopped says who and when it would have gone out. A post's review is what
   happens to the post and nothing else: its status change ("Open → In progress · emails up to N people" while it
   waits for the team, as approving it emails them, nobody when it goes out by itself; "Open → Completed · emails up to
-  N people"), the one comment that goes with it in a text box to edit, and one Approve (at once: the status change
+  N people"; one waiting because many follow it, "Stays In progress · 42 followers"), "Open the post" as a small outline
+  button, the one comment that goes with it in a text box to edit, and one Approve (at once: the status change
   above says whom it emails) and Dismiss in a bar at the bottom; no list of updates, no
   checkboxes, no per-pull-request summaries. Each pull request's part (what it is, why, what
   became of it, its Dismiss and Undo) is in its chip's popover, as on an article's. A link
@@ -980,9 +982,10 @@ widths, in light and dark (in development only).
   `PaneHeader`, the body centred in it, max-w-2xl for a form's card, max-w-3xl for
   settings cards, as Settings' pages.
 - **The first run** (Setup, right after "Create project"): one `Pane`, "Set up" and Skip setup in its header; one
-  question a screen on the left (a bar per step, this one and those before it in primary, "Step 1 of 4" to screen
+  question a screen on the left (a bar per step, this one and those before it in primary, "Step 1 of 3" to screen
   readers; the question as a large heading, 32px, 24px on phones; no card), and beside it, from 61rem of the shell,
-  the project's portal live in Portal settings' frame (`PortalPreview`); with less room the frame comes under the question.
+  the project's portal live in Portal settings' frame (`PortalPreview`); with less room the frame comes under the question
+  (above it on "Make it yours", whose logo and colour it shows as they're picked).
   Tuti's own chat launcher stays off it, as off Portal settings' pages: the frame shows the project's widget.
 - **`StatStrip`**: a page's numbers in one card, side by side between lines (from 40rem for four, 26rem for up to three); narrower, two tiles to a row. A number
   with `href` opens its list (the whole number, named "Needs reply: 4"); `attention` (people waiting) in the highlight colour with its dot.
@@ -1028,7 +1031,8 @@ widths, in light and dark (in development only).
   Its accessible description names the plan it needs, and choosing it opens the upgrade prompt.
 - A feature's AI settings page starts with **AI model** (`AiModelSetting`; on Autopilot's, right after its on/off
   switch, which comes first): the levels as a segmented control that
-  saves as it's chosen, the model each role runs on in one muted line under the label, and under Custom a model for
+  saves as it's chosen, the model each role runs on behind the ⓘ beside the label (a role a line; no line under the
+  label, so the row is one line), and under Custom a model for
   each role. No paragraph explaining it. A model picked from Custom's list saves at once, like a select; an id typed
   there saves on Enter or on leaving its box, with what the server refuses said under it (the one field that doesn't
   wait for the page's Save, since it belongs to the control above the form).
