@@ -484,7 +484,7 @@ the list picks none to approve at once.
   - **Accent.** "Green" on the portal means the project's accent (Settings → Branding), Tuti's green only when it has
     none: `brandCss` (`lib/colors.ts`) sets `primary`, its text, the focus `ring` and the `soft` tint and its text (at
     Tuti's own tints' lightness in each mode, in the accent's hue) on the portal's pages and the widget's panel. Used
-    sparingly: the accent is only the letter mark, the page's one filled primary, links, a docs article's collection over its title, focus rings, toggles that are
+    sparingly: the accent is only the letter mark, the page's one filled primary, links, a docs article's collection over its title (an API operation's group), an API operation's field names and its path's parameter chips, focus rings, toggles that are
     on, a vote cast (its soft tint and a thin inset ring in it, the chevron in the accent: never a fill alone, as a grey or
     black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the docs "On this page" section being read (its name and dot), the docs tree's current page (its text, a little heavier, no fill), the team's replies (a soft tint),
     the widget's header and launcher (unless Settings → Widget gives it a colour of its own, or the accent wouldn't stand

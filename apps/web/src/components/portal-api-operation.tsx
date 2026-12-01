@@ -179,7 +179,9 @@ async function Authorizations({ operation, schemes, spec }: { operation: ApiOper
     return null;
   }
   const optional = operation.auth.some((keys) => keys.length === 0);
-  const alone = ways.length === 1 && !optional;
+  // Required only when it's the doc's one way: not beside unsigned, nor beside a way left out here. (The reader drops a
+  // way it can't describe before this, with a warning to the team, so for a spec it read that way is already gone.)
+  const alone = operation.auth.length === 1 && ways.length === 1;
   const used = [...new Map(ways.flat().map((scheme) => [scheme.key, scheme])).values()];
   const note = !alone && (
     <>
@@ -284,9 +286,9 @@ async function Details({ schema, description, spec }: { schema: ApiSchema; descr
 /** A field's description: 15px/24px in the article's soft grey. */
 const FIELD_TEXT = "gap-2 text-[0.9375rem] leading-6 text-reading";
 
-/** A schema's type as chips: "enum<string>" for one with set values, its format, "nullable". */
-const typeChips = (schema: ApiSchema, t: Translate) =>
-  [schema.enum?.length ? `enum<${schema.type}>` : schema.type, schema.format, schema.nullable && t("nullable")].filter((chip): chip is string => !!chip);
+/** A schema's type as chips: "enum<string>" for one with set values (a GraphQL enum is named by its own type), its format, "nullable". */
+const typeChips = (schema: ApiSchema, t: Translate, graphql?: boolean) =>
+  [schema.enum?.length && !graphql ? `enum<${schema.type}>` : schema.type, schema.format, schema.nullable && t("nullable")].filter((chip): chip is string => !!chip);
 
 /** A body's or a response's schema: what it says of itself, then its fields. */
 function Root({ schema, graphql, spec }: { schema: ApiSchema; graphql?: boolean; spec: SpecWords }) {
@@ -348,7 +350,7 @@ async function Field({
     <li className="flex flex-col gap-2 border-b border-divider py-4">
       <div className="flex flex-wrap items-center gap-2">
         <code className={cn("font-mono text-sm font-semibold break-all text-primary", schema.deprecated && "line-through")}>{name}</code>
-        {[...typeChips(schema, t), place].map((chip, i) => chip && <Chip key={i}>{chip}</Chip>)}
+        {[...typeChips(schema, t, graphql), place].map((chip, i) => chip && <Chip key={i}>{chip}</Chip>)}
         {required && <Chip className="bg-destructive/10 text-destructive-foreground">{t("required")}</Chip>}
         {schema.deprecated && <Chip>{t("deprecated")}</Chip>}
       </div>

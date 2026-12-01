@@ -247,6 +247,8 @@ describe("an operation's page", () => {
     const optional = await pageText("create-a-post");
     expect(optional).toContain('"Bearer token"');
     expect(optional).toContain(", or none");
+    // Not required, beside unsigned (its body's field is).
+    expect(optional.match(/"children":"required"/g)).toHaveLength(1);
     // A way that needs a scheme the reference can't describe isn't named by the rest of it: the token alone isn't enough.
     await addTags();
     const partly = await pageText("set-the-tags", "tags");
