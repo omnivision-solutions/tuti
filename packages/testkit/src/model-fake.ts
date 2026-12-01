@@ -119,7 +119,7 @@ export type ModelFake = {
   /**
    * The next decision request gets these answers (in order, like replies); `match` keeps them for the
    * first request whose state (as JSON) contains it. Also `POST /_fake/decisions {answers, match?}`.
-   * A question the answers leave out is an error, like a step nobody scripted. `during` runs while the request waits
+   * They go only to a request whose every question they answer (or `*`): a request asking others takes the next that does. `during` runs while the request waits
    * for them, e.g. a slow answer (the answer is still sent after it, if the request is still there).
    */
   decide(answers: FakeDecision, match?: string, during?: () => Promise<unknown>): void;
@@ -244,11 +244,14 @@ export async function startModelFake({ embeddings: given }: { embeddings?: OpenA
         }
         decisions.push(request);
         const state = JSON.stringify(request.state);
-        let index = decisionSteps.findIndex((step) => step.match !== undefined && state.includes(step.match));
+        // Scripted answers go to a request they answer: another decision about the same text (the Inbox asks whether a
+        // message needs translating, and whether it asks for a person) doesn't take them.
+        const covers = (step: { answers: FakeDecision }) => Object.keys(request.questions).every((name) => name in step.answers || "*" in step.answers);
+        let index = decisionSteps.findIndex((step) => step.match !== undefined && state.includes(step.match) && covers(step));
         if (index === -1) {
-          index = decisionSteps.findIndex((step) => step.match === undefined);
+          index = decisionSteps.findIndex((step) => step.match === undefined && covers(step));
         }
-        const step = index === -1 ? standingDecisions.find((standing) => state.includes(standing.match)) : decisionSteps.splice(index, 1)[0];
+        const step = index === -1 ? standingDecisions.find((standing) => state.includes(standing.match) && covers(standing)) : decisionSteps.splice(index, 1)[0];
         if (!step) {
           unexpected.push(`a decision request with no answers scripted: ${state.slice(0, 200)}`);
           return send(500, { error: { message: "the model fake has no decision scripted" } });

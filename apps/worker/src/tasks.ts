@@ -22,6 +22,8 @@ const TRANSLATE_RUNS = { translateArticle: 2, translateChangelogEntry: 2, transl
  * messages can't fill the worker with waiting notices and hold back the translations they wait for. The rest wait their turn.
  */
 const NOTICE_RUNS = 4;
+/** Customers' messages translated at once on the whole server (most take seconds; a long one minutes). */
+const MESSAGE_TRANSLATION_RUNS = 6;
 /**
  * How long a capped notice may wait its turn before Hatchet drops it (its default is 5 minutes, which a burst can pass):
  * an email is still news within the hour (and conversation-notices-resubmit finds one dropped); a push is for now.
@@ -111,6 +113,14 @@ export function taskOptions(key: JobKey) {
     ...((key === "conversationMessage" || key === "conversationPush") && {
       scheduleTimeout: NOTICE_QUEUE[key],
       concurrency: [...(own ? [own] : []), { expression: `'${job.name}'`, maxRuns: NOTICE_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
+    }),
+    // A long message's request may take up to 5 minutes (translationTimeout), and one that failed its checks is asked
+    // again: past Hatchet's default 60 seconds. A few at once on the whole server, so a burst of long messages (or a slow
+    // provider) can't hold every worker slot that long; the rest wait their turn, up to a day, rather than Hatchet's 5 minutes.
+    ...(key === "translateMessage" && {
+      executionTimeout: "15m" as const,
+      scheduleTimeout: "24h" as const,
+      concurrency: [...(own ? [own] : []), { expression: "'translate-message'", maxRuns: MESSAGE_TRANSLATION_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
     }),
     // No read starts after 8 minutes (SYNC_BUDGET_MS), and each has 15 seconds.
     ...(key === "syncApiReferences" && { executionTimeout: "10m" as const }),

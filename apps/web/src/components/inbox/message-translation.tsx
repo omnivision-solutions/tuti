@@ -13,8 +13,11 @@ import { errorMessage, useTRPCClient } from "@/components/trpc";
 /** The line under a translated message: muted, and on the team's green bubble in its text colour (the bubble's own rule). */
 const LINE = "inbox-translation mt-1 flex flex-wrap items-center gap-x-1 text-xs leading-4.5 text-muted-foreground [&>svg]:size-3.25 [&>svg]:flex-none";
 const TOGGLE = "cursor-pointer font-medium underline underline-offset-2";
-/** How long "Translating…" shows after Try again, at most. */
-const RETRY_SHOWN_MS = 60_000;
+/**
+ * How long "Translating…" shows after Try again, at most: a long message the provider is too slow for gets 4 tries
+ * (translate-message's retries), each two requests of up to 5 minutes, and a few minutes of backoff between them.
+ */
+const RETRY_SHOWN_MS = 45 * 60_000;
 
 /**
  * The conversation's messages Try again queued again: it re-queues every customer message whose translation failed, so
@@ -24,11 +27,11 @@ const RetriedTranslations = createContext<{ retried: ReadonlySet<string>; markRe
 
 /**
  * Around a conversation's messages: `failed`, the ids of those whose translation failed as the page was rendered (what
- * Try again re-queues). "Translating…" shows on them for a minute at most once Try again has queued them.
+ * Try again re-queues). "Translating…" shows on them for 45 minutes at most once Try again has queued them.
  */
 export function TranslationRetries({ failed, children }: { failed: string[]; children: ReactNode }) {
   const [retried, setRetried] = useState<ReadonlySet<string>>(new Set());
-  // ponytail: a minute, not the job's own word; a retry the job skips (nothing to translate after all) leaves no trace to
+  // ponytail: a fixed time, not the job's own word; a retry the job skips (nothing to translate after all) leaves no trace to
   // wait on. A translation or failure later still shows through the live refresh.
   useEffect(() => {
     if (retried.size === 0) {
@@ -95,7 +98,15 @@ export function MessageTranslation({
   // Where the keyboard's focus goes once Try again's line is gone.
   const textRef = useRef<HTMLParagraphElement>(null);
   const bodyShown = teamText === null || other;
-  const line = translationLine({ teamText, error, fromTeam, retried: retried.has(id) || retrying });
+  // Its language as Try again found it: one known since (the job settled it in the team's language, or with nothing to
+  // translate) ends "Translating…" without waiting for the clock.
+  const [languageBefore, setLanguageBefore] = useState(language);
+  // A failure showing is a new starting point too: a second Try again waits for the job again.
+  if ((!retried.has(id) || error !== null) && languageBefore !== language) {
+    setLanguageBefore(language);
+  }
+  const settled = languageBefore === null && language !== null;
+  const line = translationLine({ teamText, error, fromTeam, retried: (retried.has(id) && !settled) || retrying });
   const name = language && nativeLanguageName(language);
   return (
     <div>

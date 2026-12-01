@@ -1,14 +1,16 @@
-import type { Doc } from "@tuti/content";
+import { docHeadings, type Doc } from "@tuti/content";
 import { prisma } from "@tuti/db";
 import { aiEnabled, LANGUAGE_CODES } from "@tuti/shared";
 import { z } from "zod";
 
 import { NO_AI_WAITING } from "@/lib/changelog-versions";
+import { languagePrefix } from "@/lib/language-addresses";
 
 import { articleLanguages } from "../changelog-languages";
 import { displayDoc } from "../content";
+import { portalAddress } from "../custom-domains";
 import { mediaUrls } from "../media-urls";
-import { defineOperation } from "./define";
+import { actingUserId, defineOperation } from "./define";
 import { behindChanges, readArticleVersion, saveArticleVersionText } from "./translations";
 
 /** An article's versions in other languages, from its editor's language pill (docs/plan.md L11): the editor's read and its Save. */
@@ -37,24 +39,31 @@ export const getArticleLanguageVersion = defineOperation({
         version: z.unknown(),
         languages: z.array(z.unknown()),
         defaultName: z.string(),
-        /** The article in its default language: the way back. */
+        /** The way back, as the article's editor in its default language has it: its collection, else Docs. */
         back: z.object({ href: z.string(), label: z.string() }),
+        /** The version on the help center: null while it isn't published there, or the article is served nowhere public. */
+        url: z.string().nullable(),
+        /** Its caller can open Settings → Languages (an owner or admin): the language picker links there. */
+        canManageLanguages: z.boolean(),
         behind: z.object({ sections: z.array(z.string()), gone: z.array(z.unknown()), ask: z.unknown() }),
         /** What changed in the default language in the sections behind it. */
         changes: z.array(z.unknown()),
         mediaUrls: z.record(z.string(), z.string()).nullable(),
         /** Update those sections is offered (AI on). */
         ai: z.boolean(),
+        /** The text column's width, the default language's editor's (its text has two or more headings): the same in every language. */
+        wide: z.boolean(),
       })
       .nullable(),
   }),
-  run: async ({ projectId }, input) => {
-    const [article, project] = await Promise.all([
+  run: async ({ actor, projectId }, input) => {
+    const [article, project, member] = await Promise.all([
       prisma.article.findFirst({
         where: { projectId, slug: input.slug, deletedAt: null },
-        select: { slug: true, title: true, body: true, content: true, publishedAt: true, sample: true, changes: { select: { title: true } } },
+        select: { slug: true, title: true, body: true, content: true, publishedAt: true, sample: true, listing: true, collection: { select: { slug: true, name: true } }, changes: { select: { content: true, body: true, collection: { select: { slug: true, name: true } } } } },
       }),
       prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } }),
+      prisma.teamMember.findUnique({ where: { projectId_userId: { projectId, userId: actingUserId(actor) } }, select: { role: true } }),
     ]);
     const languages = article && (await articleLanguages(projectId, project.slug, article));
     const opened = languages?.slice(1).find((one) => one.code === input.language);
@@ -77,20 +86,31 @@ export const getArticleLanguageVersion = defineOperation({
       content: (text?.content ?? displayDoc(article)) as Doc,
       own: text !== null,
       draft: read.draft !== null,
+      /** Out on the help center (a draft on top or not). */
+      published: read.publishedAt !== null,
     };
     const changes = behind.sections.length > 0 ? await behindChanges(projectId, article.slug, code) : [];
     // Its media: the version's text, and what changed in the default language's since (its diffs).
     const media = await mediaUrls(version.content, ...changes.flatMap((change) => [change.before, change.after].filter((doc) => doc !== null)));
+    // The way back: the English editor's, from its unpublished changes' collection if it has some (docs.article's `edited`).
+    const edited = article.changes ?? article;
+    const { collection } = edited;
     return {
       view: {
         version,
         languages,
         defaultName: languages[0]!.name,
-        back: { href: languages[0]!.href, label: (article.changes ?? article).title },
+        back: collection
+          ? { href: `/app/${project.slug}/docs/collections/${collection.slug}`, label: collection.name }
+          : { href: `/app/${project.slug}/docs`, label: "Docs" },
+        // Its English address, which the help center sends on to the version's own.
+        url: version.published && article.listing !== "HIDDEN" && article.listing !== "AI_ONLY" ? `${await portalAddress(project.slug)}${languagePrefix(code)}/docs/${article.slug}` : null,
         behind,
         changes,
         mediaUrls: media,
         ai: aiEnabled(),
+        wide: docHeadings(displayDoc(edited)).length >= 2,
+        canManageLanguages: member?.role === "OWNER" || member?.role === "ADMIN",
       },
     };
   },

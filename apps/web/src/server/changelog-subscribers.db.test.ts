@@ -2026,7 +2026,7 @@ test("subscribed on a German page: the confirmation email is German, its link op
   expect(await subscribeToChangelog(project.slug, email, "de")).toEqual({ sentTo: email });
   const message = await mailbox.latestTo(email);
   expect(message.subject).toBe(`Updates von ${project.name} per E-Mail bestätigen`);
-  expect(message.text).toContain(`Bestätige, um die Changelog-Einträge zu bekommen, die ${project.name} an Abonnenten mailt`);
+  expect(message.text).toContain(`Bestätige, um die Neuigkeiten zu bekommen, die ${project.name} an Abonnenten mailt`);
   const link = new URL(message.text.split(/\s+/).find((word) => word.includes("/changelog/subscription?"))!);
   expect(link.pathname).toBe("/de/changelog/subscription");
   // Its page, at that address.

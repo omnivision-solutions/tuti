@@ -77,6 +77,8 @@ export const getDocsArticle = defineOperation({
         mediaUrls: z.record(z.string(), z.string()).nullable(),
         screenshots: z.unknown(),
         canTakeScreenshots: z.boolean(),
+        /** Its caller can open Settings → Languages (an owner or admin): the language picker links there. */
+        canManageLanguages: z.boolean(),
         askAi: z.object({ paused: z.boolean() }).nullable(),
         imageEditing: z.object({ credits: z.boolean(), paused: z.boolean(), logo: z.unknown() }).nullable(),
         findings: z.array(z.unknown()).optional(),
@@ -205,6 +207,7 @@ export const getDocsArticle = defineOperation({
         mediaUrls: media,
         screenshots,
         canTakeScreenshots: member?.role === "OWNER" || member?.role === "ADMIN",
+        canManageLanguages: member?.role === "OWNER" || member?.role === "ADMIN",
         askAi: aiEnabled() ? { paused } : null,
         // Edit with AI on the text's images (AI images): the project's logo to work from, the editor's own image first.
         imageEditing: imagesOn ? { credits: creditsEnabled(), paused, logo } : null,
