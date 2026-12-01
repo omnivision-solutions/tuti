@@ -507,6 +507,15 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(team.getByRole("heading", { level: 1 })).toHaveText("Help center");
   await expect(team.getByRole("heading", { name: "Reporting", level: 2 })).toBeVisible();
   // A tile's label on two lines (Searches that found nothing) moves the row's numbers with it: they line up.
+  const lines = (label: string) =>
+    stat(label)
+      .getByText(label, { exact: true })
+      .evaluate((element) => {
+        const text = document.createRange();
+        text.selectNodeContents(element);
+        return text.getClientRects().length;
+      });
+  expect(await lines("Searches that found nothing")).toBe(2);
   const tops = await Promise.all(
     ["Article views", "Searches", "Searches that found nothing", "Found it helpful"].map(async (label) => (await stat(label).locator(".font-heading").boundingBox())!.y),
   );
