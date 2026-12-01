@@ -1337,7 +1337,7 @@ Docs:
 
 - [ ] C10. Docs' overview and a collection: the footer line and "Readers see the published version until you publish." go; "Review Autopilot edit" is "Review"; Verify is one line, "Check articles against your code", with "Verify all"; a collection's "Drag rows to reorder them; readers see this order." goes
 - [ ] C11. The article editor: the published date moves into the pill's tooltip; a new article loses "Not saved yet", its summary's hint becomes the placeholder "Shows in search results and link previews", and its body's is "Type / for headings, lists and more"; History loses its explanation and its empty state is "No earlier versions yet"
-- [ ] C12. The Verify panel: "Checked 3 minutes ago"; the counts row goes; "Fix ready" with "Review"; "How it works" behind an ⓘ beside "Verify"
+- [x] C12. The Verify panel: "Checked 3 minutes ago"; the counts row goes; "Fix ready" with "Review"; "How it works" behind an ⓘ beside "Verify" Done (2026-12-01): a run says "Checked <time>" without the title; the counts row and its spoken sentence went (the title and "Still true (n)" say them); "How Verify works" is the ⓘ, shown when Verify can run
 
 Changelog:
 
