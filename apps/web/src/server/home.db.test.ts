@@ -322,7 +322,7 @@ test("Get set up follows what the team picked after Create project; a project wi
   }
 });
 
-test("Home groups what needs the team, customers waiting first, five of each with how many; counts Autopilot's posts and articles to review, and offers no merge Feedback wouldn't list", async () => {
+test("Home lists the newest of what waits across kinds, a kind's oldest when filtered, with how many of each; counts Autopilot's posts and articles to review, and offers no merge Feedback wouldn't list", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   actAs(owner);
@@ -350,6 +350,8 @@ test("Home groups what needs the team, customers waiting first, five of each wit
   const scheduled = await prisma.codeChange.create({
     data: { projectId: project.id, repoId: 1, repo: "acme/app", number: 102, url: "https://github.com/acme/app/pull/102", title: "Change 102", author: "octo", mergedAt: ago(1), state: "READY" },
   });
+  // Suggested two days ago, all but that one, suggested now.
+  await prisma.codeChangeAction.updateMany({ where: { codeChange: { projectId: project.id } }, data: { createdAt: ago(2) } });
   await prisma.codeChangeAction.create({ data: { codeChangeId: scheduled.id, kind: "NEW_ARTICLE", probability: 0.99, status: "SCHEDULED", dueAt: new Date(Date.now() + DAY) } });
   // A possible duplicate whose post was merged meanwhile: settled.
   const ids = await Promise.all(["Dark mode", "Night theme", "Dark theme"].map(async (title) => {
@@ -359,9 +361,9 @@ test("Home groups what needs the team, customers waiting first, five of each wit
   await prisma.post.update({ where: { id: ids[2]! }, data: { duplicateOfId: ids[0]!, status: "CLOSED" } });
   await prisma.duplicateSuggestion.create({ data: { projectId: project.id, postId: ids[2]!, originalId: ids[1]!, similarity: 0.9 } });
 
-  // 20 conversations waiting a day, and one set back to Open by hand whose last message is a week old: it's among the oldest.
+  // 20 conversations waiting about a day (each a minute after the one before), and one set back to Open by hand whose last message is a week old: it's among the oldest.
   await prisma.conversation.createMany({
-    data: Array.from({ length: 20 }, (_, i) => ({ projectId: project.id, number: i + 1, subject: `Question ${i + 1}`, status: "OPEN" as const, origin: "API" as const, lastMessageAt: ago(1), waitingSince: ago(1) })),
+    data: Array.from({ length: 20 }, (_, i) => ({ projectId: project.id, number: i + 1, subject: `Question ${i + 1}`, status: "OPEN" as const, origin: "API" as const, lastMessageAt: ago(1), waitingSince: new Date(ago(1).getTime() + i * 60_000) })),
   });
   await prisma.conversation.create({ data: { projectId: project.id, number: 21, subject: "Reopened", status: "OPEN", origin: "API", lastMessageAt: ago(7) } });
 
@@ -373,10 +375,11 @@ test("Home groups what needs the team, customers waiting first, five of each wit
     ["review", "To review", 104],
     ["triage", "To triage", 2],
   ]);
-  // All: the most recent eight across kinds, oldest first. The week-old conversation is too old to be among them.
-  expect(home.attention).toHaveLength(8);
-  expect(home.attention.map((item) => item.title)).not.toContain("Reopened");
-  expect(home.attention.map((item) => item.at.getTime())).toEqual(home.attention.map((item) => item.at.getTime()).toSorted((a, b) => a - b));
+  // All: the most recent eight across kinds, oldest first: the five newest conversations, then the two posts and the
+  // update suggested now (not the ones from two days ago).
+  expect(home.attention.slice(0, 5).map((item) => item.title)).toEqual(["Question 16", "Question 17", "Question 18", "Question 19", "Question 20"]);
+  expect(home.attention.slice(5).map((item) => item.kind).toSorted()).toEqual(["review", "triage", "triage"]);
+  expect(home.attention.find((item) => item.kind === "review")?.scheduled).toBeDefined();
   // One kind: its first eight, the oldest first: the one reopened by hand a week ago, then the day-old ones.
   const replies = (await homeOverview(project.id, project.slug, "replies")).attention;
   expect([replies.length, replies[0]!.title]).toEqual([8, "Reopened"]);
