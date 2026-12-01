@@ -59,10 +59,12 @@ export function AppHeader({ projects, fallbackSlug }: { projects: ProjectSummary
         return;
       }
       // Reserve the row as it approaches the top, but only its remaining coverage if its parent pushes it offscreen.
+      // Under the out-of-credits strip (AiPaused) where there is one: scroll padding adds that itself (--app-top).
+      const strip = document.querySelector<HTMLElement>('[data-slot="out-of-credits"]')?.offsetHeight ?? 0;
       const height = phone.matches
         ? ref.current!.offsetHeight
         : getComputedStyle(toolbar).position === "sticky"
-          ? Math.max(0, Math.min(toolbar.offsetHeight, toolbar.getBoundingClientRect().bottom))
+          ? Math.max(0, Math.min(toolbar.offsetHeight, toolbar.getBoundingClientRect().bottom - strip))
           : 0;
       // Only when it changes: a new value restyles the whole page.
       const root = document.documentElement.style;
@@ -86,8 +88,9 @@ export function AppHeader({ projects, fallbackSlug }: { projects: ProjectSummary
     // Renamed while it's up there: the page's refresh changes its text in place.
     const renamed = new MutationObserver(show);
     const watch = () => {
-      // A desktop load has no bar height. Measure afresh when turning to a phone.
-      const bar = ref.current!.offsetHeight;
+      // A desktop load has no bar height. Measure afresh when turning to a phone. Its bottom edge: under the
+      // out-of-credits strip (AiPaused) where there is one.
+      const bar = ref.current!.offsetHeight + (document.querySelector<HTMLElement>('[data-slot="out-of-credits"]')?.offsetHeight ?? 0);
       observer = new IntersectionObserver(
         ([entry]) => {
           // Gone upwards, not below the screen or hidden for screen readers (an editor's title field says it).
@@ -135,7 +138,7 @@ export function AppHeader({ projects, fallbackSlug }: { projects: ProjectSummary
 
   return (
     // Phones keep a compact menu and path, with PageActions over its right end. Wider screens use the page's own header.
-    <header ref={ref} className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background pr-12 pl-4 topbar:hidden">
+    <header ref={ref} className="sticky top-(--app-top) z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background pr-12 pl-4 topbar:hidden">
       <SidebarTrigger className="-ml-1" />
       <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-center" />
       {/* Where the page is: the project, then its part ("Acme / Feedback"), till the page's
