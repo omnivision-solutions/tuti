@@ -991,6 +991,9 @@ widths, in light and dark (in development only).
   the project's portal live in Portal settings' frame (`PortalPreview`); with less room the frame comes under the question
   (above it on "Make it yours", whose logo and colour it shows as they're picked).
   Tuti's own chat launcher stays off it, as off Portal settings' pages: the frame shows the project's widget.
+- **Home**: one `Pane`, "Home" alone in its header; the last 30 days' numbers, Get set up while steps are left, then
+  "Waiting on you" with Trending feedback in a narrower column beside it (from 60rem of the shell; under it on phones).
+  Each trending post has a muted bar for its votes this week, against the top post's, and the number.
 - **`StatStrip`**: a page's numbers in one card, side by side between lines (from 40rem for four, 26rem for up to three); narrower, two tiles to a row. A number
   with `href` opens its list (the whole number, named "Needs reply: 4"); `attention` (people waiting) in the highlight colour with its dot.
 - **Pill buttons**: every `Button` in the admin is a pill (`--button-radius`, set while the sidebar's shell is on

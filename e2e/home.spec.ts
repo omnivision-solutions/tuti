@@ -25,6 +25,10 @@ test("Home: what waits on the team as one list, the most recent across kinds, ol
   }
   await api("/posts", { board: "feature-requests", title: "Calendar view" });
   await api("/posts/8", { status: "planned" }, "PATCH");
+  // Votes this week beyond each author's own: two more on Dark mode, one more on Exports (the rest trend with one each).
+  for (const [number, voter] of [[1, "ada"], [1, "bo"], [2, "ada"]] as const) {
+    await api(`/posts/${number}/vote`, { voted: true, author: { id: `e2e-${voter}`, name: voter, email: `e2e-${voter}-${slug}@example.com` } });
+  }
   // A sample post (as Home's "Add sample content" makes), with an update waiting on it below.
   await api("/posts", { board: "feature-requests", title: "Try exporting to PDF" });
   // A customer waiting for a reply, after them.
@@ -119,6 +123,19 @@ test("Home: what waits on the team as one list, the most recent across kinds, ol
   // With no Add sample content on the page, the step's button is the filled primary.
   await expect(step).toHaveClass(/\bbg-primary\b/);
   await expect(owner.getByRole("button", { name: "Add sample content" })).toHaveCount(0);
+  // Trending feedback in a column beside "Waiting on you", each post with its votes this week, the top one's bar the longest.
+  const trending = owner.getByRole("region", { name: "Trending feedback" });
+  const trendingRows = trending.getByRole("listitem");
+  await expect(trendingRows).toHaveCount(5);
+  await expect(trendingRows.nth(0)).toContainText(/^Dark mode\s*\+3 votes this week$/);
+  await expect(trendingRows.nth(1)).toContainText(/^Exports\s*\+2 votes this week$/);
+  for (const row of (await trendingRows.all()).slice(2)) await expect(row).toContainText(/\+1 vote this week$/);
+  const bars = await trendingRows.evaluateAll((rows) => rows.map((row) => row.querySelector("[aria-hidden] > span")!.getBoundingClientRect().width));
+  expect(Math.max(...bars.slice(1))).toBeLessThan(bars[0]!);
+  const besideBox = (await trending.boundingBox())!;
+  const listBox = (await attention.boundingBox())!;
+  expect(besideBox.x).toBeGreaterThanOrEqual(listBox.x + listBox.width);
+  expect(besideBox.y).toBeLessThan(listBox.y + listBox.height);
   await checkpoint(owner, "home");
 
   // On a phone: a row's title and its meta read in two lines; Autopilot's buttons go under them, not beside.
@@ -132,6 +149,10 @@ test("Home: what waits on the team as one list, the most recent across kinds, ol
   for (const row of await waiting(owner).all()) {
     expect((await row.locator("a").first().boundingBox())!.height).toBeLessThanOrEqual(lineHeight * 2.5);
   }
+  // Trending feedback under the list, within the screen's width (its numbers too).
+  expect((await trending.boundingBox())!.y).toBeGreaterThanOrEqual((await attention.boundingBox())!.y + (await attention.boundingBox())!.height);
+  const topNumber = (await trendingRows.first().getByText("+3").boundingBox())!;
+  expect(topNumber.x + topNumber.width).toBeLessThanOrEqual(390);
   await checkpoint(owner, "home-phone");
   // The pills scroll sideways on a phone rather than widening the page.
   await owner.goto(`/app/${slug}?show=review`);

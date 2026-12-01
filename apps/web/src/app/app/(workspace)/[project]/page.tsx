@@ -43,11 +43,12 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
     redirect(`/app/${slug}`);
   }
   const importShown = imported && onHome(imported);
+  const topThisWeek = Math.max(...overview.trending.map((post) => post.thisWeek));
 
   return (
     <PaneLayout>
       <Pane aria-label="Home">
-        <PaneHeader title="Home" description="What needs the team, and what's left to set up." />
+        <PaneHeader title="Home" />
         <PaneBody className="p-4 @min-[48rem]/app:px-6 @min-[48rem]/app:py-7">
           <div className="mx-auto flex max-w-4xl flex-col gap-8">
       {/* The last 30 days against the 30 before, each tile opening its list or Reporting page; on a plan without Reporting, made-up numbers
@@ -97,6 +98,8 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
         </HomeSection>
       )}
       {overview.setup && admin && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={overview.setup} quiet={!overview.started} can={{ answers: answersEnabled(), autopilot: included && codeChangesEnabled() }} after="home-attention" />}
+      {/* Trending feedback in a narrower column beside "Waiting on you" where both fit, under it with less room. */}
+      <div className={overview.trending.length > 0 ? "grid grid-cols-1 items-start gap-8 @min-[60rem]/app:grid-cols-[minmax(0,1fr)_18rem]" : "contents"}>
       <HomeSection
         title="Waiting on you"
         headingId="home-attention"
@@ -201,12 +204,24 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
                       {post.title}
                     </Link>
                   }
-                  meta={`+${post.thisWeek} this week · ${post.voteCount} ${post.voteCount === 1 ? "vote" : "votes"}`}
+                  meta={
+                    // Its votes this week as a bar, against the top post's.
+                    <span className="mt-1.5 flex items-center gap-2">
+                      <span aria-hidden className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
+                        <span className="block h-full rounded-full bg-muted-foreground/40" style={{ width: `${(post.thisWeek / topThisWeek) * 100}%` }} />
+                      </span>
+                      <span className="tabular-nums">
+                        +{post.thisWeek}
+                        <span className="sr-only">{post.thisWeek === 1 ? " vote this week" : " votes this week"}</span>
+                      </span>
+                    </span>
+                  }
                 />
               ))}
             </ItemList>
         </HomeSection>
       )}
+      </div>
       {paused.length > 0 && (
         <HomeSection
           title="Paused"
