@@ -1341,7 +1341,7 @@ Docs:
 
 Changelog:
 
-- [ ] C13. The entry editor: the cover's drop hint goes (the size in its button's tooltip); "All users" under "Everyone" and the "Ships" label over "Posts" go; the body's placeholder is "What's new, and how to use it"; comments say "No comments yet", and nothing on a draft; the email row says "Not sent"; on phones the title wraps; pull requests show five, then "Show 12 more"
+- [x] C13. The entry editor: the cover's drop hint goes (the size in its button's tooltip); "All users" under "Everyone" and the "Ships" label over "Posts" go; the body's placeholder is "What's new, and how to use it"; comments say "No comments yet", and nothing on a draft; the email row says "Not sent"; on phones the title wraps; pull requests show five, then "Show 12 more"
 
 Autopilot:
 
