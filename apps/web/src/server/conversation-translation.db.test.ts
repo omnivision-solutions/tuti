@@ -209,13 +209,27 @@ test("a message the decision model finds in the team's language isn't translated
   expect(await prisma.aiUsage.count({ where: { projectId: project.id, feature: "translation" } })).toBe(3);
 });
 
-test("a message the decision model says needs nothing, in a conversation whose customer's language is known (a pasted log), keeps that language for replies", async () => {
+test("a message with nothing of the customer's own (a pasted log) goes to the translation model as before, and doesn't change the conversation's language", async () => {
   const { team, project, conversation } = await german();
+  const log = "TypeError: Cannot read properties of undefined (reading 'export') at ReportPage.render (reports.js:42)";
   model.decide({ needs_translation: 0.02, own_words: 0.03 }, "TypeError");
-  await customerWrites(project.id, conversation.id, "TypeError: Cannot read properties of undefined (reading 'export') at ReportPage.render (reports.js:42)");
+  // The model gives it back as it was, in English.
+  model.reply(translated(log, "en"));
+  await customerWrites(project.id, conversation.id, log);
   expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversation.id } })).toMatchObject({ language: "de" });
   model.reply(translated("Danke, wir sehen es uns an."));
   expect(await call(translateReply, team, { number: 1, body: "Thanks, we're looking into it." })).toMatchObject({ status: "translated", language: "de" });
+});
+
+test("a forwarded email in another language, with nothing of the customer's own, is still translated", async () => {
+  const { project, team } = await setup();
+  // Only the bank's German email, forwarded: the decision model finds no words of the customer's own.
+  model.decide({ needs_translation: 0.01, own_words: 0.02 }, "Berichtsseite");
+  model.reply(translated(ENGLISH, "de"));
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ teamText: ENGLISH, language: "de" });
+  // Not what the customer writes in: the conversation's language isn't taken from it.
+  expect(await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ language: null });
 });
 
 test("a decision that fails doesn't keep a message from being translated", async () => {
