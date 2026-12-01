@@ -14,17 +14,15 @@ import type { VerificationView } from "@/server/operations/verify";
 
 import { VerifyPoll } from "./verify-poll";
 
-/** Each verdict's words and colours: still true green (soft), out of date in the highlight (it needs the team), can't tell neutral. */
+/** Each verdict's words and colour: still true green (soft), out of date in the highlight (it needs the team), can't tell neutral. */
 const VERDICTS = {
-  current: { label: "Still true", dot: "bg-primary", pill: "bg-soft" },
+  current: { label: "Still true", pill: "bg-soft" },
   outdated: {
     label: "Out of date",
-    dot: "bg-highlight-foreground",
     pill: "bg-highlight text-highlight-foreground",
   },
   unclear: {
     label: "Can't tell",
-    dot: "bg-muted-foreground",
     pill: "bg-muted",
   },
 } as const;
@@ -45,7 +43,7 @@ function fixStatus(fix: NonNullable<VerificationView["fix"]>): string {
   const by = fix.decidedBy ? ` by ${fix.decidedBy}` : "";
   switch (fix.status) {
     case "waiting":
-      return "Its fix waits for you";
+      return "Fix ready";
     case "approved":
       return `Its fix was published${by}`;
     case "undone":
@@ -57,7 +55,7 @@ function fixStatus(fix: NonNullable<VerificationView["fix"]>): string {
 
 /**
  * An article's Verify panel (its editor's `?verify`): Verify, when it can run (else why not), and its verification
- * history (`runs`, docs.article's), newest first, each run's commit and counts, what it found per statement folded
+ * history (`runs`, docs.article's), newest first, each run's commit, what it found per statement folded
  * away, and its fix. While its latest run goes, it asks (VerifyPoll), which settles one that stopped.
  */
 export function ArticleVerify({
@@ -67,10 +65,9 @@ export function ArticleVerify({
   stale = false,
   summaries: summaryOf,
   unavailable,
-  provider,
 }: {
   projectSlug: string;
-  article: { id: string; slug: string; title: string };
+  article: { id: string; slug: string };
   runs: VerificationView[];
   /** Its latest run is stored as running but past the cutoff (its job died; it reads as failed): asked about, which settles it. */
   stale?: boolean;
@@ -78,7 +75,6 @@ export function ArticleVerify({
   summaries: Record<string, ReturnType<typeof fixSummary>>;
   /** Why Verify can't run now (null: it can). */
   unavailable: string | null;
-  provider: string;
 }) {
   const summaries = new Map(Object.entries(summaryOf));
   return (
@@ -116,7 +112,7 @@ export function ArticleVerify({
               {run.state === "done" && run.counts.outdated > 0 ? `${plural(run.counts.outdated, "statement")} ${run.counts.outdated === 1 ? "is" : "are"} out of date` : stateLabel(run)}
             </CardTitle>
             <CardDescription>
-              {stateLabel(run)} “{article.title}”{" "}
+              {stateLabel(run)}{" "}
               <time dateTime={run.createdAt} title={run.createdAt} className="font-normal text-muted-foreground" suppressHydrationWarning>
                 {timeAgo(new Date(run.createdAt))}
               </time>
@@ -133,29 +129,6 @@ export function ArticleVerify({
           </CardHeader>
           {((run.state === "done" || run.state === "changed") && run.statements.length > 0) || run.fix ? (
             <CardContent className="flex flex-col gap-4">
-              {(run.state === "done" || run.state === "changed") && run.statements.length > 0 && (
-                // The counts, each in its verdict's colour; said as one sentence to the ear.
-                <p className="docs-verify-counts flex flex-wrap gap-2 justify-between [&_>_span:not(.sr-only)]:bg-transparent [&_>_span:not(.sr-only)]:border-0 [&_>_span:not(.sr-only)]:rounded-none [&_>_span:not(.sr-only)]:p-0 [&_>_span:not(.sr-only)]:shadow-none [&_>_span:not(.sr-only)]:ring-0 [&_>_span:not(.sr-only)]:text-xs [&_>_span:not(.sr-only)_>_span]:hidden">
-                  <span className="sr-only">
-                    {plural(run.counts.current, "statement")} still true · {run.counts.outdated} out of date · {run.counts.unclear} it can&apos;t tell
-                  </span>
-                  {(["outdated", "unclear", "current"] as const).map((verdict) => (
-                    <span
-                      key={verdict}
-                      aria-hidden
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
-                        VERDICTS[verdict].pill,
-                        // What needs the team reads first.
-                        verdict === "outdated" && run.counts.outdated > 0 && "font-semibold ring-1 ring-highlight-foreground/40",
-                      )}
-                    >
-                      <span className={cn("size-1.5 rounded-full", VERDICTS[verdict].dot)} />
-                      {run.counts[verdict]} {VERDICTS[verdict].label.toLowerCase()}
-                    </span>
-                  ))}
-                </p>
-              )}
               {run.statements.length > 0 && (
                 <Folded summary="What it found" open>
                   <ul className="flex flex-col divide-y text-sm">
@@ -206,15 +179,6 @@ export function ArticleVerify({
           ) : null}
         </Card>
       ))}
-      {!unavailable && (
-        <Folded summary="How it works">
-          <p className="text-[13px] text-muted-foreground">
-            It reads your repository&apos;s default branch at its latest commit and finds what&apos;s still true, what&apos;s out of date and what it
-            can&apos;t tell. It sends the files it reads to {provider}, with files that hold secrets left out and secret-looking strings masked.
-            What&apos;s out of date is fixed as an edit for you to review.
-          </p>
-        </Folded>
-      )}
     </>
   );
 }
@@ -222,7 +186,7 @@ export function ArticleVerify({
 function VerificationFix({ fix, projectSlug, articleId, summary }: { summary?: string | null; fix: NonNullable<VerificationView["fix"]>; projectSlug: string; articleId: string }) {
   return <div className="mt-2 flex w-full items-center justify-between gap-2 text-xs">
     <span className="flex min-w-0 flex-col gap-1"><span>{fixStatus(fix)}</span>{summary && <span className="text-muted-foreground">{summary}</span>}</span>
-    {fix.status === "waiting" && <Link href={`/app/${projectSlug}/autopilot/articles/${articleId}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-7 px-2 text-xs")}>Review it</Link>}
+    {fix.status === "waiting" && <Link href={`/app/${projectSlug}/autopilot/articles/${articleId}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-7 px-2 text-xs")}>Review</Link>}
   </div>;
 }
 

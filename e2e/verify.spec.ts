@@ -40,12 +40,16 @@ test("Verify checks an article against the repository: its history, and its fix 
     article,
   );
 
-  // Verify is an icon in the editor's top bar, beside History: a panel saying what it sends where.
+  // Verify is an icon in the editor's top bar, beside History: a panel whose ⓘ says what it sends where.
   await owner.goto(`/app/${slug}/docs/${articleSlug}`);
   await owner.getByRole("button", { name: "Verify", exact: true }).click();
   await owner.waitForURL(`**/app/${slug}/docs/${articleSlug}?verify`);
   const panel = owner.getByRole("complementary", { name: "Article tools" });
-  await expect(panel).toContainText("It sends the files it reads to");
+  const info = panel.getByRole("button", { name: "How Verify works" });
+  await info.click();
+  await expect(owner.getByText(/The files it reads go to /)).toBeVisible();
+  await info.click();
+  await expect(owner.getByText(/The files it reads go to /)).toBeHidden();
   await checkpoint(owner, "verify-panel", { fullPage: false });
   await owner.emulateMedia({ colorScheme: "dark" });
   await checkpoint(owner, "verify-panel-dark", { fullPage: false });
@@ -57,15 +61,14 @@ test("Verify checks an article against the repository: its history, and its fix 
   // Its history: the commit, what it found (per statement, open; it folds away), and its fix waiting.
   const run = panel.getByRole("region", { name: /^Checked / });
   await expect(run).toContainText(`${repo}@c0ffee1`);
-  await expect(run).toContainText("1 statement still true · 1 out of date · 0 it can't tell");
-  await expect(run).toContainText("Its fix waits for you");
+  await expect(run.getByText("Fix ready", { exact: true })).toBeVisible();
   await expect(run).toContainText("“5 seats” becomes “10 seats”");
   const current = run.locator(".docs-current-findings");
   await expect(current).toBeHidden();
   await expect(run.getByText("Still true (1)", { exact: true }).locator("svg")).toHaveCSS("rotate", "none");
   const outdated = run.getByRole("listitem").filter({ hasText: "Every plan has 5 seats for the team" });
-  await expect(outdated.getByRole("link", { name: "Review it" })).toBeVisible();
-  await expect(run.locator("details").filter({ has: owner.getByText("Still true (1)", { exact: true }) }).last().getByRole("link", { name: "Review it" })).toHaveCount(0);
+  await expect(outdated.getByRole("link", { name: "Review", exact: true })).toBeVisible();
+  await expect(run.locator("details").filter({ has: owner.getByText("Still true (1)", { exact: true }) }).last().getByRole("link", { name: "Review", exact: true })).toHaveCount(0);
   await expect(run.getByText("Every plan has 5 seats for the team", { exact: true })).toBeVisible();
   await run.getByText("What it found").click();
   await expect(run.getByText("Every plan has 5 seats for the team", { exact: true })).toBeHidden();
@@ -109,7 +112,7 @@ test("Verify checks an article against the repository: its history, and its fix 
   await owner.getByRole("button", { name: "Verify", exact: true }).click();
 
   // Its fix on the article's review: a Verify chip, its part in its popover, approved like a pull request's edit.
-  await run.getByRole("link", { name: "Review it" }).click();
+  await run.getByRole("link", { name: "Review", exact: true }).click();
   await owner.waitForURL(`**/app/${slug}/autopilot/articles/**`);
   await owner.getByRole("list", { name: "Pull requests" }).getByRole("button", { name: /^Verify: checked c0ffee1/ }).click();
   const part = owner.getByRole("dialog").filter({ hasText: "Its history" });

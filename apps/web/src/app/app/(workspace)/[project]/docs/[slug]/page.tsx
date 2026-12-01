@@ -17,6 +17,7 @@ import { ArticleStateBadge } from "@/components/docs-article-rows";
 import { ArticleHistory } from "@/components/article-history";
 import { ArticleVerify } from "@/components/article-verify";
 import { ArticleTools } from "@/components/article-tools";
+import { InfoTip } from "@/components/settings-card";
 import { DocsMore, DocsPageHeader } from "@/components/docs-page-header";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { type Listing, LISTING_LABELS } from "@/lib/article-listing";
@@ -116,8 +117,15 @@ export default async function ArticlePage(
               summaries={(article.fixSummaries ?? {}) as Parameters<typeof ArticleVerify>[0]["summaries"]}
               stale={article.verifyStale ?? false}
               unavailable={article.verifyUnavailable ?? null}
-              provider={aiProvider()}
             />
+          ) : null
+        }
+        verifyInfo={
+          showsVerify && !article.verifyUnavailable ? (
+            <InfoTip label="How Verify works">
+              It checks each statement against your default branch&apos;s latest commit. The files it reads go to {aiProvider()}: files
+              holding secrets stay out, and secret-looking strings are masked. What&apos;s out of date gets a fix for you to review.
+            </InfoTip>
           ) : null
         }
         historyNote={article.historyNote}
