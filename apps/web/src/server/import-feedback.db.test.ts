@@ -62,6 +62,12 @@ const importFeedback = async () => {
   await importsSettled();
   return started;
 };
+
+test("starting an import un-skips its setup step, and no other: Home then says it's running, or that it stopped", async () => {
+  await prisma.project.update({ where: { id: project.id }, data: { setupSkipped: ["import", "brand"] } });
+  await importFeedback();
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).setupSkipped).toEqual(["brand"]);
+});
 const postsOf = () =>
   prisma.post.findMany({
     where: { projectId: project.id },

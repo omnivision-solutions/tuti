@@ -96,8 +96,8 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
         brandColor: true,
         aiAnsweredAt: true,
         githubInstallation: { select: { projectId: true } },
-        // One running is enough to know: never every import's row.
-        dataImports: { where: { state: "RUNNING" }, select: { id: true }, take: 1 },
+        // The latest says whether one runs (one at a time, so a running one is the latest) or stopped: never every import's row.
+        dataImports: { orderBy: { createdAt: "desc" }, select: { state: true }, take: 1 },
         _count: {
           select: {
             team: true,
@@ -234,31 +234,33 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
   // Support is set up once its first email is in (any, a test or a forwarding confirmation too), or once the inbox is on where
   // the server takes no email.
   const supportSet = setup.supportInbox && (firstEmail.found || supportDomain() === null);
-  // An import running: nothing for the team to do on it until it finishes (a failed one is to do again).
+  // An import running: nothing for the team to do on it until it finishes. The latest one failed, and none finished:
+  // it stopped, and is to do again.
   const imported = setup._count.dataImports > 0;
-  const importing = !imported && setup.dataImports.length > 0;
-  // Ten steps in three stages (see it work, go live, bring the team), in the order a team does them. Each with what it's
+  const importing = !imported && setup.dataImports[0]?.state === "RUNNING";
+  const stopped = !imported && setup.dataImports[0]?.state === "FAILED";
+  // Ten steps in two stages (make it yours, launch), in the order a team does them. Each with what it's
   // for, in a line under its title: the same whatever the server or the project has turned on (a product choice: most
   // teams will use it all).
   const all: Record<
     (typeof SETUP_STEP_KEYS)[number],
-    { stage: "see" | "live" | "team"; title: string; description: string; action: string; done: boolean; waiting?: string; inProgress?: boolean; href: string; shown: boolean }
+    { stage: "see" | "live"; title: string; description: string; action: string; done: boolean; waiting?: string; inProgress?: boolean; failed?: boolean; href: string; shown: boolean }
   > = {
-    import: { stage: "see", title: "Import from your old tool", description: "Your posts, articles and users come with you.", action: "Import", done: imported, waiting: importing ? "Importing now" : undefined, inProgress: importing, href: `${base}/settings/import`, shown: true },
+    import: { stage: "see", title: "Import your data", description: stopped ? "What came across so far is kept." : "Your posts, articles and users come with you.", action: stopped ? "Try again" : "Import", done: imported, inProgress: importing, failed: stopped, href: `${base}/settings/import`, shown: true },
     // One of its own: a logo (either theme's) or an accent colour.
-    brand: { stage: "see", title: "Add your logo and colour", description: "Your portal, widget and emails look like yours.", action: "Add logo", done: setup.brandLogoId !== null || setup.brandLogoDarkId !== null || setup.brandColor !== null, href: `${base}/settings/branding`, shown: true },
+    brand: { stage: "see", title: "Add your logo", description: "Your portal, widget and emails look like yours.", action: "Add logo", done: setup.brandLogoId !== null || setup.brandLogoDarkId !== null || setup.brandColor !== null, href: `${base}/settings/branding`, shown: true },
     article: { stage: "see", title: "Publish an article", description: "The start of your help center.", action: "Write", done: setup._count.articles > 0, href: `${base}/docs/new`, shown: uses("docs") },
     // Only where the server's AI can answer; asked on the portal's help center, where Ask AI is. Done once it has
     // answered one (kept on the project: the questions go with old history).
-    ask: { stage: "see", title: "Ask the AI a question", description: "It answers from your articles.", action: "Ask a question", done: setup.aiAnsweredAt !== null, href: `${portal}/docs`, shown: answersEnabled() && uses("docs", "support") },
+    ask: { stage: "see", title: "Ask the AI", description: "It answers from your articles.", action: "Ask a question", done: setup.aiAnsweredAt !== null, href: `${portal}/docs`, shown: answersEnabled() && uses("docs", "support") },
     // Only where the server can connect it; Autopilot updates feedback, docs and the changelog from merges.
     github: { stage: "see", title: "Connect GitHub", description: "Autopilot follows what you ship.", action: "Connect", done: setup.githubInstallation !== null, href: `${base}/settings/integrations`, shown: githubConfig() !== null && uses("feedback", "docs", "changelog") },
     changelog: { stage: "see", title: "Publish an update", description: "Show users what shipped.", action: "New entry", done: setup._count.changelogEntries > 0, href: `${base}/changelog/new`, shown: uses("changelog") },
-    widget: { stage: "live", title: "Add the widget to your site", description: `Help, feedback and news inside ${setup.name}.`, action: "Get snippet", done: setup.widgetSeenAt !== null, href: `${base}/settings/widget`, shown: true },
-    support: { stage: "live", title: "Set up your support inbox", description: "Widget messages and support email, together.", action: "Set up", done: supportSet, waiting: setup.supportInbox && !supportSet ? "Waiting for your first email" : undefined, href: `${base}/settings/support`, shown: uses("support") },
+    widget: { stage: "live", title: "Add the widget", description: `Help, feedback and news inside ${setup.name}.`, action: "Get snippet", done: setup.widgetSeenAt !== null, href: `${base}/settings/widget`, shown: true },
+    support: { stage: "live", title: "Set up the inbox", description: "Widget messages and support email, together.", action: "Set up", done: supportSet, waiting: setup.supportInbox && !supportSet ? "Waiting for your first email" : undefined, href: `${base}/settings/support`, shown: uses("support") },
     // Who's posting and who's writing in, signed in from the team's own app.
-    sso: { stage: "live", title: "Set up single sign-on", description: "Posts and messages say who they're from.", action: "Set up", done: setup.ssoSecret !== null, href: `${base}/settings/sso`, shown: uses("feedback", "support") },
-    team: { stage: "team", title: "Invite your team", description: "Share triage and replies.", action: "Invite", done: setup._count.team > 1 || setup._count.invitations > 0, href: `${base}/settings/team`, shown: true },
+    sso: { stage: "live", title: "Set up SSO", description: "Posts and messages say who they're from.", action: "Set up", done: setup.ssoSecret !== null, href: `${base}/settings/sso`, shown: uses("feedback", "support") },
+    team: { stage: "live", title: "Invite your team", description: "Share triage and replies.", action: "Invite", done: setup._count.team > 1 || setup._count.invitations > 0, href: `${base}/settings/team`, shown: true },
   };
   // In that order, done or not: the next step is the first neither done nor skipped (nor in progress). A skipped one stays in the list.
   const steps = SETUP_STEP_KEYS.flatMap((key) => {

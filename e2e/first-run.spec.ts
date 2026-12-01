@@ -129,16 +129,17 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   const setup = owner.getByRole("region", { name: "Get set up" });
   await expect(setup.getByRole("button", { name: /\((to do|done|skipped)\)$/ })).toHaveText([
     // Starting fresh skipped the import: Settings → Import is still there.
-    "Import from your old tool(skipped)",
-    "Add your logo and colour(done)",
+    "Import your data(skipped)Skipped",
+    "Add your logo(done)",
     "Connect GitHub(to do)",
     "Publish an update(to do)",
-    "Add the widget to your site(to do)",
-    "Set up single sign-on(to do)",
+    "Add the widget(to do)",
+    "Set up SSO(to do)",
     "Invite your team(to do)",
   ]);
-  // The next step is the first neither done nor skipped.
-  await expect(setup.getByText("Step 3 of 7")).toBeVisible();
+  // The next step is the first neither done nor skipped; a skipped one isn't counted as done.
+  await expect(setup.getByRole("heading", { level: 3 })).toHaveText("Connect GitHub");
+  await expect(setup.getByText("1 of 7 done")).toBeVisible();
   await checkpoint(owner, "home-get-set-up");
   // Saved as Settings → Branding saves them: the logo is there.
   await owner.goto(`/app/${slug}/settings/branding`);
@@ -173,7 +174,7 @@ test("with a tool picked, a refusal that names a part opens Choose what to impor
   await owner.getByRole("button", { name: "Skip", exact: true }).click();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
   await owner.goto(`/app/${slug}`);
-  await expect(owner.getByRole("region", { name: "Get set up" }).getByRole("button", { name: /^Import from your old tool/ })).toHaveText("Import from your old tool(skipped)");
+  await expect(owner.getByRole("region", { name: "Get set up" }).getByRole("button", { name: /^Import your data/ })).toHaveText("Import your data(skipped)Skipped");
 });
 
 test("Make it yours: Skip opens Home without saving the logo or colour picked, and Skip setup asks first", async ({ browser }, testInfo) => {
@@ -230,12 +231,12 @@ test("Make it yours: Skip opens Home without saving the logo or colour picked, a
   await owner.getByRole("link", { name: "Skip setup" }).click();
   await leave.getByRole("button", { name: "Leave" }).click();
   await owner.waitForURL(`**/app/${slug}`);
-  const logoStep = owner.getByRole("region", { name: "Get set up" }).getByRole("button", { name: /^Add your logo and colour/ });
-  await expect(logoStep).toHaveText("Add your logo and colour(to do)");
+  const logoStep = owner.getByRole("region", { name: "Get set up" }).getByRole("button", { name: /^Add your logo/ });
+  await expect(logoStep).toHaveText("Add your logo(to do)");
   // Skip on the screen goes without asking.
   await owner.goto(`/app/${slug}/setup?step=brand`);
   await colour.fill("#7c3aed");
   await owner.getByRole("button", { name: "Skip", exact: true }).click();
   await owner.waitForURL(`**/app/${slug}`);
-  await expect(logoStep).toHaveText("Add your logo and colour(to do)");
+  await expect(logoStep).toHaveText("Add your logo(to do)");
 });

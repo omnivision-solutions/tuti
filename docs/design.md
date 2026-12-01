@@ -991,9 +991,20 @@ widths, in light and dark (in development only).
   the project's portal live in Portal settings' frame (`PortalPreview`); with less room the frame comes under the question
   (above it on "Make it yours", whose logo and colour it shows as they're picked).
   Tuti's own chat launcher stays off it, as off Portal settings' pages: the frame shows the project's widget.
-- **Home**: one `Pane`, "Home" alone in its header; the last 30 days' numbers, Get set up while steps are left, then
+- **Home**: one `Pane`, "Home" alone in its header; Get set up at the top while steps are left, the last 30 days' numbers, then
   "Waiting on you" with Trending feedback in a narrower column beside it (from 60rem of the shell; under it on phones).
   Each trending post has a muted bar for its votes this week, against the top post's, and the number.
+  Get set up (`SetupSpotlight`) is one card: a title bar ("Get set up", "2 of 10 done", and a bar in two parts, one a
+  section, each as wide as its share of the steps), then the steps in a list by section ("Make it yours", "Launch": group
+  labels, with "2/6" at the right) beside the step that has the room ("Next up" over its title, its line, its button and
+  Skip, its picture). Every step in the list has an 18px circle for its state, with the word for screen readers: done a
+  primary disc with a tick, in progress a ring with a turning primary arc (still under reduced motion), skipped a grey
+  disc with a dash and "Skipped" at the row's end, the next step a primary ring with a primary centre, to do an empty
+  grey ring, stopped (an import that failed) a destructive disc with "!" and "Stopped" at the row's end. An import
+  under way, opened, says "In progress" with "View progress" and "Next step"; one that stopped says "Import stopped"
+  with "Try again". On phones the picture, the step, a row for an import under way ("Importing your data") while
+  another step is shown, then a dot a step and "All steps", which opens the list. Once the first section is done or
+  skipped it's one line (a ring with the count, the next step, its button) that opens the rest.
 - **`StatStrip`**: a page's numbers in one card, side by side between lines (from 40rem for four, 26rem for up to three); narrower, two tiles to a row. A number
   with `href` opens its list (the whole number, named "Needs reply: 4"); `attention` (people waiting) in the highlight colour with its dot.
 - **Pill buttons**: every `Button` in the admin is a pill (`--button-radius`, set while the sidebar's shell is on

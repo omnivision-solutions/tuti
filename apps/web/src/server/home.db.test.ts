@@ -140,7 +140,7 @@ test("Get set up while steps are left, each as it's done; sample content offered
   vi.unstubAllEnvs();
 });
 
-test("Get set up's ten steps in three stages; importing, branding and asking the AI are done as they happen; a skipped step stays in place and counts as done", async () => {
+test("Get set up's ten steps in two stages; importing, branding and asking the AI are done as they happen; a skipped step stays in place and counts as done", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   actAs(owner);
@@ -156,16 +156,16 @@ test("Get set up's ten steps in three stages; importing, branding and asking the
   };
   try {
     expect((await setup()).map((step) => [step.key, step.stage, step.title, step.description, step.action])).toEqual([
-      ["import", "see", "Import from your old tool", "Your posts, articles and users come with you.", "Import"],
-      ["brand", "see", "Add your logo and colour", "Your portal, widget and emails look like yours.", "Add logo"],
+      ["import", "see", "Import your data", "Your posts, articles and users come with you.", "Import"],
+      ["brand", "see", "Add your logo", "Your portal, widget and emails look like yours.", "Add logo"],
       ["article", "see", "Publish an article", "The start of your help center.", "Write"],
-      ["ask", "see", "Ask the AI a question", "It answers from your articles.", "Ask a question"],
+      ["ask", "see", "Ask the AI", "It answers from your articles.", "Ask a question"],
       ["github", "see", "Connect GitHub", "Autopilot follows what you ship.", "Connect"],
       ["changelog", "see", "Publish an update", "Show users what shipped.", "New entry"],
-      ["widget", "live", "Add the widget to your site", `Help, feedback and news inside ${project.name}.`, "Get snippet"],
-      ["support", "live", "Set up your support inbox", "Widget messages and support email, together.", "Set up"],
-      ["sso", "live", "Set up single sign-on", "Posts and messages say who they're from.", "Set up"],
-      ["team", "team", "Invite your team", "Share triage and replies.", "Invite"],
+      ["widget", "live", "Add the widget", `Help, feedback and news inside ${project.name}.`, "Get snippet"],
+      ["support", "live", "Set up the inbox", "Widget messages and support email, together.", "Set up"],
+      ["sso", "live", "Set up SSO", "Posts and messages say who they're from.", "Set up"],
+      ["team", "live", "Invite your team", "Share triage and replies.", "Invite"],
     ]);
     const href = async (key: string) => (await setup()).find((step) => step.key === key)!.href;
     const base = `/app/${project.slug}`;
@@ -183,18 +183,22 @@ test("Get set up's ten steps in three stages; importing, branding and asking the
     }
     vi.stubEnv("OPENAI_API_KEY", "sk-or-placeholder");
 
-    // An import running isn't one finished: it's in progress, waiting on the import; one that failed is to do again.
+    // An import running isn't one finished: it's in progress. One that failed stopped: to do again, saying what's kept.
     const importStep = async () => {
-      const { done, waiting, inProgress } = (await setup()).find((step) => step.key === "import")!;
-      return { done, waiting, inProgress };
+      const { done, inProgress, failed, description, action } = (await setup()).find((step) => step.key === "import")!;
+      return { done, inProgress, failed, description, action };
     };
-    expect(await importStep()).toEqual({ done: false, waiting: undefined, inProgress: false });
-    const run = await prisma.dataImport.create({ data: { projectId: project.id, source: "CANNY" } });
-    expect(await importStep()).toEqual({ done: false, waiting: "Importing now", inProgress: true });
+    const toDo = { description: "Your posts, articles and users come with you.", action: "Import" };
+    expect(await importStep()).toEqual({ done: false, inProgress: false, failed: false, ...toDo });
+    const run = await prisma.dataImport.create({ data: { projectId: project.id, source: "CANNY", createdAt: ago(1) } });
+    expect(await importStep()).toEqual({ done: false, inProgress: true, failed: false, ...toDo });
     await prisma.dataImport.update({ where: { id: run.id }, data: { state: "FAILED" } });
-    expect(await importStep()).toEqual({ done: false, waiting: undefined, inProgress: false });
-    await prisma.dataImport.update({ where: { id: run.id }, data: { state: "DONE" } });
-    expect(await importStep()).toEqual({ done: true, waiting: undefined, inProgress: false });
+    expect(await importStep()).toEqual({ done: false, inProgress: false, failed: true, description: "What came across so far is kept.", action: "Try again" });
+    // Tried again: the latest one says, in progress and no longer stopped; then done.
+    const again = await prisma.dataImport.create({ data: { projectId: project.id, source: "CANNY" } });
+    expect(await importStep()).toEqual({ done: false, inProgress: true, failed: false, ...toDo });
+    await prisma.dataImport.update({ where: { id: again.id }, data: { state: "DONE" } });
+    expect(await importStep()).toEqual({ done: true, inProgress: false, failed: false, ...toDo });
     // A colour of its own, or a logo.
     await prisma.project.update({ where: { id: project.id }, data: { brandColor: "#123456" } });
     expect(await state("brand")).toEqual({ done: true, skipped: false });
