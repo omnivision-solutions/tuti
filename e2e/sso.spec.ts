@@ -26,6 +26,14 @@ test("a team enables SSO; their app signs people into the portal, once per token
   // tab; the address to send people back to has Copy too.
   await owner.goto(`/app/${slug}/settings/sso`);
   await owner.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  // How sign-in goes, and what the return address is for, are behind the rows' ⓘ.
+  const row = (text: string) => owner.locator('[data-slot="setting-row"]', { hasText: text });
+  await row("People sign in to your portal with their account in your app.").getByRole("button", { name: "More about this setting" }).click();
+  await expect(owner.getByText("Someone clicks Sign in on your portal and goes to your app.", { exact: false })).toBeVisible();
+  await owner.keyboard.press("Escape");
+  await row("Return address").getByRole("button", { name: "More about this setting" }).click();
+  await expect(owner.getByText("Your app sends people back here, with a token saying who they are.")).toBeVisible();
+  await owner.keyboard.press("Escape");
   // Folded: Copy, the whole text on request.
   await expect(owner.getByText("Paste into your coding agent.", { exact: true })).toBeVisible();
   const prompt = owner.locator("pre").filter({ hasText: "TUTI_SSO_SECRET environment variable" });
