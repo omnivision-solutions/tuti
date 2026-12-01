@@ -380,8 +380,7 @@ the list picks none to approve at once.
   the top of its pane as it scrolls; a tab's and a collection's views are pills (a tab's in `?view=`) on a row of their
   own under it, and a page's way back ("Docs ›", or the collection's name) precedes its title. The header follows its
   pane's width (`@container/docs-page`, so the tree's width counts), not the window's: "View on help center" is an
-  outline button in words, under More actions in a pane under 44rem, where Add content is its "+"; the description
-  shows from 52rem. An article's editor keeps its title in its text (`titleInForm`: the header's heading for
+  outline button in words, under More actions in a pane under 44rem, where Add content is its "+". An article's editor keeps its title in its text (`titleInForm`: the header's heading for
   screen readers); its header row has the way back, then the publishing state and live Open link, Saved (Save while there
   are edits), Publish and More actions. As the editor's pane narrows (a container query on it, not the window: the tree's
   width and the tools count) the date and Open go first, then the badge, and the Unpublished changes pill becomes its
