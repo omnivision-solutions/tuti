@@ -680,8 +680,8 @@ test("Home's Publish now says how many people a request it completes emails", as
   await prisma.codeChangeAction.update({ where: { id: action.id }, data: { status: "SCHEDULED", dueAt: new Date(Date.now() + HOUR) } });
   const reader = await signUp("Rae Reader");
   await prisma.post.update({ where: { id: action.postId! }, data: { authorId: reader.id } });
-  const home = await homeOverview(project.id, project.slug);
-  expect(home.attention.find((group) => group.key === "autopilot")?.items[0]?.scheduled).toMatchObject({ ids: [action.id], emails: 1, posts: 1 });
+  const home = await homeOverview(project.id, project.slug, "review");
+  expect(home.attention[0]?.scheduled).toMatchObject({ ids: [action.id], emails: 1, posts: 1 });
 });
 
 test("Home's Publish now on a progress update says how many people moving the post emails; none on a post past In progress", async () => {
@@ -693,8 +693,7 @@ test("Home's Publish now on a progress update says how many people moving the po
     await prisma.post.update({ where: { id: postId! }, data: { authorId: reader.id } });
   }
   await prisma.post.update({ where: { id: later.postId! }, data: { status: "IN_PROGRESS" } });
-  const home = await homeOverview(project.id, project.slug);
-  const rows = home.attention.find((group) => group.key === "autopilot")!.items;
+  const rows = (await homeOverview(project.id, project.slug, "review")).attention;
   expect(rows.find((item) => item.scheduled?.ids.includes(moving.action.id))?.scheduled).toMatchObject({
     emails: 1,
     warning: "Moving the post to In progress emails up to 1 person who asked for it. That can't be taken back.",
@@ -718,8 +717,7 @@ test("Home's Publish now, on a row per post as To review lists them: each counts
     const reader = await signUp(name);
     await prisma.post.update({ where: { id }, data: { authorId: reader.id } });
   }
-  const home = await homeOverview(project.id, project.slug);
-  const rows = home.attention.find((group) => group.key === "autopilot")!.items;
+  const rows = (await homeOverview(project.id, project.slug, "review")).attention;
   // The first post, completed twice: one row, both its updates, its people once.
   expect(rows.find((item) => item.scheduled?.ids.includes(action.id))?.scheduled).toMatchObject({ ids: expect.arrayContaining([action.id, more[1]!.id]), emails: 1, posts: 1 });
   expect(rows.find((item) => item.scheduled?.ids.includes(more[0]!.id))?.scheduled).toMatchObject({ ids: [more[0]!.id], emails: 1, posts: 1 });

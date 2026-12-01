@@ -2040,9 +2040,9 @@ export function ChangelogStyleForm({
           </SettingRow>
         </SettingsCard>
       )}
-      <SettingsCard title="Cover" description="Picked first when you publish an entry without a cover, or make one.">
+      <SettingsCard title="Cover" info="Picked first when you publish an entry without a cover, or make one. Automatic is Screenshot when the entry has a large enough image, else Title.">
         <SettingBlock>
-          <fieldset ref={designField} aria-describedby="style-cover-automatic" className="grid grid-cols-2 gap-x-3 gap-y-4 @min-[34rem]/settings:grid-cols-3">
+          <fieldset ref={designField} className="grid grid-cols-2 gap-x-3 gap-y-4 @min-[34rem]/settings:grid-cols-3">
             <legend className="sr-only">Cover picked first</legend>
             {([null, "title", "screenshot", "sections", "pattern", ...(background.image ? (["background"] as const) : [])] as const).map((each) => (
               <div key={each ?? "automatic"} {...(each === "background" && background.drop)} className="flex min-w-0 flex-col gap-1.5">
@@ -2132,9 +2132,6 @@ export function ChangelogStyleForm({
             )}
           </fieldset>
           {background.inputs}
-          <p id="style-cover-automatic" className="text-sm text-muted-foreground">
-            Automatic is Screenshot when the entry has a large enough image, else Title.
-          </p>
           {background.uploading && (
             <p role="status" className="sr-only">
               Uploading…

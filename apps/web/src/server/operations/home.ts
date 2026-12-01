@@ -52,6 +52,10 @@ async function homeNumbers(projectId: string, plan: PlanKey, picked: string[]) {
   return { tiles, range, sample, hint: short ? reportingRangeNeeded(plan) : null, inbox, ai, docs, feedback };
 }
 
+/** "Waiting on you"'s kinds, its filters' `?show=`. */
+export const HOME_KINDS = ["replies", "review", "triage", "duplicates", "docs"] as const;
+export type HomeKind = (typeof HOME_KINDS)[number];
+
 export type HomeNumbers = NonNullable<Awaited<ReturnType<typeof homeNumbers>>>;
 
 /**
@@ -66,7 +70,10 @@ export const getHome = defineOperation({
   internal: true,
   scope: "read",
   access: "team",
-  input: z.object({}),
+  input: z.object({
+    /** "Waiting on you" filtered to one kind; all of them without. */
+    show: z.enum(HOME_KINDS).optional(),
+  }),
   output: z.object({
     /** Owners and admins: Get set up, sample content and imports. */
     admin: z.boolean(),
@@ -83,14 +90,14 @@ export const getHome = defineOperation({
     /** Owners and admins: the latest import, while it runs and for a few days after; null otherwise. */
     imported: z.unknown(),
   }),
-  run: async ({ actor, projectId }) => {
+  run: async ({ actor, projectId }, input) => {
     const [project, member] = await Promise.all([
       prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, plan: true, uses: true } }),
       prisma.teamMember.findUnique({ where: { projectId_userId: { projectId, userId: actingUserId(actor) } }, select: { role: true } }),
     ]);
     const admin = !!member && isAdminRole(member.role);
     const [overview, numbers, paused, pausedCount, sample, imported] = await Promise.all([
-      homeOverview(projectId, project.slug),
+      homeOverview(projectId, project.slug, input.show),
       homeNumbers(projectId, project.plan, project.uses),
       codeChangeList(projectId, { paused: true }),
       prisma.codeChange.count({ where: { projectId, state: "PAUSED" } }),

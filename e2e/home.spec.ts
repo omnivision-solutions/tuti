@@ -9,10 +9,10 @@ import { apiFor, createProject, holdActions, signUp } from "./helpers";
 import { rawEmail, receive } from "./inbound";
 import { latestEmailTo } from "./mail";
 
-/** The kinds "Needs your attention" lists, in order. */
-const groups = (page: Page) => page.getByRole("region", { name: "Needs your attention" }).locator("section[aria-label]").evaluateAll((sections) => sections.map((s) => s.getAttribute("aria-label")));
+/** "Waiting on you"'s rows: each one's title, then its kind and age (or what it says instead). */
+const waiting = (page: Page) => page.getByRole("region", { name: "Waiting on you" }).getByRole("listitem");
 
-test("Home: what needs the team by kind, customers waiting first, three of each; the numbers open their lists; on a phone each row reads in two lines", async ({ browser }, testInfo) => {
+test("Home: what waits on the team as one list, the most recent across kinds, oldest first, each with its button; a pill filters it by kind, in the address; the numbers open their lists; on a phone each row reads in two lines", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -72,15 +72,34 @@ test("Home: what needs the team by kind, customers waiting first, three of each;
   ]);
   const tops = await numbers.evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
-  // Conversations, then Autopilot, then posts to triage.
-  expect(await groups(owner)).toEqual(["Needs reply", "To review in Autopilot", "New posts to triage"]);
-  // Three of the seven posts, oldest first, each with its action; See all opens Feedback's Needs triage.
-  const triage = owner.getByRole("region", { name: "New posts to triage" });
-  await expect(triage.getByRole("heading")).toHaveText("New posts to triage 7");
-  await expect(triage.getByRole("listitem")).toHaveCount(3);
-  await expect(triage.getByRole("listitem").first().getByRole("link", { name: "Triage" })).toHaveAttribute("href", `/app/${slug}/p/1`);
-  await expect(triage.getByRole("link", { name: "See all: New posts to triage" })).toHaveAttribute("href", `/app/${slug}/feedback`);
-  await expect(owner.getByRole("region", { name: "Needs reply" }).getByRole("link", { name: "See all: Needs reply" })).toHaveAttribute("href", `/app/${slug}/inbox`);
+  // A pill for all of it and one for each kind that has any.
+  const attention = owner.getByRole("region", { name: "Waiting on you" });
+  const pills = attention.getByRole("navigation", { name: "Waiting on you" }).getByRole("link");
+  await expect(pills).toHaveText([/^All\s*10$/, /^Needs reply\s*1$/, /^To review\s*2$/, /^To triage\s*7$/]);
+  // All: the eight most recent across kinds (the five newest posts, the customer, the two drafts), oldest first, each
+  // saying what it is, with its own button; no See all.
+  await expect(waiting(owner)).toHaveCount(8);
+  await expect(waiting(owner).first()).toContainText(/^Merge accounts from the same companyTo triage · (just now|\d+ (seconds?|minutes?) ago)Triage$/);
+  await expect(waiting(owner).first().getByRole("link", { name: "Triage" })).toHaveAttribute("href", `/app/${slug}/p/3`);
+  await expect(waiting(owner).filter({ hasText: "Do you have a discount" }).getByRole("link", { name: "Reply" })).toHaveAttribute("href", `/app/${slug}/inbox/1`);
+  await expect(waiting(owner).filter({ hasText: "Pick a theme" })).toContainText("To review · ");
+  await expect(attention.getByRole("link", { name: /^See all/ })).toHaveCount(0);
+  // A pill filters it to one kind, in the address: its oldest first, and See all opens its list (Feedback's Needs triage).
+  await pills.filter({ hasText: "To triage" }).click();
+  await owner.waitForURL(`**/app/${slug}?show=triage`);
+  await expect(pills.filter({ hasText: "To triage" })).toHaveAttribute("aria-current", "page");
+  await expect(waiting(owner)).toHaveCount(7);
+  await expect(waiting(owner).first().getByRole("link", { name: "Triage" })).toHaveAttribute("href", `/app/${slug}/p/1`);
+  await expect(attention.getByRole("link", { name: "See all: To triage" })).toHaveAttribute("href", `/app/${slug}/feedback`);
+  await checkpoint(owner, "home-filtered");
+  await pills.filter({ hasText: "All" }).click();
+  await owner.waitForURL(`**/app/${slug}`);
+  await expect(waiting(owner)).toHaveCount(8);
+  await checkpoint(owner, "home-all");
+  // A kind with nothing waiting (its last one done, or an old Feedback link): All.
+  await owner.goto(`/app/${slug}?show=duplicates`);
+  await owner.waitForURL(`**/app/${slug}`);
+  await expect(pills.first()).toHaveAttribute("aria-current", "page");
   // People wait in the Inbox: its count in the sidebar is in the highlight colour; Feedback's (the team's own queue) is not.
   const counts = owner.locator('[data-slot="sidebar"][data-state] [data-sidebar="menu-badge"]');
   await expect(counts.filter({ hasText: /^\d+ open$/ })).toHaveClass(/\bbg-highlight\b/);
@@ -90,11 +109,9 @@ test("Home: what needs the team by kind, customers waiting first, three of each;
   for (const count of [/^\d+ open$/, /to triage$/, /to review$/]) await expect(counts.filter({ hasText: count })).toBeVisible();
   // Autopilot's rows are To review's: a post or article each (here the two drafts, from one pull request), counted
   // as the tile above and the sidebar count them, each opening its review.
-  const changes = owner.getByRole("region", { name: "To review in Autopilot" });
-  await expect(changes.getByRole("heading")).toHaveText("To review in Autopilot 2");
   await expect(owner.locator('[data-sidebar="menu-button"][href$="/autopilot"]')).toHaveAccessibleDescription("2 to review");
-  await expect(changes.getByRole("listitem").getByRole("link", { name: "Pick a theme" })).toHaveAttribute("href", new RegExp(`^/app/${slug}/autopilot/articles/`));
-  const change = changes.getByRole("listitem").filter({ hasText: "Use the dark theme" });
+  await expect(waiting(owner).getByRole("link", { name: "Pick a theme" })).toHaveAttribute("href", new RegExp(`^/app/${slug}/autopilot/articles/`));
+  const change = waiting(owner).filter({ hasText: "Use the dark theme" });
   await expect(change).toContainText(/(just now|ago) · 1 update goes out (today|tomorrow) at/);
   // Under way with posts of its own: Get set up for what's left, but no sample content offered.
   const step = owner.getByRole("region", { name: "Get set up" }).getByRole("link", { name: "Import", exact: true });
@@ -112,10 +129,15 @@ test("Home: what needs the team by kind, customers waiting first, three of each;
   expect((await title.boundingBox())!.height).toBeLessThanOrEqual(lineHeight * 1.5);
   const publish = change.getByRole("button", { name: "Publish now" });
   expect((await publish.boundingBox())!.y).toBeGreaterThan((await title.boundingBox())!.y + (await title.boundingBox())!.height);
-  for (const row of await owner.getByRole("region", { name: "Needs your attention" }).locator("section[aria-label] li").all()) {
+  for (const row of await waiting(owner).all()) {
     expect((await row.locator("a").first().boundingBox())!.height).toBeLessThanOrEqual(lineHeight * 2.5);
   }
   await checkpoint(owner, "home-phone");
+  // The pills scroll sideways on a phone rather than widening the page.
+  await owner.goto(`/app/${slug}?show=review`);
+  await expect(waiting(owner)).toHaveCount(2);
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await checkpoint(owner, "home-phone-filtered");
   await owner.setViewportSize({ width: 1280, height: 720 });
 
   // To review lists the sample post's update, labelled Sample, but counts as Home and the sidebar do: 2.
@@ -174,7 +196,7 @@ test("Home's Publish now on a progress update going out by itself asks first, na
   }
 
   await owner.goto(`/app/${slug}`);
-  const row = owner.getByRole("region", { name: "To review in Autopilot" }).getByRole("listitem").filter({ hasText: title });
+  const row = waiting(owner).filter({ hasText: title });
   await row.getByRole("button", { name: "Publish now" }).click();
   const ask = owner.getByRole("alertdialog", { name: "Publish it now?" });
   await expect(ask).toContainText("Moving the post to In progress emails up to 1 person who asked for it. That can't be taken back.");
@@ -243,7 +265,7 @@ test("a new project: Home leads with sample content and each setup step's action
   // No row of 0s before there's anything to count.
   await expect(owner.getByRole("region", { name: "Last 30 days" })).toHaveCount(0);
   // Add sample content is the empty card's main action, Set up your project to its left.
-  const attention = owner.getByRole("region", { name: "Needs your attention" });
+  const attention = owner.getByRole("region", { name: "Waiting on you" });
   await expect(attention.getByRole("button", { name: "Add sample content" })).toHaveClass(/\bbg-primary\b/);
   await expect(attention.getByRole("link", { name: "Set up your project" })).toHaveAttribute("href", `/app/${slug}/setup`);
   // The primary on the right, Set up your project to its left.
@@ -344,7 +366,7 @@ test("a new project: Home leads with sample content and each setup step's action
   const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
   await db.connect();
   try {
-    // Its query, listed under Needs your attention.
+    // Its query, listed in Waiting on you.
     await db.query(`INSERT INTO docs_failed_search_day ("projectId", day, query, count) SELECT id, current_date, 'pricing', 1 FROM project WHERE slug = $1`, [slug]);
     // And the rest of the first stage skipped, and single sign-on.
     await db.query(`UPDATE project SET "setupSkipped" = ARRAY['import', 'brand', 'article', 'ask', 'github', 'changelog', 'sso'] WHERE slug = $1`, [slug]);
@@ -372,8 +394,8 @@ test("a new project: Home leads with sample content and each setup step's action
   await expect(shown).toBeHidden();
   await checkpoint(owner, "home-one-line-phone");
   await owner.setViewportSize({ width: 1280, height: 720 });
-  // With something in Needs your attention, sample content is still offered, in that card's header (so with Get set up done too), while there's nothing of the project's own.
-  await expect(owner.getByRole("region", { name: "Queries that found nothing" })).toBeVisible();
+  // With something waiting, sample content is still offered, in that section's header (so with Get set up done too), while there's nothing of the project's own.
+  await expect(waiting(owner)).toHaveText([/^“pricing”Missing from docs · 1 searchWrite$/]);
   await expect(attention.getByRole("button", { name: "Add sample content" })).toBeVisible();
   await expect(owner.getByRole("button", { name: "Add sample content" })).toHaveCount(1);
   // The last step skipped: Get set up goes, and focus goes to the next part of Home rather than the page.
@@ -382,7 +404,7 @@ test("a new project: Home leads with sample content and each setup step's action
   await expect(shown).toHaveText("Invite your team");
   await setup.getByRole("button", { name: "Skip", exact: true }).click();
   await expect(setup).toHaveCount(0);
-  await expect(attention.getByRole("heading", { name: "Needs your attention" })).toBeFocused();
+  await expect(attention.getByRole("heading", { name: "Waiting on you" })).toBeFocused();
 });
 
 test("Get set up's support step waits for the inbox's first email once it's on, and is done when it arrives", async ({ browser }, testInfo) => {
