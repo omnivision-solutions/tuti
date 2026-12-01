@@ -34,3 +34,22 @@ test("asked with Send, the assistant opens from the field: what it gives focus b
   expect(openedFrom).toEqual([field]);
   expect(field.value).toBe("");
 });
+
+test("⌘I or Ctrl+I focuses the bar, but not while the reader is typing in another field", async () => {
+  const assistant = { ask: () => {}, open: () => {} } as unknown as DocsAssistant;
+  const other = document.body.appendChild(document.createElement("input"));
+  const box = document.body.appendChild(document.createElement("div"));
+  await act(async () =>
+    createRoot(box).render(
+      h(NextIntlClientProvider, { locale: "en", messages: MESSAGES.en, timeZone: "UTC" } as never, h(DocsAssistantContext.Provider, { value: assistant }, h(AskQuestionBar))),
+    ),
+  );
+  const field = box.querySelector<HTMLInputElement>('input[aria-label="Ask a question"]')!;
+  const press = (target: Element) => target.dispatchEvent(new KeyboardEvent("keydown", { key: "i", ctrlKey: true, bubbles: true }));
+  other.focus();
+  press(other);
+  expect(document.activeElement).toBe(other);
+  other.blur();
+  press(document.body);
+  expect(document.activeElement).toBe(field);
+});
