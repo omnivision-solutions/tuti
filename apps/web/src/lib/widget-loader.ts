@@ -379,6 +379,8 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
     return onPortal && !!document.querySelector("[data-ask-bar]");
   }
   var gaveWay = false;
+  // This page view's time, kept while the bar is here and recorded once it's gone without a reload (after the popup decides).
+  var visitPending = null;
   function popupWanted() {
     if (onPortal && !placed) return false;
     if (askBarHere()) {
@@ -874,7 +876,10 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       everyones = latest;
       // Only the server's time: without an answer this visit saw nothing, so the last one still counts.
       var now = data && typeof data.now === "string" ? data.now : null;
-      if (now) whenBody(function () { if (!askBarHere()) recordVisit(now); });
+      if (now) whenBody(function () {
+        if (askBarHere()) visitPending = now;
+        else recordVisit(now);
+      });
       var entry = data && data.announcement;
       announcement = entry && typeof entry.number === "number" && typeof entry.title === "string" ? entry : null;
       inbox = !!(data && data.inbox === true);
@@ -1160,6 +1165,10 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
         // Another page of a single-page site (the portal's changelog, an article with its Ask a question bar, or a page
         // without it after one), maybe.
         if (popup ? onChangelog() || askBarHere() : gaveWay && !askBarHere()) showPopup();
+        if (visitPending && !askBarHere()) {
+          recordVisit(visitPending);
+          visitPending = null;
+        }
       }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-modal", "open", "hidden"] });
     }
   });

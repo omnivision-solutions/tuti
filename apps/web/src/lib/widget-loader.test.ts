@@ -2079,7 +2079,7 @@ test("no popup on the portal's changelog pages, where the announcement is alread
   expect(home.popup).toBeUndefined();
 });
 
-test("beside a portal article's Ask a question bar (which hides the launcher), no popup and no visit recorded: it shows once a page without the bar comes", async () => {
+test("beside a portal article's Ask a question bar (which hides the launcher), no popup and no visit recorded: both come once a page without the bar does", async () => {
   const location = { pathname: "/docs/sso", origin: "https://acme.com" };
   let bar = true;
   const page = loadWidget({
@@ -2099,6 +2099,8 @@ test("beside a portal article's Ask a question bar (which hides the launcher), n
   bar = false;
   page.mutated();
   expect(page.popup).toBeDefined();
+  // And this page view is recorded then, as when the answer was made.
+  expect(page.stored.get("tuti:visit:acme")).toBe(ANNOUNCED.now);
   bar = true;
   page.mutated();
   expect(page.popup).toBeUndefined();
