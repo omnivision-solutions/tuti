@@ -4,13 +4,11 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
-import { createProject, signUp } from "./helpers";
-import { latestEmailTo } from "./mail";
+import { createProject, png, signUp } from "./helpers";
 
-test("after Create project, the team starts fresh, picks what it will use (all four to begin with), gets the widget's snippet and invites a teammate; Home's Get set up follows", async ({ browser }, testInfo) => {
+test("after Create project, the team starts fresh, picks what it will use (all four to begin with), and makes the portal its own with a logo and colour; Finish opens Home, whose Get set up follows", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
-  const teammate = `e2e-${randomUUID()}@example.com`;
 
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await owner.goto("/app/new");
@@ -23,7 +21,7 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   const setupPane = owner.getByRole("region", { name: "Setup" });
   await expect(setupPane.getByRole("heading", { level: 1, name: "Set up" })).toBeVisible();
   // Where it is, as bars; the question as the screen's heading, and beside it the project's portal, live in its frame.
-  await expect(setupPane.getByRole("img", { name: "Step 1 of 4" })).toBeVisible();
+  await expect(setupPane.getByRole("img", { name: "Step 1 of 3" })).toBeVisible();
   const question = setupPane.getByRole("heading", { level: 2 });
   await expect(question).toHaveText("Where are you coming from?");
   const portal = setupPane.frameLocator('iframe[title="Portal preview"]');
@@ -57,7 +55,7 @@ test("after Create project, the team starts fresh, picks what it will use (all f
 
   // What will you use: several at once, all four to begin with.
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
-  await expect(setupPane.getByRole("img", { name: "Step 2 of 4" })).toBeVisible();
+  await expect(setupPane.getByRole("img", { name: "Step 2 of 3" })).toBeVisible();
   await expect(question).toHaveText("What will you use?");
   const uses = ["Feedback", "Docs", "Changelog", "Support"].map((name) => owner.getByRole("checkbox", { name: new RegExp(`^${name}`) }));
   for (const use of uses) {
@@ -90,7 +88,7 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   const saved = owner.waitForRequest("**/api/trpc/project.update*");
   await next.click();
   expect((await saved).postData()).toContain('"uses":["feedback","docs","changelog","support"]');
-  await owner.waitForURL(`**/app/${slug}/setup?step=widget`);
+  await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
   // Back to the question, the picks are there as saved; two fewer, Continue saves those.
   await owner.goBack();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
@@ -101,46 +99,43 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   await owner.getByRole("checkbox", { name: /^Support/ }).uncheck();
   await next.click();
 
-  // The widget's script tag, to copy.
-  await owner.waitForURL(`**/app/${slug}/setup?step=widget`);
-  await expect(setupPane.getByRole("img", { name: "Step 3 of 4" })).toBeVisible();
-  await expect(question).toHaveText("Add the widget to your site");
-  const snippet = `<script src="${APP_URL}/api/widget.js" data-project="${slug}" async></script>`;
-  await expect(owner.getByText(snippet)).toBeVisible();
-  await owner.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await owner.getByRole("button", { name: "Copy the widget's script tag" }).click();
-  await expect(owner.getByText("Copied")).toBeVisible();
-  expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(snippet);
-  await checkpoint(owner, "setup-widget");
-  // Not on the site yet: skipped.
-  await owner.getByRole("link", { name: "Skip", exact: true }).click();
+  // Make it yours: Branding's logo and accent colour, shown in the portal beside them before anything is saved.
+  await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
+  await expect(setupPane.getByRole("img", { name: "Step 3 of 3" })).toBeVisible();
+  await expect(question).toHaveText("Make it yours");
+  await checkpoint(owner, "setup-make-it-yours");
+  await owner.getByLabel("Logo", { exact: true }).setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png(120, 40) });
+  await expect(owner.getByRole("img", { name: "Logo preview" })).toBeVisible();
+  await owner.getByLabel("Colour", { exact: true }).fill("#7c3aed");
+  await expect(portal.getByRole("banner").getByRole("img", { name: "Acme" }).first()).toBeVisible();
+  await expect.poll(() => portal.locator("html").evaluate((html) => getComputedStyle(html).getPropertyValue("--primary").trim())).toBe("#7c3aed");
+  await checkpoint(owner, "setup-make-it-yours-picked");
+  // On a phone the portal comes first, then the fields; nothing wider than the screen.
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await frame.boundingBox())!.y).toBeLessThan((await question.boundingBox())!.y);
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await checkpoint(owner, "setup-make-it-yours-phone");
+  await owner.setViewportSize({ width: 1280, height: 720 });
+  // Finish saves them as Settings → Branding does, and opens Home.
+  const branded = owner.waitForRequest("**/api/trpc/branding.update*");
+  await owner.getByRole("button", { name: "Finish" }).click();
+  expect((await branded).postData()).toContain('"color":"#7c3aed"');
 
-  // Invite the team: the invitation Settings → Team sends.
-  await owner.waitForURL(`**/app/${slug}/setup?step=team`);
-  await expect(setupPane.getByRole("img", { name: "Step 4 of 4" })).toBeVisible();
-  await expect(question).toHaveText("Invite your team");
-  await owner.getByRole("textbox", { name: "Email of the person to invite" }).fill(teammate);
-  await owner.getByRole("button", { name: "Send invite" }).click();
-  await expect(owner.getByText(`Invite sent to ${teammate}`)).toBeVisible();
-  expect((await latestEmailTo(teammate)).subject).toBe("Olive Owner invited you to Acme on Tuti");
-  await checkpoint(owner, "setup-invite-team");
-  await owner.getByRole("link", { name: "Go to Home" }).click();
-
-  // Home's Get set up follows the picks, in the order a team does them: the changelog's step, no article's (Docs wasn't picked), the invite done, in its place.
+  // Home's Get set up follows the picks, in the order a team does them: the changelog's step, no article's (Docs wasn't picked), the logo and colour done.
   await owner.waitForURL(`**/app/${slug}`);
   const setup = owner.getByRole("region", { name: "Get set up" });
   await expect(setup.getByRole("button", { name: /\((to do|done|skipped)\)$/ })).toHaveText([
     // Starting fresh skipped the import: Settings → Import is still there.
     "Import from your old tool(skipped)",
-    "Add your logo and colour(to do)",
+    "Add your logo and colour(done)",
     "Connect GitHub(to do)",
     "Publish an update(to do)",
     "Add the widget to your site(to do)",
     "Set up single sign-on(to do)",
-    "Invite your team(done)",
+    "Invite your team(to do)",
   ]);
   // The next step is the first neither done nor skipped.
-  await expect(setup.getByText("Step 2 of 7")).toBeVisible();
+  await expect(setup.getByText("Step 3 of 7")).toBeVisible();
   await checkpoint(owner, "home-get-set-up");
 
   // Back in setup, the picks are kept, and unticking them all can still be saved (all of Get set up again); Skip setup goes straight to Home.
@@ -173,4 +168,19 @@ test("with a tool picked, a refusal that names a part opens Choose what to impor
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
   await owner.goto(`/app/${slug}`);
   await expect(owner.getByRole("region", { name: "Get set up" }).getByRole("button", { name: /^Import from your old tool/ })).toHaveText("Import from your old tool(skipped)");
+});
+
+test("Make it yours: Skip opens Home without saving the logo or colour picked", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.goto(`/app/${slug}/setup?step=brand`);
+  await checkpoint(owner, "setup-make-it-yours-phone-empty");
+  await owner.setViewportSize({ width: 1280, height: 720 });
+  await owner.getByLabel("Colour", { exact: true }).fill("#7c3aed");
+  await owner.getByRole("button", { name: "Skip", exact: true }).click();
+  await owner.waitForURL(`**/app/${slug}`);
+  await expect(owner.getByRole("region", { name: "Get set up" }).getByRole("button", { name: /^Add your logo and colour/ })).toHaveText("Add your logo and colour(to do)");
 });
