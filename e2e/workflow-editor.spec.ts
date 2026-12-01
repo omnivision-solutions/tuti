@@ -38,37 +38,42 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   const main = owner.getByRole("main");
   const when = owner.getByRole("combobox", { name: "When" });
   await expect(when).toContainText("A conversation starts");
-  await expect(main).toContainText("On a user's first message, once per conversation, after the spam filter lets it through.");
-  const sentence = main.getByLabel("Reads as");
-  await expect(sentence).toHaveText("When a conversation starts, for everyone: nothing yet.");
+  // When's ⓘ says when the trigger picked fires.
+  await main.locator('[data-slot="setting-row"]', { has: when }).getByRole("button", { name: "More about this setting" }).click();
+  const whenInfo = owner.getByText("On a user's first message, once per conversation, after the spam filter lets it through.");
+  await expect(whenInfo).toBeVisible();
+  await owner.keyboard.press("Escape");
+  await expect(whenInfo).toBeHidden();
+  const ifGroup = owner.getByRole("combobox", { name: "If" });
+  const actionsList = main.getByRole("list", { name: "Actions" });
 
   // Who it's for, then saved with no name and no action: each says what's missing.
-  await owner.getByRole("combobox", { name: "If" }).click();
+  await ifGroup.click();
   await owner.getByRole("option", { name: "People in Enterprise" }).click();
-  await expect(sentence).toHaveText("When a conversation starts, if the person is in Enterprise: nothing yet.");
+  await expect(ifGroup).toContainText("People in Enterprise");
   const save = owner.getByRole("button", { name: "Save changes" });
   await save.click();
   await expect(main.getByText("Give it a name")).toBeVisible();
   await expect(main.getByText("Add an action: a workflow needs one")).toBeVisible();
   await owner.getByRole("textbox", { name: "Name" }).fill("Enterprise first");
   await expect(main.getByText("Give it a name")).toHaveCount(0);
-  await owner.getByRole("button", { name: "Add an action" }).click();
+  await owner.getByRole("button", { name: "Add action" }).click();
   await owner.getByRole("menuitem", { name: "Mark priority" }).click();
   await expect(main.getByText("Add an action: a workflow needs one")).toHaveCount(0);
-  await expect(sentence).toHaveText("When a conversation starts, if the person is in Enterprise: mark priority.");
+  await expect(actionsList.getByRole("listitem")).toHaveText([/^Mark priority/]);
   // An action is added once. The menu opens a frame after the press, while the one just closed can still be fading out
   // (its item disabled too): it's open once the button says so.
-  await owner.getByRole("button", { name: "Add an action" }).click();
-  await expect(owner.getByRole("button", { name: "Add an action" })).toHaveAttribute("aria-expanded", "true");
+  await owner.getByRole("button", { name: "Add action" }).click();
+  await expect(owner.getByRole("button", { name: "Add action" })).toHaveAttribute("aria-expanded", "true");
   await expect(owner.getByRole("menuitem", { name: "Mark priority" })).toBeDisabled();
   // Closed before going on (else its items cover the row's buttons).
   await owner.keyboard.press("Escape");
   await expect(owner.getByRole("menu")).toBeHidden();
-  // Removed: the focus goes to Add an action, as its row is gone.
+  // Removed: the focus goes to Add action, as its row is gone.
   await owner.getByRole("button", { name: "Remove Mark priority" }).click();
-  await expect(owner.getByRole("button", { name: "Add an action" })).toBeFocused();
-  await expect(sentence).toHaveText("When a conversation starts, if the person is in Enterprise: nothing yet.");
-  await owner.getByRole("button", { name: "Add an action" }).click();
+  await expect(owner.getByRole("button", { name: "Add action" })).toBeFocused();
+  await expect(actionsList).toHaveCount(0);
+  await owner.getByRole("button", { name: "Add action" }).click();
   await owner.getByRole("menuitem", { name: "Mark priority" }).click();
   await checkpoint(owner, "editor-new");
   // Saved with Enter from the name. While a new one saves nothing changes (it goes to the list once added), and the
@@ -114,7 +119,7 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   await owner.getByRole("textbox", { name: "Name" }).fill("Trial first");
   await owner.getByRole("combobox", { name: "If" }).click();
   await owner.getByRole("option", { name: "People in Trial" }).click();
-  await expect(sentence).toHaveText("When a conversation starts, if the person is in Trial: mark priority.");
+  await expect(ifGroup).toContainText("People in Trial");
   await checkpoint(owner, "editor-edit");
   // Saved through tRPC (workflows.update), not a server action.
   const updating = trpcRequest(owner, "workflows.update");
