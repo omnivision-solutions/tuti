@@ -31,13 +31,13 @@ test("⌘K jumps to a post, an article or a settings page by name, and runs an a
   const options = menu.getByRole("option");
   await expect(options.nth(0)).toHaveText("New article");
   await expect(options.nth(1)).toHaveText("New changelog entry");
-  await expect(options.nth(2)).toHaveText("New post (on your portal)");
+  await expect(options.nth(2)).toHaveText("New post");
   await expect(options.nth(3)).toHaveText("Home");
   // Each with the sidebar's icon for its part; an action a plus, so it isn't taken for the page it's on.
   const icon = (name: string) => menu.getByRole("option", { name, exact: true }).locator("svg");
   await expect(icon("New article")).toHaveClass(/lucide-plus/);
   await expect(icon("New changelog entry")).toHaveClass(/lucide-plus/);
-  await expect(icon("New post (on your portal)")).toHaveClass(/lucide-plus/);
+  await expect(icon("New post")).toHaveClass(/lucide-plus/);
   await expect(icon("Home")).toHaveClass(/lucide-house/);
   // The page, first; Settings has an Inbox of its own (the inbox's AI), with the settings' icon.
   await expect(icon("Inbox")).toHaveCount(2);

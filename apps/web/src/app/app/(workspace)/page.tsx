@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { CreateProjectForm } from "@/components/create-project-form";
 import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
 import { TutiMark } from "@tuti/ui/tuti-logo";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { portalTemplate } from "@/lib/hosts";
 import { LAST_PROJECT_COOKIE } from "@/lib/last-project";
 import { serverCaller } from "@/server/trpc/server";
@@ -28,11 +28,9 @@ export default async function AppHome() {
           <div className="mx-auto flex max-w-2xl flex-col gap-6">
             {/* The parrot, once, where someone first meets the app. */}
             <TutiMark className="size-12" />
-            <p className="text-muted-foreground">Feedback, a roadmap, a changelog and docs for your product, kept up to date as you ship.</p>
             <Card>
               <CardHeader>
                 <CardTitle>Create your first project</CardTitle>
-                <CardDescription>A project is your team&apos;s home for feedback, docs, the changelog and the inbox, with a portal to share them.</CardDescription>
               </CardHeader>
               <CardContent>
                 <CreateProjectForm portalTemplate={portalTemplate()} />

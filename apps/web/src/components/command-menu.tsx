@@ -228,12 +228,6 @@ function Menu({ projectSlug, items, onClose }: { projectSlug: string; items: Com
           );
         })}
       </ul>
-      {/* The keys, for a keyboard (not on phones). */}
-      <p aria-hidden className="flex gap-4 border-t px-3 py-2 text-xs text-muted-foreground max-sm:hidden">
-        <span>↑↓ to move</span>
-        <span>Enter to open</span>
-        <span>Esc to close</span>
-      </p>
     </DialogContent>
   );
 }
