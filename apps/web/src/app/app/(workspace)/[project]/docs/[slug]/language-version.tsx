@@ -1,11 +1,18 @@
 import type { Doc } from "@tuti/content";
+import { ExternalLinkIcon, LanguagesIcon } from "lucide-react";
+import Link from "next/link";
 import type { ComponentProps } from "react";
+
+import { EDITOR_ACTIONS, EDITOR_LAYOUT, EDITOR_OPEN, EDITOR_PAGE, EDITOR_STATE } from "@/components/article-editor-layout";
+import { VersionChangesItem } from "@/components/article-language-row";
+import { ArticleStateBadge } from "@/components/docs-article-rows";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
 import { ArticleDiff } from "@/components/article-diff";
 import { ArticleVersionEditor } from "@/components/article-version-editor";
 import { ChangelogSaving } from "@/components/changelog";
-import { ArticleVersionSave, ChangelogLanguagePill, type EntryLanguage } from "@/components/changelog-languages";
-import { DocsPageHeader } from "@/components/docs-page-header";
+import { ArticleVersionSave, type EntryLanguage } from "@/components/changelog-languages";
+import { DocsMore, DocsPageHeader } from "@/components/docs-page-header";
 import { sectionName, versionFormKey, versionTextKey } from "@/lib/changelog-versions";
 import { serverCaller } from "@/server/trpc/server";
 
@@ -13,7 +20,7 @@ import { serverCaller } from "@/server/trpc/server";
 type VersionView = ComponentProps<typeof ArticleVersionEditor>["view"];
 
 /**
- * An article's version in another language (docs/plan.md L11), as `?language=` opens it from the pill: written in a form
+ * An article's version in another language (docs/plan.md L11), as `?language=` opens it from the language picker: written in a form
  * of its own (ArticleVersionEditor, its saves through tRPC). Null when the article has no such version (not published, a
  * sample, or not a language of the project's): the editor shows instead.
  */
@@ -52,22 +59,49 @@ export async function ArticleLanguageVersion({ slug, articleSlug, language }: { 
         ))}
       </div>
     ) : null;
+  const state = !version.published ? "draft" : version.draft ? "changes" : "published";
   return (
     <ChangelogSaving>
-      <section className="docs-editor-page @container/editor flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-border [--docs-pad:0px]">
-        <DocsPageHeader
-          back={view.back}
-          title={version.title}
-          titleInForm
-          filters={<ChangelogLanguagePill languages={languages} current={version.code} />}
-          actions={
-            <div className="flex shrink-0 items-center gap-1.5">
-              <ArticleVersionSave behind={behind.ask} gone={behind.gone as never} defaultName={defaultName} />
-            </div>
-          }
-        />
-        <div className="min-h-0 flex-1 overflow-auto p-6 [scrollbar-width:thin] max-sm:p-4">
-          {/* One per language, carrying what's typed; its form mounted afresh for each read with new text. */}
+      {/* The default language's frame (page.tsx): only the words change from one language to the next. */}
+      <div className={EDITOR_LAYOUT}>
+        <section className={EDITOR_PAGE}>
+          <DocsPageHeader
+            back={view.back}
+            title={version.title}
+            titleInForm
+            actions={
+              <>
+                <div className={EDITOR_STATE}>
+                  <ArticleStateBadge state={state} />
+                  {view.url && (
+                    <Link href={view.url} target="_blank" rel="noreferrer" aria-label="Open on help center" className={EDITOR_OPEN}>
+                      <ExternalLinkIcon className="size-3.5" />
+                      Open
+                    </Link>
+                  )}
+                </div>
+                <div className={EDITOR_ACTIONS}>
+                  <ArticleVersionSave behind={behind.ask} gone={behind.gone as never} defaultName={defaultName} />
+                  <DocsMore>
+                    {view.url && (
+                      <DropdownMenuItem render={<Link href={view.url} target="_blank" rel="noreferrer" />}>
+                        <ExternalLinkIcon />
+                        View on help center
+                      </DropdownMenuItem>
+                    )}
+                    {changesShown && <VersionChangesItem defaultName={defaultName}>{changesShown}</VersionChangesItem>}
+                    {/* Always there, as on the default language's page, whatever else applies. */}
+                    <DropdownMenuItem render={<Link href={languages[0]!.href} />}>
+                      <LanguagesIcon />
+                      Edit in {defaultName}
+                    </DropdownMenuItem>
+                  </DocsMore>
+                </div>
+              </>
+            }
+          />
+          {/* One per language, carrying what's typed; its form mounted afresh for each read with new text. Its toolbar,
+              language row and text column are the default language's. */}
           <ArticleVersionEditor
             key={versionFormKey(version)}
             formKey={versionTextKey(version)}
@@ -81,10 +115,12 @@ export async function ArticleLanguageVersion({ slug, articleSlug, language }: { 
             view={version}
             mediaUrls={view.mediaUrls}
             languages={languages}
-            behind={{ count: behind.sections.length, changes: changesShown, removes: behind.gone.length > 0 }}
+            manageLanguages={view.canManageLanguages}
+            wide={view.wide}
+            behind={{ count: behind.sections.length, removes: behind.gone.length > 0 }}
           />
-        </div>
-      </section>
+        </section>
+      </div>
     </ChangelogSaving>
   );
 }

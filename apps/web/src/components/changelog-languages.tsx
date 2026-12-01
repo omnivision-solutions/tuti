@@ -7,19 +7,23 @@ import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, type RefObject, startTransition as inTransition, type TransitionStartFunction, useActionState, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
+import { type FormEvent, type RefObject, useLayoutEffect, startTransition as inTransition, type TransitionStartFunction, useActionState, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { EDITOR_SCROLL, EDITOR_TITLE, EDITOR_TOOLBAR, editorColumn } from "@/components/article-editor-layout";
+import { ArticleLanguageRow } from "@/components/article-language-row";
 import { ChangelogSaveButton, ChangelogSavingContext } from "@/components/changelog";
 import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 import { pillClass } from "@/components/filter-pills";
 import { BARE_TITLE, RichEditor } from "@/components/rich-editor";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { FieldError } from "@/components/ui/field";
+import { FieldError, FieldGroup } from "@/components/ui/field";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
+import { useEditorSlot } from "@/components/use-editor-slot";
 import { sectionName, type VersionState } from "@/lib/changelog-versions";
 import { keepingFields } from "@/lib/forms";
 import type { FormState } from "@/server/form-state";
@@ -117,24 +121,20 @@ export type VersionView = {
   content: Doc;
   /** `title` and `content` are its own (false: the default language's, shown in their place). */
   own: boolean;
-  /** An article version's unpublished changes (its form shows them). */
+  /** An article version's unpublished changes (its top bar says so). */
   draft?: boolean;
+  /** An article version is out on the help center (a draft on top or not). */
+  published?: boolean;
 };
 
 /** Which kind of page a version is of: a changelog entry's is translated whole; an article's by section (L11). */
 export type VersionKind = "changelog" | "article";
 
-/** The one line over a version's text: where it stands, and what saving does. */
-function versionLine(view: VersionView, defaultName: string, kind: VersionKind) {
+/** The one line over a changelog entry's version's text: where it stands, and what saving does. */
+function versionLine(view: VersionView, defaultName: string) {
   switch (view.state) {
-    case "written":
-      // Published, with a draft on top: what readers get meanwhile.
-      return view.draft ? "Unpublished changes: readers get the published text until you publish them." : null;
     case "current":
-      return kind === "article"
-        ? // Published edits give way where English changes; a draft's never do, so it says published.
-          `Translated automatically from ${defaultName}. Publishing ${defaultName} again replaces your published edits in the sections it touches.`
-        : `Translated automatically from ${defaultName}. Saving your edits turns off Keep up to date.`;
+      return `Translated automatically from ${defaultName}. Saving your edits turns off Keep up to date.`;
     case "translating":
       return `Translating from ${defaultName}…`;
     case "waiting":
@@ -144,10 +144,28 @@ function versionLine(view: VersionView, defaultName: string, kind: VersionKind) 
     case "setting":
       return `"Our product is available in ${view.name}" changed since this was saved.`;
     case "unwritten":
-      // An article's draft, saved and not published yet (an entry's version has no drafts).
-      return view.own ? `Not published yet: readers get the ${defaultName} text until you publish it.` : `Not written yet: it starts as the ${defaultName} text.`;
+      return `Not written yet: it starts as the ${defaultName} text.`;
     default:
       return null;
+  }
+}
+
+/** An article version's words in the editor's language row: one short line on where it stands. */
+function articleLine(view: VersionView, defaultName: string) {
+  switch (view.state) {
+    case "current":
+      return `Translated from ${defaultName}`;
+    case "translating":
+      return `Translating from ${defaultName}…`;
+    case "waiting":
+      return `Can't translate yet: ${view.waiting}`;
+    case "setting":
+      return `"Available in ${view.name}" changed`;
+    case "unwritten":
+      // A draft saved and not published yet, or nothing yet.
+      return view.own ? "Not published yet" : `Not written yet: starts as ${defaultName}`;
+    default:
+      return "Edited by hand";
   }
 }
 
@@ -161,8 +179,69 @@ type Carried = { title: string; content: Doc; token: string; mediaUrls: MediaUrl
  */
 export function ChangelogVersionEditor({ formKey, ...props }: Omit<Parameters<typeof ChangelogVersionForm>[0], "drafts"> & { formKey: string }) {
   const [drafts] = useState(draftStore);
-  return <ChangelogVersionForm key={formKey} {...props} drafts={drafts} />;
+  const scroller = useRef<HTMLDivElement>(null);
+  const column = useRef<HTMLDivElement>(null);
+  // Where the text was scrolled to, and how tall it was, as last seen (not while held, below).
+  const kept = useRef({ top: 0, height: 0 });
+  useEffect(() => {
+    const inner = column.current;
+    if (!inner) return;
+    const sized = new ResizeObserver(() => {
+      if (!inner.style.minHeight) kept.current.height = inner.offsetHeight;
+    });
+    sized.observe(inner);
+    return () => sized.disconnect();
+  }, []);
+  // A read with new text mounts the form afresh, its editor empty for a render (the text comes once it's made): the column
+  // is held at its height meanwhile, so the browser doesn't pull the scroll back to fit, and let go once the text is in
+  // (or after a second: shorter text then scrolls up as far as it must).
+  useLayoutEffect(() => {
+    const inner = column.current;
+    const box = scroller.current;
+    if (!inner || !box || kept.current.height === 0) return;
+    const { top, height } = kept.current;
+    inner.style.minHeight = `${height}px`;
+    box.scrollTop = top;
+    const form = inner.firstElementChild;
+    const grown = new ResizeObserver(() => {
+      if (form && form.getBoundingClientRect().height >= height) release();
+    });
+    const timer = setTimeout(() => release(), 1000);
+    function stop() {
+      grown.disconnect();
+      clearTimeout(timer);
+      inner!.style.minHeight = "";
+    }
+    function release() {
+      stop();
+      // Grown meanwhile (unrecorded while held): its height now, for the next save's hold. (Not when the next read
+      // replaces the form: then the column holds its new, empty form.)
+      kept.current.height = inner!.offsetHeight;
+    }
+    if (form) grown.observe(form);
+    return stop;
+  }, [formKey]);
+  const form = <ChangelogVersionForm key={formKey} {...props} drafts={drafts} />;
+  if (props.kind !== "article") {
+    return form;
+  }
+  // An article's: the frame (article-editor-layout.ts) stays mounted across the reads that remount the form, so the text
+  // keeps its scroll after a save; the form puts its tools in the toolbar and its line in the row (VERSION_LINE).
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div id="article-toolbar" className={EDITOR_TOOLBAR} />
+      <ArticleLanguageRow languages={props.languages} current={props.view.code} manage={props.manageLanguages ?? false}>
+        <div id={VERSION_LINE} className="flex min-w-0 flex-1 items-center gap-2" />
+      </ArticleLanguageRow>
+      <div ref={scroller} onScroll={(event) => (kept.current.top = event.currentTarget.scrollTop)} className={EDITOR_SCROLL}>
+        <div ref={column}>{form}</div>
+      </div>
+    </div>
+  );
 }
+
+/** Where an article version's form puts its line in the language row (ChangelogVersionEditor). */
+const VERSION_LINE = "article-version-line";
 
 /** A changelog entry's version editor (its page's language pill): its Save and Keep up to date through /api/trpc. */
 export function ChangelogEntryVersionEditor({
@@ -245,6 +324,7 @@ export function ChangelogVersionForm({
   languages,
   drafts,
   behind,
+  wide = false,
 }: VersionActions & {
   projectSlug: string;
   kind?: VersionKind;
@@ -257,6 +337,10 @@ export function ChangelogVersionForm({
   drafts: Drafts;
   /** An article version's sections behind (docs/plan.md L11): how many, Show changes' content, and Update those sections. */
   behind?: Behind;
+  /** An article's: its text column as wide as the article's (two headings or more: editorColumn). */
+  wide?: boolean;
+  /** An article's: Manage languages… in its language picker (owners and admins). */
+  manageLanguages?: boolean;
 }) {
   // A draft carried from the form before this one (typed after its last save was sent, the page having read again since):
   // this form starts from it, and from the token that typing goes from, so its Save is checked against that.
@@ -277,8 +361,28 @@ export function ChangelogVersionForm({
   const [edited, setEdited] = useState(!!start);
   // Edits so far: a save clears the marks only where none came after it was sent (typing goes on while it saves).
   const edits = useRef(start ? 1 : 0);
-  const titleField = useRef<HTMLInputElement>(null);
+  const titleField = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const editor = useRef<Editor | null>(null);
+  // The title field grows with its lines (`field-sizing`); where a browser lacks that (Firefox), by its scroll height, as
+  // the default language's title does: on mount, on resize, and from its onChange once pasted line breaks are joined.
+  const fitTitle = useRef<() => void>(undefined);
+  useLayoutEffect(() => {
+    const field = titleField.current;
+    if (!field || CSS.supports("field-sizing", "content")) {
+      return;
+    }
+    const fit = () => {
+      field.style.height = "auto";
+      field.style.height = `${field.scrollHeight}px`;
+    };
+    fitTitle.current = fit;
+    fit();
+    window.addEventListener("resize", fit);
+    return () => {
+      fitTitle.current = undefined;
+      window.removeEventListener("resize", fit);
+    };
+  }, []);
   // The addresses of media added in this form (and carried in): the page's next read has only its own text's, so the draft
   // carries them, with this read's own (`mediaUrls`: an image in it the next read drops is still in the draft).
   const added = useRef<MediaUrls>(start?.mediaUrls ?? {});
@@ -338,29 +442,115 @@ export function ChangelogVersionForm({
   useEffect(() => saving?.setPending(pending), [saving, pending]);
   // Keep up to date's save, until its refresh lands (here: Update those sections waits for it too).
   const [keeping, startKeep] = useTransition();
-  // An article's version behind English: in how many sections (the orange line, with Show changes and Update those sections).
+  // An article's version behind English: in how many sections (the language row's, with Update from English).
   const count = behind?.count ?? 0;
-  // Whenever sections are behind (a draft never published, or one kept up to date, too), not only in the "behind" state.
-  // (Unless it can't be translated: that says why, and nothing would update them.)
-  const line = count > 0 && view.state !== "waiting" ? `${defaultName} changed in ${count} ${count === 1 ? "section" : "sections"} since this was edited.` : versionLine(view, defaultName, kind);
   // On the text alone (the labels, line and errors are the app's English): the default language's while the text shown is
   // its, whatever the state (not written, or a first translation on its way or failing).
   const textLang = view.own ? view.code : languages[0]!.code;
-  const attention = view.state === "behind" || view.state === "setting" || view.state === "waiting" || (behind?.count ?? 0) > 0;
+  const onInput = (event: FormEvent<HTMLFormElement>) => {
+    if ((event.target as HTMLElement).getAttribute("role") !== "switch") {
+      markEdited();
+    }
+  };
+  // An article's line goes in the language row its editor keeps mounted (VERSION_LINE).
+  const lineSlot = useEditorSlot(kind === "article" ? VERSION_LINE : undefined);
+  const keepUpToDate = (
+    <KeepUpToDate
+      version={view.version}
+      // Only where the form's text goes from the read the toggle acted on: text loaded from an older read keeps its
+      // token, so its save is still refused.
+      onSaved={(actedOn, next) => setLoaded((current) => (current === actedOn ? next : current))}
+      dirty={dirty}
+      keep={keep}
+      pending={keeping}
+      start={startKeep}
+      kind={kind}
+      defaultName={defaultName}
+      on={view.keepUpToDate}
+      // The team has text in it: its own (written, or an article's draft saved and not published, still "unwritten";
+      // with Keep up to date off, text of its own is the team's), which a new translation can replace.
+      teamWrote={view.own || view.state === "written" || view.state === "behind" || view.state === "setting"}
+      inline={kind === "article"}
+    />
+  );
+  if (kind === "article") {
+    // The article editor's frame (article-editor-layout.ts), as the default language's: its toolbar (the text's tools, put
+    // there by the editor), the language row (where it stands, Keep up to date, Update from English), the same column.
+    // What English changed is under More actions (language-version.tsx).
+    const why = articleLine(view, defaultName);
+    const sections = count > 0 && view.state !== "waiting";
+    const line = (
+      <>
+        {/* Cut short to fit the row: a tap, a click or the keyboard opens it in full, with what keeping it up to date
+            does to the team's published edits (a draft's never give way). */}
+        <Popover>
+          <PopoverTrigger
+            openOnHover
+            type="button"
+            className="min-w-16 truncate rounded-sm text-left outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {why}
+          </PopoverTrigger>
+          <PopoverContent align="start" className="max-w-72 p-3 text-sm">
+            {view.state === "current" ? `${why}. Publishing ${defaultName} again replaces your published edits in the sections it touches.` : why}
+          </PopoverContent>
+        </Popover>
+        <span aria-hidden>·</span>
+        {keepUpToDate}
+        {sections && (
+          <>
+            <span aria-hidden>·</span>
+            <span className="shrink-0 text-highlight-foreground">
+              {defaultName} changed in {count} {count === 1 ? "section" : "sections"}
+            </span>
+            {behind && <BehindActions behind={behind} defaultName={defaultName} dirty={dirty} saving={pending || keeping} />}
+          </>
+        )}
+      </>
+    );
+    return (
+      <form id={VERSION_FORM} {...keepingFields(action)} onInput={onInput} className={editorColumn(wide)}>
+        <input type="hidden" name="version" value={loaded} />
+        {lineSlot && createPortal(line, lineSlot)}
+        <FieldGroup>
+          <div className="docs-title-field flex flex-col gap-1">
+            <textarea
+              ref={titleField}
+              name="title"
+              aria-label="Title"
+              lang={textLang}
+              rows={1}
+              defaultValue={start?.title ?? view.title}
+              // One line, as the default language's title: Enter adds none, a pasted one is joined.
+              onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+              onChange={(event) => {
+                if (/[\r\n]/.test(event.currentTarget.value)) event.currentTarget.value = event.currentTarget.value.replace(/[\r\n]+/g, " ");
+                fitTitle.current?.();
+              }}
+              required
+              autoComplete="off"
+              aria-invalid={state.error ? true : undefined}
+              aria-describedby={state.error ? "version-error" : undefined}
+              className={cn(BARE_TITLE, EDITOR_TITLE)}
+            />
+            {state.error && <FieldError id="version-error">{state.error}</FieldError>}
+          </div>
+          <RichEditor toolbarId="article-toolbar" bare profile="article" name="content" label="Text" lang={textLang} initial={start?.content ?? view.content} editorRef={editor} onChange={markEdited} onMediaUrls={(urls) => (added.current = { ...added.current, ...urls })} uploads={mediaUrls ? { projectSlug, mediaUrls: { ...mediaUrls, ...start?.mediaUrls } } : undefined} />
+        </FieldGroup>
+      </form>
+    );
+  }
+  // A changelog entry's version: the line over its text, the switch and Languages beside it.
+  const line = versionLine(view, defaultName);
+  const attention = view.state === "behind" || view.state === "setting" || view.state === "waiting";
   return (
-    <form id={VERSION_FORM} {...keepingFields(action)} onInput={(event) => {
-        if ((event.target as HTMLElement).getAttribute("role") !== "switch") {
-          markEdited();
-        }
-      }} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start">
+    <form id={VERSION_FORM} {...keepingFields(action)} onInput={onInput} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start">
       {/* The version read: a save made from it is refused once it's changed (changelog.saveTranslation). */}
       <input type="hidden" name="version" value={loaded} />
       <div className="flex min-w-0 flex-col gap-4">
         {line && (
           <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-3 py-2 text-sm", attention ? "bg-highlight text-highlight-foreground" : "bg-soft")}>
             <p className="mr-auto">{line}</p>
-            {/* Can't translate (waiting): Show changes still, but no Update those sections, which would do nothing. */}
-            {behind && count > 0 && <BehindActions behind={view.state === "waiting" ? { ...behind, update: null } : behind} defaultName={defaultName} dirty={dirty} saving={pending || keeping} />}
           </div>
         )}
         <div className="flex flex-col gap-2">
@@ -378,25 +568,10 @@ export function ChangelogVersionForm({
           />
           {state.error && <FieldError id="version-error">{state.error}</FieldError>}
         </div>
-        <RichEditor bare profile={kind} name="content" label={kind === "article" ? "Text" : "What changed"} lang={textLang} initial={start?.content ?? view.content} editorRef={editor} onChange={markEdited} onMediaUrls={(urls) => (added.current = { ...added.current, ...urls })} uploads={mediaUrls ? { projectSlug, mediaUrls: { ...mediaUrls, ...start?.mediaUrls } } : undefined} />
+        <RichEditor bare profile={kind} name="content" label="What changed" lang={textLang} initial={start?.content ?? view.content} editorRef={editor} onChange={markEdited} onMediaUrls={(urls) => (added.current = { ...added.current, ...urls })} uploads={mediaUrls ? { projectSlug, mediaUrls: { ...mediaUrls, ...start?.mediaUrls } } : undefined} />
       </div>
       <aside aria-label="Version settings" className="flex flex-col gap-6 border-t pt-6 text-sm lg:sticky lg:top-0 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
-        <KeepUpToDate
-          version={view.version}
-          // Only where the form's text goes from the read the toggle acted on: text loaded from an older read keeps its
-          // token, so its save is still refused.
-          onSaved={(actedOn, next) => setLoaded((current) => (current === actedOn ? next : current))}
-          dirty={dirty}
-          keep={keep}
-          pending={keeping}
-          start={startKeep}
-          kind={kind}
-          defaultName={defaultName}
-          on={view.keepUpToDate}
-          // The team has text in it: its own (written, or an article's draft saved and not published, still "unwritten";
-          // with Keep up to date off, text of its own is the team's), which a new translation can replace.
-          teamWrote={view.own || view.state === "written" || view.state === "behind" || view.state === "setting"}
-        />
+        {keepUpToDate}
         {languages.length > 1 && <ChangelogLanguageList languages={languages} current={view.code} />}
       </aside>
     </form>
@@ -418,6 +593,7 @@ function KeepUpToDate({
   dirty,
   pending,
   start,
+  inline = false,
 }: {
   keep: VersionActions["keep"];
   kind: VersionKind;
@@ -433,6 +609,8 @@ function KeepUpToDate({
   /** Its save, until the page's refresh lands: a transition of the form's (useTransition there). */
   pending: boolean;
   start: TransitionStartFunction;
+  /** In the article editor's language row: the switch and its words, no group of its own. */
+  inline?: boolean;
 }) {
   const [checked, setChecked] = useState(on);
   // What's saved changing (a save turns it off) shows in place: the switch keeps focus, unsaved edits stay.
@@ -467,33 +645,44 @@ function KeepUpToDate({
       }
     });
   };
+  const toggle = (
+    // Not `disabled` while it saves (focus would leave it): changes are ignored meanwhile.
+    <Switch
+      checked={checked}
+      aria-disabled={pending || undefined}
+      className={inline ? "h-4 w-7 before:size-3 checked:before:translate-x-3" : undefined}
+      onChange={(event) => {
+        if (pending) {
+          return;
+        }
+        const next = event.currentTarget.checked;
+        if (next && teamWrote) {
+          setConfirming(true);
+        } else {
+          save(next);
+        }
+      }}
+    />
+  );
   return (
     <>
-      {/* Under its group label, as the entry editor's sidebar groups are (docs/design.md): no hint sentence. */}
-      <section aria-labelledby="version-translation" className="flex flex-col gap-2">
-      <h2 id="version-translation" className="group-label">
-        Translation
-      </h2>
-      <label className="flex items-center justify-between gap-3">
-        <span className="font-medium">Keep up to date</span>
-        {/* Not `disabled` while it saves (focus would leave it): changes are ignored meanwhile. */}
-        <Switch
-          checked={checked}
-          aria-disabled={pending || undefined}
-          onChange={(event) => {
-            if (pending) {
-              return;
-            }
-            const next = event.currentTarget.checked;
-            if (next && teamWrote) {
-              setConfirming(true);
-            } else {
-              save(next);
-            }
-          }}
-        />
-      </label>
-      </section>
+      {inline ? (
+        <label className="flex shrink-0 cursor-pointer items-center gap-1.5">
+          {toggle}
+          Keep up to date
+        </label>
+      ) : (
+        // Under its group label, as the entry editor's sidebar groups are (docs/design.md): no hint sentence.
+        <section aria-labelledby="version-translation" className="flex flex-col gap-2">
+          <h2 id="version-translation" className="group-label">
+            Translation
+          </h2>
+          <label className="flex items-center justify-between gap-3">
+            <span className="font-medium">Keep up to date</span>
+            {toggle}
+          </label>
+        </section>
+      )}
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -516,74 +705,61 @@ function KeepUpToDate({
 /** The top bar's Save for a version (its form is below it). */
 export const ChangelogVersionSave = () => <ChangelogSaveButton form={VERSION_FORM} primary />;
 
-/** `update`: Update those sections (null where nothing translates, no AI set up). */
-export type Behind = { count: number; changes: ReactNode | null; update: (() => Promise<FormState>) | null; removes?: boolean };
+/** `update`: Update from English (null where nothing translates, no AI set up); `removes`: some of those sections English took out. */
+export type Behind = { count: number; update: (() => Promise<FormState>) | null; removes?: boolean };
 
-/** The orange line's Show changes (what English changed in those sections) and Update those sections. */
+/** The language row's Update from English: those sections translated again, once confirmed. */
 function BehindActions({ behind, defaultName, dirty, saving }: { behind: Behind; defaultName: string; dirty: RefObject<boolean>; saving: boolean }) {
   const [updating, startUpdate] = useTransition();
   const [confirming, setConfirming] = useState(false);
   const update = behind.update;
+  if (!update) return null;
   return (
-    <span className="flex items-center gap-1">
-      {behind.changes && (
-        <Dialog>
-          <DialogTrigger render={<Button type="button" variant="ghost" size="sm" />}>Show changes</DialogTrigger>
-          <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>What changed in {defaultName}</DialogTitle>
-            </DialogHeader>
-            {behind.changes}
-          </DialogContent>
-        </Dialog>
-      )}
-      {update && (
-        <>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            // Off while the form saves, until its refresh lands: it sends the read the page shows, which the save changed.
-            disabled={updating || saving}
-            focusableWhenDisabled
-            onClick={() => {
-              // Updating reads the page again: typing not saved couldn't be saved over it after.
-              if (dirty.current) toast.error("Save your edits first.");
-              else setConfirming(true);
-            }}
-          >
-            {updating ? "Updating…" : "Update those sections"}
-          </Button>
-          <AlertDialog open={confirming} onOpenChange={setConfirming}>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Translate those sections again?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {/* Some of them English took out: updating takes the team's text there away. */}
-                  Your edits in them are replaced.{behind.removes && ` Sections ${defaultName} took out are removed.`}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <Button
-                  onClick={() => {
-                    setConfirming(false);
-                    startUpdate(async () => {
-                      const result = await update();
-                      // Translated in the background: the sections show once it's done (reading the page again).
-                      if (result.error) toast.error(result.error);
-                      else toast.success("Sections sent for translation");
-                    });
-                  }}
-                >
-                  Translate again
-                </Button>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </>
-      )}
-    </span>
+    <>
+      <Button
+        type="button"
+        variant="link"
+        size="xs"
+        className="h-auto shrink-0 p-0 text-xs text-foreground underline underline-offset-2"
+        // Off while the form saves, until its refresh lands: it sends the read the page shows, which the save changed.
+        disabled={updating || saving}
+        focusableWhenDisabled
+        onClick={() => {
+          // Updating reads the page again: typing not saved couldn't be saved over it after.
+          if (dirty.current) toast.error("Save your edits first.");
+          else setConfirming(true);
+        }}
+      >
+        {updating ? "Updating…" : `Update from ${defaultName}`}
+      </Button>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Translate those sections again?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {/* Some of them English took out: updating takes the team's text there away. */}
+              Your edits in them are replaced.{behind.removes && ` Sections ${defaultName} took out are removed.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button
+              onClick={() => {
+                setConfirming(false);
+                startUpdate(async () => {
+                  const result = await update();
+                  // Translated in the background: the sections show once it's done (reading the page again).
+                  if (result.error) toast.error(result.error);
+                  else toast.success("Sections sent for translation");
+                });
+              }}
+            >
+              Translate again
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 

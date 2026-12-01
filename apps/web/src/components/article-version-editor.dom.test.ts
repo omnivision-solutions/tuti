@@ -26,7 +26,7 @@ const { InOrderProvider } = await import("./trpc");
 beforeEach(async () => {
   vi.clearAllMocks();
   const root = createRoot(document.body.appendChild(document.createElement("div")));
-  const props = { projectSlug: "acme", articleSlug: "billing", language: "de", sections: ["Gone\u001f0"], readVersion: "v1", ai: true, behind: { count: 1, changes: null }, formKey: "k" };
+  const props = { projectSlug: "acme", articleSlug: "billing", language: "de", sections: ["Gone\u001f0"], readVersion: "v1", ai: true, behind: { count: 1 }, formKey: "k" };
   await act(async () => root.render(h(InOrderProvider, null, h(ArticleVersionEditor, props as never))));
 });
 afterEach(() => document.body.replaceChildren());
