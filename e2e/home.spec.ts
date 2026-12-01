@@ -196,7 +196,7 @@ test("Get set up wraps a long project name inside its card, on a laptop and a ph
   const fits = async () => {
     const [box, outer] = [(await line.boundingBox())!, (await setup.boundingBox())!];
     expect(box.x + box.width).toBeLessThanOrEqual(outer.x + outer.width + 0.5);
-    expect(await setup.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await line.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   };
   await fits();
   // Home's pane scrolls inside the window: scrolled past its end, the window doesn't bounce (macOS) to show what's under it.

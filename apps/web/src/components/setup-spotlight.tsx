@@ -86,7 +86,9 @@ export function SetupSpotlight({
                           setOpened(step.key);
                           if (listOpen) {
                             setListOpen(false);
-                            focusStep.current = true;
+                            // The step shown already: no new step to wait for.
+                            if (step === shown) heading.current?.focus();
+                            else focusStep.current = true;
                           }
                         }}
                         className={cn(
