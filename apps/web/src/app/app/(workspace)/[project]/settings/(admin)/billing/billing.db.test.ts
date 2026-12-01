@@ -133,12 +133,10 @@ const meter = (label: string, text: string) => new RegExp(`>${label}</span><span
 
 test("This month counts down the month's email to the project's users from its plan's limit; without plans, nothing", async () => {
   vi.stubEnv("BILLING_CONFIG", billingFile());
-  // Mid-month, so the count and the page read the same month: the latest 15th that has passed, never ahead of now,
-  // where the owner's session (made just now) would have expired and the page would send them to sign in.
-  const today = new Date();
-  const mid = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - (today.getUTCDate() < 15 ? 1 : 0), 15));
-  const month = new Date(Date.UTC(mid.getUTCFullYear(), mid.getUTCMonth(), 1));
-  vi.useFakeTimers({ toFake: ["Date"], now: mid });
+  // Mid-month, so the count and the page read the same month; a fixed day in the past, as the tests below, so it's
+  // always within the owner's session (made just now with the real clock).
+  const month = new Date("2026-11-01T00:00:00Z");
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-15T12:00:00Z") });
   onTestFinished(() => void vi.useRealTimers());
   await prisma.projectEmailMonth.create({ data: { projectId, month, emails: 1234 } });
   let page = await billing();
