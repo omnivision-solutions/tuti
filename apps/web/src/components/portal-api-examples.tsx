@@ -23,8 +23,9 @@ export function ApiExampleCard({ label, title, examples }: { label: string; titl
       aria-label={label}
       className={cn(
         "flex min-h-36 min-w-0 flex-col overflow-hidden rounded-xl border bg-secondary",
-        // The request (the titled card) keeps its height up to half the sticky column, so a long response can't squeeze it.
-        title && "shrink-0 xl:max-h-[calc((100dvh-var(--portal-header-height,0px)-3rem)/2)]",
+        // The request (the titled card), when a card follows it, keeps its height up to half the sticky column, so a long
+        // response can't squeeze it; on its own it takes the whole column.
+        title && "[&:has(+section)]:shrink-0 xl:[&:has(+section)]:max-h-[calc((100dvh-var(--portal-header-height,0px)-3rem)/2)]",
       )}
     >
       <div className="flex min-h-11 shrink-0 items-center gap-3 px-3.5 text-[0.8125rem] text-muted-foreground">
