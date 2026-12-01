@@ -230,14 +230,14 @@ test("an owner turns AI answers first off and on for the widget and email, names
   await owner.waitForURL(`**/app/${slug}/settings/workflows`);
   await expect(row.getByText("On for email", { exact: true })).toBeVisible();
 
-  // Out of AI credits: off for now, for that.
+  // Out of credits: off for now, for that.
   await spendCredits(slug);
   await owner.reload();
-  await expect(row).toContainText("Off for now: Out of AI credits");
+  await expect(row).toContainText("Off for now: Out of credits");
 
   // Both off, then the widget on again from its page; the name cleared.
   await row.getByRole("link", { name: "AI answers first settings" }).click();
-  await expect(main.getByRole("status")).toHaveText(/Out of AI credits/);
+  await expect(main.getByRole("status")).toHaveText(/Out of credits/);
   await email.click();
   await owner.getByRole("button", { name: "Save changes" }).click();
   await expect(owner.getByText("AI answers first saved")).toBeVisible();

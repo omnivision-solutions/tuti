@@ -16,7 +16,7 @@ import type { AiFirstSettings as Settings } from "@/server/operations/ai-first";
 export const OFF_FOR: Record<Settings["offFor"][number], string> = {
   no_ai_answers: "This server has no AI answers",
   no_articles: "No published articles",
-  out_of_credits: "Out of AI credits",
+  out_of_credits: "Out of credits",
 };
 
 /**
