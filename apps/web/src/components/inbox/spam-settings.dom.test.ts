@@ -51,9 +51,11 @@ test("Try a message waits for a rule still saving: it's tried against the rules 
   const value = box.querySelector<HTMLInputElement>('[aria-label="Value"]')!;
   value.value = "spam.example";
   await submit(value.form!);
-  // …then a message tried: it waits for the rule.
-  box.querySelector<HTMLInputElement>("#spam-try-from")!.value = "e2e-kim@example.com";
-  await submit(box.querySelector<HTMLInputElement>("#spam-try-from")!.form!);
+  // …then a message tried, in its dialog: it waits for the rule.
+  await act(async () => [...box.querySelectorAll("button")].find((button) => button.textContent === "Try it")!.click());
+  const from = document.querySelector<HTMLInputElement>("#spam-try-from")!;
+  from.value = "e2e-kim@example.com";
+  await submit(from.form!);
   expect(tryMutate).not.toHaveBeenCalled();
   await act(async () => release());
   expect(tryMutate).toHaveBeenCalledTimes(1);

@@ -9,6 +9,7 @@ import { useCustomizeForm } from "@/components/customize-shell";
 import { SettingBlock, SettingRow, SettingsCard } from "@/components/settings-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -78,7 +79,7 @@ const PLACEHOLDERS: Record<SpamRuleField, string> = {
 
 /**
  * Settings → Spam (docs/plan.md, Inbox automation, W2 and W2b): the spam filter's block rules, its allowed list (shown
- * only while it has entries), the AI spam check's guidance, and a box to try a message against it. The rules and the
+ * only while it has entries), the AI spam check's guidance, and Try a message (a dialog). The rules and the
  * list save as they're changed (see spam.update); the guidance with the page's "Save changes".
  */
 export function SpamSettings({
@@ -147,7 +148,7 @@ function BlockRules({ projectSlug, rules, maxValue, inOrder }: { projectSlug: st
   }, {});
   useFocusAfterRemoval(rules.length, "spam-rule-value");
   return (
-    <SettingsCard title="Block rules" count={rules.length} description="Matching new conversations go to Spam.">
+    <SettingsCard title="Block rules" count={rules.length}>
       <SettingBlock className="gap-2">
         {/* One line from a card 34rem wide; on a phone the value takes a line of its own. */}
         <form ref={form} {...keepingFields(action)} className="flex flex-wrap items-center gap-2">
@@ -398,7 +399,7 @@ function Guidance({ projectSlug, guidance, max, inOrder }: { projectSlug: string
           AI spam check <Badge variant={guidance.trim() ? "soft" : "secondary"}>{guidance.trim() ? "On" : "Off"}</Badge>
         </>
       }
-      description="Describe your spam; the AI checks what the rules miss."
+      description="The AI checks what the rules miss."
     >
       {/* Locked while saving, as other settings forms: an edit made meanwhile would be lost. */}
       <form {...form} inert={pending} className="flex flex-col">
@@ -424,8 +425,9 @@ function Guidance({ projectSlug, guidance, max, inOrder }: { projectSlug: string
 }
 
 /**
- * The box to try a message: what the filter would do with this email, and why. From takes "Name <address>" or an
- * address; To starts as the project's support address. Nothing is saved.
+ * Try a message: one row whose "Try it" opens the form in a dialog (a rare tool, so it doesn't push the rules down).
+ * What the filter would do with this email, and why. From takes "Name <address>" or an address; To starts as the
+ * project's support address. Nothing is saved. Kept mounted while closed, so what was typed and said stays.
  */
 function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: string; supportAddress: string; inOrder: InOrder }) {
   const trpc = useTRPCClient();
@@ -448,33 +450,44 @@ function TryMessage({ projectSlug, supportAddress, inOrder }: { projectSlug: str
     }
   }, {});
   return (
-    <SettingsCard title="Try a message" description="Nothing is sent or saved.">
-      <form {...keepingFields(action)} className="flex flex-col divide-y">
-        <SettingRow label="From" htmlFor="spam-try-from">
-          <Input id="spam-try-from" name="from" required maxLength={540} placeholder="Kim Lee <kim@acme.example>" autoComplete="off" className="@min-[34rem]/settings:w-80" />
-        </SettingRow>
-        <SettingRow label="To" htmlFor="spam-try-to">
-          <Input id="spam-try-to" name="to" type="email" defaultValue={supportAddress} maxLength={320} placeholder="support@acme.example" autoComplete="off" className="@min-[34rem]/settings:w-80" />
-        </SettingRow>
-        <SettingRow label="Subject" htmlFor="spam-try-subject">
-          <Input id="spam-try-subject" name="subject" maxLength={200} autoComplete="off" className="@min-[34rem]/settings:w-80" />
-        </SettingRow>
-        <SettingBlock className="gap-2">
-          <label htmlFor="spam-try-text" className="font-medium">
-            Message
-          </label>
-          <Textarea id="spam-try-text" name="text" rows={3} maxLength={10_000} />
-        </SettingBlock>
-        <SettingBlock className="gap-2 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center">
-          <Button type="submit" variant="outline" disabled={pending} focusableWhenDisabled className="self-start">
-            {pending ? "Trying…" : "Try it"}
-          </Button>
-          <p role="status" className="min-w-0 text-sm wrap-anywhere">
-            {!pending && state.why && (state.aiCheck ? "The AI spam check would decide this one." : state.spam ? `This would go to Spam: ${state.why}.` : `This would reach the Inbox: ${state.why}.`)}
-          </p>
-          {!pending && state.error && <FieldError>{state.error}</FieldError>}
-        </SettingBlock>
-      </form>
+    <SettingsCard>
+      <SettingRow label="Try a message" info="What the filter would do with a message, and why." inline>
+        <Dialog>
+          <DialogTrigger render={<Button variant="outline" />}>Try it</DialogTrigger>
+          <DialogContent keepMounted className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Try a message</DialogTitle>
+              <DialogDescription>Nothing is sent or saved.</DialogDescription>
+            </DialogHeader>
+            <form {...keepingFields(action)} className="@container/settings -mx-4 -mb-4 flex flex-col divide-y border-t">
+              <SettingRow label="From" htmlFor="spam-try-from">
+                <Input id="spam-try-from" name="from" required maxLength={540} placeholder="Kim Lee <kim@acme.example>" autoComplete="off" className="@min-[34rem]/settings:w-80" />
+              </SettingRow>
+              <SettingRow label="To" htmlFor="spam-try-to">
+                <Input id="spam-try-to" name="to" type="email" defaultValue={supportAddress} maxLength={320} placeholder="support@acme.example" autoComplete="off" className="@min-[34rem]/settings:w-80" />
+              </SettingRow>
+              <SettingRow label="Subject" htmlFor="spam-try-subject">
+                <Input id="spam-try-subject" name="subject" maxLength={200} autoComplete="off" className="@min-[34rem]/settings:w-80" />
+              </SettingRow>
+              <SettingBlock className="gap-2">
+                <label htmlFor="spam-try-text" className="font-medium">
+                  Message
+                </label>
+                <Textarea id="spam-try-text" name="text" rows={3} maxLength={10_000} />
+              </SettingBlock>
+              <SettingBlock className="gap-2 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-center">
+                <Button type="submit" variant="outline" disabled={pending} focusableWhenDisabled className="self-start">
+                  {pending ? "Trying…" : "Try it"}
+                </Button>
+                <p role="status" className="min-w-0 text-sm wrap-anywhere">
+                  {!pending && state.why && (state.aiCheck ? "The AI spam check would decide this one." : state.spam ? `This would go to Spam: ${state.why}.` : `This would reach the Inbox: ${state.why}.`)}
+                </p>
+                {!pending && state.error && <FieldError>{state.error}</FieldError>}
+              </SettingBlock>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </SettingRow>
     </SettingsCard>
   );
 }
