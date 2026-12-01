@@ -17,7 +17,7 @@ export default async function WorkflowsPage(props: PageProps<"/app/[project]/set
     trpc.aiFirst.get({ project: slug }),
   ]);
   return (
-    <SettingsPane title="Workflows" description="What happens to each message, in this order">
+    <SettingsPane title="Workflows" description="Every message, top to bottom">
       <Workflows
         projectSlug={slug}
         workflows={workflows}

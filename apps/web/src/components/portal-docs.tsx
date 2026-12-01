@@ -1,9 +1,9 @@
-import { ARTICLE_TITLE_ID, docHeadings, type Heading } from "@tuti/content";
+import { ARTICLE_SUMMARY_ID, ARTICLE_TITLE_ID, docHeadings, type Heading } from "@tuti/content";
 import { RichText } from "@tuti/content/react";
 import type { ApiOperation } from "@tuti/shared/api-reference";
 import { answersEnabled } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
-import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, LanguagesIcon, LockIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, FileTextIcon, LanguagesIcon, LockIcon } from "lucide-react";
 import { createTranslator } from "next-intl";
 import Link from "next/link";
 import { Fragment } from "react";
@@ -12,11 +12,12 @@ import { Method } from "@/components/api-method";
 import { ArticleActions, ArticleUpdated } from "@/components/article-actions";
 import { ApiReferenceLanding } from "@/components/portal-api-operation";
 import { articleLinkRenderer } from "@/components/article-links";
-import { StillStuck, type SupportContact } from "@/components/docs-assistant";
+import { StillStuck } from "@/components/docs-assistant";
 import { DocsHomeHeader, PopularArticles, PopularChips } from "@/components/docs-home";
 import { ReadingModeToggle } from "@/components/docs-reading-mode";
 import { DocsSearchBox } from "@/components/docs-search-box";
 import { OnThisPage } from "@/components/on-this-page";
+import { DocsTreeCurrentInView } from "@/components/docs-tree-current";
 import { DocsSidebarLinks, IfSidebarLinks, PortalFooter } from "@/components/portal-look";
 import { ArticleFeedback, ArticleViewCount } from "@/components/article-feedback";
 import { allCollections } from "@/lib/docs-level-above";
@@ -32,7 +33,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { docsTabPath } from "@/lib/docs-level-above";
-import { articleCount, docsTree, type DocsTree, everyCollection } from "@/lib/docs-tree";
+import { articleCount, articleHref, docsTree, type DocsTree, everyCollection } from "@/lib/docs-tree";
 import { articleJsonLd, breadcrumbJsonLd } from "@/lib/portal-page-metadata";
 import type { PortalDocsPage, PortalDocsView } from "@/lib/portal-docs-reads";
 import type { DocsArticleLink, DocsCollection, DocsTreeCollection } from "@/server/docs-queries";
@@ -135,7 +136,7 @@ async function DocsOverview({ docs, tab, view }: { docs: PortalDocs; tab: Portal
   // The docs' home (the first tab's overview, or all of the docs) has the team's heading.
   const home = !tab || tab.slug === docs.home;
   // The tab's own popular articles, not another tab's (Customize's preview: as its unsaved setting says).
-  const popular = view.popular.map((article) => ({ href: at(`/docs/${article.slug}`), title: article.title }));
+  const popular = view.popular.map((article) => ({ href: at(articleHref(article)), title: article.title, lang: article.lang }));
   // "Can't find it?" on the home: how to reach the team (Ask AI is in the search above it).
   const { support } = view;
   const { t } = await pageTranslator("helpCenter");
@@ -423,9 +424,11 @@ export async function DocsArticle({
   // The way up's own words, in the page's language.
   const crumbs = { docs: (await pageTranslator("header")).t("docs"), label: (await pageTranslator("helpCenter")).t("breadcrumb") };
   const markdown = readable?.markdown;
+  const summary = readable?.article.summary;
   // How long it takes to read, at about 200 words a minute.
   const minutes = markdown ? Math.max(1, Math.round(markdown.split(/\s+/).filter(Boolean).length / 200)) : null;
-  // For search engines, when it's for them and every signed-out reader: its breadcrumb as shown, Documentation first.
+  // For search engines, when it's for them and every signed-out reader: its breadcrumb, Documentation first, then the way up
+  // shown over the title.
   const listing = readable && docsPageListing({ kind: "article", article: readable.article }, crumbs.docs);
   const jsonLd =
     readable &&
@@ -460,26 +463,28 @@ export async function DocsArticle({
       {jsonLd}
       {/* The team's words (its title, text and headings, its collection's name, the articles around it) carry the default
           language's `lang` under another's address (teamLanguage); the portal's own text around them doesn't. */}
-      <article className="flex flex-col gap-6" aria-labelledby={ARTICLE_TITLE_ID}>
+      <article className="flex flex-col gap-6" aria-labelledby={ARTICLE_TITLE_ID} aria-describedby={summary ? ARTICLE_SUMMARY_ID : undefined}>
         <div className="flex flex-col gap-3">
-          {/* The way up (Docs, then its collection, when it has a page for this reader; an unlisted article may be all it
-              has), the actions at the row's end on wide screens, under the title on phones. */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <nav aria-label={crumbs.label} className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-              {up.href !== "/docs" && (
-                <>
-                  <Link href={at("/docs")} className="hover:text-foreground">
-                    {crumbs.docs}
-                  </Link>
-                  <ChevronRightIcon aria-hidden className="size-3.5 shrink-0" />
-                </>
-              )}
-              <Link lang={collection ? (collection.lang ?? lang) : "tab" in up ? (tab?.lang ?? lang) : undefined} href={at(up.href)} className="truncate font-medium text-foreground hover:underline">
-                {up.label}
-              </Link>
-            </nav>
+          {/* The way up, over the title in the accent: its collection, when it has a page for this reader (an unlisted
+              article may be all it has), or its tab's. */}
+          <nav aria-label={crumbs.label} className="-mb-1 flex min-w-0 text-sm font-medium text-primary">
+            <Link lang={collection ? (collection.lang ?? lang) : "tab" in up ? (tab?.lang ?? lang) : undefined} href={at(up.href)} className="truncate hover:underline">
+              {up.label}
+            </Link>
+          </nav>
+          {notTranslated && (
+            <p lang={pageLanguage ?? undefined} className="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 text-sm text-muted-foreground">
+              <LanguagesIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+              {notTranslated}
+            </p>
+          )}
+          {/* The title, the page's actions beside it on wide screens (under it on phones). */}
+          <div className="flex items-start justify-between gap-4">
+            <h1 lang={textLang} id={ARTICLE_TITLE_ID} className="min-w-0 font-heading text-[1.75rem] leading-[1.15] font-[550] tracking-[-0.5px] break-words sm:text-[2.25rem] sm:leading-10">
+              {article.title}
+            </h1>
             {readable && markdown && (
-              <div className="flex items-center gap-2 max-sm:hidden">
+              <div className="flex shrink-0 items-center gap-2 max-sm:hidden">
                 {/* On an article with sections (one long enough to want it), from tablet width, where the tree is beside it. */}
                 {outlined(headings) && (
                   <span className="max-md:hidden">
@@ -490,15 +495,12 @@ export async function DocsArticle({
               </div>
             )}
           </div>
-          {notTranslated && (
-            <p lang={pageLanguage ?? undefined} className="flex items-start gap-2 rounded-lg bg-secondary px-3 py-2 text-sm text-muted-foreground">
-              <LanguagesIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
-              {notTranslated}
+          {/* The team's own description (its meta description), when they wrote one. */}
+          {summary && (
+            <p lang={textLang} id={ARTICLE_SUMMARY_ID} className="text-lg leading-7 break-words text-reading">
+              {summary}
             </p>
           )}
-          <h1 lang={textLang} id={ARTICLE_TITLE_ID} className="font-heading text-[1.75rem] leading-[1.15] font-[650] tracking-[-0.025em] break-words sm:text-[2.25rem]">
-            {article.title}
-          </h1>
           {readable?.article.sample && <SampleBadge />}
           {readable && (
             <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
@@ -545,13 +547,16 @@ export async function DocsArticle({
               headingIds
               // Its links to the portal's other docs pages stay here, under this address, in this tab.
               link={articleLinkRenderer(readable.article.doc, readable.links, ({ slug, hash }) => `${at(`/docs/${slug}`)}${hash}`)}
-              // On the portal a step brighter and closer than the shared reading style: it's the page's whole point.
-              className="rich-text article-text gap-4 break-words text-foreground"
+              // On the portal in the soft reading grey; bold, code and headings in the text's colour.
+              className="rich-text article-text gap-4 break-words text-reading"
             />
             <CodeCopyButtons />
             <ArticleViewCount projectSlug={project} slug={slug} />
-            <ArticleFeedback projectSlug={project} slug={slug} className="mt-4" />
-            <ArticleEnd end={readable.end} support={readable.support} lang={lang} />
+            {/* The end: Was this page helpful? (and Contact us), related articles, then Previous and Next, 36px apart. */}
+            <div className="mt-6 flex flex-col gap-9">
+              <ArticleFeedback projectSlug={project} slug={slug} support={readable.support} />
+              <ArticleEnd end={readable.end} lang={lang} />
+            </div>
           </>
         ) : (
           <LockedMessage signedIn={view.kind === "locked" && view.article.signedIn} />
@@ -561,53 +566,64 @@ export async function DocsArticle({
   );
 }
 
-/** The end of an article: the previous and next ones in reading order, related ones (articleEnd), and "Still stuck?". */
-async function ArticleEnd({ end, support, lang }: { end: View<"article">["end"]; support: SupportContact | null; lang?: string }) {
+/** The end of an article, after its feedback row: related ones (articleEnd), then the previous and next ones in reading order. */
+async function ArticleEnd({ end, lang }: { end: View<"article">["end"]; lang?: string }) {
   const [at, { t }] = await Promise.all([portalLinks(), pageTranslator("docs")]);
   const step = (article: DocsArticleLink, rel: "prev" | "next") => (
     <Link
-      href={at(`/docs/${article.slug}`)}
+      href={at(articleHref(article))}
       rel={rel}
       className={cn(
-        "flex flex-col gap-1 rounded-xl bg-card p-4 shadow-card ring-1 ring-card-edge transition-shadow hover:shadow-md",
-        rel === "next" && "sm:col-start-2 sm:items-end sm:text-right",
+        "flex min-w-0 flex-col gap-1 rounded-xl border border-border px-4 py-3.5 transition-colors hover:border-foreground/30",
+        rel === "next" && "items-end text-right sm:col-start-2",
       )}
     >
+      <span lang={article.lang ?? lang} title={article.title} className="max-w-full truncate font-medium">
+        {article.title}
+      </span>
       <span className="flex items-center gap-1 text-sm text-muted-foreground">
         {rel === "prev" ? (
           <>
-            <ArrowLeftIcon aria-hidden className="size-3.5" />
+            <ChevronLeftIcon aria-hidden className="size-3.5" />
             {t("previous")}
           </>
         ) : (
           <>
             {t("next")}
-            <ArrowRightIcon aria-hidden className="size-3.5" />
+            <ChevronRightIcon aria-hidden className="size-3.5" />
           </>
         )}
-      </span>
-      <span lang={lang} className="font-medium break-words">
-        {article.title}
       </span>
     </Link>
   );
   return (
     <>
+      {end.related.length > 0 && (
+        <section aria-labelledby="related-articles" className="flex flex-col gap-3">
+          <h2 id="related-articles" className="font-sans text-sm font-normal text-muted-foreground">
+            {t("relatedArticles")}
+          </h2>
+          <ul className="flex flex-col items-start gap-2.5">
+            {end.related.map((article) => (
+              <li key={article.slug} className="max-w-full">
+                <Link href={at(`/docs/${article.own ?? article.slug}`)} className="group flex items-center gap-2.5 text-[0.9375rem] break-words transition-colors hover:text-primary">
+                  <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+                  <span className="min-w-0">
+                    <span lang={article.lang ?? lang}>{article.title}</span>
+                    {article.locked && <LockedMark />}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {(end.previous || end.next) && (
         <nav aria-label={t("previousAndNext")} className="grid gap-3 sm:grid-cols-2">
           {end.previous && step(end.previous, "prev")}
           {end.next && step(end.next, "next")}
         </nav>
       )}
-      {end.related.length > 0 && (
-        <section aria-labelledby="related-articles" className="flex flex-col gap-3">
-          <h2 id="related-articles" className="font-sans text-[0.8125rem] font-medium text-muted-foreground">
-            {t("relatedArticles")}
-          </h2>
-          <ArticleLinks articles={end.related} href={(s) => at(`/docs/${s}`)} lang={lang} />
-        </section>
-      )}
-      <StillStuck support={support} />
     </>
   );
 }
@@ -621,22 +637,23 @@ export async function DocsTabsRow({ docs, active }: { docs: PortalDocs; active: 
 }
 
 /**
- * The tab's collections (docsTree): top-level ones always open, the ones in them collapsible
+ * The tab's collections (docsTree): top-level ones sections (a heading, always open), the ones in them collapsible
  * (`<details>`, so it works without JavaScript), then the articles in none under "More".
  * `current` is the page's slug (one name per page under /docs), marked as the current page.
  */
-async function DocsTree({ tree, current, extra }: { tree: DocsTree; current: string | null; extra?: React.ReactNode }) {
+async function DocsTree({ tree, current, extra, where }: { tree: DocsTree; current: string | null; extra?: React.ReactNode; where: "side" | "menu" }) {
   const at = await portalLinks();
   // The team's names and titles: in the default language under another's address (teamLanguage).
   const lang = await teamLanguage();
   // One line each, a long name cut short (in full on hover).
-  const link = (slug: string, title: string, name: React.ReactNode, className?: string) => (
+  // `own`: an article's slug at this address, where it isn't `slug`.
+  const link = (slug: string, title: string, name: React.ReactNode, className?: string, own = slug) => (
     <Link
-      href={at(`/docs/${slug}`)}
+      href={at(`/docs/${own}`)}
       title={title}
       aria-current={slug === current ? "page" : undefined}
       className={cn(
-        "flex items-center rounded-lg px-2.5 py-1.5 text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground",
+        "flex items-center py-1.5 leading-5 text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-primary",
         className,
       )}
     >
@@ -651,10 +668,10 @@ async function DocsTree({ tree, current, extra }: { tree: DocsTree; current: str
     </>
   );
   // A page's name, with a lock if it's locked for this reader (kept in view when the name is cut short); `nameLang`, a
-  // collection's name translated into the page's language.
-  const locked = (name: string, isLocked?: boolean, nameLang?: string) => (
+  // collection's name or an article's title translated into the page's language.
+  const locked = (name: string, isLocked?: boolean, nameLang?: string, id?: string) => (
     <>
-      <span lang={nameLang ?? lang} className="min-w-0 break-words">
+      <span id={id} lang={nameLang ?? lang} className="min-w-0 break-words">
         {name}
       </span>
       {isLocked && <LockedMark />}
@@ -666,16 +683,16 @@ async function DocsTree({ tree, current, extra }: { tree: DocsTree; current: str
       tree.references.map((reference) => (
         <Fragment key={reference.slug}>{link(reference.slug, reference.name, <span lang={lang} className="min-w-0 break-words">{reference.name}</span>, "font-medium text-foreground")}</Fragment>
       )));
-  const articles = (list: DocsTree["uncollected"]) => list.map((article) => <li key={article.slug}>{link(article.slug, article.title, locked(article.title, article.locked))}</li>);
+  const articles = (list: DocsTree["uncollected"]) => list.map((article) => <li key={article.slug}>{link(article.slug, article.title, locked(article.title, article.locked, article.lang), undefined, article.own)}</li>);
   const contents = (collection: DocsTreeCollection) => (
-    <ul className="flex flex-col gap-0.5">
+    <ul className="flex flex-col">
       {articles(collection.articles)}
       {collection.collections.map((child) => (
         <li key={child.slug}>
           <details open={child.open}>
-            <summary className="flex cursor-pointer list-none items-center rounded-md hover:bg-muted [&::-webkit-details-marker]:hidden">
-              <ChevronRightIcon aria-hidden className="ml-1 size-4 shrink-0 text-muted-foreground transition-transform [[open]>summary>&]:rotate-90" />
-              {link(child.slug, child.name, named(child), "min-w-0 flex-1 gap-2 pl-1")}
+            <summary className="flex cursor-pointer list-none items-center [&::-webkit-details-marker]:hidden">
+              <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform [[open]>summary>&]:rotate-90" />
+              {link(child.slug, child.name, named(child), "min-w-0 flex-1 gap-2 pl-1.5")}
             </summary>
             <div className="ml-3 pl-2">{contents(child)}</div>
           </details>
@@ -684,19 +701,21 @@ async function DocsTree({ tree, current, extra }: { tree: DocsTree; current: str
     </ul>
   );
   return (
-    <nav aria-label={(await pageTranslator("helpCenter")).t("docsNav")} className="flex flex-col gap-1 text-[0.9375rem]">
+    <nav aria-label={(await pageTranslator("helpCenter")).t("docsNav")} className="flex flex-col gap-1 text-sm">
+      <DocsTreeCurrentInView />
       <DocsSidebarLinks className="mb-3 border-b pb-4" />
-      {/* Each collection a row that opens (`<details>`, so it works without JavaScript): the page's own open. */}
-      {tree.collections.map((collection) => (
-        <details key={collection.slug} open={collection.open} className="group/collection">
-          <summary className="flex cursor-pointer list-none items-center rounded-lg hover:bg-muted [&::-webkit-details-marker]:hidden">
-            {link(collection.slug, collection.name, named(collection), "min-w-0 flex-1 gap-2.5 font-medium text-foreground [&>svg]:size-4 [&>svg]:text-muted-foreground")}
-            <ChevronRightIcon aria-hidden className="mr-2 size-4 shrink-0 text-muted-foreground transition-transform group-open/collection:rotate-90" />
-          </summary>
-          {/* Its pages flush with its name's row, as in a section: one left edge down the tree. */}
-          <div className="my-1">{contents(collection)}</div>
-        </details>
-      ))}
+      {/* Each collection a section (a named group), always open: its name a heading (its page's link), its pages flush under it. */}
+      {tree.collections.length > 0 && (
+        <div className="flex flex-col gap-5">
+          {tree.collections.map((collection) => (
+            // Named by its heading's name, read in that name's language; `where` keeps the sidebar's and the phone menu's ids apart.
+            <div key={collection.slug} role="group" aria-labelledby={`docs-${where}-section-${collection.slug}`}>
+              {link(collection.slug, collection.name, locked(collection.name, collection.locked, collection.lang, `docs-${where}-section-${collection.slug}`), "gap-2 py-1 text-[0.8125rem] font-semibold text-foreground aria-[current=page]:font-semibold")}
+              {contents(collection)}
+            </div>
+          ))}
+        </div>
+      )}
       {/* The tab's API references, after its collections: a link each, or (on a reference's pages) `extra`. */}
       {references && <div className={cn("flex flex-col gap-1", tree.collections.length > 0 && "mt-3 border-t pt-4")}>{references}</div>}
       {tree.uncollected.length > 0 && (
@@ -746,10 +765,11 @@ export async function DocsLayout({
 }) {
   const shown = tree && (tree.collections.length > 0 || tree.uncollected.length > 0 || tree.references.length > 0 || extra) ? tree : null;
   // Without a tree (a tab's overview), the team's sidebar links alone, where it has some.
-  const nav = shown ? <DocsTree tree={shown} current={current} extra={extra} /> : <DocsSidebarLinks />;
+  // Drawn in the sidebar and in the phone menu (or, without JavaScript, above the page: never beside the menu's).
+  const nav = (where: "side" | "menu") => (shown ? <DocsTree tree={shown} current={current} extra={extra} where={where} /> : <DocsSidebarLinks />);
   const column = (node: React.ReactNode) => (shown ? node : <IfSidebarLinks>{node}</IfSidebarLinks>);
-  // Keep the desktop columns (and header) in place when moving between articles. Short articles keep their 43rem
-  // measure, aligned to the longer article's left edge, with empty space where its outline would be.
+  // Keep the desktop columns (and header) in place when moving between articles. Short articles keep the same 40.5rem
+  // measure and left edge, with empty space where its outline would be.
   const sections = outlined(headings);
   // The tree's toggle without JavaScript, in the page's language.
   const browse = (await pageTranslator("helpCenter")).t("browseDocs");
@@ -761,23 +781,23 @@ export async function DocsLayout({
       {column(
         <aside className={cn("-my-10 hidden w-64 shrink-0 md:block", reading && READING_HIDES)}>
           <div className="sticky top-[var(--portal-header-height,0px)] max-h-[calc(100dvh-var(--portal-header-height,0px))] overflow-y-auto py-8 pr-4 [scrollbar-width:thin]">
-            {nav}
+            {nav("side")}
           </div>
         </aside>
       )}
       {/* An article with sections keeps its measure even without a tree (and in reading mode): never wider lines.
           Only the overview takes the container's width; tree-less search results and short articles keep their cap.
           On big screens, beside the tree, the page is centred between the tree and "On this page" (at the container's
-          right edge); a short one keeps the longer one's left edge (46rem, less the 3rem it doesn't use). */}
+          right edge); a short one too, so both keep one left edge. */}
       <div
         className={cn(
           "mx-auto flex w-full min-w-0 flex-col gap-6",
           sections
-            ? cn("max-w-[46rem] xl:[:root:not([data-docs-reading])_&]:ml-0", shown && "2xl:[:root:not([data-docs-reading])_&]:ml-auto")
+            ? cn("max-w-[40.5rem] xl:[:root:not([data-docs-reading])_&]:ml-0", shown && "2xl:[:root:not([data-docs-reading])_&]:ml-auto")
             : wide
               ? "max-w-[43rem] xl:ml-0 xl:max-w-none"
               : shown
-                ? "max-w-[43rem] xl:ml-0 2xl:ml-auto 2xl:max-w-[46rem] 2xl:pr-12"
+                ? "max-w-[40.5rem] xl:ml-0 2xl:ml-auto"
                 : overview
                   ? "max-w-[71rem] xl:max-w-none"
                   : "max-w-[71rem] xl:ml-0",
@@ -786,11 +806,11 @@ export async function DocsLayout({
         {column(
           <>
             {/* On phones and tablets the tree is in the header's menu; without JavaScript (no menu), above the page. */}
-            <PortalMenuPart>{nav}</PortalMenuPart>
+            <PortalMenuPart>{nav("menu")}</PortalMenuPart>
             <noscript>
               <details className="rounded-xl border md:hidden">
                 <summary className="cursor-pointer px-4 py-2 text-sm font-medium">{browse}</summary>
-                <div className="border-t p-2">{nav}</div>
+                <div className="border-t p-2">{nav("menu")}</div>
               </details>
             </noscript>
           </>

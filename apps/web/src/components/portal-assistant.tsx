@@ -10,7 +10,7 @@ type Turn = { question: string; answer: DocsAnswer };
 type Tuti = { open: (options: { ask: string | true; turn?: Turn; returnFocus?: HTMLElement | null }) => void };
 
 /**
- * The portal's Ask AI (the header's search, "Still stuck?", a search's "Ask a follow-up"): the project's widget's assistant,
+ * The portal's Ask AI (the header's search, a search's "Ask a follow-up"): the project's widget's assistant,
  * which the portal loads for it (its launcher hidden where the team turned the widget off on the portal). Its panel is on
  * the portal's own address, so it has the reader's sign-in and this tab's conversation. A follow-up hands it the search's
  * question and answer, for the assistant to go on from. Closing the

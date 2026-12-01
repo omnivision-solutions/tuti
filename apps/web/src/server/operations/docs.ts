@@ -108,7 +108,7 @@ const articleFields = {
     .trim()
     .max(MAX_ARTICLE_DESCRIPTION, `The description is up to ${MAX_ARTICLE_DESCRIPTION} characters`)
     .optional()
-    .describe(`The meta description, under its title in search engines' results (up to ${MAX_ARTICLE_DESCRIPTION} characters; empty: from the text)`),
+    .describe(`The meta description, also its summary: under its title on its page, in search engines' results and in link previews (up to ${MAX_ARTICLE_DESCRIPTION} characters; empty: nothing under the title, and search results and previews use the text)`),
   keywords: z
     .array(z.string().trim().min(1).max(MAX_KEYWORD, `Keywords are up to ${MAX_KEYWORD} characters`))
     .max(MAX_KEYWORDS, `Up to ${MAX_KEYWORDS} keywords`)
@@ -210,7 +210,7 @@ const articleOutput = z
     groups: accessOutput.groups.optional().describe("Only for the team: with `groups` access, the keys of the reader groups that may read it"),
     noAccess: accessOutput.noAccess.optional().describe("Only for the team: what people it isn't for see of it: `inherit`, `lock` or `hide`"),
     customSlug: z.boolean().optional().describe("Only for the team: whether the team set its slug (else it comes from the title)").meta({ examples: [false] }),
-    description: z.string().optional().describe("Only for the team: its meta description for search engines (empty: from the text)").meta({ examples: [""] }),
+    description: z.string().optional().describe("Only for the team: its meta description, also its summary under its title on its page and in search results and link previews (empty: nothing under the title; search results and previews use the text)").meta({ examples: [""] }),
     keywords: z.array(z.string()).optional().describe("Only for the team: words docs search and AI answers find it by besides its text").meta({ examples: [["onboarding"]] }),
     noindex: z.boolean().optional().describe("Only for the team: whether search engines are asked not to list it").meta({ examples: [false] }),
     changes: z

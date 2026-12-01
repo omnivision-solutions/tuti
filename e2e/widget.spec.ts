@@ -1227,13 +1227,17 @@ test("the portal shows the project's own widget, until the team turns it off in 
   await stillLoading.route("**/widget.js*", (route) => route.abort());
   await stillLoading.addInitScript(() => Object.defineProperty(document, "readyState", { get: () => "interactive" }));
   await stillLoading.goto(`/docs/${article.slug}`);
-  const stuckAskAI = stillLoading.getByRole("region", { name: "Still stuck?" }).getByRole("button", { name: "Ask AI" });
-  await stuckAskAI.click();
+  // The header's search, empty: Open the assistant.
+  const openAssistant = async () => {
+    await stillLoading.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ }).click();
+    await stillLoading.getByRole("dialog", { name: "Search or ask AI" }).getByRole("button", { name: "Open the assistant" }).click();
+  };
+  await openAssistant();
   await stillLoading.clock.runFor(5_100);
   await stillLoading.waitForURL(`${portalUrl(slug)}/docs`);
   // Gone on to another page meanwhile, the reader stays there.
   await stillLoading.goto(`/docs/${article.slug}`);
-  await stuckAskAI.click();
+  await openAssistant();
   await stillLoading.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: "Roadmap" }).click();
   await stillLoading.waitForURL(`${portalUrl(slug)}/roadmap`);
   await stillLoading.clock.runFor(6_000);
@@ -1289,10 +1293,10 @@ test("the portal shows the project's own widget, until the team turns it off in 
   await visitor.setViewportSize({ width: 390, height: 844 });
   await expect(visitor.locator("body")).toHaveCSS("padding-bottom", "0px");
   await visitor.setViewportSize({ width: 1280, height: 720 });
-  // Contacting the team ("Still stuck?" → Contact us, once the project answers messages) opens its Messages too.
+  // Contacting the team (Contact us beside "Was this page helpful?", once the project answers messages) opens its Messages too.
   await api("/support", { inbox: true }, "PATCH");
   await visitor.reload();
-  await visitor.getByRole("region", { name: "Still stuck?" }).getByRole("link", { name: "Contact us" }).click();
+  await visitor.getByRole("region", { name: "Was this page helpful?" }).getByRole("link", { name: "Contact us" }).click();
   await expect(
     visitor.frameLocator('iframe[title="Feedback"]').getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }),
   ).toHaveAttribute("aria-current", "page");
@@ -3151,7 +3155,6 @@ test("a workflow keeps Enterprise users with the AI: one asks a person in the wi
   // The owner makes the workflow in its editor: the trigger's group has Add workflow, with its two actions.
   await owner.goto(`/app/${slug}/settings/workflows`);
   const main = owner.getByRole("main");
-  await expect(main.getByText("No workflows. Conversations go to your team.")).toBeVisible();
   await owner.getByRole("link", { name: "Add workflow when a conversation is about to go to a person" }).click();
   await expect(owner.getByRole("combobox", { name: "When" })).toContainText("A conversation is about to go to a person");
   await expect(main).toContainText("Each time a conversation would go to your team, with the reason.");

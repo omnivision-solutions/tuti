@@ -555,14 +555,12 @@ export function AskAIButton({ question, onAsk }: { question?: string; onAsk?: ()
 export type SupportContact = { messages: boolean; email: string | null };
 
 /**
- * "Still stuck?" at the end of an article: Ask AI (where the portal has the assistant) and a way to
- * reach the team: "Contact us" where the project answers messages (`support`), opening the widget's Messages when the widget is on the page (the
- * team's own code may add it), else an email to the support address (or the widget's Messages on a
- * page of their own). Only what's set up; nothing without any of them.
+ * "Can't find it?" on the docs' home (`home`), "Still stuck?" elsewhere with Ask AI (where the portal has the assistant),
+ * and a way to reach the team: "Contact us" where the project answers messages (`support`, ContactUsLink).
+ * Only what's set up; nothing without any of them.
  */
 export function StillStuck({ support, home = false }: { support: SupportContact | null; home?: boolean }) {
   const assistant = useDocsAssistant();
-  const at = usePortalHref();
   const t = useTranslations("answers");
   // The docs' home has Ask AI in its search: there, "Can't find it?" is the way to the team.
   const ask = !home && assistant;
@@ -593,22 +591,35 @@ export function StillStuck({ support, home = false }: { support: SupportContact 
           </Button>
         )}
         {support && (
-          <a
-            href={support.email ? `mailto:${support.email}` : at("/widget?tab=messages")}
-            {...(!support.email && { target: "_blank", rel: "noopener" })}
-            onClick={(event) => {
-              const widget = (window as { Tuti?: { open: (options: { tab: string }) => void } }).Tuti;
-              if (support.messages && widget) {
-                event.preventDefault();
-                widget.open({ tab: "messages" });
-              }
-            }}
-            className={buttonVariants({ variant: "ghost", className: "font-semibold portal:hover:bg-secondary-hover" })}
-          >
+          <ContactUsLink support={support} className={buttonVariants({ variant: "ghost", className: "font-semibold portal:hover:bg-secondary-hover" })}>
             {t("contactUs")}
-          </a>
+          </ContactUsLink>
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * "Contact us": the widget's Messages when the project answers them and the widget is on the page (the team's own code may
+ * add it), else an email to the support address (or the widget's Messages on a page of their own).
+ */
+export function ContactUsLink({ support, className, children }: { support: SupportContact; className?: string; children: React.ReactNode }) {
+  const at = usePortalHref();
+  return (
+    <a
+      href={support.email ? `mailto:${support.email}` : at("/widget?tab=messages")}
+      {...(!support.email && { target: "_blank", rel: "noopener" })}
+      onClick={(event) => {
+        const widget = (window as { Tuti?: { open: (options: { tab: string }) => void } }).Tuti;
+        if (support.messages && widget) {
+          event.preventDefault();
+          widget.open({ tab: "messages" });
+        }
+      }}
+      className={className}
+    >
+      {children}
+    </a>
   );
 }

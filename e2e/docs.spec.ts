@@ -241,19 +241,25 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   expect([...head.matchAll(/<meta name="description" content="([^"]*)"/g)].map(([, content]) => content)).toEqual([
     expect.stringMatching(/^Who can invite Owners and admins send invites/),
   ]);
+  // That's from its text: no line under its title, which shows only a description the team wrote.
+  await expect(article).toHaveAccessibleDescription("");
   // Beside it, the docs as a tree with the article marked, and its sections ("On this page").
   const tree = visitor.getByRole("navigation", { name: "Docs", exact: true });
-  await expect(tree.getByRole("link", { name: "Getting started" }).locator("svg.lucide-rocket")).toBeVisible();
-  await expect(tree.getByRole("link", { name: "Inviting your team" })).toHaveAttribute("aria-current", "page");
-  // The open collection's articles with no line down them.
-  await expect(tree.locator("details[open] > div").first()).toHaveCSS("border-left-width", "0px");
+  // Each collection a heading without its icon, its articles flush under it; the current one in the accent.
+  const heading = tree.getByRole("link", { name: "Getting started" });
+  await expect(heading.locator("svg")).toHaveCount(0);
+  const current = tree.getByRole("group", { name: "Getting started" }).getByRole("link", { name: "Inviting your team" });
+  await expect(current).toHaveAttribute("aria-current", "page");
+  await expect(current).toHaveCSS("color", await token(visitor, "--primary"));
+  await expect(current).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  expect((await current.boundingBox())!.x).toBe((await heading.boundingBox())!.x);
   const onThisPage = visitor.getByRole("navigation", { name: "On this page" });
   await expect(onThisPage.getByRole("link")).toHaveText(["Who can invite", "Roles"]);
   // How long it takes to read, under the title.
   await expect(article).toContainText("1 min read");
-  // "Was this helpful?" at the article's end (not beside it); above the title, the level above: the collection it's in.
-  await expect(visitor.locator("aside", { has: onThisPage }).getByRole("region", { name: "Was this helpful?" })).toHaveCount(0);
-  await expect(article.getByRole("region", { name: "Was this helpful?" })).toBeVisible();
+  // "Was this page helpful?" at the article's end (not beside it); above the title, the level above: the collection it's in.
+  await expect(visitor.locator("aside", { has: onThisPage }).getByRole("region", { name: "Was this page helpful?" })).toHaveCount(0);
+  await expect(article.getByRole("region", { name: "Was this page helpful?" })).toBeVisible();
   await expect(article.getByRole("link", { name: "Getting started" })).toHaveAttribute("href", "/docs/getting-started");
   await checkpoint(visitor, "portal-docs-article");
   await onThisPage.getByRole("link", { name: "Roles" }).click();
@@ -261,6 +267,12 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(article.getByRole("heading", { name: "Roles", level: 2 })).toBeInViewport();
   // The section being read is marked.
   await expect(onThisPage.getByRole("link", { name: "Roles" })).toHaveAttribute("aria-current", "location");
+  // Its dot slides beside it (waiting out the slide).
+  const dotBeside = async (name: string) => {
+    const [dot, link] = await Promise.all([onThisPage.locator("[data-toc-dot]").boundingBox(), onThisPage.getByRole("link", { name }).boundingBox()]);
+    return !!dot && !!link && dot.y > link.y && dot.y + dot.height < link.y + link.height;
+  };
+  await expect.poll(() => dotBeside("Roles")).toBe(true);
   // The header stays at the top, and the heading picked shows below it, not under it.
   const banner = visitor.getByRole("banner");
   await expect(banner).toBeInViewport();
@@ -272,6 +284,19 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   // Picking another section marks that one, wherever the page could scroll it.
   await onThisPage.getByRole("link", { name: "Who can invite" }).click();
   await expect(onThisPage.getByRole("link", { name: "Who can invite" })).toHaveAttribute("aria-current", "location");
+  await expect.poll(() => dotBeside("Who can invite")).toBe(true);
+  // Moving on while "On this page" is hidden (a narrower window): shown again, the dot is beside the section picked.
+  const wide = visitor.viewportSize()!;
+  await visitor.setViewportSize({ width: 1024, height: wide.height });
+  await expect(onThisPage).toBeHidden();
+  // Picked from the compact menu under the title, there in its place.
+  const compact = article.locator("details", { has: visitor.locator("summary", { hasText: "On this page" }) });
+  await compact.locator("summary").click();
+  await compact.getByRole("link", { name: "Roles" }).click();
+  // (Hidden, so out of reach of role queries.)
+  await expect(visitor.locator('nav[aria-label="On this page"] a[aria-current="location"]')).toHaveText("Roles");
+  await visitor.setViewportSize(wide);
+  await expect.poll(() => dotBeside("Roles")).toBe(true);
   // The footer is under the page, beside the tree's column: under that column, it would push the tree up as it came into view.
   const treeColumn = (await visitor.locator("aside", { has: tree }).boundingBox())!;
   expect((await visitor.getByRole("contentinfo").boundingBox())!.y).toBeLessThan(treeColumn.y + treeColumn.height);
@@ -280,8 +305,8 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await visitor.setViewportSize({ width: 390, height: 844 });
   await expect(onThisPage).toBeHidden();
   await expect(tree).toBeHidden();
-  // "Was this helpful?" is under the article there.
-  await expect(article.getByRole("region", { name: "Was this helpful?" })).toBeVisible();
+  // "Was this page helpful?" is under the article there.
+  await expect(article.getByRole("region", { name: "Was this page helpful?" })).toBeVisible();
   // The page's actions under the title, only as wide as their buttons.
   const copyPage = visitor.getByRole("button", { name: "Copy page" });
   const actionsWidth = await copyPage.locator("..").evaluate((group) => group.getBoundingClientRect().width);
@@ -389,7 +414,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
 
   // The visitor (signed out) says the article didn't help, and what was missing.
   await visitor.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Inviting your team" }).click();
-  const helpful = visitor.getByRole("region", { name: "Was this helpful?" });
+  const helpful = visitor.getByRole("region", { name: "Was this page helpful?" });
   await helpful.getByRole("button", { name: "No" }).click();
   await helpful.getByLabel("What were you looking for? (optional)").fill("How do I invite by email?");
   await checkpoint(visitor, "portal-docs-article-feedback");
@@ -921,8 +946,8 @@ test("the team arranges the docs: collections three levels deep, moves with the 
   await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Taxes"]);
   const tree = visitor.getByRole("navigation", { name: "Docs", exact: true });
   await expect(tree.getByRole("link", { name: "Invoices", exact: true })).toHaveAttribute("aria-current", "page");
-  // Taxes (in Invoices) is closed: its articles aren't shown; nor are another collection's (only the page's is open).
-  await expect(tree.getByRole("link")).toHaveText(["Billing", "Card payments", "Invoices", "Downloading invoices", "Taxes", "Getting started"]);
+  // Taxes (in Invoices) is closed: its articles aren't shown. Top-level collections are sections, always open.
+  await expect(tree.getByRole("link")).toHaveText(["Billing", "Card payments", "Invoices", "Downloading invoices", "Taxes", "Getting started", "Your first board", "Inviting your team"]);
   await checkpoint(visitor, "portal-docs-collection-nested");
   await tree.getByRole("link", { name: "Taxes" }).click();
   await expect(visitor).toHaveURL(/\/docs\/taxes$/);
@@ -930,6 +955,19 @@ test("the team arranges the docs: collections three levels deep, moves with the 
   // Above its title, the level above: the one it's in (here on a phone, where the tree isn't beside it).
   await visitor.setViewportSize({ width: 390, height: 844 });
   await expect(main.getByRole("link", { name: "Invoices" })).toHaveAttribute("href", "/docs/invoices");
+  // With every collection open the tree runs past a short window: the current page is scrolled into view in it.
+  await visitor.setViewportSize({ width: 1280, height: 240 });
+  await visitor.goto("/docs/inviting-your-team");
+  const lastRow = tree.getByRole("link", { name: "Inviting your team" });
+  await expect(lastRow).toHaveAttribute("aria-current", "page");
+  await expect(lastRow).toBeInViewport({ ratio: 1 });
+  // And after moving between pages without a reload (here Back, from the tree's first page): in view again.
+  await tree.getByRole("link", { name: "Billing", exact: true }).click();
+  await expect(visitor).toHaveURL(/\/docs\/billing$/);
+  await expect(lastRow).not.toBeInViewport();
+  await visitor.goBack();
+  await expect(lastRow).toHaveAttribute("aria-current", "page");
+  await expect(lastRow).toBeInViewport({ ratio: 1 });
   await visitor.setViewportSize({ width: 1280, height: 720 });
 
   // The widget's Docs tab goes a level at a time: a collection opens its own list, with a way back.
@@ -1254,8 +1292,8 @@ test("the team splits the docs into tabs: the first takes the collections, other
   await expect(docsTabs.getByRole("link", { name: "Guides" })).toHaveAttribute("aria-current", "page");
   // Beside a collection's page, its tab's tree: the other tab's collections aren't in it.
   const tree = visitor.getByRole("navigation", { name: "Docs", exact: true });
-  // Only the page's collection is open.
-  await expect(tree.getByRole("link")).toHaveText(["Getting started", "Billing", "Card payments"]);
+  // Every collection open, as a section.
+  await expect(tree.getByRole("link")).toHaveText(["Getting started", "Inviting your team", "Billing", "Card payments"]);
   await expect(tree.getByRole("link", { name: "Billing" })).toHaveAttribute("aria-current", "page");
   await checkpoint(visitor, "portal-docs-collection");
   await tree.getByRole("link", { name: "Card payments" }).click();
@@ -1569,6 +1607,8 @@ test("an article's settings: its own address (the old one redirects), keywords r
   await expect(visitor).toHaveURL(/\/docs\/invites$/);
   await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Inviting your team");
   await expect(visitor.locator('meta[name="description"]')).toHaveAttribute("content", "Add teammates to your project, and what they can do.");
+  // And under its title.
+  await expect(visitor.getByRole("article")).toHaveAccessibleDescription("Add teammates to your project, and what they can do.");
   // A word only its keywords have finds it.
   await visitor.goto("/docs?q=colleague");
   await expect(visitor.getByRole("main").getByRole("list", { name: "Search results" }).getByRole("link")).toHaveText(["Inviting your team"]);
@@ -2120,7 +2160,7 @@ test("the team's docs lists (Content, a collection's page, a tab's page): in rea
   const viewed = visitor.waitForResponse((response) => response.url().includes("/api/trpc/readerDocs.view"));
   await visitor.goto("/docs/inviting-your-team");
   await viewed;
-  await visitor.getByRole("region", { name: "Was this helpful?" }).getByRole("button", { name: "Yes" }).click();
+  await visitor.getByRole("region", { name: "Was this page helpful?" }).getByRole("button", { name: "Yes" }).click();
   await expect(visitor.getByText("Thanks for letting us know.")).toBeVisible();
 
   await team.goto(`/app/${slug}/docs`);
@@ -2421,7 +2461,7 @@ test("a long article's History scrolls in its panel, its changes whole", async (
   await checkpoint(team, "team-docs-article-history-long-end", { fullPage: false });
 });
 
-test("an article ends with the previous and next in reading order, related ones, and “Still stuck?” with only what the team set up", async ({ browser }, testInfo) => {
+test("an article ends with the previous and next in reading order, after “Was this page helpful?” (with Contact us once the team answers messages), related ones, then the previous and next in reading order", async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -2446,54 +2486,35 @@ test("an article ends with the previous and next in reading order, related ones,
   const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.goto("/docs/installing");
   const main = visitor.getByRole("main");
-  // Previous and next in reading order: into Billing at Getting started's end.
-  const steps = main.getByRole("navigation", { name: "Previous and next" });
-  // Cards that only lift on hover: their ring (the card's edge) doesn't turn to the accent.
-  const ringOf = (shadow: string) => /[a-z]+\([^)]*\) 0px 0px 0px 1px/.exec(shadow)?.[0] ?? "";
-  const nextCard = steps.getByRole("link", { name: /Next/ });
-  // Without its transition, the hovered shadow is the final one at once (no clock to wait on).
-  await nextCard.evaluate((element) => (element.style.transition = "none"));
-  const resting = await nextCard.evaluate((element) => getComputedStyle(element).boxShadow);
-  const restingRing = ringOf(resting);
-  // The ring was found: an empty match on both sides would pass whatever the hover does.
-  expect(restingRing).not.toBe("");
-  await nextCard.hover();
-  // Hovered: it lifts (its shadow changes), and its ring stays as it was.
-  await expect.poll(() => nextCard.evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe(resting);
-  expect(ringOf(await nextCard.evaluate((element) => getComputedStyle(element).boxShadow))).toBe(restingRing);
-  await visitor.mouse.move(0, 0);
-  await expect(steps.getByRole("link")).toHaveText([/Previous\s*Welcome/, /Next\s*Plans/]);
+  // First, after a rule, "Was this page helpful?"; no way to reach the team yet (it answers no messages), and no "Still stuck?".
+  const feedback = main.getByRole("region", { name: "Was this page helpful?" });
+  await expect(feedback.getByRole("button", { name: "Yes" })).toBeVisible();
+  await expect(feedback).toHaveCSS("border-top-width", "1px");
+  await expect(feedback.getByRole("link")).toHaveCount(0);
+  await expect(main.getByRole("region", { name: "Still stuck?" })).toHaveCount(0);
   // Related: the one alike in meaning, from another collection.
-  await expect(main.getByRole("region", { name: "Related articles" }).getByRole("link")).toHaveText(["Paying invoices"]);
-  // Still stuck: Ask AI (the portal has AI answers), and no way to reach the team: it answers no messages yet.
-  const stuck = main.getByRole("region", { name: "Still stuck?" });
-  await expect(stuck.getByRole("button", { name: "Ask AI" })).toBeVisible();
-  await expect(stuck.getByRole("link")).toHaveCount(0);
-  // "Was this helpful?" stays, without a rule above it.
-  await expect(main.getByRole("region", { name: "Was this helpful?" })).toBeVisible();
-  await expect(main.getByRole("region", { name: "Was this helpful?" })).toHaveCSS("border-top-width", "0px");
-  // "Still stuck?" a soft grey fill, not a card; the title 36px; the tree without a rule beside it.
-  await expect(stuck).toHaveCSS("background-color", await token(visitor, "--secondary"));
-  await expect(stuck).toHaveCSS("box-shadow", "none");
+  const related = main.getByRole("region", { name: "Related articles" });
+  await expect(related.getByRole("link")).toHaveText(["Paying invoices"]);
+  // Then previous and next in reading order (into Billing at Getting started's end): the title first, outlined cards.
+  const steps = main.getByRole("navigation", { name: "Previous and next" });
+  await expect(steps.getByRole("link")).toHaveText([/Welcome\s*Previous/, /Plans\s*Next/]);
+  await expect(steps.getByRole("link", { name: /Next/ })).toHaveCSS("box-shadow", "none");
+  await expect(steps.getByRole("link", { name: /Next/ })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  const top = async (locator: typeof feedback) => (await locator.boundingBox())?.y ?? 0;
+  expect(await top(feedback)).toBeLessThan(await top(related));
+  expect(await top(related)).toBeLessThan(await top(steps));
   await expect(main.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "36px");
   // Copy page a grey fill, as the portal's secondaries are.
-  await expect(main.getByRole("button", { name: "Copy page" }).locator("..")).toHaveCSS("background-color", await token(visitor, "--secondary"));
+  const copyPage = main.getByRole("button", { name: "Copy page" });
+  await expect(copyPage.locator("..")).toHaveCSS("background-color", await token(visitor, "--secondary"));
   await expect(visitor.locator("aside").filter({ has: visitor.getByRole("navigation", { name: "Docs", exact: true }) })).toHaveCSS("border-right-width", "0px");
-  // Ask AI opens the widget's assistant.
-  await stuck.getByRole("button", { name: "Ask AI" }).click();
-  const stuckAssistant = visitor.frameLocator('iframe[title="Feedback"]').getByRole("dialog", { name: "Assistant" });
-  await expect(stuckAssistant).toBeVisible();
-  await stuckAssistant.getByRole("button", { name: "Close the assistant" }).click();
-  await expect(stuckAssistant).toBeHidden();
-  await visitor.reload();
 
-  // Once it answers messages (Messages in the widget, which gives it its support address), "Contact us": an email to
-  // that address… (A server that receives no email has no address: the widget's Messages on a page of their own.)
+  // Once it answers messages (Messages in the widget, which gives it its support address), "Contact us" at the feedback
+  // row's right: an email to that address… (A server that receives no email has no address: the widget's Messages on a page of their own.)
   await api("/support", { inbox: true }, "PATCH");
   await visitor.reload();
-  const contactUs = stuck.getByRole("link", { name: "Contact us" });
+  const contactUs = feedback.getByRole("link", { name: "Contact us" });
   await expect(contactUs).toHaveAttribute("href", `mailto:support@${slug}.${SUPPORT_EMAIL_DOMAIN}`);
-  await checkpoint(visitor, "portal-article-end-contact-us");
   // …and in the widget, where the team's own code puts it on the page.
   await visitor.evaluate(() => {
     (window as { Tuti?: unknown }).Tuti = { open: (options: unknown) => document.body.setAttribute("data-opened", JSON.stringify(options)) };
@@ -2501,14 +2522,18 @@ test("an article ends with the previous and next in reading order, related ones,
   await contactUs.click();
   await expect(visitor.locator("body")).toHaveAttribute("data-opened", '{"tab":"messages"}');
   await expect(visitor).toHaveURL(/\/docs\/installing$/);
+  // Yes is the one picked, in the accent; answered from the keyboard, focus stays on it.
+  await feedback.getByRole("button", { name: "Yes" }).focus();
+  await visitor.keyboard.press("Enter");
+  await expect(feedback.getByText("Thanks for letting us know.")).toBeVisible();
+  await expect(feedback.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
+  await expect(feedback.getByRole("button", { name: "Yes" })).toBeFocused();
 
-  await checkpoint(visitor, "portal-article-end");
+  await feedback.scrollIntoViewIfNeeded();
+  await checkpoint(visitor, "portal-article-end", { fullPage: false });
   await visitor.emulateMedia({ colorScheme: "dark" });
-  // The page follows the system's scheme a moment later (next-themes' listener sets <html>'s class): read the dark
-  // tokens only once it has, or they're still the light ones.
   await expect(visitor.locator("html")).toHaveClass(/\bdark\b/);
-  // In dark too, hovering its buttons steps their fill toward the text (secondary-hover), not to a muted tint the fill hides.
-  await expect(stuck).toHaveCSS("background-color", await token(visitor, "--secondary"));
+  // In dark too, hovering Copy page steps its fill toward the text (secondary-hover), not to a muted tint the fill hides.
   const stepped = await visitor.evaluate(() => {
     // `secondary-hover` (globals.css; an inline theme colour, so no variable of its own to read).
     const probe = document.body.appendChild(document.createElement("i"));
@@ -2518,10 +2543,11 @@ test("an article ends with the previous and next in reading order, related ones,
     return colour;
   });
   expect(stepped).not.toBe(await token(visitor, "--secondary"));
-  await contactUs.hover();
-  await expect(contactUs).toHaveCSS("background-color", stepped);
+  await copyPage.hover();
+  await expect(copyPage).toHaveCSS("background-color", stepped);
   await visitor.mouse.move(0, 0);
-  await checkpoint(visitor, "portal-article-end-dark");
+  await feedback.scrollIntoViewIfNeeded();
+  await checkpoint(visitor, "portal-article-end-dark", { fullPage: false });
   await visitor.setViewportSize({ width: 390, height: 844 });
   await expect(contactUs).toBeVisible();
   await checkpoint(visitor, "portal-article-end-phone-dark");
@@ -2531,11 +2557,11 @@ test("an article ends with the previous and next in reading order, related ones,
   // Next goes on; the first article has no previous, the last no next.
   await steps.getByRole("link", { name: /Next/ }).click();
   await visitor.waitForURL("**/docs/plans");
-  await expect(steps.getByRole("link")).toHaveText([/Previous\s*Installing/, /Next\s*Paying invoices/]);
+  await expect(steps.getByRole("link")).toHaveText([/Installing\s*Previous/, /Paying invoices\s*Next/]);
   await visitor.goto("/docs/welcome");
-  await expect(steps.getByRole("link")).toHaveText([/Next\s*Installing/]);
+  await expect(steps.getByRole("link")).toHaveText([/Installing\s*Next/]);
   await visitor.goto("/docs/paying-invoices");
-  await expect(steps.getByRole("link")).toHaveText([/Previous\s*Plans/]);
+  await expect(steps.getByRole("link")).toHaveText([/Plans\s*Previous/]);
 });
 
 test("on the portal an article's asides are fills: inline code, callouts, details and step numbers, and a code block's label strip", async ({ browser }) => {
