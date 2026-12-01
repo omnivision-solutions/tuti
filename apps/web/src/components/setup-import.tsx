@@ -310,7 +310,7 @@ export function SetupImport({
         <RefreshWhile on={running} />
         {/* While an import runs only its progress shows: one runs at a time, so there's nothing to pick until it ends. */}
         {source && !running && (
-          <SettingsCard title="From">
+          <SettingsCard title="From" info="Run it again any time: only what's new comes across.">
             <SettingBlock>
               {/* Two a row on phones, so each tool's name stays readable beside its logo. */}
               <div role="radiogroup" aria-label="Where are you coming from?" className="grid grid-cols-2 gap-2 @min-[34rem]/settings:grid-cols-4">

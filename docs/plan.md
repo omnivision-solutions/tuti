@@ -1314,7 +1314,7 @@ Decided (2026-12-01), from before-and-after mocks of each screen:
 
 Shared:
 
-- [ ] C1. Settings: no line beside a page's title, on the 20 pages that have one (and above the cards on phones); `docs/design.md`'s rule for a pane's title
+- [x] C1. Settings: no line beside a page's title, on the 20 pages that have one (and above the cards on phones); `docs/design.md`'s rule for a pane's title Done (2026-12-01): `SettingsPane` and `PortalSettingsPane` lost `description`. Import's, Glossary's and AI answers' rules went behind an ⓘ (`SettingsCard`'s new `info` on From and Terms; beside Instructions); Advanced tuning's "Only owners change these." stays, above the cards
 - [ ] C2. Feedback, Docs and Changelog: no line beside the title on Boards, Roadmap, Users, Docs' overview, a collection, a collection's settings and the Changelog's list
 - [ ] C3. AI model rows (Settings → Changelog, AI answers, Inbox, Autopilot): the models' names behind the row's ⓘ, so the row is one line
 

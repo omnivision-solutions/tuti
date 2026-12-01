@@ -14,7 +14,7 @@ export default async function LanguagesPage(props: PageProps<"/app/[project]/set
   const full = limit !== null && 1 + saved.languages.length >= limit.languages;
   const billingHref = roomierPlan(plan, languageLimit) ? `/app/${slug}/settings/billing` : null;
   return (
-    <SettingsPane title="Languages" description="Your portal, help center and changelog in more than one language">
+    <SettingsPane title="Languages">
       <LanguageSettings
         projectSlug={slug}
         defaultLanguage={saved.default.code}

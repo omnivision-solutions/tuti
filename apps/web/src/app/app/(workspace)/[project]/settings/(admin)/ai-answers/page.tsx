@@ -23,7 +23,7 @@ export default async function AiAnswersSettingsPage(props: PageProps<"/app/[proj
     trpc.assistant.get({ project: slug }),
   ]);
   return (
-    <SettingsPane title="AI answers" description="Answers come only from your published articles and API reference">
+    <SettingsPane title="AI answers">
       <SettingsCard>
         {model && <AiModelSetting {...model} />}
         {/* A new form once saved, showing what was saved (trimmed), not what was typed. */}

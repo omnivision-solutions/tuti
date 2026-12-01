@@ -61,12 +61,10 @@ test("an owner sets the Inbox's AI model and instructions for drafts, and Draft 
   await expect.poll(async () => (await query(`SELECT "aiLevels" AS levels FROM project WHERE slug = $1`, [slug]))[0].levels).toEqual({ support: "best", translation: "best" });
   await checkpoint(owner, "translation-model");
 
-  // The page says what it's for in one line beside its title.
-  const description = "AI drafts, summaries and translation in the Inbox";
+  // The page's title stands alone: no line on what it's for beside it or above the cards.
   await owner.setViewportSize({ width: 1440, height: 900 });
-  await expect(owner.getByText(`· ${description}`, { exact: true })).toBeVisible();
+  await expect(owner.getByText("AI drafts, summaries and translation in the Inbox")).toHaveCount(0);
   const paneBody = owner.locator('[data-slot="pane-body"]').last();
-  await expect(paneBody.getByText(description, { exact: true })).toBeHidden();
 
   // Instructions for drafts, saved by the page's one Save, in its header: nothing to save until they differ.
   const instructions = owner.getByRole("textbox", { name: "Instructions for drafts" });
@@ -101,10 +99,8 @@ test("an owner sets the Inbox's AI model and instructions for drafts, and Draft 
   await checkpoint(owner, "team-settings-inbox-ai");
   await owner.reload();
   await expect(instructions).toHaveValue(`End by asking whether that helped ${slug}.`);
-  // On a phone nothing is wider than the window, and the description moves from the header to above the card.
+  // On a phone nothing is wider than the window.
   await owner.setViewportSize({ width: 390, height: 844 });
-  await expect(paneBody.getByText(description, { exact: true })).toBeVisible();
-  await expect(owner.getByText(`· ${description}`, { exact: true })).toBeHidden();
   expect(await paneBody.evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await checkpoint(owner, "team-settings-inbox-ai-phone");
