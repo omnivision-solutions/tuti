@@ -52,9 +52,15 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
 
   // The changelog's AI: shown, disabled, and why.
   await owner.goto(`/app/${slug}/changelog/${entry.number}`);
-  await expect(owner.getByRole("alert").filter({ hasText: "This project is out of credits" })).toContainText(
+  const strip = owner.getByRole("alert").filter({ hasText: "This project is out of credits" });
+  await expect(strip).toContainText(
     "AI answers, Ask a person summaries, inbox drafts and summaries, changelog drafts, Autopilot, Verify and AI images are paused",
   );
+  // One strip across the top of the window, the sidebar and page under it, with Billing a click away.
+  await expect(strip.getByRole("link", { name: "Add credits" })).toHaveAttribute("href", `/app/${slug}/settings/billing`);
+  const stripBox = (await strip.boundingBox())!;
+  expect(stripBox.y).toBe(0);
+  expect((await owner.locator('[data-slot="sidebar-container"]').boundingBox())!.y).toBeGreaterThanOrEqual(stripBox.height);
   // Its one way in, the header's Ask AI (Draft with AI is in its dialog).
   const headerAskAi = owner.getByRole("button", { name: "Ask AI", exact: true });
   await expect(headerAskAi).toHaveAttribute("aria-disabled", "true");

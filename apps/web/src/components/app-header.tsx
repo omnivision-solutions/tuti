@@ -135,7 +135,7 @@ export function AppHeader({ projects, fallbackSlug }: { projects: ProjectSummary
 
   return (
     // Phones keep a compact menu and path, with PageActions over its right end. Wider screens use the page's own header.
-    <header ref={ref} className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background pr-12 pl-4 topbar:hidden">
+    <header ref={ref} className="sticky top-(--app-top) z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background pr-12 pl-4 topbar:hidden">
       <SidebarTrigger className="-ml-1" />
       <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-center" />
       {/* Where the page is: the project, then its part ("Acme / Feedback"), till the page's

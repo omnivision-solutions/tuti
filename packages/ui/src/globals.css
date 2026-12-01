@@ -336,6 +336,14 @@
   --button-radius-sm: 9999px;
 }
 
+/* A project out of credits: its strip (OutOfCredits) runs across the top of the app, and the shell starts under it. */
+:root {
+  --app-top: 0px;
+}
+:root:has([data-slot="out-of-credits"]) {
+  --app-top: 2.5rem;
+}
+
 /* A group's label: the heading of a group inside a list, card or menu (docs/design.md, Group label). */
 @utility group-label {
   @apply text-[0.75rem] leading-4 font-semibold tracking-[0.06em] text-muted-foreground uppercase;

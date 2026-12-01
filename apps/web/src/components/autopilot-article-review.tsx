@@ -62,7 +62,7 @@ export function ArticleChangesView({ changes, article, count }: { changes: React
     <section aria-label="The article" className="rounded-xl border bg-card">
       {/* Stays under the menu row on phones while the article scrolls; from tablet width up (no row), at the top of the
           window or of its pane's body. */}
-      <div className="sticky top-12 topbar:top-0 z-10 flex flex-wrap items-center gap-2 rounded-t-xl border-b bg-card px-3 py-2">
+      <div className="sticky top-[calc(3rem+var(--app-top))] topbar:top-0 z-10 flex flex-wrap items-center gap-2 rounded-t-xl border-b bg-card px-3 py-2">
         <Tabs value={view} onValueChange={(value) => setView(value as "changes" | "article")}>
           <TabsList aria-label="Show">
             <TabsTrigger value="changes">Changes</TabsTrigger>
