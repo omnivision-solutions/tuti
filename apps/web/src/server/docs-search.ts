@@ -170,16 +170,21 @@ export async function searchFor(projectId: string, query: string, limit: number,
     searchDocs(projectId, query, limit * 2, reader, { ...options, log: false, vector }),
   ]);
   const slugs = [...new Set([...translated, ...inDefault].filter((result) => !result.method).map((result) => result.slug))];
-  // The article's slug → its current version's there. A translated result without one any more (its English changed since
+  // The article's slug → its current version there. A translated result without one any more (its English changed since
   // it was found) is left out: found by its English instead, where that matches.
-  const there = await currentSlugs(projectId, slugs, language);
+  const there = await currentVersions(projectId, slugs, language);
   const byTranslation = translated.filter((result) => there.has(result.slug));
   const found = new Set(byTranslation.map((result) => result.slug));
   const results = [
-    ...byTranslation.map((result) => ({ ...result, slug: there.get(result.slug)!, lang: language })),
+    ...byTranslation.map((result) => ({ ...result, slug: there.get(result.slug)!.slug, lang: language })),
+    // Found by its English, one with a current version there is listed as that version: its title, and its description or
+    // opening text (the passage matched is English), at its slug there. The API's (ownSlugs) keep the English with their slug.
     ...inDefault
       .filter((result) => result.method || !found.has(result.slug))
-      .map((result) => (!options.ownSlugs && !result.method && there.has(result.slug) ? { ...result, slug: there.get(result.slug)! } : result)),
+      .map((result) => {
+        const version = !options.ownSlugs && !result.method ? there.get(result.slug) : undefined;
+        return version ? { ...result, ...version, lang: language } : result;
+      }),
   ].slice(0, limit);
   if (options.log !== false) {
     logSearch(projectId, query, results.length);
@@ -187,18 +192,21 @@ export async function searchFor(projectId: string, query: string, limit: number,
   return results;
 }
 
-/** These live articles' slugs → their current published version's in `language` (currentVersionSql), where they have one. */
-async function currentSlugs(projectId: string, slugs: string[], language: string): Promise<Map<string, string>> {
+/**
+ * These live articles' slugs → their current published version in `language` (currentVersionSql), where they have one: its
+ * slug, title and snippet (its description, or its text's start).
+ */
+async function currentVersions(projectId: string, slugs: string[], language: string): Promise<Map<string, { slug: string; title: string; snippet: string }>> {
   if (slugs.length === 0) {
     return new Map();
   }
-  const rows = await prisma.$queryRaw<{ slug: string; there: string }[]>`
-    SELECT a.slug, coalesce(t.slug, a.slug) AS there
+  const rows = await prisma.$queryRaw<{ slug: string; there: string; title: string; description: string; body: string }[]>`
+    SELECT a.slug, coalesce(t.slug, a.slug) AS there, t.title, t.description, left(t.body, ${SNIPPET_LENGTH * 2}) AS body
     FROM article_translation t
     JOIN article a ON a.id = t."articleId"
     WHERE a."projectId" = ${projectId} AND a.slug = ANY(${slugs}::text[]) AND a."deletedAt" IS NULL
       AND t.language = ${language} AND t."publishedAt" IS NOT NULL AND ${currentVersionSql}`;
-  return new Map(rows.map((row) => [row.slug, row.there]));
+  return new Map(rows.map((row) => [row.slug, { slug: row.there, title: row.title, snippet: snippet(row.description || row.body) }]));
 }
 
 /** A query as the team's insights count it: trimmed, one space between words, lower case. */

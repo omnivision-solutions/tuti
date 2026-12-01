@@ -87,8 +87,9 @@ test("searching at a language's address: its translations, at their slug there a
   at("de");
   expect(await search("Karte")).toEqual([{ slug: "abrechnung", title: "Abrechnung", snippet: "Mit Karte zahlen.", lang: "de" }]);
   expect(await search("install")).toEqual([{ slug: "setup", title: "Setup", snippet: "Install the app." }]);
-  // A translated one its German doesn't match but its English does: found in the team's words, linking to its German page.
-  expect(await search("card")).toEqual([{ slug: "abrechnung", title: "Billing", snippet: "Pay by card." }]);
+  // A translated one its German doesn't match but its English does: listed as its German version (its title, its text's
+  // start), at its German page and marked as in German.
+  expect(await search("card")).toEqual([{ slug: "abrechnung", title: "Abrechnung", snippet: "Mit Karte zahlen.", lang: "de" }]);
   // At the default language's address: the team's words only.
   at(null);
   expect(await search("Karte")).toEqual([]);

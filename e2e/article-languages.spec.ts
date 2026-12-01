@@ -87,6 +87,22 @@ test("a reader reads an article in German at its German address, and in French s
   await expect(listedInWidget).toHaveAttribute("href", /article=abrechnung/);
   await expect(listedInWidget.locator("[lang=de]")).toHaveText("Abrechnung");
 
+  // Search at the German address finds it by its English words and lists it as its German version; Refunds, not in German,
+  // in English. The widget's search the same way.
+  await reader.goto("/de/docs?q=card");
+  const results = reader.getByRole("list", { name: "Suchergebnisse" });
+  const found = results.getByRole("link", { name: "Abrechnung" });
+  await expect(found).toHaveAttribute("href", /\/de\/docs\/abrechnung$/);
+  await expect(found.locator("[lang=de]")).toHaveText("Abrechnung");
+  await expect(results.locator("p[lang=de]")).toHaveText("Mit Karte zahlen.");
+  await checkpoint(reader, "search-in-german");
+  await reader.goto("/de/docs?q=refunds");
+  await expect(reader.getByRole("list", { name: "Suchergebnisse" }).getByRole("link", { name: "Refunds" }).locator("[lang=en]")).toHaveText("Refunds");
+  await reader.goto("/de/widget?tab=docs&q=card");
+  const foundInWidget = reader.getByRole("list", { name: "Suchergebnisse" }).getByRole("link", { name: "Abrechnung" });
+  await expect(foundInWidget).toHaveAttribute("lang", "de");
+  await expect(foundInWidget).toHaveAttribute("href", /article=abrechnung/);
+
   // Its English slug at the German address goes to its German one; in English, its English one.
   await reader.goto("/de/docs/billing");
   await expect(reader).toHaveURL(`${portalUrl(slug)}/de/docs/abrechnung`);
