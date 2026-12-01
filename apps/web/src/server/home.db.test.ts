@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { prisma } from "@tuti/db";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -245,7 +247,8 @@ test("Get set up's ten steps in three stages; importing, branding and asking the
   }
 });
 
-test("a project from before the new steps (the migration skipped them for it) stays finished; a new one has them to do", async () => {
+test("the migration: a project from before the new steps has them skipped, so one that had finished setting up stays finished; a new one has them to do", async () => {
+  const sql = readFileSync(new URL("../../../../packages/db/prisma/migrations/20261201100000_setup_skipped/migration.sql", import.meta.url), "utf8");
   const owner = await signUp("Olive Owner");
   const left = async (project: { id: string; slug: string }) => (await homeOverview(project.id, project.slug)).setup?.filter((step) => !step.done && !step.skipped).map((step) => step.key);
   // What a project had to set up before (no GitHub on this server), done: the widget seen, single sign-on, a teammate invited, an article published.
@@ -256,16 +259,14 @@ test("a project from before the new steps (the migration skipped them for it) st
     await prisma.article.create({ data: { projectId: project.id, slug: "mine", title: "Mine", publishedAt: new Date() } });
     return project;
   };
-  // One that picked what it uses: importing and branding are new to it (and asking the AI, where there is one).
-  const picked = await finished(["feedback", "docs"]);
-  expect(await left(picked)).toEqual(["import", "brand"]);
-  await prisma.project.update({ where: { id: picked.id }, data: { setupSkipped: ["import", "brand", "ask"] } });
-  expect(await left(picked)).toBeUndefined();
-  // One that picked nothing: the changelog's and the support inbox's steps too, which showed only once picked.
-  const unpicked = await finished([]);
-  expect(await left(unpicked)).toEqual(["import", "brand", "changelog", "support"]);
-  await prisma.project.update({ where: { id: unpicked.id }, data: { setupSkipped: ["import", "brand", "ask", "changelog", "support"] } });
-  expect(await left(unpicked)).toBeUndefined();
+  // One that picked what it uses: importing and branding are new to it (and asking the AI, where there is one). One
+  // that picked nothing: the changelog's and the support inbox's steps too, which showed only once picked.
+  const [picked, unpicked] = [await finished(["feedback", "docs"]), await finished([])];
+  expect([await left(picked), await left(unpicked)]).toEqual([["import", "brand"], ["import", "brand", "changelog", "support"]]);
+  await prisma.$executeRawUnsafe(sql.slice(sql.indexOf('UPDATE "project"')));
+  expect([await left(picked), await left(unpicked)]).toEqual([undefined, undefined]);
+  // Made since: every step.
+  expect(await left(await createProject(owner))).toEqual(["import", "brand", "article", "changelog", "widget", "support", "sso", "team"]);
 });
 
 test("Get set up follows what the team picked after Create project; a project without picks keeps every step", async () => {
