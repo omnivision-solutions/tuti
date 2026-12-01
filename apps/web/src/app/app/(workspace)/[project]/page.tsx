@@ -1,4 +1,4 @@
-import { AppWindowIcon, BookOpenIcon, CheckCircle2Icon, ChevronRightIcon, DownloadIcon, GitMergeIcon, InboxIcon, KeyRoundIcon, type LucideIcon, MegaphoneIcon, PaletteIcon, SparklesIcon, UserPlusIcon } from "lucide-react";
+import { AppWindowIcon, BookOpenIcon, CheckCircle2Icon, ChevronRightIcon, DownloadIcon, GitMergeIcon, InboxIcon, KeyRoundIcon, type LucideIcon, MegaphoneIcon, PaletteIcon, SkipForwardIcon, SparklesIcon, UserPlusIcon } from "lucide-react";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { redirect } from "next/navigation";
@@ -117,7 +117,8 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
                       {/* The done ones on a line of their own, under the cards. */}
                       {i > 0 && i === left.length && <li role="none" className="h-0 basis-full" />}
                       <li className="flex min-w-0 items-center gap-2 px-1 pr-3 text-sm text-muted-foreground">
-                      <CheckCircle2Icon aria-hidden className="size-4 shrink-0 fill-primary text-primary-foreground" />
+                      {/* A skipped one without the tick: it wasn't done. */}
+                      {step.done ? <CheckCircle2Icon aria-hidden className="size-4 shrink-0 fill-primary text-primary-foreground" /> : <SkipForwardIcon aria-hidden className="size-4 shrink-0" />}
                       <span id={`setup-${step.key}`} className="truncate">
                         {step.title}
                       </span>

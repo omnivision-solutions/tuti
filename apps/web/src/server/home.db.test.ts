@@ -206,15 +206,19 @@ test("Get set up's ten steps in three stages; importing, branding and asking the
     const logo = await prisma.media.create({ data: { projectId: project.id, uploaderId: owner.id, size: 1 } });
     await prisma.project.update({ where: { id: project.id }, data: { brandColor: null, brandLogoId: logo.id } });
     expect(await state("brand")).toEqual({ done: true, skipped: false });
-    // A question asked of the docs' AI.
-    await prisma.docsQuestion.create({ data: { projectId: project.id, askerId: owner.id, question: "How do I export?", source: "PORTAL" } });
+    // A question the AI answered (docs.ask records the first on the project: docs-ask.db.test.ts); one only asked isn't.
+    await prisma.docsQuestion.create({ data: { projectId: project.id, askerId: owner.id, question: "How do I export?", source: "PORTAL", status: "NO_ANSWER" } });
+    expect(await state("ask")).toEqual({ done: false, skipped: false });
+    await prisma.project.update({ where: { id: project.id }, data: { aiAnsweredAt: new Date() } });
     expect(await state("ask")).toEqual({ done: true, skipped: false });
 
-    // The question to the AI is Docs' step: there once Docs is picked, not for Feedback alone.
+    // The question to the AI is for a team with Docs or Support (it answers in both): not for Feedback alone.
     expect(await setProjectUses(project.slug, ["feedback"])).toEqual({});
     expect((await setup()).map((step) => step.key)).toEqual(["import", "brand", "github", "widget", "sso", "team"]);
     expect(await setProjectUses(project.slug, ["docs"])).toEqual({});
     expect((await setup()).map((step) => step.key)).toEqual(["import", "brand", "article", "ask", "github", "widget", "team"]);
+    expect(await setProjectUses(project.slug, ["support"])).toEqual({});
+    expect((await setup()).map((step) => step.key)).toEqual(["import", "brand", "ask", "widget", "support", "sso", "team"]);
     expect(await setProjectUses(project.slug, [])).toEqual({});
 
     // Skipped through project.update, a step at a time, each added to those skipped: two at once (two people, each on a
@@ -223,9 +227,10 @@ test("Get set up's ten steps in three stages; importing, branding and asking the
     await Promise.all([caller.project.update({ project: project.slug, skipSetupStep: "sso" }), caller.project.update({ project: project.slug, skipSetupStep: "team" })]);
     expect((await setup()).map((step) => step.key)).toEqual(["import", "brand", "article", "ask", "github", "changelog", "widget", "support", "sso", "team"]);
     expect([await state("sso"), await state("team")]).toEqual([{ done: false, skipped: true }, { done: false, skipped: true }]);
-    // Skipped again, or one already done (it's just done): nothing changes. Only Get set up's steps; a save without one keeps them.
+    // Skipped again: kept once. One already done is just done. Only Get set up's steps; a save without one keeps them.
     await caller.project.update({ project: project.slug, skipSetupStep: "sso" });
     await caller.project.update({ project: project.slug, skipSetupStep: "import" });
+    expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).setupSkipped.toSorted()).toEqual(["import", "sso", "team"]);
     expect((await said(caller.project.update({ project: project.slug, skipSetupStep: "roadmap" as "sso" }))).error).toBeTruthy();
     await caller.project.update({ project: project.slug, name: "Acme" });
     expect([await state("import"), await state("sso"), await state("team")]).toEqual([{ done: true, skipped: false }, { done: false, skipped: true }, { done: false, skipped: true }]);
@@ -242,14 +247,25 @@ test("Get set up's ten steps in three stages; importing, branding and asking the
 
 test("a project from before the new steps (the migration skipped them for it) stays finished; a new one has them to do", async () => {
   const owner = await signUp("Olive Owner");
-  const project = await createProject(owner);
-  // Feedback only, everything it had to set up done: the widget seen, single sign-on, a teammate invited.
-  await prisma.project.update({ where: { id: project.id }, data: { uses: ["feedback"], widgetSeenAt: new Date(), ssoSecret: "s3cret" } });
-  await prisma.invitation.create({ data: { projectId: project.id, email: "e2e-teammate@example.com", tokenHash: "sent", createdById: owner.id, expiresAt: new Date(Date.now() + DAY), sentAt: new Date() } });
-  const left = async () => (await homeOverview(project.id, project.slug)).setup?.filter((step) => !step.done && !step.skipped).map((step) => step.key);
-  expect(await left()).toEqual(["import", "brand"]);
-  await prisma.project.update({ where: { id: project.id }, data: { setupSkipped: ["import", "brand", "ask"] } });
-  expect(await left()).toBeUndefined();
+  const left = async (project: { id: string; slug: string }) => (await homeOverview(project.id, project.slug)).setup?.filter((step) => !step.done && !step.skipped).map((step) => step.key);
+  // What a project had to set up before (no GitHub on this server), done: the widget seen, single sign-on, a teammate invited, an article published.
+  const finished = async (uses: string[]) => {
+    const project = await createProject(owner);
+    await prisma.project.update({ where: { id: project.id }, data: { uses, widgetSeenAt: new Date(), ssoSecret: "s3cret" } });
+    await prisma.invitation.create({ data: { projectId: project.id, email: "e2e-teammate@example.com", tokenHash: `sent-${project.id}`, createdById: owner.id, expiresAt: new Date(Date.now() + DAY), sentAt: new Date() } });
+    await prisma.article.create({ data: { projectId: project.id, slug: "mine", title: "Mine", publishedAt: new Date() } });
+    return project;
+  };
+  // One that picked what it uses: importing and branding are new to it (and asking the AI, where there is one).
+  const picked = await finished(["feedback", "docs"]);
+  expect(await left(picked)).toEqual(["import", "brand"]);
+  await prisma.project.update({ where: { id: picked.id }, data: { setupSkipped: ["import", "brand", "ask"] } });
+  expect(await left(picked)).toBeUndefined();
+  // One that picked nothing: the changelog's and the support inbox's steps too, which showed only once picked.
+  const unpicked = await finished([]);
+  expect(await left(unpicked)).toEqual(["import", "brand", "changelog", "support"]);
+  await prisma.project.update({ where: { id: unpicked.id }, data: { setupSkipped: ["import", "brand", "ask", "changelog", "support"] } });
+  expect(await left(unpicked)).toBeUndefined();
 });
 
 test("Get set up follows what the team picked after Create project; a project without picks keeps every step", async () => {

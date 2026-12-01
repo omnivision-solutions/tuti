@@ -90,6 +90,7 @@ export async function homeOverview(projectId: string, slug: string) {
         brandLogoId: true,
         brandLogoDarkId: true,
         brandColor: true,
+        aiAnsweredAt: true,
         githubInstallation: { select: { projectId: true } },
         _count: {
           select: {
@@ -99,7 +100,6 @@ export async function homeOverview(projectId: string, slug: string) {
             articles: { where: { publishedAt: { not: null }, deletedAt: null, sample: false } },
             changelogEntries: { where: { publishedAt: { not: null }, sample: false } },
             dataImports: { where: { state: "DONE" } },
-            docsQuestions: true,
           },
         },
       },
@@ -223,8 +223,9 @@ export async function homeOverview(projectId: string, slug: string) {
     // One of its own: a logo (either theme's) or an accent colour.
     brand: { stage: "see", title: "Add your logo and colour", description: "Your portal, widget and emails look like yours.", action: "Add logo", done: setup.brandLogoId !== null || setup.brandLogoDarkId !== null || setup.brandColor !== null, href: `${base}/settings/branding`, shown: true },
     article: { stage: "see", title: "Publish an article", description: "The start of your help center.", action: "Write", done: setup._count.articles > 0, href: `${base}/docs/new`, shown: uses("docs") },
-    // Only where the server's AI can answer; asked on the portal's help center, where Ask AI is.
-    ask: { stage: "see", title: "Ask the AI a question", description: "It answers from your articles.", action: "Ask a question", done: setup._count.docsQuestions > 0, href: `${portal}/docs`, shown: answersEnabled() && uses("docs") },
+    // Only where the server's AI can answer; asked on the portal's help center, where Ask AI is. Done once it has
+    // answered one (kept on the project: the questions go with old history).
+    ask: { stage: "see", title: "Ask the AI a question", description: "It answers from your articles.", action: "Ask a question", done: setup.aiAnsweredAt !== null, href: `${portal}/docs`, shown: answersEnabled() && uses("docs", "support") },
     // Only where the server can connect it; Autopilot updates feedback, docs and the changelog from merges.
     github: { stage: "see", title: "Connect GitHub", description: "Autopilot follows what you ship.", action: "Connect", done: setup.githubInstallation !== null, href: `${base}/settings/integrations`, shown: githubConfig() !== null && uses("feedback", "docs", "changelog") },
     changelog: { stage: "see", title: "Publish an update", description: "Show users what shipped.", action: "New entry", done: setup._count.changelogEntries > 0, href: `${base}/changelog/new`, shown: uses("changelog") },

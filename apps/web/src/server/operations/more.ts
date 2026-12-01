@@ -148,13 +148,17 @@ export const updateProject = defineOperation({
     uses: ["feedback", "changelog"],
   },
   run: async ({ projectId }, input) => {
-    const write = (db: Prisma.TransactionClient) =>
-      db.project.update({
+    const write = async (db: Prisma.TransactionClient) => {
+      // A skipped step is added where the row is (not written over a list read earlier), so two skips at once both stay; once.
+      if (input.skipSetupStep) {
+        await db.project.updateMany({ where: { id: projectId, NOT: { setupSkipped: { has: input.skipSetupStep } } }, data: { setupSkipped: { push: input.skipSetupStep } } });
+      }
+      return db.project.update({
         where: { id: projectId },
-        // A skipped step is added where the row is (not written over a list read earlier): two skips at once both stay.
-        data: { name: input.name, askingProperty: input.askingProperty, userColumns: input.userColumns, uses: input.uses, ...(input.skipSetupStep && { setupSkipped: { push: input.skipSetupStep } }) },
+        data: { name: input.name, askingProperty: input.askingProperty, userColumns: input.userColumns, uses: input.uses },
         select: { slug: true, name: true, askingProperty: true, userColumns: true, propertyFormats: true, uses: true },
       });
+    };
     // With formats, they and the rest together or not at all; without, a plain write (no transaction to wait for).
     const formats = input.propertyFormats;
     const project = formats
