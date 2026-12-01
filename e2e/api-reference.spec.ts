@@ -150,11 +150,13 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   await expect(reader.getByRole("navigation", { name: "Docs tabs" }).getByRole("link", { name: "API", exact: true })).toHaveAttribute("aria-current", "page");
   const tree = reader.getByRole("navigation", { name: "Docs", exact: true });
   await expect(tree.getByRole("link", { name: "Introduction" })).toBeVisible();
-  await expect(tree.getByRole("link", { name: "List posts GET", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(tree.getByRole("link", { name: "GET List posts", exact: true })).toHaveAttribute("aria-current", "page");
   // A deprecated one says so in its name: the line through it isn't read out.
-  await expect(tree.getByRole("link", { name: "Delete a post (deprecated) DELETE", exact: true })).toBeVisible();
+  await expect(tree.getByRole("link", { name: "DELETE Delete a post (deprecated)", exact: true })).toBeVisible();
+  // Its method shown short in its pill, to fit: "del" (in capitals), the word itself only for screen readers.
+  await expect(tree.getByRole("link", { name: "DELETE Delete a post (deprecated)", exact: true }).locator("[aria-hidden]")).toHaveText("del");
   await expect(tree.getByText("Purge everything")).toHaveCount(0);
-  await tree.getByRole("link", { name: "Create a post POST", exact: true }).click();
+  await tree.getByRole("link", { name: "POST Create a post", exact: true }).click();
 
   const page = reader.getByRole("article", { name: "Create a post" });
   await expect(page).toBeVisible();
@@ -227,6 +229,23 @@ test("a reader opens an API reference's operation: its method, path and fields, 
     expect(box.y + box.height).toBeLessThanOrEqual(900);
   }
   await reader.evaluate(() => window.scrollTo(0, 0));
+  // The docs span the window: the tree at its left padding, and the page (text and examples) at most 61rem, 79rem from
+  // 1536px, centred in the room right of the tree.
+  const placed = async (width: number) => {
+    await reader.setViewportSize({ width, height: 900 });
+    const [tree, column, layout] = await Promise.all(
+      [reader.locator("[data-docs-layout] > aside").first(), reader.locator("[data-docs-layout] > div").first(), reader.locator("[data-docs-layout]")].map(
+        async (element) => (await element.boundingBox())!,
+      ),
+    );
+    expect((await reader.getByRole("navigation", { name: "Docs", exact: true }).boundingBox())!.x).toBe(24);
+    const room = [tree.x + tree.width + 24, layout.x + layout.width];
+    expect(Math.abs(column.x - room[0]! - (room[1]! - column.x - column.width))).toBeLessThanOrEqual(1);
+    return column.width;
+  };
+  expect(await placed(1440)).toBe(61 * 16);
+  expect(await placed(1728)).toBe(79 * 16);
+  await reader.setViewportSize({ width: 1440, height: 900 });
   // On a big screen both columns get the extra room: the examples wider than their 26rem, the page wider than at 1440px.
   const narrow = (await page.boundingBox())!.width;
   await reader.setViewportSize({ width: 1728, height: 900 });
@@ -236,14 +255,14 @@ test("a reader opens an API reference's operation: its method, path and fields, 
 
   // With no response example the request is the only card: on a short window it takes the whole column, not half.
   await reader.setViewportSize({ width: 1440, height: 480 });
-  await tree.getByRole("link", { name: "Archive a post POST", exact: true }).click();
+  await tree.getByRole("link", { name: "POST Archive a post", exact: true }).click();
   await expect(reader.getByRole("heading", { name: "Archive a post", level: 1 })).toBeVisible();
   await expect(response).toHaveCount(0);
   expect(await request.locator("pre").evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(false);
   await reader.setViewportSize({ width: 1440, height: 900 });
 
   // A deprecated operation says so, and its path's parameter is marked.
-  await tree.getByRole("link", { name: "Delete a post (deprecated) DELETE", exact: true }).click();
+  await tree.getByRole("link", { name: "DELETE Delete a post (deprecated)", exact: true }).click();
   const deleting = reader.getByRole("article", { name: "Delete a post" });
   await expect(deleting.getByText("Deprecated", { exact: true })).toBeVisible();
   await expect(deleting.getByText("{number}", { exact: true })).toBeVisible();
