@@ -130,7 +130,7 @@ function CreateBoardForm({ projectSlug, onCreated }: { projectSlug: string; onCr
           <FieldLabel htmlFor="board-slug">URL</FieldLabel>
           {/* Where it is on the portal, before the part that's typed. */}
           <div className="relative">
-            <span aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground">
+            <span id="board-slug-prefix" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground">
               /feedback/
             </span>
             <Input
@@ -145,6 +145,7 @@ function CreateBoardForm({ projectSlug, onCreated }: { projectSlug: string; onCr
               }}
               required
               aria-invalid={state.error ? true : undefined}
+              aria-describedby="board-slug-prefix"
             />
           </div>
           {state.error && <FieldError>{state.error}</FieldError>}
