@@ -135,8 +135,8 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     emailedOnMove(projectId, progressing.flatMap((action) => (action.post && !completing.has(action.post.id) ? [action.post] : []))),
   ]);
 
-  // Each kind with the list that has them all; kinds with nothing waiting are left out.
-  const everyKind: { key: HomeKind; title: string; total: number; href: string; items: AttentionItem[] }[] = [
+  // Each kind with the list that has them all (`link`: "See all" unless it says otherwise); kinds with nothing waiting are left out.
+  const everyKind: { key: HomeKind; title: string; total: number; href: string; link?: string; items: AttentionItem[] }[] = [
     {
       key: "replies",
       title: "Needs reply",
@@ -192,6 +192,8 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
       title: "Missing from docs",
       total: failedQueries[0].count,
       href: `${base}/reporting/searches`,
+      // It lists only the most searched.
+      link: "Open Searches",
       items: failedSearches.map((s): AttentionItem => ({
         key: `s${s.query}`,
         kind: "docs",

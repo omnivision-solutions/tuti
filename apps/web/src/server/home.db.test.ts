@@ -25,7 +25,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("Home: what needs the team by kind (oldest first) with its action, and this week's trending feedback", async () => {
+test("Home: what waits on the team as one list (oldest first, filtered by kind) with its action, and this week's trending feedback", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   actAs(owner);
@@ -64,7 +64,7 @@ test("Home: what needs the team by kind (oldest first) with its action, and this
   expect(home.kinds).toEqual([
     { key: "replies", title: "Needs reply", total: 2, href: `${base}/inbox` },
     { key: "triage", title: "To triage", total: 2, href: `${base}/feedback` },
-    { key: "docs", title: "Missing from docs", total: 1, href: `${base}/reporting/searches` },
+    { key: "docs", title: "Missing from docs", total: 1, href: `${base}/reporting/searches`, link: "Open Searches" },
   ]);
   // One list across kinds, oldest first, each with its action; a search says how often it was searched instead of its age.
   expect(home.attention.map((item) => [item.kind, item.title, item.detail, item.action, item.href])).toEqual([
@@ -402,6 +402,10 @@ test("searches that found nothing, the most searched first as Insights lists the
   };
   // Named for what it counts (distinct queries), unlike the tile above, which counts every failed search.
   expect(await searches()).toEqual({ titles: ["“refund” 3 searches", "“hellp” 2 searches"], total: 23 });
+  // All: the newest across kinds, not the most searched.
+  expect((await homeOverview(project.id, project.slug)).attention.map((item) => item.title)).not.toContain("“refund”");
+  // Its list ranks them as Reporting → Searches does, which lists only the most searched: named for it.
+  expect((await homeOverview(project.id, project.slug)).kinds.find((kind) => kind.key === "docs")?.link).toBe("Open Searches");
 
   // Dismissed (as Insights' Gaps do, whatever the case and spacing).
   actAs(owner);

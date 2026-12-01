@@ -38,6 +38,10 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
     redirect(`/app/${slug}/feedback?${query}`);
   }
   const { admin, overview, numbers, paused, pausedCount, included, sample, imported } = await (await serverCaller()).home.page({ project: slug, show });
+  // A filter with nothing left in it (its last one done): All.
+  if (show && !overview.kinds.some((kind) => kind.key === show)) {
+    redirect(`/app/${slug}`);
+  }
   const importShown = imported && onHome(imported);
 
   return (
@@ -161,8 +165,8 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
               {overview.kinds
                 .filter((kind) => kind.key === overview.show)
                 .map((kind) => (
-                  <Link key={kind.key} href={kind.href} aria-label={`See all: ${kind.title}`} className="self-end text-sm text-muted-foreground hover:text-foreground hover:underline">
-                    See all
+                  <Link key={kind.key} href={kind.href} aria-label={`${kind.link ?? "See all"}: ${kind.title}`} className="self-end text-sm text-muted-foreground hover:text-foreground hover:underline">
+                    {kind.link ?? "See all"}
                   </Link>
                 ))}
             </div>

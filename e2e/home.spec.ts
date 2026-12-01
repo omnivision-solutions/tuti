@@ -95,6 +95,10 @@ test("Home: what waits on the team as one list, the most recent across kinds, ol
   await pills.filter({ hasText: "All" }).click();
   await owner.waitForURL(`**/app/${slug}`);
   await expect(waiting(owner)).toHaveCount(8);
+  // A kind with nothing waiting (its last one done, or an old Feedback link): All.
+  await owner.goto(`/app/${slug}?show=duplicates`);
+  await owner.waitForURL(`**/app/${slug}`);
+  await expect(pills.first()).toHaveAttribute("aria-current", "page");
   // People wait in the Inbox: its count in the sidebar is in the highlight colour; Feedback's (the team's own queue) is not.
   const counts = owner.locator('[data-slot="sidebar"][data-state] [data-sidebar="menu-badge"]');
   await expect(counts.filter({ hasText: /^\d+ open$/ })).toHaveClass(/\bbg-highlight\b/);
