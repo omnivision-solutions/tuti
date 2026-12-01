@@ -224,12 +224,12 @@ the list picks none to approve at once.
   Every view lists the latest message first, Needs reply too. A conversation keeps
   its own address (`/inbox/<number>`), the list beside it where it was, its row
   marked; J and K open the next and the previous one. Until one opens, the pane
-  beside the list has the Inbox's numbers (`StatStrip`): who's waiting
-  for a reply and the longest wait (the Needs reply view's count, opening it), the
-  usual first reply (the widget's, "—" with "Not enough yet" below before five answers) and the
-  week's new conversations (those two without sample content), with "Open a conversation to
-  reply here" under them (an empty Inbox: that new ones show up here, said
-  there rather than in the list's empty state too). On phones the list is alone.
+  beside the list, titled "Overview", has the Inbox's numbers at its top (`StatStrip`, one card): Needs reply
+  and the longest wait (the view's count, opening it; in the highlight colour with its dot when above 0), the
+  first reply over the last 30 days (short, as "< 1 h" or "2 h"; the widget's, "—" with "Not enough yet" below before five answers) and
+  new this week (those two without sample content); an empty Inbox says under them that new ones show up here,
+  rather than in the list's empty state too. The list's foot has only the J and K keys, and only beside that pane.
+  Empty views say what's empty and nothing else in With AI and Spam ("Nothing's with the AI", "No spam"). On phones the list is alone.
   A conversation opens at its newest message, its reply box at
   the bottom of the screen as the messages scroll under it, however many there are.
   Its list, conversation and details are white panes on the shell's canvas, 8px apart.
@@ -237,8 +237,8 @@ the list picks none to approve at once.
   in chat bubbles as in a messaging app: as wide as their text, up to 72% of the conversation and at most 30rem, so a line stays readable on a wide screen (82% on phones), the team's
   in primary with primary's text colour and the customer's in `inbox-customer`; messages from one sender within five minutes,
   their name and email status the same, are a run with one avatar and that line once, under the last. Internal notes
-  are centred with the highlight tint. The composer is one card: Reply and Note are underline tabs across its top, its text
-  field has no border or ring of its own (the card takes the focus ring while it's written in), and on Note the whole card
+  are centred with the highlight tint. The composer is one card: Reply and Internal note (as a post's) are underline tabs across its top, its text
+  field has no border or ring of its own (the card takes the focus ring while it's written in), and on Internal note the whole card
   takes the note's tint.
   A conversation the AI has says so first on its meta line: "With AI" with the view's icon, a neutral pill (`secondary`), in
   place of "Needs reply" (the details' Status reads "Open" there, its dot neutral: the attention colour is for what waits on
@@ -384,8 +384,8 @@ the list picks none to approve at once.
   pane's width (`@container/docs-page`, so the tree's width counts), not the window's: "View on help center" is an
   outline button in words, under More actions in a pane under 44rem, where Add content is its "+". An article's editor keeps its title in its text (`titleInForm`: the header's heading for
   screen readers); its header row has the way back, then the publishing state and live Open link, Saved (Save while there
-  are edits), Publish and More actions. As the editor's pane narrows (a container query on it, not the window: the tree's
-  width and the tools count) the date and Open go first, then the badge, and the Unpublished changes pill becomes its
+  are edits), Publish and More actions; a published article's date opens from its pill on hover or a press (in words beside the Unpublished changes pill). As the editor's pane narrows (a container query on it, not the window: the tree's
+  width and the tools count) the details beside the badge (when it was edited, how it's listed) and Open go first, then the badge, and the Unpublished changes pill becomes its
   dot. New and saved articles use the same inset thresholds for editor padding and formatting controls.
   The formatting row stays pinned while the article body scrolls. Settings,
   History and Verify share one collapsible card (20.625rem, 18.75rem below 77rem of sidebar inset width), opening from icons at the
@@ -419,7 +419,7 @@ the list picks none to approve at once.
   statuses, Users, a docs tab's Content, Access and
   Settings, a collection's Content and Settings) is
   pills in its pane header (`FilterPills`, under Panes; Reporting's AI conversations), and on the portal a list's views are the same pills (the changelog's tags, a board's sort) and the docs tabs are underline tabs under the site bar (`PartRow`); switching a control's mode is a segmented
-  `Tabs` (the reply box's Reply and Note are underline tabs across the top of its card instead, under Inbox) (Autopilot's To review, Reviewed and Activity are tabs drawn as pills, as `FilterPills`). Filters are chips, not tabs, except a list's one filter that splits it into views of itself: the
+  `Tabs` (the reply box's Reply and Internal note are underline tabs across the top of its card instead, under Inbox) (Autopilot's To review, Reviewed and Activity are tabs drawn as pills, as `FilterPills`). Filters are chips, not tabs, except a list's one filter that splits it into views of itself: the
   portal changelog's tags (All, New, Improved, Fixed, each with its count) are `FilterPills`, as the board's sort, so
   the portal's lists read the same way, and the team's changelog has the same tag pills, so it reads as its portal does. A portal board's status is a menu at the end of its sort row (each status with its
   count): a second row of chips or tabs would put more between the visitor and the list. Below `lg` the board's pills
@@ -982,8 +982,8 @@ widths, in light and dark (in development only).
   readers; the question as a large heading, 32px, 24px on phones; no card), and beside it, from 61rem of the shell,
   the project's portal live in Portal settings' frame (`PortalPreview`); with less room the frame comes under the question.
   Tuti's own chat launcher stays off it, as off Portal settings' pages: the frame shows the project's widget.
-- **`StatStrip`**: a page's numbers in one card, side by side between lines; under 40rem two tiles to a row. A number
-  with `href` opens its list (the whole number, named "Need a reply: 4"); `attention` (people waiting) in the highlight colour with its dot.
+- **`StatStrip`**: a page's numbers in one card, side by side between lines (from 40rem for four, 26rem for up to three); narrower, two tiles to a row. A number
+  with `href` opens its list (the whole number, named "Needs reply: 4"); `attention` (people waiting) in the highlight colour with its dot.
 - **Pill buttons**: every `Button` in the admin is a pill (`--button-radius`, set while the sidebar's shell is on
   the page: its dialogs and menus too), and inside `data-pill-buttons`. Elsewhere (the portal, marketing) buttons
   keep their corners.

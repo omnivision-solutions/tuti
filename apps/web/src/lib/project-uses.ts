@@ -1,9 +1,9 @@
 /** What a team can say it will use, after "Create project" (project.update's `uses`): Home's "Get set up" follows it. */
 export const PROJECT_USES = {
-  feedback: { label: "Feedback", description: "Posts and votes from your users, and a roadmap" },
-  docs: { label: "Docs", description: "A help center your users can search" },
-  changelog: { label: "Changelog", description: "What's new, in the portal and the widget" },
-  support: { label: "Support", description: "An inbox for your users' messages, once you turn it on" },
+  feedback: { label: "Feedback", description: "Posts, votes and a roadmap" },
+  docs: { label: "Docs", description: "A help center with AI answers" },
+  changelog: { label: "Changelog", description: "What's new" },
+  support: { label: "Support", description: "A shared inbox" },
 } as const;
 
 export type ProjectUse = keyof typeof PROJECT_USES;

@@ -44,7 +44,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
         <StatStrip
           items={[
             { label: "New posts this week", value: overview.numbers.newPosts, href: `/app/${slug}/feedback?status=all&sort=new` },
-            { label: "Need a reply", value: overview.numbers.needReply, href: `/app/${slug}/inbox`, attention: overview.numbers.needReply > 0 },
+            { label: "Needs reply", value: overview.numbers.needReply, href: `/app/${slug}/inbox`, attention: overview.numbers.needReply > 0 },
             { label: "Posts and articles to review", value: overview.numbers.toReview, href: `/app/${slug}/autopilot` },
             { label: "Searches that found nothing", value: overview.numbers.searchesFailed, href: `/app/${slug}/reporting/searches` },
           ]}

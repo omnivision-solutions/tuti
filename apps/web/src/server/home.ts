@@ -135,7 +135,7 @@ export async function homeOverview(projectId: string, slug: string) {
   const attention: { key: string; title: string; total: number; href: string; link?: string; items: AttentionItem[] }[] = [
     {
       key: "replies",
-      title: "Need a reply",
+      title: "Needs reply",
       total: replyCount,
       href: `${base}/inbox`,
       items: replies

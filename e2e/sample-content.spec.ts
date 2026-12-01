@@ -34,10 +34,10 @@ test("sample content from the setup, left out of Home's numbers, removed from Ho
 
   // Starting fresh; what will you use: all four, with sample content for them.
   await owner.waitForURL(`**/app/${slug}/setup`);
-  await owner.getByRole("link", { name: "Continue" }).click();
+  await owner.getByRole("button", { name: "Continue" }).click();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
   for (const name of ["Feedback", "Docs", "Changelog", "Support"]) {
-    await owner.getByRole("checkbox", { name: new RegExp(`^${name}`) }).check();
+    await expect(owner.getByRole("checkbox", { name: new RegExp(`^${name}`) })).toBeChecked();
   }
   await owner.getByRole("checkbox", { name: /^Add sample content/ }).check();
   await checkpoint(owner, "setup-sample-content");
@@ -61,7 +61,7 @@ test("sample content from the setup, left out of Home's numbers, removed from Ho
   await owner.goto(`/app/${slug}`);
   await expect(owner.getByText(/^Here to try things with, labelled Sample/)).toBeVisible();
   await expect(owner.getByRole("link", { name: "New posts this week: 1" })).toBeVisible();
-  await expect(owner.getByRole("link", { name: "Need a reply: 0" })).toBeVisible();
+  await expect(owner.getByRole("link", { name: "Needs reply: 0" })).toBeVisible();
   await checkpoint(owner, "home-sample-content");
 
   // Removed in one go, once Home has asked (it can't be undone); the team's own post stays.

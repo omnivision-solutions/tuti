@@ -40,7 +40,7 @@ const run = (id: string, state: "running" | "done") => ({
 const open = async (runs: ReturnType<typeof run>[], stale = false) => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () =>
-    root.render(h(ArticleVerify, { projectSlug: "acme", article: { id: "a1", slug: "billing", title: "Billing" }, runs: runs as never, stale, summaries: {}, unavailable: null, provider: "OpenAI" })),
+    root.render(h(ArticleVerify, { projectSlug: "acme", article: { id: "a1", slug: "billing" }, runs: runs as never, stale, summaries: {}, unavailable: null })),
   );
   await act(async () => vi.advanceTimersByTimeAsync(VERIFY_POLL_MS));
   return root;
@@ -69,7 +69,7 @@ test("the latest run's state is in a polite status, there before it changes: \"C
   const status = document.querySelector('[role="status"]')!;
   expect(status.textContent).toBe("Checking…");
   await act(async () =>
-    root.render(h(ArticleVerify, { projectSlug: "acme", article: { id: "a1", slug: "billing", title: "Billing" }, runs: [run("r1", "done")] as never, stale: false, summaries: {}, unavailable: null, provider: "OpenAI" })),
+    root.render(h(ArticleVerify, { projectSlug: "acme", article: { id: "a1", slug: "billing" }, runs: [run("r1", "done")] as never, stale: false, summaries: {}, unavailable: null })),
   );
   // The same element, its text changed: what a screen reader reads out.
   expect(document.querySelector('[role="status"]')).toBe(status);

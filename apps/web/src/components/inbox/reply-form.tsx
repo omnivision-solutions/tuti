@@ -25,7 +25,7 @@ import { TRPCClientError } from "@trpc/client";
 
 type Kind = "reply" | "note";
 
-/** Reply and Note: tabs underlined across the top of the box. */
+/** Reply and Internal note: tabs underlined across the top of the box. */
 const TAB =
   "-mb-px inline-flex items-center gap-1.25 rounded-none border-b-2 border-transparent px-0.5 py-2 text-xs leading-5 data-active:border-primary data-active:bg-transparent data-active:font-semibold data-active:shadow-none dark:data-active:bg-transparent";
 
@@ -366,7 +366,7 @@ export function ReplyForm({
           send();
         }}
       >
-        {/* Reply and Note as the box's own header, edge to edge. */}
+        {/* Reply and Internal note as the box's own header, edge to edge. */}
         <div className="inbox-composer-top -mx-2.5 -mt-2.5 mb-1 flex items-center gap-3 border-b px-3 @max-[57rem]/app:-mx-2 @max-[57rem]/app:-mt-2">
           <Tabs
             value={kind}
@@ -380,7 +380,7 @@ export function ReplyForm({
               <TabsTrigger value="reply" className={TAB}>Reply</TabsTrigger>
               <TabsTrigger value="note" className={cn(TAB, "data-active:border-highlight-foreground [&>svg]:size-3.25")}>
                 <LockKeyholeIcon aria-hidden />
-                Note
+                Internal note
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -405,7 +405,7 @@ export function ReplyForm({
         <Field data-invalid={error ? true : undefined}>
           <Textarea
             ref={textarea}
-            aria-label={note ? "Note" : "Reply"}
+            aria-label={note ? "Internal note" : "Reply"}
             placeholder={note ? "Write a note only your team sees…" : "Write a reply…"}
             value={drafts[kind]}
             onChange={(event) => setDrafts((current) => ({ ...current, [kind]: event.target.value }))}
