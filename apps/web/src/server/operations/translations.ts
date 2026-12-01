@@ -698,7 +698,7 @@ export const updateTranslationSections = defineOperation({
   name: "articles.updateTranslation",
   title: "Update translated sections",
   summary:
-    "Update those sections: translate the sections of an article's version in another language again from the source (by default, every one behind it), in the background, replacing the team's edits there. Costs AI credits where they're on.",
+    "Update those sections: translate the sections of an article's version in another language again from the source (by default, every one behind it), in the background, replacing the team's edits there. Costs credits where they're on.",
   method: "POST",
   path: "/articles/{slug}/languages/{language}/update",
   scope: "write",
