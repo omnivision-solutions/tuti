@@ -500,8 +500,8 @@ the list picks none to approve at once.
     Lists are rows on the paper; hairlines only between rows, in `divider` (every default border on the portal is one;
     lighter than a control's edge), and the header's bottom line, the changelog's timeline
     and `kbd` keep theirs. No rule under a page's header or above the footer. Asides (empty states, "Can't find it?",
-    callouts, tags) are fills, not outlines. Controls keep their edges: fields and search boxes (`border-input`) and
-    focus rings. Secondary buttons are grey fills without an edge (the `outline` Button variant takes the `secondary`
+    callouts, tags) are fills, not outlines. Controls keep their edges: fields and search boxes (`border-input`),
+    focus rings, and an API operation's request bar (a hairline `divider` box holding Try it, as Mintlify's: no card shadow). Secondary buttons are grey fills without an edge (the `outline` Button variant takes the `secondary`
     look there, by the `portal:` variant), round icon buttons too; filter pills (`FilterPills`) have no outline, the
     others muted text on the paper and the picked one the neutral fill; vote boxes and counts are grey fills (voted the
     `soft` tint with a 1px inset ring in the accent, a completed idea's the Completed tint). The page keeps the scrollbar's room (`scrollbar-gutter:

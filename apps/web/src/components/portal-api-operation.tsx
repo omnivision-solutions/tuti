@@ -258,8 +258,14 @@ function Limits({ label, values }: { label?: ReactNode; values: string[] | undef
   );
 }
 
-/** Limits in words ("1–80 characters, at least 1"), a chip each. */
-const limitsOf = (schema: ApiSchema | null | undefined) => schema?.constraints?.split(", ").filter(Boolean);
+/**
+ * Limits in words ("1–80 characters, at least 1"), a chip each. Split only before a phrase the reader's `constraints()`
+ * starts one with, so a pattern ("matches ^[A-Z][a-z]+, [A-Z]{2}$") stays one chip.
+ */
+const limitsOf = (schema: ApiSchema | null | undefined) =>
+  schema?.constraints
+    ?.split(/, (?=exactly |at least |at most |more than |less than |a multiple of |matches |no two items the same|read-only|write-only|-?[\d.]+–)/)
+    .filter(Boolean);
 
 /**
  * What a schema says about its own value, under its name and chips: its description, then its limits, default and

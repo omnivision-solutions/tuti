@@ -269,6 +269,12 @@ describe("an operation's page", () => {
     expect(half).not.toContain("Bearer token");
     // (The request example still sends the key: it's one of what the way needs.)
     expect(half).not.toContain('"children":"Authorization"');
+    // Beside a way left out, the shown one isn't "required" (the operation has no required field: any chip is the token's).
+    doc.operations.find((o) => o.slug === "list-the-tags")!.auth = [["key", "ghost"], ["key"]];
+    await prisma.apiReference.update({ where: { id: row.id }, data: { doc: doc as never } });
+    const beside = await pageText("list-the-tags", "tags");
+    expect(beside).toContain('"Bearer token"');
+    expect(beside).not.toContain('"children":"required"');
     // None listed: it needs none, or one the reference doesn't show, so the page says nothing either way.
     const unlisted = await pageText("purge");
     expect(unlisted).toContain("/admin/purge");
@@ -325,6 +331,33 @@ describe("a body or response that isn't an object", () => {
     for (const shown of ['"children":"text/plain"', '"children":"string"', `The ${SECRET} outcome`, '"One of"', '\\"saved\\"', '\\"unchanged\\"']) {
       expect(text).toContain(shown);
     }
+  });
+});
+
+describe("a field's chips", () => {
+  test("its type, enum<…> for set values, and its limits a chip each, a pattern whole even with a comma in it", async () => {
+    await call(createApiReference, as(), {
+      name: "Places",
+      spec: `
+openapi: 3.1.0
+info: { title: Places API, version: "1" }
+paths:
+  /places:
+    get:
+      summary: Find places
+      parameters:
+        - { name: city, in: query, schema: { type: string, maxLength: 40, pattern: "^[A-Z][a-z]+, [A-Z]{2}$", readOnly: true } }
+      responses: { "204": { description: Done } }
+`,
+      tab: "api",
+    });
+    const text = await pageText("find-places", "places");
+    for (const chip of ["at most 40 characters", "matches ^[A-Z][a-z]+, [A-Z]{2}$", "read-only"]) {
+      expect(text).toContain(`"children":"${chip}"`);
+    }
+    expect(text).not.toContain('"children":"[A-Z]{2}$"');
+    // A field with set values is an enum of its type.
+    expect(await pageText("get-a-post")).toContain('"children":"enum<string>"');
   });
 });
 
@@ -407,7 +440,7 @@ describe("a GraphQL reference", () => {
   test("its page: the field's arguments, the type it returns, and the query to send in the examples", async () => {
     await call(createApiReference, as(), {
       name: "Graph",
-      spec: `type Query {\n  "A ${SECRET} by its id."\n  post(id: ID!): Post\n}\ntype Post {\n  id: ID!\n  title: String\n}\n`,
+      spec: `type Query {\n  "A ${SECRET} by its id."\n  post(id: ID!): Post\n}\ntype Post {\n  id: ID!\n  title: String\n  status: Status!\n}\nenum Status {\n  OPEN\n  DONE\n}\n`,
       tab: "api",
     });
     const page = await apiReferencePage(project.slug, "graph");
@@ -418,6 +451,9 @@ describe("a GraphQL reference", () => {
     for (const shown of [`A ${SECRET} by its id.`, "Arguments", '"children":"id"', "ID!", "query", "curl ", "post(id: $id)", "post(id): Post", '"aria-label":"Returns"']) {
       expect(text).toContain(shown);
     }
+    // An enum is named by its own type, never enum<…>.
+    expect(text).toContain('"children":"Status!"');
+    expect(text).not.toContain("enum<");
     // Its kind beside its name in the tree and in the method box, in the help center's fixed hue for reading (A13).
     expect(text).toContain("text-status-planned");
     // No signing line and no status rows: those are OpenAPI's.
