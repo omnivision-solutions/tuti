@@ -386,6 +386,14 @@ test("Home lists the newest of what waits across kinds, a kind's oldest when fil
   expect((await homeOverview(project.id, project.slug, "review")).attention).toHaveLength(8);
 });
 
+test("All ranks a search first made today with today's newest, not at that day's midnight", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  await prisma.conversation.create({ data: { projectId: project.id, number: 1, subject: "Can't log in", status: "OPEN", origin: "API", lastMessageAt: ago(1 / 24), waitingSince: ago(1 / 24) } });
+  await prisma.docsFailedSearchDay.create({ data: { projectId: project.id, day: new Date(), query: "pricing", count: 1 } });
+  expect((await homeOverview(project.id, project.slug)).attention.map((item) => item.title)).toEqual(["Can't log in", "“pricing”"]);
+});
+
 test("searches that found nothing, the most searched first as Insights lists them; one dismissed there leaves Home until searched again on a later day, then as new", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);

@@ -197,7 +197,8 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
       items: failedSearches.map((s): AttentionItem => ({
         key: `s${s.query}`,
         kind: "docs",
-        at: s.firstDay,
+        // Counted by day: All ranks it by the end of its first one (or now), not that day's midnight.
+        at: new Date(Math.min(now, s.firstDay.getTime() + DAY)),
         title: `“${s.query}”`,
         detail: `${s.count} ${s.count === 1 ? "search" : "searches"}`,
         action: "Write",

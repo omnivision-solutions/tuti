@@ -115,7 +115,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
           )}
           {overview.attention.length > 0 ? (
             <div className="flex flex-col gap-2">
-              <ItemList className="rounded-xl border p-4">
+              <ItemList>
                 {overview.attention.map((item) => {
                   const Icon = KIND_ICONS[item.kind];
                   return (
