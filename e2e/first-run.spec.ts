@@ -162,5 +162,5 @@ test("with a tool picked, a refusal that names a part opens Choose what to impor
   await owner.getByRole("button", { name: "Skip", exact: true }).click();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
   await owner.goto(`/app/${slug}`);
-  await expect(owner.getByRole("region", { name: "Get set up" }).getByRole("button", { name: /^Import from your old tool\(/ })).toHaveText("Import from your old tool(skipped)");
+  await expect(owner.getByRole("region", { name: "Get set up" }).getByRole("button", { name: /^Import from your old tool/ })).toHaveText("Import from your old tool(skipped)");
 });
