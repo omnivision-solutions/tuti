@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { ItemList, ItemRow } from "@/components/item-list";
 import { count, countTrend, DailyChart, helpfulTrend, percent, ReportPane, Stat, Stats } from "@/components/reports";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { timeAgo } from "@/lib/format";
 import { reportingPage } from "@/lib/reporting-page";
 
@@ -32,7 +32,6 @@ export default async function ReportingFeedbackPage(props: PageProps<"/app/[proj
       <Card>
         <CardHeader>
           <CardTitle>What readers missed</CardTitle>
-          <CardDescription>The latest comments from readers who answered “No”.</CardDescription>
         </CardHeader>
         <CardContent>
           {report.comments.length === 0 ? (

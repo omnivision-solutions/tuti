@@ -374,8 +374,8 @@ describe("gaps", () => {
     expect(row("Can I pay with crypto?")).toContain("Off-limits");
     expect(row("How do I export?")).toContain("AI found no answer");
     expect(row("Is there SSO?")).toContain("Article unpublished");
-    expect(row("Is there an API?")).toContain("No matching article");
-    expect(row("Is there a dark mode?")).not.toMatch(/Off-limits|AI found no answer|Article unpublished|No matching article/);
+    // No matching article is the usual cause: its "Write an article" says so, so no badge.
+    for (const usual of ["Is there an API?", "Is there a dark mode?"]) expect(row(usual)).not.toMatch(/Off-limits|AI found no answer|Article unpublished|No matching article/);
   });
 
   test("a follow-up says what it followed; an unhelpful answer from an article offers that article to improve", async () => {

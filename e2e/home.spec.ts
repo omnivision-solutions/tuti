@@ -56,17 +56,22 @@ test("Home: what needs the team by kind, customers waiting first, three of each;
   }
 
   await owner.goto(`/app/${slug}`);
-  // One pane on the canvas, titled Home in its header; the four numbers in one strip, side by side.
+  // One pane on the canvas, titled Home in its header; the last 30 days as Reporting's tiles, side by side: a team using
+  // everything sees conversations, the AI's share (article views where the server's AI can't answer), first reply and
+  // searches that found nothing.
   const home = owner.getByRole("region", { name: "Home" });
   await expect(home.locator('[data-slot="pane-header"]').getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
-  const numbers = home.getByRole("link", { name: /^(New posts this week|Needs reply|Posts and articles to review|Searches that found nothing): \d+$/ });
+  const numbers = home.getByRole("region", { name: "Last 30 days" }).getByRole("group");
   await expect(numbers).toHaveCount(4);
+  expect(await numbers.evaluateAll((tiles) => tiles.map((tile) => tile.getAttribute("aria-label")))).toEqual([
+    "Conversations",
+    // Journeys run with the AI (a fake): its tile is second (without it, Article views would come fourth).
+  "Answered by AI",
+    "First reply",
+    "Searches that found nothing",
+  ]);
   const tops = await numbers.evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
-  // People wait on the team: Needs reply's number in the highlight colour with its dot; the others plain.
-  const colour = (name: RegExp) => home.getByRole("link", { name }).evaluate((link) => getComputedStyle(link.closest("dd")!).color);
-  expect(await colour(/^Needs reply: [1-9]/)).not.toBe(await colour(/^New posts this week:/));
-  await expect(home.getByRole("link", { name: /^Needs reply: [1-9]/ }).locator("xpath=ancestor::dd").locator("span[aria-hidden]")).toHaveCount(1);
   // Conversations, then Autopilot, then posts to triage.
   expect(await groups(owner)).toEqual(["Needs reply", "To review in Autopilot", "New posts to triage"]);
   // Three of the seven posts, oldest first, each with its action; See all opens Feedback's Needs triage.
@@ -87,7 +92,6 @@ test("Home: what needs the team by kind, customers waiting first, three of each;
   // as the tile above and the sidebar count them, each opening its review.
   const changes = owner.getByRole("region", { name: "To review in Autopilot" });
   await expect(changes.getByRole("heading")).toHaveText("To review in Autopilot 2");
-  await expect(owner.getByRole("link", { name: "Posts and articles to review: 2" })).toBeVisible();
   await expect(owner.locator('[data-sidebar="menu-button"][href$="/autopilot"]')).toHaveAccessibleDescription("2 to review");
   await expect(changes.getByRole("listitem").getByRole("link", { name: "Pick a theme" })).toHaveAttribute("href", new RegExp(`^/app/${slug}/autopilot/articles/`));
   const change = changes.getByRole("listitem").filter({ hasText: "Use the dark theme" });
@@ -132,10 +136,11 @@ test("Home: what needs the team by kind, customers waiting first, three of each;
   await release();
   await expect(owner.getByText("Stopped: it waits for you")).toBeVisible();
 
-  // A number opens its list: every post, newest first.
-  await owner.getByRole("link", { name: "New posts this week: 8" }).click();
-  await owner.waitForURL(`**/app/${slug}/feedback?status=all&sort=new`);
-  await expect(owner.getByRole("main").getByRole("listitem").getByRole("link", { name: /^(Dark mode|Exports)$/ })).toHaveText(["Exports", "Dark mode"]);
+  // A tile opens its Reporting page over the same 30 days: the one conversation.
+  await expect(numbers.first()).toContainText(/^Conversations\s*1/);
+  await numbers.first().getByRole("link").click();
+  await owner.waitForURL(`**/app/${slug}/reporting/inbox`);
+  await expect(owner.getByRole("group", { name: "New conversations" })).toContainText(/^New conversations\s*1/);
 });
 
 test("Home's Publish now on a progress update going out by itself asks first, naming whom moving the post emails; published, they're emailed", async ({ browser }, testInfo) => {
@@ -235,8 +240,8 @@ test("a new project: Home leads with sample content and each setup step's action
   await expect(owner.getByText("Nothing here yet")).toBeVisible();
   await expect(owner.getByText("Share your portal or add the widget: new posts show up here. Or add sample content to try things with.")).toBeVisible();
   await expect(owner.getByText("You're all caught up")).toHaveCount(0);
-  // No row of four 0s before there's anything to count.
-  await expect(owner.getByRole("link", { name: /New posts this week/ })).toHaveCount(0);
+  // No row of 0s before there's anything to count.
+  await expect(owner.getByRole("region", { name: "Last 30 days" })).toHaveCount(0);
   // Add sample content is the empty card's main action, Set up your project to its left.
   const attention = owner.getByRole("region", { name: "Needs your attention" });
   await expect(attention.getByRole("button", { name: "Add sample content" })).toHaveClass(/\bbg-primary\b/);
@@ -335,11 +340,10 @@ test("a new project: Home leads with sample content and each setup step's action
   await expect(owner.getByRole("link", { name: "Write the first entry" })).toHaveAttribute("href", `/app/${slug}/changelog/new`);
   await checkpoint(owner, "changelog-empty");
 
-  // A number that isn't 0 (a reader's search of the docs that found nothing) brings the numbers back, before the project has anything of its own.
+  // A reader's search of the docs that found nothing, before the project has anything of its own.
   const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
   await db.connect();
   try {
-    await db.query(`INSERT INTO docs_search_day ("projectId", day, searches, failed) SELECT id, current_date, 1, 1 FROM project WHERE slug = $1`, [slug]);
     // Its query, listed under Needs your attention.
     await db.query(`INSERT INTO docs_failed_search_day ("projectId", day, query, count) SELECT id, current_date, 'pricing', 1 FROM project WHERE slug = $1`, [slug]);
     // And the rest of the first stage skipped, and single sign-on.
@@ -348,7 +352,6 @@ test("a new project: Home leads with sample content and each setup step's action
     await db.end();
   }
   await owner.goto(`/app/${slug}`);
-  await expect(owner.getByRole("link", { name: "Searches that found nothing: 1" })).toBeVisible();
   // The first stage done (here skipped): one line, the steps done or skipped as a ring, the next step and its button.
   await expect(owner.getByRole("progressbar", { name: "Steps done" })).toHaveAttribute("aria-valuenow", "7");
   await expect(setup.getByText("Add the widget to your site", { exact: true }).first()).toBeVisible();

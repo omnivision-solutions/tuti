@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { TUNING } from "@tuti/shared";
+import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -171,8 +172,11 @@ export default async function CodeChangeActivityPage(props: PageProps<"/app/[pro
             </section>
           )}
           {change.why && (
-            <details className="rounded-xl border bg-card px-4 py-3 text-sm">
-              <summary className="cursor-pointer font-medium">Why Autopilot made this change</summary>
+            <details className="group/fold rounded-xl border bg-card px-4 py-3 text-sm">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 font-medium [&::-webkit-details-marker]:hidden">
+                <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-open/fold:rotate-90" />
+                Why
+              </summary>
               <p className="pt-2 text-muted-foreground">{change.why}</p>
             </details>
           )}
@@ -203,11 +207,10 @@ export default async function CodeChangeActivityPage(props: PageProps<"/app/[pro
                 )}
                 {change.changelog && (
                   <p className="text-muted-foreground">
-                    Its line in the changelog is in{" "}
+                    Changelog:{" "}
                     <Link href={`/app/${slug}/changelog/${change.changelog.number}`} className="font-medium text-foreground hover:underline">
                       {change.changelog.title}
                     </Link>
-                    .
                   </p>
                 )}
               </div>

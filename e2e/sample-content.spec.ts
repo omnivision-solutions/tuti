@@ -57,11 +57,10 @@ test("sample content from the setup, left out of Home's numbers, removed from Ho
   expect(await listed("/changelog")).toContain("Welcome to our changelog");
   expect(await listed("/conversations")).toContain("Can I export my data?");
 
-  // Home: the sample content to remove, and numbers that count only the team's own post.
+  // Home: the sample content to remove, and numbers that leave it out: none of the sample conversation.
   await owner.goto(`/app/${slug}`);
   await expect(owner.getByText(/^Here to try things with, labelled Sample/)).toBeVisible();
-  await expect(owner.getByRole("link", { name: "New posts this week: 1" })).toBeVisible();
-  await expect(owner.getByRole("link", { name: "Needs reply: 0" })).toBeVisible();
+  await expect(owner.getByRole("region", { name: "Last 30 days" }).getByRole("group", { name: "Conversations" })).toContainText(/^Conversations\s*0/);
   await checkpoint(owner, "home-sample-content");
 
   // Removed in one go, once Home has asked (it can't be undone); the team's own post stays.

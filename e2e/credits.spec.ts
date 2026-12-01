@@ -151,7 +151,7 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   await expect(owner.getByRole("button", { name: "Resume all" })).toHaveCount(0);
   await owner.goto(`/app/${slug}/autopilot`);
   await owner.getByRole("tab", { name: "Activity" }).click();
-  await expect(owner.getByText(/^Nothing to do \(1\)$/)).toBeVisible();
+  await expect(owner.getByText("Nothing to do · 1", { exact: true })).toBeVisible();
 });
 
 test("an owner buys credits on Stripe; they're added once it's paid", async ({ browser }, testInfo) => {
