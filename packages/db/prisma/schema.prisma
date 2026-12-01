@@ -220,8 +220,9 @@ model Project {
   /// language, English until projects have one.
   teamLanguage                   String?
   /// "Translate conversations" (Settings → Inbox; docs/plan.md L22): customers' messages in another language are
-  /// translated into the team's, and the team's replies into the customer's, by the `translation` AI role.
-  translateConversations         Boolean      @default(false)
+  /// translated into the team's, and the team's replies into the customer's, by the `translation` AI role. On by
+  /// default: a decision model first says whether a message needs it, so messages in the team's language cost little.
+  translateConversations         Boolean      @default(true)
   // "emailRequestedAt" and "emailApprovedAt" (projects were once approved before emailing their users) are
   // still in the database, unread, so the release before this one keeps working: a later release drops them.
   /// On a server selling plans, its email to its users is paused (its bounces or complaints went over,
@@ -1652,6 +1653,9 @@ model ConversationMessage {
   /// A widget message: the language of the page it was written on (its address's, `/de/widget`, else the project's
   /// default). A message too short to tell its language takes it when the conversation's isn't known yet (L22).
   pageLanguage       String?
+  /// False where the decision model found nothing of the customer's own in it (a forwarded email, a pasted log): its
+  /// `language` is the text's, not the customer's, so it never sets the conversation's (docs/plan.md L22). Null otherwise.
+  ownWords           Boolean?
   /// A user's message: when its trigger's workflows ran for it (server/inbox-path.ts), written with what they changed, so
   /// they never run for it twice. Null until then, and on every message from before workflows.
   workflowsRanAt     DateTime?

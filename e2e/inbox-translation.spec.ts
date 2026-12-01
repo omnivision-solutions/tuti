@@ -5,9 +5,12 @@ import { expect, test } from "./fixtures";
 import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { apiFor, createProject, signUp, trpcRequest } from "./helpers";
-import { modelRequests, nextModelReply } from "./model";
+import { modelRequests, nextDecision, nextModelReply } from "./model";
 
 test.use({ viewport: { width: 1440, height: 900 } });
+
+/** The decision model's answer, asked before a customer's message is translated: it needs translating. */
+const needsTranslation = (match: string) => nextDecision({ needs_translation: 0.99, own_words: 0.99 }, match);
 
 /** The model's answer to a translation request: the language it says (when asked) and the one segment's text. */
 const translated = (text: string, language?: string) => JSON.stringify({ ...(language && { language }), segments: { "1": text } });
@@ -19,11 +22,15 @@ test("a German conversation: the customer's message read in English, the reply p
   await createProject(owner, "Acme", slug);
   const api = await apiFor(owner, slug);
 
-  // Settings → Inbox and email: off by default, turned on there; the team language is English.
+  // Settings → Inbox and email: on by default, turned off and on again there; the team language is English.
   await owner.goto(`/app/${slug}/settings/support`);
   const translate = owner.getByRole("switch", { name: "Translate conversations" });
-  await expect(translate).not.toBeChecked();
+  await expect(translate).toBeChecked();
   await expect(owner.getByRole("combobox", { name: "Team language" })).toContainText("English");
+  await translate.click();
+  await expect(owner.getByText("Translation off")).toBeVisible();
+  await expect(translate).not.toBeChecked();
+  await expect(translate).toBeEnabled();
   await translate.click();
   await expect(owner.getByText("Translation on")).toBeVisible();
   await expect(translate).toBeChecked();
@@ -48,6 +55,7 @@ test("a German conversation: the customer's message read in English, the reply p
   // Its own words, so journeys side by side don't take each other's replies.
   const german = `Der Export-Knopf auf der Berichtsseite tut nichts (${slug}).`;
   const english = `The export button on the reports page does nothing (${slug}).`;
+  await needsTranslation(slug);
   await nextModelReply(translated(english, "de"), slug);
   await api("/conversations", { email: `e2e-kai-${slug}@example.com`, body: german });
 
@@ -157,6 +165,7 @@ test("a customer's message that couldn't be translated shows as written, with Tr
   const german = `Ich kann mich seit gestern nicht mehr anmelden (${slug}).`;
   const english = `I haven't been able to sign in since yesterday (${slug}).`;
   // Its translation fails its checks, twice.
+  await needsTranslation(slug);
   await nextModelReply("Not a translation", slug);
   await nextModelReply("Not a translation", slug);
   await api("/conversations", { email: `e2e-kai-${slug}@example.com`, body: german });
@@ -166,6 +175,7 @@ test("a customer's message that couldn't be translated shows as written, with Tr
   await expect(messages).toContainText(german);
   await expect(messages).toContainText("Couldn't translate it");
   await checkpoint(owner, "translation-failed");
+  await needsTranslation(slug);
   await nextModelReply(translated(english, "de"), slug);
   const retrying = trpcRequest(owner, "conversations.retryTranslation");
   await messages.getByRole("button", { name: "Try again" }).click();
@@ -186,6 +196,7 @@ test("in the widget, a German customer gets the team's reply in German, with wha
   // A reader signed in on the portal writes in German from the widget's Messages.
   const kai = await signUp(browser, portalUrl(slug), "Kai");
   const german = `Wo finde ich meine Rechnungen (${slug})?`;
+  await needsTranslation(slug);
   await nextModelReply(translated(`Where do I find my invoices (${slug})?`, "de"), slug);
   await kai.goto(`${portalUrl(slug)}/widget?tab=messages`);
   await kai.getByRole("button", { name: "New message" }).click();

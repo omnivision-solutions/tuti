@@ -373,7 +373,7 @@ describe("the tree", () => {
     const entry = await pageText("get-a-post");
     expect(entry).toContain('"children":"Overview"');
     // One folder, the reference's, open on its own pages, with the groups as headings in it.
-    expect(entry).toContain(`${folder},"props":{"className":"flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 font-medium hover:bg-muted [&::-webkit-details-marker]:hidden","children":[{"component":"span","props":{"className":"min-w-0 break-words","children":"Reference"}}`);
+    expect(entry).toContain(`${folder},"props":{"className":"flex cursor-pointer list-none items-center justify-between gap-2 py-1.5 font-medium [&::-webkit-details-marker]:hidden","children":[{"component":"span","props":{"className":"min-w-0 break-words","children":"Reference"}}`);
     expect(entry).toContain(heading);
   });
 

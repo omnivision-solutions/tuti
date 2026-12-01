@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { handlers, noticeText, noticeWait, translateMessage, translationSettings } from "@tuti/jobs";
-import { creditsOn, type ModelFake, startExpoPushFake, startModelFake } from "@tuti/testkit";
+import { configFile, creditsOn, type ModelFake, startExpoPushFake, startModelFake } from "@tuti/testkit";
 import { TRPCError } from "@trpc/server";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
@@ -58,7 +58,7 @@ const retryTranslation = (slug: string, number: number) => fromInbox((caller) =>
  * Queuing a job fails for the keys in `failing` (Hatchet unreachable), and for the `failingNth` key's call of that number
  * (counted in `queued`, from 1); everything else is queued as it is.
  */
-const jobs = vi.hoisted(() => ({ failing: new Set<string>(), failingNth: null as { key: string; n: number } | null, queued: new Map<string, number>() }));
+const jobs = vi.hoisted(() => ({ failing: new Set<string>(), failingNth: null as { key: string; n: number } | null, queued: new Map<string, number>(), inputs: [] as { key: string; input: unknown }[] }));
 vi.mock("@tuti/jobs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tuti/jobs")>();
   return {
@@ -66,6 +66,7 @@ vi.mock("@tuti/jobs", async (importOriginal) => {
     enqueue: ((key, input) => {
       const n = (jobs.queued.get(key) ?? 0) + 1;
       jobs.queued.set(key, n);
+      jobs.inputs.push({ key, input });
       return jobs.failing.has(key) || (jobs.failingNth?.key === key && jobs.failingNth.n === n) ? Promise.reject(new Error("Hatchet unreachable")) : actual.enqueue(key, input);
     }) as typeof actual.enqueue,
   };
@@ -83,6 +84,8 @@ beforeEach(() => {
     vi.stubEnv(name, value);
   }
   vi.stubEnv("TUTI_CONFIG", "");
+  // The decision model asked first says a message needs translating, unless a test says otherwise.
+  model.otherwiseDecide({ needs_translation: 0.99, own_words: 0.99 }, '"team_language"');
 });
 /** The notices' waits, instant here unless a test drives one (noticeWait): no real time. */
 const realPause = noticeWait.pause;
@@ -106,9 +109,7 @@ async function setup({ translate = true } = {}) {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
   const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
-  if (translate) {
-    await call(updateSupportSettings, team, { translate: true });
-  }
+  await call(updateSupportSettings, team, { translate });
   return { owner, project, team };
 }
 
@@ -128,9 +129,13 @@ async function customerWrites(projectId: string, conversationId: string, body: s
   return prisma.conversationMessage.findUniqueOrThrow({ where: { id: message.id } });
 }
 
-test("the team language defaults to English and Translate conversations to off; both are saved", async () => {
-  const { team } = await setup({ translate: false });
-  expect(await call(getSupportSettings, team, {})).toMatchObject({ teamLanguage: "en", translate: false });
+test("the team language defaults to English and Translate conversations to on; both are saved", async () => {
+  const owner = await signUp("Olive Owner");
+  // As a project is made, without the test helper's off.
+  const project = await prisma.project.create({ data: { slug: `p-${owner.id.slice(-8).toLowerCase()}`, name: "Acme", team: { create: { userId: owner.id, role: "OWNER" } } } });
+  const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  expect(await call(getSupportSettings, team, {})).toMatchObject({ teamLanguage: "en", translate: true });
+  await call(updateSupportSettings, team, { translate: false });
   expect(await call(updateSupportSettings, team, { teamLanguage: "pt-br", translate: true })).toMatchObject({ teamLanguage: "pt-BR", translate: true });
   expect(await call(getSupportSettings, team, {})).toMatchObject({ teamLanguage: "pt-BR", translate: true });
   await expect(call(updateSupportSettings, team, { teamLanguage: "not a language" })).rejects.toThrow();
@@ -167,7 +172,8 @@ test("incoming, de → en: translated in the request that detects its language, 
   expect(conversation.language).toBe("de");
   const shown = await call(getConversation, team, { number: 1 });
   expect(shown.messages[0]).toMatchObject({ body: GERMAN, teamText: ENGLISH, language: "de", translationError: null });
-  expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "translation" }]);
+  // The decision that it needs translating, then the translation: both Translation.
+  expect(await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).toEqual([{ feature: "translation" }, { feature: "translation" }]);
   // Search reads the translation beside the original.
   // Found by either, the snippet from the text that has it.
   expect((await call(listConversations, team, { q: "export button" })).conversations.map((c) => [c.number, c.match?.snippet])).toEqual([[1, ENGLISH]]);
@@ -178,6 +184,116 @@ test("incoming, de → en: translated in the request that detects its language, 
   await call(summarizeConversation, team, { number: 1 });
   const sent = JSON.parse(model.requests.at(-1)!.user.slice(model.requests.at(-1)!.user.indexOf("{"))) as { messages: { text: string; translation?: string }[] };
   expect(sent.messages[0]).toMatchObject({ text: GERMAN, translation: ENGLISH });
+});
+
+test("a new conversation in the team's language: nothing translated, and the conversation takes the team's language", async () => {
+  const { project, team } = await setup();
+  model.decide({ needs_translation: 0.03, own_words: 0.99 }, "export button");
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: ENGLISH });
+  expect(model.requests).toHaveLength(0);
+  expect(await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ language: "en" });
+});
+
+test("a message the decision model finds in the team's language isn't translated: only its language is kept, the decision charged as Translation", async () => {
+  const { project, team, conversation } = await german();
+  const calls = model.requests.length;
+  // An English reply over a quoted German email: the customer's own text is the team's language.
+  model.decide({ needs_translation: 0.04, own_words: 0.99 }, "Thanks, that worked");
+  const message = await customerWrites(project.id, conversation.id, "Thanks, that worked perfectly!\n\nAm Montag schrieb Support:\n> Der Export-Knopf ist repariert.");
+  expect(model.requests).toHaveLength(calls);
+  expect(model.decisions.at(-1)).toMatchObject({ model: "typesafe/jev-1.14", state: { team_language: "English" } });
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: message.id } })).toMatchObject({ teamText: null, language: "en", translationError: null });
+  // Written in the team's language: the customer's language follows, and replies go out as written.
+  expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversation.id } })).toMatchObject({ language: "en" });
+  expect(await call(translateReply, team, { number: 1, body: "Glad to hear it!" })).toMatchObject({ status: "not_translated" });
+  // The first message's decision and translation, then this one's decision.
+  expect(await prisma.aiUsage.count({ where: { projectId: project.id, feature: "translation" } })).toBe(3);
+});
+
+test("a message with nothing of the customer's own (a pasted log) goes to the translation model as before, and doesn't change the conversation's language", async () => {
+  const { team, project, conversation } = await german();
+  const log = "TypeError: Cannot read properties of undefined (reading 'export') at ReportPage.render (reports.js:42)";
+  model.decide({ needs_translation: 0.02, own_words: 0.03 }, "TypeError");
+  // The model gives it back as it was, in English.
+  model.reply(translated(log, "en"));
+  const pasted = await customerWrites(project.id, conversation.id, log);
+  expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversation.id } })).toMatchObject({ language: "de" });
+  // Settled (its language kept, so nothing waits on it), but marked as not the customer's.
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: pasted.id } })).toMatchObject({ teamText: null, language: "en", ownWords: false });
+  model.reply(translated("Danke, wir sehen es uns an."));
+  expect(await call(translateReply, team, { number: 1, body: "Thanks, we're looking into it." })).toMatchObject({ status: "translated", language: "de" });
+});
+
+test("a forwarded email in another language, with nothing of the customer's own, is still translated", async () => {
+  const { project, team } = await setup();
+  // Only the bank's German email, forwarded: the decision model finds no words of the customer's own.
+  model.decide({ needs_translation: 0.01, own_words: 0.02 }, "Berichtsseite");
+  model.reply(translated(ENGLISH, "de"));
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ teamText: ENGLISH, language: "de", ownWords: false });
+  // Not what the customer writes in: the conversation's language isn't taken from it.
+  expect(await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ language: null });
+});
+
+test("a pasted log settled before an older German message doesn't stop that one setting the conversation's language", async () => {
+  const { project, team } = await setup({ translate: false });
+  await call(createConversation, team, { email: "e2e-kai@example.com", body: GERMAN });
+  const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
+  const older = await prisma.conversationMessage.findFirstOrThrow({ where: { conversationId: conversation.id } });
+  const log = "TypeError: Cannot read properties of undefined (reading 'export') at ReportPage.render (reports.js:42)";
+  const newer = await addMessage(conversation.id, project.id, { author: "USER", authorId: null, channel: "EMAIL", body: log });
+  await prisma.project.update({ where: { id: project.id }, data: { translateConversations: true } });
+  const quiet = { info: () => {}, warn: () => {} };
+  model.decide({ needs_translation: 0.02, own_words: 0.03 }, "TypeError");
+  model.reply(translated(log, "en"));
+  await translateMessage({ messageId: newer.id }, quiet);
+  model.reply(translated(ENGLISH, "de"));
+  await translateMessage({ messageId: older.id }, quiet);
+  expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversation.id } })).toMatchObject({ language: "de" });
+});
+
+test("a customer's message and Try again queue its translation with its project, which the worker runs one at a time each", async () => {
+  const { owner, project, team } = await setup();
+  model.reply(translated(ENGLISH, "de"));
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  const { id } = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } });
+  expect(jobs.inputs.filter(({ key }) => key === "translateMessage").at(-1)?.input).toEqual({ messageId: id, projectId: project.id });
+  // As a translation that failed leaves it.
+  await prisma.conversationMessage.update({ where: { id }, data: { teamText: null, translationError: "The translation provider didn't answer" } });
+  model.reply(translated(ENGLISH, "de"));
+  actAs(owner);
+  expect(await retryTranslation(project.slug, 1)).toEqual({});
+  expect(jobs.inputs.filter(({ key }) => key === "translateMessage").at(-1)?.input).toEqual({ messageId: id, projectId: project.id });
+});
+
+test("a question written after a long pasted log is in what the decision model reads", async () => {
+  const { project, team } = await setup();
+  const question = "Der Export funktioniert seit dem Update nicht mehr. Was kann ich tun?";
+  const body = `${"at ReportPage.render (reports.js:42)\n".repeat(200)}\n${question}`;
+  // Only what it reads matters here: its answer keeps the translation model out of it.
+  model.decide({ needs_translation: 0.02, own_words: 0.99 }, "Was kann ich tun");
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body });
+  const state = model.decisions.at(-1)!.state as { customer_message: string };
+  expect(state.customer_message).toContain(question);
+  expect(state.customer_message.length).toBeLessThan(4_100);
+});
+
+test("a decision that fails doesn't keep a message from being translated", async () => {
+  const { project, team } = await setup();
+  // An answer decide can't take (not a probability): the request fails.
+  model.decide({ needs_translation: 2, own_words: 0.99 }, "Berichtsseite");
+  model.reply(translated(ENGLISH, "de"));
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  expect(await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ teamText: ENGLISH, language: "de" });
+});
+
+test("without AI on the server, a project saved as translating reads off, and its customers' messages queue no translation", async () => {
+  const { project, team } = await setup();
+  vi.stubEnv("OPENAI_API_KEY", "");
+  expect(await call(getSupportSettings, team, {})).toMatchObject({ translate: false });
+  const queued = jobs.queued.get("translateMessage") ?? 0;
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  expect(jobs.queued.get("translateMessage") ?? 0).toBe(queued);
 });
 
 test("spam isn't translated, and an older message translated late doesn't take back the customer's language", async () => {
@@ -288,7 +404,61 @@ test("reply, en → de: previewed, then sent with the preview; the customer gets
   // Without a preview, it's translated as it's sent.
   model.reply(translated("Noch etwas?"));
   expect(await call(replyToConversation, team, { number: 1, body: "Anything else?" })).toMatchObject({ body: "Noch etwas?", teamText: "Anything else?" });
-  expect(await prisma.aiUsage.count({ where: { projectId: project.id, feature: "translation" } })).toBe(3);
+  // The first message's decision and translation, then the two replies' translations.
+  expect(await prisma.aiUsage.count({ where: { projectId: project.id, feature: "translation" } })).toBe(4);
+});
+
+test("a long message gets minutes and room to translate, and a long reply as long as the team's request can wait", async () => {
+  const { team, conversation } = await german();
+  const timeouts = vi.spyOn(AbortSignal, "timeout");
+  onTestFinished(() => timeouts.mockRestore());
+  // The longest message there is: a short request's 30 seconds and 4,000 tokens would cut it off on every try.
+  model.reply(translated(ENGLISH));
+  await customerWrites(conversation.projectId, conversation.id, "Der Export-Knopf tut nichts. ".repeat(340));
+  expect(Math.max(...timeouts.mock.calls.map(([ms]) => ms))).toBeGreaterThan(200_000);
+  expect(model.requests.at(-1)!.maxTokens).toBeGreaterThan(10_000);
+  // A model whose output is smaller refuses that ask: asked again with the usual 4,000, which a short enough translation
+  // fits.
+  model.fail(400);
+  model.reply(translated(ENGLISH));
+  const refused = await customerWrites(conversation.projectId, conversation.id, "Der Export-Knopf tut nichts. ".repeat(200));
+  expect(model.requests.slice(-2).map((request) => request.maxTokens)).toEqual([expect.any(Number), 4_000]);
+  expect(model.requests.at(-2)!.maxTokens).toBeGreaterThan(4_000);
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: refused.id } })).toMatchObject({ teamText: ENGLISH, translationError: null });
+  // A reply's translation runs inside the team's request: never past the proxy's limit.
+  model.reply(translated("Danke!"));
+  timeouts.mockClear();
+  await call(translateReply, team, { number: 1, body: "Thanks! ".repeat(1_200) });
+  // 45 seconds from when the request starts: a few milliseconds may have passed by the time it's sent.
+  const replyLimit = Math.max(...timeouts.mock.calls.map(([ms]) => ms));
+  expect(replyLimit).toBeLessThanOrEqual(45_000);
+  expect(replyLimit).toBeGreaterThan(44_000);
+});
+
+test("a long message the provider didn't answer (408, 429) isn't asked again with a smaller limit: that's the job's retry", async () => {
+  const { project, team } = await setup({ translate: false });
+  await call(createConversation, team, { email: "e2e-kai@example.com", body: "Der Export-Knopf tut nichts. ".repeat(200) });
+  await prisma.project.update({ where: { id: project.id }, data: { translateConversations: true } });
+  const { id } = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } });
+  for (const status of [408, 429]) {
+    // The request, and translateText's second ask: both the larger limit, nothing more.
+    model.fail(status);
+    model.fail(status);
+    const before = model.requests.length;
+    expect(await translateMessage({ messageId: id }, { info: () => {}, warn: () => {} }, { lastTry: true })).toMatchObject({ failed: expect.any(String) });
+    expect(model.requests.slice(before).map((request) => request.maxTokens! > 4_000)).toEqual([true, true]);
+    await prisma.conversationMessage.update({ where: { id }, data: { translationError: null } });
+  }
+});
+
+test("a message the model gives back as it was keeps the language it said, so a page waiting on Try again sees it settled", async () => {
+  const { project, team } = await setup({ translate: false });
+  await call(createConversation, team, { email: "e2e-kai@example.com", body: GERMAN });
+  await prisma.project.update({ where: { id: project.id }, data: { translateConversations: true } });
+  const { id } = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } });
+  model.reply(translated(GERMAN, "de"));
+  expect(await translateMessage({ messageId: id }, { info: () => {}, warn: () => {} }, { lastTry: true })).toEqual({ skipped: "nothing to translate" });
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id } })).toMatchObject({ teamText: null, language: "de", translationError: null });
 });
 
 test("a user's message sent again with its requestId (an API key writing as them) gets the one already in, translated", async () => {
@@ -417,9 +587,25 @@ test("out of credits: the message keeps why, and the model isn't asked", async (
   await prisma.project.update({ where: { id: project.id }, data: { translateConversations: true } });
   const { id } = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } });
   vi.stubEnv("TUTI_CONFIG", creditsOn());
+  const decided = model.decisions.length;
   expect(await translateMessage({ messageId: id }, { info: () => {}, warn: () => {} })).toEqual({ failed: "out of credits" });
   expect(model.requests).toHaveLength(0);
+  expect(model.decisions).toHaveLength(decided);
   expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id } })).toMatchObject({ teamText: null, translationError: "Out of credits" });
+});
+
+test("the translation check's model is the config file's ai.translationCheck; off, every message is translated", async () => {
+  vi.stubEnv("TUTI_CONFIG", configFile({ ai: { translationCheck: "acme/checker" } }));
+  const { project, team } = await setup();
+  model.reply(translated(ENGLISH, "de"));
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  expect(model.decisions.at(-1)).toMatchObject({ model: "acme/checker" });
+  vi.stubEnv("TUTI_CONFIG", configFile({ ai: { translationCheck: "off" } }));
+  const asked = model.decisions.length;
+  model.reply(translated(ENGLISH, "de"));
+  const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
+  expect(await customerWrites(project.id, conversation.id, GERMAN)).toMatchObject({ teamText: ENGLISH });
+  expect(model.decisions).toHaveLength(asked);
 });
 
 test("the app: Try again translates a failed message again; the composer hears why a reply wasn't sent, then sends it as written", async () => {
