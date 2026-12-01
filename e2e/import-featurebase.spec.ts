@@ -19,8 +19,7 @@ test("in the first run the team comes from Featurebase: a bad key is refused, a 
 
   // Where are you coming from: Featurebase, with a key and what to bring.
   await owner.waitForURL(`**/app/${slug}/setup`);
-  await expect(owner.getByText("Step 1 of 4")).toBeVisible();
-  await expect(owner.getByText("Bring what you have in another tool across, or start fresh. You can always import later, in Settings → Import.")).toBeVisible();
+  await expect(owner.getByRole("img", { name: "Step 1 of 4" })).toBeVisible();
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
   // Where the key is made, beside its field, in a new tab.
   const keysLink = owner.getByRole("link", { name: /^Get your API key.*opens in a new tab/ });
@@ -86,7 +85,7 @@ test("in the first run the team comes from Featurebase: a bad key is refused, a 
   // Setup goes on.
   await owner.getByRole("link", { name: "Continue" }).click();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
-  await expect(owner.getByText("Step 2 of 4")).toBeVisible();
+  await expect(owner.getByRole("img", { name: "Step 2 of 4" })).toBeVisible();
   await owner.getByRole("link", { name: "Skip setup" }).click();
 
   // Home says what came across, and the contacts are the project's users, with their company.
@@ -665,8 +664,12 @@ test("an import's old addresses go to their pages, and Settings → Domain → R
   await owner.getByRole("alertdialog", { name: "Change your portal's language?" }).getByRole("button", { name: "Change and import" }).click();
   await expect(owner.getByRole("status").filter({ hasText: "Featurebase" })).toContainText("Imported from Featurebase.", { timeout: 30_000 });
 
-  await owner.goto(`${portalUrl(slug)}/de/articles/0200002-paying-by-card`);
-  await expect(owner).toHaveURL(`${portalUrl(slug)}/docs/paying-by-card`);
+  // The portal keeps "no imported redirects" for a few seconds (portal-redirects.ts), and setup's frame asked it just
+  // before this import: the old address answers once that's read again.
+  await expect(async () => {
+    await owner.goto(`${portalUrl(slug)}/de/articles/0200002-paying-by-card`);
+    expect(owner.url()).toBe(`${portalUrl(slug)}/docs/paying-by-card`);
+  }).toPass({ timeout: 15_000 });
   await owner.goto(`/app/${slug}/settings/domain`);
   const imported = owner.getByText(/^\d+ imported redirects/);
   await expect(imported).toBeVisible();

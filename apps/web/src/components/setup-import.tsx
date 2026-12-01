@@ -10,7 +10,6 @@ import { TRPCClientError } from "@trpc/client";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { CardContent, CardFooter } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { ImportSourceLogo } from "@/components/import-source-logo";
 import { Input } from "@/components/ui/input";
@@ -483,7 +482,7 @@ export function SetupImport({
       <RefreshWhile on={running} />
       {/* While an import runs only its progress shows: one runs at a time, so there's nothing to pick until it ends. */}
       {!running && (
-        <CardContent role="radiogroup" aria-label="Where are you coming from?" className="grid gap-3 sm:grid-cols-2">
+        <div role="radiogroup" aria-label="Where are you coming from?" className="grid gap-3 sm:grid-cols-2">
           {[["fresh", "Starting fresh", "Set Tuti up from scratch."] as const, ...(Object.entries(IMPORT_SOURCES) as [ImportSourceKey, ImportSourceInfo][]).map(([value, { name, description }]) => [value, name[0]!.toUpperCase() + name.slice(1), description] as const)]
             .map(([value, label, description]) => (
             // Native radios, invisible over their cards (so a click anywhere on one is on it): arrow keys move between them; the card
@@ -510,14 +509,14 @@ export function SetupImport({
               </span>
             </label>
           ))}
-        </CardContent>
+        </div>
       )}
       {/* On the page before there's anything in it, so screen readers hear the import start and end: the title while
           it runs, and the summary once it's over, never each page's count. */}
       <p role="status" className="sr-only">
         {source && shown ? (running ? importTitle(shown) : `${importTitle(shown)}. ${importSummary(shown)}`) : ""}
       </p>
-      <CardContent className={source && shown ? undefined : "sr-only"}>
+      <div className={source && shown ? undefined : "sr-only"}>
         {source && shown && (
           <div ref={progressRef} tabIndex={-1} className="scroll-mt-2 rounded-xl border p-4 outline-none">
             <p className="mb-3 text-sm font-medium">
@@ -529,9 +528,9 @@ export function SetupImport({
             <ImportProgress projectSlug={projectSlug} run={shown} invitations={shown.invitationsToSend} />
           </div>
         )}
-      </CardContent>
+      </div>
       {source && !running && (
-        <CardContent className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4">
           <Field data-invalid={error ? true : undefined}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <FieldLabel htmlFor={`${from}-key`}>{source.credential.kind === "key" ? "API key" : "Address"}</FieldLabel>
@@ -633,9 +632,9 @@ export function SetupImport({
             {boardsNotes && from !== "fresh" && chosen.includes("feedback") && <p className="text-sm text-muted-foreground">{boardsNotes[from]}</p>}
             {noMedia && <p className="text-sm text-muted-foreground">This server has no media storage, so images and files can&apos;t come across: they&apos;re left out and counted.</p>}
           </div>
-        </CardContent>
+        </div>
       )}
-      <CardFooter className="justify-end gap-2">
+      <div className="flex items-center justify-end gap-2">
         {source && !running && (
           <>
             {/* Done, going on is the main action; importing again (more parts, say) the other. */}
@@ -651,7 +650,7 @@ export function SetupImport({
             Continue
           </Link>
         )}
-      </CardFooter>
+      </div>
     </form>
   );
 }
