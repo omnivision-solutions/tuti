@@ -5,7 +5,7 @@ import { afterEach, expect, test } from "vitest";
 
 import type { VersionState } from "@/lib/changelog-versions";
 
-import { DefaultLanguageLine } from "./article-language-row";
+import { ArticleLanguageRow, DefaultLanguageLine } from "./article-language-row";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -47,4 +47,22 @@ test("the default language's line is a button that opens it in full: cut short o
   await act(async () => line.click());
   expect(document.querySelector('[data-slot="popover-content"]')!.textContent).toBe("Default language1 up to date1 edited by hand");
   await act(async () => root.unmount());
+});
+
+test("the picker offers Manage languages… to owners and admins only, linking to Settings → Languages", async () => {
+  const items = async (manage: boolean) => {
+    const box = document.createElement("div");
+    document.body.append(box);
+    const root = createRoot(box);
+    await act(async () => root.render(h(ArticleLanguageRow, { languages: [english, language("de", "Deutsch", "current")], current: "de", manage, children: null })));
+    await act(async () => box.querySelector<HTMLButtonElement>('button[aria-label="Language: Deutsch"]')!.click());
+    const found = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((item) => [item.textContent, item.getAttribute("href") ?? item.querySelector("a")?.getAttribute("href") ?? null]);
+    await act(async () => root.unmount());
+    document.body.replaceChildren();
+    return found;
+  };
+  expect((await items(true)).find(([text]) => text === "Manage languages…")).toEqual(["Manage languages…", "/app/acme/settings/languages"]);
+  const member = await items(false);
+  expect(member.map(([text]) => text)).toContain("EnglishDefault");
+  expect(member.map(([text]) => text)).not.toContain("Manage languages…");
 });

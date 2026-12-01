@@ -126,12 +126,22 @@ test("the team writes a published article's German from its editor's language pi
   const open = team.locator(".docs-editor-state").getByRole("link", { name: "Open on help center" });
   await expect(badge).toHaveText("Draft");
   await expect(open).toHaveCount(0);
+  // More actions: back to English, and not on the help center yet.
+  const more = team.getByRole("button", { name: "More actions" });
+  await more.click();
+  await expect(team.getByRole("menuitem", { name: "Edit in English" })).toHaveAttribute("href", `/app/${slug}/docs/${article}`);
+  await expect(team.getByRole("menuitem", { name: "View on help center" })).toHaveCount(0);
+  await team.keyboard.press("Escape");
 
   await team.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(team.getByRole("region", { name: /Notifications/ }).getByText("Published", { exact: true })).toBeVisible();
   await expect(row).toContainText("Edited by hand·Keep up to date");
   await expect(badge).toHaveText("Published");
   await expect(open).toHaveAttribute("href", new RegExp(`/de/docs/${article}$`));
+  // Published: More actions opens it on the help center too.
+  await more.click();
+  await expect(team.getByRole("menuitem", { name: "View on help center" })).toHaveAttribute("href", new RegExp(`/de/docs/${article}$`));
+  await team.keyboard.press("Escape");
   await checkpoint(team, "team-article-version", { toasts: false });
   await team.getByRole("button", { name: "Language: Deutsch" }).click();
   await expect(team.getByRole("menuitem", { name: /Deutsch/ })).toContainText("Edited by hand");
