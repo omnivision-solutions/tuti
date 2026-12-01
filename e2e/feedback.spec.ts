@@ -48,6 +48,11 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   // With no description and nothing said yet, nothing says so: the reply box is right there.
   await expect(team.getByRole("region", { name: "Comments" })).toHaveText(/^Reply/);
   await expect(team.getByText("No description.")).toHaveCount(0);
+  // A note alone is counted as one, with nothing before it.
+  await team.getByRole("tab", { name: "Internal note" }).click();
+  await team.getByRole("textbox", { name: "Comment" }).fill("Check with Ada.");
+  await team.getByRole("button", { name: "Add note" }).click();
+  await expect(team.getByRole("region", { name: "Comments" }).getByRole("heading")).toHaveText("1 internal note");
   const feedbackItem = team.locator('[data-slot="sidebar-menu-item"]').filter({ has: team.getByRole("link", { name: "Feedback", exact: true }) });
   await expect(feedbackItem).toContainText("2 to triage");
   await expect(team.getByRole("link", { name: "Feedback", exact: true }).first()).toHaveAccessibleDescription("2 to triage");

@@ -1,6 +1,5 @@
 import { dateLocale } from "@tuti/shared/dates";
 
-import { plural } from "./autopilot-words";
 import { formatOf, formatProperty, propertyLabel, type PropertyFormats } from "./property-formats";
 
 
@@ -181,6 +180,8 @@ export function rowBy(
   }
   return message.authorId === me ? "You" : message.name?.trim().split(/\s+/)[0] || "Tuti";
 }
+
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The reply's Email voters switch, saying who it reaches ("Email 41 voters"), or why it reaches nobody. */
 export const emailVotersLabel = (voters: number | "paused") =>

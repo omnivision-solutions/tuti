@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { mediaStorage } from "@tuti/shared/storage";
-import { CalendarIcon, ChevronUpIcon, CircleDotIcon, EyeIcon, LayoutListIcon, UserRoundIcon } from "lucide-react";
+import { CalendarIcon, CircleDotIcon, EyeIcon, LayoutListIcon, UserRoundIcon } from "lucide-react";
 import Link from "next/link";
 import { cache } from "react";
 import { notFound } from "next/navigation";
@@ -180,12 +180,6 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
               <PropertyRow icon={CalendarIcon} label="ETA">
                 <PostEtaSelect projectSlug={slug} number={post.number} eta={post.eta?.toISOString().slice(0, 7) ?? null} status={post.status} className={QUIET_TRIGGER} />
               </PropertyRow>
-              {/* Its votes in Voters' heading below; here only when nobody's voted (there's no Voters then). */}
-              {voters.length === 0 && (
-                <PropertyRow icon={ChevronUpIcon} label="Votes">
-                  <span className="flex h-8 items-center tabular-nums">{post.voteCount}</span>
-                </PropertyRow>
-              )}
               </PhoneFold>
             </div>
             <div className="flex flex-col gap-6 empty:hidden @max-[48rem]/post:hidden @min-[48rem]/post:border-t @min-[48rem]/post:pt-5">
