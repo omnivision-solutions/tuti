@@ -706,6 +706,17 @@ export function ChangelogForm({
   const entryNumber = entry?.number;
   const takeAskAiFocus = useCallback((button: HTMLButtonElement | null) => askAiFocus.take(button, entryNumber), [entryNumber]);
   const askPausedId = useId();
+  // The title grows with its lines (`field-sizing`); where a browser lacks that (Firefox), by its scroll height, as an
+  // article's does: when it's made, on resize, and as it's typed in.
+  const fitTitle = useCallback((field: HTMLTextAreaElement | null) => {
+    if (!field || CSS.supports("field-sizing", "content")) {
+      return;
+    }
+    const refit = () => fit(field);
+    refit();
+    window.addEventListener("resize", refit);
+    return () => window.removeEventListener("resize", refit);
+  }, []);
   // Changes not saved yet: the AI helpers edit the saved text, and accepting would lose them.
   const [dirty, setDirty] = useState(false);
   const [linked, setLinked] = useState(entry?.posts ?? []);
@@ -784,11 +795,13 @@ export function ChangelogForm({
             aria-invalid={state.error ? true : undefined}
             aria-describedby={state.error ? "entry-error" : undefined}
             onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+            ref={fitTitle}
             onInput={(event) => {
               const field = event.currentTarget;
               if (/[\r\n]/.test(field.value)) {
                 field.value = field.value.replace(/[\r\n]+/g, " ");
               }
+              fit(field);
             }}
             className={`${BARE_TITLE} resize-none text-2xl [field-sizing:content]`}
           />
@@ -1416,6 +1429,14 @@ export type EntryPullRequestsProps = {
   /** Where adding puts them: null for this entry (the running draft), else the running draft's title (one that would be started). */
   addsTo: string | null;
 };
+
+/** A title field's height to its lines, where the browser has no `field-sizing` (Firefox); elsewhere CSS does it. */
+function fit(field: HTMLTextAreaElement) {
+  if (!CSS.supports("field-sizing", "content")) {
+    field.style.height = "auto";
+    field.style.height = `${field.scrollHeight}px`;
+  }
+}
 
 /** The section's heading: Take out and Add change its rows (and a new text remounts the form), so focus goes here. */
 const PULL_REQUESTS_HEADING = "entry-pull-requests";

@@ -95,8 +95,16 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   // for it), the page leaving room for it under the sidebar.
   await team.setViewportSize({ width: 390, height: 844 });
   expect((await sidebar.boundingBox())!.y).toBeGreaterThan((await editor.boundingBox())!.y + (await editor.boundingBox())!.height);
+  // A long title wraps rather than being cut off; Enter adds no line, and a pasted one's breaks are spaces.
+  const title = team.getByLabel("Title");
+  const oneLine = (await title.boundingBox())!.height;
+  await title.fill("Dark mode is here, on every screen,\nfollowing your system setting");
+  await title.press("Enter");
+  await expect(title).toHaveValue("Dark mode is here, on every screen, following your system setting");
+  expect((await title.boundingBox())!.height).toBeGreaterThan(oneLine * 1.5);
+  await title.fill("Dark mode is here");
   // Done typing the title (the bar steps aside while text is typed).
-  await team.getByLabel("Title").blur();
+  await title.blur();
   await expect(saveDraft).toBeInViewport();
   await expect(saveDraft).toHaveCount(1);
   await expect(team.getByRole("button", { name: "More actions" })).toHaveCount(0);
@@ -1934,9 +1942,10 @@ test("readers comment on an entry's page: they edit and delete their own, the te
   await teamOwn.getByRole("button", { name: "Delete your comment" }).click();
   await team.getByRole("alertdialog", { name: "Delete this comment?" }).getByRole("button", { name: "Delete comment" }).click();
   await expect(team.getByText("Comment deleted")).toBeVisible();
-  // A draft without any says nothing of them; the keyboard waits on their unseen heading.
+  // A draft without any says nothing of them (the section unseen); the keyboard waits on its heading.
   const none = teamComments.getByRole("heading", { name: "No comments" });
   await expect(none).toBeFocused();
+  await expect(teamComments).toHaveClass(/sr-only/);
 });
 
 test("pull requests by hand: ones merged before GitHub was connected are added from the draft's sidebar, and one taken out is missing again", async ({ browser }, testInfo) => {
