@@ -513,8 +513,8 @@ the list picks none to approve at once.
   - **Header.** The logo, or without one a square in the brand's colour with the name's first letter, then the name;
     the four parts (Feedback, Roadmap, Changelog, Documentation (at `/docs`); `components/portal-nav.tsx`) in medium weight, the open one
     underlined on the header's bottom edge; Sign in a secondary (grey fill) at the end; 64px tall (56px on phones). Its contents in
-    one 82rem container on every page (100rem from 1536px; the docs' columns), so the logo never moves between parts; outside Docs the
-    pages' own narrower containers sit centred under it.
+    one 82rem container on every page (100rem from 1536px), so the logo never moves between parts; the pages' own containers sit
+    centred under it (Docs' tree and "On this page" span the window instead).
     On phones the header is one line (mark and name, Sign in or the account, the
     menu): the parts are in the menu. Under it, on Docs, the docs tabs' row when there are two or more: an underlined row
     the whole width, scrolling sideways on phones, the open tab underlined in the foreground (the accent's underline is
@@ -668,12 +668,15 @@ the list picks none to approve at once.
     articles" (14px muted) over a plain list of titles after a file icon (15px, no rules or chevrons, each only as wide as
     its text, the accent on hover); then Previous and Next as hairline-outlined cards (no fill or shadow): the title first
     (16px medium, one line, cut with an ellipsis) over "‹ Previous" or "Next ›" (14px muted), Next at the right. With two or more
-    sections, "On this page" on the right from 1280px (13rem, after a list icon, no rule; the section being read in the accent, a dot sliding beside it). Every docs page uses
-    the same desktop container (79rem, the header 82rem; from 1536px 97rem and 100rem) so navigation keeps the logo, tree and article's left edge in place.
-    The text is a 648px (40.5rem) column between the two, as Mintlify's; below 1280px "On this page" is a compact menu under the title. Without sections the text is the same
-    column, aligned to the same left edge beside the tree from 1280px, with the outline's column left empty; below that it stays centred beside the tree.
-    From 1536px the extra room goes around the text, not into it: "On this page" at the container's right edge and the
-    column centred between it and the tree (with or without sections). An API operation's page gives it
+    sections, "On this page" on the right from 1280px (13rem, after a list icon, no rule; the section being read in the accent, a dot sliding beside it). With a tree, the docs
+    span the window, as Mintlify's: the tree at the window's left padding (24px, from tablet width; it doesn't line up
+    with the logo, and the header and docs tabs' row stay in the header's container) and "On this page" at its right padding. The text is a 648px (40.5rem) column between the two, never
+    wider, centred in the window from 1280px (where both side columns grow alike); below 1280px "On this page" is a compact
+    menu under the title and the text is centred in the room right of the tree. Without sections the text is the same
+    column in the same place, with the outline's column left empty, so moving between articles never shifts it. Pages
+    without a tree (a tab's overview; search results or an article in a tab with nothing listed) keep the header's container
+    (79rem, from 1536px 97rem) from the logo's left edge. An API operation's page is centred right of the tree, at most
+    61rem (79rem from 1536px), and from 1536px gives the extra room
     to both of its columns there: the examples three-quarters as wide as the page, at least 26rem (26rem below 1536px).
     **Reading mode** hides the tree and "On this page", leaving the article alone; the same
     button (pressed, soft green) brings them back. Remembered per browser (`localStorage`, set on `<html>` before the
