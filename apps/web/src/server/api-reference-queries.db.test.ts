@@ -281,6 +281,30 @@ describe("an operation's page", () => {
     expect(unlisted).not.toContain("Authorization");
   });
 
+  test("names each scheme's key with where it's sent, and the scheme's own description", async () => {
+    // A bearer token goes in a header.
+    expect(await pageText("get-a-post")).toContain('"children":"header"');
+    await call(createApiReference, as(), {
+      name: "Keys",
+      tab: "api",
+      spec: `
+openapi: 3.1.0
+info: { title: Keys, version: "1" }
+components:
+  securitySchemes:
+    key: { type: apiKey, in: query, name: api_key, description: From your settings }
+security: [{ key: [] }]
+paths:
+  /ping: { get: { summary: Ping, responses: { "200": { description: ok } } } }
+`,
+    });
+    const text = await pageText("ping", "keys");
+    for (const shown of ['"children":"api_key"', '"children":"query"', "From your settings"]) {
+      expect(text).toContain(shown);
+    }
+    expect(text).not.toContain('"children":"header"');
+  });
+
   test("sends examples to the team's base address when the spec's server has no host", async () => {
     await call(updateApiReference, as(), { slug: "reference", baseUrl: "https://acme.test" });
     const text = await pageText("get-a-post");
