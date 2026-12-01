@@ -20,7 +20,7 @@ import { StatStrip } from "@/components/stat-tile";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { initial, longDuration, shortDuration, shortReplyTime, timeAgo } from "@/lib/format";
+import { initial, longDuration, replyTime, shortDuration, shortReplyTime, timeAgo } from "@/lib/format";
 import { INBOX_VIEWS, type InboxView, MAX_SEARCH_LENGTH } from "@/server/operations/conversations";
 import { INBOX_REFRESH_COOKIE } from "@/lib/inbox-details";
 import { serverCaller } from "@/server/trpc/server";
@@ -382,6 +382,7 @@ export async function InboxPanes({
                       {
                         label: "First reply",
                         value: stats.replyMs === null ? "—" : shortReplyTime(stats.replyMs),
+                        spoken: stats.replyMs === null ? undefined : replyTime(stats.replyMs),
                         detail: stats.replyMs === null ? "Not enough yet" : "Last 30 days",
                       },
                       { label: "New this week", value: stats.newThisWeek },

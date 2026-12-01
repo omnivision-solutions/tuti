@@ -1208,7 +1208,9 @@ test("the overview's First reply, once five are answered, fits its number's one 
   await owner.goto(`/app/${slug}/inbox`);
   const value = (label: string) => owner.locator(".inbox-overview-stats dl > div").filter({ hasText: label }).locator("dd");
   // Short, the longest it gets ("< 5 min"), in a third of the pane at its default width: as tall as a single digit.
-  await expect(value("First reply")).toHaveText("< 5 min");
+  await expect(value("First reply").locator("span[aria-hidden]")).toHaveText("< 5 min");
+  // Heard in words, not "less than 5 min".
+  await expect(value("First reply").locator(".sr-only")).toHaveText("a few minutes");
   const height = async (label: string) => (await value(label).boundingBox())!.height;
   expect(await height("First reply")).toBe(await height("New this week"));
 });
