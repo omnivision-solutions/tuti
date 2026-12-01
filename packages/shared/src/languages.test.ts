@@ -64,6 +64,8 @@ test("each language names the changelog and feedback as its portal's menu does, 
   for (const code of LANGUAGE_CODES) {
     const { header, widget } = MESSAGES[code];
     expect(widget.feedback, code).toBe(header.feedback);
-    if (code !== "en") expect(strings(MESSAGES[code]).filter((text) => /changelog/i.test(text)), code).toEqual([]);
+    if (code === "en") continue;
+    if (["de", "es", "fr", "it", "nl", "pl", "pt-BR"].includes(code)) expect(widget.whatsNew, code).toBe(header.changelog);
+    expect(strings(MESSAGES[code]).filter((text) => /changelog|dziennik zmian/i.test(text)), code).toEqual([]);
   }
 });
