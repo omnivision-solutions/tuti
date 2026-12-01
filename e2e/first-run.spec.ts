@@ -179,6 +179,20 @@ test("Make it yours: Skip opens Home without saving the logo or colour picked", 
   await owner.goto(`/app/${slug}/setup?step=brand`);
   await checkpoint(owner, "setup-make-it-yours-phone-empty");
   await owner.setViewportSize({ width: 1280, height: 720 });
+  // A colour picked and not saved goes with its step: Back to the step before, its portal has the default accent.
+  const pane = owner.getByRole("region", { name: "Setup" });
+  const portal = pane.frameLocator('iframe[title="Portal preview"]');
+  const primary = () => portal.locator("html").evaluate((html) => getComputedStyle(html).getPropertyValue("--primary").trim());
+  await owner.goto(`/app/${slug}/setup?step=use`);
+  await owner.getByRole("button", { name: "Continue", exact: true }).click();
+  await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
+  await owner.getByLabel("Colour", { exact: true }).fill("#7c3aed");
+  await expect.poll(primary).toBe("#7c3aed");
+  await owner.goBack();
+  await owner.waitForURL(`**/app/${slug}/setup?step=use`);
+  await expect.poll(primary).not.toBe("#7c3aed");
+  await owner.goForward();
+  await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
   await owner.getByLabel("Colour", { exact: true }).fill("#7c3aed");
   await owner.getByRole("button", { name: "Skip", exact: true }).click();
   await owner.waitForURL(`**/app/${slug}`);

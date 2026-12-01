@@ -70,7 +70,8 @@ export default async function SetupPage(props: PageProps<"/app/[project]/setup">
 
   return (
     <PaneLayout>
-      <SetupPreviewPage>
+      {/* A step of its own each: a logo or colour picked and not saved goes when the step does (Back included). */}
+      <SetupPreviewPage key={step}>
         {/* On phones the page scrolls, not the pane, as on Settings' portal pages. */}
         <Pane aria-label="Setup" className="@max-[48rem]/app:overflow-visible">
           <PaneHeader
