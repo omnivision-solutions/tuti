@@ -447,7 +447,8 @@ test("Feedback's menu: beside its pages from tablet width up, a drawer on a phon
   await team.setViewportSize({ width: 1280, height: 800 });
   await team.goto(`/app/${slug}/feedback`);
   const menu = team.getByRole("navigation", { name: "Feedback" });
-  await expect(menu.getByRole("link", { name: /^All posts/ })).toBeVisible();
+  // Needs triage, a status tab: All posts is marked (the pills say the status).
+  await expect(menu.getByRole("link", { name: /^All posts/ })).toHaveAttribute("aria-current", "page");
   // Its + beside Boards adds one, listed under it with its posts' count.
   await menu.getByRole("button", { name: "Add a board" }).click();
   await team.getByRole("dialog", { name: "New board" }).getByLabel("Name").fill("Bug reports");
@@ -471,7 +472,7 @@ test("Feedback's menu: beside its pages from tablet width up, a drawer on a phon
   await expect(menu).toBeHidden();
   await team.getByRole("button", { name: "Open the menu" }).click();
   const drawer = team.getByRole("dialog", { name: "Feedback" });
-  await expect(drawer.getByRole("link", { name: /^All posts/ })).toBeVisible();
+  await expect(drawer.getByRole("link", { name: /^All posts/ })).toHaveAttribute("aria-current", "page");
   await checkpoint(team, "feedback-menu-phone");
   await drawer.getByRole("link", { name: "Roadmap" }).click();
   await team.waitForURL(`**/app/${slug}/feedback/roadmap`);

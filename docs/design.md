@@ -840,7 +840,7 @@ Use these instead of hand-rolling layout:
     six or seven don't fit beside the search, as Autopilot's and Docs' views). The same with a post open or not, so the list
     never moves as one opens. Feedback's menu (`FeedbackMenu`, a `SectionPane`) beside it has the views (All posts,
     Roadmap), the boards (a + to add one, Manage boards) and Possible duplicates, with counts; no statuses (the pills
-    filter by them, with a board too); with a post open it shows only where there's room for three panes (80rem of the shell).
+    filter by them, with a board too: on a status's tab All posts, or the board, is the link marked); with a post open it shows only where there's room for three panes (80rem of the shell).
   - A post's vote count, first in its row, has the vote arrow over it (and
     "votes" for screen readers), so it doesn't read as a bare number (`VoteCount`, `VoteBox`).
   - Compact actions (a badge, one or two small buttons) stay on the right.
