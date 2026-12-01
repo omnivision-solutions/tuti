@@ -9,3 +9,6 @@ export const PROJECT_USES = {
 export type ProjectUse = keyof typeof PROJECT_USES;
 
 export const PROJECT_USE_KEYS = Object.keys(PROJECT_USES) as [ProjectUse, ...ProjectUse[]];
+
+/** Home's "Get set up" steps, in the order a team does them (server/home.ts): project.update's `skipSetupStep` takes one. */
+export const SETUP_STEP_KEYS = ["import", "brand", "article", "ask", "github", "changelog", "widget", "support", "sso", "team"] as const;

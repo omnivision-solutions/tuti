@@ -206,6 +206,10 @@ model Project {
   /// What the team said it will use, after "Create project" ("feedback", "docs", "changelog", "support"; project.update's
   /// `uses`): Home's "Get set up" follows it. Empty until picked, and then every step shows.
   uses                           String[]     @default([])
+  /// Home's "Get set up" steps the team skipped (lib/project-uses.ts SETUP_STEP_KEYS; project.update's `skipSetupStep`
+  /// adds one): each stays in the list, and counts as done. Projects from before the steps new with it (import, brand,
+  /// ask) have those skipped.
+  setupSkipped                   String[]     @default([])
   /// Last post number handed out; posts are numbered #1, #2, … per project.
   postCount                      Int          @default(0)
   /// Last changelog entry number handed out, like postCount.

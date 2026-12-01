@@ -1,7 +1,7 @@
 import { type Prisma, prisma } from "@tuti/db";
 import { z } from "zod";
 
-import { PROJECT_USE_KEYS } from "@/lib/project-uses";
+import { PROJECT_USE_KEYS, SETUP_STEP_KEYS } from "@/lib/project-uses";
 import { MAX_PROPERTY_FORMATS, propertyFormat, type PropertyFormats, storedPropertyFormats } from "@/lib/property-formats";
 import { portalAddress } from "@/server/custom-domains";
 
@@ -76,7 +76,7 @@ export const getPortalAccess = defineOperation({
 export const updateProject = defineOperation({
   name: "project.update",
   title: "Update the project",
-  summary: "Change the project's name and how the app shows your users' properties, or say what the team will use. Fields left out stay as they are.",
+  summary: "Change the project's name and how the app shows your users' properties, say what the team will use, or skip a step of Home's Get set up. Fields left out stay as they are.",
   method: "PATCH",
   path: "/project",
   scope: "write",
@@ -116,6 +116,11 @@ export const updateProject = defineOperation({
       .optional()
       .describe("What the team will use: Home's Get set up follows it; none: every step")
       .meta({ examples: [["feedback", "changelog"]] }),
+    skipSetupStep: z
+      .enum(SETUP_STEP_KEYS)
+      .optional()
+      .describe("Skip one step of Home's Get set up: it stays in its list and counts as done")
+      .meta({ examples: ["sso"] }),
   }),
   output: z
     .object({
@@ -146,7 +151,8 @@ export const updateProject = defineOperation({
     const write = (db: Prisma.TransactionClient) =>
       db.project.update({
         where: { id: projectId },
-        data: { name: input.name, askingProperty: input.askingProperty, userColumns: input.userColumns, uses: input.uses },
+        // A skipped step is added where the row is (not written over a list read earlier): two skips at once both stay.
+        data: { name: input.name, askingProperty: input.askingProperty, userColumns: input.userColumns, uses: input.uses, ...(input.skipSetupStep && { setupSkipped: { push: input.skipSetupStep } }) },
         select: { slug: true, name: true, askingProperty: true, userColumns: true, propertyFormats: true, uses: true },
       });
     // With formats, they and the rest together or not at all; without, a plain write (no transaction to wait for).

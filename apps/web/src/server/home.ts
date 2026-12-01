@@ -1,9 +1,12 @@
 import { prisma } from "@tuti/db";
+import { answersEnabled } from "@tuti/shared";
 
 import { githubConfig } from "@/lib/github";
+import { SETUP_STEP_KEYS } from "@/lib/project-uses";
 import { progressWarning, treeOrder } from "@/lib/autopilot-words";
 import { autopilotTargets, emailedOnCompletion, emailedOnMove } from "@/server/operations/code-changes";
 import { awake } from "@/server/operations/conversations";
+import { portalAddress } from "@/server/custom-domains";
 import { failedSearchesSql, insightsSince } from "@/server/operations/docs-insights";
 import { supportDomain } from "@/server/inbound";
 import { hasOwnContent } from "@/server/sample-content";
@@ -31,7 +34,7 @@ export type AttentionItem = {
  * A project's Home (docs/plan.md, the redesign's step 3): four numbers that each open their list; what
  * needs the team, by kind in the order it matters (conversations needing a reply, Autopilot's posts and articles to review,
  * posts to triage, possible duplicates, docs searches that found nothing), each kind's oldest few (the
- * searches: the most searched) with their action and its list; "Get set up" while something's left (verifying the person's own email
+ * searches: the most searched) with their action and its list; "Get set up" while a step is neither done nor skipped (verifying the person's own email
  * isn't a step: the strip above every page in /app asks for it), with sample content offered until the project has content of its own; and the ideas with the most
  * votes this week.
  * Sample content (server/sample-content.ts) is left out of all of it.
@@ -48,7 +51,7 @@ export async function homeOverview(projectId: string, slug: string) {
   const toTriage = { projectId, sample: false, duplicateOfId: null, status: "OPEN" as const };
   // As Feedback's Possible duplicates lists them: neither post merged since.
   const duplicate = { projectId, status: "PENDING" as const, post: { duplicateOfId: null }, original: { duplicateOfId: null } };
-  const [newPosts, replies, replyCount, triage, triageCount, duplicates, duplicateCount, targets, failedSearches, failedQueries, failedTotal, setup, trendingVotes, started, [firstEmail]] =
+  const [newPosts, replies, replyCount, triage, triageCount, duplicates, duplicateCount, targets, failedSearches, failedQueries, failedTotal, setup, trendingVotes, started, [firstEmail], portal] =
     await Promise.all([
     prisma.post.count({ where: { projectId, sample: false, duplicateOfId: null, createdAt: { gte: week } } }),
     // Set back to Open by hand, one has no `waitingSince`: its last message says how long. Both kinds' oldest, merged below.
@@ -83,6 +86,10 @@ export async function homeOverview(projectId: string, slug: string) {
         ssoSecret: true,
         supportInbox: true,
         uses: true,
+        setupSkipped: true,
+        brandLogoId: true,
+        brandLogoDarkId: true,
+        brandColor: true,
         githubInstallation: { select: { projectId: true } },
         _count: {
           select: {
@@ -91,6 +98,8 @@ export async function homeOverview(projectId: string, slug: string) {
             invitations: { where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date(now) }, sentAt: { not: null } } },
             articles: { where: { publishedAt: { not: null }, deletedAt: null, sample: false } },
             changelogEntries: { where: { publishedAt: { not: null }, sample: false } },
+            dataImports: { where: { state: "DONE" } },
+            docsQuestions: true,
           },
         },
       },
@@ -101,6 +110,7 @@ export async function homeOverview(projectId: string, slug: string) {
     // address, support+<token>@): the support email works. Imported conversations come with no email received. Its conversation
     // may be gone since (past the plan's history): still done.
     prisma.$queryRaw<[{ found: boolean }]>`SELECT EXISTS (SELECT 1 FROM inbound_email i LEFT JOIN conversation c ON c.id = i."conversationId" WHERE i."projectId" = ${projectId} AND i.status = 'ADDED' AND i.recipient NOT LIKE 'support+%' AND (c.id IS NULL OR c.origin = 'EMAIL')) AS found`,
+    portalAddress(slug),
   ]);
 
   // Publish now on what completes a post emails people: Home asks first, saying how many.
@@ -196,29 +206,39 @@ export async function homeOverview(projectId: string, slug: string) {
     return post ? [{ ...post, thisWeek: v._count.postId }] : [];
   });
 
-  // What the team said it will use after "Create project" picks the steps; nothing picked (projects from before, or skipped), today's five.
+  // What the team said it will use after "Create project" picks the steps; nothing picked (projects from before, or skipped), every step.
   const picked = new Set(setup.uses);
   const uses = (...any: string[]) => picked.size === 0 || any.some((use) => picked.has(use));
-  // Each with what it's for, in a line under its title: what the step gets a team using every part of Tuti, the same
-  // whatever the server or the project has turned on (a product choice: most teams will use it all).
   // Support is set up once its first email is in (any, a test or a forwarding confirmation too), or once the inbox is on where
   // the server takes no email.
   const supportSet = setup.supportInbox && (firstEmail.found || supportDomain() === null);
-  const steps = [
-    { key: "widget", title: "Add the widget to your site", description: `Users give feedback, get help and see what's new right inside ${setup.name}.`, action: "Get snippet", done: setup.widgetSeenAt !== null, href: `${base}/setup?step=widget`, shown: true },
+  // Ten steps in three stages (see it work, go live, bring the team), in the order a team does them. Each with what it's
+  // for, in a line under its title: the same whatever the server or the project has turned on (a product choice: most
+  // teams will use it all).
+  const all: Record<
+    (typeof SETUP_STEP_KEYS)[number],
+    { stage: "see" | "live" | "team"; title: string; description: string; action: string; done: boolean; waiting?: string; href: string; shown: boolean }
+  > = {
+    import: { stage: "see", title: "Import from your old tool", description: "Your posts, articles and users come with you.", action: "Import", done: setup._count.dataImports > 0, href: `${base}/settings/import`, shown: true },
+    // One of its own: a logo (either theme's) or an accent colour.
+    brand: { stage: "see", title: "Add your logo and colour", description: "Your portal, widget and emails look like yours.", action: "Add logo", done: setup.brandLogoId !== null || setup.brandLogoDarkId !== null || setup.brandColor !== null, href: `${base}/settings/branding`, shown: true },
+    article: { stage: "see", title: "Publish an article", description: "The start of your help center.", action: "Write", done: setup._count.articles > 0, href: `${base}/docs/new`, shown: uses("docs") },
+    // Only where the server's AI can answer; asked on the portal's help center, where Ask AI is.
+    ask: { stage: "see", title: "Ask the AI a question", description: "It answers from your articles.", action: "Ask a question", done: setup._count.docsQuestions > 0, href: `${portal}/docs`, shown: answersEnabled() && uses("docs") },
     // Only where the server can connect it; Autopilot updates feedback, docs and the changelog from merges.
-    { key: "github", title: "Connect GitHub", description: "Autopilot reads your merged pull requests and suggests updates to your posts, docs and changelog.", action: "Connect", done: setup.githubInstallation !== null, href: `${base}/settings/integrations`, shown: githubConfig() !== null && uses("feedback", "docs", "changelog") },
+    github: { stage: "see", title: "Connect GitHub", description: "Autopilot follows what you ship.", action: "Connect", done: setup.githubInstallation !== null, href: `${base}/settings/integrations`, shown: githubConfig() !== null && uses("feedback", "docs", "changelog") },
+    changelog: { stage: "see", title: "Publish an update", description: "Show users what shipped.", action: "New entry", done: setup._count.changelogEntries > 0, href: `${base}/changelog/new`, shown: uses("changelog") },
+    widget: { stage: "live", title: "Add the widget to your site", description: `Help, feedback and news inside ${setup.name}.`, action: "Get snippet", done: setup.widgetSeenAt !== null, href: `${base}/settings/widget`, shown: true },
+    support: { stage: "live", title: "Set up your support inbox", description: "Widget messages and support email, together.", action: "Set up", done: supportSet, waiting: setup.supportInbox && !supportSet ? "Waiting for your first email" : undefined, href: `${base}/settings/support`, shown: uses("support") },
     // Who's posting and who's writing in, signed in from the team's own app.
-    { key: "sso", title: "Set up single sign-on", description: `Users sign in with their ${setup.name} account, so every post and message says who it's from.`, action: "Set up", done: setup.ssoSecret !== null, href: `${base}/settings/sso`, shown: uses("feedback", "support") },
-    // Steps of their own only once picked.
-    { key: "support", title: "Set up your support inbox", description: "Answer messages from the widget and your support email together, in one shared inbox.", action: "Set up", done: supportSet, waiting: setup.supportInbox && !supportSet ? "Waiting for your first email" : undefined, href: `${base}/settings/support`, shown: picked.has("support") },
-    { key: "article", title: "Publish an article", description: "Start your help center, so people find answers before they write in.", action: "New article", done: setup._count.articles > 0, href: `${base}/docs/new`, shown: uses("docs") },
-    { key: "changelog", title: "Publish an update", description: "Show users what shipped, on your portal and in the widget.", action: "New entry", done: setup._count.changelogEntries > 0, href: `${base}/changelog/new`, shown: picked.has("changelog") },
-    { key: "team", title: "Invite your team", description: "Share triage and replies with your teammates.", action: "Invite", done: setup._count.team > 1 || setup._count.invitations > 0, href: `${base}/settings/team`, shown: true },
-  ]
-    .flatMap(({ shown, ...step }) => (shown ? [step] : []))
-    // What's left first, in this order; done ones last.
-    .sort((a, b) => Number(a.done) - Number(b.done));
+    sso: { stage: "live", title: "Set up single sign-on", description: "Posts and messages say who they're from.", action: "Set up", done: setup.ssoSecret !== null, href: `${base}/settings/sso`, shown: uses("feedback", "support") },
+    team: { stage: "team", title: "Invite your team", description: "Share triage and replies.", action: "Invite", done: setup._count.team > 1 || setup._count.invitations > 0, href: `${base}/settings/team`, shown: true },
+  };
+  // In that order, done or not: the next step is the first neither done nor skipped. A skipped one stays in the list.
+  const steps = SETUP_STEP_KEYS.flatMap((key) => {
+    const { shown, ...step } = all[key];
+    return shown ? [{ key, ...step, skipped: !step.done && setup.setupSkipped.includes(key) }] : [];
+  });
 
   return {
     numbers: {
@@ -230,7 +250,8 @@ export async function homeOverview(projectId: string, slug: string) {
     attention,
     // Nothing of its own yet (sample content aside): Home offers sample content, and says how to start rather than "all caught up".
     started,
-    setup: steps.every((step) => step.done) ? null : steps,
+    // Over once every step is done or skipped.
+    setup: steps.every((step) => step.done || step.skipped) ? null : steps,
     trending,
   };
 }

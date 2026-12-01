@@ -7,6 +7,7 @@ import { addSampleContent, setProjectUses } from "@/test/projects";
 import { call } from "@/test/call";
 import { actAs, callerNow, createProject, signUp } from "@/test/helpers";
 import { postEmail, rawEmail } from "@/test/inbound";
+import { said } from "@/test/team";
 
 import { homeOverview } from "./home";
 import { mailSubdomain, supportAddress } from "./inbound";
@@ -103,19 +104,20 @@ test("Get set up while steps are left, each as it's done; sample content offered
   const project = await createProject(owner);
   actAs(owner);
   const home = async () => homeOverview(project.id, project.slug);
-  // A new project: nothing waiting, nothing of its own, every step to do. No GitHub here: no step for it.
+  // A new project: nothing waiting, nothing of its own, every step to do. No GitHub and no AI here: no step for either.
+  vi.stubEnv("OPENAI_API_KEY", "");
   const fresh = await homeOverview(project.id, project.slug);
   expect([fresh.attention, fresh.started]).toEqual([[], false]);
-  expect(fresh.setup!.map((step) => step.key)).not.toContain("github");
+  expect(fresh.setup!.map((step) => step.key)).toEqual(["import", "brand", "article", "changelog", "widget", "support", "sso", "team"]);
   expect(fresh.setup!.filter((step) => step.done).map((step) => step.key)).toEqual([]);
-  // Each says what it's for, in the project's own name where it's about the team's app.
-  expect(fresh.setup!.find((step) => step.key === "sso")!.description).toBe(`Users sign in with their ${project.name} account, so every post and message says who it's from.`);
+  // Each says what it's for in a short line, in the project's own name where it's about the team's app.
+  expect(fresh.setup!.find((step) => step.key === "widget")).toMatchObject({ description: `Help, feedback and news inside ${project.name}.`, href: `/app/${project.slug}/settings/widget` });
   // Each step as it's done. A revoked invitation invites nobody.
   await prisma.invitation.create({ data: { projectId: project.id, email: "e2e-typo@example.com", tokenHash: "revoked", createdById: owner.id, expiresAt: new Date(Date.now() + DAY), revokedAt: new Date() } });
   await prisma.project.update({ where: { id: project.id }, data: { widgetSeenAt: new Date(), ssoSecret: "s3cret" } });
   expect((await home()).setup!.filter((step) => step.done).map((step) => step.key)).toEqual(["widget", "sso"]);
-  // What's left first, done ones last.
-  expect((await home()).setup!.map((step) => step.key)).toEqual(["article", "team", "widget", "sso"]);
+  // In the order a team does them: a done step stays in its place.
+  expect((await home()).setup!.map((step) => step.key)).toEqual(["import", "brand", "article", "changelog", "widget", "support", "sso", "team"]);
 
   // Sample content, a conversation marked spam, a draft article and the changelog's draft (as Autopilot
   // keeps from merged pull requests) aren't the project's own yet: still to start.
@@ -131,7 +133,7 @@ test("Get set up while steps are left, each as it's done; sample content offered
   await prisma.article.update({ where: { id: draft.id }, data: { publishedAt: new Date() } });
   const published = await home();
   expect(published.started).toBe(true);
-  expect(published.setup!.filter((step) => step.done).map((step) => step.key)).toEqual(["widget", "sso", "article"]);
+  expect(published.setup!.filter((step) => step.done).map((step) => step.key)).toEqual(["article", "widget", "sso"]);
 
   // On other new projects, the first post, or the first conversation, does the same.
   for (const add of [
@@ -145,36 +147,131 @@ test("Get set up while steps are left, each as it's done; sample content offered
     expect(after.started).toBe(true);
     expect(after.setup).not.toBeNull();
   }
+  vi.unstubAllEnvs();
+});
+
+test("Get set up's ten steps in three stages; importing, branding and asking the AI are done as they happen; a skipped step stays in place and counts as done", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  actAs(owner);
+  // A server with AI and GitHub: every step.
+  vi.stubEnv("OPENAI_API_KEY", "sk-or-placeholder");
+  for (const name of ["GITHUB_APP_SLUG", "GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_WEBHOOK_SECRET", "GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY"]) {
+    vi.stubEnv(name, "test");
+  }
+  const setup = async () => (await homeOverview(project.id, project.slug)).setup!;
+  const state = async (key: string) => {
+    const { done, skipped } = (await setup()).find((step) => step.key === key)!;
+    return { done, skipped };
+  };
+  try {
+    expect((await setup()).map((step) => [step.key, step.stage, step.title, step.description, step.action])).toEqual([
+      ["import", "see", "Import from your old tool", "Your posts, articles and users come with you.", "Import"],
+      ["brand", "see", "Add your logo and colour", "Your portal, widget and emails look like yours.", "Add logo"],
+      ["article", "see", "Publish an article", "The start of your help center.", "Write"],
+      ["ask", "see", "Ask the AI a question", "It answers from your articles.", "Ask a question"],
+      ["github", "see", "Connect GitHub", "Autopilot follows what you ship.", "Connect"],
+      ["changelog", "see", "Publish an update", "Show users what shipped.", "New entry"],
+      ["widget", "live", "Add the widget to your site", `Help, feedback and news inside ${project.name}.`, "Get snippet"],
+      ["support", "live", "Set up your support inbox", "Widget messages and support email, together.", "Set up"],
+      ["sso", "live", "Set up single sign-on", "Posts and messages say who they're from.", "Set up"],
+      ["team", "team", "Invite your team", "Share triage and replies.", "Invite"],
+    ]);
+    const href = async (key: string) => (await setup()).find((step) => step.key === key)!.href;
+    const base = `/app/${project.slug}`;
+    // Asked where Ask AI is: the portal's help center. The update is a new entry, GitHub connected or not.
+    expect([await href("import"), await href("brand"), await href("ask"), await href("changelog")]).toEqual([
+      `${base}/settings/import`,
+      `${base}/settings/branding`,
+      `http://${project.slug}.localhost:3100/docs`,
+      `${base}/changelog/new`,
+    ]);
+    // Without a key the AI answers with (an OpenAI key embeds only; none at all), nothing to ask.
+    for (const key of ["sk-proj-embeddings-only", ""]) {
+      vi.stubEnv("OPENAI_API_KEY", key);
+      expect((await setup()).map((step) => step.key)).not.toContain("ask");
+    }
+    vi.stubEnv("OPENAI_API_KEY", "sk-or-placeholder");
+
+    // An import running, or one that failed, isn't one finished.
+    const run = await prisma.dataImport.create({ data: { projectId: project.id, source: "CANNY" } });
+    expect(await state("import")).toEqual({ done: false, skipped: false });
+    await prisma.dataImport.update({ where: { id: run.id }, data: { state: "FAILED" } });
+    expect(await state("import")).toEqual({ done: false, skipped: false });
+    await prisma.dataImport.update({ where: { id: run.id }, data: { state: "DONE" } });
+    expect(await state("import")).toEqual({ done: true, skipped: false });
+    // A colour of its own, or a logo.
+    await prisma.project.update({ where: { id: project.id }, data: { brandColor: "#123456" } });
+    expect(await state("brand")).toEqual({ done: true, skipped: false });
+    const logo = await prisma.media.create({ data: { projectId: project.id, uploaderId: owner.id, size: 1 } });
+    await prisma.project.update({ where: { id: project.id }, data: { brandColor: null, brandLogoId: logo.id } });
+    expect(await state("brand")).toEqual({ done: true, skipped: false });
+    // A question asked of the docs' AI.
+    await prisma.docsQuestion.create({ data: { projectId: project.id, askerId: owner.id, question: "How do I export?", source: "PORTAL" } });
+    expect(await state("ask")).toEqual({ done: true, skipped: false });
+
+    // The question to the AI is Docs' step: there once Docs is picked, not for Feedback alone.
+    expect(await setProjectUses(project.slug, ["feedback"])).toEqual({});
+    expect((await setup()).map((step) => step.key)).toEqual(["import", "brand", "github", "widget", "sso", "team"]);
+    expect(await setProjectUses(project.slug, ["docs"])).toEqual({});
+    expect((await setup()).map((step) => step.key)).toEqual(["import", "brand", "article", "ask", "github", "widget", "team"]);
+    expect(await setProjectUses(project.slug, [])).toEqual({});
+
+    // Skipped through project.update, a step at a time, each added to those skipped: two at once (two people, each on a
+    // Home loaded before the other's) both stay. Each stays where it is and counts as done.
+    const caller = await callerNow();
+    await Promise.all([caller.project.update({ project: project.slug, skipSetupStep: "sso" }), caller.project.update({ project: project.slug, skipSetupStep: "team" })]);
+    expect((await setup()).map((step) => step.key)).toEqual(["import", "brand", "article", "ask", "github", "changelog", "widget", "support", "sso", "team"]);
+    expect([await state("sso"), await state("team")]).toEqual([{ done: false, skipped: true }, { done: false, skipped: true }]);
+    // Skipped again, or one already done (it's just done): nothing changes. Only Get set up's steps; a save without one keeps them.
+    await caller.project.update({ project: project.slug, skipSetupStep: "sso" });
+    await caller.project.update({ project: project.slug, skipSetupStep: "import" });
+    expect((await said(caller.project.update({ project: project.slug, skipSetupStep: "roadmap" as "sso" }))).error).toBeTruthy();
+    await caller.project.update({ project: project.slug, name: "Acme" });
+    expect([await state("import"), await state("sso"), await state("team")]).toEqual([{ done: true, skipped: false }, { done: false, skipped: true }, { done: false, skipped: true }]);
+    expect((await setup()).filter((step) => !step.done && !step.skipped).map((step) => step.key)).toEqual(["article", "github", "changelog", "widget", "support"]);
+    // Every step left skipped: setup is over.
+    for (const step of ["article", "github", "changelog", "widget", "support"] as const) {
+      await caller.project.update({ project: project.slug, skipSetupStep: step });
+    }
+    expect((await homeOverview(project.id, project.slug)).setup).toBeNull();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+test("a project from before the new steps (the migration skipped them for it) stays finished; a new one has them to do", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  // Feedback only, everything it had to set up done: the widget seen, single sign-on, a teammate invited.
+  await prisma.project.update({ where: { id: project.id }, data: { uses: ["feedback"], widgetSeenAt: new Date(), ssoSecret: "s3cret" } });
+  await prisma.invitation.create({ data: { projectId: project.id, email: "e2e-teammate@example.com", tokenHash: "sent", createdById: owner.id, expiresAt: new Date(Date.now() + DAY), sentAt: new Date() } });
+  const left = async () => (await homeOverview(project.id, project.slug)).setup?.filter((step) => !step.done && !step.skipped).map((step) => step.key);
+  expect(await left()).toEqual(["import", "brand"]);
+  await prisma.project.update({ where: { id: project.id }, data: { setupSkipped: ["import", "brand", "ask"] } });
+  expect(await left()).toBeUndefined();
 });
 
 test("Get set up follows what the team picked after Create project; a project without picks keeps every step", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
-  // A server that can connect GitHub, so its step is one to pick.
+  // A server that can connect GitHub, so its step is one to pick; no AI here (the test above has it), so no question to it.
+  vi.stubEnv("OPENAI_API_KEY", "");
   for (const name of ["GITHUB_APP_SLUG", "GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_WEBHOOK_SECRET", "GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY"]) {
     vi.stubEnv(name, "test");
   }
   const steps = async () => (await homeOverview(project.id, project.slug)).setup!.map((step) => step.key);
   try {
-    // Nothing picked (projects from before, or the step skipped): the five steps as they were.
-    expect(await steps()).toEqual(["widget", "github", "sso", "article", "team"]);
-    // Each line is what the step gets a team using everything, here with no AI set up too.
-    expect((await homeOverview(project.id, project.slug)).setup!.find((step) => step.key === "github")!.description).toBe(
-      "Autopilot reads your merged pull requests and suggests updates to your posts, docs and changelog.",
-    );
+    // Nothing picked (projects from before, or the step skipped): every step.
+    expect(await steps()).toEqual(["import", "brand", "article", "github", "changelog", "widget", "support", "sso", "team"]);
 
     actAs(owner);
     expect(await setProjectUses(project.slug, ["support"])).toEqual({});
     // The API reads them back.
     expect((await call(getProject, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, {})).uses).toEqual(["support"]);
     // Support only: no GitHub (Autopilot updates feedback, docs and the changelog) and no article; the support inbox instead.
-    expect(await steps()).toEqual(["widget", "sso", "support", "team"]);
-    // Its own setup: the inbox, and the support email that lands in it.
-    expect((await homeOverview(project.id, project.slug)).setup!.find((step) => step.key === "support")).toMatchObject({
-      title: "Set up your support inbox",
-      description: "Answer messages from the widget and your support email together, in one shared inbox.",
-      action: "Set up",
-    });
+    // Importing, branding, the widget and the team are every project's.
+    expect(await steps()).toEqual(["import", "brand", "widget", "support", "sso", "team"]);
 
     // Done once its first email is in: on, it waits for one; one arrives, done.
     vi.stubEnv("SUPPORT_EMAIL_DOMAIN", "tuti.email.example");
@@ -205,7 +302,8 @@ test("Get set up follows what the team picked after Create project; a project wi
     expect(await support()).toMatchObject({ done: true, waiting: undefined });
 
     expect(await setProjectUses(project.slug, ["docs", "changelog", "docs"])).toEqual({});
-    expect(await steps()).toEqual(["widget", "github", "article", "changelog", "team"]);
+    // No single sign-on (neither Feedback nor Support).
+    expect(await steps()).toEqual(["import", "brand", "article", "github", "changelog", "widget", "team"]);
     // Done as it's done: a published entry.
     await prisma.changelogEntry.create({ data: { projectId: project.id, number: 1, title: "Dark mode", publishedAt: new Date() } });
     const home = await homeOverview(project.id, project.slug);
