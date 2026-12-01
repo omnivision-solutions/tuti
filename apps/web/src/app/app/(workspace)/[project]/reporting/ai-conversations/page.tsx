@@ -92,7 +92,7 @@ export default async function ReportingAiConversationsPage(props: PageProps<"/ap
               {report.conversations.map((conversation) => (
                 <li key={conversation.id}>
                   <details className="group">
-                    <summary className="flex cursor-pointer list-none flex-col gap-1 px-(--card-spacing) py-3 hover:bg-muted/50 sm:flex-row sm:items-center sm:gap-4 [&::-webkit-details-marker]:hidden">
+                    <summary className="flex cursor-pointer list-none flex-col gap-1 px-(--card-spacing) py-3 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset sm:flex-row sm:items-center sm:gap-4 [&::-webkit-details-marker]:hidden">
                       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="truncate font-medium">{conversation.turns[0]?.question}</span>
                         <span className="text-xs text-muted-foreground">
