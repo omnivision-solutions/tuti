@@ -1,7 +1,7 @@
-import { timeAgo } from "@/lib/format";
+import { plural, timeAgo } from "@/lib/format";
 import type { CodeChangeDetail } from "@/server/operations/code-changes";
 
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export { plural };
 
 /** Settings → Autopilot, where the AI model level in use has no model for Checks (so no switch): every article edit waits. */
 export const CHECKS_UNAVAILABLE = "Checks doesn't run on this AI model level, so every article edit waits for your team. Pick a level or a model for Checks above.";

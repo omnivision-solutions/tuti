@@ -45,6 +45,14 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
 
   // The sidebar counts the posts waiting for triage (Open), where the team works.
   await team.goto(`/app/${slug}/p/2`);
+  // With no description and nothing said yet, nothing says so: the reply box is right there.
+  await expect(team.getByRole("region", { name: "Comments" })).toHaveText(/^Reply/);
+  await expect(team.getByText("No description.")).toHaveCount(0);
+  // A note alone is counted as one, with nothing before it.
+  await team.getByRole("tab", { name: "Internal note" }).click();
+  await team.getByRole("textbox", { name: "Comment" }).fill("Check with Ada.");
+  await team.getByRole("button", { name: "Add note" }).click();
+  await expect(team.getByRole("region", { name: "Comments" }).getByRole("heading")).toHaveText("1 internal note");
   const feedbackItem = team.locator('[data-slot="sidebar-menu-item"]').filter({ has: team.getByRole("link", { name: "Feedback", exact: true }) });
   await expect(feedbackItem).toContainText("2 to triage");
   await expect(team.getByRole("link", { name: "Feedback", exact: true }).first()).toHaveAccessibleDescription("2 to triage");
@@ -86,7 +94,7 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
     await route.fallback();
   });
   await team.reload({ waitUntil: "commit" });
-  const emailVoters = team.getByRole("switch", { name: "Email voters (2 people)" });
+  const emailVoters = team.getByRole("switch", { name: "Email 2 voters" });
   await expect(emailVoters).toBeDisabled();
   await expect(team.getByRole("tab", { name: "Internal note" })).toBeDisabled();
   await checkpoint(team, "team-reply-before-scripts");
@@ -156,7 +164,7 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   await expect(properties.getByRole("list", { name: "Merged posts" }).getByRole("link")).toHaveText(["#2 Night theme for the editor"]);
   await checkpoint(team, "team-planned");
   // On a phone its properties come first, folded to a line (status, owner, ETA) that opens them; then the post and its
-  // activity; then its voters, as faces and how many, and their names.
+  // activity; then its voters, as faces (how many is read aloud only: the post's "▲ N votes" says it), and their names.
   await team.setViewportSize({ width: 390, height: 844 });
   const comments = (await team.getByRole("region", { name: "Comments" }).boundingBox())!;
   const fold = (await team.getByRole("button", { name: "Show properties" }).boundingBox())!;
@@ -166,6 +174,9 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   const phoneVoters = team.getByRole("main").getByRole("group", { name: "Voters" });
   expect((await phoneVoters.boundingBox())!.y).toBeGreaterThanOrEqual(comments.y + comments.height);
   await expect(phoneVoters).toContainText("2 voters");
+  await expect(phoneVoters.getByText("2 voters")).toHaveClass(/\bsr-only\b/);
+  // Its rows name themselves: no "Properties" over them.
+  await expect(properties.getByRole("heading", { name: "Properties" })).toHaveCount(0);
   await expect(team.getByRole("main").getByRole("list", { name: "Voters" }).getByRole("listitem")).toHaveText([/Bo$/, /Ada$/]);
   // From the top: scrolled, the full-page shot draws the top bar where the window was.
   await team.evaluate(() => window.scrollTo(0, 0));

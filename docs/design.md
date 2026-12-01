@@ -398,7 +398,7 @@ the list picks none to approve at once.
   More actions; the Unpublished changes pill opens Review and Discard. The text remains capped
   (46rem with sections, 43rem without), and the title wraps. A new article includes an optional
   description and its collection beside Draft. Collection settings keep one Save with the title.
-  Docs' home has Verify all beside its explanation: a dialog saying what it will cost first (credits, or how many AI
+  Docs' home has Verify all on one line, "Check articles against your code": a dialog saying what it will cost first (credits, or how many AI
   runs), then, started or opened again while it runs, how far it's got ("Checked 3 of 12
   articles", a bar) and at the end what it found, with Review in Autopilot. Its fix is a part of
   the article's review like a pull request's, named Verify. A pull request's
@@ -444,7 +444,7 @@ the list picks none to approve at once.
   quarter, else a month; a bar's numbers on hover) and the lists behind them. The Docs home starts
   with live articles, views and helpful votes for the last 30 days, followed by Waiting to publish and Most read
   side by side (stacked on phones). The queue shows three saved versions, expands to the rest, and confirms
-  Publish or Publish all before taking them live. Verify all and the live help center link sit below. Collections
+  Publish or Publish all before taking them live. Verify all sits below; the header's View on help center opens it live. Collections
   and tabs remain reachable in the tree. A collection's page is a flat ordered table with article state, views,
   helpful votes and updated date; Content and Settings sit under its header. Collection settings are Settings' cards of
   rows (Settings rows): Details, then Access ("Who can read" and "People without access" as dropdowns, with a line on
@@ -772,10 +772,12 @@ Use these instead of hand-rolling layout:
   is `PaneHeader`'s `back` (a post's: "All posts", its newer and older post as ‹ ›
   among the header's actions, away from the title).
 - **A post's page** (the team's): its header and text in one column (up to 48rem, the page the whole width), its
-  sidebar beside it from the top with a line on its left: "Properties" as icon + label rows whose values are quiet
-  selects (`QUIET_TRIGGER`: no border until hover, the chevron on hover), then Voters (their faces, three by name,
-  "N more"), what shipped it, its changelog entries (Draft/Published badges), posts like it. The meta line under the
-  title: number · author · age · "▲ N votes". Its status changes read as sentences ("Olive Owner moved it to [In
+  sidebar beside it from the top with a line on its left (a landmark named "Properties"): icon + label rows with no
+  heading over them, each naming itself, whose values are quiet selects (`QUIET_TRIGGER`: no border until hover, the
+  chevron on hover), then Voters (their faces, three by name, "N more"; their count for screen readers only, since the
+  meta line shows it), what shipped it, its changelog entries (Draft/Published badges), posts like it. The meta line under the
+  title: number · author · age · "▲ N votes". No description shows nothing in its place, and a post with nothing on it yet shows the
+  reply box alone. Its status changes read as sentences ("Olive Owner moved it to [In
   progress] · 11 people emailed · 2 days ago"). The team's reply box picks "Reply | Internal note" above it (tinted in
   the highlight colour for a note), Email voters at its left, the button at its right. Team replies and notes: a 3px
   line down the left and a light tint (green, the highlight's); every comment inset by that line, so the avatars

@@ -1327,7 +1327,7 @@ Feedback:
 - [x] C5. Feedback's list: the section pane loses "Needs triage" and its Statuses group (the pills under the title filter the same, with counts); a row's board moves into its meta line in sentence case (a line of its own on phones); the "Open" group is "Needs triage", as its pill; the no-match state is its title and Clear search
 - [x] C6. Boards: a card's two stats and divider become one muted line ("10 posts · 7 open · /feedback/feature-requests ↗"); "New board" gets its plus; the new board dialog loses its three explanation lines Done (2026-12-01): the card's counts and address are one muted line (the address under the counts on phones); Public and the URL field lost their hints, and the edit board dialog says "Posts already on it keep theirs." only once its choice changes
 - [x] C7. Roadmap: the lines under Planned and In progress go, Completed's is "Last 90 days" beside its heading so the columns start level, and each status has the icon Feedback gives it
-- [ ] C8. A post: "No description." isn't shown; the side's "Properties" label goes; votes show once; "Email 41 voters"; a completed post's "No comments yet. Reply to tell its voters what's next." goes
+- [x] C8. A post: "No description." isn't shown; the side's "Properties" label goes; votes show once; "Email 41 voters"; a completed post's "No comments yet. Reply to tell its voters what's next." goes
 
 Inbox:
 
@@ -1335,7 +1335,7 @@ Inbox:
 
 Docs:
 
-- [ ] C10. Docs' overview and a collection: the footer line and "Readers see the published version until you publish." go; "Review Autopilot edit" is "Review"; Verify is one line, "Check articles against your code", with "Verify all"; a collection's "Drag rows to reorder them; readers see this order." goes
+- [x] C10. Docs' overview and a collection: the footer line and "Readers see the published version until you publish." go; "Review Autopilot edit" is "Review"; Verify is one line, "Check articles against your code", with "Verify all"; a collection's "Drag rows to reorder them; readers see this order." goes
 - [ ] C11. The article editor: the published date moves into the pill's tooltip; a new article loses "Not saved yet", its summary's hint becomes the placeholder "Shows in search results and link previews", and its body's is "Type / for headings, lists and more"; History loses its explanation and its empty state is "No earlier versions yet"
 - [ ] C12. The Verify panel: "Checked 3 minutes ago"; the counts row goes; "Fix ready" with "Review"; "How it works" behind an ⓘ beside "Verify"
 
