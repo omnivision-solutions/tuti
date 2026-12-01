@@ -968,9 +968,14 @@ widths, in light and dark (in development only).
     count: the rail going on says it, and screen readers hear "No workflows".
   - An upload is its thumbnail and an Upload button on the row; what files it takes is said when one is refused.
   - A number carries its unit in the field ("25 people").
-- **A pane of one form or settings** (New project, Setup, Account, the first Welcome): one `Pane` with its
-  `PaneHeader`, the body centred in it, max-w-2xl for a form's card (a wizard's step above it), max-w-3xl for
+- **A pane of one form or settings** (New project, Account, the first Welcome): one `Pane` with its
+  `PaneHeader`, the body centred in it, max-w-2xl for a form's card, max-w-3xl for
   settings cards, as Settings' pages.
+- **The first run** (Setup, right after "Create project"): one `Pane`, "Set up" and Skip setup in its header; one
+  question a screen on the left (a bar per step, this one and those before it in primary, "Step 1 of 4" to screen
+  readers; the question as a large heading, 32px, 24px on phones; no card), and beside it, from 61rem of the shell,
+  the project's portal live in Portal settings' frame (`PortalPreview`); with less room the frame comes under the question.
+  Tuti's own chat launcher stays off it, as off Portal settings' pages: the frame shows the project's widget.
 - **`StatStrip`**: a page's numbers in one card, side by side between lines; under 40rem two tiles to a row. A number
   with `href` opens its list (the whole number, named "Need a reply: 4"); `attention` (people waiting) in the highlight colour with its dot.
 - **Pill buttons**: every `Button` in the admin is a pill (`--button-radius`, set while the sidebar's shell is on

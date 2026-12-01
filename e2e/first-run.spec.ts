@@ -22,15 +22,31 @@ test("after Create project, the team starts fresh, picks what it will use, gets 
   await owner.waitForURL(`**/app/${slug}/setup`);
   const setupPane = owner.getByRole("region", { name: "Setup" });
   await expect(setupPane.getByRole("heading", { level: 1, name: "Set up" })).toBeVisible();
-  await expect(setupPane.getByText("Acme", { exact: true })).toBeVisible();
-  await expect(owner.getByText("Step 1 of 4")).toBeVisible();
+  // Where it is, as bars; the question as the screen's heading, and beside it the project's portal, live in its frame.
+  await expect(setupPane.getByRole("img", { name: "Step 1 of 4" })).toBeVisible();
+  const question = setupPane.getByRole("heading", { level: 2 });
+  await expect(question).toHaveText("Where are you coming from?");
+  const portal = setupPane.frameLocator('iframe[title="Portal preview"]');
+  await expect(portal.getByRole("banner")).toContainText("Acme");
+  const frame = setupPane.locator('iframe[title="Portal preview"]');
+  expect((await frame.boundingBox())!.x).toBeGreaterThan((await question.boundingBox())!.x + (await question.boundingBox())!.width);
   await expect(owner.getByRole("radio", { name: /^Starting fresh/ })).toBeChecked();
   await checkpoint(owner, "setup-coming-from");
+  // On a phone the portal comes under the question, and nothing is wider than the screen.
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await frame.boundingBox())!.y).toBeGreaterThan((await owner.getByRole("link", { name: "Continue" }).boundingBox())!.y);
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await checkpoint(owner, "setup-coming-from-phone");
+  await frame.scrollIntoViewIfNeeded();
+  await expect(portal.getByRole("banner")).toContainText("Acme");
+  await checkpoint(owner, "setup-portal-phone", { fullPage: false });
+  await owner.setViewportSize({ width: 1280, height: 720 });
   await owner.getByRole("link", { name: "Continue" }).click();
 
   // What will you use: several at once.
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
-  await expect(owner.getByText("Step 2 of 4")).toBeVisible();
+  await expect(setupPane.getByRole("img", { name: "Step 2 of 4" })).toBeVisible();
+  await expect(question).toHaveText("What will you use?");
   for (const name of ["Feedback", "Docs", "Changelog", "Support"]) {
     await expect(owner.getByRole("checkbox", { name: new RegExp(`^${name}`) })).not.toBeChecked();
   }
@@ -65,7 +81,8 @@ test("after Create project, the team starts fresh, picks what it will use, gets 
 
   // The widget's script tag, to copy.
   await owner.waitForURL(`**/app/${slug}/setup?step=widget`);
-  await expect(owner.getByText("Step 3 of 4")).toBeVisible();
+  await expect(setupPane.getByRole("img", { name: "Step 3 of 4" })).toBeVisible();
+  await expect(question).toHaveText("Add the widget to your site");
   const snippet = `<script src="${APP_URL}/api/widget.js" data-project="${slug}" async></script>`;
   await expect(owner.getByText(snippet)).toBeVisible();
   await owner.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -78,8 +95,8 @@ test("after Create project, the team starts fresh, picks what it will use, gets 
 
   // Invite the team: the invitation Settings → Team sends.
   await owner.waitForURL(`**/app/${slug}/setup?step=team`);
-  await expect(owner.getByText("Step 4 of 4")).toBeVisible();
-  await expect(owner.getByText("We'll email them an invite. Only that email address can accept it.")).toBeVisible();
+  await expect(setupPane.getByRole("img", { name: "Step 4 of 4" })).toBeVisible();
+  await expect(question).toHaveText("Invite your team");
   await owner.getByRole("textbox", { name: "Email of the person to invite" }).fill(teammate);
   await owner.getByRole("button", { name: "Send invite" }).click();
   await expect(owner.getByText(`Invite sent to ${teammate}`)).toBeVisible();
@@ -112,21 +129,4 @@ test("after Create project, the team starts fresh, picks what it will use, gets 
   await expect(owner.getByRole("button", { name: "Continue" })).toBeEnabled();
   await owner.getByRole("link", { name: "Skip setup" }).click();
   await owner.waitForURL(`**/app/${slug}`);
-});
-
-test("on a phone, setup shows a long project name in full", async ({ browser }) => {
-  const slug = `e2e-${randomUUID().slice(0, 8)}`;
-  const name = "Northwind Customer Analytics and Reporting";
-  const owner = await signUp(browser, APP_URL, "Olive Owner");
-  await owner.goto("/app/new");
-  await owner.getByLabel("Name").fill(name);
-  await owner.getByLabel("URL").fill(slug);
-  await owner.getByRole("button", { name: "Create project" }).click();
-  await owner.waitForURL(`**/app/${slug}/setup`);
-  await owner.setViewportSize({ width: 390, height: 844 });
-  // On a line of its own that wraps, not cut short in the header beside Skip setup.
-  const shown = owner.getByRole("region", { name: "Setup" }).getByText(name, { exact: true });
-  await expect(shown).toBeVisible();
-  expect(await shown.evaluate((element) => { const line = element.closest("p")!; return line.scrollWidth <= line.clientWidth; })).toBe(true);
-  await expect(owner.getByRole("link", { name: "Skip setup" })).toBeVisible();
 });

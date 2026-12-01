@@ -43,6 +43,8 @@ test("in the first run the team comes from Canny: a bad key is refused, a good o
     { timeout: 30_000 },
   );
   await expect(status).toContainText("1 board only some people see");
+  // The portal beside it is opened again as the import ends: it has what came across.
+  await expect(owner.frameLocator('iframe[title="Portal preview"]').getByRole("link", { name: /Dark mode/ })).toBeVisible();
   await checkpoint(owner, "setup-canny-imported");
 
   // On the portal: the post with its details, image, date, votes and comment; never the internal note.
