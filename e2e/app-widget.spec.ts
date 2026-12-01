@@ -109,10 +109,10 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await checkpoint(owner, "app-widget-not-in-inbox", { fullPage: false });
   await sidebar.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(appLauncher).toBeVisible();
-  // Nor in the first run, whose frame shows the project's own portal and widget (Home's "Get snippet" opens its widget step).
+  // Nor in the first run, whose frame shows the project's own portal and widget (opened from Home here).
   await sidebar.getByRole("link", { name: "Home", exact: true }).click();
-  await owner.getByRole("list", { name: "Get set up" }).getByRole("link", { name: "Get snippet" }).click();
-  await owner.waitForURL(`**/app/${APP_WIDGET_SLUG}/setup?step=widget`);
+  await owner.getByRole("link", { name: "Set up your project" }).click();
+  await owner.waitForURL(`**/app/${APP_WIDGET_SLUG}/setup`);
   await expect(appLauncher).toBeAttached();
   await expect(appLauncher).toBeHidden();
   await sidebar.getByRole("link", { name: "Settings", exact: true }).click();
