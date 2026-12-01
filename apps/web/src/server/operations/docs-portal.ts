@@ -47,7 +47,8 @@ const missing = () => new OperationError(404, "not_found", "No such page");
 /** The language a team's text is in where it's translated into the page's (docs/plan.md L9); else the team's. */
 const lang = z.string().optional();
 /** An article in a list: its slug and title, or its title alone with a lock. */
-const articleLink = z.object({ slug: z.string(), title: z.string(), locked: z.literal(true).optional() });
+// `lang` and `own`: its title's language and its slug where it's translated into the page's (DocsArticleLink).
+const articleLink = z.object({ slug: z.string(), title: z.string(), locked: z.literal(true).optional(), lang: z.string().optional(), own: z.string().optional() });
 /** A collection (DocsCollection): what's in it, or its name with a lock. */
 const collection = z.object({
   slug: z.string(),
@@ -190,6 +191,8 @@ const view = z.discriminatedUnion("kind", [
     article: z.object({
       title: z.string(),
       description: z.string(),
+      /** The team's own description, empty when they set none: the line under the title. */
+      summary: z.string(),
       publishedAt: z.iso.datetime(),
       updatedAt: z.iso.datetime().nullable(),
       noindex: z.boolean(),
@@ -240,7 +243,7 @@ export type PortalTab = ReturnType<typeof portalTab>;
  */
 function portalArticle(article: Published) {
   const { title, publishedAt, updatedAt, listing, noindex, sample, language, untranslated, collection, tab, restricted, doc } = article;
-  return { title, description: articleDescription(article), publishedAt, updatedAt, noindex: listing === "UNLISTED" || noindex, sample, language, untranslated, collection, tab, restricted, doc };
+  return { title, description: articleDescription(article), summary: article.description, publishedAt, updatedAt, noindex: listing === "UNLISTED" || noindex, sample, language, untranslated, collection, tab, restricted, doc };
 }
 export type PortalArticle = ReturnType<typeof portalArticle>;
 

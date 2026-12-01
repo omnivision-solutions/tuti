@@ -10,7 +10,7 @@ import { formatDate } from "@/lib/format";
 import { boardPath } from "@/lib/post-urls";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { firstLine, shownOperations } from "@/server/api-reference-queries";
-import { type DocsCollection, type DocsReferenceLink, docsContents, docsTabPath } from "@/server/docs-queries";
+import { articleHref, type DocsArticleLink, type DocsCollection, type DocsReferenceLink, docsContents, docsTabPath } from "@/server/docs-queries";
 import { PORTAL_BOARDS } from "@/server/post-visibility";
 import { entryLanguageAsked, inLanguage } from "@/server/changelog-queries";
 
@@ -92,11 +92,12 @@ export async function llmsFile(slug: string): Promise<PortalFile | null> {
           ),
         ]
       : [];
-  const articleItem = (article: { slug: string; title: string }) => ({
+  // Its title and Markdown at this address (in its language here where it's translated there).
+  const articleItem = (article: DocsArticleLink) => ({
     type: "listItem",
-    content: [linkParagraph({ name: article.title, url: `${portal}/docs/${article.slug}.md` })],
+    content: [linkParagraph({ name: article.title, url: `${portal}${articleHref(article)}.md` })],
   });
-  const articleLinks = (articles: { slug: string; title: string }[]) => list(articles.map(articleItem));
+  const articleLinks = (articles: DocsArticleLink[]) => list(articles.map(articleItem));
   // Past the deepest heading: an item linking its page, with its articles and the collections in it nested under it.
   // A sample collection (server/sample-content.ts) holding the team's pages: those, without its own name, text or link.
   const collectionItems = (collection: DocsCollection): object[] => {

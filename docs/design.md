@@ -396,8 +396,8 @@ the list picks none to approve at once.
   follow the inset and the current root font size in both CSS and JavaScript.
   History keeps a timeline and an inline comparison under the selected version, with the full comparison available.
   Verify keeps its runs, source evidence, sentence jumps and fixes to review. Unpublish and Delete stay under
-  More actions; the Unpublished changes pill opens Review and Discard. The text remains capped at the portal's
-  reading width (46rem with sections, 43rem without), and the title wraps. A new article includes an optional
+  More actions; the Unpublished changes pill opens Review and Discard. The text remains capped
+  (46rem with sections, 43rem without), and the title wraps. A new article includes an optional
   description and its collection beside Draft. Collection settings keep one Save with the title.
   Docs' home has Verify all beside its explanation: a dialog saying what it will cost first (credits, or how many AI
   runs), then, started or opened again while it runs, how far it's got ("Checked 3 of 12
@@ -484,13 +484,13 @@ the list picks none to approve at once.
   - **Accent.** "Green" on the portal means the project's accent (Settings → Branding), Tuti's green only when it has
     none: `brandCss` (`lib/colors.ts`) sets `primary`, its text, the focus `ring` and the `soft` tint and its text (at
     Tuti's own tints' lightness in each mode, in the accent's hue) on the portal's pages and the widget's panel. Used
-    sparingly: the accent is only the letter mark, the page's one filled primary, links, focus rings, toggles that are
+    sparingly: the accent is only the letter mark, the page's one filled primary, links, a docs article's collection over its title, focus rings, toggles that are
     on, a vote cast (its soft tint and a thin inset ring in it, the chevron in the accent: never a fill alone, as a grey or
-    black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the team's replies (a soft tint),
+    black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the docs "On this page" section being read (its name and dot), the docs tree's current page (its text, a little heavier, no fill), the team's replies (a soft tint),
     the widget's header and launcher (unless Settings → Widget gives it a colour of its own, or the accent wouldn't stand
     out on a light page and a dark one: the launcher is one colour on any site, so it's the brand green then). Every
     other selected state is neutral (`bg-accent text-foreground`): the open board in a rail, the picked pill, the open
-    item in a nav list, the docs tree's article, the phone menu's part. What keeps a colour of its own, whatever the
+    item in a nav list, the phone menu's part. What keeps a colour of its own, whatever the
     accent: statuses (Completed stays green: it says what happened), destructive red (a Breaking changelog tag too), the info
     blue, the unread orange and people's initials. Tuti's mark has no colour of its own on a portal (in "Powered by tuti", on sign-in's "Continue with your Tuti
     account", in empty states and on pages' share images): grey, in the text's colour with the beak lighter (`TutiMark mono`), as Tuti's green and orange clash with a team's colours. The badge's "tuti" is drawn (`TutiWordmark`), so it stays in Tuti's font whatever fonts the team picks. The portal never uses the app's own green tokens (`series-*`, `chart-*`, `kind-*`), and
@@ -643,29 +643,32 @@ the list picks none to approve at once.
     own), the articles in no collection as rows, and "Can't find it?" (Contact us) where the project answers messages,
     a soft grey fill. The overview takes the container's width.
   - **Content first.** A page's core content gets the room it needs before anything goes beside it: a long read (an
-    article with sections) about 70 characters a line, 64 at least from 1280px up. Short pages and lists stay as compact as
+    article with sections) 70–80 characters a line, from 1280px up too. Short pages and lists stay as compact as
     reads best (a wider short article or collection only stretched, in blind reviews): the measure is what the visitor
     came for, not a share of the screen. Side columns
     are slim and quiet (muted type, nothing heavier than a hairline competing with the content); what a reader may want but
     didn't come for sits one click away (a menu, a disclosure) rather than in another column.
   - **An article**: the tab's tree on the left (`DocsLayout`, 16rem, a plain column the page's height): each
-    collection a row with its icon that opens (`<details>`), the page's own open (no line down its articles) and the
-    current one a neutral fill; the articles in no collection under a line. Then "Documentation › <collection>" with Reading mode (a ghost book icon, named in its tooltip; from tablet
-    width, on an article with sections) and Copy page at
-    the row's end, a 36px title (28px on phones), "Updated <date> · N min read" (about 200 words a minute), and the text at 17px (`article-text` on top of `rich-text`): 26px section headings, steps numbered in grey circles, inline code,
+    collection a section, always open: its name a 13px semibold heading (no icon, no chevron) with its pages flush under it
+    (14px, 20px lines), a collection inside it a row with a chevron that opens (`<details>`, the page's own open), and
+    the current page in the accent; the articles in no collection under a line. Then its collection's name alone (14px, medium, in the accent, a link), a 36px title (28px on phones; 550, tracked −0.5px) with Reading mode (a ghost book icon, named in its tooltip; from tablet
+    width, on an article with sections) and Copy page beside it at the right (under it on phones), the team's own description
+    under it at 18px (none when they wrote none; never the text's start), "Updated <date> · N min read" (about 200 words a minute), and the text at 16px/28px in a soft grey (`reading`: the text's colour a step toward the paper; bold, inline code and headings in the text's colour; `article-text` on top of `rich-text`): 24px section headings at 550, steps numbered in grey circles, inline code,
     details blocks and callouts as grey fills (a callout: quotes, with an info-blue rule and icon), code blocks as cards with
     a grey strip above the code, no line under it, holding Copy (`CodeCopyButtons`, never over the code) and the block's label
     or code tabs; the code scrolls sideways under it, a long line faded at the edge while there's more, and on a touch
-    screen a thin bar under it). At its end: "Was this helpful?" (Yes and No with thumbs, no rule above), Previous and Next
-    cards, Related articles, and "Still stuck?" (Ask AI
-    and Contact us as quiet buttons) on a soft grey fill. With two or more
-    sections, "On this page" on the right from 1280px (13rem, flush with its label, no rule; the section being read in the text colour). Every docs page uses
+    screen a thin bar under it). At its end, as Mintlify's, blocks 36px apart: after a hairline rule,
+    "Was this page helpful?" with Yes and No as small outlined pills (thumbs, 13px; the one picked in the accent) and, at
+    the row's right where the team answers messages, a quiet "Contact us" (13px, muted, a message icon); then "Related
+    articles" (14px muted) over a plain list of titles after a file icon (15px, no rules or chevrons, each only as wide as
+    its text, the accent on hover); then Previous and Next as hairline-outlined cards (no fill or shadow): the title first
+    (16px medium, one line, cut with an ellipsis) over "‹ Previous" or "Next ›" (14px muted), Next at the right. With two or more
+    sections, "On this page" on the right from 1280px (13rem, after a list icon, no rule; the section being read in the accent, a dot sliding beside it). Every docs page uses
     the same desktop container (79rem, the header 82rem; from 1536px 97rem and 100rem) so navigation keeps the logo, tree and article's left edge in place.
-    The text keeps 65–70 characters a line between the two (a 46rem column; 64ch
-    at 1280px); below 1280px "On this page" is a compact menu under the title. Without sections the text is a 43rem
+    The text is a 648px (40.5rem) column between the two, as Mintlify's; below 1280px "On this page" is a compact menu under the title. Without sections the text is the same
     column, aligned to the same left edge beside the tree from 1280px, with the outline's column left empty; below that it stays centred beside the tree.
     From 1536px the extra room goes around the text, not into it: "On this page" at the container's right edge and the
-    46rem column centred between it and the tree (a 43rem one keeps the same left edge). An API operation's page gives it
+    column centred between it and the tree (with or without sections). An API operation's page gives it
     to both of its columns there: the examples three-quarters as wide as the page, at least 26rem (26rem below 1536px).
     **Reading mode** hides the tree and "On this page", leaving the article alone; the same
     button (pressed, soft green) brings them back. Remembered per browser (`localStorage`, set on `<html>` before the
@@ -923,6 +926,11 @@ widths, in light and dark (in development only).
     repeat the page's, and so no count: its "New" button is in the pane's header (`SettingsPane`'s `actions`).
     What can't be done says why when it's tried, not in a line that's always there (Team & roles' "Leave project"
     for the only owner).
+  - A page that shows an order things happen in (Workflows' path) is a rail of stops instead of cards: each stop a dot
+    on a line (grey for a built-in step, its settings behind a chevron; green with a ring where the team's own go,
+    "Add" dashed at its right; filled for the end), its name as the heading with an ⓘ saying what it does, at most a
+    few words of status beside it, and what it holds as rows in one card under it. An empty stop shows no line and no
+    count: the rail going on says it, and screen readers hear "No workflows".
   - An upload is its thumbnail and an Upload button on the row; what files it takes is said when one is refused.
   - A number carries its unit in the field ("25 people").
 - **A pane of one form or settings** (New project, Setup, Account, the first Welcome): one `Pane` with its

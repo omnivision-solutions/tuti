@@ -295,10 +295,10 @@ function SavedSettings({
                 maxLength={300}
                 value={draft.description}
                 onChange={(event) => setDraft({ ...draft, description: event.target.value })}
-                placeholder="From the text when left empty"
+                placeholder="Search results use the text when left empty"
                 aria-describedby="article-description-hint"
               />
-              <FieldDescription id="article-description-hint">Shows in search results and link previews.</FieldDescription>
+              <FieldDescription id="article-description-hint">Shows under the title, in search results and in link previews.</FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor="article-keywords">Keywords</FieldLabel>
