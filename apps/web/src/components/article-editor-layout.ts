@@ -32,7 +32,7 @@ export const EDITOR_STATE = cn(
   // The row never wraps: as the editor's pane narrows (the window, the tree's width, the tools beside it), the date
   // and Open go (Open is in More actions), then the badge (Publish says it's a draft); changes keep their
   // controls, so Save, Publish and More actions stay in the pane.
-  "@max-[52rem]/editor:[&>:not([data-slot=badge],#article-state-tools)]:hidden @max-[30rem]/editor:[&>:not(#article-state-tools)]:hidden",
+  "@max-[52rem]/editor:[&>:not([data-slot=badge],[data-slot=tooltip-trigger],#article-state-tools)]:hidden @max-[30rem]/editor:[&>:not(#article-state-tools)]:hidden",
 );
 
 /** The top bar's Open link. */

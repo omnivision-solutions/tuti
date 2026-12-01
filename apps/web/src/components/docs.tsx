@@ -388,13 +388,11 @@ export function ArticleForm({
           <Textarea
             id="new-article-description"
             name="description"
-            aria-describedby="new-article-description-hint"
             maxLength={300}
-            placeholder="A short summary of the article"
+            placeholder="Shows in search results and link previews"
             className="docs-new-description text-sm"
             rows={1}
           />
-          <FieldDescription id="new-article-description-hint">Shows under the title, in search results and in link previews.</FieldDescription>
           </Field>
         )}
         {!article && (
@@ -411,7 +409,7 @@ export function ArticleForm({
           profile="article"
           name="content"
           label="Article"
-          placeholder="Explain it step by step. Type / for headings, lists and more."
+          placeholder="Type / for headings, lists and more"
           initial={opened?.content}
           // Every change counts, pasted or formatted too (they fire no input event).
           onChange={changed}

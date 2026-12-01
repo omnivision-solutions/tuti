@@ -1,7 +1,7 @@
 import { billingFile } from "@tuti/testkit";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { articleLimit, articleVersionsKept, articleVersionsNote, articleVersionsStored, badgeOffered, badgePerMonth, badgePrice, boardLimit, effectivePlan, emailsPerMonth, monthlyEmailLimit, historyDays, historyKeptDays, isBadgePrice, languageLimit, longestHistoryDays, planCredits, planDisplay, planFor, planIncludes, planNeeded, planOfPrice, planPrice, plansWith, reportingDays, reportingRangeNeeded, roomierPlan, teamLimit, trialState, trialTerms, upgradeFor } from "./plans";
+import { articleLimit, articleVersionsKept, articleVersionsStored, badgeOffered, badgePerMonth, badgePrice, boardLimit, effectivePlan, emailsPerMonth, monthlyEmailLimit, historyDays, historyKeptDays, isBadgePrice, languageLimit, longestHistoryDays, planCredits, planDisplay, planFor, planIncludes, planNeeded, planOfPrice, planPrice, plansWith, reportingDays, reportingRangeNeeded, roomierPlan, teamLimit, trialState, trialTerms, upgradeFor } from "./plans";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -99,9 +99,6 @@ test("history: by plan, kept for historyKeptDays, never less than the longest pl
 test("versions kept per article: by plan, and stored up to the largest plan's", () => {
   vi.stubEnv("BILLING_CONFIG", billingFile((_, { pro, business }) => { pro.limits.articleVersions = 80; business.limits.articleVersions = 80; }));
   expect([articleVersionsKept("free"), articleVersionsKept("pro"), articleVersionsKept("business"), articleVersionsStored()]).toEqual([2, 80, 80, 80]);
-  expect(articleVersionsNote("free")).toBe("The latest 2 are kept.");
-  vi.stubEnv("BILLING_CONFIG", billingFile((_, { free }) => { free.limits.articleVersions = 1; }));
-  expect(articleVersionsNote("free")).toBe("Only the latest is kept.");
 });
 
 test("Reporting: by plan, and what's needed is named from the file", () => {

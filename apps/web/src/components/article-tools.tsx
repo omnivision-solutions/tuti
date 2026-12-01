@@ -38,13 +38,11 @@ export function ArticleTools({
   settings,
   history,
   verify,
-  historyNote,
 }: {
   children: ReactNode;
   settings: ReactNode;
   history: ReactNode;
   verify: ReactNode;
-  historyNote: string;
 }) {
   const pathname = usePathname();
   const search = useSearchParams();
@@ -169,10 +167,7 @@ export function ArticleTools({
         {active === "Settings" ? (
           <section aria-label="Article settings">{settings}</section>
         ) : active === "History" ? (
-          <>
-            <p className="mb-4 text-xs text-muted-foreground">{historyNote}</p>
-            {history}
-          </>
+          history
         ) : (
           verify
         )}

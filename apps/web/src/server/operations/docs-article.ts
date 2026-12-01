@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { aiPausedRead, editsInChanges, stopped } from "@tuti/jobs";
-import { aiEnabled, articleVersionsNote, creditsEnabled, imagesEnabled, planIncludes } from "@tuti/shared";
+import { aiEnabled, creditsEnabled, imagesEnabled, planIncludes } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
 import { z } from "zod";
 
@@ -69,7 +69,6 @@ export const getDocsArticle = defineOperation({
         autopilotEdits: z.array(z.string()),
         url: z.string(),
         readers: z.string(),
-        historyNote: z.string(),
         /** The collections it can go in, named with the ones they're in. */
         collections: z.array(z.object({ slug: z.string(), name: z.string() })),
         settings: z.unknown(),
@@ -178,7 +177,6 @@ export const getDocsArticle = defineOperation({
           indexed: !article.noindex && !article.sample,
         }),
         collections,
-        historyNote: `Every save that changed “${article.title}”, newest first. ${articleVersionsNote(project.plan)}`,
         settings: {
           article: {
             id: article.publicId,

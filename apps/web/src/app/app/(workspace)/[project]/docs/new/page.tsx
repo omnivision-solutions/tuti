@@ -57,9 +57,6 @@ export default async function NewArticlePage(
           back={{ href: `/app/${slug}/docs`, label: "Docs" }}
           actions={
             <>
-              <span className="text-xs whitespace-nowrap text-muted-foreground @max-[40rem]/app:hidden">
-                Not saved yet
-              </span>
               <ArticleSettings />
               <ArticleSaveButton label="Save draft" filled />
             </>

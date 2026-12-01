@@ -19,6 +19,7 @@ import { ArticleVerify } from "@/components/article-verify";
 import { ArticleTools } from "@/components/article-tools";
 import { DocsMore, DocsPageHeader } from "@/components/docs-page-header";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { type Listing, LISTING_LABELS } from "@/lib/article-listing";
 import { formatDay, timeAgo } from "@/lib/format";
 import { pageTitle } from "@/lib/page-title";
@@ -120,7 +121,6 @@ export default async function ArticlePage(
             />
           ) : null
         }
-        historyNote={article.historyNote}
       >
         <section className={EDITOR_PAGE}>
           <DocsPageHeader
@@ -139,19 +139,23 @@ export default async function ArticlePage(
               <div className={EDITOR_STATE}>
                 {article.changes ? (
                   <span id="article-state-tools" className="relative" />
+                ) : publishedAt ? (
+                  // The date on hover, and read with the pill.
+                  <Tooltip>
+                    <TooltipTrigger render={<span className="flex" />}>
+                      <ArticleStateBadge state="published" />
+                      <span className="sr-only"> {formatDay(publishedAt)} {publishedAt.getUTCFullYear()}</span>
+                    </TooltipTrigger>
+                    <TooltipContent>Published {formatDay(publishedAt)} {publishedAt.getUTCFullYear()}</TooltipContent>
+                  </Tooltip>
                 ) : (
-                  <ArticleStateBadge
-                    state={!article.publishedAt ? "draft" : "published"}
-                  />
+                  <ArticleStateBadge state="draft" />
                 )}
-                <span>
-                  {article.publishedAt
-                    ? `Published ${formatDay(publishedAt!)} ${publishedAt!.getUTCFullYear()}`
-                    : `Edited ${timeAgo(new Date(newest?.savedAt ?? article.updatedAt))}`}
-                  {article.publishedAt &&
-                    listing !== "everywhere" &&
-                    ` · ${LISTING_LABELS[listing]}`}
-                </span>
+                {!publishedAt ? (
+                  <span>Edited {timeAgo(new Date(newest?.savedAt ?? article.updatedAt))}</span>
+                ) : listing !== "everywhere" && (
+                  <span>{LISTING_LABELS[listing]}</span>
+                )}
                 {article.publishedAt &&
                   listing !== "hidden" &&
                   listing !== "ai_only" && (

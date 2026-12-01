@@ -195,6 +195,9 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(confirm).toContainText("search engines can find it");
   await confirm.getByRole("button", { name: "Publish" }).click();
   await expect(team.getByText("Published", { exact: true }).first()).toBeVisible();
+  // The pill says when, on hover.
+  await team.locator(".docs-editor-state [data-slot=badge]").hover();
+  await expect(team.locator("[data-slot=tooltip-content]")).toHaveText(/^Published \d{1,2} [A-Z][a-z]{2,3} \d{4}$/);
   // Unpublish is behind "More actions", with Delete.
   await team.getByRole("button", { name: "More actions" }).click();
   await expect(team.getByRole("menuitem", { name: "Unpublish" })).toBeVisible();
