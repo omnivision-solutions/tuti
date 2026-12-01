@@ -53,6 +53,7 @@ test("a reader chooses German in the portal's header and its text follows, on de
   const parts = reader.getByRole("navigation", { name: "Portal" });
   await expect(parts).toHaveAttribute("lang", "de");
   await expect(parts.getByRole("link", { name: "Dokumentation" })).toBeVisible();
+  await expect(parts.getByRole("link", { name: "Neuigkeiten" })).toBeVisible();
   const footer = reader.getByRole("contentinfo");
   await expect(footer.getByRole("link", { name: /^Bereitgestellt von/ })).toHaveAttribute("lang", "de");
   const theme = footer.getByRole("radiogroup", { name: "Darstellung" });
@@ -62,7 +63,7 @@ test("a reader chooses German in the portal's header and its text follows, on de
   await checkpoint(reader, "header-in-german", { fullPage: false });
   await checkpoint(reader, "footer-in-german");
   // Kept: the portal's links stay in German.
-  await reader.getByRole("link", { name: "Changelog" }).first().click();
+  await reader.getByRole("link", { name: "Neuigkeiten" }).first().click();
   await expect(reader).toHaveURL(`${portalUrl(slug)}/de/changelog`);
   await expect(reader.getByRole("link", { name: "Anmelden" })).toBeVisible();
 
@@ -135,7 +136,7 @@ test("a signed-in reader's account menu, the changelog's New and the phone menu'
   await reader.getByRole("menuitemradio", { name: "Deutsch" }).click();
   const account = reader.getByRole("button", { name: "Konto" });
   await expect(account).toHaveAttribute("lang", "de");
-  await expect(reader.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: /^Changelog/ })).toContainText("Neu");
+  await expect(reader.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: /^Neuigkeiten/ })).toContainText("Neu");
   // On a phone, the menu on Feedback: its description, and its boards named in German, each board's name in the project's language.
   await reader.setViewportSize({ width: 390, height: 844 });
   // The page's language is its address's (L3): Feedback in German is /de/feedback.
@@ -149,7 +150,7 @@ test("a signed-in reader's account menu, the changelog's New and the phone menu'
   const boards = menu.getByRole("navigation", { name: "Boards" });
   await expect(boards).toHaveAttribute("lang", "de");
   await expect(boards.getByRole("link", { name: "Bugs" })).toHaveAttribute("lang", "en");
-  await expect(menu.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: /^Changelog/ })).toContainText("Neu");
+  await expect(menu.getByRole("navigation", { name: "Portal" }).getByRole("link", { name: /^Neuigkeiten/ })).toContainText("Neu");
   await reader.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await reader.setViewportSize({ width: 1280, height: 800 });
@@ -264,7 +265,7 @@ test("Feedback, a board and a post in German: their words, counts and times, and
   await reader.keyboard.press("Escape");
   // Get updates, in its popover.
   await reader.getByRole("button", { name: "Updates erhalten" }).click();
-  await expect(reader.getByRole("dialog", { name: "Updates erhalten" }).getByRole("link", { name: "Changelog lesen" })).toBeVisible();
+  await expect(reader.getByRole("dialog", { name: "Updates erhalten" }).getByRole("link", { name: "Neuigkeiten lesen" })).toBeVisible();
   await reader.keyboard.press("Escape");
   await reader.getByRole("link", { name: "Board öffnen" }).first().click();
   await expect(reader).toHaveURL(/\/de\/feedback\/feature-requests$/);
@@ -442,7 +443,7 @@ test("the Roadmap in German: its columns, their meanings, ETAs, votes and the ch
   await expect(planned.getByRole("link", { name: "Zum Abstimmen anmelden (1 Stimme)" })).toBeVisible();
   await expect(planned.getByRole("link", { name: "Dark mode" })).toHaveAttribute("lang", "en");
   await expect(reader.getByRole("region", { name: "In Arbeit" })).toContainText("Hier ist noch nichts.");
-  await expect(reader.getByRole("region", { name: "Erledigt" }).getByRole("link", { name: "Im Changelog: CSV export is here" })).toBeVisible();
+  await expect(reader.getByRole("region", { name: "Erledigt" }).getByRole("link", { name: "In den Neuigkeiten: CSV export is here" })).toBeVisible();
   await checkpoint(reader, "roadmap-in-german", { fullPage: false });
 
   // On a phone, a column at a time.
@@ -510,7 +511,7 @@ test("the changelog in German: its list, tags, months, pages, an entry's page, t
   const inbox = await newPerson(browser, portalUrl(slug));
   await inbox.setViewportSize({ width: 390, height: 844 });
   await inbox.goto(confirmLink);
-  await expect(inbox).toHaveTitle(/^Changelog-E-Mails/);
+  await expect(inbox).toHaveTitle(/^E-Mails mit Neuigkeiten/);
   await expect(inbox.getByRole("heading", { name: "Updates von Acme per E-Mail bekommen?" })).toBeVisible();
   await checkpoint(inbox, "changelog-subscription-in-german-phone", { fullPage: false });
   await inbox.getByRole("button", { name: "Abo bestätigen" }).click();
@@ -520,7 +521,7 @@ test("the changelog in German: its list, tags, months, pages, an entry's page, t
   // An entry's page: the way back, its reactions and comments.
   await darkMode.getByRole("link", { name: "Dark mode is here" }).click();
   await expect(reader).toHaveURL(/\/de\/changelog\/20$/);
-  await expect(reader.getByRole("link", { name: "Changelog" }).first()).toBeVisible();
+  await expect(reader.getByRole("link", { name: "Neuigkeiten" }).first()).toBeVisible();
   await expect(reader.getByRole("button", { name: /^Mit .+ reagieren$/ }).first()).toHaveAttribute("title", "Zum Reagieren anmelden");
   const comments = reader.getByRole("region", { name: "Kommentare" });
   await expect(comments.getByRole("heading", { name: "0 Kommentare" })).toBeVisible();
@@ -530,13 +531,13 @@ test("the changelog in German: its list, tags, months, pages, an entry's page, t
   // On a phone, the header's menu lists the entries, their titles in the project's language.
   await reader.setViewportSize({ width: 390, height: 844 });
   await reader.getByRole("banner").getByRole("button", { name: "Menü" }).click();
-  const entries = reader.getByRole("dialog").getByRole("navigation", { name: "Changelog-Einträge" });
+  const entries = reader.getByRole("dialog").getByRole("navigation", { name: "Einträge der Neuigkeiten" });
   await expect(entries.getByText("Dark mode is here")).toHaveAttribute("lang", "en");
   await checkpoint(reader, "changelog-menu-in-german-phone", { fullPage: false });
 
   // The RSS feed under the German address: its title, description and the entries' tags in German, its links to the German pages.
   const feed = await (await reader.request.get("/de/changelog/rss.xml")).text();
-  expect(feed).toContain("<title>Changelog von Acme</title>");
+  expect(feed).toContain("<title>Neuigkeiten von Acme</title>");
   expect(feed).toContain("<description>Was neu, besser und behoben ist bei Acme.</description>");
   expect(feed).toContain("<category>Neu</category>");
   expect(feed).toMatch(/<atom:link href="[^"]*\/de\/changelog\/rss\.xml" rel="self"/);
@@ -561,8 +562,8 @@ test("the changelog in German: its list, tags, months, pages, an entry's page, t
   await api("/changelog-subscribers", { emails: [member.email] });
   await member.setViewportSize({ width: 1280, height: 800 });
   await member.goto("/de/changelog");
-  const standing = member.getByRole("complementary", { name: "Changelog folgen" });
-  await expect(standing).toContainText(`Die Changelog-Einträge, die Acme an Abonnenten mailt, gehen an ${member.email}.`);
+  const standing = member.getByRole("complementary", { name: "Neuigkeiten folgen" });
+  await expect(standing).toContainText(`Die Neuigkeiten, die Acme an Abonnenten mailt, gehen an ${member.email}.`);
   await expect(standing.getByRole("link", { name: "Verwalten" })).toBeVisible();
   await member.goto("/de/changelog/20");
   const thread = member.getByRole("region", { name: "Kommentare" });
