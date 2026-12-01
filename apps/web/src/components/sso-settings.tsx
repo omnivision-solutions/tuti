@@ -49,9 +49,9 @@ export function agentPrompt(portal: string) {
 }
 
 /**
- * Settings → Single sign-on: the switch (turning it off asks first) with how sign-in goes, the secret (shown once,
- * when it's made), a prompt for the team's coding agent (or the code), the app's own sign-in page (saved by the page's
- * "Save changes") and the address to send people back to, then replacing the secret.
+ * Settings → Single sign-on: the switch (turning it off asks first) with how sign-in goes behind its ⓘ, the secret
+ * (shown once, when it's made), a prompt for the team's coding agent (or the code), the app's own sign-in page (saved
+ * by the page's "Save changes") and the address to send people back to, then replacing the secret.
  */
 export function SsoSettings({
   projectSlug,
@@ -144,7 +144,13 @@ res.redirect(\`${ssoUrl}?token=\${token}&redirect=\${back}\`);`;
   return (
     <>
       <SettingsCard>
-        <SettingRow label="Single sign-on" description="People sign in to your portal with their account in your app." htmlFor="sso-enabled" inline>
+        <SettingRow
+          label="Single sign-on"
+          description="People sign in to your portal with their account in your app."
+          info="Someone clicks Sign in on your portal and goes to your app. They sign in there, and your server signs a token saying who they are. Back on your portal, they're signed in with their own name."
+          htmlFor="sso-enabled"
+          inline
+        >
           {/* Not `disabled` while it saves: that would drop the keyboard's focus. Turning it off asks first. */}
           <Switch
             id="sso-enabled"
@@ -173,40 +179,28 @@ res.redirect(\`${ssoUrl}?token=\${token}&redirect=\${back}\`);`;
             onConfirm={disable}
           />
         </SettingRow>
-        <SettingBlock>
-          <ol aria-label="How it works" className="grid gap-2 text-sm @min-[34rem]/settings:grid-cols-3">
-            {[
-              ["On your portal", "Someone clicks Sign in."],
-              ["In your app", "They sign in, and your server signs a token saying who they are."],
-              ["Back on your portal", "They're signed in, with their own name."],
-            ].map(([title, line], i) => (
-              <li key={title} className="flex flex-col rounded-xl bg-muted px-3 py-2.5">
-                <span className="font-medium">
-                  {i + 1}. {title}
-                </span>
-                <span className="text-muted-foreground">{line}</span>
-              </li>
-            ))}
-          </ol>
-          {secret && (
-            <Alert ref={secretRef}>
-              <TriangleAlertIcon />
-              <AlertTitle>Copy your secret key now. It&apos;s shown only this once.</AlertTitle>
-              <AlertDescription className="flex flex-col gap-2">
-                <div className="flex w-full items-center gap-1 rounded-md bg-muted py-0.5 pr-0.5 pl-2">
-                  <code className="min-w-0 flex-1 font-mono text-xs break-all text-foreground">{secret}</code>
-                  <CopyButton value={secret} label="secret key" />
-                </div>
-                Save it on your server as TUTI_SSO_SECRET, never in the browser: anyone who has it can sign in as any of your users.
-              </AlertDescription>
-            </Alert>
-          )}
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-        </SettingBlock>
+        {(secret || error) && (
+          <SettingBlock>
+            {secret && (
+              <Alert ref={secretRef}>
+                <TriangleAlertIcon />
+                <AlertTitle>Copy your secret key now. It&apos;s shown only this once.</AlertTitle>
+                <AlertDescription className="flex flex-col gap-2">
+                  <div className="flex w-full items-center gap-1 rounded-md bg-muted py-0.5 pr-0.5 pl-2">
+                    <code className="min-w-0 flex-1 font-mono text-xs break-all text-foreground">{secret}</code>
+                    <CopyButton value={secret} label="secret key" />
+                  </div>
+                  Save it on your server as TUTI_SSO_SECRET, never in the browser: anyone who has it can sign in as any of your users.
+                </AlertDescription>
+              </Alert>
+            )}
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+          </SettingBlock>
+        )}
       </SettingsCard>
 
       <SettingsCard title="Let your coding agent set it up" description="Turn on single sign-on first, for the secret key.">
@@ -220,15 +214,7 @@ res.redirect(\`${ssoUrl}?token=\${token}&redirect=\${back}\`);`;
               {tab === "code" && <CopyButton value={sample} label="code" wide />}
             </div>
             <TabsContent value="prompt">
-              <AgentPrompt
-                prompt={prompt}
-                steps={[
-                  <>
-                    Add a <code>/tuti</code> sign-in page to your app
-                  </>,
-                  "Sign visitors into your portal from it",
-                ]}
-              />
+              <AgentPrompt prompt={prompt} />
             </TabsContent>
             <TabsContent value="code">
               <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs">{sample}</pre>
@@ -240,7 +226,7 @@ res.redirect(\`${ssoUrl}?token=\${token}&redirect=\${back}\`);`;
       <SettingsCard title="Or set it up yourself">
         {/* Only once SSO is on: entered before the key exists, turning SSO on would send portal sign-ins to a page that can't sign tokens yet. */}
         {on && <SignInPageRow projectSlug={projectSlug} ssoUrl={ssoUrl} signInUrl={signInUrl} />}
-        <SettingRow label="Return address" description="Your app sends people back here, with a token saying who they are.">
+        <SettingRow label="Return address" info="Your app sends people back here, with a token saying who they are.">
           <div className="flex min-w-0 items-center gap-1 @min-[34rem]/settings:max-w-96">
             <code className="min-w-0 flex-1 font-mono text-xs break-all text-muted-foreground">{ssoUrl}</code>
             <CopyButton value={ssoUrl} label="return address" />

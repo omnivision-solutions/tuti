@@ -26,8 +26,8 @@ test("a team enables SSO; their app signs people into the portal, once per token
   // tab; the address to send people back to has Copy too.
   await owner.goto(`/app/${slug}/settings/sso`);
   await owner.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  // Folded: what it does and Copy, the whole text on request.
-  await expect(owner.getByText("Add a /tuti sign-in page to your app")).toBeVisible();
+  // Folded: Copy, the whole text on request.
+  await expect(owner.getByText("Paste into your coding agent.", { exact: true })).toBeVisible();
   const prompt = owner.locator("pre").filter({ hasText: "TUTI_SSO_SECRET environment variable" });
   await expect(prompt).toHaveCount(0);
   await owner.getByRole("button", { name: "Show full prompt" }).click();
