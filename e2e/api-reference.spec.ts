@@ -245,6 +245,16 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   await expect(response.getByText("500", { exact: true })).toBeAttached();
   await response.getByText("500", { exact: true }).click();
   await expect(response.getByText('"error": "Server error (500)"')).toBeVisible();
+  // On a phone the row is too narrow for nine: it scrolls with the picked one in view, faded at the start where there's more.
+  await expect(response.locator("[data-active]")).toHaveText("500");
+  await reader.setViewportSize({ width: 390, height: 844 });
+  await expect(response.locator("[data-more]")).toHaveAttribute("data-more", /^(start|both)$/);
+  const inRow = await response.locator("[data-active]").evaluate((tab) => {
+    const [own, row] = [tab.getBoundingClientRect(), tab.parentElement!.getBoundingClientRect()];
+    return own.left >= row.left && own.right <= row.right;
+  });
+  expect(inRow).toBe(true);
+  await reader.setViewportSize({ width: 1440, height: 900 });
 
   // On a phone the examples come after the page, and the tree is in the menu.
   await reader.setViewportSize({ width: 390, height: 844 });

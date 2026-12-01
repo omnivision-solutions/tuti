@@ -1,5 +1,6 @@
 "use client";
 
+import { SCROLLING_ROW, useScrollingRow } from "@tuti/ui/scrolling-row";
 import { ChevronDownIcon, CopyIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
@@ -18,6 +19,8 @@ export function ApiExampleCard({ label, title, examples }: { label: string; titl
   const name = useId();
   const [picked, setPicked] = useState(0);
   const shown = examples[picked] ?? examples[0]!;
+  // The tabs' row, too narrow for them all: it scrolls sideways (the wheel too), faded at the end with more, the picked one in view.
+  const tabs = useScrollingRow(picked, examples);
   return (
     <section
       aria-label={label}
@@ -52,11 +55,12 @@ export function ApiExampleCard({ label, title, examples }: { label: string; titl
           </>
         ) : examples.length > 1 ? (
           // Radio buttons as tabs: arrow keys switch them, as an article's code tabs.
-          <div className="-mb-px flex min-w-0 flex-1 gap-4 self-stretch overflow-x-auto">
+          <div ref={tabs as React.RefObject<HTMLDivElement>} className={cn("-mb-px flex min-w-0 flex-1 gap-4 self-stretch", SCROLLING_ROW)}>
             {examples.map((example, i) => (
               <label
                 key={example.name}
-                className="relative flex shrink-0 cursor-pointer items-center border-b-2 border-transparent whitespace-nowrap hover:text-foreground has-checked:border-primary has-checked:text-primary has-focus-visible:rounded-sm has-focus-visible:ring-2 has-focus-visible:ring-ring"
+                data-active={i === picked || undefined}
+                className="relative flex shrink-0 scroll-mx-12 cursor-pointer items-center border-b-2 border-transparent whitespace-nowrap hover:text-foreground has-checked:border-primary has-checked:text-primary has-focus-visible:rounded-sm has-focus-visible:ring-2 has-focus-visible:ring-ring"
               >
                 <input type="radio" name={name} checked={i === picked} onChange={() => setPicked(i)} className="absolute inset-0 m-0 cursor-pointer appearance-none opacity-0" />
                 {example.name}
