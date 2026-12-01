@@ -32,7 +32,7 @@ export function UsageMonths({ months }: { months: inferRouterOutputs<AppRouter>[
             // The table has the requests and tokens; the line says only what it doesn't.
             description={
               [
-                month.unpriced > 0 && `${count(month.unpriced)} without a price from the provider${inCredits ? ", charged no credits" : ""}`,
+                month.unpriced > 0 && `${count(month.unpriced)} AI ${month.unpriced === 1 ? "request" : "requests"} without a price from the provider${inCredits ? ", charged no credits" : ""}`,
                 emails > 0 && `${count(emails)} ${emails === 1 ? "email" : "emails"} past the plan's`,
               ]
                 .filter(Boolean)
