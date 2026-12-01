@@ -49,7 +49,7 @@ export function SetupBrand({ projectSlug, logo, color, defaultColor, home }: { p
           )
         : Promise.resolve({}),
     onSaved: () => {
-      // Home with what's saved (its "Add your logo and colour" ticked).
+      // Home with what's saved (its "Add your logo" ticked).
       router.refresh();
       router.push(home);
     },

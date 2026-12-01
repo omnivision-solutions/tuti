@@ -140,7 +140,7 @@ describe("answers", () => {
     expect((await logged()).map((question) => question.status)).toEqual(["ANSWERED", "NO_ANSWER", "NO_ANSWER", "NO_ANSWER", "NO_ANSWER"]);
   });
 
-  test("the first answer ticks Home's “Ask the AI a question” for good: not an “I don't know”, and still once the question is deleted", async () => {
+  test("the first answer ticks Home's “Ask the AI” for good: not an “I don't know”, and still once the question is deleted", async () => {
     await write("Inviting your team", "Owners invite people.", 0.8);
     const asked = async () => (await homeOverview(project.id, project.slug)).setup!.find((step) => step.key === "ask")!.done;
     model.reply(reply("Owners invite people.", []));
