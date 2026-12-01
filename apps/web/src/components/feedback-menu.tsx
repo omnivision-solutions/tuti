@@ -28,6 +28,8 @@ export async function feedbackMenu({
 }) {
   // On the list: Possible duplicates' link for it, else All posts' or the board's for any status tab (the pills say which).
   const open = (link: string) => (view === undefined ? undefined : view === "duplicates" ? link === view : link === (board ? `board:${board}` : "all"));
+  // A status's tab isn't All posts' or the board's own page (the pill is): their link marks the section, not the page.
+  const currentIs = view === "all" || view === "duplicates" ? "page" : "true";
   const base = `/app/${project.slug}/feedback`;
   const menu = await (await serverCaller()).feedback.menu({ project: project.slug, counts: !given });
   const counts = given ?? menu.counts!;
@@ -35,7 +37,7 @@ export async function feedbackMenu({
   return (
     <SectionPane title="Feedback" className={className}>
       <SectionGroup>
-        <SectionLink href={`${base}?status=all`} icon={<LightbulbIcon />} count={counts.all} active={open("all")}>
+        <SectionLink href={`${base}?status=all`} icon={<LightbulbIcon />} count={counts.all} active={open("all")} currentIs={currentIs}>
           All posts
         </SectionLink>
         <SectionLink href={`${base}/roadmap`} icon={<MapIcon />} active={view === undefined ? undefined : false}>
@@ -44,7 +46,7 @@ export async function feedbackMenu({
       </SectionGroup>
       <SectionGroup label="Boards" action={canAdd && <NewBoardDialog projectSlug={project.slug} icon />}>
         {boards.map((board) => (
-          <SectionLink key={board.slug} href={`${base}?board=${board.slug}&status=all`} icon={<LayoutListIcon />} count={board.posts} active={open(`board:${board.slug}`)}>
+          <SectionLink key={board.slug} href={`${base}?board=${board.slug}&status=all`} icon={<LayoutListIcon />} count={board.posts} active={open(`board:${board.slug}`)} currentIs={currentIs}>
             {board.name}
           </SectionLink>
         ))}
