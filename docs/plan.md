@@ -1345,7 +1345,7 @@ Changelog:
 
 Autopilot:
 
-- [ ] C14. A post's review and the pull request popover: the reach on the status line ("Stays In progress · 42 followers") in place of "Waits for you: …"; "Open the post" as the small outline button; "(waits)" goes; completing keeps one line on its email, with "Add a comment to the email (optional)" in the box; the popover loses what its chip and the page say, and "Its activity" is "Activity"
+- [x] C14. A post's review and the pull request popover: the reach on the status line ("Stays In progress · 42 followers") in place of "Waits for you: …"; "Open the post" as the small outline button; "(waits)" goes; completing keeps one line on its email, with "Add a comment to the email (optional)" in the box; the popover loses what its chip and the page say, and "Its activity" is "Activity"
 - [x] C15. An article's review: "What changed" folds with the app's chevron; a new article's opens on "Article", without "A new article, in no collection"
 - [x] C16. Activity: "Nothing to do · 1" as a group label with the app's chevron; "Changelog: Next release"; an item's "Why" with the app's chevron
 

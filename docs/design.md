@@ -119,9 +119,10 @@ published article's Changes keep what its edits changed.
 While a post's update waits, its review shows what's needed to decide: "What they asked" (a group label; the
 description's first lines quoted, the voters' faces with the first names and how many more, its Inbox conversations
 linked), and, under the status card in the highlight colour, the same pull request's other updates still waiting ("Also
-from PR #221: Change the theme (waits)", and when completing the post emails people and the other is an article edit or a new
-article, "Publish it first, so the email points people to docs that say how."); an article's chip popover names them too.
-Completing a post takes an optional comment of the team's, sent with the completion email and posted on the post. A pull request is a chip
+from PR #221: Change the theme", and when completing the post emails people and the other is an article edit or a new
+article, "Publish it first."); an article's chip popover names them too.
+Completing a post takes an optional comment of the team's ("Add a comment to the email (optional)"), sent with the
+completion email and posted on the post. A pull request is a chip
 (`PullRequestChip`): GitHub's mark and "PR #130" in a pill, nothing beside it on a
 review (its activity page adds its author's GitHub avatar, login and "merged 1 month
 ago"); hovering or clicking it shows its title, who merged it when, a link to it on
@@ -346,7 +347,8 @@ the list picks none to approve at once.
   with Dismiss, Stop and Publish now; one a teammate stopped says who and when it would have gone out. A post's review is what
   happens to the post and nothing else: its status change ("Open → In progress · emails up to N people" while it
   waits for the team, as approving it emails them, nobody when it goes out by itself; "Open → Completed · emails up to
-  N people"), the one comment that goes with it in a text box to edit, and one Approve (at once: the status change
+  N people"; one waiting because many follow it, "Stays In progress · 42 followers"), "Open the post" as a small outline
+  button, the one comment that goes with it in a text box to edit, and one Approve (at once: the status change
   above says whom it emails) and Dismiss in a bar at the bottom; no list of updates, no
   checkboxes, no per-pull-request summaries. Each pull request's part (what it is, why, what
   became of it, its Dismiss and Undo) is in its chip's popover, as on an article's. A link
