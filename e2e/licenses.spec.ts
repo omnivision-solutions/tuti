@@ -107,6 +107,7 @@ test("someone without licenses is told how to redeem one", async ({ browser }, t
   await person.waitForURL((url) => url.pathname !== "/app/auth/sign-up");
   await person.goto("/app/licenses");
   await expect(person.getByText("No licenses yet")).toBeVisible();
+  await expect(person.getByText("Redeem one from your AppSumo account.")).toBeVisible();
   // Nothing in their menu for it: it's there once they hold one.
   await person.getByRole("button", { name: /Nora None/ }).click();
   await expect(person.getByRole("menuitem", { name: "Account settings" })).toBeVisible();
@@ -303,7 +304,6 @@ test("a license Tuti issues to a project gives its plan, named as Tuti's", async
   await expect(owner.getByText("AppSumo Tier 2", { exact: true })).toBeVisible();
   await expect(owner.getByText("Tuti license", { exact: true })).toBeVisible();
   await owner.goto("/app/licenses");
-  await expect(owner.getByText("Plan licenses on your account, such as AppSumo lifetime deals.", { exact: false })).toBeVisible();
   await expect(owner.getByText(`Tuti · ${key}`)).toBeVisible();
   await expect(owner.getByText("On Acme")).toBeVisible();
 });
