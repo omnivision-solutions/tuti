@@ -143,7 +143,7 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
           // (what triage changes, in reach), the rest (voters, what shipped it, …) after its comments.
           <aside
             aria-label="Properties"
-            className="text-sm @min-[48rem]/post:sticky @min-[48rem]/post:top-(--app-top) @min-[48rem]/post:col-start-2 @min-[48rem]/post:row-span-2 @min-[48rem]/post:row-start-1 @min-[48rem]/post:flex @min-[48rem]/post:flex-col @min-[48rem]/post:gap-6 @min-[48rem]/post:max-h-[calc(100dvh-9rem-var(--app-top))] @min-[48rem]/post:overflow-y-auto @min-[48rem]/post:border-l @min-[48rem]/post:pl-6"
+            className="text-sm @min-[48rem]/post:sticky @min-[48rem]/post:top-0 @min-[48rem]/post:col-start-2 @min-[48rem]/post:row-span-2 @min-[48rem]/post:row-start-1 @min-[48rem]/post:flex @min-[48rem]/post:flex-col @min-[48rem]/post:gap-6 @min-[48rem]/post:max-h-[calc(100dvh-9rem-var(--app-top))] @min-[48rem]/post:overflow-y-auto @min-[48rem]/post:border-l @min-[48rem]/post:pl-6"
           >
             {/* A card on phones, folded to a line (status, owner, ETA); beside the post, open rows under a heading. */}
             <div className="flex flex-col rounded-xl bg-card px-4 py-3 shadow-xs ring-1 ring-border @min-[48rem]/post:rounded-none @min-[48rem]/post:bg-transparent @min-[48rem]/post:p-0 @min-[48rem]/post:shadow-none @min-[48rem]/post:ring-0">

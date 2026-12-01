@@ -570,7 +570,7 @@ export function ChangelogVersionForm({
         </div>
         <RichEditor bare profile={kind} name="content" label="What changed" lang={textLang} initial={start?.content ?? view.content} editorRef={editor} onChange={markEdited} onMediaUrls={(urls) => (added.current = { ...added.current, ...urls })} uploads={mediaUrls ? { projectSlug, mediaUrls: { ...mediaUrls, ...start?.mediaUrls } } : undefined} />
       </div>
-      <aside aria-label="Version settings" className="flex flex-col gap-6 border-t pt-6 text-sm lg:sticky lg:top-(--app-top) lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+      <aside aria-label="Version settings" className="flex flex-col gap-6 border-t pt-6 text-sm lg:sticky lg:top-0 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
         {keepUpToDate}
         {languages.length > 1 && <ChangelogLanguageList languages={languages} current={view.code} />}
       </aside>

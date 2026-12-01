@@ -88,8 +88,9 @@ export function AppHeader({ projects, fallbackSlug }: { projects: ProjectSummary
     // Renamed while it's up there: the page's refresh changes its text in place.
     const renamed = new MutationObserver(show);
     const watch = () => {
-      // A desktop load has no bar height. Measure afresh when turning to a phone.
-      const bar = ref.current!.offsetHeight;
+      // A desktop load has no bar height. Measure afresh when turning to a phone. Its bottom edge: under the
+      // out-of-credits strip (AiPaused) where there is one.
+      const bar = ref.current!.offsetHeight + (document.querySelector<HTMLElement>('[data-slot="out-of-credits"]')?.offsetHeight ?? 0);
       observer = new IntersectionObserver(
         ([entry]) => {
           // Gone upwards, not below the screen or hidden for screen readers (an editor's title field says it).
