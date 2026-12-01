@@ -34,12 +34,16 @@ test("without AI on the server, Translate conversations can't be turned on, and 
   expect(on.toggle.disabled).toBe(false);
   expect(on.root.textContent).toContain("Needs AI");
   document.body.replaceChildren();
-  // With AI it can be turned on; what it costs only where credits are on.
+  // With AI it can be turned on; what it costs, behind the row's ⓘ, only where credits are on.
   const ai = await render();
   expect(ai.toggle.disabled).toBe(false);
-  expect(ai.root.textContent).not.toContain("Uses credits");
+  expect(ai.root.querySelector('[aria-label="More about this setting"]')).toBeNull();
   document.body.replaceChildren();
-  expect((await render({ credits: true })).root.textContent).toContain("Uses credits.");
+  const paid = await render({ credits: true });
+  await act(async () => paid.root.querySelector<HTMLElement>('[aria-label="More about this setting"]')!.click());
+  expect(document.body.textContent).toContain("Uses credits.");
+  // Closed again: an open popover would keep the next test's focus.
+  await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
 });
 
 test("the launch languages are named as the portal names them (Chinese as 简体中文, whatever the browser's Intl says)", async () => {

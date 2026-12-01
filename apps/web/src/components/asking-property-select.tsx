@@ -62,7 +62,7 @@ export function AskingPropertySelect({
     });
   };
   return (
-    <SettingRow label="Value of a post" description="Totals a number property over each post's voters. Only your team sees it." htmlFor={id}>
+    <SettingRow label="Value of a post" description="Totals a property over each post's voters." info="Only your team sees it." htmlFor={id}>
       <Select
         items={items}
         value={property === null ? NONE : valueOf(property)}

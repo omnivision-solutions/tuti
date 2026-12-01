@@ -1,8 +1,10 @@
 import { prisma } from "@tuti/db";
 import { articleChunkText } from "@tuti/shared";
 import { type ModelFake, type OpenAIFake, startModelFake } from "@tuti/testkit";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { UsageMonths } from "@/components/usage-months";
 import { SIGNED_OUT } from "@/lib/read-access";
 import { answerQuestion } from "@/server/operations/docs-ask";
 import { createArticle, publishArticle } from "@/server/operations/docs";
@@ -116,6 +118,10 @@ test("usage.get sums each month by feature, newest first, for this project only;
     },
   ]);
   expect((await call(getUsage, as(), { months: 1 })).months.map((m) => m.month)).toEqual([month(thisMonth)]);
+  // Billing's Usage: the month's line says only what the table doesn't, the unpriced requests; none, no line.
+  const usage = renderToStaticMarkup(UsageMonths({ months }));
+  expect(usage).toContain(">1 AI request without a price from the provider<");
+  expect(usage.match(/<p[^>]*>[^<]*<\/p>/g)).toHaveLength(1);
 });
 
 test("a recording that fails doesn't fail the feature", async () => {

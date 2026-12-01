@@ -27,7 +27,7 @@ test("an admin adds a webhook, sends a test event to it and deletes it", async (
     const owner = await signUp(browser, APP_URL, "Olive Owner");
     await createProject(owner, "Acme", slug);
     await owner.goto(`/app/${slug}/settings/developers`);
-    await expect(owner.getByText("No webhooks yet. Tuti POSTs to your endpoint as things happen.")).toBeVisible();
+    await expect(owner.getByText("No webhooks yet", { exact: true })).toBeVisible();
 
     // The endpoint and its events are asked in a dialog, which stays open on the signing secret (shown once).
     await owner.getByRole("button", { name: "Add webhook" }).click();

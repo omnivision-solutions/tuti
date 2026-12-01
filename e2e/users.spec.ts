@@ -309,7 +309,7 @@ test("who's asking: Feedback totals the property the team picks over each post's
   const card = owner.getByRole("region", { name: "Who's asking" });
   const value = card.getByRole("combobox", { name: "Value of a post" });
   await expect(value).toContainText("None");
-  await expect(value).toHaveAccessibleDescription("Totals a number property over each post's voters. Only your team sees it.");
+  await expect(value).toHaveAccessibleDescription("Totals a property over each post's voters.");
   await value.click();
   await expect(owner.getByRole("option")).toHaveText(["None", "MRRSuggested", "Account ID"]);
   // Said as two words.
