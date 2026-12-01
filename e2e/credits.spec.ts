@@ -61,6 +61,12 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   const stripBox = (await strip.boundingBox())!;
   expect(stripBox.y).toBe(0);
   expect((await owner.locator('[data-slot="sidebar-container"]').boundingBox())!.y).toBeGreaterThanOrEqual(stripBox.height);
+  // On a phone too, scrolled: the page's menu row sticks under the strip, not behind it.
+  const size = owner.viewportSize()!;
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.mouse.wheel(0, 600);
+  await expect.poll(async () => (await owner.locator("header.sticky").first().boundingBox())?.y).toBeGreaterThanOrEqual(stripBox.height);
+  await owner.setViewportSize(size);
   // Its one way in, the header's Ask AI (Draft with AI is in its dialog).
   const headerAskAi = owner.getByRole("button", { name: "Ask AI", exact: true });
   await expect(headerAskAi).toHaveAttribute("aria-disabled", "true");

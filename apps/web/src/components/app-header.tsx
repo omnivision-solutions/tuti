@@ -59,10 +59,12 @@ export function AppHeader({ projects, fallbackSlug }: { projects: ProjectSummary
         return;
       }
       // Reserve the row as it approaches the top, but only its remaining coverage if its parent pushes it offscreen.
+      // Under the out-of-credits strip (AiPaused) where there is one: scroll padding adds that itself (--app-top).
+      const strip = document.querySelector<HTMLElement>('[data-slot="out-of-credits"]')?.offsetHeight ?? 0;
       const height = phone.matches
         ? ref.current!.offsetHeight
         : getComputedStyle(toolbar).position === "sticky"
-          ? Math.max(0, Math.min(toolbar.offsetHeight, toolbar.getBoundingClientRect().bottom))
+          ? Math.max(0, Math.min(toolbar.offsetHeight, toolbar.getBoundingClientRect().bottom - strip))
           : 0;
       // Only when it changes: a new value restyles the whole page.
       const root = document.documentElement.style;

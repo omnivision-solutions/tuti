@@ -30,7 +30,7 @@ export function PortalSettingsPane({
   return provider(
     // On phones the page scrolls, not the pane: its header (and "Save changes") sticks under the app's bar.
     <Pane aria-label={title} className="@max-[48rem]/app:overflow-visible">
-      <div className="sticky top-12 z-10 rounded-t-2xl bg-card topbar:top-0">
+      <div className="sticky top-[calc(3rem+var(--app-top))] z-10 rounded-t-2xl bg-card topbar:top-(--app-top)">
         <PaneHeader
           title={title}
           description={description}

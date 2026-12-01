@@ -16,7 +16,7 @@ import { activeView } from "@/lib/active-link";
  */
 // Its z-index only there too: a grid item with one paints over what follows it in its cell (Feedback's bar).
 export const STICKY_PANE_HEADER =
-  "bg-card rounded-t-2xl topbar:[@media(height>=40rem)]:@max-[48rem]/app:sticky topbar:[@media(height>=40rem)]:@max-[48rem]/app:top-0 topbar:[@media(height>=40rem)]:@max-[48rem]/app:z-10";
+  "bg-card rounded-t-2xl topbar:[@media(height>=40rem)]:@max-[48rem]/app:sticky topbar:[@media(height>=40rem)]:@max-[48rem]/app:top-(--app-top) topbar:[@media(height>=40rem)]:@max-[48rem]/app:z-10";
 
 /**
  * The admin's panes (docs/design.md → Panes): white panels on the shell's canvas, 8px apart. A page is a `PaneLayout`
