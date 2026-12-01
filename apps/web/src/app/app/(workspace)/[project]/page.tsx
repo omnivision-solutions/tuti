@@ -52,7 +52,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
         <PaneBody className="p-4 @min-[48rem]/app:px-6 @min-[48rem]/app:py-7">
           <div className="mx-auto flex max-w-4xl flex-col gap-8">
       {/* Get set up first, while steps are left: what a new team does next comes before its numbers. */}
-      {overview.setup && admin && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={overview.setup} quiet={!overview.started} can={{ answers: answersEnabled(), autopilot: included && codeChangesEnabled() }} after="home-attention" />}
+      {overview.setup && admin && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={overview.setup} quiet={!overview.started} can={{ answers: answersEnabled(), autopilot: included && codeChangesEnabled() }} />}
       {/* The last 30 days against the 30 before, each tile opening its list or Reporting page; on a plan without Reporting, made-up numbers
           behind its card. Not while the project has nothing of its own to count. */}
       {numbers && overview.started && (
@@ -103,7 +103,6 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
       <div className={overview.trending.length > 0 ? "grid grid-cols-1 items-start gap-8 @min-[60rem]/app:grid-cols-[minmax(0,1fr)_18rem]" : "contents"}>
       <HomeSection
         title="Waiting on you"
-        headingId="home-attention"
         // Sample content until the project has content of its own: here once the section lists something, in its empty state until then.
         action={admin && !sample && !overview.started && overview.attention.length > 0 && <AddSampleContent projectSlug={slug} />}
       >
@@ -323,15 +322,12 @@ function HomeSection({
   description,
   action,
   tinted = false,
-  headingId,
   children,
 }: {
   title: string;
   description?: ReactNode;
   action?: ReactNode;
   tinted?: boolean;
-  /** Its heading's id, to move focus to it (Get set up's last Skip). */
-  headingId?: string;
   children?: ReactNode;
 }) {
   return (
@@ -339,7 +335,8 @@ function HomeSection({
       {/* Its action under its title when there isn't room for both (a phone). */}
       <div className="flex min-w-0 flex-wrap items-center gap-3">
         <div className="flex min-w-0 grow basis-64 flex-col gap-0.5">
-          <h2 id={headingId} tabIndex={headingId ? -1 : undefined} className="font-heading text-base font-semibold outline-none">
+          {/* Takes focus when Get set up, above it, goes with its last Skip. */}
+          <h2 tabIndex={-1} className="font-heading text-base font-semibold outline-none">
             {title}
           </h2>
           {description && <p className="text-sm text-muted-foreground">{description}</p>}

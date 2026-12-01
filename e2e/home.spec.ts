@@ -384,7 +384,7 @@ test("a new project: Home leads with sample content and each setup step's action
     await expect(setup.getByRole("button", { name: "Skip", exact: true })).toHaveCount(0);
     await imports.query(`UPDATE project SET "setupSkipped" = '{}' WHERE slug = $1`, [slug]);
     // One that failed stopped: to do again, saying so in the list and over the step, with Try again.
-    await imports.query(`UPDATE data_import SET state = 'FAILED' WHERE id = $1`, [run]);
+    await imports.query(`UPDATE data_import SET state = 'FAILED', "finishedAt" = now() WHERE id = $1`, [run]);
     await owner.reload();
     await expect(rows.first()).toHaveText("Import your data(stopped)Stopped");
     await expect(shown).toHaveText("Import your data");
@@ -486,7 +486,8 @@ test("a new project: Home leads with sample content and each setup step's action
   await expect(shown).toHaveText("Invite your team");
   await setup.getByRole("button", { name: "Skip", exact: true }).click();
   await expect(setup).toHaveCount(0);
-  await expect(attention.getByRole("heading", { name: "Waiting on you" })).toBeFocused();
+  // The part that follows it: here the import that stopped, before Waiting on you.
+  await expect(owner.getByRole("heading", { name: "The import from Canny stopped" })).toBeFocused();
 });
 
 test("Get set up's support step waits for the inbox's first email once it's on, and is done when it arrives", async ({ browser }, testInfo) => {
