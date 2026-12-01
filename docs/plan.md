@@ -1316,7 +1316,7 @@ Shared:
 
 - [x] C1. Settings: no line beside a page's title, on the 20 pages that have one (and above the cards on phones); `docs/design.md`'s rule for a pane's title Done (2026-12-01): `SettingsPane` and `PortalSettingsPane` lost `description`. Import's, Glossary's and AI answers' rules went behind an ⓘ (`SettingsCard`'s new `info` on From and Terms; beside Instructions); Advanced tuning's "Only owners change these." stays, above the cards
 - [x] C2. Feedback, Docs and Changelog: no line beside the title on Boards, Roadmap, Users, Docs' overview, a collection, a collection's settings and the Changelog's list
-- [ ] C3. AI model rows (Settings → Changelog, AI answers, Inbox, Autopilot): the models' names behind the row's ⓘ, so the row is one line
+- [x] C3. AI model rows (Settings → Changelog, AI answers, Inbox, Autopilot): the models' names behind the row's ⓘ, so the row is one line
 
 Account and sign-in:
 
@@ -1358,7 +1358,7 @@ Reporting:
 Settings:
 
 - [x] C20. Single sign-on: the three step cards go behind the row's ⓘ; the prompt block says "Paste into your coding agent."; the return address's line goes behind its ⓘ Done (2026-12-01): the round trip is the switch row's ⓘ; `AgentPrompt`'s steps are optional (Sub-folder keeps its "It will:")
-- [ ] C21. Import (after O7, which shares its component): "What to bring"'s right-hand lines go (each row has its ⓘ); the line saying where the key is goes (the link stays)
+- [x] C21. Import (after O7, which shares its component): "What to bring"'s right-hand lines go (each row has its ⓘ); the line saying where the key is goes (the link stays)
 - [x] C22. Changelog: the Cover's two lines become one ⓘ beside "Cover"
 - [x] C23. Languages and Glossary: "What your team writes in."; "Only English so far."; Terms' ⓘ holds what the Glossary's line and footer said; "No terms yet."
 - [ ] C24. One line a row: Widget's "Announcement popup"; Who's asking's "Totals a property over each post's voters." with the rest behind ⓘ; Inbox and email's "Read in your language, reply in theirs." (the credits note behind ⓘ) and "What your team reads and writes."; Developers' "No webhooks yet."; Billing's Usage line goes (the table has both numbers)
