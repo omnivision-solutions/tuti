@@ -349,6 +349,11 @@ export const startImport = defineOperation({
         return running;
       }
       tookLanguage = await sourceLanguage(tx, projectId, source, said, input.takeLanguage ?? false);
+      // Its step skipped on Home, and now started: no longer skipped, so Get set up says it's running, or that it stopped.
+      const { setupSkipped } = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { setupSkipped: true } });
+      if (setupSkipped.includes("import")) {
+        await tx.project.update({ where: { id: projectId }, data: { setupSkipped: setupSkipped.filter((key) => key !== "import") } });
+      }
       return tx.dataImport.create({
         data: {
           projectId,
