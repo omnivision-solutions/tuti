@@ -24,36 +24,35 @@ test("in the first run the team comes from Intercom: a bad token is refused, a g
   // Intercom: its users and help center, with an access token made in its Developer Hub.
   await owner.getByRole("radio", { name: /^Intercom/ }).check();
   await expect(owner.getByRole("textbox", { name: "API key" })).toHaveValue("");
-  await expect(owner.getByText("Bring your users and help center across with an access token.")).toBeVisible();
   const keysLink = owner.getByRole("link", { name: /^Get your API key.*opens in a new tab/ });
   await expect(keysLink).toHaveAttribute("href", "https://app.intercom.com/a/apps/_/developer-hub");
-  await expect(owner.getByText("In Intercom's Developer Hub, open or create an app; its access token is under Authentication. It's kept only while the import runs.")).toBeVisible();
-  // Only what Intercom has: no Feedback, Team or Inbox.
+  await expect(owner.getByText("In Intercom's Developer Hub, open or create an app; its access token is under Authentication.", { exact: true })).toBeVisible();
+  // Only what Intercom has, all of it: no Feedback, Team or Inbox.
+  await owner.getByText("Choose what to import").click();
   await expect(owner.getByRole("checkbox", { name: /^Feedback/ })).toHaveCount(0);
   await expect(owner.getByRole("checkbox", { name: /^Team/ })).toHaveCount(0);
   await expect(owner.getByRole("checkbox", { name: /^Contacts/ })).toBeChecked();
-  await owner.getByRole("checkbox", { name: /^Help center/ }).check();
+  await expect(owner.getByRole("checkbox", { name: /^Help center/ })).toBeChecked();
   await checkpoint(owner, "setup-intercom");
 
   // A token Intercom refuses: said under the field, nothing started.
   const key = owner.getByRole("textbox", { name: "API key" });
   await key.fill("not_a_real_token");
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   await expect(owner.getByText("Intercom didn't accept this API key. Check you copied all of it, or make a new one.")).toBeVisible();
   // Another source picked, Intercom's refusal isn't left under its field; back to Intercom to go on.
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
   await expect(owner.getByText("Intercom didn't accept this API key. Check you copied all of it, or make a new one.")).toHaveCount(0);
   await owner.getByRole("radio", { name: /^Intercom/ }).check();
-  await owner.getByRole("checkbox", { name: /^Help center/ }).check();
 
   await key.fill(FAKE_INTERCOM_TOKEN);
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   const status = owner.getByRole("status").filter({ hasText: "Intercom" });
   await expect(status).toHaveText("Imported from Intercom. 3 contacts, 3 collections, 3 articles, 1 article as a draft (only some people could see it), 1 profile picture brought across; 3 old addresses redirected.", { timeout: 15_000 });
   await checkpoint(owner, "setup-intercom-imported");
   // Another source picked: Intercom's import isn't shown as its own, and it starts afresh.
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
-  await expect(owner.getByRole("button", { name: "Check the key and start" })).toBeVisible();
+  await expect(owner.getByRole("button", { name: "Import", exact: true })).toBeVisible();
   await expect(owner.getByText(/Imported from Intercom/)).toHaveCount(0);
   await owner.getByRole("radio", { name: /^Intercom/ }).check();
   await expect(owner.getByRole("button", { name: "Import again" })).toBeVisible();

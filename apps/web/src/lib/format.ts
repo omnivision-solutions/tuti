@@ -181,9 +181,11 @@ export function rowBy(
   return message.authorId === me ? "You" : message.name?.trim().split(/\s+/)[0] || "Tuti";
 }
 
-/** Who "Email voters" reaches, after its label. */
-export const votersNote = (voters: number | "paused") =>
-  voters === "paused" ? "your project's email is paused" : voters === 0 ? "nobody to email" : voters === 1 ? "1 person" : `${voters} people`;
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** The reply's Email voters switch, saying who it reaches ("Email 41 voters"), or why it reaches nobody. */
+export const emailVotersLabel = (voters: number | "paused") =>
+  voters === "paused" ? "Email voters (your project's email is paused)" : voters === 0 ? "Email voters (nobody to email)" : `Email ${plural(voters, "voter")}`;
 
 /** replyTime's steps as message values (`widget.usuallyReplies`), for the widget's words in its reader's language. */
 export function replyTimeUnit(ms: number): { unit: "minutes" | "underHour" | "hours" | "days"; count: number } {

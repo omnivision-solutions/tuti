@@ -16,27 +16,27 @@ test("in the first run the team comes from Canny: a bad key is refused, a good o
   await owner.getByLabel("URL").fill(slug);
   await owner.getByRole("button", { name: "Create project" }).click();
 
-  // Where are you coming from: Canny, with its key and what it has to bring (no team, help center or inbox).
+  // Where are you coming from: Canny, with its key and, behind "Choose what to import", all it has to bring (no team, help center or inbox).
   await owner.waitForURL(`**/app/${slug}/setup`);
   await owner.getByRole("radio", { name: /^Canny/ }).check();
-  await expect(owner.getByText("Bring your users, feedback and changelog across with an API key.")).toBeVisible();
   await expect(owner.getByRole("link", { name: /^Get your API key.*opens in a new tab/ })).toHaveAttribute("href", "https://canny.io/admin/settings/api");
-  await expect(owner.getByText("In Canny, Settings → API. It's kept only while the import runs.")).toBeVisible();
+  await expect(owner.getByText("In Canny, Settings → API.", { exact: true })).toBeVisible();
+  await owner.getByText("Choose what to import").click();
   await expect(owner.getByRole("checkbox", { name: /^Team/ })).toHaveCount(0);
   await expect(owner.getByRole("checkbox", { name: /^Help center/ })).toHaveCount(0);
   await expect(owner.getByRole("checkbox", { name: /^Inbox/ })).toHaveCount(0);
-  await expect(owner.getByRole("checkbox", { name: /^Contacts/ })).toBeChecked();
-  await owner.getByRole("checkbox", { name: /^Feedback/ }).check();
-  await owner.getByRole("checkbox", { name: /^Changelog/ }).check();
+  for (const part of ["Contacts", "Feedback", "Changelog", "Profile pictures"]) {
+    await expect(owner.getByRole("checkbox", { name: new RegExp(`^${part}`) })).toBeChecked();
+  }
   await checkpoint(owner, "setup-canny");
 
   const key = owner.getByRole("textbox", { name: "API key" });
   await key.fill("not_a_real_key");
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   await expect(owner.getByText("Canny didn't accept this API key. Check you copied all of it, or make a new one.")).toBeVisible();
 
   await key.fill(FAKE_CANNY_KEY);
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   const status = owner.getByRole("status").filter({ hasText: "Canny" });
   await expect(status).toContainText(
     "Imported from Canny. 3 contacts, 1 board, 4 posts, 7 votes, 2 comments, 1 note, 2 images, 3 changelog entries, 1 image in the changelog, 1 profile picture brought across.",
@@ -80,7 +80,6 @@ test("on a plan with a board limit, the setup step names Canny in what happens t
   await createProject(owner, "Acme", slug, cloudPortalUrl);
   await owner.goto(`/app/${slug}/setup`);
   await owner.getByRole("radio", { name: /^Canny/ }).check();
-  await owner.getByRole("checkbox", { name: /^Feedback/ }).check();
   await expect(
     owner.getByText(
       "Projects on the Free plan have up to 2 feedback boards: Canny's boards past that come across turned off, seen only by your team in the app until an upgrade lets you turn them on. Pro has up to 5, and Business any number.",

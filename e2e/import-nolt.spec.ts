@@ -19,23 +19,22 @@ test("in the first run the team comes from Nolt: a bad key is refused, a good on
   // Where are you coming from: Nolt, with its key and what it has to bring (no team, changelog, help center or inbox).
   await owner.waitForURL(`**/app/${slug}/setup`);
   await owner.getByRole("radio", { name: /^Nolt/ }).check();
-  await expect(owner.getByText("Bring your users and feedback across with an API key.")).toBeVisible();
   await expect(owner.getByRole("link", { name: /^Get your API key.*opens in a new tab/ })).toHaveAttribute("href", "https://nolt.io/docs/publicapi/authentication/");
-  await expect(owner.getByText("In Nolt, your board's Settings → APIs. It's kept only while the import runs.")).toBeVisible();
+  await expect(owner.getByText("In Nolt, your board's Settings → APIs.", { exact: true })).toBeVisible();
+  await owner.getByText("Choose what to import").click();
   for (const part of ["Team", "Changelog", "Help center", "Inbox"]) {
     await expect(owner.getByRole("checkbox", { name: new RegExp(`^${part}`) })).toHaveCount(0);
   }
-  await owner.getByRole("checkbox", { name: /^Feedback/ }).check();
-  await expect(owner.getByText(/It comes turned off \(seen only by your team\), as Nolt's API doesn't say who can see it: turn it on in Feedback → Boards once you've checked\./)).toBeVisible();
+  await expect(owner.getByRole("checkbox", { name: /^Feedback/ })).toBeChecked();
   await checkpoint(owner, "setup-nolt");
 
   const key = owner.getByRole("textbox", { name: "API key" });
   await key.fill("not_a_real_key");
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   await expect(owner.getByText("Nolt didn't accept this API key. Check you copied all of it, or make a new one.")).toBeVisible();
 
   await key.fill(FAKE_NOLT_KEY);
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   const status = owner.getByRole("status").filter({ hasText: "Nolt" });
   await expect(status).toContainText("Imported from Nolt. 3 contacts, 1 board, 4 posts, 6 votes, 3 comments, 2 images, 1 profile picture brought across.", { timeout: 30_000 });
   await expect(status).toContainText("1 post waiting for moderation");

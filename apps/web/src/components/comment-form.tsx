@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useId, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
-import { votersNote } from "@/lib/format";
+import { emailVotersLabel } from "@/lib/format";
 import { keepingFields } from "@/lib/forms";
 import { type EditorUploads, RichEditor } from "@/components/rich-editor";
 import { Button } from "@/components/ui/button";
@@ -261,7 +261,7 @@ export function CommentForm({
                 disabled={locked || voters === 0 || voters === "paused"}
                 onChange={(event) => setEmailVoters(event.target.checked)}
               />
-              Email voters <span className="text-muted-foreground">({votersNote(voters)})</span>
+              {emailVotersLabel(voters)}
             </label>
           ))}
         {onCancel && (

@@ -105,13 +105,12 @@ export function DocsPublishQueue({ projectSlug, articles }: { projectSlug: strin
   return (
     <AlertDialog open={open} onOpenChange={(next) => !pending && setOpen(next)} onOpenChangeComplete={(next) => { if (!next) setDialogClosed(true); }}>
       <section ref={queue} aria-labelledby="waiting-title" className="docs-publish-queue [&_li_+_li]:[border-top:1px_solid_color-mix(in_oklch,_var(--border)_70%,_transparent)] [&_li]:min-h-19.5">
-        <div className="docs-section-heading flex items-center justify-between gap-2.5 min-h-8 [&_h2]:flex [&_h2]:items-center [&_h2]:gap-2 [&_h2]:[font:600_17px/1.35_var(--font-sans)] [&_h2_small]:text-[13px] [&_h2_small]:text-muted-foreground [&_h2_small]:font-normal max-sm:[&_h2]:text-[16px]">
+        <div className="docs-section-heading mb-2 flex items-center justify-between gap-2.5 min-h-8 [&_h2]:flex [&_h2]:items-center [&_h2]:gap-2 [&_h2]:[font:600_17px/1.35_var(--font-sans)] [&_h2_small]:text-[13px] [&_h2_small]:text-muted-foreground [&_h2_small]:font-normal max-sm:[&_h2]:text-[16px]">
           <h2 id="waiting-title" tabIndex={-1}>
             Waiting to publish <span className="docs-count rounded-full bg-highlight text-highlight-foreground px-1.75 py-0.5 text-xs">{articles.length}</span>
           </h2>
           {publishable.length > 0 && <AlertDialogTrigger onClick={(event) => select(publishable, true, event.currentTarget)} render={<Button size="sm" />}>Publish all</AlertDialogTrigger>}
         </div>
-        <p className="docs-section-description text-[13.5px] text-muted-foreground m-[5px_0_15px] max-sm:max-w-[270px] max-sm:text-[13px]">Readers see the published version until you publish.</p>
         {articles.length === 0 ? (
           <p className="py-4 text-sm text-muted-foreground">Everything is published.</p>
         ) : (
@@ -128,7 +127,7 @@ export function DocsPublishQueue({ projectSlug, articles }: { projectSlug: strin
                   {failure && <small>{failure}</small>}
                 </div>
                 <Link href={`/app/${projectSlug}/docs/${article.slug}`} className={`docs-review-link text-muted-foreground text-[13px] ${reason || failure ? "" : "max-sm:hidden"}`}>
-                  {reason === "edits_required" ? "Review Autopilot edit" : reason === "changed" ? "Review changes" : failure ? "Review article" : "Review"}
+                  {reason === "edits_required" ? "Review" : reason === "changed" ? "Review changes" : failure ? "Review article" : "Review"}
                 </Link>
                 {!reason && !failure && <AlertDialogTrigger onClick={(event) => select([article], false, event.currentTarget)} render={<Button size="sm" variant="outline" />}>Publish</AlertDialogTrigger>}
               </li>;

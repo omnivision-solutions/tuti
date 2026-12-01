@@ -87,7 +87,6 @@ export default async function SetupPage(props: PageProps<"/app/[project]/setup">
                   mediaStorage={imports![0].mediaStorage}
                   boardsNotes={imports![0].boardsNotes}
                   next={next("use")}
-                  skip={skip(next("use"))}
                 />
               )}
               {step === "use" && <SetupUses projectSlug={slug} picked={uses} sample={sample!.present} next={next("widget")} skip={skip(next("widget"))} />}
