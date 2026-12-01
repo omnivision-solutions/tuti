@@ -266,6 +266,7 @@ test("the Searches tiles say since when behind an ⓘ beside their label, only w
   expect(notes(await raw(ReportingSearchesPage, { range: "quarter" }))).toEqual(["About Searches", "About Found nothing"]);
   expect(notes(await raw(ReportingOverviewPage))).toEqual([]);
   expect(notes(await raw(ReportingSearchesPage))).toEqual([]);
+  vi.stubEnv("JOBS_DRIVER", "inline");
 });
 test("Articles sort by a column's heading, the most first: Views unless another is picked", async () => {
   const read = await prisma.article.create({ data: { projectId: project.id, slug: "read", title: "Most read", body: "", publishedAt: new Date() } });
