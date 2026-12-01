@@ -419,6 +419,9 @@ test("inbox: new conversations by day and where they began, the median first rep
   expect(html).toContain("|member user||3||2|");
   // Those from AI answers are a row of Where they began, not a tile too.
   expect(html).toContain("|Open now|||1|");
+  // A tile is its label, number and change: no line under them.
+  expect(html).not.toContain("whatever the range");
+  expect(html).not.toContain("replied to");
   expect(html).not.toContain("From AI answers");
 
   // One the AI has isn't the team's to answer: not open now, as it isn't in Needs reply, where the tile leads.
@@ -494,6 +497,8 @@ test("each report's tiles compare it with as many days just before: those days' 
   const overview = await page(ReportingOverviewPage);
   expect(overview).toContain("|Down 33% on the 30 days before|");
   expect(overview).toContain("|Down 100 pts on the 30 days before|");
+  // Said only there: no line under the tiles.
+  expect(overview).not.toContain("Changes are on");
 });
 
 test("while today is under way, the day before counts only as much of it: as steady a day reads the same; a past range compares whole days", async () => {

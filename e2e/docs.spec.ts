@@ -506,6 +506,11 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   // The report's title is the page's heading, the menu's a level under it.
   await expect(team.getByRole("heading", { level: 1 })).toHaveText("Help center");
   await expect(team.getByRole("heading", { name: "Reporting", level: 2 })).toBeVisible();
+  // A tile's label on two lines (Searches that found nothing) moves the row's numbers with it: they line up.
+  const tops = await Promise.all(
+    ["Article views", "Searches", "Searches that found nothing", "Found it helpful"].map(async (label) => (await stat(label).locator(".font-heading").boundingBox())!.y),
+  );
+  expect(new Set(tops).size).toBe(1);
   // A linked number reached by Tab shows its focus ring inside the strip, which clips anything drawn outside it.
   await stat("Searches that found nothing").getByRole("link").focus();
   await team.keyboard.press("Tab");
