@@ -22,4 +22,11 @@ describe("an operation's lead", () => {
     const list = { type: "doc" as const, content: [{ type: "bulletList", content: [] }] };
     expect(splitLead(list, "Get a post").lead).toBeNull();
   });
+
+  it("is nothing when the first cut may not end a sentence: after an abbreviation, or at a colon", () => {
+    for (const text of ["Lists posts, e.g. Ideas or Bugs, newest first.", "Calls the U.S. Census API.", "Sorts by votes, etc. Then by date.", "Compares A vs. B. Then more.", "Filters by:\n\nstatus"]) {
+      const doc = fromPlainText(text);
+      expect(splitLead(doc, "List posts"), text).toEqual({ lead: null, rest: doc });
+    }
+  });
 });

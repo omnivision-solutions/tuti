@@ -29,8 +29,9 @@ export async function firstLine(text: string | undefined): Promise<string> {
 
 /**
  * An operation's description as its page shows it: its first sentence as the lead under the title, and the rest. Only
- * when it opens with a paragraph of plain words (a sentence cut out of bold or a link would break it), and never the
- * title again: then no lead, and all of it is the rest. `lang`: the description's, for where its sentences end.
+ * when it opens with a paragraph of plain words (a sentence cut out of bold or a link would break it), never the
+ * title again, and never a cut that may not end a sentence (after an abbreviation, or at a colon): then no lead, and
+ * all of it is the rest. `lang`: the description's, for where its sentences end.
  */
 export function splitLead(doc: Doc, title: string, lang?: string): { lead: string | null; rest: Doc } {
   const [first, ...others] = doc.content ?? [];
@@ -40,7 +41,9 @@ export function splitLead(doc: Doc, title: string, lang?: string): { lead: strin
   }
   const [sentence = "", ...after] = Array.from(new Intl.Segmenter(lang, { granularity: "sentence" }).segment(only.text), (part) => part.segment);
   const words = (text: string) => text.trim().replace(/[.!?。]+$/, "").toLowerCase();
-  if (words(sentence) === words(title)) {
+  // The segmenter knows no abbreviations: a cut after "e.g." or "U.S.", or one that doesn't end a sentence ("Filters by:"), is no lead.
+  const cutWrong = !/[.!?。]\s*$/u.test(sentence) || /(\b\p{L}\.(\p{L}\.)*|\b(?:e\.g|i\.e|etc|vs)\.)\s*$/iu.test(sentence);
+  if (cutWrong || words(sentence) === words(title)) {
     return { lead: null, rest: doc };
   }
   const tail = after.join("").trim();
