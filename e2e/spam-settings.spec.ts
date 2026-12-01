@@ -41,8 +41,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
     await rules.getByRole("button", { name: "Add rule" }).click();
   };
 
-  // One short line per card; no allowed list while it's empty.
-  await expect(rules).toContainText("Matching new conversations go to Spam.");
+  // No allowed list while it's empty.
   await expect(rules.getByRole("listitem")).toHaveCount(0);
   await expect(owner.getByRole("heading", { name: /^Allowed/, level: 2 })).toHaveCount(0);
   await expect(rules.getByRole("combobox", { name: "Field" })).toContainText("Sender domain");
@@ -78,7 +77,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   // The AI spam check: Off till it's described, saved with the page's Save changes, and On on the next visit.
   const check = card("AI spam check");
   await expect(check.getByRole("heading", { level: 2 })).toHaveText("AI spam check Off");
-  await expect(check).toContainText("Describe your spam; the AI checks what the rules miss.");
+  await expect(check).toContainText("The AI checks what the rules miss.");
   await check.getByLabel("Describe your spam").fill("Agencies offering SEO work are spam");
   await owner.getByRole("button", { name: "Save changes" }).click();
   await expect(owner.getByText("Guidance saved")).toBeVisible();
@@ -86,9 +85,13 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await expect(card("AI spam check").getByLabel("Describe your spam")).toHaveValue("Agencies offering SEO work are spam");
   await expect(card("AI spam check").getByRole("heading", { level: 2 })).toHaveText("AI spam check On");
 
-  // Try a message: what the filter would do with it, and which rule. What was typed stays, to change and try again.
-  const attempt = card("Try a message");
+  // Try a message: a row whose Try it opens the form in a dialog, focus in it. What the filter would do with it, and
+  // which rule. What was typed stays, to change and try again.
+  const open = owner.getByRole("button", { name: "Try it" });
+  await open.click();
+  const attempt = owner.getByRole("dialog", { name: "Try a message" });
   await expect(attempt).toContainText("Nothing is sent or saved.");
+  await expect(attempt.getByLabel("From")).toBeFocused();
   // To starts as the project's support address.
   await expect(attempt.getByLabel("To")).toHaveValue(address);
   await attempt.getByLabel("From").fill("Kim Lee <e2e-kim@strangers.example>");
@@ -108,7 +111,7 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await attempt.getByLabel("Message").fill("Claim your prize.");
   await attempt.getByRole("button", { name: "Try it" }).click();
   await expect(attempt.getByRole("status")).toHaveText("This would go to Spam: your rule “sender name matches pattern *giveaway* (strangers only)”.");
-  // The whole screen in one picture: the pane scrolls inside the window, so the window is made tall enough for it.
+  // The screen and the dialog with its result in one picture: the window is made tall enough for both.
   await owner.setViewportSize({ width: 1440, height: 1300 });
   await checkpoint(owner, "spam-settings", { fullPage: false });
   await owner.setViewportSize({ width: 1440, height: 900 });
@@ -121,8 +124,24 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   const desktop = owner.viewportSize()!;
   await owner.setViewportSize({ width: 390, height: 844 });
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // A message of one long line wraps in the dialog: it stays the screen's width (Try it in view).
+  const message = attempt.getByLabel("Message");
+  await message.fill(`Visit https://prizes.example/${"claim".repeat(40)} now`);
+  expect(await attempt.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBeLessThanOrEqual(0);
+  await message.fill("Can I export to CSV?");
   await checkpoint(owner, "spam-settings-phone");
+  // Closed, focus is back on Try it; opened again, what was typed and said is still there.
+  await owner.keyboard.press("Escape");
+  await expect(attempt).toBeHidden();
+  await expect(open).toBeFocused();
+  await checkpoint(owner, "spam-settings-phone-closed");
   await owner.setViewportSize(desktop);
+  await open.click();
+  await expect(attempt.getByRole("status")).toHaveText("The AI spam check would decide this one.");
+  await expect(attempt.getByLabel("From")).toHaveValue("e2e-kim@strangers.example");
+  await expect(attempt.getByLabel("Message")).toHaveValue("Can I export to CSV?");
+  await owner.keyboard.press("Escape");
+  await expect(attempt).toBeHidden();
 
   // Trying changed nothing. Now the emails: the blocked domain's, a stranger's with the phrase and a "giveaway" name go
   // to Spam; one with none of them reaches the inbox.

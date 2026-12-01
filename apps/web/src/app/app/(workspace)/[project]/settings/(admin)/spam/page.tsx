@@ -7,7 +7,7 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Spam · Settings" };
 
-/** Settings → Spam: the spam filter's block rules, allowed list and AI check, and a box to try a message against it (docs/plan.md, Inbox automation, W2 and W2b). */
+/** Settings → Spam: the spam filter's block rules, allowed list and AI check, and Try a message (docs/plan.md, Inbox automation, W2 and W2b). */
 export default async function SpamSettingsPage(props: PageProps<"/app/[project]/settings/spam">) {
   const { project: slug } = await props.params;
   const trpc = await serverCaller();
