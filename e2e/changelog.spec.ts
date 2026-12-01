@@ -102,6 +102,11 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   await title.press("Enter");
   await expect(title).toHaveValue("Dark mode is here, on every screen, following your system setting");
   expect((await title.boundingBox())!.height).toBeGreaterThan(oneLine * 1.5);
+  // The Enter that ends composing a word with an input method (Japanese, Chinese…) is left to it; a plain one isn't.
+  const enterHeld = (isComposing: boolean) =>
+    title.evaluate((box, composing) => !box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: composing, bubbles: true, cancelable: true })), isComposing);
+  expect(await enterHeld(true)).toBe(false);
+  expect(await enterHeld(false)).toBe(true);
   await title.fill("Dark mode is here");
   // Done typing the title (the bar steps aside while text is typed).
   await title.blur();
