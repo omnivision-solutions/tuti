@@ -53,8 +53,7 @@ export function SetupSpotlight({
   const [expanded, setExpanded] = useState(false);
   const count = steps.filter(settled).length;
   const heading = useRef<HTMLHeadingElement>(null);
-  // After Skip, or a step picked from the phone's list (which closes over it): the keyboard's focus goes to the step
-  // then shown, so it's read out.
+  // After Skip, or a step picked from the list: the keyboard's focus goes to the step then shown, so it's read out.
   const focusStep = useRef(false);
   useEffect(() => {
     if (focusStep.current) heading.current?.focus();
@@ -135,12 +134,12 @@ export function SetupSpotlight({
                         aria-current={step === shown ? "step" : undefined}
                         onClick={() => {
                           setOpened(step.key);
-                          if (listOpen) {
-                            setListOpen(false);
-                            // The step shown already: no new step to wait for.
-                            if (step === shown) heading.current?.focus();
-                            else focusStep.current = true;
-                          }
+                          setListOpen(false);
+                          // Focus goes to the step it opens: on a phone the list closes over the row, and from 44rem
+                          // the step comes before the list, so Tab goes on into its buttons. The step shown already:
+                          // no new step to wait for.
+                          if (step === shown) heading.current?.focus();
+                          else focusStep.current = true;
                         }}
                         className={cn(
                           "flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",

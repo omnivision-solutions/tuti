@@ -133,7 +133,7 @@ const PICTURES: Record<string, (props: { projectName: string; can: Can }) => Rea
           </div>
           <div className="py-1.5">
             <Got icon={MegaphoneIcon} label="Changelog entry drafted" done />
-            <Got icon={LightbulbIcon} label="Post completed" done />
+            <Got icon={LightbulbIcon} label="Post moved to In progress" done />
             <Got icon={BookOpenIcon} label="Article updated" done />
           </div>
         </>

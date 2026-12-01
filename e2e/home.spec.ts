@@ -272,6 +272,12 @@ test("a new project: Home leads with sample content and each setup step's action
   await expect(setup.getByText("Step 3 of 10")).toBeVisible();
   await expect(setup.getByText("The start of your help center.")).toBeVisible();
   await expect(setup.getByRole("link", { name: "Write" })).toHaveAttribute("href", `/app/${slug}/docs/new`);
+  // Picked with the keyboard, focus goes to the step (before the list), so Tab goes on to its button.
+  await rows.filter({ hasText: "Publish an article" }).focus();
+  await owner.keyboard.press("Enter");
+  await expect(shown).toBeFocused();
+  await owner.keyboard.press("Tab");
+  await expect(setup.getByRole("link", { name: "Write" })).toBeFocused();
   // Its buttons are read with its step.
   await expect(setup.getByRole("link", { name: "Write" })).toHaveAccessibleDescription("Publish an article");
   // The question is asked where Ask AI is, the portal's help center: another site, in a new tab.
