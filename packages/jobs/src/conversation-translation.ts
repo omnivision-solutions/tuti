@@ -1,6 +1,6 @@
 import { hasTextToTranslate, translateText } from "@tuti/content";
 import { INBOX_CHANNEL, prisma } from "@tuti/db";
-import { aiEnabled, complete, type JobInput, log as serverLog, providerDidNotAnswer } from "@tuti/shared";
+import { aiEnabled, complete, config, decide, decisionsAvailable, type DecisionQuestion, type JobInput, log as serverLog, providerDidNotAnswer } from "@tuti/shared";
 
 import { aiFor } from "./ai-usage";
 import { OutOfCredits } from "./credits";
@@ -59,6 +59,69 @@ const translationTokens = (user: string) => Math.max(DEFAULT_TOKENS, Math.min(Ma
  * again), so each request gets at most 45: 90 together, and the team hears the provider didn't answer rather than the proxy's error.
  */
 const REPLY_TIMEOUT_MS = 45_000;
+
+/**
+ * Before a message is translated, a decision model says whether the customer's own text needs it: most messages are in
+ * the team's language already, and a decision costs a small part of a translation. It also judges only what the
+ * customer wrote now, so an English reply over a quoted German email, or under a foreign signature, isn't "translated".
+ * The model (the config file's `ai.translationCheck`, `off` for none) and the cut-off were chosen by an evaluation on a
+ * labelled set of messages.
+ */
+const GATE_CUT = 0.25;
+/**
+ * What the decision model reads of a message: all of it up to this, else its start and end with a marker between, so
+ * text a customer wrote after a long paste (a stack trace, a log) is judged too.
+ */
+const GATE_CHARS = 4_000;
+const gateText = (body: string) => (body.length <= GATE_CHARS ? body : `${body.slice(0, GATE_CHARS / 2)}\n[…]\n${body.slice(-GATE_CHARS / 2)}`);
+
+function gateQuestion(team: string): Record<string, DecisionQuestion> {
+  return {
+    needs_translation: {
+      type: "noul",
+      instructions: `A customer's message to a support team whose members read ${team}. Does the customer's own new text need translating into ${team} for the team to read it? Judge only what the customer wrote now: ignore quoted earlier emails, reply headers ("On … wrote:", "From: … Sent: …", in any language), signatures, legal disclaimers, "Sent from my phone" lines, logs, code, URLs and names. ${team} with a few foreign words or a foreign greeting needs no translation.`,
+      criteria: {
+        true: `The customer's own new text is mostly in a language other than ${team} (romanised text, such as Hinglish or romaji, counts as that language).`,
+        false: `The customer's own new text is in ${team}, or has no words to translate.`,
+      },
+    },
+    // "No" above covers two cases: written in the team's language (the conversation's language follows) and nothing of
+    // their own (a pasted log, a forwarded email: the conversation keeps its language). Asked in the same request.
+    own_words: {
+      type: "noul",
+      instructions: "Did the customer write any words of their own in this message, beyond quoted earlier emails, reply headers, signatures, legal disclaimers, \"Sent from my phone\" lines, logs, code, URLs and names?",
+      criteria: {
+        true: "The customer wrote at least a sentence or a few words of their own.",
+        false: "The message is only quoted or pasted material, with nothing the customer wrote now.",
+      },
+    },
+  };
+}
+
+/** The decision model's verdict: whether to translate, and whether the customer wrote words of their own (when it doesn't). */
+type Check = { translate: boolean; ownWords: boolean };
+
+/**
+ * Whether a message needs translating into the team's language, by the decision model (charged as Translation). Where
+ * the server can't ask one (no OpenRouter), or it fails, the message is translated, as before: a foreign message is
+ * never left untranslated to save a request.
+ */
+async function checkMessage(projectId: string, body: string, teamLanguage: string): Promise<Check> {
+  const model = config().ai.translationCheck;
+  if (model === "off" || !decisionsAvailable()) {
+    return { translate: true, ownWords: true };
+  }
+  const team = languageName(teamLanguage);
+  try {
+    const { meter } = await aiFor(projectId, "translation");
+    const answers = await decide({ team_language: team, customer_message: gateText(body) }, gateQuestion(team), { meter, model, timeoutMs: 15_000 });
+    const [needs, own] = [answers.needs_translation, answers.own_words];
+    return { translate: needs?.type !== "noul" || needs.noul >= GATE_CUT, ownWords: own?.type !== "noul" || own.noul >= 0.5 };
+  } catch (error) {
+    serverLog.warn("Asking whether a message needs translating failed: translating it", { projectId, error });
+    return { translate: true, ownWords: true };
+  }
+}
 
 /** The model, for translateText: one request in the `translation` role, given up to `maxMs`. */
 async function asker(projectId: string, maxMs = Infinity) {
@@ -264,14 +327,14 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
   if (from && sameLanguage(from, teamLanguage)) {
     return { skipped: "in the team's language" };
   }
-  const settle = async (data: { teamText?: string | null; language?: string | null; translationError?: string | null }, language?: string) => {
+  const settle = async (data: { teamText?: string | null; language?: string | null; translationError?: string | null; ownWords?: false }, language?: string) => {
     await prisma.$transaction([
       prisma.conversationMessage.update({ where: { id: messageId }, data }),
       // The customer's language is their newest message's: a retry of an older one finishing late doesn't take it back.
       ...(language
         ? [
             prisma.conversation.updateMany({
-              where: { id: conversation.id, messages: { none: { author: "USER", createdAt: { gt: message.createdAt }, language: { not: null } } } },
+              where: { id: conversation.id, messages: { none: { author: "USER", createdAt: { gt: message.createdAt }, language: { not: null }, OR: [{ ownWords: null }, { ownWords: true }] } } },
               data: { language },
             }),
           ]
@@ -285,17 +348,31 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
     ask = await asker(message.projectId);
   } catch (error) {
     if (error instanceof OutOfCredits) {
+      // Even one whose language isn't known (the decision model would say): it says why, so Try again can translate it
+      // once there are credits, and the team's notices about it don't wait for a translation that isn't coming.
       await settle({ translationError: "Out of credits" });
       // A failure, so the reason stays for Try again (a skip would clear it).
       return { failed: "out of credits" };
     }
     throw error;
   }
+  // Its language unknown (long enough to tell): the decision model says first whether there's anything to translate.
+  const check = from ? null : await checkMessage(message.projectId, message.body, teamLanguage);
+  if (check?.ownWords && !check.translate) {
+    // Written in the team's language: the customer's language is the team's now, so replies go out as written.
+    await settle({ language: teamLanguage, translationError: null }, teamLanguage);
+    return { skipped: "in the team's language" };
+  }
   const result = await translateText(message.body, { ...(from && { from: languageName(from) }), to: languageName(teamLanguage), about: ABOUT_MESSAGE, ask });
+  // Nothing of their own (a forwarded email, a pasted log): translated as before (a foreign one is still read in the
+  // team's language), and its language kept (so it's settled), but marked as not the customer's: it never sets the
+  // conversation's, nor stops an older message's settling later from setting it.
   const language = from ?? (result.detected ? languageCode(result.detected) : null);
+  const notTheirs = check && !check.ownWords ? ({ ownWords: false } as const) : {};
+  const theirs = (code: string | null) => (check && !check.ownWords ? undefined : (code ?? undefined));
   if (language && sameLanguage(language, teamLanguage)) {
     // Already the team's: nothing to show, but the conversation now knows its customer's language.
-    await settle({ language, translationError: null }, language);
+    await settle({ language, translationError: null, ...notTheirs }, theirs(language));
     return { skipped: "in the team's language" };
   }
   if (result.providerError && !lastTry) {
@@ -305,18 +382,18 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
   if (result.problem || result.providerError) {
     const why = result.providerError ? "The translation provider didn't answer" : `The translation failed its checks: ${result.problem!.reason}`;
     log.warn(`Translating message ${messageId}: ${why}`);
-    await settle({ language, translationError: why.slice(0, 500) }, language ?? undefined);
+    await settle({ language, translationError: why.slice(0, 500), ...notTheirs }, theirs(language));
     return { failed: why };
   }
   // A message that was only links, code or numbers comes back as it was: nothing to translate, but its language (where
   // the model said) is kept, so a page waiting on Try again sees it settled.
   if (result.text === message.body) {
     if (language) {
-      await settle({ language, translationError: null }, language);
+      await settle({ language, translationError: null, ...notTheirs }, theirs(language));
     }
     return { skipped: "nothing to translate" };
   }
-  await settle({ teamText: result.text, language, translationError: null }, language ?? undefined);
+  await settle({ teamText: result.text, language, translationError: null, ...notTheirs }, theirs(language));
   return { translated: language ?? "unknown" };
 }
 

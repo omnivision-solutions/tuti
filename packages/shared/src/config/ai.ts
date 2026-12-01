@@ -4,6 +4,9 @@ import type { AiRole } from "../ai";
 
 const model = (description: string) => z.string().trim().min(1).max(200).nullable().describe(description).default(null);
 
+/** The decision model asking whether a customer's message needs translating, without `ai.translationCheck` (chosen by an evaluation). */
+export const DEFAULT_TRANSLATION_CHECK_MODEL = "typesafe/jev-1.14";
+
 /** The AI image generator's model without `ai.imageModel` (docs/plan.md, AI image generator). */
 export const DEFAULT_IMAGE_MODEL = "google/gemini-nano-banana-2.1";
 
@@ -38,6 +41,11 @@ export const ai = z
         translation: model("Translating conversations' model, instead of `ai.model` (without either, openai/gpt-6.1-terra)"),
       })
       .prefault({}),
+    translationCheck: z
+      .string()
+      .regex(/^\S{1,200}$/, "a model id, or off")
+      .describe("Before a customer\'s message is translated, the decision model asked whether it needs it (a Decisions API model through OpenRouter); messages in the team\'s language then cost a decision rather than a translation. `off`, or without OpenRouter, every message long enough to tell is translated (a model id, or off)")
+      .default(DEFAULT_TRANSLATION_CHECK_MODEL),
     imageModel: z
       .string()
       .trim()
