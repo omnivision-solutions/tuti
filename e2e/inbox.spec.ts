@@ -1120,6 +1120,11 @@ test("until a conversation opens, the pane beside the list has the Inbox's numbe
   await expect(pane.getByText("Nothing needs a reply. New conversations from your widget, email and API will appear here.")).toBeVisible();
   await expect(list.getByText("New conversations show up here as they come in.")).toBeHidden();
   await shots("inbox-stats-empty");
+  // The list's foot: J and K's keys alone, named, beside the pane they open conversations in; with the list alone, nothing.
+  const foot = owner.locator(".inbox-list-footer");
+  await expect(foot).toHaveText(/^\s*J\s*K\s*: next and previous conversation\s*$/);
+  await owner.setViewportSize({ width: 1024, height: 800 });
+  await expect(foot).toBeHidden();
 
   // Kept across a change of view, the numbers' pane keeps its place on Back to a view it was never scrolled in.
   await owner.setViewportSize({ width: 1280, height: 420 });
