@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import type { Locator, Page } from "@playwright/test";
+
 import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
@@ -106,53 +108,144 @@ test("a reader reads an article in German at its German address, and in French s
   await checkpoint(reader, "article-not-in-french-phone");
 });
 
-/** The team writes an article's German in its editor (docs/plan.md L11): the language pill, a draft, then published. */
-test("the team writes a published article's German from its editor's language pill: a draft, then published", async ({ browser }, testInfo) => {
+/** Where the editor's frame sits: its toolbar, its language row, its text column and the title's field in it. */
+async function frame(page: Page) {
+  const box = async (locator: Locator) => {
+    const { x, y, width, height } = (await locator.boundingBox())!;
+    return { x, y, width, height };
+  };
+  return {
+    toolbar: await box(page.locator("#article-toolbar")),
+    row: await box(page.getByRole("group", { name: "Language" })),
+    // Its place and width (its height is its text's).
+    column: { ...(await box(page.locator(".docs-article-form"))), height: undefined },
+    title: await box(page.getByRole("textbox", { name: "Title" })),
+  };
+}
+
+/**
+ * The team writes an article's German in its editor (docs/plan.md L11): the language picker in the row under the toolbar,
+ * a draft, then published. Switching language changes the words only: the toolbar, the row and the text column stay where
+ * they are, on a desktop and a phone; with one language there's no row.
+ */
+test("the team writes a published article's German from its editor's language picker, in the same frame as its English", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
   const api = await apiFor(team, slug);
-  // German written by the team (Manual): nothing goes to the model.
-  await api("/languages", { languages: [{ code: "de", newPages: "manual" }] }, "PATCH");
   const { slug: article } = await api("/articles", { title: "Getting paid", body: "Payouts go out every Monday." });
   await api(`/articles/${article}/publish`, {});
 
+  // One language: no row, the toolbar sits on the text.
   await team.setViewportSize({ width: 1280, height: 800 });
   await team.goto(`${APP_URL}/app/${slug}/docs/${article}`);
-  // The pill: English, and Deutsch not written yet.
+  await expect(team.getByRole("textbox", { name: "Title" })).toHaveValue("Getting paid");
+  await expect(team.getByRole("group", { name: "Language" })).toHaveCount(0);
+  await checkpoint(team, "team-article-one-language");
+
+  // German written by the team (Manual): nothing goes to the model.
+  await api("/languages", { languages: [{ code: "de", newPages: "manual" }] }, "PATCH");
+  await team.reload();
+  const row = team.getByRole("group", { name: "Language" });
+  await expect(row).toContainText("Default language·Deutsch not written yet");
+  const english = await frame(team);
+  // The picker: English first (the default), Deutsch not written yet, then the languages' settings.
   await team.getByRole("button", { name: "Language: English" }).click();
-  await expect(team.getByRole("menuitem", { name: /Deutsch/ })).toContainText("Not written");
+  await expect(team.getByRole("menuitem", { name: /English/ })).toContainText("Default");
+  await expect(team.getByRole("menuitem", { name: /Deutsch/ })).toContainText("Not written yet");
+  await expect(team.getByRole("menuitem", { name: "Manage languages…" })).toHaveAttribute("href", `/app/${slug}/settings/languages`);
   await team.getByRole("menuitem", { name: /Deutsch/ }).click();
   await expect(team).toHaveURL(/\?language=de$/);
-  await expect(team.getByText("Not written yet: it starts as the English text.")).toBeVisible();
-  // It starts as the English text, to write over.
+  await expect(row).toContainText("Not written yet: starts as English·Keep up to date");
+  // It starts as the English text, to write over, in the same frame: the formatting tools there too.
   const title = team.getByRole("textbox", { name: "Title" });
   await expect(title).toHaveValue("Getting paid");
+  await expect(team.locator("#article-toolbar").getByRole("toolbar", { name: "Formatting" })).toBeVisible();
+  expect(await frame(team)).toEqual(english);
+  await expect(team.getByRole("complementary", { name: "Version settings" })).toHaveCount(0);
   await title.fill("Bezahlt werden");
   await team.getByRole("textbox", { name: "Text" }).fill("Auszahlungen gehen jeden Montag raus.");
-  await checkpoint(team, "team-article-version");
   await team.getByRole("button", { name: "Save draft" }).click();
-  await expect(team.getByText("Not published yet: readers get the English text until you publish it.")).toBeVisible();
-  await expect(team.getByRole("switch", { name: /Keep up to date/ })).not.toBeChecked();
+  await expect(row).toContainText("Not published yet");
+  await expect(row.getByRole("switch", { name: "Keep up to date" })).not.toBeChecked();
+  // The top bar says where the German stands, as it does for the English: a draft, not on the help center yet.
+  const badge = team.locator(".docs-editor-state [data-slot=badge]");
+  const open = team.locator(".docs-editor-state").getByRole("link", { name: "Open on help center" });
+  await expect(badge).toHaveText("Draft");
+  await expect(open).toHaveCount(0);
+  // More actions: back to English, and not on the help center yet.
+  const more = team.getByRole("button", { name: "More actions" });
+  await more.click();
+  await expect(team.getByRole("menuitem", { name: "Edit in English" })).toHaveAttribute("href", `/app/${slug}/docs/${article}`);
+  await expect(team.getByRole("menuitem", { name: "View on help center" })).toHaveCount(0);
+  await team.keyboard.press("Escape");
 
   await team.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(team.getByRole("region", { name: /Notifications/ }).getByText("Published", { exact: true })).toBeVisible();
-  await team.getByRole("button", { name: "Language: Deutsch" }).click();
-  await expect(team.getByRole("menuitem", { name: /Deutsch/ })).toContainText("Written by your team");
+  await expect(row).toContainText("Edited by hand·Keep up to date");
+  await expect(badge).toHaveText("Published");
+  await expect(open).toHaveAttribute("href", new RegExp(`/de/docs/${article}$`));
+  // Published: More actions opens it on the help center too.
+  await more.click();
+  await expect(team.getByRole("menuitem", { name: "View on help center" })).toHaveAttribute("href", new RegExp(`/de/docs/${article}$`));
   await team.keyboard.press("Escape");
+  await checkpoint(team, "team-article-version", { toasts: false });
+  await team.getByRole("button", { name: "Language: Deutsch" }).click();
+  await expect(team.getByRole("menuitem", { name: /Deutsch/ })).toContainText("Edited by hand");
+  await checkpoint(team, "team-article-version-picker", { fullPage: false, toasts: false });
+  await team.keyboard.press("Escape");
+  // A later edit, saved: unpublished changes.
+  await team.getByRole("textbox", { name: "Text" }).fill("Auszahlungen gehen jeden Montag raus. Ohne Gebühren.");
+  await team.getByRole("button", { name: "Save draft" }).click();
+  await expect(badge).toHaveText("Unpublished changes");
 
-  // On a phone: the pill under the top bar, Save draft and Publish in it.
+  // A long text keeps its place on a save: the saved text mounts the form afresh, and the view stays where it was.
+  const text = team.getByRole("textbox", { name: "Text" });
+  await text.click();
+  await team.keyboard.press("ControlOrMeta+End");
+  // Pasted, as forty paragraphs.
+  await text.evaluate((element, html) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/html", html);
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  }, Array.from({ length: 40 }, (_, line) => `<p>Absatz ${line + 1}.</p>`).join(""));
+  await expect(text.getByText("Absatz 40.", { exact: true })).toBeAttached();
+  // Saved, and the form the save's new read mounts in place (the one there now marked).
+  const form = team.locator("form#changelog-version");
+  const saved = async () => {
+    await form.evaluate((element) => element.setAttribute("data-before-save", ""));
+    await team.getByRole("button", { name: "Save draft" }).click();
+    await expect(team.locator("form#changelog-version:not([data-before-save])")).toHaveCount(1);
+  };
+  await saved();
+  const scroller = team.locator(".docs-editor-scroll");
+  await text.getByText("Absatz 30.", { exact: true }).scrollIntoViewIfNeeded();
+  await text.getByText("Absatz 30.", { exact: true }).click();
+  await team.keyboard.press("End");
+  await team.keyboard.type("!");
+  const top = await scroller.evaluate((element) => element.scrollTop);
+  expect(top).toBeGreaterThan(200);
+  await saved();
+  await expect(text.getByText("Absatz 30.!", { exact: true })).toBeVisible();
+  expect(await scroller.evaluate((element) => element.scrollTop)).toBe(top);
+
+  // On a phone: the same row under the toolbar, one line; Save draft and Publish in the top bar.
   await team.setViewportSize({ width: 390, height: 844 });
   await team.reload();
-  await expect(team.getByRole("button", { name: "Language: Deutsch" })).toBeVisible();
   await expect(title).toHaveValue("Bezahlt werden");
+  await expect(row).toBeVisible();
+  const german = await frame(team);
+  expect(german.row.height).toBe(english.row.height);
   await checkpoint(team, "team-article-version-phone", { fullPage: false });
-  // Back to English: its own editor.
+  // Back to English: its own editor, in the same frame.
   await team.getByRole("button", { name: "Language: Deutsch" }).click();
   await team.getByRole("menuitem", { name: /English/ }).click();
   await expect(team).not.toHaveURL(/language=/);
-  await expect(team.getByRole("textbox", { name: "Title" })).toHaveValue("Getting paid");
+  await expect(title).toHaveValue("Getting paid");
+  await expect(row).toContainText("Default language·Deutsch edited by hand");
+  expect(await frame(team)).toEqual(german);
+  await checkpoint(team, "team-article-english-phone", { fullPage: false });
 });
 
 /** A text of paragraphs and sections ([heading, text]). */
@@ -167,8 +260,8 @@ const textOf = (intro: string, ...parts: [string, string][]) => ({
   ],
 });
 
-/** Sections behind English (docs/plan.md L11): the orange line, Show changes, Publish asking keep or take, Update those sections. */
-test("English changes a section of the team's German: the orange line shows what changed, Publish asks to keep the edit, and Update those sections translates it", async ({ browser }, testInfo) => {
+/** Sections behind English (docs/plan.md L11): the language row says so, More actions shows what changed, Publish asks keep or take, Update from English. */
+test("English changes a section of the team's German: the language row says so, More actions shows what changed, Publish asks to keep the edit, and Update from English translates it", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
@@ -186,9 +279,11 @@ test("English changes a section of the team's German: the orange line shows what
 
   await team.setViewportSize({ width: 1280, height: 800 });
   await team.goto(`${APP_URL}/app/${slug}/docs/${article}?language=de`);
-  await expect(team.getByText("English changed in 1 section since this was edited.")).toBeVisible();
-  // Show changes: Fees' English then and now.
-  await team.getByRole("button", { name: "Show changes" }).click();
+  const row = team.getByRole("group", { name: "Language" });
+  await expect(row).toContainText("Edited by hand·Keep up to date·English changed in 1 section");
+  // What changed in English, under More actions: Fees' English then and now.
+  await team.getByRole("button", { name: "More actions" }).click();
+  await team.getByRole("menuitem", { name: "What changed in English" }).click();
   const changes = team.getByRole("dialog", { name: "What changed in English" });
   await expect(changes.getByText("Fees", { exact: true })).toBeVisible();
   await expect(changes.getByText("Fees are free for a year.")).toBeVisible();
@@ -207,22 +302,22 @@ test("English changes a section of the team's German: the orange line shows what
   await fees.uncheck();
   await asking.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(team.getByRole("region", { name: /Notifications/ }).getByText("Published", { exact: true })).toBeVisible();
-  await expect(team.getByText("English changed in 1 section since this was edited.")).toBeVisible();
+  await expect(row).toContainText("English changed in 1 section");
   await expect(team.getByRole("textbox", { name: "Text" })).toContainText("Es gibt keine Gebühren.");
 
-  // On a phone: the line and its actions wrap under it.
+  // On a phone: the row stays one line, scrolling sideways to Update from English.
   await team.setViewportSize({ width: 390, height: 844 });
   await checkpoint(team, "team-article-version-behind-phone", { fullPage: false });
 
-  // Update those sections: Fees translated again.
+  // Update from English: Fees translated again.
   // Only that section is asked for: its heading and its paragraph.
   await nextModelReply(JSON.stringify({ segments: { 1: "Gebühren", 2: "Gebühren sind ein Jahr lang kostenlos." } }), "Fees are free for a year.");
-  await team.getByRole("button", { name: "Update those sections" }).click();
+  await row.getByRole("button", { name: "Update from English" }).click();
   await team.getByRole("alertdialog", { name: "Translate those sections again?" }).getByRole("button", { name: "Translate again" }).click();
   await expect(team.getByRole("region", { name: /Notifications/ }).getByText("Sections sent for translation")).toBeVisible();
   // Translated in the background: once the job has written it, the page read again shows it.
   await expect.poll(async () => JSON.stringify(await api(`/articles/${article}/languages/de`, undefined, "GET"))).toContain("Gebühren sind ein Jahr lang kostenlos.");
   await team.reload();
   await expect(team.getByRole("textbox", { name: "Text" })).toContainText("Gebühren sind ein Jahr lang kostenlos.");
-  await expect(team.getByText("English changed in 1 section since this was edited.")).toBeHidden();
+  await expect(row).not.toContainText("English changed");
 });
