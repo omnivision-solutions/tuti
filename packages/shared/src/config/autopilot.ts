@@ -74,7 +74,7 @@ export const CODE_CHANGES_SETTINGS = {
       maybe: probability(0.65, "Linking a post: below this the pull request isn't linked to it at all (links are only applied by themselves, see `autopilot.decisions.autoLink`)"),
       likely: probability(0.85, "Linking a post: an applied link is labelled likely from this probability"),
     },
-    autoLink: probability(0.95, 'A link Autopilot applies by itself from this probability (with "Link posts by itself" on); at least `autopilot.decisions.links.maybe`'),
+    autoLink: probability(0.95, 'A link Autopilot applies by itself from this probability (with "Link posts" on); at least `autopilot.decisions.links.maybe`'),
   },
   propose: {
     // Chosen for the docs agent on the evaluation set.

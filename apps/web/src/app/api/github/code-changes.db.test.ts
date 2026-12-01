@@ -1462,7 +1462,7 @@ describe("deciding", () => {
     expect(await changes()).toContainEqual(expect.objectContaining({ number: 25, state: "NOTHING_TO_DO" }));
   });
 
-  test("\"Link posts by itself\" turned off while the analysis runs: the sure link isn't kept waiting, where the review would never show it", async () => {
+  test("\"Link posts\" turned off while the analysis runs: the sure link isn't kept waiting, where the review would never show it", async () => {
     github.pullRequest(repo, pullRequest(21));
     model.decide(USERS);
     model.reply(SUMMARY);

@@ -117,7 +117,7 @@ export default async function AutopilotSettingsPage(props: PageProps<"/app/[proj
           />
         </SettingsCard>
       )}
-      <SettingsCard title="How it's doing">
+      <SettingsCard title="How it's doing" info="Kept as written: not edited before approving, nor undone since.">
         <SettingBlock>
           <p className="text-sm text-muted-foreground">{autopilotRecordText(record)}</p>
         </SettingBlock>

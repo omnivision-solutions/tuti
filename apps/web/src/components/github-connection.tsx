@@ -344,7 +344,7 @@ export function CodeChangeSwitch({
   const router = useRouter();
   const id = setting === "analysis" ? "analyse-code-changes" : "auto-apply-links";
   return (
-    <SettingRow label={setting === "analysis" ? "Analyse merged pull requests" : "Link posts by itself"} htmlFor={id} inline>
+    <SettingRow label={setting === "analysis" ? "Analyse merged pull requests" : "Link posts"} htmlFor={id} inline>
       <Switch
         id={id}
         checked={checked}

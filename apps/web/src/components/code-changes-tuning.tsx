@@ -41,22 +41,21 @@ const field = (value: Value["value"], range: Value["range"]) => (typeof value ==
 const overridden = (value: Value) => value.saved !== null && (value.saved !== value.default || value.clamped);
 
 /**
- * Each value's row (named by `labels`, `TUNING`'s, as everywhere else): one line on its tradeoff, and for a number what its field says
- * after it (`unit`; a probability's "%" and a count's range otherwise) with the field's width and the room kept for
- * that. `info`: what takes longer to say.
+ * Each value's row (named by `labels`, `TUNING`'s, as everywhere else): its tradeoff behind the label's ⓘ (`info`), and for
+ * a number what its field says after it (`unit`; a probability's "%" and a count's range otherwise) with the field's
+ * width and the room kept for that (a row with its own `unit` says its range behind the ⓘ).
  */
-const ROWS: Record<Key, { line: string; unit?: string; field?: string; info?: string }> = {
-  "propose.edit.maybe": { line: "Lower catches more; higher means fewer to review." },
-  "propose.newArticle.maybe": { line: "Lower fills more gaps; higher avoids duplicates." },
-  "redecide.whenNewArticle": { line: "Lower checks more and costs more." },
-  "decide.rounds": { line: "More finds more, costs more." },
-  "write.rounds": { line: "More is closer to the product, costs more." },
-  "decide.reasoning": { line: "Better on hard changes, slower." },
+const ROWS: Record<Key, { info: string; unit?: string; field?: string }> = {
+  "propose.edit.maybe": { info: "Lower catches more; higher means fewer to review." },
+  "propose.newArticle.maybe": { info: "Lower fills more gaps; higher avoids duplicates." },
+  "redecide.whenNewArticle": { info: "Lower checks more and costs more." },
+  "decide.rounds": { info: "More finds more, costs more." },
+  "write.rounds": { info: "More is closer to the product, costs more." },
+  "decide.reasoning": { info: "Better on hard changes, slower." },
   "context.diffChars": {
-    line: "Characters of the diff read at once.",
+    info: "Characters of the diff read at once. Autopilot looks up the rest for the docs, but what the changelog and posts hear about is decided from this much only (20,000 characters at most).",
     unit: "chars",
     field: "w-36 pr-14",
-    info: "Autopilot looks up the rest for the docs, but what the changelog and posts hear about is decided from this much only (20,000 characters at most).",
   },
 };
 const KEYS = Object.keys(ROWS) as Key[];
@@ -326,7 +325,7 @@ function TuningCards({ tuning, labels, resets, onReset }: Pick<Props, "tuning" |
   const row = (key: Key) => {
     const value = tuning.values[key];
     const { range } = value;
-    const { line, info } = ROWS[key];
+    const { info } = ROWS[key];
     const label = labels[key];
     const own = stored(value);
     const id = `tuning-${key}`;
@@ -339,20 +338,17 @@ function TuningCards({ tuning, labels, resets, onReset }: Pick<Props, "tuning" |
         key={key}
         label={range.kind === "options" ? <span id={`${id}-label`}>{label}</span> : label}
         htmlFor={range.kind === "options" ? undefined : id}
-        // The range goes with what's behind the ⓘ, where the field has no room for it.
-        info={info && `${info} ${between![0]!.toUpperCase()}${between!.slice(1)}.`}
+        // The range goes with what's behind the ⓘ where the field has no room for it.
+        info={ROWS[key].unit ? `${info} ${between![0]!.toUpperCase()}${between!.slice(1)}.` : info}
         // A number beside its label on phones too; Thinking's options go under it there.
         inline={range.kind !== "options"}
         description={
-          <span id={`${id}-help`}>
-            {line}
-            {changed && (
-              <span className="block font-medium text-foreground">
-                Changed from {shown(value.default, range)}
-                {value.clamped && `: saved past this server's range, so it's used as ${shown(value.saved!, range)}`}
-              </span>
-            )}
-          </span>
+          changed && (
+            <span id={`${id}-help`} className="font-medium text-foreground">
+              Changed from {shown(value.default, range)}
+              {value.clamped && `: saved past this server's range, so it's used as ${shown(value.saved!, range)}`}
+            </span>
+          )
         }
       >
         {changed && onReset && (

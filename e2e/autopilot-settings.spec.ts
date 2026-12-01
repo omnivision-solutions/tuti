@@ -116,7 +116,7 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
   // post emails people.
   // On, what it does, what off means and a review's price (Checks on Sonnet, the server's own), read out with the switch.
   await expect(checks).toHaveAccessibleDescription("Reviews every article edit and double-checks new articles. Off, edits written from then on wait for your team. About 26 credits per edit reviewed");
-  for (const name of ["Analyse merged pull requests", "Link posts by itself", "Write drafts", "Publish article edits", "Post progress updates"]) {
+  for (const name of ["Analyse merged pull requests", "Link posts", "Write drafts", "Publish article edits", "Post progress updates"]) {
     await expect(owner.getByRole("switch", { name, exact: true })).toHaveAccessibleDescription("");
   }
   await expect(owner.getByRole("switch", { name: "Complete posts" })).toHaveAccessibleDescription("Emails the people who asked.");
