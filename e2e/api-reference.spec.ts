@@ -254,6 +254,15 @@ test("a reader opens an API reference's operation: its method, path and fields, 
     return own.left >= row.left && own.right <= row.right;
   });
   expect(inRow).toBe(true);
+  // A status in the middle, picked, is clear of the fades (3rem at each end with more).
+  await response.getByText("409", { exact: true }).click();
+  await expect(response.locator("[data-active]")).toHaveText("409");
+  const clear = await response.locator("[data-active]").evaluate((tab) => {
+    const [own, row] = [tab.getBoundingClientRect(), tab.parentElement!.getBoundingClientRect()];
+    return { left: own.left - row.left, right: row.right - own.right, more: tab.parentElement!.dataset.more ?? "" };
+  });
+  if (/start|both/.test(clear.more)) expect(clear.left).toBeGreaterThanOrEqual(48);
+  if (/end|both/.test(clear.more)) expect(clear.right).toBeGreaterThanOrEqual(48);
   await reader.setViewportSize({ width: 1440, height: 900 });
 
   // On a phone the examples come after the page, and the tree is in the menu.

@@ -19,7 +19,8 @@ export function ApiExampleCard({ label, title, examples }: { label: string; titl
   const name = useId();
   const [picked, setPicked] = useState(0);
   const shown = examples[picked] ?? examples[0]!;
-  // The tabs' row, too narrow for them all: it scrolls sideways (the wheel too), faded at the end with more, the picked one in view.
+  // The tabs' row, too narrow for them all: it scrolls sideways (the wheel too), faded at the end with more, the picked one in view
+  // (relative: the tabs' offsets are measured from the row).
   const tabs = useScrollingRow(picked, examples);
   return (
     <section
@@ -55,7 +56,7 @@ export function ApiExampleCard({ label, title, examples }: { label: string; titl
           </>
         ) : examples.length > 1 ? (
           // Radio buttons as tabs: arrow keys switch them, as an article's code tabs.
-          <div ref={tabs as React.RefObject<HTMLDivElement>} className={cn("-mb-px flex min-w-0 flex-1 gap-4 self-stretch", SCROLLING_ROW)}>
+          <div ref={tabs as React.RefObject<HTMLDivElement>} className={cn("relative -mb-px flex min-w-0 flex-1 gap-4 self-stretch", SCROLLING_ROW)}>
             {examples.map((example, i) => (
               <label
                 key={example.name}
