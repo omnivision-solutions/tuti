@@ -209,7 +209,8 @@ test("Make it yours: Skip opens Home without saving the logo or colour picked, a
   await expect(phone).toHaveAttribute("aria-pressed", "true");
   await pane.getByRole("button", { name: "Desktop", exact: true }).click();
   await owner.getByLabel("Colour", { exact: true }).fill("#7c3aed");
-  await expect.poll(primary).toBe("#7c3aed");
+  // Read once the step's frame (a new one, maybe still loading) has taken the look: not while it loads.
+  expect(await lookTaken()).toBe("#7c3aed");
   await owner.goBack();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
   // The new frame, once it has taken what the page sends it: the portal's own accent again.
