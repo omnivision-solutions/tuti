@@ -117,8 +117,8 @@ export function SetupSpotlight({
           );
         })}
       </div>
-      {/* The step: its picture over it until the step has room for both (60rem of the card: beside the list, the step gets 44rem), then beside it. */}
-      <div className="flex flex-col items-center gap-5 bg-linear-to-b from-soft to-card to-55% px-4 py-5 @min-[60rem]/setup:flex-row @min-[44rem]/setup:gap-7 @min-[44rem]/setup:bg-linear-135 @min-[44rem]/setup:from-card @min-[44rem]/setup:from-45% @min-[44rem]/setup:to-soft @min-[44rem]/setup:to-100% @min-[44rem]/setup:px-8 @min-[44rem]/setup:py-7">
+      {/* The step: its picture over it until the step has room for both (52rem of the card: beside the 16rem list, the text keeps about 14rem beside the picture), then beside it. */}
+      <div className="flex flex-col items-center gap-5 bg-linear-to-b from-soft to-card to-55% px-4 py-5 @min-[52rem]/setup:flex-row @min-[44rem]/setup:gap-7 @min-[44rem]/setup:bg-linear-135 @min-[44rem]/setup:from-card @min-[44rem]/setup:from-45% @min-[44rem]/setup:to-soft @min-[44rem]/setup:to-100% @min-[44rem]/setup:px-8 @min-[44rem]/setup:py-7">
         <div className="flex w-full min-w-0 flex-1 flex-col gap-2">
           <p className="text-sm text-muted-foreground">
             Step {steps.indexOf(shown) + 1} of {steps.length}
@@ -143,7 +143,7 @@ export function SetupSpotlight({
             )}
           </div>
         </div>
-        <div className="-order-1 shrink-0 @min-[60rem]/setup:order-none">
+        <div className="-order-1 shrink-0 @min-[52rem]/setup:order-none">
           <SetupPicture step={shown.key} projectName={projectName} />
         </div>
       </div>
