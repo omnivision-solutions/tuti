@@ -230,11 +230,16 @@ test("after setup, Settings → Import brings what's in Featurebase across any t
   await owner.setViewportSize({ width: 1440, height: 1000 });
   await checkpoint(owner, "settings-import");
 
-  // On a phone the tools go two a row (not seven squeezed), and nothing runs off the side.
+  // On a phone the tools go two a row (not seven squeezed), a part's row ends at its name (no empty line under it), and
+  // nothing runs off the side.
   await owner.setViewportSize({ width: 390, height: 844 });
   await expect.poll(async () => (await top("Ferndesk")) > (await top("Featurebase"))).toBe(true);
   expect(await top("Intercom")).toBe(await top("Featurebase"));
   expect((await tile("Featurebase").boundingBox())!.width).toBeGreaterThan(140);
+  const teamBox = (await teamRow.boundingBox())!;
+  const teamLabel = (await owner.locator('label[for="bring-team"]').boundingBox())!;
+  // The row's own padding (14px) under the name, not that and a line's gap.
+  expect(teamBox.y + teamBox.height - (teamLabel.y + teamLabel.height)).toBeLessThanOrEqual(16);
   expect(await owner.locator('[data-slot="pane-body"]').evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await checkpoint(owner, "settings-import-phone");
