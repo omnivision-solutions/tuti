@@ -329,7 +329,8 @@ the list picks none to approve at once.
   team or going out by themselves) and Reviewed, each in two sections, Feedback (posts
   on every board) then Help center (articles, and new articles' drafts), the ones that
   reach the most people first; and Activity, every merged pull request (those with
-  nothing to do folded away at the end, To review pointing to those not read yet).
+  nothing to do folded away at the end under the group label "Nothing to do · N" with
+  the app's chevron, To review pointing to those not read yet).
   Its list is a pane titled Autopilot (the page's heading while nothing is open beside it, a level-2 heading once
   something is), To review, Reviewed and Activity as pills in a row of their own under the title (the pane is too
   narrow for them beside it); they are tabs, not links (the rows' pages don't say which one they're in).
@@ -403,8 +404,9 @@ the list picks none to approve at once.
   articles", a bar) and at the end what it found, with Review in Autopilot. Its fix is a part of
   the article's review like a pull request's, named Verify. A pull request's
   activity page (`/autopilot/activity/<id>`) has its chip, what changed for users,
-  "Why Autopilot made this change" folded away, and what it touched as a tree (Help
-  center → collection → article, then Feedback), each opening its review. On phones
+  "Why" folded away (the app's chevron), and what it touched as a tree (Help
+  center → collection → article, then Feedback), each opening its review, then
+  "Changelog: <release>". On phones
   and tablets it's the list right under the page's title, then the page picked.
   Users is a pane (Panes): People and Companies as pills in its header, Sync from your app at its right end, its
   tables on the pane at its whole width: who (name, email, and their id from tablet width up), the properties the team
