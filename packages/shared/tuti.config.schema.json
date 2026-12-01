@@ -164,6 +164,12 @@
           },
           "additionalProperties": false
         },
+        "translationCheck": {
+          "default": "typesafe/jev-1.14",
+          "type": "string",
+          "pattern": "^\\S{1,200}$",
+          "description": "Before a customer's message is translated, the decision model asked whether it needs it (a Decisions API model through OpenRouter); messages in the team's language then cost a decision rather than a translation. `off`, or without OpenRouter, every message long enough to tell is translated (a model id, or off)"
+        },
         "imageModel": {
           "default": "google/gemini-nano-banana-2.1",
           "type": "string",
