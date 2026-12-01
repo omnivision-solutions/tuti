@@ -242,9 +242,12 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                 <EmptyState
                   title={q ? "No posts match your search" : board || group ? "No posts match" : tab === "open" ? "Nothing to triage" : tab === "duplicates" ? "No possible duplicates" : "No posts here"}
                   description={
-                    q || board || group
+                    // A search: its title and Clear search say it.
+                    q
                       ? undefined
-                      : tab === "duplicates"
+                      : board || group
+                        ? "Try another board or tab."
+                        : tab === "duplicates"
                         ? "Posts that may repeat an older one show here."
                         : "Posts show here when they have this status."
                   }
