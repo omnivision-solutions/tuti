@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { GripVerticalIcon } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { ArticleColumns, ChildCollectionRow, CollectionHeader, DocsArticleRows, NewArticleRow } from "@/components/docs-article-rows";
@@ -48,7 +47,6 @@ export default async function CollectionPage(props: PageProps<"/app/[project]/do
           </DocsArticleOrder>
         </Card>
       )}
-      {articles.length >= 2 && <p className="-mt-4 flex items-center gap-1.5 text-xs text-muted-foreground max-sm:hidden [@media(pointer:coarse)]:hidden"><GripVerticalIcon aria-hidden className="size-3.5" />Drag rows to reorder them; readers see this order.</p>}
     </>
   );
 }
