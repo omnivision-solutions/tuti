@@ -86,10 +86,11 @@ test("in Settings → Import from Frill, each part says what Frill has, a bad ke
   await createProject(owner, "Acme", slug);
   await owner.goto(`/app/${slug}/settings/import`);
   await owner.getByRole("radio", { name: "Frill", exact: true }).check();
-  // The few words on each part are Frill's: it gives no custom fields, and one board of ideas.
-  const brings = (part: string) => owner.locator('[data-slot="setting-row"]').filter({ has: owner.getByRole("checkbox", { name: part, exact: true }) }).locator('[data-slot="brings"]');
-  await expect(brings("Contacts")).toHaveText("Your users' names and email addresses");
-  await expect(brings("Feedback")).toHaveText("Your ideas, votes and comments, in one board");
+  // What each part brings, behind its ⓘ, is Frill's: one board of ideas.
+  const feedbackRow = owner.locator('[data-slot="setting-row"]').filter({ has: owner.getByRole("checkbox", { name: "Feedback", exact: true }) });
+  await feedbackRow.getByRole("button", { name: "More about this setting" }).click();
+  await expect(owner.getByText(/^Your ideas, with their statuses, votes, comments and images, in one board;/)).toBeVisible();
+  await owner.keyboard.press("Escape");
   // Asked only while Feedback is picked.
   const where = owner.getByRole("radiogroup", { name: "Ideas from Frill" });
   await expect(where).toHaveCount(0);

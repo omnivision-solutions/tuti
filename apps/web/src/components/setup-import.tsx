@@ -321,8 +321,8 @@ export function SetupImport({
       {noMedia && <p>This server has no media storage, so images and files can&apos;t come across: they&apos;re left out and counted.</p>}
     </>
   );
-  // Where the key is made (the help's first sentence) shows with its field; in Settings the rest of the help is behind the row's ⓘ.
-  const [where, ...more] = source?.credential.help.split(/(?<=\.) /) ?? [];
+  // Where the key is made (the help's first sentence) shows under the first run's field; in Settings all the help is behind the row's ⓘ.
+  const where = source?.credential.help.split(/(?<=\.) /)[0];
   // What to bring, and what some tools ask about it: Settings' card, and the first run's "Choose what to import".
   const partsCard = source && (
     <SettingsCard
@@ -336,7 +336,7 @@ export function SetupImport({
       }
     >
       {parts.map(([key, part]) => (
-        // What it brings in a few words on the row (under its name on phones); all of it behind the ⓘ.
+        // All it brings is behind the ⓘ; the first run adds it in a few words on the row (under its name on phones).
         <SettingRow
           key={key}
           htmlFor={`bring-${key}`}
@@ -355,9 +355,11 @@ export function SetupImport({
             </span>
           }
         >
-          <span data-slot="brings" className="text-sm text-muted-foreground">
-            {partBrings(source, key)}
-          </span>
+          {next && (
+            <span data-slot="brings" className="text-sm text-muted-foreground">
+              {partBrings(source, key)}
+            </span>
+          )}
         </SettingRow>
       ))}
       {asksPublish && (
@@ -438,21 +440,15 @@ export function SetupImport({
             <SettingRow
               label={source.credential.kind === "key" ? "API key" : "Address"}
               htmlFor={`${from}-key`}
-              info={more.length > 0 ? more.join(" ") : undefined}
+              info={source.credential.help}
               description={
-                <>
-                  {where}
-                  {source.credential.kind === "key" && (
-                    <>
-                      {" "}
-                      {/* A new tab, so the form stays as it is. */}
-                      <a href={source.credential.keysUrl} target="_blank" rel="noreferrer" className="font-medium text-primary underline underline-offset-4">
-                        Get your API key
-                        <span className="sr-only"> ({source.name}, opens in a new tab)</span>
-                      </a>
-                    </>
-                  )}
-                </>
+                source.credential.kind === "key" && (
+                  // A new tab, so the form stays as it is.
+                  <a href={source.credential.keysUrl} target="_blank" rel="noreferrer" className="font-medium text-primary underline underline-offset-4">
+                    Get your API key
+                    <span className="sr-only"> ({source.name}, opens in a new tab)</span>
+                  </a>
+                )
               }
             >
               <div className="flex w-72 flex-col gap-1.5">
