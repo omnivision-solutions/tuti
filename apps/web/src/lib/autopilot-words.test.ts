@@ -317,7 +317,7 @@ test("a part's chip says what became of it: Autopilot's own link, post update an
 test("How it's doing: nothing yet, one update, or several", () => {
   expect(autopilotRecordText({ kept: 0, of: 0, wentOut: false })).toMatch(/^Nothing has gone out yet\./);
   expect(autopilotRecordText({ kept: 0, of: 0, wentOut: true })).toMatch(/^Nothing it can count yet:/);
-  expect(autopilotRecordText({ kept: 1, of: 1, wentOut: true })).toBe("Its one update so far was kept as written.");
+  expect(autopilotRecordText({ kept: 1, of: 1, wentOut: true })).toBe("The one update it can count was kept as written.");
   expect(autopilotRecordText({ kept: 0, of: 1, wentOut: true })).toBe("The one update it can count was edited before approving, or undone since.");
   expect(autopilotRecordText({ kept: 3, of: 4, wentOut: true })).toBe("3 of its last 4 updates kept as written.");
 });

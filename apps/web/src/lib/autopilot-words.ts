@@ -508,7 +508,7 @@ export function autopilotRecordText({ kept, of, wentOut }: { kept: number; of: n
   }
   if (of === 1) {
     return kept === 1
-      ? "Its one update so far was kept as written."
+      ? "The one update it can count was kept as written."
       : "The one update it can count was edited before approving, or undone since.";
   }
   return `${kept} of its last ${plural(of, "update")} kept as written.`;
