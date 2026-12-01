@@ -206,7 +206,8 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
       })),
     },
   ];
-  const kinds = everyKind.filter((kind) => kind.total > 0);
+  // A kind with rows stays even if its count (a query of its own, not a snapshot with them) came back 0: the page looks each row's kind up.
+  const kinds = everyKind.filter((kind) => kind.total > 0 || kind.items.length > 0);
   // One kind: its rows as its list has them. All: the newest across kinds, oldest first.
   const attention = show
     ? (kinds.find((kind) => kind.key === show)?.items ?? [])
