@@ -188,7 +188,12 @@ test("Make it yours: Skip opens Home without saving the logo or colour picked, a
   // A colour picked and not saved goes with its step: Back to the step before, its portal has the default accent.
   const pane = owner.getByRole("region", { name: "Setup" });
   const portal = pane.frameLocator('iframe[title="Portal preview"]');
-  const primary = () => portal.locator("html").evaluate((html) => getComputedStyle(html).getPropertyValue("--primary").trim());
+  // A frame still loading (a step's new one) has no accent yet: polled again, not failed.
+  const primary = () =>
+    portal
+      .locator("html")
+      .evaluate((html) => getComputedStyle(html).getPropertyValue("--primary").trim())
+      .catch((error: Error) => (/Execution context was destroyed|Frame was detached/.test(error.message) ? "" : Promise.reject(error)));
   await owner.goto(`/app/${slug}/setup?step=use`);
   // The frame has taken what the page sends it once dark mode, posted after the look, shows: then its accent is the look's.
   const lookTaken = async () => {
