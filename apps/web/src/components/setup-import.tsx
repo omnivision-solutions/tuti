@@ -585,8 +585,19 @@ export function SetupImport({
           <ImportProgress projectSlug={projectSlug} run={shown} invitations={shown.invitationsToSend} />
         </div>
       )}
-      {/* The way on first: Import for a tool; Continue when starting fresh, while it runs and once it's done (importing again, more parts say, the other). */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* The way on last, on the right (one primary per screen): Import for a tool; Continue when starting fresh, while it
+          runs and once it's done. Before it, Skip, or Import again once one is done (more parts, say, or the other tool). */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {source && !running && shown?.state !== "done" && (
+          <Button type="button" variant="ghost" disabled={pending || skipping} focusableWhenDisabled onClick={skipImport}>
+            Skip
+          </Button>
+        )}
+        {source && !running && shown?.state === "done" && (
+          <Button type="submit" variant="outline" disabled={pending || chosen.length === 0} focusableWhenDisabled>
+            {submitLabel}
+          </Button>
+        )}
         {source && !running && shown?.state !== "done" && (
           <Button type="submit" disabled={pending || chosen.length === 0} focusableWhenDisabled>
             {submitLabel ?? "Import"}
@@ -603,16 +614,6 @@ export function SetupImport({
           <Link ref={continueRef} href={next} className={buttonVariants()}>
             Continue
           </Link>
-        )}
-        {source && !running && shown?.state === "done" && (
-          <Button type="submit" variant="outline" disabled={pending || chosen.length === 0} focusableWhenDisabled>
-            {submitLabel}
-          </Button>
-        )}
-        {source && !running && shown?.state !== "done" && (
-          <Button type="button" variant="ghost" disabled={pending || skipping} focusableWhenDisabled onClick={skipImport}>
-            Skip
-          </Button>
         )}
       </div>
     </form>
