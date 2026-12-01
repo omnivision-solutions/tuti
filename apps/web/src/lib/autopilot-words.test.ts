@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "vitest";
 
-import { afterButton, approvedSays, autopilotRecordText, undoQuestion, changeRow, draftPick, FOLLOWED_REASON, partState, plainWhy, completingWarning, progressWarning, dismissOrder, lookAgainIn, nothingToShow, outcomeOf, postWaits, publishFirst, commentToApprove, reviewItem, statusChange, undoWarning, updateChips, withPostUpdate } from "./autopilot-words";
+import { afterButton, approvedSays, autopilotRecordText, undoQuestion, changeRow, draftPick, partState, plainWhy, completingWarning, progressWarning, dismissOrder, lookAgainIn, nothingToShow, outcomeOf, postWaits, publishFirst, commentToApprove, reviewItem, statusChange, undoWarning, updateChips, withPostUpdate } from "./autopilot-words";
 
 const progress = (status: string, waitReason: string | null = null) =>
   ({ id: "u1", kind: "moves_forward", status, waitReason, auto: false, decidedBy: null, decidedAt: null, post: { title: "Dark mode" } }) as unknown as Parameters<typeof afterButton>[0][number];
@@ -279,6 +279,10 @@ test("a post's card says who stopped its update, a comment too long to post (App
   expect(
     postWaits({ kind: "moves_forward", parts: [pending("Another part of its update waits for you"), pending("Its post reaches 25 people or more")], text: "Out now.", commented: true, waitReason: "Another part of its update waits for you", reach: 41 }),
   ).toMatchObject({ followers: 41, lines: [] });
+  // One part asked about first, another waiting for its followers: the count still on the status line.
+  expect(
+    postWaits({ kind: "resolves", parts: [pending("Autopilot asks first for these", "resolves"), pending("Its post reaches 25 people or more")], text: "Out now.", commented: true, reach: 41, emails: 41 }),
+  ).toMatchObject({ followers: 41, lines: [] });
   // Fewer follow it now than the setting: no count, the setting it passed.
   expect(
     postWaits({ kind: "moves_forward", parts: [pending("Its post reaches 25 people or more")], text: "Out now.", commented: true, reach: 18 }),
@@ -305,7 +309,7 @@ test("a part's chip says what became of it: Autopilot's own link, post update an
   expect(applied("moves_forward", false)).toBe("Approved by Sam");
   expect(partState({ status: "pending", kind: "moves_forward", auto: false, number: 7, waitReason: "Less than 95% sure" })).toBe("Waits for you");
   // A post's part waiting for its followers: its popover says it waits, the card how many follow.
-  expect(partState({ status: "pending", kind: "moves_forward", auto: false, number: 7, waitReason: "Its post reaches 25 people or more" }, 41).replace(FOLLOWED_REASON, "")).toBe("Waits for you");
+  expect(partState({ status: "pending", kind: "moves_forward", auto: false, number: 7, waitReason: "Its post reaches 25 people or more" }, 41)).toBe("Waits for you");
   expect(partState({ status: "pending", kind: "article_edit", auto: false, number: 7, waitReason: "Its article was read 200 times or more in 30 days" }, 230)).toBe("Waits for you: Read 230 times in the last 30 days");
   expect(partState({ status: "dismissed", kind: "moves_forward", auto: false, number: 7, decidedBy: "Sam", dismissReason: "Not this time" })).toBe("Dismissed by Sam: Not this time");
 });
