@@ -74,6 +74,8 @@ test("a board's posts are private to their author and the team; the team makes o
   await owner.getByRole("listitem").filter({ hasText: "Bug reports" }).getByRole("button", { name: "Edit" }).click();
   const edit = owner.getByRole("dialog", { name: "Edit board" });
   // That posts already on it keep theirs, it says only once the choice changes.
+  // The saved choice's line first (so the dialog is drawn), then nothing about posts already on it until the choice changes.
+  await expect(edit.getByText("Only the person who posted each one and your team see it.", { exact: true })).toBeVisible();
   await expect(edit.getByText("Posts already on it keep theirs.", { exact: false })).toHaveCount(0);
   await edit.getByRole("combobox", { name: "Who sees new posts" }).click();
   await owner.getByRole("option", { name: "Team only" }).click();
