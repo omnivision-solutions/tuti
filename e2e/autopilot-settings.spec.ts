@@ -213,6 +213,10 @@ test("Autopilot's limits read as sentences with their unit in the field and save
 
   // The cards: what it does by itself, when it waits, who gets its emails.
   await expect(pane.getByRole("heading", { level: 2 })).toHaveText(["Does by itself", "Waits for your team when", "Emails", "How it's doing"]);
+  // How it's doing says what "kept as written" means behind its ⓘ.
+  await pane.locator("section", { has: owner.getByRole("heading", { name: "How it's doing" }) }).getByRole("button", { name: "More about this setting" }).click();
+  await expect(owner.getByText("Kept as written: not edited before approving, nor undone since. New articles, and drafts finished in the editor, aren't counted.")).toBeVisible();
+  await owner.keyboard.press("Escape");
   // Each limit is a sentence: its label, then the number with its unit in the field (read out with it).
   const limits = [
     ["It's less sure than", "%", "95"],
