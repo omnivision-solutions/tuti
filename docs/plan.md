@@ -1298,6 +1298,76 @@ Decided (2026-12-01), from mocks of each:
 - [ ] O9. "Make it yours" as the third screen (logo and colour, saved as Settings → Branding saves them), ending on Home; the widget and team screens go, their addresses opening Settings → Widget and Settings → Team
 - Tests: database tests for each done check, the order, Skip (two at once both stay), a finished project staying finished, and Home's numbers (for a team using everything, with and without a server whose AI can answer; one using only Feedback; and one using only Changelog, which has none); the new-project journey goes through the three screens and ends on Home with its steps ticked; Home's journey skips a step and filters the list
 
+## Less text, one look: the sixth screen review (asked 2026-12-01)
+
+Many screens carry so much explanation that they look busy, and the same job is drawn in different ways from one screen to the next. Every screen of the team's app was reviewed against two questions: is each element consistent with the rest of the app, and can the screen do its job with much less text. Home and the first run are in "Onboarding and Home"; this is the rest.
+
+Decided (2026-12-01), from before-and-after mocks of each screen:
+
+- **A pane's title stands alone.** No line beside it saying what the page is for: the pages without one already read fine, and on narrow panes the line squeezes the breadcrumb. `docs/design.md`'s rule that asks for the line changes. Where the line held a rule, the rule goes behind an ⓘ or stays in the help center.
+- **A row has one short line, for what you need on each visit.** Anything else is behind its ⓘ (`InfoTip`). Never both saying the same thing.
+- **One name per thing:** "Searches that found nothing" where it stands alone and "Found nothing" beside "Searches"; "Needs reply" (the Inbox's view, its status and the API's name; Home's group and number follow it); "First reply"; "Internal note"; "Needs triage".
+- **One component per job:** the app's chevron for every fold (not the browser's triangle), one look per status, ghost buttons for an action repeated on every row, "+ Add …" for adding to a list, and empty states that are a short title with no full stop and no line explaining the feature.
+- **Rarely used tools fold away** behind a button or an ⓘ.
+- **How it's split:** cuts that only change words go together by area, a PR each; a change to a screen's layout or to a component gets a PR of its own.
+- **Not doing:** a user's page keeps its properties first, as it is.
+
+Shared:
+
+- [ ] C1. Settings: no line beside a page's title, on the 20 pages that have one (and above the cards on phones); `docs/design.md`'s rule for a pane's title
+- [ ] C2. Feedback, Docs and Changelog: no line beside the title on Boards, Roadmap, Users, Docs' overview, a collection, a collection's settings and the Changelog's list
+- [ ] C3. AI model rows (Settings → Changelog, AI answers, Inbox, Autopilot): the models' names behind the row's ⓘ, so the row is one line
+
+Account and sign-in:
+
+- [ ] C4. Words: the command menu ("New post"; no foot of key hints); Licenses (no intro; "No licenses yet", "Redeem one from your AppSumo account."); Welcome (the two lines under the bird and in the card go); Sign in takes Sign up's headline, "Ship code. Your help center keeps up.", and loses "Welcome back."; Sign up loses "Start collecting feedback in minutes."
+
+Feedback:
+
+- [ ] C5. Feedback's list: the section pane loses "Needs triage" and its Statuses group (the pills under the title filter the same, with counts); a row's board moves into its meta line in sentence case (a line of its own on phones); the "Open" group is "Needs triage", as its pill; the no-match state is its title and Clear search
+- [ ] C6. Boards: a card's two stats and divider become one muted line ("10 posts · 7 open · /feedback/feature-requests ↗"); "New board" gets its plus; the new board dialog loses its three explanation lines
+- [ ] C7. Roadmap: the lines under Planned and In progress go, Completed's is "Last 90 days" beside its heading so the columns start level, and each status has the icon Feedback gives it
+- [ ] C8. A post: "No description." isn't shown; the side's "Properties" label goes; votes show once; "Email 41 voters"; a completed post's "No comments yet. Reply to tell its voters what's next." goes
+
+Inbox:
+
+- [ ] C9. The Inbox's overview pane: titled "Overview", without the "Open a conversation" heading and hint; its numbers at the top as one strip (Needs reply in the highlight colour, First reply over the last 30 days, New this week), one card down to the pane's width; the list's "All conversations stay here." goes; empty views are "Nothing's with the AI" and "No spam" alone; a conversation's "Note" is "Internal note", as a post's; Home's group and number, and `docs/design.md`'s example, say "Needs reply"
+
+Docs:
+
+- [ ] C10. Docs' overview and a collection: the footer line and "Readers see the published version until you publish." go; "Review Autopilot edit" is "Review"; Verify is one line, "Check articles against your code", with "Verify all"; a collection's "Drag rows to reorder them; readers see this order." goes
+- [ ] C11. The article editor: the published date moves into the pill's tooltip; a new article loses "Not saved yet", its summary's hint becomes the placeholder "Shows in search results and link previews", and its body's is "Type / for headings, lists and more"; History loses its explanation and its empty state is "No earlier versions yet"
+- [ ] C12. The Verify panel: "Checked 3 minutes ago"; the counts row goes; "Fix ready" with "Review"; "How it works" behind an ⓘ beside "Verify"
+
+Changelog:
+
+- [ ] C13. The entry editor: the cover's drop hint goes (the size in its button's tooltip); "All users" under "Everyone" and the "Ships" label over "Posts" go; the body's placeholder is "What's new, and how to use it"; comments say "No comments yet", and nothing on a draft; the email row says "Not sent"; on phones the title wraps; pull requests show five, then "Show 12 more"
+
+Autopilot:
+
+- [ ] C14. A post's review and the pull request popover: the reach on the status line ("Stays In progress · 42 followers") in place of "Waits for you: …"; "Open the post" as the small outline button; "(waits)" goes; completing keeps one line on its email, with "Add a comment to the email (optional)" in the box; the popover loses what its chip and the page say, and "Its activity" is "Activity"
+- [ ] C15. An article's review: "What changed" folds with the app's chevron; a new article's opens on "Article", without "A new article, in no collection"
+- [ ] C16. Activity: "Nothing to do · 1" as a group label with the app's chevron; "Changelog: Next release"; an item's "Why" with the app's chevron
+
+Reporting:
+
+- [ ] C17. Every report: a tile is its label, number and change (no second line), "Changes are on the 30 days before." goes, and so do the dates beside the range menu
+- [ ] C18. Searches, Feedback and Unanswered questions: the lines under the lists' titles go; "Write an article" and "Dismiss" are ghost buttons; the "No matching article" badge on every row goes
+- [ ] C19. AI conversations: only the exceptions keep a badge (no "Answered" on every row), and "Latest conversations" with its pills sits inside the list's section. Conversations: where they began is "Widget", "Passed from AI" and "API"
+
+Settings:
+
+- [ ] C20. Single sign-on: the three step cards go behind the row's ⓘ; the prompt block says "Paste into your coding agent."; the return address's line goes behind its ⓘ
+- [ ] C21. Import (after O7, which shares its component): "What to bring"'s right-hand lines go (each row has its ⓘ); the line saying where the key is goes (the link stays)
+- [ ] C22. Changelog: the Cover's two lines become one ⓘ beside "Cover"
+- [ ] C23. Languages and Glossary: "What your team writes in."; "Only English so far."; Terms' ⓘ holds what the Glossary's line and footer said; "No terms yet."
+- [ ] C24. One line a row: Widget's "Announcement popup"; Who's asking's "Totals a property over each post's voters." with the rest behind ⓘ; Inbox and email's "Read in your language, reply in theirs." (the credits note behind ⓘ) and "What your team reads and writes."; Developers' "No webhooks yet."; Billing's Usage line goes (the table has both numbers)
+- [ ] C25. Spam: "Matching new conversations go to Spam." goes; "The AI checks what the rules miss."; "Try a message" is one row with "Try it", opening its form in a dialog
+- [ ] C26. A new workflow: When's and If's lines go behind ⓘ; "One that's off never runs." and the summary that repeats the form go; "+ Add action"
+- [ ] C27. Autopilot and Advanced tuning: "Link posts"; "2 of its last 2 updates kept as written." (one: "Its one update so far was kept as written."); each tuning row's trade-off behind its ⓘ
+- [ ] C28. Screenshots: the lines that restate their labels go; Window's sizes and the proxy's cost go behind ⓘ; Test says "Takes a few minutes."
+- Tests: each PR updates the journeys and tests that name a text it changes, and adds one where behaviour changes (a fold, a dialog, a tab opened first)
+
 ## Later
 
 - [ ] The app host's hourly limit on emailed links (`SIGN_IN_LINKS_PER_PORTAL_PER_HOUR`, shared by password resets) is one count for the whole server: on a server with many teams it wants a limit of its own, or none beside the per-address and per-visitor ones
