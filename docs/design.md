@@ -982,9 +982,10 @@ widths, in light and dark (in development only).
   `PaneHeader`, the body centred in it, max-w-2xl for a form's card, max-w-3xl for
   settings cards, as Settings' pages.
 - **The first run** (Setup, right after "Create project"): one `Pane`, "Set up" and Skip setup in its header; one
-  question a screen on the left (a bar per step, this one and those before it in primary, "Step 1 of 4" to screen
+  question a screen on the left (a bar per step, this one and those before it in primary, "Step 1 of 3" to screen
   readers; the question as a large heading, 32px, 24px on phones; no card), and beside it, from 61rem of the shell,
-  the project's portal live in Portal settings' frame (`PortalPreview`); with less room the frame comes under the question.
+  the project's portal live in Portal settings' frame (`PortalPreview`); with less room the frame comes under the question
+  (above it on "Make it yours", whose logo and colour it shows as they're picked).
   Tuti's own chat launcher stays off it, as off Portal settings' pages: the frame shows the project's widget.
 - **`StatStrip`**: a page's numbers in one card, side by side between lines (from 40rem for four, 26rem for up to three); narrower, two tiles to a row. A number
   with `href` opens its list (the whole number, named "Needs reply: 4"); `attention` (people waiting) in the highlight colour with its dot.

@@ -564,7 +564,7 @@ export function ImageField({
   projectSlug?: string;
   name: string;
   label: string;
-  description: string;
+  description?: string;
   image: Image;
   /** The background it's for; the page's own without one. */
   look?: "light" | "dark";
@@ -601,7 +601,7 @@ export function ImageField({
               disabled={uploading || !projectSlug}
               focusableWhenDisabled
               // The description says why it's off, when it is (Account's photo without a project).
-              aria-describedby={`${id}-description`}
+              aria-describedby={description && `${id}-description`}
               ref={uploadButton}
               onClick={pick}
             >
@@ -631,7 +631,7 @@ export function ImageField({
         </div>
         {inputs}
       </div>
-      <FieldDescription id={`${id}-description`}>{description}</FieldDescription>
+      {description && <FieldDescription id={`${id}-description`}>{description}</FieldDescription>}
       {uploading && (
         <p role="status" className="text-sm text-muted-foreground">
           Uploading…

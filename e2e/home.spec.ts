@@ -393,7 +393,7 @@ test("Get set up's support step waits for the inbox's first email once it's on, 
   await owner.goto(`/app/${slug}/setup?step=use`);
   await expect(owner.getByRole("checkbox", { name: /^Support/ })).toBeChecked();
   await owner.getByRole("button", { name: "Continue" }).click();
-  await owner.waitForURL(`**/app/${slug}/setup?step=widget`);
+  await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
 
   // On (which gives it its address): still to do, waiting for the first email.
   await owner.goto(`/app/${slug}/settings/support`);
