@@ -382,6 +382,23 @@ export async function inboxReport(projectId: string, range: ReportRange) {
   };
 }
 
+/** Feedback, for Home's tiles (Reporting has no page of it): new posts and votes by day, and the previous days' totals. */
+export async function feedbackReport(projectId: string, range: ReportRange) {
+  const { until, previous } = range;
+  const [posts, votes] = await Promise.all([
+    prisma.$queryRaw<{ day: Date; posts: number }[]>`
+      SELECT "createdAt"::date AS day, count(*)::int AS posts FROM post
+      WHERE "projectId" = ${projectId} AND NOT sample AND "duplicateOfId" IS NULL AND "createdAt" >= ${previous.since} AND "createdAt" < ${until}
+      GROUP BY 1`,
+    prisma.$queryRaw<{ day: Date; votes: number }[]>`
+      SELECT v."createdAt"::date AS day, count(*)::int AS votes FROM vote v JOIN post p ON p.id = v."postId"
+      WHERE v."projectId" = ${projectId} AND NOT p.sample AND v."createdAt" >= ${previous.since} AND v."createdAt" < ${until}
+      GROUP BY 1`,
+  ]);
+  const [posted, voted] = [dailyAndBefore(range, posts, ["posts"]), dailyAndBefore(range, votes, ["votes"])];
+  return { daily: { ...posted.series, ...voted.series }, before: { ...posted.before, ...voted.before } };
+}
+
 /** What reports.get returns: each part's days, then its numbers. */
 const n = (description: string, example: number) => z.number().describe(description).meta({ examples: [example] });
 const counts = (description: string, example: number) => z.array(z.number().int()).describe(description).meta({ examples: [[example, example + 3]] });

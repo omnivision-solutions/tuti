@@ -523,7 +523,7 @@ test("on Tuti's cloud, the widget launcher's icon on the free plan opens the upg
   await expect(owner.getByRole("button", { name: "Save changes" })).toBeDisabled();
 });
 
-test("on Tuti's cloud, Reporting on the free plan is blurred under a card pointing to Billing; on Pro, ranges up to a month, the longer ones locked", async ({ browser }, testInfo) => {
+test("on Tuti's cloud, Reporting on the free plan and Home's numbers are blurred under a card pointing to Billing; on Pro, ranges up to a month, the longer ones locked", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
@@ -542,12 +542,34 @@ test("on Tuti's cloud, Reporting on the free plan is blurred under a card pointi
   await expect(owner.locator("[inert]").filter({ hasText: "Article views" })).toHaveCSS("filter", "blur(3px)");
   await checkpoint(owner, "team-reporting-free-plan-phone");
   await owner.setViewportSize({ width: 1280, height: 720 });
-  await owner.getByRole("link", { name: "See plans" }).click();
+  // Home's last 30 days the same, once the project has something of its own (a post): made-up tiles out of reach under the card.
+  const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query(
+      `INSERT INTO post (id, "projectId", "boardId", "authorId", number, title, "updatedAt")
+       SELECT gen_random_uuid()::text, p.id, b.id, m."userId", 1, 'Dark mode', now() FROM project p JOIN board b ON b."projectId" = p.id JOIN team_member m ON m."projectId" = p.id WHERE p.slug = $1 LIMIT 1`,
+      [slug],
+    );
+  } finally {
+    await db.end();
+  }
+  await owner.goto(`/app/${slug}`);
+  const numbers = owner.getByRole("region", { name: "Last 30 days" });
+  await expect(numbers.getByText("Reporting needs the Pro plan.")).toBeVisible();
+  await expect(numbers.getByRole("group", { name: "Conversations" })).toHaveCount(0);
+  await checkpoint(owner, "team-home-free-plan");
+  await numbers.getByRole("link", { name: "See plans" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/billing`);
   await owner.getByRole("button", { name: "Upgrade", exact: true }).click();
   await owner.getByRole("button", { name: "Upgrade to Pro" }).click();
   await owner.getByRole("button", { name: "Subscribe" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/billing?subscribed=1`);
+
+  // On Pro: Home's numbers, the project's own.
+  await owner.goto(`/app/${slug}`);
+  await expect(owner.getByRole("region", { name: "Last 30 days" }).getByRole("group", { name: "Conversations" })).toBeVisible();
+  await expect(owner.getByText("Reporting needs the Pro plan.")).toHaveCount(0);
 
   // On Pro: the numbers, and a year (past a month) shows the default range instead.
   await owner.goto(`/app/${slug}/reporting?range=year`);

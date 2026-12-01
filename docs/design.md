@@ -297,28 +297,28 @@ the list picks none to approve at once.
   date), "2 lines to fill in" under it in the highlight colour while its saved text has any; **Tags** as chips; **Who
   sees it** (with reader groups only), a segmented control, Everyone or Some groups, the second showing the groups as
   chips (Everyone is no groups; Some groups with none ticked isn't saved or published, the first chip saying to pick one
-  or choose Everyone; on a plan without groups, Some groups opens the upgrade prompt and stays on Everyone), with "All
-  users" or "Only users in selected groups" under it (not once it's been emailed: those it went to keep it), since the
+  or choose Everyone; on a plan without groups, Some groups opens the upgrade prompt and stays on Everyone), with
+  "Only users in selected groups" under Some groups (not once it's been emailed: those it went to keep it), since the
   list, the widget and the email all leave out anyone else; **Published in**, rows of a label and a switch, no box or
   lines, all on for a draft: Changelog list (off: email only; saved with the entry, so Publish waits for a change to it,
   as for Who sees it), Widget (off and disabled while the list is, "Needs the changelog list" under it, back as it was
   once the list is on) and Email (the subscribers' count under it, its groups' only where it has groups: "3
   subscribers", "No subscribers yet", "No subscribers in these groups"; off and disabled with one short reason where it can't go). The popup and the
   email are picked there, so Publish only confirms; published, they say what happened ("Sent to 3 subscribers",
-  "Published without it", and how many people who asked were told). A saved entry has the popup and the email; a new
-  one, the list only. Then **Ships**: **Posts** and **Pull requests**, each with its count and its action at the row's
+  "Not sent", and how many people who asked were told). A saved entry has the popup and the email; a new
+  one, the list only. Then **Posts** and **Pull requests** (one level of labels, as Tags), each with its count and its action at the row's
   end ("+ Link", "+ Add", named "Link post…" and "Add changes…"): the posts it completes, and its merged pull requests,
   one line each (a `PR #41` chip as Autopilot shows them, its title cut to the line; a draft's taken out with ×, their
   line with them; Add listing the ones no entry has, ticked unless Autopilot found nothing for users in them, with what
-  their analyses cost where credits are on; a published entry's listed as they shipped), then, on a draft whose saved posts publishing
+  their analyses cost where credits are on; a published entry's listed as they shipped; past five, the rest behind "Show N more", as Docs' "Waiting to publish"); under Posts, on a draft whose saved posts publishing
   would complete (a sample or imported one's too), "Publishing completes linked posts and emails their
   voters." ("Publishing completes linked posts." when nobody would be emailed, counted as the Completed dialog does) The sidebar ends with room for the support chat's button.
-  Once it's published, "View on portal" is in the header's More actions, as on a post's page. Its readers' comments sit under both ("N comments", the thread as on a post, flat; Delete under
+  Once it's published, "View on portal" is in the header's More actions, as on a post's page. Its readers' comments sit under both ("N comments", or "No comments yet"; nothing on a draft without any; the thread as on a post, flat; Delete under
   each, Edit under the team's own while it's published). Save sits with Publish in the page's sticky toolbar (at the bottom of the screen on phones),
-  and on phones the title shows once, the one to edit. The featured image (its cover, and its link
+  and on phones the title shows once, the one to edit, wrapping as an article's does. The featured image (its cover, and its link
   preview) shows under the title across the text's column, as readers see it, with Replace and Remove over it on
   hover, focus and touch screens; without one, a dashed row there (one line high, not pushing the text down) adds one
-  (picked or dropped), and Make a cover and Generate (AI images, `ImageGenerator`: the prompt and references
+  (picked or dropped; "1200×630 works best" in the button's tooltip, no hint beside it), and Make a cover and Generate (AI images, `ImageGenerator`: the prompt and references
   on the left, the result and its tries on the right; stacked on phones) beside it. One way into AI: while the text is still the pull requests'
   titles or the line Autopilot wrote for each (untouched: not drafted with AI, edited or reworded on approval), the
   toolbar's Draft with AI (the main action, Publish asking first); once it's written, Ask AI: over the text on
@@ -352,7 +352,7 @@ the list picks none to approve at once.
   isn't a review item (it changes nothing customers see): Autopilot applies the ones it's sure
   of by itself, and shows none waiting. An article's is
   one view of the whole article, like its editor (`ArticleChangesView`): above it what
-  changed, folded away: what the new text says, written with the edits (none when it wasn't, never their reasons
+  changed, folded away behind Docs' chevron: what the new text says, written with the edits (none when it wasn't, never their reasons
   joined; each pull request's part is in its chip's popover: why, what became of it, and
   Dismiss, Write it again or Undo; a chip whose edit is out of date has an amber dot, and
   once one of them went, focus is on the chip row; when nothing waiting changes the article as
@@ -364,9 +364,10 @@ the list picks none to approve at once.
   ones in `soft`; Article: the new text alone) with "Change 1 of N" and up and down from two changes,
   the change stepped to outlined; one Approve (publishes it at once; asking first when its changes hold a teammate's unpublished edit) and Dismiss (asking first) in
   a bar at the bottom, flush with the pane's bottom at the end of the scroll too, with Edit before publishing (its editor, whose ← leads back to the review). A new article's draft is
-  the same view, all of it added, saying where it goes ("A new article, in Billing, after “Invoices”", "in a new
-  collection, Exports", or "in no collection"), with Docs' collection picker in the bar to put it elsewhere (last
-  there, or none), and its Approve publishes it (Approve and publish, a split button), with Approve as a draft in its menu. Edits on a draft (an article not
+  the same view, opening on Article (its Changes are all of it added), with Docs' collection picker in the bar saying
+  where it goes and putting it elsewhere (last there, or none; no line under the title says it, except for a draft
+  going out by itself, which has no picker: "A new article, in Billing, after “Invoices”", "in a new collection,
+  Exports", or "in no collection"), and its Approve publishes it (Approve and publish, a split button), with Approve as a draft in its menu. Edits on a draft (an article not
   published) are the same view, the Changes against its text before them, with Edit the draft and Approve (they stay in the
   draft, which the team publishes from Docs). In the article's
   editor, a save refused because the article changed since it opened (Autopilot's

@@ -116,9 +116,14 @@ test("an entry for some groups only: their readers see it on the changelog, ever
   await owner.reload();
   await expect(audience.getByRole("radio", { name: "Some groups" })).toBeChecked();
   await expect(audience.getByRole("checkbox", { name: "Enterprise" })).toBeChecked();
-  // On a phone the sidebar fits the screen, a long pull request title cut to its line.
+  // On a phone the sidebar fits the screen, a long pull request title cut to its line; past five, the rest wait behind "Show N more".
   await linkPullRequest(slug, 1, { repo: "acme/app", number: 41, title: "Replace the theme picker with a menu that follows the system setting on every platform" });
+  for (const number of [42, 43, 44, 45, 46]) {
+    await linkPullRequest(slug, 1, { repo: "acme/app", number, title: `Fix ${number}` });
+  }
   await owner.reload();
+  const pullRequests = owner.getByRole("region", { name: "Pull requests" });
+  await expect(pullRequests.getByRole("listitem")).toHaveCount(5);
   await owner.setViewportSize({ width: 390, height: 844 });
   for (const name of ["Changelog list", "Widget", "Email"]) {
     const box = (await owner.getByRole("group", { name: "Published in" }).getByRole("switch", { name }).boundingBox())!;
@@ -126,11 +131,13 @@ test("an entry for some groups only: their readers see it on the changelog, ever
   }
   await owner.getByRole("heading", { name: "Pull requests" }).scrollIntoViewIfNeeded();
   await checkpoint(owner, "editor-sidebar-phone", { fullPage: false });
+  await pullRequests.getByRole("button", { name: "Show 1 more" }).click();
+  await expect(pullRequests.getByRole("listitem")).toHaveCount(6);
   await owner.setViewportSize({ width: 1280, height: 720 });
   // Published, it says nothing of what publishing does with its posts, even one reopened since (nothing publishes it again).
   await api("/posts/1", { status: "planned" }, "PATCH");
   await owner.goto(`/app/${slug}/changelog/2`);
-  await expect(owner.getByRole("heading", { name: "Ships" })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "Posts" })).toBeVisible();
   await expect(owner.getByText(/^Publishing completes/)).toHaveCount(0);
   await api("/posts/1", { status: "completed" }, "PATCH");
   await bea.goto("/changelog");

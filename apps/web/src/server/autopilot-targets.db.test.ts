@@ -261,7 +261,7 @@ test("a changelog line or a link waiting (left by the previous release) isn't co
   const counts = async () => {
     const home = await homeOverview(project.id, project.slug);
     const sidebar = (await listMyProjects(owner.id)).find((mine) => mine.slug === project.slug)!;
-    return { updates: home.numbers.toReview, home: home.attention.find((group) => group.key === "autopilot")?.items.length ?? 0, sidebar: sidebar.changesWaiting };
+    return { updates: home.attention.find((group) => group.key === "autopilot")?.total ?? 0, home: home.attention.find((group) => group.key === "autopilot")?.items.length ?? 0, sidebar: sidebar.changesWaiting };
   };
   expect(await counts()).toEqual({ updates: 0, home: 0, sidebar: 0 });
   expect(await call(listCodeChangeTargets, team(), {})).toEqual({ feedback: [], helpCenter: [] });
@@ -301,7 +301,7 @@ test("one count of what waits: the sidebar, Home's number, Home's rows and To re
   const toReview = await call(listCodeChangeTargets, team(), {});
   const group = home.attention.find((g) => g.key === "autopilot")!;
   const listed = [...toReview.feedback, ...toReview.helpCenter].filter((target) => !target.sample);
-  expect([home.numbers.toReview, group.total, sidebar.changesWaiting, listed.length]).toEqual([3, 3, 3, 3]);
+  expect([group.total, sidebar.changesWaiting, listed.length]).toEqual([3, 3, 3]);
   // Home's rows are To review's, in its order, each opening its review; the post going out partly by itself says so.
   expect(group.items.map((item) => [item.title, item.href])).toEqual([
     ["Recurring events", `/app/${project.slug}/autopilot/feedback/${recurring.id}`],
@@ -348,7 +348,7 @@ test("a post's review with a progress update and links Autopilot wasn't sure of 
   // In the list, one update waits on it, from one pull request.
   expect((await call(listCodeChangeTargets, team(), {})).feedback).toEqual([expect.objectContaining({ path: `feedback/${dark.id}`, waiting: 1, pullRequests: [expect.objectContaining({ number: 1 })] })]);
   const home = await homeOverview(project.id, project.slug);
-  expect(home.numbers.toReview).toBe(1);
+  expect(home.attention.find((group) => group.key === "autopilot")?.total).toBe(1);
 });
 
 test("approving an article from the list approves it once (one edit publishes them all), and not with a teammate's edit in it", async () => {

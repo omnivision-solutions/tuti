@@ -236,12 +236,13 @@ export default async function ChangelogEntryPage(props: PageProps<"/app/[project
               languages={languages && <ChangelogLanguageList languages={languages} current={languages[0]!.code} />}
             />
             )}
-            {/* Always there, so focus has its heading to go to once the last is deleted. */}
-            <section className="flex max-w-3xl flex-col gap-4 border-t pt-6" aria-label="Comments">
+            {/* Always there, so focus has its heading to go to once the last is deleted; unseen on a draft without any
+                (it can't have new ones). */}
+            <section className={cn("flex max-w-3xl flex-col gap-4 border-t pt-6", !entry.publishedAt && comments.length === 0 && "sr-only")} aria-label="Comments">
               <h2 id={COMMENTS_HEADING} tabIndex={-1} className="text-sm font-semibold outline-none">
                 {comments.length === 0 ? (
                   <span className="font-normal text-muted-foreground">
-                    {entry.publishedAt ? "No comments yet. Users comment on it on your portal." : "No comments. Users comment on it on your portal once it's published."}
+                    {entry.publishedAt ? "No comments yet" : "No comments"}
                   </span>
                 ) : (
                   `${comments.length} ${comments.length === 1 ? "comment" : "comments"}`
