@@ -76,14 +76,7 @@ export function SettingRow({
           <Label htmlFor={htmlFor} className="font-medium">
             {label}
           </Label>
-          {info && (
-            <Popover>
-              <PopoverTrigger openOnHover aria-label="More about this setting" className="rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-                <InfoIcon aria-hidden className="size-3.5" />
-              </PopoverTrigger>
-              <PopoverContent className="max-w-72 p-3 text-sm">{info}</PopoverContent>
-            </Popover>
-          )}
+          {info && <InfoTip>{info}</InfoTip>}
         </div>
         {description && (
           <p id={htmlFor && `${htmlFor}-description`} className="text-sm text-muted-foreground">
@@ -93,6 +86,18 @@ export function SettingRow({
       </div>
       <div className={cn("flex items-center gap-2", !inline && "@max-[34rem]/settings:*:w-full @max-[34rem]/settings:*:max-w-none")}>{children}</div>
     </div>
+  );
+}
+
+/** An ⓘ showing what takes longer to say than a label's line, on hover or a press. `label`: the button's name. */
+export function InfoTip({ label = "More about this setting", children }: { label?: string; children: ReactNode }) {
+  return (
+    <Popover>
+      <PopoverTrigger openOnHover aria-label={label} className="rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+        <InfoIcon aria-hidden className="size-3.5" />
+      </PopoverTrigger>
+      <PopoverContent className="max-w-72 p-3 text-sm">{children}</PopoverContent>
+    </Popover>
   );
 }
 

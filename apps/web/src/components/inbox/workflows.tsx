@@ -1,32 +1,31 @@
 "use client";
 
-import { GripVerticalIcon, MoreHorizontalIcon } from "lucide-react";
+import { cn } from "cn";
+import { ArrowRightIcon, ChevronRightIcon, GripVerticalIcon, type LucideIcon, MessageSquarePlusIcon, MoreHorizontalIcon, PlusIcon, ReplyIcon, ShieldIcon, SparklesIcon, UserIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type DragEvent, Fragment, type ReactNode, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { OFF_FOR } from "@/components/inbox/ai-first-settings";
-import { SettingsCard } from "@/components/settings-card";
+import { InfoTip } from "@/components/settings-card";
 import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
-import { TRIGGER_KEYS, type WorkflowAction, type WorkflowCondition, type WorkflowTrigger, workflowSummary } from "@/lib/workflows";
+import { TRIGGER_HINTS, TRIGGER_KEYS, type WorkflowAction, type WorkflowCondition, type WorkflowTrigger, workflowSummary } from "@/lib/workflows";
 import type { AiFirstSettings } from "@/server/operations/ai-first";
 
 export type WorkflowRow = { id: string; name: string; trigger: WorkflowTrigger; position: number; enabled: boolean; conditions: WorkflowCondition[]; actions: WorkflowAction[] };
 
-/** Each trigger's group, as the path reads it. */
-const GROUPS: Record<WorkflowTrigger, { title: string; empty: string }> = {
-  conversation_started: { title: "When a conversation starts", empty: "No workflows. New conversations go on to the next step." },
-  user_replied: { title: "When a user replies", empty: "No workflows. Replies go on to the next step." },
-  about_to_hand_over: { title: "When a conversation is about to go to a person", empty: "No workflows. Conversations go to your team." },
+/** Each trigger's stop on the path: its name, icon, and its list's name for screen readers (and its Add's). */
+const GROUPS: Record<WorkflowTrigger, { name: string; icon: LucideIcon; title: string }> = {
+  conversation_started: { name: "New conversation", icon: MessageSquarePlusIcon, title: "When a conversation starts" },
+  user_replied: { name: "User replies", icon: ReplyIcon, title: "When a user replies" },
+  about_to_hand_over: { name: "Before handover", icon: ArrowRightIcon, title: "When a conversation is about to go to a person" },
 };
 
-/** The AI answers first row's line: where it's on, or what keeps it off. */
 /**
  * A workflow save through tRPC, after the page's saves before it (useInOrder: a switch turned twice, or a move then
  * another, land in the order made, as server actions did); the error to show, if any.
@@ -41,6 +40,7 @@ export function useWorkflowSave() {
     );
 }
 
+/** The AI answers first row's line: where it's on, or what keeps it off. */
 function aiFirstLine(aiFirst: AiFirstSettings | null) {
   if (!aiFirst) {
     return OFF_FOR.no_ai_answers;
@@ -53,52 +53,89 @@ function aiFirstLine(aiFirst: AiFirstSettings | null) {
 }
 
 /**
- * Settings → Workflows (docs/plan.md, Inbox automation, W9): the path a user's message takes, top to bottom, the
- * built-in steps fixed and each trigger's workflows between them, each group's Add workflow and each row's name opening the
- * editor (W10). `aiFirst`: AI answers first's settings (W14, its own page), null where the server has no AI answers.
+ * Settings → Workflows (docs/plan.md, Inbox automation, W9): the path a user's message takes, top to bottom, as a rail
+ * of stops: the built-in ones grey and fixed (their settings behind a chevron), each trigger's green with its workflows
+ * under it and its Add, the team at the end. Each stop's ⓘ says what it does. `aiFirst`: AI answers first's settings
+ * (W14, its own page), null where the server has no AI answers.
  */
 export function Workflows({ projectSlug, workflows, groupNames, aiFirst }: { projectSlug: string; workflows: WorkflowRow[]; groupNames: Record<string, string>; aiFirst: AiFirstSettings | null }) {
   const settings = (page: string) => `/app/${projectSlug}/settings/${page}`;
   return (
-    <ol className="flex flex-col gap-6">
-      <BuiltIn name="Spam filter" description="Stops spam before your workflows run">
-        <Link href={settings("spam")} aria-label="Spam filter settings" className={buttonVariants({ variant: "outline", size: "sm" })}>
-          Settings
-        </Link>
-      </BuiltIn>
+    <ol className="relative flex flex-col gap-3 pl-11 before:absolute before:inset-y-5 before:left-[15px] before:w-0.5 before:bg-border">
+      <Stop icon={ShieldIcon} name="Spam filter" info="Stops spam before your workflows run." action={<StopSettings href={settings("spam")} name="Spam filter" />} />
       {TRIGGER_KEYS.map((trigger) => (
         <Fragment key={trigger}>
           {/* After the message triggers, as the AI answers once they've run, and before the handover's. */}
           {trigger === "about_to_hand_over" && (
-            <BuiltIn name="AI answers first" description={aiFirstLine(aiFirst)}>
-              {aiFirst && (
-                <Link href={settings("workflows/ai-first")} aria-label="AI answers first settings" className={buttonVariants({ variant: "outline", size: "sm" })}>
-                  Settings
-                </Link>
-              )}
-            </BuiltIn>
+            <Stop
+              icon={SparklesIcon}
+              name="AI answers first"
+              info="The AI replies first and hands your team what it can't answer."
+              status={aiFirstLine(aiFirst)}
+              action={aiFirst && <StopSettings href={settings("workflows/ai-first")} name="AI answers first" />}
+            />
           )}
-          <li>
-            <Group projectSlug={projectSlug} trigger={trigger} workflows={workflows.filter((workflow) => workflow.trigger === trigger)} groupNames={groupNames} />
-          </li>
+          <Group projectSlug={projectSlug} trigger={trigger} workflows={workflows.filter((workflow) => workflow.trigger === trigger)} groupNames={groupNames} />
         </Fragment>
       ))}
-      <BuiltIn name="Hand to the team" description="Moves the conversation to your inbox and notifies you" />
+      <Stop icon={UserIcon} name="Your team" info="Moves the conversation to your inbox and notifies you." end />
     </ol>
   );
 }
 
-/** A step of the path that's always there: it can't be moved or deleted. */
-function BuiltIn({ name, description, children }: { name: string; description: string; children?: ReactNode }) {
+/**
+ * A stop on the path: its dot on the rail (grey for a built-in step, green where the team's workflows go, filled for
+ * the end), its name with an ⓘ, a short status beside it, its action at the right, and what it holds under it.
+ */
+function Stop({
+  icon: Icon,
+  name,
+  info,
+  status,
+  action,
+  yours = false,
+  end = false,
+  children,
+}: {
+  icon: LucideIcon;
+  name: string;
+  info: string;
+  status?: string;
+  action?: ReactNode;
+  yours?: boolean;
+  end?: boolean;
+  children?: ReactNode;
+}) {
   return (
-    <li className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed bg-muted/50 px-4 py-3.5 sm:px-5">
-      <div className="flex min-w-0 flex-1 basis-48 flex-col">
-        <span className="font-medium">{name}</span>
-        <span className="text-sm text-muted-foreground">{description}</span>
+    <li className="relative flex flex-col gap-2">
+      <span
+        aria-hidden
+        className={cn(
+          "absolute top-1.5 -left-11 grid size-8 place-items-center rounded-full ring-4 ring-card",
+          end ? "bg-primary text-primary-foreground" : yours ? "bg-soft text-soft-foreground outline outline-primary" : "bg-muted text-muted-foreground",
+        )}
+      >
+        <Icon className="size-4" />
+      </span>
+      <div className="flex min-h-11 items-center gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+          <h2 className="font-semibold">{name}</h2>
+          <InfoTip label={`About ${name}`}>{info}</InfoTip>
+          {status && <span className="basis-full text-sm text-muted-foreground sm:basis-auto">{status}</span>}
+        </div>
+        {action}
       </div>
-      <Badge variant="secondary">Built in</Badge>
       {children}
     </li>
+  );
+}
+
+/** A built-in stop's way to its settings page. */
+function StopSettings({ href, name }: { href: string; name: string }) {
+  return (
+    <Link href={href} aria-label={`${name} settings`} className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
+      <ChevronRightIcon />
+    </Link>
   );
 }
 
@@ -107,7 +144,7 @@ function BuiltIn({ name, description, children }: { name: string; description: s
  * moved from a row's menu (Move up, Move down), the order shown at once and kept until the page has it.
  */
 function Group({ projectSlug, trigger, workflows, groupNames }: { projectSlug: string; trigger: WorkflowTrigger; workflows: WorkflowRow[]; groupNames: Record<string, string> }) {
-  const { title, empty } = GROUPS[trigger];
+  const { name, icon, title } = GROUPS[trigger];
   const ids = workflows.map((workflow) => workflow.id);
   // The order moved to, until the page comes back with it (or a teammate's change).
   const [moved, setMoved] = useState<string[] | null>(null);
@@ -123,11 +160,11 @@ function Group({ projectSlug, trigger, workflows, groupNames }: { projectSlug: s
   const router = useRouter();
   const [dragging, setDragging] = useState<string | null>(null);
   // What to focus once the page has the change: a moved row's menu (the menu closed and the row moved), or after a
-  // delete its neighbour's (or the empty group's line), as the deleted row's is gone. Only where the focus was lost
+  // delete its neighbour's (or the group's Add, once it's empty), as the deleted row's is gone. Only where the focus was lost
   // (it's on the page itself): someone who went on to another control while it saved keeps their place.
   const refocus = useRef<string | null>(null);
   const menuId = (id: string) => `workflow-menu-${id}`;
-  const emptyId = `workflows-${trigger}-empty`;
+  const addId = `workflows-${trigger}-add`;
   useEffect(() => {
     if (!saving && refocus.current) {
       const active = document.activeElement;
@@ -165,24 +202,29 @@ function Group({ projectSlug, trigger, workflows, groupNames }: { projectSlug: s
   const rowOf = (event: DragEvent) => (event.target as Element).closest<HTMLElement>("[data-workflow-id]")?.dataset.workflowId;
 
   return (
-    <SettingsCard
-      title={title}
-      count={workflows.length}
+    <Stop
+      icon={icon}
+      name={name}
+      info={TRIGGER_HINTS[trigger]}
+      yours
       action={
-        <Link href={`/app/${projectSlug}/settings/workflows/new?trigger=${trigger}`} aria-label={`Add workflow ${title.charAt(0).toLowerCase()}${title.slice(1)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-          Add workflow
+        <Link
+          id={addId}
+          href={`/app/${projectSlug}/settings/workflows/new?trigger=${trigger}`}
+          aria-label={`Add workflow ${title.charAt(0).toLowerCase()}${title.slice(1)}`}
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }), "border-dashed")}
+        >
+          <PlusIcon />
+          Add
         </Link>
       }
     >
-      {order.length === 0 ? (
-        <p id={emptyId} tabIndex={-1} className="px-4 py-3.5 text-sm text-muted-foreground outline-none @min-[34rem]/settings:px-5">
-          {empty}
-        </p>
-      ) : (
+      {order.length === 0 && <p className="sr-only">No workflows</p>}
+      {order.length > 0 && (
         <ol
           aria-label={title}
           aria-busy={saving}
-          className="flex flex-col divide-y"
+          className="@container/settings flex flex-col divide-y rounded-xl bg-card ring-1 ring-border"
           onDragStart={(event) => {
             const id = rowOf(event);
             if (saving || !id) {
@@ -223,7 +265,7 @@ function Group({ projectSlug, trigger, workflows, groupNames }: { projectSlug: s
                     down={at < order.length - 1 ? () => move(id, at + 1, true) : undefined}
                     onDelete={(sent) => {
                       const neighbour = order[at + 1] ?? order[at - 1];
-                      refocus.current = !sent ? null : neighbour ? menuId(neighbour) : emptyId;
+                      refocus.current = !sent ? null : neighbour ? menuId(neighbour) : addId;
                     }}
                   />,
                 ]
@@ -231,7 +273,7 @@ function Group({ projectSlug, trigger, workflows, groupNames }: { projectSlug: s
           })}
         </ol>
       )}
-    </SettingsCard>
+    </Stop>
   );
 }
 
