@@ -1320,7 +1320,7 @@ Shared:
 
 Account and sign-in:
 
-- [ ] C4. Words: the command menu ("New post"; no foot of key hints); Licenses (no intro; "No licenses yet", "Redeem one from your AppSumo account."); Welcome (the two lines under the bird and in the card go); Sign in takes Sign up's headline, "Ship code. Your help center keeps up.", and loses "Welcome back."; Sign up loses "Start collecting feedback in minutes."
+- [x] C4. Words: the command menu ("New post"; no foot of key hints); Licenses (no intro; "No licenses yet", "Redeem one from your AppSumo account."); Welcome (the two lines under the bird and in the card go); Sign in takes Sign up's headline, "Ship code. Your help center keeps up.", and loses "Welcome back."; Sign up loses "Start collecting feedback in minutes."
 
 Feedback:
 
