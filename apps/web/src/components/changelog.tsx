@@ -794,7 +794,8 @@ export function ChangelogForm({
             autoComplete="off"
             aria-invalid={state.error ? true : undefined}
             aria-describedby={state.error ? "entry-error" : undefined}
-            onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+            // No line breaks in a title; Enter while an input method composes confirms its text, so it's left alone then.
+            onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229 && event.preventDefault()}
             ref={fitTitle}
             onInput={(event) => {
               const field = event.currentTarget;
