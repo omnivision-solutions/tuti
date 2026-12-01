@@ -35,7 +35,8 @@ export const supportSettings = async (projectId: string) => {
     // Inbox in the team's language (docs/plan.md L22).
     // Unset: the project's default language.
     teamLanguage: project.teamLanguage ?? project.language ?? DEFAULT_TEAM_LANGUAGE,
-    translate: project.translateConversations,
+    // On by default; without AI on the server it can't translate, so it says off (and Settings can't turn it on).
+    translate: project.translateConversations && aiEnabled(),
     // Email: whether this server receives it, the project's address (once it has one) and the latest email's time.
     email: domain
       ? {

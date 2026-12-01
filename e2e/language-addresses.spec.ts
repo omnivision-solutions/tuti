@@ -39,17 +39,17 @@ test("a reader opens the portal's German addresses while German is live; an offl
   await expect(reader.getByRole("link", { name: "Acme" }).first()).toHaveAttribute("href", "/de");
   await expect(reader.getByRole("banner").getByRole("link", { name: "Anmelden" })).toHaveAttribute("href", `/de/sign-in?next=${encodeURIComponent("/de/roadmap")}`);
   // The portal's links keep the reader in German.
-  await reader.getByRole("link", { name: "Changelog" }).first().click();
+  await reader.getByRole("link", { name: "Neuigkeiten" }).first().click();
   await expect(reader).toHaveURL(`${portalUrl(slug)}/de/changelog`);
   await expect(reader.locator("html")).toHaveAttribute("lang", "de");
   // The page it's on, without the prefix, is the current part.
-  await expect(reader.getByRole("link", { name: "Changelog" }).first()).toHaveAttribute("aria-current", "page");
+  await expect(reader.getByRole("link", { name: "Neuigkeiten" }).first()).toHaveAttribute("aria-current", "page");
   // Its entries' links too, and the entry's page; its text is still English, marked so under the German page.
   await expect(reader.getByRole("link", { name: "CSV export is here" })).toHaveAttribute("href", "/de/changelog/1");
   await reader.getByRole("link", { name: "CSV export is here" }).click();
   await expect(reader).toHaveURL(`${portalUrl(slug)}/de/changelog/1`);
   await expect(reader.getByRole("heading", { name: "CSV export is here", level: 1 }).locator("[lang]")).toHaveAttribute("lang", "en");
-  await expect(reader.getByRole("link", { name: "Changelog" }).first()).toHaveAttribute("href", "/de/changelog");
+  await expect(reader.getByRole("link", { name: "Neuigkeiten" }).first()).toHaveAttribute("href", "/de/changelog");
 
   // The team's and people's words stay in the default language, marked so (a post's title, an article's link); the portal's own
   // text around them is the page's (a vote button, the docs' search box).

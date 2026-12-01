@@ -184,6 +184,7 @@ doesn't know, so for that upgrade change the file and the variables in the same 
 | `ai.features.changelog` | `null` | Changelog drafts' model, instead of `ai.model` |
 | `ai.features.codeChanges` | `null` | Autopilot's articles' model, instead of `ai.model` (without either, Autopilot's write model) |
 | `ai.features.translation` | `null` | Translating conversations' model, instead of `ai.model` (without either, openai/gpt-6.1-terra) |
+| `ai.translationCheck` | `"typesafe/jev-1.14"` | Before a customer's message is translated, the decision model asked whether it needs it (a Decisions API model through OpenRouter); messages in the team's language then cost a decision rather than a translation. `off`, or without OpenRouter, every message long enough to tell is translated (a model id, or off) |
 | `ai.imageModel` | `"google/gemini-nano-banana-2.1"` | The AI image generator's model, an OpenRouter model that makes images in Gemini's aspect ratios (1:1 to 21:9, 1:8 and 8:1) at 1K, 2K and 4K (image_config). Image generation needs OpenRouter |
 | `ai.maxPrice` | `null` | The most a model projects pick may cost, in dollars per million output tokens (a model without a price can't be picked under a cap); no cap without |
 | `ai.levels` | `null` | The Affordable and Best levels' models, by role: a level left out isn't offered, a role left out runs on Balanced's (the server's) model. Without, Tuti's own rows, unless a model above is set (then only Balanced and Custom) |

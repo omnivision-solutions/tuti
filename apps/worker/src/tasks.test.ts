@@ -69,7 +69,18 @@ test("the team's email and push about a message run a few at once each, so waiti
   expect(taskOptions("conversationMessage")).toMatchObject({ name: "conversation-message", scheduleTimeout: "1h", concurrency: [{ expression: "'conversation-message'", maxRuns: 4 }] });
   expect(taskOptions("conversationPush")).toMatchObject({ name: "conversation-push", retries: 2, scheduleTimeout: "15m", concurrency: [{ expression: "'conversation-push'", maxRuns: 4 }] });
   // The translations they wait for aren't capped by them.
-  expect(taskOptions("translateMessage")).not.toHaveProperty("concurrency");
+  expect(taskOptions("translateMessage").concurrency).not.toContainEqual(expect.objectContaining({ expression: "'conversation-message'" }));
+});
+
+test("translating a long message isn't cut off at Hatchet's default 60 seconds, and a burst of them can't take every worker slot", () => {
+  // Two requests of up to 5 minutes each (translationTimeout): the first, and the one asked again after failed checks.
+  expect(taskOptions("translateMessage")).toMatchObject({
+    name: "translate-message",
+    executionTimeout: "15m",
+    scheduleTimeout: "24h",
+    // One at a time for each project, so one project's long messages can't take every slot from the others.
+    concurrency: [{ expression: "has(input.projectId) ? input.projectId : input.messageId", maxRuns: 1 }, { expression: "'translate-message'", maxRuns: 6 }],
+  });
 });
 
 test("syncing API references from their URLs may take ten minutes", () => {
