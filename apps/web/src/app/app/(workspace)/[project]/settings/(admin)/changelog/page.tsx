@@ -22,7 +22,7 @@ export default async function ChangelogSettingsPage(props: PageProps<"/app/[proj
     trpc.changelogStyle.settings({ project: slug }),
   ]);
   return (
-    <SettingsPane title="Changelog" description={model ? "How entries are drafted and how their covers look" : "How your entries' covers look"}>
+    <SettingsPane title="Changelog">
       {/* No new form when what's saved changes: that would drop what's typed and not saved. The form follows what's
           saved where nothing's edited, and a pick since unpublished stops counting in the form itself. */}
       <ChangelogStyleForm

@@ -1314,7 +1314,7 @@ Decided (2026-12-01), from before-and-after mocks of each screen:
 
 Shared:
 
-- [ ] C1. Settings: no line beside a page's title, on the 20 pages that have one (and above the cards on phones); `docs/design.md`'s rule for a pane's title
+- [x] C1. Settings: no line beside a page's title, on the 20 pages that have one (and above the cards on phones); `docs/design.md`'s rule for a pane's title Done (2026-12-01): `SettingsPane` and `PortalSettingsPane` lost `description`. Import's, Glossary's and AI answers' rules went behind an ⓘ (`SettingsCard`'s new `info` on From and Terms; beside Instructions); Advanced tuning's "Only owners change these." stays, above the cards
 - [ ] C2. Feedback, Docs and Changelog: no line beside the title on Boards, Roadmap, Users, Docs' overview, a collection, a collection's settings and the Changelog's list
 - [ ] C3. AI model rows (Settings → Changelog, AI answers, Inbox, Autopilot): the models' names behind the row's ⓘ, so the row is one line
 
@@ -1351,7 +1351,7 @@ Autopilot:
 
 Reporting:
 
-- [ ] C17. Every report: a tile is its label, number and change (no second line), "Changes are on the 30 days before." goes, and so do the dates beside the range menu
+- [x] C17. Every report: a tile is its label, number and change (no second line), "Changes are on the 30 days before." goes, and so do the dates beside the range menu
 - [ ] C18. Searches, Feedback and Unanswered questions: the lines under the lists' titles go; "Write an article" and "Dismiss" are ghost buttons; the "No matching article" badge on every row goes
 - [ ] C19. AI conversations: only the exceptions keep a badge (no "Answered" on every row), and "Latest conversations" with its pills sits inside the list's section. Conversations: where they began is "Widget", "Passed from AI" and "API"
 

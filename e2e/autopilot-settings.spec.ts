@@ -137,7 +137,6 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
   await checkpoint(owner, "team-settings-autopilot-sent", { fullPage: false });
   await owner.keyboard.press("Escape");
   await expect(sent).toBeHidden();
-  await expect(owner.getByRole("region", { name: "Autopilot" }).getByText("Turns merged pull requests into post, docs and changelog updates").first()).toBeVisible();
   await expect(owner.getByText(/^When a pull request merges/)).toHaveCount(0);
   await checkpoint(owner, "team-settings-autopilot");
 
