@@ -402,7 +402,10 @@ test("a long message gets minutes and room to translate, and a long reply as lon
   model.reply(translated("Danke!"));
   timeouts.mockClear();
   await call(translateReply, team, { number: 1, body: "Thanks! ".repeat(1_200) });
-  expect(Math.max(...timeouts.mock.calls.map(([ms]) => ms))).toBe(45_000);
+  // 45 seconds from when the request starts: a few milliseconds may have passed by the time it's sent.
+  const replyLimit = Math.max(...timeouts.mock.calls.map(([ms]) => ms));
+  expect(replyLimit).toBeLessThanOrEqual(45_000);
+  expect(replyLimit).toBeGreaterThan(44_000);
 });
 
 test("a long message the provider didn't answer (408, 429) isn't asked again with a smaller limit: that's the job's retry", async () => {
