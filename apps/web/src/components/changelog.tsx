@@ -388,10 +388,13 @@ export function FeaturedImage({
           )}
         >
           {/* Dropping one here works too. */}
-          <Button type="button" variant="ghost" size="sm" className="-ml-1.5" ref={add} disabled={uploading} focusableWhenDisabled title="1200×630 works best" onClick={pick}>
+          <Button type="button" variant="ghost" size="sm" className="-ml-1.5" ref={add} disabled={uploading} focusableWhenDisabled title="1200×630 works best" aria-describedby={`${id}-cover-size`} onClick={pick}>
             <ImageIcon />
             Add featured image
           </Button>
+          <span id={`${id}-cover-size`} className="sr-only">
+            1200×630 works best
+          </span>
           {make}
           {generate}
           {status}
