@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState, useTransition } from "react";
@@ -38,8 +38,9 @@ type Update = TargetReview["actions"][number];
  * red, added text in green) or Article (the new text alone), with "Change 1 of N" and up and down to step between
  * them. `changes` marks each change `data-change` (from 0).
  */
-export function ArticleChangesView({ changes, article, count }: { changes: ReactNode; article: ReactNode; count: number }) {
-  const [view, setView] = useState<"changes" | "article">("changes");
+export function ArticleChangesView({ changes, article, count, isNew = false }: { changes: ReactNode; article: ReactNode; count: number; isNew?: boolean }) {
+  // A new article opens on its text: its Changes would be all of it, added.
+  const [view, setView] = useState<"changes" | "article">(isNew ? "article" : "changes");
   const [stepped, setAt] = useState(0);
   // Fewer changes after a refresh (one dismissed): never past the last.
   const at = Math.max(0, Math.min(stepped, count - 1));
@@ -299,8 +300,10 @@ export function ArticleReview({
     <div className="flex min-w-0 flex-col gap-4">
       {overview && (
         // Folded away at first: the article's changes below say it at length.
-        <details aria-labelledby="what-changed" className="rounded-xl border bg-card px-4 py-3">
-          <summary id="what-changed" className="cursor-pointer font-semibold">
+        // Docs' fold: the chevron turns as it opens.
+        <details aria-labelledby="what-changed" className="group/changed rounded-xl border bg-card px-4 py-3">
+          <summary id="what-changed" className="flex cursor-pointer list-none items-center gap-2 font-semibold [&::-webkit-details-marker]:hidden">
+            <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-open/changed:rotate-90" />
             What changed
           </summary>
           {/* Body size, like the article below it, at a line length that reads. */}
