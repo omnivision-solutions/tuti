@@ -341,6 +341,8 @@ export function SetupImport({
           key={key}
           htmlFor={`bring-${key}`}
           info={partDescription(source, key)}
+          // In Settings there's nothing beside the name, so on phones no empty line under it either.
+          inline={!next}
           label={
             <span className="flex cursor-pointer items-center gap-2.5">
               <input
