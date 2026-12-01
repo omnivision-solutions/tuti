@@ -77,6 +77,17 @@ paths:
         "422": { description: Unprocessable, content: { application/json: { example: { error: Unprocessable (422) } } } }
         "429": { description: Too many requests, content: { application/json: { example: { error: Too many requests (429) } } } }
         "500": { description: Server error, content: { application/json: { example: { error: Server error (500) } } } }
+  /posts/{number}/archive:
+    post:
+      tags: [Posts]
+      summary: Archive a post
+      parameters:
+        - { name: number, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { reason: { type: string, example: Done }, notify: { type: boolean, example: true }, note: { type: string, example: Shipped in 2.0 } } }
+      responses: { "204": { description: Archived } }
   /internal/purge:
     post:
       tags: [Internal]
@@ -214,6 +225,14 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   await reader.setViewportSize({ width: 1728, height: 900 });
   expect((await request.boundingBox())!.width).toBeGreaterThan(30 * 16);
   expect((await page.boundingBox())!.width).toBeGreaterThan(narrow + 100);
+  await reader.setViewportSize({ width: 1440, height: 900 });
+
+  // With no response example the request is the only card: on a short window it takes the whole column, not half.
+  await reader.setViewportSize({ width: 1440, height: 480 });
+  await tree.getByRole("link", { name: "Archive a post POST", exact: true }).click();
+  await expect(reader.getByRole("heading", { name: "Archive a post", level: 1 })).toBeVisible();
+  await expect(response).toHaveCount(0);
+  expect(await request.locator("pre").evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(false);
   await reader.setViewportSize({ width: 1440, height: 900 });
 
   // A deprecated operation says so, and its path's parameter is marked.
