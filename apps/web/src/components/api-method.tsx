@@ -35,7 +35,7 @@ export function Method({ kind, pill, className }: { kind: ApiOperation["kind"]; 
         "shrink-0 font-mono font-semibold uppercase text-(--method)",
         METHOD_COLOUR[kind] ?? "[--method:var(--color-muted-foreground)]",
         pill
-          ? "mt-0.5 w-11 rounded-[5px] bg-(--method)/10 text-center text-[0.625rem] leading-4 group-aria-[current=page]/operation:bg-(--method) group-aria-[current=page]/operation:text-background"
+          ? "mt-0.5 w-11 rounded-sm bg-(--method)/10 text-center text-[0.625rem] leading-4 group-aria-[current=page]/operation:bg-(--method) group-aria-[current=page]/operation:text-background"
           : "text-xs tracking-wide",
         className,
       )}
