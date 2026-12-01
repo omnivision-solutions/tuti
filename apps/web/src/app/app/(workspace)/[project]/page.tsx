@@ -1,4 +1,4 @@
-import { AppWindowIcon, BookOpenIcon, CheckCircle2Icon, ChevronRightIcon, GitMergeIcon, InboxIcon, KeyRoundIcon, type LucideIcon, MegaphoneIcon, UserPlusIcon } from "lucide-react";
+import { AppWindowIcon, BookOpenIcon, CheckCircle2Icon, ChevronRightIcon, DownloadIcon, GitMergeIcon, InboxIcon, KeyRoundIcon, type LucideIcon, MegaphoneIcon, PaletteIcon, SkipForwardIcon, SparklesIcon, UserPlusIcon } from "lucide-react";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { redirect } from "next/navigation";
@@ -21,12 +21,15 @@ import { serverCaller } from "@/server/trpc/server";
 
 /** Get set up's steps' icons, by step. */
 const SETUP_ICONS: Record<string, LucideIcon> = {
-  widget: AppWindowIcon,
-  github: GitMergeIcon,
-  sso: KeyRoundIcon,
-  support: InboxIcon,
+  import: DownloadIcon,
+  brand: PaletteIcon,
   article: BookOpenIcon,
+  ask: SparklesIcon,
+  github: GitMergeIcon,
   changelog: MegaphoneIcon,
+  widget: AppWindowIcon,
+  support: InboxIcon,
+  sso: KeyRoundIcon,
   team: UserPlusIcon,
 };
 
@@ -43,6 +46,9 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
   }
   const { admin, overview, paused, pausedCount, included, sample, imported } = await (await serverCaller()).home.page({ project: slug });
   const importShown = imported && onHome(imported);
+  // Get set up's steps in their order: those left as cards, then the done and skipped ones.
+  const left = overview.setup?.filter((step) => !step.done && !step.skipped) ?? [];
+  const settled = overview.setup?.filter((step) => step.done || step.skipped) ?? [];
 
   return (
     <PaneLayout>
@@ -97,25 +103,26 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
       {overview.setup && admin && (
         <HomeSection
           title="Get set up"
-          description={`${overview.setup.filter((step) => step.done).length} of ${overview.setup.length} done`}
-          action={<Progress aria-label="Steps done" value={overview.setup.filter((step) => step.done).length} max={overview.setup.length} className="w-28 sm:w-36" />}
+          description={`${settled.length} of ${overview.setup.length} done`}
+          action={<Progress aria-label="Steps done" value={settled.length} max={overview.setup.length} className="w-28 sm:w-36" />}
         >
             {/* A card per step left to do, two to a row: what it's for under its title, its own button; the first stands out
-                (its border and icon in green, its button an outline: the page's one primary is elsewhere). The done ones
-                under them, a line of them together. */}
+                (its border and icon in green, its button an outline: the page's one primary is elsewhere). The done and
+                skipped ones under them, a line of them together. */}
             <ul className="flex flex-wrap gap-3" aria-label="Get set up">
-              {overview.setup.map((step, i) => {
-                if (step.done) {
+              {[...left, ...settled].map((step, i) => {
+                if (step.done || step.skipped) {
                   return (
                     <Fragment key={step.key}>
                       {/* The done ones on a line of their own, under the cards. */}
-                      {i > 0 && !overview.setup![i - 1]!.done && <li role="none" className="h-0 basis-full" />}
+                      {i > 0 && i === left.length && <li role="none" className="h-0 basis-full" />}
                       <li className="flex min-w-0 items-center gap-2 px-1 pr-3 text-sm text-muted-foreground">
-                      <CheckCircle2Icon aria-hidden className="size-4 shrink-0 fill-primary text-primary-foreground" />
+                      {/* A skipped one without the tick: it wasn't done. */}
+                      {step.done ? <CheckCircle2Icon aria-hidden className="size-4 shrink-0 fill-primary text-primary-foreground" /> : <SkipForwardIcon aria-hidden className="size-4 shrink-0" />}
                       <span id={`setup-${step.key}`} className="truncate">
                         {step.title}
                       </span>
-                      <span className="sr-only">(done)</span>
+                      <span className="sr-only">{step.done ? "(done)" : "(skipped)"}</span>
                       </li>
                     </Fragment>
                   );
