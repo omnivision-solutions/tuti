@@ -104,7 +104,7 @@ test("an owner publishes a release note without email: Email off, no subscriber 
   // Nobody emailed: the sidebar says so, and Kim has only the next entry's, published with email after it.
   await team.reload();
   await expect(email).not.toBeChecked();
-  await expect(email).toHaveAccessibleDescription("Published without it");
+  await expect(email).toHaveAccessibleDescription("Not sent");
   await api("/changelog", { title: "Loud fix", body: "Imports keep their dates." });
   await api("/changelog/2/publish", { emailSubscribers: true });
   await latestEmailTo(kim, { subject: /^Acme: Loud fix$/ });

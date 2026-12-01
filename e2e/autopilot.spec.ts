@@ -85,7 +85,6 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(catchUp.getByRole("listitem")).toHaveText([new RegExp(title), new RegExp(article)]);
   await expect(catchUp).not.toContainText("goes out");
   await expect(catchUp.getByRole("listitem").filter({ hasText: title }).getByRole("link", { name: "Review" })).toHaveAttribute("href", new RegExp(`/autopilot/feedback/`));
-  await expect(owner.getByRole("link", { name: "Posts and articles to review: 2" })).toBeVisible();
   await checkpoint(owner, "home-catch-up");
   const list = owner.getByRole("complementary", { name: "Changes" });
   // From laptop width up, To review opens its first beside the list (Feedback's post), never an empty page. A tab
@@ -478,14 +477,14 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(list.getByRole("tab", { name: "Activity" })).toHaveAttribute("aria-selected", "true");
   await expect(owner.getByText(summary)).toBeVisible();
   await expect(owner.getByText("It ships the dark theme people asked for.")).toBeHidden();
-  await owner.getByText("Why Autopilot made this change").click();
+  await owner.getByText("Why", { exact: true }).click();
   await expect(owner.getByText("It ships the dark theme people asked for.")).toBeVisible();
   const touched = owner.getByRole("region", { name: "Review changes" });
   await expect(touched.getByRole("region", { name: "Help center" }).getByRole("link", { name: new RegExp(article) })).toContainText("Approved");
   await expect(touched.getByRole("region", { name: "Help center" })).toContainText("No collection");
   const touchedPost = touched.getByRole("region", { name: "Feedback" }).getByRole("link", { name: new RegExp(title) });
   await expect(touchedPost).toContainText("Completing");
-  await expect(touched).toContainText("Its line in the changelog is in Next release.");
+  await expect(touched).toContainText("Changelog: Next release");
   await checkpoint(owner, "autopilot-activity");
   // A change's old addresses (in emails and webhooks already sent, and bookmarks) land on its activity.
   const activityPage = new URL(owner.url()).pathname;
@@ -509,7 +508,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await list.getByRole("tab", { name: "Activity" }).click();
   // Beside the list, Activity's first row.
   await expect(owner.getByRole("heading", { name: pr, level: 1 })).toBeVisible();
-  await owner.getByText("Nothing to do (1)").click();
+  await owner.getByText("Nothing to do · 1", { exact: true }).click();
   const row = owner.getByRole("listitem").filter({ hasText: chore });
   await expect(row).toContainText("Only the team sees this: refactoring, tests, CI or tooling.");
   // Why it has nothing to do, in full beside its button (in three lines at most).
@@ -521,7 +520,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await nextModelReply(JSON.stringify({ why: "", changelog: "A tidier theme store", proposals: {} }), chore);
   await row.getByRole("button", { name: "Analyse anyway" }).click();
   await expect(owner.getByText("Analysed", { exact: true })).toBeVisible();
-  await expect(owner.getByText("Nothing to do (1)")).toHaveCount(0);
+  await expect(owner.getByText("Nothing to do · 1", { exact: true })).toHaveCount(0);
   await expect(list.getByRole("tab", { name: "To review 0" })).toBeVisible();
   // Nothing to review, nothing open: the pane beside the list says what Autopilot is, never an empty panel.
   await owner.goto(`/app/${slug}/autopilot`);

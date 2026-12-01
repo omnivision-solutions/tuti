@@ -1289,7 +1289,7 @@ Decided (2026-12-01), from mocks of each:
 
 - [x] O1. The steps (server): `homeOverview`'s steps in the order above, each with its stage, never reordered by what's done. New done checks: an import that finished, a logo or a colour of the project's own, and a question the AI answered (recorded once on the project when it first answers one, as the widget's first visit is, so deleting old questions never unticks it; shown to a team that picked Docs or Support, and only where the server's AI can answer, as Connect GitHub is only where GitHub can be connected). Skipped steps on the project (`setupSkipped`, a new column), added one at a time by an optional field on `project.update`, so two people's skips both stay. Projects that exist when this lands have the three new steps skipped by its migration: one that finished setting up doesn't get "Get set up" back. The widget's step opens Settings → Widget; "Publish an update" opens a new entry, as today. Home keeps its cards, reading the new list Done (2026-12-01): the field is `skipSetupStep`, and the AI's first answer is kept in `aiAnsweredAt`. For a project that had picked nothing of what it uses, the migration skips the changelog's and the support inbox's steps too: they showed only once picked, so they are new to it as well. Home shows a skipped step on the line of done ones, without the tick
 - [x] O2. "Get set up" on Home as decided: the list by stage, the next step with its picture (ten, drawn with the app's tokens, no image files), Skip, any step opened from the list; on phones the picture, the step, then the list behind "All steps"; the one-line form once the first stage is done; the finished line
-- [ ] O3. Home's numbers over the last 30 days against the 30 before, with Reporting's tiles and reports, picked by what the team uses and the server can do as decided (new posts and votes counted the same way, by day with the days before); each opens its list or its Reporting page
+- [x] O3. Home's numbers over the last 30 days against the 30 before, with Reporting's tiles and reports, picked by what the team uses and the server can do as decided (new posts and votes counted the same way, by day with the days before); each opens its list or its Reporting page Done (2026-12-01): the tiles are hidden while the project has nothing of its own, as the old strip was; a short row (Home's) takes the upgrade card centred over it (`ReportBody`'s `fit`)
 - [ ] O4. "Waiting on you": the one list with its filters (`?show=`), replacing the groups of "Needs your attention"; Autopilot's scheduled rows keep Publish now and Stop. `docs/design.md`'s rule for a card listing several kinds of thing no longer names Home: it says the one list, and keeps the grouped form for the panes that still use it; the Group label row's example names a pane that still has group labels
 - [ ] O5. Trending feedback beside the list (under it on phones), each post with a bar for its votes this week; the line beside Home's title goes; `docs/design.md` says how Home is laid out
 - [x] O6. The first run's frame: every screen as one question on the left with the live portal beside it (under it on phones), and bars for where you are in place of "Step 1 of 4". The screens' own content stays as it is. `docs/design.md`'s rule for a pane of one form names Setup: it says Setup's layout instead, and keeps the centred form for New project, Account and Welcome. Done (2026-12-01): the line of explanation under each question goes with the card's header
@@ -1341,18 +1341,18 @@ Docs:
 
 Changelog:
 
-- [ ] C13. The entry editor: the cover's drop hint goes (the size in its button's tooltip); "All users" under "Everyone" and the "Ships" label over "Posts" go; the body's placeholder is "What's new, and how to use it"; comments say "No comments yet", and nothing on a draft; the email row says "Not sent"; on phones the title wraps; pull requests show five, then "Show 12 more"
+- [x] C13. The entry editor: the cover's drop hint goes (the size in its button's tooltip); "All users" under "Everyone" and the "Ships" label over "Posts" go; the body's placeholder is "What's new, and how to use it"; comments say "No comments yet", and nothing on a draft; the email row says "Not sent"; on phones the title wraps; pull requests show five, then "Show 12 more"
 
 Autopilot:
 
 - [ ] C14. A post's review and the pull request popover: the reach on the status line ("Stays In progress · 42 followers") in place of "Waits for you: …"; "Open the post" as the small outline button; "(waits)" goes; completing keeps one line on its email, with "Add a comment to the email (optional)" in the box; the popover loses what its chip and the page say, and "Its activity" is "Activity"
 - [x] C15. An article's review: "What changed" folds with the app's chevron; a new article's opens on "Article", without "A new article, in no collection"
-- [ ] C16. Activity: "Nothing to do · 1" as a group label with the app's chevron; "Changelog: Next release"; an item's "Why" with the app's chevron
+- [x] C16. Activity: "Nothing to do · 1" as a group label with the app's chevron; "Changelog: Next release"; an item's "Why" with the app's chevron
 
 Reporting:
 
 - [x] C17. Every report: a tile is its label, number and change (no second line), "Changes are on the 30 days before." goes, and so do the dates beside the range menu
-- [ ] C18. Searches, Feedback and Unanswered questions: the lines under the lists' titles go; "Write an article" and "Dismiss" are ghost buttons; the "No matching article" badge on every row goes
+- [x] C18. Searches, Feedback and Unanswered questions: the lines under the lists' titles go; "Write an article" and "Dismiss" are ghost buttons; the "No matching article" badge on every row goes
 - [ ] C19. AI conversations: only the exceptions keep a badge (no "Answered" on every row), and "Latest conversations" with its pills sits inside the list's section. Conversations: where they began is "Widget", "Passed from AI" and "API"
 
 Settings:

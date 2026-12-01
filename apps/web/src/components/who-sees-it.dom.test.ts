@@ -124,12 +124,9 @@ test("Who sees it: Everyone hides the chips; Some groups shows them, saying they
   const chips = () => box.querySelector<HTMLInputElement>('input[value="beta"]')!.closest("div")!;
   expect(box.querySelector<HTMLInputElement>('input[value="everyone"]')!.checked).toBe(true);
   expect(chips().hidden).toBe(true);
-  // Who it reaches, in a word, read with the choice too.
-  expect(box.textContent).toContain("All users");
   await act(async () => box.querySelector<HTMLInputElement>('input[value="some"]')!.click());
   expect(chips().hidden).toBe(false);
   expect(box.textContent).toContain("Only users in selected groups");
-  expect(box.textContent).not.toContain("All users");
   // Only showing the chips is no change to send.
   expect(box.querySelector('input[name="groupsEditable"]')).toBeNull();
   await act(async () => box.querySelector<HTMLInputElement>('input[value="beta"]')!.click());
@@ -139,7 +136,7 @@ test("Who sees it: Everyone hides the chips; Some groups shows them, saying they
   expect(beta.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent)).toContain("Only users in selected groups");
   await act(async () => box.querySelector<HTMLInputElement>('input[value="everyone"]')!.click());
   expect(chips().hidden).toBe(true);
-  expect(box.textContent).toContain("All users");
+  expect(box.textContent).not.toContain("Only users in selected groups");
   expect(new FormData(box).getAll("groups")).toEqual([]);
   expect(box.querySelector('input[name="groupsEditable"]')).not.toBeNull();
   await act(async () => box.querySelector<HTMLInputElement>('input[value="some"]')!.click());
@@ -170,7 +167,7 @@ test("on a plan without reader groups, choosing Some groups opens the upgrade pr
   document.body.append(box);
   await act(async () => createRoot(box).render(h(ChangelogSaving, null, h(WhoSeesIt, { groups, picked: [], upgrade, onChange: () => {} }))));
   const audience = box.querySelector('[role="radiogroup"]')!;
-  expect(audience.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent)).toEqual(["Reader groups need the Business plan", "All users"]);
+  expect(audience.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent)).toEqual(["Reader groups need the Business plan"]);
   await act(async () => box.querySelector<HTMLInputElement>('input[value="some"]')!.click());
   expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Reader groups need the Business plan");
   expect(box.querySelector<HTMLInputElement>('input[value="everyone"]')!.checked).toBe(true);

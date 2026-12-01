@@ -532,7 +532,7 @@ test("the changelog comes across from Featurebase: its entries on the portal at 
   await expect(email).toHaveAccessibleDescription("Sent from Featurebase");
   await owner.goto(`/app/${slug}/changelog/2`);
   await expect(email).not.toBeChecked();
-  await expect(email).toHaveAccessibleDescription("Published without it");
+  await expect(email).toHaveAccessibleDescription("Not sent");
   await checkpoint(owner, "app-changelog-imported-entry");
 });
 

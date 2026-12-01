@@ -297,28 +297,28 @@ the list picks none to approve at once.
   date), "2 lines to fill in" under it in the highlight colour while its saved text has any; **Tags** as chips; **Who
   sees it** (with reader groups only), a segmented control, Everyone or Some groups, the second showing the groups as
   chips (Everyone is no groups; Some groups with none ticked isn't saved or published, the first chip saying to pick one
-  or choose Everyone; on a plan without groups, Some groups opens the upgrade prompt and stays on Everyone), with "All
-  users" or "Only users in selected groups" under it (not once it's been emailed: those it went to keep it), since the
+  or choose Everyone; on a plan without groups, Some groups opens the upgrade prompt and stays on Everyone), with
+  "Only users in selected groups" under Some groups (not once it's been emailed: those it went to keep it), since the
   list, the widget and the email all leave out anyone else; **Published in**, rows of a label and a switch, no box or
   lines, all on for a draft: Changelog list (off: email only; saved with the entry, so Publish waits for a change to it,
   as for Who sees it), Widget (off and disabled while the list is, "Needs the changelog list" under it, back as it was
   once the list is on) and Email (the subscribers' count under it, its groups' only where it has groups: "3
   subscribers", "No subscribers yet", "No subscribers in these groups"; off and disabled with one short reason where it can't go). The popup and the
   email are picked there, so Publish only confirms; published, they say what happened ("Sent to 3 subscribers",
-  "Published without it", and how many people who asked were told). A saved entry has the popup and the email; a new
-  one, the list only. Then **Ships**: **Posts** and **Pull requests**, each with its count and its action at the row's
+  "Not sent", and how many people who asked were told). A saved entry has the popup and the email; a new
+  one, the list only. Then **Posts** and **Pull requests** (one level of labels, as Tags), each with its count and its action at the row's
   end ("+ Link", "+ Add", named "Link post…" and "Add changes…"): the posts it completes, and its merged pull requests,
   one line each (a `PR #41` chip as Autopilot shows them, its title cut to the line; a draft's taken out with ×, their
   line with them; Add listing the ones no entry has, ticked unless Autopilot found nothing for users in them, with what
-  their analyses cost where credits are on; a published entry's listed as they shipped), then, on a draft whose saved posts publishing
+  their analyses cost where credits are on; a published entry's listed as they shipped; past five, the rest behind "Show N more", as Docs' "Waiting to publish"); under Posts, on a draft whose saved posts publishing
   would complete (a sample or imported one's too), "Publishing completes linked posts and emails their
   voters." ("Publishing completes linked posts." when nobody would be emailed, counted as the Completed dialog does) The sidebar ends with room for the support chat's button.
-  Once it's published, "View on portal" is in the header's More actions, as on a post's page. Its readers' comments sit under both ("N comments", the thread as on a post, flat; Delete under
+  Once it's published, "View on portal" is in the header's More actions, as on a post's page. Its readers' comments sit under both ("N comments", or "No comments yet"; nothing on a draft without any; the thread as on a post, flat; Delete under
   each, Edit under the team's own while it's published). Save sits with Publish in the page's sticky toolbar (at the bottom of the screen on phones),
-  and on phones the title shows once, the one to edit. The featured image (its cover, and its link
+  and on phones the title shows once, the one to edit, wrapping as an article's does. The featured image (its cover, and its link
   preview) shows under the title across the text's column, as readers see it, with Replace and Remove over it on
   hover, focus and touch screens; without one, a dashed row there (one line high, not pushing the text down) adds one
-  (picked or dropped), and Make a cover and Generate (AI images, `ImageGenerator`: the prompt and references
+  (picked or dropped; "1200×630 works best" in the button's tooltip, no hint beside it), and Make a cover and Generate (AI images, `ImageGenerator`: the prompt and references
   on the left, the result and its tries on the right; stacked on phones) beside it. One way into AI: while the text is still the pull requests'
   titles or the line Autopilot wrote for each (untouched: not drafted with AI, edited or reworded on approval), the
   toolbar's Draft with AI (the main action, Publish asking first); once it's written, Ask AI: over the text on
@@ -329,7 +329,8 @@ the list picks none to approve at once.
   team or going out by themselves) and Reviewed, each in two sections, Feedback (posts
   on every board) then Help center (articles, and new articles' drafts), the ones that
   reach the most people first; and Activity, every merged pull request (those with
-  nothing to do folded away at the end, To review pointing to those not read yet).
+  nothing to do folded away at the end under the group label "Nothing to do · N" with
+  the app's chevron, To review pointing to those not read yet).
   Its list is a pane titled Autopilot (the page's heading while nothing is open beside it, a level-2 heading once
   something is), To review, Reviewed and Activity as pills in a row of their own under the title (the pane is too
   narrow for them beside it); they are tabs, not links (the rows' pages don't say which one they're in).
@@ -404,8 +405,9 @@ the list picks none to approve at once.
   articles", a bar) and at the end what it found, with Review in Autopilot. Its fix is a part of
   the article's review like a pull request's, named Verify. A pull request's
   activity page (`/autopilot/activity/<id>`) has its chip, what changed for users,
-  "Why Autopilot made this change" folded away, and what it touched as a tree (Help
-  center → collection → article, then Feedback), each opening its review. On phones
+  "Why" folded away (the app's chevron), and what it touched as a tree (Help
+  center → collection → article, then Feedback), each opening its review, then
+  "Changelog: <release>". On phones
   and tablets it's the list right under the page's title, then the page picked.
   Users is a pane (Panes): People and Companies as pills in its header, Sync from your app at its right end, its
   tables on the pane at its whole width: who (name, email, and their id from tablet width up), the properties the team
