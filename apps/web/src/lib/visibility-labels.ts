@@ -34,9 +34,9 @@ export function mergeExposure(from: Seen, into: Seen, intoNumber: number): strin
     : null;
 }
 
-/** A board's choice for its new posts, in words. */
+/** A board's choice for its new posts, in words (Public's name says it). */
 export const BOARD_VISIBILITY_DESCRIPTIONS: Record<PostVisibility, string> = {
-  PUBLIC: "Everyone who can see your portal sees them.",
+  PUBLIC: "",
   PRIVATE: "Only the person who posted each one and your team see it.",
   TEAM: "Only your team sees them and posts here; the board isn't on your portal.",
 };
