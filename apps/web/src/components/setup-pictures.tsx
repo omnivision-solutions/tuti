@@ -54,21 +54,21 @@ const PICTURES: Record<string, (props: { projectName: string }) => ReactNode> = 
   brand: ({ projectName }) => (
     <Frame>
       <div className="flex items-center gap-2 border-b px-3.5 py-2.5">
-        <span className="size-5 shrink-0 rounded-md bg-status-planned" />
+        <span className="size-5 shrink-0 rounded-md bg-avatar-6" />
         <span className="min-w-0 flex-1 truncate font-semibold">{projectName}</span>
         <Bar className="w-5" />
         <Bar className="w-5" />
       </div>
-      <div className="bg-linear-to-b from-status-planned/10 to-transparent px-3.5 pt-4 pb-3.5 text-center">
+      <div className="bg-linear-to-b from-avatar-6/10 to-transparent px-3.5 pt-4 pb-3.5 text-center">
         <div className="font-heading text-[0.9375rem] font-semibold">How can we help?</div>
-        <div className="mx-auto mt-2 flex max-w-48 items-center gap-1.5 rounded-full border border-status-planned/40 bg-card py-1 pr-1 pl-2.5 text-muted-foreground">
+        <div className="mx-auto mt-2 flex max-w-48 items-center gap-1.5 rounded-full border border-avatar-6/40 bg-card py-1 pr-1 pl-2.5 text-muted-foreground">
           <SearchIcon className="size-3" />
           <span className="flex-1" />
-          <span className="h-4 w-8 rounded-full bg-status-planned" />
+          <span className="h-4 w-8 rounded-full bg-avatar-6" />
         </div>
       </div>
       <div className="flex items-center gap-2 border-t px-3.5 py-2.5">
-        {["bg-primary", "bg-status-in-progress", "bg-status-planned ring-2 ring-status-planned ring-offset-2 ring-offset-card", "bg-avatar-4", "bg-status-under-review"].map((colour) => (
+        {["bg-primary", "bg-avatar-5", "bg-avatar-6 ring-2 ring-avatar-6 ring-offset-2 ring-offset-card", "bg-avatar-4", "bg-avatar-2"].map((colour) => (
           <span key={colour} className={cn("size-5 rounded-full", colour)} />
         ))}
       </div>
@@ -115,11 +115,11 @@ const PICTURES: Record<string, (props: { projectName: string }) => ReactNode> = 
   github: () => (
     <Frame>
       <div className="flex items-center gap-2 px-3.5 py-3">
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-status-planned text-avatar-foreground">
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-background">
           <GitMergeIcon className="size-3.5" />
         </span>
         <span className="min-w-0 flex-1 truncate font-semibold">Calendar sync</span>
-        <span className="rounded-full bg-status-planned/15 px-2 text-[0.6875rem] font-semibold text-foreground">Merged</span>
+        <Tag className="bg-secondary text-secondary-foreground">Merged</Tag>
       </div>
       <div className="flex items-center gap-1.5 bg-soft px-3.5 py-1 text-xs font-semibold text-soft-foreground">
         <SparklesIcon className="size-3.5" />
@@ -135,7 +135,7 @@ const PICTURES: Record<string, (props: { projectName: string }) => ReactNode> = 
   // A new changelog entry.
   changelog: () => (
     <Frame>
-      <div className="flex h-14 items-center justify-center bg-linear-120 from-soft to-highlight text-soft-foreground">
+      <div className="flex h-14 items-center justify-center bg-linear-120 from-soft to-muted text-soft-foreground">
         <MegaphoneIcon className="size-6" />
       </div>
       <div className="flex flex-col gap-2 px-3.5 pt-3 pb-3.5">
@@ -163,7 +163,7 @@ const PICTURES: Record<string, (props: { projectName: string }) => ReactNode> = 
         <Bar className="w-5/12" />
         <Bar className="w-1/4" />
       </div>
-      <div className="absolute right-2.5 bottom-11 flex w-28 flex-col gap-1.5 rounded-lg border bg-card p-2 text-[0.6875rem] shadow-md">
+      <div className="absolute right-2.5 bottom-11 flex w-28 flex-col gap-1.5 rounded-lg border bg-card p-2 text-xs shadow-md">
         {(
           [
             [BookOpenIcon, "Help"],
@@ -220,7 +220,7 @@ const PICTURES: Record<string, (props: { projectName: string }) => ReactNode> = 
           <div className="font-semibold">Maya Okafor</div>
           <div className="text-xs text-muted-foreground">Northwind</div>
         </div>
-        <Tag className="bg-highlight text-highlight-foreground">Pro plan</Tag>
+        <Tag className="bg-secondary text-secondary-foreground">Pro plan</Tag>
       </div>
       <div className="rounded-2xl rounded-tl-sm bg-muted px-3 py-2">We&apos;d use this across our whole team.</div>
       <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -265,11 +265,11 @@ function Bar({ className }: { className?: string }) {
 }
 
 function Tag({ className, children }: { className?: string; children: ReactNode }) {
-  return <span className={cn("inline-flex items-center gap-1 rounded-full bg-soft px-2 text-[0.6875rem] font-semibold whitespace-nowrap text-soft-foreground", className)}>{children}</span>;
+  return <span className={cn("inline-flex items-center gap-1 rounded-full bg-soft px-2 text-xs font-semibold whitespace-nowrap text-soft-foreground", className)}>{children}</span>;
 }
 
 function Face({ initials, colour, className }: { initials: string; colour: string; className?: string }) {
-  return <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-full text-[0.625rem] font-semibold text-avatar-foreground ring-2 ring-card", colour, className)}>{initials}</span>;
+  return <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-avatar-foreground ring-2 ring-card", colour, className)}>{initials}</span>;
 }
 
 /** Something that comes across: ticked once it has, a bar while it's on its way. */

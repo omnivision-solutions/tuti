@@ -269,6 +269,8 @@ test("a new project: Home leads with sample content and each setup step's action
   await expect(setup.getByText("Step 3 of 10")).toBeVisible();
   await expect(setup.getByText("The start of your help center.")).toBeVisible();
   await expect(setup.getByRole("link", { name: "Write" })).toHaveAttribute("href", `/app/${slug}/docs/new`);
+  // Its buttons are read with its step.
+  await expect(setup.getByRole("link", { name: "Write" })).toHaveAccessibleDescription("Publish an article");
   // The question is asked where Ask AI is, the portal's help center: another site, in a new tab.
   await rows.filter({ hasText: "Ask the AI a question" }).click();
   const ask = setup.getByRole("link", { name: "Ask a question (opens in a new tab)" });
@@ -277,8 +279,9 @@ test("a new project: Home leads with sample content and each setup step's action
   await checkpoint(owner, "home-new-project");
   // Skip: the next step takes its place, and the skipped one is marked so in the list.
   await rows.first().click();
-  await setup.getByRole("button", { name: "Skip" }).click();
+  await setup.getByRole("button", { name: "Skip", exact: true }).click();
   await expect(shown).toHaveText("Add your logo and colour");
+  await expect(shown).toBeFocused();
   await expect(rows.first()).toHaveText("Import from your old tool(skipped)");
   await expect(rows.nth(1)).toHaveAttribute("aria-current", "step");
 
@@ -295,6 +298,7 @@ test("a new project: Home leads with sample content and each setup step's action
   await checkpoint(owner, "home-new-project-phone-all-steps");
   await rows.filter({ hasText: "Invite your team" }).click();
   await expect(shown).toHaveText("Invite your team");
+  await expect(shown).toBeFocused();
   await expect(rows.first()).toBeHidden();
   await owner.setViewportSize({ width: 1280, height: 720 });
 
@@ -339,6 +343,10 @@ test("a new project: Home leads with sample content and each setup step's action
   await expect(shown).toHaveText("Add the widget to your site");
   await expect(rows.filter({ hasText: "Set up single sign-on" })).toHaveText("Set up single sign-on(skipped)");
   await checkpoint(owner, "home-one-line-open");
+  // Skipped from there, the card stays open on the next step.
+  await setup.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(shown).toHaveText("Set up your support inbox");
+  await expect(shown).toBeFocused();
   await owner.setViewportSize({ width: 390, height: 844 });
   await setup.getByRole("button", { name: "Get set up" }).click();
   await expect(shown).toBeHidden();

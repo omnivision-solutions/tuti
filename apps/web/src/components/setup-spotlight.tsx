@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, SkipForwardIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { WaitingNotice } from "@/components/dns-setup";
@@ -39,7 +39,7 @@ export function SetupSpotlight({
   projectSlug: string;
   projectName: string;
   steps: Step[];
-  /** Another button is the page's primary (Add sample content): the step's button is an outline. */
+  /** Another button is the page's primary (Add sample content, Set up your project): the step's button is an outline. */
   quiet: boolean;
 }) {
   const next = steps.find((step) => !settled(step))!;
@@ -50,6 +50,13 @@ export function SetupSpotlight({
   const [expanded, setExpanded] = useState(false);
   const count = steps.filter(settled).length;
   const heading = useRef<HTMLHeadingElement>(null);
+  // After Skip, or a step picked from the phone's list (which closes over it): the keyboard's focus goes to the step
+  // then shown, so it's read out.
+  const focusStep = useRef(false);
+  useEffect(() => {
+    if (focusStep.current) heading.current?.focus();
+    focusStep.current = false;
+  }, [shown.key]);
 
   const card = (
     <div className="flex flex-col @min-[44rem]/setup:grid @min-[44rem]/setup:grid-cols-[16rem_1fr]">
@@ -77,10 +84,9 @@ export function SetupSpotlight({
                         aria-current={step === shown ? "step" : undefined}
                         onClick={() => {
                           setOpened(step.key);
-                          // On a phone the list closes over the row: the keyboard's focus goes to the step it opened.
                           if (listOpen) {
                             setListOpen(false);
-                            heading.current?.focus();
+                            focusStep.current = true;
                           }
                         }}
                         className={cn(
@@ -115,18 +121,19 @@ export function SetupSpotlight({
           <p className="text-sm text-muted-foreground">
             Step {steps.indexOf(shown) + 1} of {steps.length}
           </p>
-          <h3 ref={heading} tabIndex={-1} className="outline-none font-heading text-[1.375rem] leading-tight font-semibold tracking-tight wrap-anywhere @min-[44rem]/setup:text-[1.625rem]">{shown.title}</h3>
+          <h3 ref={heading} id="setup-step" tabIndex={-1} className="outline-none font-heading text-[1.375rem] leading-tight font-semibold tracking-tight wrap-anywhere @min-[44rem]/setup:text-[1.625rem]">{shown.title}</h3>
           <p className="text-base wrap-anywhere text-muted-foreground">{shown.description}</p>
           {/* Started, and waiting on something outside the app (the support inbox's first email). */}
           {shown.waiting && !shown.done && <WaitingNotice>{shown.waiting}</WaitingNotice>}
           <div className="mt-2 flex flex-wrap gap-1">
-            <StepLink step={shown} quiet={quiet} />
+            <StepLink step={shown} quiet={quiet} describedBy="setup-step" />
             {!settled(shown) && (
               <SkipButton
                 projectSlug={projectSlug}
                 step={shown}
                 // The next step takes its place; the card stays open (as one line it would hide the focused Skip).
                 onSkipped={() => {
+                  focusStep.current = true;
                   setOpened(null);
                   setExpanded(true);
                 }}
@@ -167,12 +174,14 @@ export function SetupSpotlight({
           // The first stage done: one line, the next step and its button, opening the rest.
           <div className={cn("flex flex-wrap items-center gap-x-3.5 gap-y-2 py-2.5 pr-2.5 pl-3.5 @min-[44rem]/setup:flex-nowrap", expanded && "border-b")}>
             <Ring value={count} max={steps.length} />
-            <div className="min-w-0 flex-1 basis-[calc(100%-4rem)] @min-[44rem]/setup:basis-auto">
-              <p className="text-[0.9375rem] font-semibold">{next.title}</p>
+            <div className="min-w-0 flex-1 basis-[calc(100%-4.5rem)] @min-[44rem]/setup:basis-auto">
+              <p id="setup-next" className="text-[0.9375rem] font-semibold">
+                {next.title}
+              </p>
               <p className="truncate text-sm text-muted-foreground">{next.description}</p>
             </div>
-            <div className="ml-13.5 flex flex-1 items-center justify-between gap-1 @min-[44rem]/setup:ml-0 @min-[44rem]/setup:flex-none">
-              <StepLink step={next} quiet={quiet} hidden={expanded} />
+            <div className="ml-15.5 flex flex-1 items-center justify-between gap-1 @min-[44rem]/setup:ml-0 @min-[44rem]/setup:flex-none">
+              <StepLink step={next} quiet={quiet} describedBy="setup-next" hidden={expanded} />
               <Button variant="ghost" size="icon" aria-label="Get set up" aria-expanded={expanded} aria-controls="setup-card" onClick={() => setExpanded(!expanded)} className="ml-auto text-muted-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground hover:aria-expanded:bg-muted">
                 <ChevronDownIcon aria-hidden className={cn("size-[18px] transition-transform", expanded && "rotate-180")} />
               </Button>
@@ -188,17 +197,17 @@ export function SetupSpotlight({
 }
 
 /** A step's button: its page, or the portal (another site) in a new tab. */
-function StepLink({ step, quiet, hidden = false }: { step: Step; quiet: boolean; hidden?: boolean }) {
+function StepLink({ step, quiet, describedBy, hidden = false }: { step: Step; quiet: boolean; /** Its step's title: read with it ("Set up", Set up single sign-on). */ describedBy: string; hidden?: boolean }) {
   const className = buttonVariants({ variant: quiet ? "outline" : "default" });
   if (step.href.startsWith("/")) {
     return (
-      <Link href={step.href} className={className} hidden={hidden}>
+      <Link href={step.href} className={className} aria-describedby={describedBy} hidden={hidden}>
         {step.action}
       </Link>
     );
   }
   return (
-    <a href={step.href} target="_blank" rel="noopener noreferrer" className={className} hidden={hidden}>
+    <a href={step.href} target="_blank" rel="noopener noreferrer" className={className} aria-describedby={describedBy} hidden={hidden}>
       {step.action}
       <span className="sr-only"> (opens in a new tab)</span>
     </a>
@@ -213,6 +222,7 @@ function SkipButton({ projectSlug, step, onSkipped }: { projectSlug: string; ste
     <Button
       variant="ghost"
       className="text-muted-foreground"
+      aria-describedby="setup-step"
       disabled={pending}
       focusableWhenDisabled
       onClick={() =>
@@ -241,10 +251,10 @@ function Ring({ value, max }: { value: number; max: number }) {
   const r = 18;
   const c = 2 * Math.PI * r;
   return (
-    <svg viewBox="0 0 40 40" className="size-10 shrink-0" role="progressbar" aria-label="Steps done" aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
+    <svg viewBox="0 0 40 40" className="size-12 shrink-0" role="progressbar" aria-label="Steps done" aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
       <circle cx="20" cy="20" r={r} fill="none" strokeWidth="4" className="stroke-muted" />
       <circle cx="20" cy="20" r={r} fill="none" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${(c * value) / max} ${c}`} transform="rotate(-90 20 20)" className="stroke-primary" />
-      <text x="50%" y="53%" dominantBaseline="middle" textAnchor="middle" className="fill-foreground text-[10px] font-semibold">
+      <text x="50%" y="53%" dominantBaseline="middle" textAnchor="middle" fontSize={11} className="fill-foreground font-semibold">
         {value}/{max}
       </text>
     </svg>
