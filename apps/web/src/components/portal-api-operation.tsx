@@ -63,21 +63,22 @@ async function ReferenceTree({ page, references, current }: { page: Reference; r
   const rest = "py-1.5 leading-5 text-muted-foreground transition-colors hover:text-foreground";
   const byGroup = Map.groupBy(operations, (operation) => operation.group);
   const inGroup = (key: string) => (
-    <ul className="flex flex-col gap-0.5">
+    <ul className="flex flex-col">
       {(byGroup.get(key) ?? []).map((operation) => (
           <li key={operation.slug}>
             <Link
               href={at(`/docs/${reference.slug}/${operation.slug}`)}
               title={operation.title}
               aria-current={operation.slug === current ? "page" : undefined}
-              className={cn(rest, "flex items-center justify-between gap-2 aria-[current=page]:font-medium aria-[current=page]:text-primary")}
+              className={cn(rest, "group/operation flex items-start gap-2.5 aria-[current=page]:font-medium aria-[current=page]:text-primary")}
             >
+              {/* Its method first, in a fixed-width pill: every name starts at one edge and wraps under itself. */}
+              <Method kind={operation.kind} pill />
               <span className={cn("min-w-0 break-words", operation.deprecated && "line-through")}>
                 <span lang={langOf(spec, operation.title)}>{operation.title}</span>
                 {/* The line through it isn't read out. */}
                 {operation.deprecated && <span className="sr-only"> {t("deprecatedNote")}</span>}
               </span>
-              <Method kind={operation.kind} short />
             </Link>
           </li>
         ))}

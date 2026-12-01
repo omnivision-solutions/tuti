@@ -455,7 +455,7 @@ describe("a GraphQL reference", () => {
     expect(text).toContain('"children":"Status!"');
     expect(text).not.toContain("enum<");
     // Its kind beside its name in the tree and in the method box, in the help center's fixed hue for reading (A13).
-    expect(text).toContain("text-status-planned");
+    expect(text).toContain("[--method:var(--color-status-planned)]");
     // No signing line and no status rows: those are OpenAPI's.
     for (const absent of ['"aria-label":"Responses"', "Authorization"]) {
       expect(text).not.toContain(absent);

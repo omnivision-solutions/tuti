@@ -198,7 +198,7 @@ test("a reader tries an operation with their key: from the browser, and through 
 
   // Another operation, by the tree: its own console, with its own example and servers, not the last one's.
   await reader.keyboard.press("Escape");
-  await reader.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Get a post GET", exact: true }).click();
+  await reader.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "GET Get a post", exact: true }).click();
   await expect(reader.getByRole("heading", { name: "Get a post", level: 1 })).toBeVisible();
   await reader.getByRole("button", { name: "Try it" }).click();
   await expect(panel.getByLabel("id")).toHaveValue("7");
@@ -360,7 +360,7 @@ test("a reader tries an operation with their key: from the browser, and through 
   await reader.getByRole("dialog", { name: "Try it" }).getByRole("button", { name: "Send", exact: true }).click();
   await atPing;
   await reader.keyboard.press("Escape");
-  await reader.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "Get a post GET", exact: true }).click();
+  await reader.getByRole("navigation", { name: "Docs", exact: true }).getByRole("link", { name: "GET Get a post", exact: true }).click();
   await expect(reader.getByRole("heading", { name: "Get a post", level: 1 })).toBeVisible();
   // The page let it go as it left: the browser cancelled it.
   await expect.poll(() => pingStopped).toBe(true);
