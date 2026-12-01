@@ -176,8 +176,10 @@ export function PostReview({
             {statusChange(update.kind, post.status)}
             {/* A completion's, or a progress update's waiting for the team (going out by itself, it emails nobody; Publish now asks). */}
             {emails > 0 && (update.kind === "resolves" || waiting) && <span className="font-normal text-muted-foreground"> · emails up to {plural(emails, "person", "people")}</span>}
+            {/* Waiting because many follow it: how many. */}
+            {waiting && says.followers !== null && <span className="font-normal text-muted-foreground"> · {plural(says.followers, "follower")}</span>}
           </p>
-          <Link href={`/app/${projectSlug}/p/${post.number}`} className="text-sm underline underline-offset-4">
+          <Link href={`/app/${projectSlug}/p/${post.number}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
             Open the post
           </Link>
         </div>
@@ -195,8 +197,7 @@ export function PostReview({
         {(commented || (optional && waiting)) && (
           <Textarea
             aria-label={`${update.kind === "resolves" ? "Comment" : "Progress update"} on #${post.number}${optional ? " (optional)" : ""}`}
-            aria-describedby={update.kind === "resolves" ? "comment-goes" : undefined}
-            placeholder={optional ? "Add a comment (optional)" : undefined}
+            placeholder={optional ? (emails > 0 ? "Add a comment to the email (optional)" : "Add a comment (optional)") : undefined}
             value={text}
             maxLength={POST_COMMENT_LIMIT}
             disabled={!waiting}
@@ -207,11 +208,6 @@ export function PostReview({
               commentDrafts.save(key, value);
             }}
           />
-        )}
-        {update.kind === "resolves" && (commented || (optional && waiting)) && (
-          <p id="comment-goes" className="text-xs text-muted-foreground">
-            {emails > 0 ? "Sent with the completion email and posted as the team's comment." : "Posted as the team's comment."}
-          </p>
         )}
       </section>
       {notice}

@@ -524,7 +524,8 @@ export function PartChip({
       <div key={update.id} className="flex flex-col gap-1.5 border-t pt-2">
         {(POST_PART.has(update.kind) || update.kind === "links") && <p className="text-xs font-medium">{updateKind(update)}</p>}
         {update.reason && <p className="break-words">{update.reason}</p>}
-        <p className="text-xs text-muted-foreground">{statusOf(update, reach)}</p>
+        {/* A post's part waiting: the post's card under it says so. */}
+        {!(update.status === "pending" && POST_PART.has(update.kind)) && <p className="text-xs text-muted-foreground">{statusOf(update, reach)}</p>}
         <div className="flex flex-wrap gap-2">
           {update.status === "stale" && canAnalyse && update.codeChangeId && (
             <AnalyseCodeChangeButton
@@ -571,8 +572,8 @@ export function PartChip({
           Also from PR #{other.number}:{" "}
           <Link href={`/app/${projectSlug}/autopilot/${other.path}`} className="text-foreground underline underline-offset-4">
             {other.title}
-          </Link>{" "}
-          ({other.stale ? "out of date" : "waits"})
+          </Link>
+          {other.stale && " (out of date)"}
         </p>
       )),
     ],

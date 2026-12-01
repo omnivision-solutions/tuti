@@ -101,9 +101,12 @@ export function postWaits({
   const other = [...parts.filter((part) => part.status === "pending").map((part) => plainWhy(part.waitReason, part.kind ?? kind, reach, emails)), plainWhy(waitReason, kind, reach, emails)].find(
     (why) => why && !/^(Stopped by|Its comment is too long|Another part of its update)/.test(why),
   );
+  // Many follow it: the status line says how many. Completing it emails everyone: the status line says whom.
+  const followers = other && /follows? this post$/.test(other) && typeof reach === "number" ? reach : null;
   return {
     stopped,
-    lines: tooLong ? [`${tooLong}.`] : other ? [`Waits for you: ${other}.`] : [],
+    followers,
+    lines: tooLong ? [`${tooLong}.`] : other && followers === null && other !== ASKS_FIRST.resolves ? [`Waits for you: ${other}.`] : [],
     // A completion can go without a comment (one already on the post, say): only a progress update needs one.
     blocked: (commented && kind !== "resolves" && !text.trim()) || tooLong !== null,
   };

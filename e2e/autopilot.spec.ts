@@ -221,7 +221,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   await expect(owner.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   await expect(owner.getByRole("region", { name: "What they asked" })).toContainText("The dashboard is too bright at night.");
   const also = owner.locator("li", { hasText: `Also from PR #${number}:` });
-  await expect(also).toContainText(`Also from PR #${number}: ${article} (waits).`);
+  await expect(also).toContainText(`Also from PR #${number}: ${article}.`);
   await expect(also.getByRole("link", { name: article })).toHaveAttribute("href", new RegExp(`/autopilot/articles/`));
   await checkpoint(owner, "autopilot-post-context");
 
@@ -235,7 +235,7 @@ test("a merged pull request becomes a code change; the team completes the post i
   // Not how sure Autopilot is: the app doesn't say.
   await expect(owner.getByRole("dialog").filter({ hasText: pr })).not.toContainText("sure");
   // Its popover names the post the same pull request completes, still waiting.
-  await expect(owner.getByRole("dialog").filter({ hasText: pr })).toContainText(`Also from PR #${number}: ${title} (waits)`);
+  await expect(owner.getByRole("dialog").filter({ hasText: pr })).toContainText(`Also from PR #${number}: ${title}`);
   await owner.keyboard.press("Escape");
   // What changed is folded away until opened.
   const whatChanged = owner.getByRole("group", { name: "What changed" });
@@ -789,7 +789,7 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
   await owner.goto(page);
   const chip = owner.getByRole("list", { name: "Pull requests" }).getByRole("button", { name: new RegExp(`^PR #${number}:`) });
   await chip.click();
-  const part = owner.getByRole("dialog").filter({ hasText: "Its activity" });
+  const part = owner.getByRole("dialog").filter({ hasText: "Open on GitHub" });
   await expect(part).toContainText("Approved by Olive Owner");
   // Undo asks first; cancelled, focus is back on its chip.
   await part.getByRole("button", { name: "Undo" }).click();
@@ -1417,7 +1417,7 @@ test("restoring an earlier version while a pull request's edit waits: it says fi
   await owner.getByRole("complementary", { name: "Changes" }).getByRole("tab", { name: "Reviewed" }).click();
   await owner.getByRole("complementary", { name: "Changes" }).getByRole("link", { name: article }).click();
   await owner.getByRole("list", { name: "Pull requests" }).getByRole("button", { name: new RegExp(`^PR #${number}:`) }).click();
-  await expect(owner.getByRole("dialog").filter({ hasText: "Its activity" })).toContainText("Dismissed by Olive Owner: Taken out by restoring an earlier version");
+  await expect(owner.getByRole("dialog").filter({ hasText: "Open on GitHub" })).toContainText("Dismissed by Olive Owner: Taken out by restoring an earlier version");
 });
 
 test("on their account, someone picks when they hear from Autopilot; a choice that isn't saved goes back", async ({ browser }, testInfo) => {
