@@ -29,7 +29,6 @@ export default async function TeamRoadmapPage(props: PageProps<"/app/[project]/f
       <Pane aria-label="Roadmap">
       <PaneHeader
         title="Roadmap"
-        description="What's planned, in progress and done. Drag a card to change its status."
         // The board picked at the right.
         actions={
           <ListFilters

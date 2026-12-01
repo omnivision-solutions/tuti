@@ -22,7 +22,7 @@ export default async function CollectionSettingsPage(props: PageProps<"/app/[pro
     <>
       <CollectionHeader
         projectSlug={slug}
-        collection={{ slug: collection.slug, name: collection.name, description: collection.description, icon: collection.icon, knownIcon: collection.knownIcon }}
+        collection={{ slug: collection.slug, name: collection.name, icon: collection.icon, knownIcon: collection.knownIcon }}
         hasChildren={collection.hasChildren}
         settings
       />

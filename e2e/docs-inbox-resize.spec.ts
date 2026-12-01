@@ -23,7 +23,7 @@ for (const pane of [
     const team = await signUp(browser, APP_URL, "Tess Team");
     await createProject(team, "Acme Calendar", slug);
     const api = await apiFor(team, slug);
-    await api("/collections", { name: "Getting started", icon: "rocket", description: `https://example.com/${"calendar-guide-".repeat(12)}` });
+    await api("/collections", { name: "Getting started", icon: "rocket" });
     await api("/articles", { title: "Set up calendars and invite everyone on your team", collection: "getting-started" });
     await api("/conversations", { user: { id: "calendar-user", name: "Sam Example", email: "e2e-calendar@example.com" }, subject: "How can I share a calendar with everyone on my team?", body: "I would like to share our project calendar and keep everyone up to date." });
     if (pane.name === "conversation list") await api("/conversations", { user: { id: "calendar-user", name: "Sam Example", email: "e2e-calendar@example.com" }, subject: "Can I change a calendar's sharing settings?", body: "I need to change who can see our shared calendar." });
