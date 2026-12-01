@@ -330,10 +330,10 @@ describe("a response", () => {
     // One that doesn't: rendered where it is.
     expect(text).toContain('{"component":"strong","props":{"children":"changed"}}');
     // A string is text under text/plain, and JSON (in its quotes) under application/json.
-    expect(text).toContain('"text":"saved"');
-    expect(text).toContain('"text":"\\"accepted\\""');
+    expect(text).toContain('"code":"saved"');
+    expect(text).toContain('"code":"\\"accepted\\""');
     // Lines of JSON are text, each as it's sent.
-    expect(text).toContain('"text":"{\\"id\\":1}"');
+    expect(text).toContain('"code":"{\\"id\\":1}"');
   });
 });
 
