@@ -43,7 +43,6 @@ export default async function TeamDocsPage(
     <>
       <DocsPageHeader
         title="Overview"
-        description={`${plural(docs.articles, "article")} in ${plural(docs.collections, "collection")}`}
         helpCenter={`${portal}/docs`}
         actions={<AddContentMenu parent={null} tab={firstTab?.slug} article={null} />}
       />

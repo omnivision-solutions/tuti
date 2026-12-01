@@ -50,12 +50,11 @@ export default async function UsersPage(props: PageProps<"/app/[project]/users">
    * The page's pane: Users, its views (People, with how many there are once it's known, Companies, and Subscribers: the changelog's, users or not) as pills, and
    * how users get here (single sign-on, or users.sync: in the docs).
    */
-  const pane = ({ people, description, children }: { people?: number; description: string; children: ReactNode }) => (
+  const pane = ({ people, children }: { people?: number; children: ReactNode }) => (
     <PaneLayout>
       <Pane aria-label="Users">
         <PaneHeader
           title="Users"
-          description={description}
           filters={
             <FilterPills
               label="Users views"
@@ -83,14 +82,12 @@ export default async function UsersPage(props: PageProps<"/app/[project]/users">
   );
   if (view === "companies") {
     return pane({
-      description: "The people who use your app, and what they asked for.",
       children: <CompaniesTable slug={slug} page={page} sort={searchParams.sort} formats={formats} />,
     });
   }
   const q = typeof searchParams.q === "string" ? searchParams.q.trim().slice(0, 255) : "";
   if (view === "subscribers") {
     return pane({
-      description: "Who gets your changelog by email.",
       children: <SubscribersTable slug={slug} page={page} q={q} status={searchParams.status} admin={read.admin} notSending={read.notSending ?? null} />,
     });
   }
@@ -130,7 +127,6 @@ export default async function UsersPage(props: PageProps<"/app/[project]/users">
 
   return pane({
     people: q || group || company ? undefined : total,
-    description: q || group || company ? "The people who use your app, and what they asked for." : `${count(total)} ${total === 1 ? "person uses" : "people use"} your app.`,
     children: (
     <>
       {/* Finding someone, the columns and a group, above the table at every width. */}

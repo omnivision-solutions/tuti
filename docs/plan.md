@@ -1292,7 +1292,7 @@ Decided (2026-12-01), from mocks of each:
 - [ ] O3. Home's numbers over the last 30 days against the 30 before, with Reporting's tiles and reports, picked by what the team uses and the server can do as decided (new posts and votes counted the same way, by day with the days before); each opens its list or its Reporting page
 - [ ] O4. "Waiting on you": the one list with its filters (`?show=`), replacing the groups of "Needs your attention"; Autopilot's scheduled rows keep Publish now and Stop. `docs/design.md`'s rule for a card listing several kinds of thing no longer names Home: it says the one list, and keeps the grouped form for the panes that still use it; the Group label row's example names a pane that still has group labels
 - [ ] O5. Trending feedback beside the list (under it on phones), each post with a bar for its votes this week; the line beside Home's title goes; `docs/design.md` says how Home is laid out
-- [ ] O6. The first run's frame: every screen as one question on the left with the live portal beside it (under it on phones), and bars for where you are in place of "Step 1 of 4". The screens' own content stays as it is. `docs/design.md`'s rule for a pane of one form names Setup: it says Setup's layout instead, and keeps the centred form for New project, Account and Welcome
+- [x] O6. The first run's frame: every screen as one question on the left with the live portal beside it (under it on phones), and bars for where you are in place of "Step 1 of 4". The screens' own content stays as it is. `docs/design.md`'s rule for a pane of one form names Setup: it says Setup's layout instead, and keeps the centred form for New project, Account and Welcome. Done (2026-12-01): the line of explanation under each question goes with the card's header
 - [ ] O7. "Where are you coming from?": the tools as tiles with a logo and a name, the picked tool's key or address under them, the rest behind "Choose what to import". "Starting fresh" records the import step as skipped (O1): it stays in "Get set up", ticked, and Settings → Import is where to change one's mind
 - [ ] O8. "What will you use?": all four ticked to begin with, a short line each, and sample content offered only to a team with no import started (Skip and "Starting fresh" both count)
 - [ ] O9. "Make it yours" as the third screen (logo and colour, saved as Settings → Branding saves them), ending on Home; the widget and team screens go, their addresses opening Settings → Widget and Settings → Team
@@ -1315,7 +1315,7 @@ Decided (2026-12-01), from before-and-after mocks of each screen:
 Shared:
 
 - [x] C1. Settings: no line beside a page's title, on the 20 pages that have one (and above the cards on phones); `docs/design.md`'s rule for a pane's title Done (2026-12-01): `SettingsPane` and `PortalSettingsPane` lost `description`. Import's, Glossary's and AI answers' rules went behind an ⓘ (`SettingsCard`'s new `info` on From and Terms; beside Instructions); Advanced tuning's "Only owners change these." stays, above the cards
-- [ ] C2. Feedback, Docs and Changelog: no line beside the title on Boards, Roadmap, Users, Docs' overview, a collection, a collection's settings and the Changelog's list
+- [x] C2. Feedback, Docs and Changelog: no line beside the title on Boards, Roadmap, Users, Docs' overview, a collection, a collection's settings and the Changelog's list
 - [ ] C3. AI model rows (Settings → Changelog, AI answers, Inbox, Autopilot): the models' names behind the row's ⓘ, so the row is one line
 
 Account and sign-in:
