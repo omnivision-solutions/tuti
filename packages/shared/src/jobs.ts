@@ -43,9 +43,9 @@ export const jobs = {
     name: "translate-message",
     // Its project's: one at a time each (apps/worker's cap), so one project's long messages can't hold every other
     // project's translations. Optional: the previous release queues it without one (its web beside this worker during an
-    // update), and those share one group rather than failing on the missing key.
+    // update), and those each get their own group (only the server-wide cap) rather than failing on the missing key.
     input: z.object({ messageId: z.string(), projectId: z.string().optional() }),
-    concurrencyKey: "has(input.projectId) ? input.projectId : 'none'",
+    concurrencyKey: "has(input.projectId) ? input.projectId : input.messageId",
     // The provider not answering is tried again a few times; the last try keeps why, for the team's Try again.
     retries: 3,
     backoff: { factor: 4, maxSeconds: 300 },

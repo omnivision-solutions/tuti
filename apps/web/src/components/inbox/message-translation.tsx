@@ -101,7 +101,8 @@ export function MessageTranslation({
   // Its language as Try again found it: one known since (the job settled it in the team's language, or with nothing to
   // translate) ends "Translating…" without waiting for the clock.
   const [languageBefore, setLanguageBefore] = useState(language);
-  if (!retried.has(id) && languageBefore !== language) {
+  // A failure showing is a new starting point too: a second Try again waits for the job again.
+  if ((!retried.has(id) || error !== null) && languageBefore !== language) {
     setLanguageBefore(language);
   }
   const settled = languageBefore === null && language !== null;

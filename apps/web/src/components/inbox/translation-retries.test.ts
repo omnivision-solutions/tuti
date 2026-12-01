@@ -79,3 +79,19 @@ test("a re-queued message the job settles without a translation (in the team's l
   await page(root, { m1: null }, [], { m1: "en" });
   expect(element.textContent).not.toContain("Translating…");
 });
+
+test("a retry that fails once its language is known, then Try again again: Translating… shows again", async () => {
+  vi.useFakeTimers();
+  const element = document.createElement("div");
+  document.body.append(element);
+  const root = createRoot(element);
+  const tryAgain = () => act(async () => [...element.querySelectorAll("button")].find((button) => button.textContent === "Try again")!.click());
+  await page(root, { m1: "The translation provider didn't answer" }, ["m1"], { m1: null });
+  await tryAgain();
+  await page(root, { m1: null }, [], { m1: null });
+  // The retry answered but failed its checks: its language is known now, and the failure shows.
+  await page(root, { m1: "The translation failed its checks" }, ["m1"], { m1: "ja" });
+  await tryAgain();
+  await page(root, { m1: null }, [], { m1: "ja" });
+  expect(element.textContent).toContain("Translating…");
+});
