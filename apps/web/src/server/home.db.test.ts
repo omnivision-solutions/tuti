@@ -386,6 +386,18 @@ test("Home lists the newest of what waits across kinds, a kind's oldest when fil
   expect((await homeOverview(project.id, project.slug, "review")).attention).toHaveLength(8);
 });
 
+test("a kind whose rows were found but whose count came back 0 (a change between the two queries) stays, its rows listed", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  actAs(owner);
+  const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  await call(createPost, team, { board: "feature-requests", title: "Dark mode" });
+  const counted = vi.spyOn(prisma.post, "count").mockResolvedValueOnce(0);
+  const home = await homeOverview(project.id, project.slug);
+  counted.mockRestore();
+  expect([home.kinds.find((kind) => kind.key === "triage")?.total, home.attention.map((item) => item.title)]).toEqual([0, ["Dark mode"]]);
+});
+
 test("All ranks a search first made today with today's newest, not at that day's midnight", async () => {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
