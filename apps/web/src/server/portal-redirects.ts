@@ -9,6 +9,7 @@ import { redirectFrom, redirectKey } from "@/lib/portal-redirects";
  * proxy's copy too on the server that made the change (others catch up within CACHE_MS).
  */
 const CACHE_MS = 10_000;
+const IMPORTING_MS = 1_000;
 const MAX_CACHED = 5_000;
 /** A portal's team rules, and (`imported`) its project when it has an import's (null: none, so no lookup needed). */
 type Cached = { rules: Map<string, string>; imported: string | null; until: number };
@@ -19,8 +20,8 @@ const shared = ((globalThis as { tutiPortalRedirects?: { cache: Map<string, Cach
 const cache = shared.cache;
 
 /**
- * The portal's redirects as cached: read again after CACHE_MS, or once forgotten. Not kept while an import runs (it's
- * adding them, from the worker): read for each request then, so old addresses answer as soon as they're in.
+ * The portal's redirects as cached: read again after CACHE_MS, or once forgotten. While an import runs (it's adding
+ * them, from the worker, which can't forget them here) after IMPORTING_MS, so old addresses answer about as soon as they're in.
  */
 async function portalRedirects(slug: string): Promise<Cached> {
   let cached = cache.get(slug);
@@ -37,8 +38,8 @@ async function portalRedirects(slug: string): Promise<Cached> {
     });
     // Not a rule saved before its address became one of the portal's own (e.g. /llms-full.txt): the portal's wins.
     const rules = (project?.portalRedirects ?? []).filter((row) => "from" in redirectFrom(row.from)).map((row) => [row.from, row.to] as const);
-    cached = { rules: new Map(rules), imported: project?.importedRedirects.length ? project.id : null, until: Date.now() + CACHE_MS };
-    if (shared.forgets === started && !project?.dataImports.length) {
+    cached = { rules: new Map(rules), imported: project?.importedRedirects.length ? project.id : null, until: Date.now() + (project?.dataImports.length ? IMPORTING_MS : CACHE_MS) };
+    if (shared.forgets === started) {
       if (cache.size >= MAX_CACHED) {
         cache.clear();
       }

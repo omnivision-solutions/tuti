@@ -389,7 +389,7 @@ export const startImport = defineOperation({
     if (tookLanguage) {
       forgetLanguages(slug);
     }
-    // The portal's redirects as kept are from before it: while it runs they're read for each request (portal-redirects.ts).
+    // The portal's redirects as kept are from before it: while it runs they're kept a second at a time (portal-redirects.ts).
     forgetRedirects(slug);
     await continueImport(started.id, log, inBackground());
     return importView(await prisma.dataImport.findUniqueOrThrow({ where: { id: started.id }, select: importSelect }));

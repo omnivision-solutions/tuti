@@ -196,16 +196,30 @@ test("an address with a stray % is reported, not kept, and breaks neither the im
 });
 
 // The first run's frame asks the portal just before an import (docs/design.md → The first run).
-test("a portal asked just before an import, and while it runs, sends its old addresses on as soon as it's done", async () => {
+test("a portal asked just before an import sends its old addresses on once it's done: what was kept is forgotten as it starts", async () => {
   Object.assign(featurebase.fixtures.articles[0]!, { externalUrl: "https://help.acme.example/en/articles/0200001-welcome-to-acme" });
   // The clock held, so what the proxy kept can't just expire.
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
   try {
     expect(await where("/en/articles/0200001-welcome-to-acme")).not.toMatch(/^308 /);
     await call(startImport, as(), { source: "featurebase", key: FAKE_FEATUREBASE_KEY, parts: ["docs"] });
-    await where("/en/articles/0200001-welcome-to-acme");
     await importsSettled();
     expect(await where("/en/articles/0200001-welcome-to-acme")).toBe(`308 http://${host()}/docs/welcome-to-acme`);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test("while an import runs the portal's redirects are kept a second, not ten: the worker adds them and can't say so", async () => {
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  try {
+    await prisma.dataImport.create({ data: { projectId: project.id, source: "FEATUREBASE", parts: ["docs"], state: "RUNNING", step: "docs-content" } });
+    expect(await where("/old/help")).toBe("served");
+    await prisma.importedRedirect.create({ data: { projectId: project.id, from: "/old/help", to: "/docs" } });
+    expect(await where("/old/help")).toBe("served");
+    clock.mockReturnValue(now + 1_000);
+    expect(await where("/old/help")).toBe(`308 http://${host()}/docs`);
   } finally {
     clock.mockRestore();
   }
