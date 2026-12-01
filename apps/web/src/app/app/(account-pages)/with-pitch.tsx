@@ -7,7 +7,7 @@ import { handoffProject } from "@/server/auth/portal-handoff";
 /**
  * The team's sign-in and sign-up forms, with what Tuti does beside them (above them on phones), level with the
  * form's middle. On the way back to a portal (`continuingTo`),
- * whose readers came for that portal, not for Tuti, the forms alone. `pitch` replaces sign-in's line (sign-up's SignUpPitch).
+ * whose readers came for that portal, not for Tuti, the forms alone. `pitch` replaces the headline alone (sign-up's SignUpPitch).
  */
 export function WithPitch({ children, continuingTo, pitch }: { children: ReactNode; continuingTo?: object | null; pitch?: ReactNode }) {
   if (continuingTo) {
@@ -16,14 +16,19 @@ export function WithPitch({ children, continuingTo, pitch }: { children: ReactNo
   return (
     <div data-wide className="grid items-start gap-8 md:grid-cols-2 md:items-center md:gap-12">
       <div className="flex flex-col gap-3 max-md:items-center max-md:text-center">
-        {pitch ?? (
-          <p className="font-heading text-3xl font-bold text-balance">
-            Feedback, roadmap, changelog and docs, kept up to date as you ship.
-          </p>
-        )}
+        {pitch ?? <Headline />}
       </div>
       {children}
     </div>
+  );
+}
+
+/** Tuti in one line, the same on sign-in and sign-up. */
+function Headline() {
+  return (
+    <h1 className="font-heading text-3xl font-bold text-balance">
+      Ship code. <span className="text-primary">Your help center keeps up.</span>
+    </h1>
   );
 }
 
@@ -39,9 +44,7 @@ export function SignUpPitch({ trialDays }: { trialDays?: number }) {
           {trialDays}-day free trial · No card needed
         </Badge>
       ) : null}
-      <h1 className="font-heading text-3xl font-bold text-balance">
-        Ship code. <span className="text-primary">Your help center keeps up.</span>
-      </h1>
+      <Headline />
       <ul className="mt-2 flex flex-col gap-2.5 max-md:hidden">
         {[
           "Help center and AI answers from your docs",

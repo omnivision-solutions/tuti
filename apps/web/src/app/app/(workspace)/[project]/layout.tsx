@@ -40,7 +40,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<"/
     { title: "New article", group: "Actions", section: "docs", href: `${base}/docs/new` },
     { title: "New changelog entry", group: "Actions", section: "changelog", href: `${base}/changelog/new` },
     // Posts are written on the portal, where users write theirs.
-    { title: "New post (on your portal)", group: "Actions", section: "feedback", href: `${portalUrl}/feedback`, external: true },
+    { title: "New post", group: "Actions", section: "feedback", href: `${portalUrl}/feedback`, external: true },
     ...(
       [
         ["Home", "", "home"],
