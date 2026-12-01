@@ -30,13 +30,13 @@ export type View = InboxView;
 
 const EMPTY: Record<View, string> = {
   open: "No replies waiting",
-  mine: "Nothing's assigned to you.",
-  unassigned: "Every open conversation has someone on it.",
-  waiting: "No conversations wait on a user.",
-  ai: "Nothing's with the AI.",
-  snoozed: "Nothing's snoozed.",
-  closed: "No closed conversations yet.",
-  spam: "No spam.",
+  mine: "Nothing's assigned to you",
+  unassigned: "Every open conversation has someone on it",
+  waiting: "No conversations wait on a user",
+  ai: "Nothing's with the AI",
+  snoozed: "Nothing's snoozed",
+  closed: "No closed conversations yet",
+  spam: "No spam",
 };
 
 const VIEW_ICONS: Record<View, ReactNode> = {
@@ -122,7 +122,7 @@ export async function InboxPanes({
 }) {
   const trpc = await serverCaller();
   // The team's only (inbox.list's access): anyone else gets a 404.
-  const { counts, total, hidden, conversations, projectName, admin, supportInbox, plan, emailNewConversations, stats } = await trpc.inbox.list({ project: slug, view, q, pages, overview: open === null });
+  const { counts, total, hidden, conversations, admin, supportInbox, plan, emailNewConversations, stats } = await trpc.inbox.list({ project: slug, view, q, pages, overview: open === null });
   const views = Object.keys(INBOX_VIEWS) as View[];
   // What its rows say apart from a view's: Needs reply and Closed on those that are, the message found.
   const shown = q ? "search" : view;
@@ -216,7 +216,8 @@ export async function InboxPanes({
                 <div className="inbox-list-empty mt-18 mx-5 flex flex-col items-center gap-2 text-center max-md:mt-37.5 [&>svg]:size-6.25 [&>svg]:text-primary [&>p]:text-sm [&>p]:leading-normal [&>p]:font-[550] [&>span]:text-xs [&>span]:leading-normal [&>span]:text-muted-foreground">
                   <CheckIcon aria-hidden />
                   <p>{EMPTY[view]}</p>
-                  <span className={cn(none && view !== "open" && "@min-[52.5rem]/inbox:hidden")}>{view === "open" ? "You’re up to date." : whereFrom}</span>
+                  {/* Not in With AI or Spam, where new conversations don't land. */}
+                  {view !== "ai" && view !== "spam" && <span className={cn(none && view !== "open" && "@min-[52.5rem]/inbox:hidden")}>{view === "open" ? "You’re up to date." : whereFrom}</span>}
                 </div>
               ) : (
                 <div className="inbox-rows [&>ul]:m-0">
@@ -350,9 +351,8 @@ export async function InboxPanes({
                 more={total > conversations.length}
               />
             </ListKeys>
-            <div className="inbox-list-footer leading-normal mt-auto flex items-center gap-1.75 px-4.5 py-4 text-xs text-muted-foreground [&>svg]:size-3.5 [&>span]:ml-auto @max-[52.5rem]/inbox:[&>span]:hidden [&_kbd]:rounded-sm [&_kbd]:border [&_kbd]:border-border [&_kbd]:px-1 [&_kbd]:text-xs [&_kbd]:leading-4">
-              <InboxIcon aria-hidden />
-              All conversations stay here.
+            {/* J and K's keys, where there's a conversation beside the list for them to open. */}
+            <div className="inbox-list-footer leading-normal mt-auto flex items-center justify-end px-4.5 py-4 text-xs text-muted-foreground @max-[52.5rem]/inbox:hidden [&_kbd]:rounded-sm [&_kbd]:border [&_kbd]:border-border [&_kbd]:px-1 [&_kbd]:text-xs [&_kbd]:leading-4">
               <span>
                 <kbd>J</kbd> <kbd>K</kbd>
               </span>
@@ -365,52 +365,45 @@ export async function InboxPanes({
             // Until a conversation opens (with room for both panes; otherwise the list is alone), how the Inbox is doing.
             <ConversationPane open={false}>
               <Pane className="inbox-overview">
-                <PaneHeader level={2} title="Inbox overview" description={projectName} />
-                <PaneBody className="flex flex-col px-5 pb-5">
+                <PaneHeader level={2} title="Overview" />
+                <PaneBody className="flex flex-col p-5">
+                  <StatStrip
+                    className="inbox-overview-stats"
+                    items={[
+                      {
+                        label: "Needs reply",
+                        // The Needs reply view's count: it opens it.
+                        value: stats.waiting,
+                        href: inboxHref(slug, "open"),
+                        attention: stats.waiting > 0,
+                        detail: stats.oldest ? `Longest ${longDuration(stats.oldest)}` : "Nobody's waiting",
+                      },
+                      {
+                        label: "First reply",
+                        value: stats.replyMs === null ? "—" : replyTime(stats.replyMs).replace(/^./, (c) => c.toUpperCase()),
+                        detail: stats.replyMs === null ? "Not enough yet" : "Last 30 days",
+                      },
+                      { label: "New this week", value: stats.newThisWeek },
+                    ]}
+                  />
+                  {none && (
                   <div className="inbox-all-clear m-auto max-w-104 py-15 text-center [&>h2]:mb-3.5 [&>h2]:font-heading [&>h2]:text-[2rem] [&>h2]:font-[650] [&>h2]:tracking-[-0.03em] [&>p]:mb-6 [&>p]:text-sm [&>p]:leading-[1.65] [&>p]:text-muted-foreground">
-                    {none && (
                       <div className="inbox-empty-mark relative mx-auto mb-5.5 grid size-17 place-items-center rounded-4xl bg-soft text-primary [&>svg]:size-7.5 [&>span]:absolute [&>span]:-right-1.25 [&>span]:-bottom-1 [&>span]:grid [&>span]:size-5.75 [&>span]:place-items-center [&>span]:rounded-full [&>span]:bg-primary [&>span]:text-primary-foreground [&>span]:ring-4 [&>span]:ring-card [&>span>svg]:size-3.5">
                         <InboxIcon aria-hidden />
                         <span>
                           <CheckIcon aria-hidden />
                         </span>
                       </div>
-                    )}
-                    <h2>{none ? "You’re all caught up." : "Open a conversation"}</h2>
-                    <p>
-                      {none ? (
-                        <>
-                          Nothing needs a reply. New conversations <br />
-                          from your widget, email and API will appear here.
-                        </>
-                      ) : (
-                        "Open a conversation to reply here: click it, or press J."
-                      )}
-                    </p>
-                    {none && (
+                      <h2>You’re all caught up</h2>
+                      <p>
+                        Nothing needs a reply. New conversations <br />
+                        from your widget, email and API will appear here.
+                      </p>
                       <Link href={inboxHref(slug, "waiting")} className={buttonVariants({ variant: "outline", size: "sm" })}>
                         See waiting conversations <ArrowRightIcon aria-hidden />
                       </Link>
-                    )}
-                  </div>
-                  <StatStrip
-                    className="inbox-overview-stats"
-                    items={[
-                      {
-                        label: "Waiting for a reply",
-                        // The Needs reply view's count: it opens it.
-                        value: stats.waiting,
-                        href: inboxHref(slug, "open"),
-                        detail: stats.oldest ? `Longest ${longDuration(stats.oldest)}` : "Nobody's waiting",
-                      },
-                      {
-                        label: "Usual first reply",
-                        value: stats.replyMs === null ? "—" : replyTime(stats.replyMs).replace(/^./, (c) => c.toUpperCase()),
-                        detail: stats.replyMs === null ? "Not enough yet" : "Last 30 days",
-                      },
-                      { label: "New conversations this week", value: stats.newThisWeek, detail: "Conversations started" },
-                    ]}
-                  />
+                    </div>
+                  )}
                 </PaneBody>
               </Pane>
             </ConversationPane>

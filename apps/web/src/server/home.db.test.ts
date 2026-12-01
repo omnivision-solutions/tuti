@@ -383,7 +383,7 @@ test("Home groups what needs the team, customers waiting first, five of each wit
   // Conversations, then Autopilot's posts and articles to review (To review's rows), then posts to triage (no
   // duplicates: the one suggested is settled); at most three each.
   expect(home.attention.map((group) => [group.key, group.title, group.total, group.items.length])).toEqual([
-    ["replies", "Need a reply", 21, 3],
+    ["replies", "Needs reply", 21, 3],
     ["autopilot", "To review in Autopilot", 104, 3],
     ["triage", "New posts to triage", 2, 2],
   ]);
