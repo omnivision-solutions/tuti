@@ -93,7 +93,7 @@ test("Home: what needs the team by kind, customers waiting first, three of each;
   const change = changes.getByRole("listitem").filter({ hasText: "Use the dark theme" });
   await expect(change).toContainText(/(just now|ago) · 1 update goes out (today|tomorrow) at/);
   // Under way with posts of its own: Get set up for what's left, but no sample content offered.
-  await expect(owner.getByRole("list", { name: "Get set up" }).getByRole("link", { name: "Get snippet" })).toHaveAttribute("href", `/app/${slug}/setup?step=widget`);
+  await expect(owner.getByRole("list", { name: "Get set up" }).getByRole("link", { name: "Get snippet" })).toHaveAttribute("href", `/app/${slug}/settings/widget`);
   await expect(owner.getByRole("button", { name: "Add sample content" })).toHaveCount(0);
   await checkpoint(owner, "home");
 
@@ -189,8 +189,8 @@ test("Get set up's cards wrap a long project name inside the card, on a phone an
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "AcmeAnalyticsPlatformForEnterpriseTeamsAndPartnersWorldwide", slug);
   const list = owner.getByRole("list", { name: "Get set up" });
-  const card = list.getByRole("listitem").filter({ hasText: "Set up single sign-on" });
-  await expect(card).toContainText("Users sign in with their AcmeAnalyticsPlatformForEnterpriseTeamsAndPartnersWorldwide account");
+  const card = list.getByRole("listitem").filter({ hasText: "Add the widget to your site" });
+  await expect(card).toContainText("Help, feedback and news inside AcmeAnalyticsPlatformForEnterpriseTeamsAndPartnersWorldwide.");
   // The card stays inside the list, and its text inside the card.
   const fits = async () => {
     const [box, outer] = [(await card.boundingBox())!, (await list.boundingBox())!];
@@ -240,18 +240,20 @@ test("a new project: Home leads with sample content and each setup step's action
   // The primary on the right, Set up your project to its left.
   expect((await attention.getByRole("link", { name: "Set up your project" }).boundingBox())!.x).toBeLessThan((await attention.getByRole("button", { name: "Add sample content" }).boundingBox())!.x);
   await expect(owner.getByRole("button", { name: "Add sample content" })).toHaveCount(1);
-  // Get set up: each step left with its own button, done ones without.
+  // Get set up: each step left with its own button, done ones without; in the order a team does them.
   const setup = owner.getByRole("list", { name: "Get set up" });
-  await expect(setup.getByRole("link")).toHaveText(["Get snippet", "Connect", "Set up", "New article", "Invite"]);
-  await expect(setup.getByRole("link", { name: "New article" })).toHaveAttribute("href", `/app/${slug}/docs/new`);
+  await expect(setup.getByRole("link")).toHaveText(["Import", "Add logo", "Write", "Ask a question", "Connect", "New entry", "Get snippet", "Set up", "Set up", "Invite"]);
+  await expect(setup.getByRole("link", { name: "Write" })).toHaveAttribute("href", `/app/${slug}/docs/new`);
+  // The question is asked where Ask AI is: the portal's help center.
+  await expect(setup.getByRole("link", { name: "Ask a question" })).toHaveAttribute("href", `${portalUrl(slug)}/docs`);
   await expect(setup.getByRole("link", { name: "Invite" })).toHaveAttribute("href", `/app/${slug}/settings/team`);
   // Each button is read with its step.
   await expect(setup.getByRole("link", { name: "Connect" })).toHaveAccessibleDescription("Connect GitHub");
   // A card per step, two to a row, each saying what it's for. Their buttons are outlines: Add sample content stays the page's one primary.
-  const widget = setup.getByRole("listitem").filter({ hasText: "Add the widget to your site" });
-  const github = setup.getByRole("listitem").filter({ hasText: "Connect GitHub" });
-  await expect(github).toContainText("Autopilot reads your merged pull requests and suggests updates to your posts, docs and changelog.");
-  expect((await github.boundingBox())!.y).toBeCloseTo((await widget.boundingBox())!.y, 0);
+  const first = setup.getByRole("listitem").filter({ hasText: "Import from your old tool" });
+  const second = setup.getByRole("listitem").filter({ hasText: "Add your logo and colour" });
+  await expect(second).toContainText("Your portal, widget and emails look like yours.");
+  expect((await second.boundingBox())!.y).toBeCloseTo((await first.boundingBox())!.y, 0);
   await expect(setup.getByRole("link").and(owner.locator(".bg-primary"))).toHaveCount(0);
   await expect(owner.getByRole("progressbar", { name: "Steps done" })).toHaveAttribute("aria-valuenow", "0");
   await checkpoint(owner, "home-new-project");
@@ -286,11 +288,17 @@ test("a new project: Home leads with sample content and each setup step's action
     await db.query(`INSERT INTO docs_search_day ("projectId", day, searches, failed) SELECT id, current_date, 1, 1 FROM project WHERE slug = $1`, [slug]);
     // Its query, listed under Needs your attention.
     await db.query(`INSERT INTO docs_failed_search_day ("projectId", day, query, count) SELECT id, current_date, 'pricing', 1 FROM project WHERE slug = $1`, [slug]);
+    // And a step skipped (project.update's `skipSetupStep`; Home has no button for it yet).
+    await db.query(`UPDATE project SET "setupSkipped" = ARRAY['sso'] WHERE slug = $1`, [slug]);
   } finally {
     await db.end();
   }
   await owner.goto(`/app/${slug}`);
   await expect(owner.getByRole("link", { name: "Searches that found nothing: 1" })).toBeVisible();
+  // The skipped step under the ones left, with the done ones and counted with them, and said to be skipped.
+  await expect(setup.getByRole("listitem")).toHaveCount(10);
+  await expect(setup.getByRole("listitem").last()).toHaveText("Set up single sign-on(skipped)");
+  await expect(owner.getByRole("progressbar", { name: "Steps done" })).toHaveAttribute("aria-valuenow", "1");
   // With something in Needs your attention, sample content is still offered, in that card's header (so with Get set up done too), while there's nothing of the project's own.
   await expect(owner.getByRole("region", { name: "Queries that found nothing" })).toBeVisible();
   await expect(attention.getByRole("button", { name: "Add sample content" })).toBeVisible();

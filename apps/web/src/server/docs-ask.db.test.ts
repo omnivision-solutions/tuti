@@ -5,6 +5,7 @@ import { type ModelFake, type OpenAIFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import type { z } from "zod";
 
+import { homeOverview } from "@/server/home";
 import { createApiReference } from "@/server/operations/api-references";
 import { createConversation } from "@/server/operations/conversations";
 import { createArticle, publishArticle } from "@/server/operations/docs";
@@ -137,6 +138,20 @@ describe("answers", () => {
       expect(await ask()).toEqual({ id: expect.any(String), status: "no_answer", answer: null, sources: [] });
     }
     expect((await logged()).map((question) => question.status)).toEqual(["ANSWERED", "NO_ANSWER", "NO_ANSWER", "NO_ANSWER", "NO_ANSWER"]);
+  });
+
+  test("the first answer ticks Home's “Ask the AI a question” for good: not an “I don't know”, and still once the question is deleted", async () => {
+    await write("Inviting your team", "Owners invite people.", 0.8);
+    const asked = async () => (await homeOverview(project.id, project.slug)).setup!.find((step) => step.key === "ask")!.done;
+    model.reply(reply("Owners invite people.", []));
+    expect((await ask()).status).toBe("no_answer");
+    expect(await asked()).toBe(false);
+    model.reply(reply("Owners invite people.", ["s1"]));
+    expect((await ask()).status).toBe("answered");
+    expect(await asked()).toBe(true);
+    // Old questions go with the plan's history.
+    await prisma.docsQuestion.deleteMany({ where: { projectId: project.id } });
+    expect(await asked()).toBe(true);
   });
 
   test("drafts, articles unpublished behind its back and other projects' articles are never sources", async () => {
