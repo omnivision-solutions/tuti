@@ -33,7 +33,7 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
   await expect(menu.getByRole("link", { name: "Autopilot", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(menu.getByRole("link", { name: "AI models", exact: true })).toHaveCount(0);
 
-  // The switch that turns Autopilot on comes first; then the AI model: a level, saved as it's chosen, with the model each of its three roles runs on under the label.
+  // The switch that turns Autopilot on comes first; then the AI model: a level, saved as it's chosen, with the model each of its three roles runs on behind its ⓘ.
   const aiModel = owner.getByRole("radiogroup", { name: "AI model" });
   const level = (name: string) => aiModel.getByRole("radio", { name, exact: true });
   
