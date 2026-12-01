@@ -1,6 +1,6 @@
 import { hasTextToTranslate, translateText } from "@tuti/content";
 import { INBOX_CHANNEL, prisma } from "@tuti/db";
-import { aiEnabled, complete, type JobInput, log as serverLog } from "@tuti/shared";
+import { aiEnabled, complete, type JobInput, log as serverLog, providerDidNotAnswer } from "@tuti/shared";
 
 import { aiFor } from "./ai-usage";
 import { OutOfCredits } from "./credits";
@@ -42,10 +42,45 @@ const isShort = (text: string) => (text.match(/\p{L}/gu) ?? []).length < SHORT_L
 const ABOUT_MESSAGE = "a customer's message to a support team";
 const ABOUT_REPLY = "a support team's reply to a customer";
 
-/** The model, for translateText: one request in the `translation` role. */
-async function asker(projectId: string) {
+/**
+ * How long one translation request may take, and how much it may write: a message is one request, and a long one (up
+ * to 10,000 characters, more tokens still in Japanese or Chinese, wrapped in the reply's JSON) takes minutes and more
+ * than the usual 4,000 tokens to write out, so both grow with what's sent.
+ */
+const translationTimeout = (user: string) => Math.min(30_000 + user.length * 20, 300_000);
+const DEFAULT_TOKENS = 4_000;
+/** The least time worth asking again with the smaller limit in. */
+const MIN_SMALLER_ASK_MS = 5_000;
+const translationTokens = (user: string) => Math.max(DEFAULT_TOKENS, Math.min(Math.ceil(user.length * 1.5), 16_000));
+
+/**
+ * A reply's translation runs inside the team's request (its preview, or on send), which the proxy in front of the app
+ * ends after about 100 seconds. translateText may ask twice (a request that timed out or failed its checks is asked
+ * again), so each request gets at most 45: 90 together, and the team hears the provider didn't answer rather than the proxy's error.
+ */
+const REPLY_TIMEOUT_MS = 45_000;
+
+/** The model, for translateText: one request in the `translation` role, given up to `maxMs`. */
+async function asker(projectId: string, maxMs = Infinity) {
   const ai = await aiFor(projectId, "translation");
-  return (system: string, user: string) => complete({ system, user, timeoutMs: 30_000, ...ai });
+  return async (system: string, user: string) => {
+    // One time limit for the request and the smaller ask after it, so a refusal that came slowly doesn't double it.
+    const deadline = Date.now() + Math.min(translationTimeout(user), maxMs);
+    const ask = (maxTokens: number) => complete({ system, user, timeoutMs: Math.max(deadline - Date.now(), 1), maxTokens, ...ai });
+    const maxTokens = translationTokens(user);
+    try {
+      return await ask(maxTokens);
+    } catch (error) {
+      // A model whose output (or context) is smaller than a long message's ask refuses it (a 400 on OpenRouter, vLLM,
+      // OpenAI): asked again with what every request asked before, which a short enough translation fits.
+      // A provider that didn't answer (a timeout, 408, 429) would refuse the smaller ask too: that's for the retry.
+      // Too little time left for it (the refusal came slowly): the refusal itself is the answer.
+      if (maxTokens > DEFAULT_TOKENS && deadline - Date.now() > MIN_SMALLER_ASK_MS && !providerDidNotAnswer(error) && error instanceof Error && /^AI request failed \(4\d\d\)/.test(error.message)) {
+        return ask(DEFAULT_TOKENS);
+      }
+      throw error;
+    }
+  };
 }
 
 /**
@@ -273,8 +308,12 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
     await settle({ language, translationError: why.slice(0, 500) }, language ?? undefined);
     return { failed: why };
   }
-  // A message that was only links, code or numbers comes back as it was: nothing to translate.
+  // A message that was only links, code or numbers comes back as it was: nothing to translate, but its language (where
+  // the model said) is kept, so a page waiting on Try again sees it settled.
   if (result.text === message.body) {
+    if (language) {
+      await settle({ language, translationError: null }, language);
+    }
     return { skipped: "nothing to translate" };
   }
   await settle({ teamText: result.text, language, translationError: null }, language ?? undefined);
@@ -314,7 +353,7 @@ export async function replyTranslation(
   }
   let ask;
   try {
-    ask = await asker(projectId);
+    ask = await asker(projectId, REPLY_TIMEOUT_MS);
   } catch (error) {
     if (error instanceof OutOfCredits) {
       return { error: "The project is out of credits", language };
