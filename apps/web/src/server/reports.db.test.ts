@@ -113,9 +113,7 @@ test("docs: views, searches and answers by day, each article's numbers; older da
   expect(overview).toContain("|Found it helpful|||50%|");
   expect(overview).toContain("|Invite your team|");
   expect(overview).toContain("|7 views|");
-  // Searches that found nothing count searches; what they are is topics, counted apart.
   expect(overview).toContain("|Searches that found nothing|||2|");
-  expect(overview).toContain("|1 topic to write about|");
 });
 
 test("a range counts only its own days: yesterday leaves today out, the past year reaches back a year", async () => {
@@ -254,6 +252,20 @@ test("a range starting before this server kept searches a year says since when t
   expect(await since("2027-01-31", "2027-06-01")).toBeNull();
   vi.stubEnv("JOBS_DRIVER", "inline");
   expect(await since("2026-06-01", "2027-06-01")).toBeNull();
+});
+
+test("the Searches tiles say since when behind an ⓘ beside their label, only when the range starts before searches were kept", async () => {
+  // Kept a year from yesterday: from 30 days ago, inside a quarter, before the past 30 days.
+  vi.stubEnv("JOBS_DRIVER", "hatchet");
+  await prisma.installation.update({ where: { singleton: 1 }, data: { searchesKeptAt: daysAgo(1) } });
+  actAs(owner);
+  const raw = (render: (props: never) => Promise<React.ReactElement>, searchParams = {}) =>
+    render({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve(searchParams) } as never).then(renderToStaticMarkup);
+  const notes = (html: string) => [...html.matchAll(/aria-label="(About [^"]+)"/g)].map((match) => match[1]);
+  expect(notes(await raw(ReportingOverviewPage, { range: "quarter" }))).toEqual(["About Searches", "About Searches that found nothing"]);
+  expect(notes(await raw(ReportingSearchesPage, { range: "quarter" }))).toEqual(["About Searches", "About Found nothing"]);
+  expect(notes(await raw(ReportingOverviewPage))).toEqual([]);
+  expect(notes(await raw(ReportingSearchesPage))).toEqual([]);
 });
 test("Articles sort by a column's heading, the most first: Views unless another is picked", async () => {
   const read = await prisma.article.create({ data: { projectId: project.id, slug: "read", title: "Most read", body: "", publishedAt: new Date() } });
@@ -405,8 +417,8 @@ test("inbox: new conversations by day and where they began, the median first rep
   const html = await page(ReportingInboxPage);
   expect(html).toContain("|First reply|||1 h|");
   expect(html).toContain("|member user||3||2|");
-  // Open now is said to be now, whatever the range; those from AI answers are a row of Where they began, not a tile too.
-  expect(html).toContain("|Open now|||1|||Right now, whatever the range|");
+  // Those from AI answers are a row of Where they began, not a tile too.
+  expect(html).toContain("|Open now|||1|");
   expect(html).not.toContain("From AI answers");
 
   // One the AI has isn't the team's to answer: not open now, as it isn't in Needs reply, where the tile leads.
@@ -482,8 +494,6 @@ test("each report's tiles compare it with as many days just before: those days' 
   const overview = await page(ReportingOverviewPage);
   expect(overview).toContain("|Down 33% on the 30 days before|");
   expect(overview).toContain("|Down 100 pts on the 30 days before|");
-  // Said once under the numbers too, for those who can't hover a badge.
-  expect(overview).toContain("|Changes are on the 30 days before.|");
 });
 
 test("while today is under way, the day before counts only as much of it: as steady a day reads the same; a past range compares whole days", async () => {
@@ -500,8 +510,6 @@ test("while today is under way, the day before counts only as much of it: as ste
   expect((await docsReport(project.id, reportRange("yesterday"))).before.views).toBe(6);
   actAs(owner);
   expect(await page(ReportingOverviewPage, { range: "today" })).toContain("|Same as the day before|");
-  // Nothing before the past year's days: no change, and no line saying what changes are on.
-  expect(await page(ReportingOverviewPage, { range: "year" })).not.toContain("Changes are on");
 });
 
 test("reports.get is the team's: all three reports", async () => {
@@ -580,7 +588,7 @@ test("AI conversations come in pages of 20, the latest first; thumbs up is a rat
   expect(last).toContain("|41–45 of 45|");
   expect(last).not.toContain("Older");
   // 15 rated: 8 up (0, 6, 12, …), 7 down.
-  expect(first).toContain("|Rated helpful|||53%|||Thumbs up, of 15 conversations rated|");
+  expect(first).toContain("|Rated helpful|||53%|");
   // A conversation with a thumbs up and a thumbs down is rated once.
   const both = await prisma.docsQuestion.findFirstOrThrow({ where: { projectId: project.id, question: "Question 42" } });
   await prisma.docsQuestion.create({

@@ -439,7 +439,6 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(stat("Article views")).toContainText("2");
   await expect(stat("Article views").getByText("Up 100% on the 30 days before")).toBeAttached();
   await expect(stat("Article views")).toContainText("100%");
-  await expect(team.getByText("Changes are on the 30 days before.")).toBeVisible();
   await expect(stat("Searches")).toContainText("4");
   await expect(stat("Searches that found nothing")).toContainText("2");
   await expect(team.getByRole("list", { name: "Most read articles" })).toContainText("Inviting your team");
@@ -474,8 +473,7 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(bars).toHaveCount(7);
   // The button keeps its width whatever the range's name.
   expect((await rangeButton.boundingBox())!.width).toBe(width);
-  // On a tablet or a phone, a long title keeps its room beside the picker (or above it), whatever the range's dates: they wait for a
-  // laptop's width.
+  // On a tablet or a phone, a long title keeps its room beside the picker (or above it).
   const textBox = (heading: Locator) =>
     heading.evaluate((element) => {
       const text = document.createRange();
@@ -492,10 +490,9 @@ test("the team writes a docs article in a collection, publishes it, and a visito
       const [picker, text] = [(await rangeButton.boundingBox())!, await textBox(heading)];
       return picker.y >= text.bottom || picker.x >= text.right;
     }).toBe(true);
-    await expect(team.getByText(/\d{4}\s–\s/).filter({ visible: true })).toHaveCount(0);
     expect(await team.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   }
-  // On a laptop with the sidebar open, beside Reporting's menu: the title whole, the range's dates waiting for more room.
+  // On a laptop with the sidebar open, beside Reporting's menu: the title whole.
   await team.setViewportSize({ width: 1024, height: 900 });
   await team.goto(`/app/${slug}/reporting/unanswered?range=year`);
   const sidebarTrigger = team.locator('[data-slot="sidebar"][data-state] [data-slot="sidebar-trigger"]');
@@ -503,7 +500,6 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(team.locator('[data-slot="sidebar"][data-state]')).toHaveAttribute("data-state", "expanded");
   const unanswered = team.getByRole("heading", { name: "Unanswered questions", level: 1 });
   await expect.poll(() => unanswered.evaluate((heading) => heading.scrollWidth - heading.clientWidth)).toBe(0);
-  await expect(team.getByText(/\d{4}\s–\s/).filter({ visible: true })).toHaveCount(0);
   await sidebarTrigger.click();
   await team.setViewportSize({ width: 1280, height: 720 });
   await team.goto(`/app/${slug}/reporting?range=7d`);

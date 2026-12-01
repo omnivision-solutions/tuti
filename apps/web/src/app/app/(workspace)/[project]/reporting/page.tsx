@@ -18,14 +18,13 @@ export default async function ReportingOverviewPage(props: PageProps<"/app/[proj
   const read = report.articles.filter((article) => article.views > 0).slice(0, 5);
   return (
     <ReportPane title="Help center" range={range} locked={locked} upgrade={upgrade}>
-      <Stats compared={range}>
-        <Stat label="Article views" value={count(totals.views)} hint="Articles opened on the portal" href={withRange(`${base}/articles`, range.key)} trend={countTrend(range, report.daily.views, report.before.views, "up")} />
-        <Stat label="Searches" value={count(totals.searches)} hint={searchesSince(report.searchesSince) ?? "Searches of your docs"} href={withRange(`${base}/searches`, range.key)} trend={countTrend(range, report.daily.searches, report.before.searches, "up")} />
-        <Stat label="Searches that found nothing" value={count(totals.failedSearches)} hint={[searchesSince(report.searchesSince), `${plural(totals.failedTopics, "topic", "topics")} to write about`].filter(Boolean).join(" · ")} href={withRange(`${base}/searches`, range.key)} trend={countTrend(range, report.daily.failed, report.before.failedSearches, "down")} />
+      <Stats>
+        <Stat label="Article views" value={count(totals.views)} href={withRange(`${base}/articles`, range.key)} trend={countTrend(range, report.daily.views, report.before.views, "up")} />
+        <Stat label="Searches" value={count(totals.searches)} info={searchesSince(report.searchesSince)} href={withRange(`${base}/searches`, range.key)} trend={countTrend(range, report.daily.searches, report.before.searches, "up")} />
+        <Stat label="Searches that found nothing" value={count(totals.failedSearches)} info={searchesSince(report.searchesSince)} href={withRange(`${base}/searches`, range.key)} trend={countTrend(range, report.daily.failed, report.before.failedSearches, "down")} />
         <Stat
           label="Found it helpful"
           value={percent(totals.helpful, totals.helpful + totals.notHelpful)}
-          hint={`${plural(totals.helpful + totals.notHelpful, "answer", "answers")} to “Was this helpful?”`}
           href={withRange(`${base}/feedback`, range.key)}
           trend={helpfulTrend(range, report)}
         />

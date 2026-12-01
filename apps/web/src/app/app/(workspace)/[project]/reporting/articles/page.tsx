@@ -47,15 +47,14 @@ export default async function ReportingArticlesPage(props: PageProps<"/app/[proj
   );
   return (
     <ReportPane title="Articles" range={range} locked={locked} upgrade={upgrade}>
-      <Stats compared={range}>
-        <Stat label="Article views" value={count(totals.views)} hint="Articles opened on the portal" trend={countTrend(range, report.daily.views, report.before.views, "up")} />
+      <Stats>
+        <Stat label="Article views" value={count(totals.views)} trend={countTrend(range, report.daily.views, report.before.views, "up")} />
         <Stat
           label="Found it helpful"
           value={percent(totals.helpful, totals.helpful + totals.notHelpful)}
-          hint={`${plural(totals.helpful + totals.notHelpful, "answer", "answers")} to “Was this helpful?”`}
           trend={helpfulTrend(range, report)}
         />
-        <Stat label="Published articles" value={count(totals.publishedArticles)} hint="Articles readers can find now" />
+        <Stat label="Published articles" value={count(totals.publishedArticles)} />
       </Stats>
       <Card>
         <CardHeader>

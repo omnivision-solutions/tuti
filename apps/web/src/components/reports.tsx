@@ -2,11 +2,12 @@ import { planNeeded } from "@tuti/shared";
 import { cn } from "cn";
 import { ArrowDownRightIcon, ArrowUpRightIcon, LockIcon } from "lucide-react";
 import Link from "next/link";
-import { Children, isValidElement, type ReactNode } from "react";
+import { type ReactNode } from "react";
 
 import { Pane, PaneBody, PaneHeader } from "@/components/pane";
 import { ReportRangePicker } from "@/components/report-range-picker";
 import { RovingList } from "@/components/roving-list";
+import { InfoTip } from "@/components/settings-card";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -30,8 +31,8 @@ export function duration(seconds: number) {
 }
 
 const dayLabel = (day: string) => formatDay(new Date(`${day}T00:00:00Z`));
-/** A Searches tile's line when the range reaches back past the searches kept: "Since 5 Oct" (or null). */
-export const searchesSince = (day: string | null) => (day ? `Since ${dayLabel(day)}` : null);
+/** A Searches tile's note when the range reaches back past the searches kept: "Counted since 5 Oct" (or null). */
+export const searchesSince = (day: string | null) => (day ? `Counted since ${dayLabel(day)}` : null);
 
 const monthLabel = (day: string, month: "short" | "long") =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString("en", { month, year: "numeric", timeZone: "UTC" });
@@ -121,17 +122,15 @@ function ReportBody({ upgrade, children }: { upgrade: { slug: string; admin: boo
 }
 
 /**
- * A row of numbers, as `StatStrip` (one card, side by side between lines; under 40rem two tiles to a row), each with what it counts (and, with `href`, a link to its list); with `compared`, a line under them saying what
- * their changes are on (so it's seen without hovering a badge), where one has a change.
+ * A row of numbers, as `StatStrip` (one card, side by side between lines; under 40rem two tiles to a row), each its label, number and
+ * change (and, with `href`, a link to its list). A change's spoken text says what it's on.
  */
-export function Stats({ children, compared }: { children: ReactNode; compared?: ReportRange }) {
-  const changed = Children.toArray(children).some((child) => isValidElement<{ trend?: Trend }>(child) && child.props.trend?.change);
+export function Stats({ children }: { children: ReactNode }) {
   return (
-    <div className="@container/stats flex flex-col gap-2">
-      <div className="grid grid-cols-2 gap-2 @min-[40rem]/stats:flex @min-[40rem]/stats:gap-0 @min-[40rem]/stats:overflow-hidden @min-[40rem]/stats:rounded-xl @min-[40rem]/stats:shadow-xs @min-[40rem]/stats:ring-1 @min-[40rem]/stats:ring-border">
+    <div className="@container/stats">
+      <div className="grid grid-cols-2 gap-2 @min-[40rem]/stats:auto-cols-fr @min-[40rem]/stats:grid-flow-col @min-[40rem]/stats:grid-cols-none @min-[40rem]/stats:grid-rows-[auto_auto_auto] @min-[40rem]/stats:gap-0 @min-[40rem]/stats:overflow-hidden @min-[40rem]/stats:rounded-xl @min-[40rem]/stats:shadow-xs @min-[40rem]/stats:ring-1 @min-[40rem]/stats:ring-border">
         {children}
       </div>
-      {compared && changed && <p className="text-xs text-muted-foreground">Changes are on {daysBefore(compared)}.</p>}
     </div>
   );
 }
@@ -217,7 +216,7 @@ function Sparkline({ line, good }: { line: (number | null)[]; good?: "up" | "dow
   if (known.length < 2) return null;
   const max = Math.max(...known.map((point) => point.value), 1);
   return (
-    <svg aria-hidden viewBox="0 0 100 32" preserveAspectRatio="none" className={cn("mt-auto h-8 w-full overflow-visible", good === "down" ? "text-series-2" : "text-series-1")}>
+    <svg aria-hidden viewBox="0 0 100 32" preserveAspectRatio="none" className={cn("h-8 w-full overflow-visible", good === "down" ? "text-series-2" : "text-series-1")}>
       <polyline
         points={known.map((point) => `${point.x},${30 - (point.value / max) * 28}`).join(" ")}
         fill="none"
@@ -231,12 +230,15 @@ function Sparkline({ line, good }: { line: (number | null)[]; good?: "up" | "dow
   );
 }
 
-export function Stat({ label, value, hint, href, trend }: { label: string; value: ReactNode; hint: string; href?: string; trend?: Trend }) {
+/** A tile: its label, number and change. `info`: a note only it can give, behind an ⓘ beside the label (outside its link). */
+const TILE = "row-span-3 grid grid-rows-subgrid gap-1 p-4 @min-[40rem]/stats:px-5";
+
+export function Stat({ label, value, info, href, trend }: { label: string; value: ReactNode; info?: string | null; href?: string; trend?: Trend }) {
   const change = trend?.change;
   const Arrow = change?.direction === "down" ? ArrowDownRightIcon : ArrowUpRightIcon;
   const body = (
     <>
-      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className={cn("text-sm text-muted-foreground", info && "pr-5")}>{label}</span>
       <span className="flex flex-wrap items-center gap-2">
         <span className="font-heading text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
         {change && (
@@ -247,23 +249,28 @@ export function Stat({ label, value, hint, href, trend }: { label: string; value
           </Badge>
         )}
       </span>
-      <span className="text-xs text-muted-foreground">{hint}</span>
       {trend && <Sparkline line={trend.line} good={trend.good} />}
     </>
   );
-  // A group named by its label: the number is found by what it counts.
+  // A group named by its label: the number is found by what it counts. Its label, number and line are rows shared with the tiles beside
+  // it (subgrid), so a label on two lines moves the row's numbers and lines together.
   return (
     <div
       role="group"
       aria-label={label}
-      className="min-w-0 rounded-xl bg-card shadow-xs ring-1 ring-border @min-[40rem]/stats:flex-1 @min-[40rem]/stats:rounded-none @min-[40rem]/stats:shadow-none @min-[40rem]/stats:ring-0 @min-[40rem]/stats:not-first:border-l"
+      className="relative row-span-3 grid min-w-0 grid-rows-subgrid rounded-xl bg-card shadow-xs ring-1 ring-border @min-[40rem]/stats:rounded-none @min-[40rem]/stats:shadow-none @min-[40rem]/stats:ring-0 @min-[40rem]/stats:not-first:border-l"
     >
       {href ? (
-        <Link href={href} className="flex h-full flex-col gap-1 rounded-[inherit] p-4 outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @min-[40rem]/stats:px-5">
+        <Link href={href} className={cn(TILE, "rounded-[inherit] outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset")}>
           {body}
         </Link>
       ) : (
-        <div className="flex h-full flex-col gap-1 p-4 @min-[40rem]/stats:px-5">{body}</div>
+        <div className={TILE}>{body}</div>
+      )}
+      {info && (
+        <span className="absolute top-4 right-4 flex h-5 items-center @min-[40rem]/stats:right-5">
+          <InfoTip label={`About ${label}`}>{info}</InfoTip>
+        </span>
       )}
     </div>
   );
