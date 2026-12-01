@@ -2,7 +2,7 @@ import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
 import { expect, test } from "vitest";
 
-import { asking, askingTotal, conversationDay, etaOnPortal, etaToast, firstLine, formatDate, formatDay, formatMonth, formatShortDate, shortDate, initial, longDuration, replyTime, replyTimeUnit, rowBy, rowLine, shortDuration, subjectFrom, timeAgo, emailVotersLabel } from "./format";
+import { asking, askingTotal, conversationDay, emailVotersLabel, etaOnPortal, etaToast, firstLine, formatDate, formatDay, formatMonth, formatShortDate, shortDate, initial, longDuration, replyTime, replyTimeUnit, rowBy, rowLine, shortDuration, shortReplyTime, subjectFrom, timeAgo } from "./format";
 
 test.each([
   ["2026-11-10T00:01:00Z", "2026-11-10T23:59:00Z", "Today · 10 November"],
@@ -108,15 +108,16 @@ test("an Inbox row says who wrote its latest message when it isn't the person: t
 });
 
 test.each([
-  [3, "a few minutes"],
-  [20, "under an hour"],
-  [60, "an hour"],
-  [61, "2 hours"],
-  [23 * 60, "23 hours"],
-  [24 * 60, "a day"],
-  [50 * 60, "3 days"],
-])("a usual reply in %i minutes → %j", (minutes, text) => {
+  [3, "a few minutes", "< 5 min"],
+  [20, "under an hour", "< 1 h"],
+  [60, "an hour", "1 h"],
+  [61, "2 hours", "2 h"],
+  [23 * 60, "23 hours", "23 h"],
+  [24 * 60, "a day", "1 d"],
+  [50 * 60, "3 days", "3 d"],
+])("a usual reply in %i minutes → %j, short %j", (minutes, text, short) => {
   expect(replyTime(minutes * 60_000)).toBe(text);
+  expect(shortReplyTime(minutes * 60_000)).toBe(short);
 });
 
 test("the widget's reply time, as its message's values, in the same steps; the message words each in English and German", () => {

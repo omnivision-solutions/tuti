@@ -61,7 +61,7 @@ test("sample content from the setup, left out of Home's numbers, removed from Ho
   await owner.goto(`/app/${slug}`);
   await expect(owner.getByText(/^Here to try things with, labelled Sample/)).toBeVisible();
   await expect(owner.getByRole("link", { name: "New posts this week: 1" })).toBeVisible();
-  await expect(owner.getByRole("link", { name: "Need a reply: 0" })).toBeVisible();
+  await expect(owner.getByRole("link", { name: "Needs reply: 0" })).toBeVisible();
   await checkpoint(owner, "home-sample-content");
 
   // Removed in one go, once Home has asked (it can't be undone); the team's own post stays.

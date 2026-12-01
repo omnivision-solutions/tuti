@@ -334,9 +334,9 @@ test("messages read as chat bubbles, a run from one sender under one name, and t
   await expect(owner.getByRole("tablist")).toHaveCSS("overflow-x", "visible");
   // On Note the whole box takes the note's colours.
   const card = await composer.evaluate((form) => getComputedStyle(form).backgroundColor);
-  await owner.getByRole("tab", { name: "Note" }).click();
+  await owner.getByRole("tab", { name: "Internal note" }).click();
   await expect(composer).not.toHaveCSS("background-color", card);
-  await owner.getByRole("textbox", { name: "Note" }).fill("Refunded in Stripe, check again Friday");
+  await owner.getByRole("textbox", { name: "Internal note" }).fill("Refunded in Stripe, check again Friday");
   await checkpoint(owner, "laptop-note-focused", { fullPage: false });
 
   // A file sent in the team's colour stays readable: its card's name in the card's own text colour.

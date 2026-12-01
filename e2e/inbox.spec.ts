@@ -210,8 +210,8 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await expect(owner.getByRole("list", { name: "Files to send" })).toHaveCount(0);
 
   // A note for the team: shown apart, never sent, and it leaves the status alone.
-  await owner.getByRole("tab", { name: "Note" }).click();
-  await owner.getByRole("textbox", { name: "Note" }).fill("Sam is on the old plan: check with billing.");
+  await owner.getByRole("tab", { name: "Internal note" }).click();
+  await owner.getByRole("textbox", { name: "Internal note" }).fill("Sam is on the old plan: check with billing.");
   await owner.getByRole("button", { name: "Add note" }).click();
   await expect(messages).toHaveCount(4);
   await expect(messages.last()).toContainText("Internal note · Olive Owner");
@@ -721,7 +721,7 @@ test("the views, the list and the open conversation side by side, each scrolling
   const views = owner.getByRole("navigation", { name: "Inbox", exact: true });
   const list = owner.getByRole("region", { name: "Conversations", exact: true });
   const conversation = owner.getByRole("region", { name: "Conversation", exact: true });
-  await expect(conversation).toContainText("Open a conversation to reply here: click it, or press J.");
+  await expect(conversation.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
   // The open view is filled (marked the page here, the current one beside a conversation below).
   const fill = (name: RegExp) => views.getByRole("link", { name }).evaluate((link) => getComputedStyle(link).backgroundColor);
   expect(await fill(/^Needs reply/)).not.toBe(await fill(/^Spam/));
@@ -870,8 +870,8 @@ test("the team member's own action taking the open conversation out of its view 
   await owner.getByRole("button", { name: "Unassigned, assign conversation", exact: true }).click();
   await owner.getByRole("menuitem", { name: "Assign to me" }).click();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox\\?view=unassigned$`));
-  await expect(owner.getByText("Every open conversation has someone on it.")).toBeVisible();
-  await expect(owner.getByText("Waiting for a reply")).toBeVisible();
+  await expect(owner.getByText("Every open conversation has someone on it")).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
   // The keyboard's focus on the view's tab, rather than lost with the button that had it.
   await expect(views.getByRole("link", { name: "Unassigned 0" })).toBeFocused();
   await checkpoint(owner, "unassigned-none-left", { fullPage: false });
@@ -883,7 +883,7 @@ test("the team member's own action taking the open conversation out of its view 
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox/2\\?view=closed$`));
   await owner.getByRole("button", { name: "Reopen" }).click();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox\\?view=closed$`));
-  await expect(owner.getByText("No closed conversations yet.")).toBeVisible();
+  await expect(owner.getByText("No closed conversations yet")).toBeVisible();
   await expect(views.getByRole("link", { name: "Closed 0" })).toBeFocused();
 
   // Closed, but the team went to another page (Reporting) through ⌘K before it was done (its answer held here): they stay there,
@@ -1113,39 +1113,18 @@ test("until a conversation opens, the pane beside the list has the Inbox's numbe
   // An empty Inbox: its numbers at zero and that new ones show up here, beside the list (not said twice).
   await owner.setViewportSize({ width: 1280, height: 800 });
   await owner.goto(`/app/${slug}/inbox`);
-  await expect(tile("Waiting for a reply")).toHaveText(/^Waiting for a reply\s*Nobody's waiting\s*0$/);
-  await expect(tile("Usual first reply")).toContainText("Not enough yet");
-  await expect(tile("New conversations this week")).toHaveText(/^New conversations this week\s*Conversations started\s*0$/);
+  await expect(pane.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  await expect(tile("Needs reply")).toHaveText(/^Needs reply\s*Nobody's waiting\s*0$/);
+  await expect(tile("First reply")).toContainText("Not enough yet");
+  await expect(tile("New this week")).toHaveText(/^New this week\s*0$/);
   await expect(pane.getByText("Nothing needs a reply. New conversations from your widget, email and API will appear here.")).toBeVisible();
   await expect(list.getByText("New conversations show up here as they come in.")).toBeHidden();
   await shots("inbox-stats-empty");
-  // Another view says it in the list: hidden only while the numbers are beside it, and said where they aren't.
-  await owner.goto(`/app/${slug}/inbox?view=closed`);
-  await expect(pane.getByText("Nothing needs a reply. New conversations from your widget, email and API will appear here.")).toBeVisible();
-  await expect(list.getByText("New conversations show up here as they come in.")).toBeHidden();
+  // The list's foot: J and K's keys alone, named, beside the pane they open conversations in; with the list alone, nothing.
+  const foot = owner.locator(".inbox-list-footer");
+  await expect(foot).toHaveText(/^\s*J\s*K\s*: next and previous conversation\s*$/);
   await owner.setViewportSize({ width: 1024, height: 800 });
-  await expect(list.getByText("New conversations show up here as they come in.")).toBeVisible();
-  await owner.setViewportSize({ width: 1280, height: 800 });
-
-  // Three come in: one is closed (still new this week), one is spam (in neither number).
-  const api = await apiFor(owner, slug);
-  await api("/conversations", { email: "e2e-asker@example.com", body: "Do you have a discount for nonprofits?" });
-  await api("/conversations", { email: "e2e-closed@example.com", body: "Never mind, found it" });
-  await api("/conversations", { email: "e2e-spam@example.com", body: "Buy cheap followers" });
-  await api("/conversations/2", { status: "closed" }, "PATCH");
-  await api("/conversations/3", { spam: true }, "PATCH");
-  await owner.goto(`/app/${slug}/inbox`);
-  await expect(tile("Waiting for a reply")).toHaveText(/^Waiting for a reply\s*Longest \d+ minutes?\s*1$/);
-  await expect(tile("New conversations this week")).toHaveText(/^New conversations this week\s*Conversations started\s*2$/);
-  await expect(pane).toContainText("Open a conversation to reply here: click it, or press J.");
-  // Waiting is the Needs reply view's: it opens it, from another view.
-  await owner.goto(`/app/${slug}/inbox?view=closed`);
-  await expect(tile("Waiting for a reply").getByRole("link", { name: "Waiting for a reply: 1" })).toHaveAttribute("href", `/app/${slug}/inbox`);
-  // The whole number opens it, its label too.
-  const label = (await tile("Waiting for a reply").locator("dt").boundingBox())!;
-  await owner.mouse.click(label.x + 10, label.y + label.height / 2);
-  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox$`));
-  await shots("inbox-stats");
+  await expect(foot).toBeHidden();
 
   // Kept across a change of view, the numbers' pane keeps its place on Back to a view it was never scrolled in.
   await owner.setViewportSize({ width: 1280, height: 420 });
@@ -1164,19 +1143,76 @@ test("until a conversation opens, the pane beside the list has the Inbox's numbe
   await owner.goBack();
   await expect(owner).toHaveURL(/view=closed/);
   await expect.poll(() => numbers.evaluate((body) => body.scrollTop)).toBe(kept);
-  await owner.goto(`/app/${slug}/inbox`);
   await owner.setViewportSize({ width: 1280, height: 800 });
+
+  // Another view says it in the list: hidden only while the numbers are beside it, and said where they aren't.
+  await owner.goto(`/app/${slug}/inbox?view=closed`);
+  await expect(pane.getByText("Nothing needs a reply. New conversations from your widget, email and API will appear here.")).toBeVisible();
+  await expect(list.getByText("New conversations show up here as they come in.")).toBeHidden();
+  await owner.setViewportSize({ width: 1024, height: 800 });
+  await expect(list.getByText("New conversations show up here as they come in.")).toBeVisible();
+  // With AI and Spam, where new conversations don't land, say only what's empty.
+  await owner.goto(`/app/${slug}/inbox?view=spam`);
+  await expect(list.getByText("No spam", { exact: true })).toBeVisible();
+  await expect(list.getByText("New conversations show up here as they come in.")).toHaveCount(0);
+  await owner.setViewportSize({ width: 1280, height: 800 });
+
+  // Three come in: one is closed (still new this week), one is spam (in neither number).
+  const api = await apiFor(owner, slug);
+  await api("/conversations", { email: "e2e-asker@example.com", body: "Do you have a discount for nonprofits?" });
+  await api("/conversations", { email: "e2e-closed@example.com", body: "Never mind, found it" });
+  await api("/conversations", { email: "e2e-spam@example.com", body: "Buy cheap followers" });
+  await api("/conversations/2", { status: "closed" }, "PATCH");
+  await api("/conversations/3", { spam: true }, "PATCH");
+  await owner.goto(`/app/${slug}/inbox`);
+  await expect(tile("Needs reply")).toHaveText(/^Needs reply\s*Longest \d+ minutes?\s*1$/);
+  await expect(tile("New this week")).toHaveText(/^New this week\s*2$/);
+  await expect(pane).not.toContainText("Open a conversation");
+  // People wait on the team: Needs reply's number in the highlight colour with its dot, as on Home.
+  await expect(tile("Needs reply").locator("dd span[aria-hidden]")).toHaveCount(1);
+  await expect(tile("First reply").locator("dd span[aria-hidden]")).toHaveCount(0);
+  // One card, the numbers side by side, with the list as wide as it goes (the pane at its narrowest).
+  await owner.locator(".inbox-workspace").evaluate((workspace: HTMLElement) => workspace.style.setProperty("--inbox-list-width", "100vw"));
+  await expect.poll(async () => new Set(await pane.locator(".inbox-overview-stats dl > div").evaluateAll((tiles) => tiles.map((t) => Math.round(t.getBoundingClientRect().top)))).size).toBe(1);
+  // Waiting is the Needs reply view's: it opens it, from another view.
+  await owner.goto(`/app/${slug}/inbox?view=closed`);
+  await expect(tile("Needs reply").getByRole("link", { name: "Needs reply: 1" })).toHaveAttribute("href", `/app/${slug}/inbox`);
+  // The whole number opens it, its label too.
+  const label = (await tile("Needs reply").locator("dt").boundingBox())!;
+  await owner.mouse.click(label.x + 10, label.y + label.height / 2);
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox$`));
+  await shots("inbox-stats");
 
   // Opening a conversation puts it in their place.
   await list.getByRole("link", { name: /discount for nonprofits/ }).click();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox/1$`));
-  await expect(pane.getByText("Waiting for a reply", { exact: true })).toHaveCount(0);
+  await expect(pane.locator(".inbox-overview-stats")).toHaveCount(0);
 
   // On a phone, the list alone: no numbers.
   await owner.setViewportSize({ width: 390, height: 844 });
   await owner.goto(`/app/${slug}/inbox`);
   await expect(list.getByRole("link", { name: /discount for nonprofits/ })).toBeVisible();
   await expect(pane).toBeHidden();
+});
+
+test("the overview's First reply, once five are answered, fits its number's one line beside the others", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  for (let i = 1; i <= 5; i++) {
+    await api("/conversations", { email: `e2e-asker-${i}@example.com`, body: `Question number ${i}` });
+    await api(`/conversations/${i}/messages`, { body: "Answered." });
+  }
+  await owner.setViewportSize({ width: 1280, height: 800 });
+  await owner.goto(`/app/${slug}/inbox`);
+  const value = (label: string) => owner.locator(".inbox-overview-stats dl > div").filter({ hasText: label }).locator("dd");
+  // Short, the longest it gets ("< 5 min"), in a third of the pane at its default width: as tall as a single digit.
+  await expect(value("First reply").locator("span[aria-hidden]")).toHaveText("< 5 min");
+  // Heard in words, not "less than 5 min".
+  await expect(value("First reply").locator(".sr-only")).toHaveText("a few minutes");
+  const height = async (label: string) => (await value(label).boundingBox())!.height;
+  expect(await height("First reply")).toBe(await height("New this week"));
 });
 
 test("an Inbox row keeps who, subject and message on separate lines, each cut short", async ({ browser }) => {
@@ -2107,7 +2143,7 @@ test("on a server selling plans, a new project's email is capped in its first we
   await expect(waits.getByRole("link", { name: "Billing" })).toHaveAttribute("href", `/app/${slug}/settings/billing`);
   await expect(owner.getByRole("textbox", { name: "Reply" })).toHaveAccessibleDescription(/^This month's emails are used: replies are emailed next month\./);
   // A note isn't emailed: nothing to say on Note.
-  await owner.getByRole("tab", { name: "Note" }).click();
+  await owner.getByRole("tab", { name: "Internal note" }).click();
   await expect(waits).toHaveCount(0);
   await owner.getByRole("tab", { name: "Reply" }).click();
   await checkpoint(owner, "reply-waits-for-monthly-limit");
@@ -2489,7 +2525,7 @@ test("on a server selling plans, a conversation closed before the plan's history
 
   await owner.goto(`/app/${slug}/inbox?view=closed`);
   await expectMoreView(owner, "Closed 0");
-  await expect(owner.getByText("No closed conversations yet.")).toBeVisible();
+  await expect(owner.getByText("No closed conversations yet")).toBeVisible();
   // Said above the list, rather than an empty one alone.
   const notice = owner.getByRole("note").filter({ hasText: "Closed conversations with nothing done in them for more than 7 days are past your plan's history." });
   await expect(notice.getByRole("link", { name: "See plans" })).toHaveAttribute("href", `/app/${slug}/settings/billing`);
