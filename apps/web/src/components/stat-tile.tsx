@@ -18,7 +18,8 @@ const ROW = {
 /**
  * A page's numbers in one strip (Home's, the Inbox's, Docs' overview, Reporting): one card, the numbers side by side
  * between lines (from 40rem for four, 26rem for up to three); narrower, tiles two to a row. With `href`, the whole number (label and all) opens its list.
- * `spoken`: how screen readers hear a value shown short ("< 5 min" as "a few minutes").
+ * `spoken`: how screen readers hear a value shown short ("< 5 min" as "a few minutes"), for a number that isn't a link
+ * (a link's name keeps what it shows, so voice control finds it by its words).
  * `attention`: people wait on the team (Needs reply above 0), the number in the highlight colour with its dot.
  */
 export function StatStrip({ items, className }: { items: { label: string; value: string | number; spoken?: string; detail?: ReactNode; href?: string; attention?: boolean }[]; className?: string }) {
@@ -34,7 +35,7 @@ export function StatStrip({ items, className }: { items: { label: string; value:
             </dt>
             <dd className={cn("flex items-center gap-2 font-heading text-2xl font-semibold tracking-tight tabular-nums", item.attention && "text-highlight-foreground")}>
               {item.href ? (
-                <Link href={item.href} aria-label={`${item.label}: ${item.spoken ?? item.value}`} className="hover:underline after:absolute after:inset-0 after:rounded-[inherit]">
+                <Link href={item.href} aria-label={`${item.label}: ${item.value}`} className="hover:underline after:absolute after:inset-0 after:rounded-[inherit]">
                   {item.value}
                 </Link>
               ) : item.spoken ? (
