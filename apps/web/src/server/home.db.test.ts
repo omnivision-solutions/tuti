@@ -183,13 +183,18 @@ test("Get set up's ten steps in three stages; importing, branding and asking the
     }
     vi.stubEnv("OPENAI_API_KEY", "sk-or-placeholder");
 
-    // An import running, or one that failed, isn't one finished.
+    // An import running isn't one finished: it's in progress, waiting on the import; one that failed is to do again.
+    const importStep = async () => {
+      const { done, waiting, inProgress } = (await setup()).find((step) => step.key === "import")!;
+      return { done, waiting, inProgress };
+    };
+    expect(await importStep()).toEqual({ done: false, waiting: undefined, inProgress: false });
     const run = await prisma.dataImport.create({ data: { projectId: project.id, source: "CANNY" } });
-    expect(await state("import")).toEqual({ done: false, skipped: false });
+    expect(await importStep()).toEqual({ done: false, waiting: "Importing now", inProgress: true });
     await prisma.dataImport.update({ where: { id: run.id }, data: { state: "FAILED" } });
-    expect(await state("import")).toEqual({ done: false, skipped: false });
+    expect(await importStep()).toEqual({ done: false, waiting: undefined, inProgress: false });
     await prisma.dataImport.update({ where: { id: run.id }, data: { state: "DONE" } });
-    expect(await state("import")).toEqual({ done: true, skipped: false });
+    expect(await importStep()).toEqual({ done: true, waiting: undefined, inProgress: false });
     // A colour of its own, or a logo.
     await prisma.project.update({ where: { id: project.id }, data: { brandColor: "#123456" } });
     expect(await state("brand")).toEqual({ done: true, skipped: false });

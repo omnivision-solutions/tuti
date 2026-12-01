@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { CheckIcon, ChevronDownIcon, SkipForwardIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, LoaderCircleIcon, SkipForwardIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -15,7 +15,7 @@ import type { SETUP_STEP_KEYS } from "@/lib/project-uses";
 
 type SetupStepKey = (typeof SETUP_STEP_KEYS)[number];
 
-type Step = { key: SetupStepKey; stage: "see" | "live" | "team"; title: string; description: string; action: string; href: string; done: boolean; skipped: boolean; waiting?: string };
+type Step = { key: SetupStepKey; stage: "see" | "live" | "team"; title: string; description: string; action: string; href: string; done: boolean; skipped: boolean; waiting?: string; inProgress?: boolean };
 
 const STAGES = [
   { key: "see", title: "See it work" },
@@ -48,7 +48,8 @@ export function SetupSpotlight({
   /** The id of Home's next heading: focus goes there once the last step is skipped and Get set up goes. */
   after: string;
 }) {
-  const next = steps.find((step) => !settled(step))!;
+  // A step in progress (an import running) has nothing for the team to do: the next is the one after it, unless it's the last left.
+  const next = steps.find((step) => !settled(step) && !step.inProgress) ?? steps.find((step) => !settled(step))!;
   const [opened, setOpened] = useState<SetupStepKey | null>(null);
   const shown = steps.find((step) => step.key === opened) ?? next;
   const [listOpen, setListOpen] = useState(false);
@@ -73,11 +74,11 @@ export function SetupSpotlight({
           </p>
           <h3 ref={heading} id="setup-step" tabIndex={-1} className="outline-none font-heading text-[1.375rem] leading-tight font-semibold tracking-tight wrap-anywhere @min-[44rem]/setup:text-[1.625rem]">{shown.title}</h3>
           <p className="text-base wrap-anywhere text-muted-foreground">{shown.description}</p>
-          {/* Started, and waiting on something outside the app (the support inbox's first email). */}
+          {/* Started, and waiting on something outside the app (the support inbox's first email) or under way (an import). */}
           {shown.waiting && !shown.done && <WaitingNotice>{shown.waiting}</WaitingNotice>}
           <div className="mt-2 flex flex-wrap gap-1">
-            <StepLink step={shown} quiet={quiet} describedBy="setup-step" />
-            {!settled(shown) && (
+            {!shown.inProgress && <StepLink step={shown} quiet={quiet} describedBy="setup-step" />}
+            {!settled(shown) && !shown.inProgress && (
               <SkipButton
                 projectSlug={projectSlug}
                 step={shown}
@@ -108,7 +109,7 @@ export function SetupSpotlight({
               {steps
                 .filter((step) => step.stage === stage.key)
                 .map((step) => (
-                  <span key={step.key} data-dot className={cn("h-2 rounded-full", step === shown ? "w-4 bg-primary" : "w-2", step !== shown && (settled(step) ? "bg-primary/45" : "bg-muted"))} />
+                  <span key={step.key} data-dot className={cn("h-2 rounded-full", step === shown ? "w-4 bg-primary" : "w-2", step !== shown && (settled(step) ? "bg-primary/45" : step.inProgress ? "ring-1 ring-primary/60 ring-inset" : "bg-muted"))} />
                 ))}
             </span>
           ))}
@@ -160,12 +161,14 @@ export function SetupSpotlight({
                             <CheckIcon className="size-4 text-primary" strokeWidth={2.5} />
                           ) : step.skipped ? (
                             <SkipForwardIcon className="size-3.5" />
+                          ) : step.inProgress ? (
+                            <LoaderCircleIcon className="size-3.5 animate-spin text-primary motion-reduce:animate-none" />
                           ) : (
                             <span className={cn("rounded-full", step === next ? "size-2 bg-primary" : "size-1.5 bg-border")} />
                           )}
                         </span>
                         <span className="truncate">{step.title}</span>
-                        <span className="sr-only">{step.done ? "(done)" : step.skipped ? "(skipped)" : "(to do)"}</span>
+                        <span className="sr-only">{step.done ? "(done)" : step.skipped ? "(skipped)" : step.inProgress ? "(in progress)" : "(to do)"}</span>
                       </button>
                     </li>
                   ))}
