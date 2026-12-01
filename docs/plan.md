@@ -1327,7 +1327,7 @@ Feedback:
 - [ ] C5. Feedback's list: the section pane loses "Needs triage" and its Statuses group (the pills under the title filter the same, with counts); a row's board moves into its meta line in sentence case (a line of its own on phones); the "Open" group is "Needs triage", as its pill; the no-match state is its title and Clear search
 - [x] C6. Boards: a card's two stats and divider become one muted line ("10 posts · 7 open · /feedback/feature-requests ↗"); "New board" gets its plus; the new board dialog loses its three explanation lines Done (2026-12-01): the card's counts and address are one muted line (the address under the counts on phones); Public and the URL field lost their hints, and the edit board dialog says "Posts already on it keep theirs." only once its choice changes
 - [ ] C7. Roadmap: the lines under Planned and In progress go, Completed's is "Last 90 days" beside its heading so the columns start level, and each status has the icon Feedback gives it
-- [ ] C8. A post: "No description." isn't shown; the side's "Properties" label goes; votes show once; "Email 41 voters"; a completed post's "No comments yet. Reply to tell its voters what's next." goes
+- [x] C8. A post: "No description." isn't shown; the side's "Properties" label goes; votes show once; "Email 41 voters"; a completed post's "No comments yet. Reply to tell its voters what's next." goes
 
 Inbox:
 
