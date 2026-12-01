@@ -6,6 +6,7 @@ import { HashHeading } from "@/components/hash-heading";
 import { PastHistoryNotice } from "@/components/inbox/past-history-notice";
 import { count, countTrend, DailyChart, percent, plural, ReportPane, shareTrend, Stat, Stats } from "@/components/reports";
 import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { PageNav } from "@/components/page-nav";
 import { timeAgo } from "@/lib/format";
 import { withRange } from "@/lib/report-range";
@@ -61,89 +62,97 @@ export default async function ReportingAiConversationsPage(props: PageProps<"/ap
       />
       <section aria-labelledby="ai-history" className="flex flex-col gap-3">
         {/* Newer and Older come back here, with focus too: a small gap below any visible toolbar. */}
-        <HashHeading key={page} id="ai-history" className="scroll-mt-8 font-heading text-base font-medium outline-none">
-          Latest conversations
-        </HashHeading>
-        <FilterPills
-          label="Show conversations"
-          current={withRange(show ? `${base}?show=${show}` : base, range.key)}
-          items={[
-            { title: "All", href: withRange(base, range.key) },
-            { title: "Passed to your team", href: withRange(`${base}?show=escalated`, range.key) },
-            { title: "With a question unanswered", href: withRange(`${base}?show=unanswered`, range.key) },
-          ]}
-        />
-        {report.pastHistory > 0 && <PastHistoryNotice what="AI conversations" plan={plan} projectSlug={slug} admin={reports.admin} />}
-        {report.conversations.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No conversations here yet.</p>
-        ) : (
-          <ul aria-label="AI conversations" className="flex flex-col divide-y rounded-xl border bg-card">
-            {report.conversations.map((conversation) => (
-              <li key={conversation.id}>
-                <details className="group">
-                  <summary className="flex cursor-pointer list-none flex-col gap-1 px-4 py-3 hover:bg-muted/50 sm:flex-row sm:items-center sm:gap-4 [&::-webkit-details-marker]:hidden">
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="truncate font-medium">{conversation.turns[0]?.question}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {[SOURCES[conversation.source], conversation.asker, plural(conversation.turns.length, "question", "questions"), timeAgo(new Date(conversation.lastAt))]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge variant="secondary">
-                        {conversation.answered === conversation.turns.length
-                          ? "Answered"
-                          : conversation.answered === 0
-                            ? "Not answered"
-                            : "Partly answered"}
-                      </Badge>
-                      {conversation.escalated && <Badge variant="soft">Passed to your team</Badge>}
-                      {conversation.helpful > 0 && (
-                        <Badge variant="outline">
-                          <ThumbsUpIcon aria-hidden />
-                          {conversation.helpful}
-                          <span className="sr-only">thumbs up</span>
-                        </Badge>
-                      )}
-                      {conversation.notHelpful > 0 && (
-                        <Badge variant="outline">
-                          <ThumbsDownIcon aria-hidden />
-                          {conversation.notHelpful}
-                          <span className="sr-only">thumbs down</span>
-                        </Badge>
-                      )}
-                    </div>
-                  </summary>
-                  <ol className="flex flex-col gap-3 border-t bg-muted/30 px-4 py-3 text-sm">
-                    {conversation.turns.map((turn, i) => (
-                      <li key={i} className="flex flex-col gap-1">
-                        <p className="font-medium">{turn.question}</p>
-                        <p className="whitespace-pre-line text-muted-foreground">
-                          {turn.status === "answered" ? turn.answer : turn.status === "no_answer" ? "“I don't know”: no answer in the docs." : "No answer: the AI failed."}
-                        </p>
-                        {(turn.helpful !== null || turn.escalated) && (
-                          <p className="text-xs text-muted-foreground">
-                            {[turn.helpful === true && "Thumbs up", turn.helpful === false && "Thumbs down"].filter(Boolean).join(" · ")}
-                            {turn.helpful !== null && turn.escalated && " · "}
-                            {/* Where the team has it, once it started a conversation in the Inbox. */}
-                            {turn.conversation ? (
-                              <Link href={`/app/${slug}/inbox/${turn.conversation}`} className="text-foreground underline underline-offset-4 hover:text-primary">
-                                Passed to your team: conversation #{turn.conversation}
-                              </Link>
-                            ) : (
-                              turn.escalated && "Passed to your team"
-                            )}
-                          </p>
+        <Card className="pb-0">
+          <CardHeader className="gap-3">
+            <HashHeading key={page} id="ai-history" className="scroll-mt-8 text-lg leading-snug font-semibold outline-none">
+              Latest conversations
+            </HashHeading>
+            <FilterPills
+              label="Show conversations"
+              current={withRange(show ? `${base}?show=${show}` : base, range.key)}
+              items={[
+                { title: "All", href: withRange(base, range.key) },
+                { title: "Passed to your team", href: withRange(`${base}?show=escalated`, range.key) },
+                { title: "With a question unanswered", href: withRange(`${base}?show=unanswered`, range.key) },
+              ]}
+            />
+          </CardHeader>
+          {report.pastHistory > 0 && (
+            <CardContent>
+              <PastHistoryNotice what="AI conversations" plan={plan} projectSlug={slug} admin={reports.admin} />
+            </CardContent>
+          )}
+          {report.conversations.length === 0 ? (
+            <CardContent className="pb-(--card-spacing)">
+              <p className="text-sm text-muted-foreground">No conversations here yet.</p>
+            </CardContent>
+          ) : (
+            // Rows open to the card's edges, so their hover fills it.
+            <ul aria-label="AI conversations" className="flex flex-col divide-y border-t">
+              {report.conversations.map((conversation) => (
+                <li key={conversation.id}>
+                  <details className="group">
+                    <summary className="flex cursor-pointer list-none flex-col gap-1 px-(--card-spacing) py-3 hover:bg-muted/50 sm:flex-row sm:items-center sm:gap-4 [&::-webkit-details-marker]:hidden">
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="truncate font-medium">{conversation.turns[0]?.question}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {[SOURCES[conversation.source], conversation.asker, plural(conversation.turns.length, "question", "questions"), timeAgo(new Date(conversation.lastAt))]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {/* Answered is the norm: only the exceptions get a badge. */}
+                        {conversation.answered < conversation.turns.length && (
+                          <Badge variant="secondary">{conversation.answered === 0 ? "Not answered" : "Partly answered"}</Badge>
                         )}
-                      </li>
-                    ))}
-                  </ol>
-                </details>
-              </li>
-            ))}
-          </ul>
-        )}
+                        {conversation.escalated && <Badge variant="soft">Passed to your team</Badge>}
+                        {conversation.helpful > 0 && (
+                          <Badge variant="outline">
+                            <ThumbsUpIcon aria-hidden />
+                            {conversation.helpful}
+                            <span className="sr-only">thumbs up</span>
+                          </Badge>
+                        )}
+                        {conversation.notHelpful > 0 && (
+                          <Badge variant="outline">
+                            <ThumbsDownIcon aria-hidden />
+                            {conversation.notHelpful}
+                            <span className="sr-only">thumbs down</span>
+                          </Badge>
+                        )}
+                      </div>
+                    </summary>
+                    <ol className="flex flex-col gap-3 border-t bg-muted/30 px-(--card-spacing) py-3 text-sm">
+                      {conversation.turns.map((turn, i) => (
+                        <li key={i} className="flex flex-col gap-1">
+                          <p className="font-medium">{turn.question}</p>
+                          <p className="whitespace-pre-line text-muted-foreground">
+                            {turn.status === "answered" ? turn.answer : turn.status === "no_answer" ? "“I don't know”: no answer in the docs." : "No answer: the AI failed."}
+                          </p>
+                          {(turn.helpful !== null || turn.escalated) && (
+                            <p className="text-xs text-muted-foreground">
+                              {[turn.helpful === true && "Thumbs up", turn.helpful === false && "Thumbs down"].filter(Boolean).join(" · ")}
+                              {turn.helpful !== null && turn.escalated && " · "}
+                              {/* Where the team has it, once it started a conversation in the Inbox. */}
+                              {turn.conversation ? (
+                                <Link href={`/app/${slug}/inbox/${turn.conversation}`} className="text-foreground underline underline-offset-4 hover:text-primary">
+                                  Passed to your team: conversation #{turn.conversation}
+                                </Link>
+                              ) : (
+                                turn.escalated && "Passed to your team"
+                              )}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
         {/* Also on a page past the last (an old link, fewer since): Newer goes to the last. */}
         {(report.listed > PER_PAGE || page > 1) && (
           <PageNav
