@@ -43,8 +43,8 @@ test("navigating between articles with and without sections keeps the docs align
   for (const width of [1728, 1440, 1280]) {
     await reader.setViewportSize({ width, height: 900 });
     await expect(outline).toBeVisible();
-    // The way back to the docs' home names it as the header does.
-    await expect(reader.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Documentation", exact: true })).toBeVisible();
+    // The way up, over the title: its collection alone.
+    await expect(reader.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link")).toHaveText(["Getting started"]);
     const withSections = await positions();
     await checkpoint(reader, `docs-with-sections-${width}`, { fullPage: false });
     await tree.getByRole("link", { name: "Calendar basics", exact: true }).click();
@@ -52,8 +52,8 @@ test("navigating between articles with and without sections keeps the docs align
     await expect(outline).toBeHidden();
     await checkpoint(reader, `docs-without-sections-${width}`, { fullPage: false });
     expect(await positions()).toEqual(withSections);
-    // Short articles keep the editor's measure; alignment doesn't stretch their lines.
-    expect((await reader.getByRole("article").boundingBox())!.width).toBe(43 * 16);
+    // Short articles keep the same measure; alignment doesn't stretch their lines.
+    expect((await reader.getByRole("article").boundingBox())!.width).toBe(648);
     await tree.getByRole("link", { name: "Import events", exact: true }).click();
     await expect(outline).toBeVisible();
     expect(await positions()).toEqual(withSections);
@@ -99,7 +99,7 @@ test("navigating between articles with and without sections keeps the docs align
   await expect(reader.getByRole("heading", { name: "Calendar basics", level: 1 })).toBeVisible();
   // The header's container is wider than the window here: the logo is at its padding.
   expect(await logoX()).toBe(24);
-  expect((await reader.getByRole("article").boundingBox())!.width).toBe(43 * 16);
+  expect((await reader.getByRole("article").boundingBox())!.width).toBe(648);
 
   // The overview fills the desktop container too: its first card lines up with the logo.
   await reader.setViewportSize({ width: 1440, height: 900 });
@@ -193,9 +193,9 @@ test("a reader gets an article with room to read, turns on reading mode to read 
   const onThisPage = reader.getByRole("navigation", { name: "On this page" });
   await expect(tree).toBeVisible();
   await expect(onThisPage).toBeVisible();
-  // With the tree and "On this page" beside it, its lines still have room: about 70 characters, not a narrow strip.
+  // With the tree and "On this page" beside it, its lines still have the full 648px column, not a narrow strip.
   const firstLine = page.getByText(long).first();
-  expect((await firstLine.boundingBox())!.width).toBeGreaterThan(700);
+  expect((await firstLine.boundingBox())!.width).toBe(648);
   await checkpoint(reader, "portal-docs-article-wide", { fullPage: false });
 
   // Reading mode, from the keyboard: the tree and "On this page" go, the article stays.
@@ -274,14 +274,12 @@ test("an article with sections keeps its measure with no tree beside it: the tea
   await expect(links).toBeVisible();
   await expect(reader.getByRole("navigation", { name: "Docs", exact: true })).toBeHidden();
   await expect(reader.getByRole("navigation", { name: "On this page" })).toBeVisible();
-  // Between the links and "On this page", about 70 characters a line (the 46rem column), not squeezed and not stretched.
+  // Between the links and "On this page", the 648px column, not squeezed and not stretched.
   const firstLine = reader.getByRole("article", { name: "Import events" }).getByText(long).first();
   const width = async () => (await firstLine.boundingBox())!.width;
-  expect(await width()).toBeGreaterThan(700);
-  expect(await width()).toBeLessThan(760);
+  expect(await width()).toBe(648);
   // Reading mode hides what's beside it; the lines don't grow.
   await reader.getByRole("button", { name: "Reading mode" }).click();
   await expect(links).toBeHidden();
-  expect(await width()).toBeGreaterThan(700);
-  expect(await width()).toBeLessThan(760);
+  expect(await width()).toBe(648);
 });

@@ -100,7 +100,7 @@ export default async function PortalLayout({ children, docsTabs, params }: Layou
   const [base, { prefix }, preview] = await Promise.all([portalBase(), portalLanguage(), notLiveYet(languages)]);
   // Under a path of the team's site: its stored theme is the site's too.
   const mount = frame.onSite;
-  // Ask AI (the header's search, "Still stuck?"): the widget's assistant, for readers, when the server has AI answers.
+  // Ask AI (the header's search): the widget's assistant, for readers, when the server has AI answers.
   const assistant = canRead && answersEnabled();
   // The project's own widget (Customize → Widget), and for Ask AI even where the team turned it off here: on the portal's
   // own origin, with the reader's sign-in. A copy the team's Custom code adds gives way to it (the loader sees this tag),

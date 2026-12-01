@@ -62,6 +62,8 @@
   --color-primary-hover: color-mix(in oklch, var(--primary) 88%, var(--primary-foreground));
   /* A secondary (grey) button's hover and open state on the portal: the grey a step toward the text. */
   --color-secondary-hover: color-mix(in oklch, var(--secondary), var(--foreground) 5%);
+  /* A portal article's text: the text's colour a step toward the paper, so headings, bold and code stand out. */
+  --color-reading: color-mix(in oklch, var(--foreground) 82%, var(--background));
   --color-unread: var(--unread);
   --color-status-open: var(--status-open);
   --color-status-under-review: var(--status-under-review);
@@ -708,24 +710,30 @@
 }
 
 /*
- * The portal's articles (docs/design.md, Portal): 17px text, and asides as fills, not outlines: inline code, a callout (a
+ * The portal's articles (docs/design.md, Portal): 16px text, and asides as fills, not outlines: inline code, a callout (a
  * quote: an info blue rule and icon), a details block and a step's number on the grey fill; code blocks as cards, a grey
  * strip over the code holding Copy (CodeCopyButtons) and the block's label or tabs. Unlayered, after `.article-text`,
  * so it wins over it.
  */
 :root:has([data-portal-top]) .article-text {
-  font-size: 1.0625rem;
-  line-height: 1.75;
+  font-size: 1rem;
+  line-height: 1.75rem;
 }
 :root:has([data-portal-top]) .article-text :where(h2) {
   margin-top: 2rem;
-  font-size: 1.625rem;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 550;
+  letter-spacing: -0.5px;
+}
+:root:has([data-portal-top]) .article-text :where(h3) {
+  font-weight: 550;
+  letter-spacing: -0.3px;
 }
 :root:has([data-portal-top]) .article-text :where(:not(pre) > code) {
   border-radius: var(--radius-sm);
   background: var(--color-secondary);
+  color: var(--color-foreground);
   padding: 0.0625rem 0.375rem;
   font-size: 0.86em;
 }

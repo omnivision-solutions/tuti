@@ -309,7 +309,7 @@ async function Home({
                   <li key={article.slug}>
                     <Link href={at(docsHref({ article: article.slug }))} className={cn(WIDGET_ROW, "break-words")}>
                       <FileTextIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                      <span lang={team} className="min-w-0 flex-1">
+                      <span lang={article.lang ?? team} className="min-w-0 flex-1">
                         {article.title}
                       </span>
                       <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
