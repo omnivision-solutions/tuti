@@ -1365,7 +1365,7 @@ Settings:
 - [ ] C25. Spam: "Matching new conversations go to Spam." goes; "The AI checks what the rules miss."; "Try a message" is one row with "Try it", opening its form in a dialog
 - [ ] C26. A new workflow: When's and If's lines go behind ⓘ; "One that's off never runs." and the summary that repeats the form go; "+ Add action"
 - [ ] C27. Autopilot and Advanced tuning: "Link posts"; "2 of its last 2 updates kept as written." (one: "Its one update so far was kept as written."); each tuning row's trade-off behind its ⓘ
-- [ ] C28. Screenshots: the lines that restate their labels go; Window's sizes and the proxy's cost go behind ⓘ; Test says "Takes a few minutes."
+- [x] C28. Screenshots: the lines that restate their labels go; Window's sizes and the proxy's cost go behind ⓘ; Test says "Takes a few minutes."
 - Tests: each PR updates the journeys and tests that name a text it changes, and adds one where behaviour changes (a fold, a dialog, a tab opened first)
 
 ## Later
