@@ -21,7 +21,7 @@ async function band(props: Partial<Parameters<typeof FeaturedImage>[0]>) {
   return [...box.querySelectorAll("button")].find((each) => each.textContent?.trim() === "Generate");
 }
 
-test("Generate is offered only where the server makes images; out of credits it shows, off, saying why", async () => {
+test("Generate is offered only where the server makes images; out of credits it shows, off, saying why to screen readers and on hover", async () => {
   expect(await band({ generator: null })).toBeUndefined();
   document.body.replaceChildren();
   const offered = (await band({ generator }))!;
@@ -31,11 +31,11 @@ test("Generate is offered only where the server makes images; out of credits it 
   document.body.replaceChildren();
   const paused = (await band({ generator: { ...generator, paused: true } }))!;
   expect(paused.getAttribute("aria-disabled")).toBe("true");
-  // Its reason is its description, and the empty band's line instead of the hint: seen by everyone, touch screens too.
+  // Its reason is its description; the band keeps its hint (the strip at the top of the page says it's out of credits).
   const reason = document.getElementById(paused.getAttribute("aria-describedby")!)!;
   expect(reason.textContent).toBe("This project is out of credits");
-  expect(reason.className).not.toContain("sr-only");
-  expect(document.body.textContent).not.toContain("or drop one here");
+  expect(reason.className).toContain("sr-only");
+  expect(document.body.textContent).toContain("or drop one here");
   // Over a cover, the tooltip shows it; it's still the button's description.
   document.body.replaceChildren();
   const withCover = { ...entry, cover: { id: "cover1", url: "https://media.example/cover1.png" } } as typeof entry;
