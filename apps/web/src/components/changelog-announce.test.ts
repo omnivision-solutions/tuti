@@ -93,7 +93,7 @@ describe("published, who it told", () => {
   test("the people who asked, under the line on the subscribers: the subscribers aren't said twice", () => {
     expect(told(2, 48)).toContain("Sent to 48 subscribers · told 2 people who asked");
     expect(told(2, 48).split("48 subscribers").length - 1).toBe(1);
-    expect(told(1, 0)).toContain("Published without it · told 1 person who asked");
+    expect(told(1, 0)).toContain("Not sent · told 1 person who asked");
     expect(told(0, 1)).toContain("Sent to 1 subscriber");
     expect(told(0, 1)).not.toContain("told");
     // Nobody told yet (being emailed, nothing sent): no "told", not "told 0 people who asked".
@@ -133,7 +133,7 @@ test("where publishing can't announce it (a sample entry, an imported one, one p
   const quietly = markup({ ...draft, published: true });
   expect(switchFor(quietly, "Email")).toContain('disabled=""');
   expect(switchFor(quietly, "Email")).not.toContain('checked=""');
-  expect(sidebar({ ...draft, published: true })).toContain("Email Published without it");
+  expect(sidebar({ ...draft, published: true })).toContain("Email Not sent");
 });
 
 describe("the Publish dialog's line", () => {

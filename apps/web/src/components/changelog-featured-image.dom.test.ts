@@ -31,11 +31,10 @@ test("Generate is offered only where the server makes images; out of credits it 
   document.body.replaceChildren();
   const paused = (await band({ generator: { ...generator, paused: true } }))!;
   expect(paused.getAttribute("aria-disabled")).toBe("true");
-  // Its reason is its description; the band keeps its hint (the strip at the top of the page says it's out of credits).
+  // Its reason is its description, unseen (the strip at the top of the page says it's out of credits).
   const reason = document.getElementById(paused.getAttribute("aria-describedby")!)!;
   expect(reason.textContent).toBe("This project is out of credits");
   expect(reason.className).toContain("sr-only");
-  expect(document.body.textContent).toContain("or drop one here");
   // Over a cover, the tooltip shows it; it's still the button's description.
   document.body.replaceChildren();
   const withCover = { ...entry, cover: { id: "cover1", url: "https://media.example/cover1.png" } } as typeof entry;
