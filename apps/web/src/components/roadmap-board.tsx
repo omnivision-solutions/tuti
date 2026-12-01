@@ -1,13 +1,13 @@
 "use client";
 
 import type { PostStatus, PostVisibility } from "@tuti/db";
-import { CalendarIcon, ChevronUpIcon, CircleCheckIcon, CircleDashedIcon, LoaderCircleIcon, type LucideIcon } from "lucide-react";
+import { CalendarIcon, ChevronUpIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { STATUS_LABELS, StatusDot } from "@/components/post-status-badge";
+import { STATUS_LABELS, StatusIcon } from "@/components/post-status-badge";
 import { PostStatusMenu, useSavePostStatus } from "@/components/post-status-select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { VisibilityBadge } from "@/components/visibility-badge";
@@ -46,27 +46,6 @@ type Card = {
 
 /** A move asked about first: its card, the status it goes to and what the question says (statusPrompt). */
 type Asked = { card: Card; status: PostStatus; prompt: string };
-
-/** Each column's icon, in its status's colour (the dot elsewhere). */
-const COLUMN_ICONS: Partial<Record<PostStatus, { icon: LucideIcon; colour: string }>> = {
-  PLANNED: { icon: CircleDashedIcon, colour: "text-status-planned" },
-  IN_PROGRESS: { icon: LoaderCircleIcon, colour: "text-status-in-progress" },
-  COMPLETED: { icon: CircleCheckIcon, colour: "text-status-completed" },
-};
-
-function ColumnIcon({ status }: { status: PostStatus }) {
-  const column = COLUMN_ICONS[status];
-  if (!column) return <StatusDot status={status} />;
-  const Icon = column.icon;
-  // Marked as the status's dot, as the journeys count them.
-  return <Icon aria-hidden data-status-dot className={cn("size-4 shrink-0", column.colour)} />;
-}
-
-/** What each column (but Completed, which says how far back it goes) holds, under its name. */
-const COLUMN_NOTES: Partial<Record<PostStatus, string>> = {
-  PLANNED: "Decided on, not started yet",
-  IN_PROGRESS: "Being built now",
-};
 
 /**
  * The team's roadmap: a column per status, each card dragged to another to change its status (or
@@ -205,14 +184,15 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
               over === status && "bg-primary/10 ring-2 ring-primary/40",
             )}
           >
-            <div className="flex flex-col gap-0.5 px-1 pt-0.5">
-              {/* On phones the switcher above says which column it is. */}
-              <h2 className="flex items-center gap-2 text-[1rem] font-semibold max-md:hidden">
-                <ColumnIcon status={status} />
+            {/* One line, so every column's cards start level (Completed's note drops under its name only where it doesn't
+                fit). On phones only Completed's note: the switcher above says which column it is. */}
+            <div className={cn("flex flex-wrap items-center gap-x-2 px-1 pt-0.5", status !== "COMPLETED" && "max-md:hidden")}>
+              <h2 className="flex items-center gap-2 text-[1rem] font-semibold whitespace-nowrap max-md:hidden">
+                <StatusIcon status={status} />
                 {STATUS_LABELS[status]}
                 <span className="rounded-full bg-card px-2 text-xs font-medium text-muted-foreground tabular-nums ring-1 ring-border">{posts.length}</span>
               </h2>
-              <p className="text-xs text-muted-foreground">{status === "COMPLETED" ? `Shipped in the last ${completedDays} days` : COLUMN_NOTES[status]}</p>
+              {status === "COMPLETED" && <p className="text-xs whitespace-nowrap text-muted-foreground">Last {completedDays} days</p>}
             </div>
             {posts.length === 0 && <p className="rounded-lg border border-dashed py-6 text-center text-sm text-muted-foreground">Drag a post here.</p>}
             <ul className="flex flex-col gap-2">

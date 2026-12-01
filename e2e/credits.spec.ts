@@ -96,11 +96,13 @@ test("out of credits, each feature pauses its own way; with credits again, a pau
   await expect(askAi).toHaveAttribute("aria-disabled", "true");
   await expect(askAi).toHaveAccessibleDescription("This project is out of credits");
 
-  // The inbox's Summarize says why it's off, in the menu itself (a disabled item shows no tooltip).
+  // The inbox's Summarize is off, its name as always: the strip at the top says why, and so does its description.
   await api("/conversations", { email: `e2e-kim-${id}@example.com`, subject: "Invoices", body: "Where's my invoice?" });
   await owner.goto(`/app/${slug}/inbox/1`);
   await owner.getByRole("button", { name: "More actions" }).first().click();
-  await expect(owner.getByRole("menuitem", { name: "Summarize with AI: out of credits" })).toBeDisabled();
+  const summarize = owner.getByRole("menuitem", { name: "Summarize with AI", exact: true });
+  await expect(summarize).toBeDisabled();
+  await expect(summarize).toHaveAccessibleDescription("This project is out of credits");
   await owner.keyboard.press("Escape");
 
   // A merge waits, paused, for the team to resume it.

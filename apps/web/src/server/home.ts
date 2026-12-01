@@ -251,6 +251,8 @@ export async function homeOverview(projectId: string, slug: string) {
     attention,
     // Nothing of its own yet (sample content aside): Home offers sample content, and says how to start rather than "all caught up".
     started,
+    // Get set up's pictures show it.
+    name: setup.name,
     // Over once every step is done or skipped.
     setup: steps.every((step) => step.done || step.skipped) ? null : steps,
     trending,
