@@ -971,7 +971,8 @@ test("the next release waits to be written; its entry gets a featured image read
   // Not in the sidebar any more: it leads the text, between the title and the text.
   await expect(sidebar.getByText(/featured image|cover image/i)).toHaveCount(0);
   await expect(addButton).toBeVisible();
-  await expect(featured).toContainText("or drop one here · 1200×630 works best");
+  // Its size on hover; dropping a file on the band works too.
+  await expect(addButton).toHaveAttribute("title", "1200×630 works best");
   const band = (await featured.boundingBox())!;
   // One row, not a tall band pushing the text down.
   expect(band.height).toBeLessThan(64);
@@ -1210,7 +1211,7 @@ test("the next release waits to be written; its entry gets a featured image read
   await expect(team.getByText("Published", { exact: true })).toBeVisible();
   await latestEmailTo(ada.email, { subject: /^Done: Dark mode$/ });
   await team.reload();
-  await expect(sidebar.getByRole("group", { name: "Published in" }).getByRole("switch", { name: "Email" })).toHaveAccessibleDescription("Published without it · told 1 person who asked");
+  await expect(sidebar.getByRole("group", { name: "Published in" }).getByRole("switch", { name: "Email" })).toHaveAccessibleDescription("Not sent · told 1 person who asked");
   // Published as it was, Ask AI is its way into AI (Draft with AI is for drafts).
   await expect(team.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
   await checkpoint(team, "team-changelog-told");
@@ -1767,7 +1768,7 @@ test("readers get the changelog by email: confirmed first, each entry published 
   await team.getByRole("button", { name: "Publish" }).click();
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish", exact: true }).click();
   await expect(team.getByText("Published", { exact: true })).toBeVisible();
-  await expect(email).toHaveAccessibleDescription("Published without it");
+  await expect(email).toHaveAccessibleDescription("Not sent");
   expect(countEmailsTo(address)).toBe(before);
 });
 
@@ -1790,9 +1791,9 @@ test("readers comment on an entry's page: they edit and delete their own, the te
   await expect(visitorComments.getByRole("textbox", { name: "Comment" })).toHaveCount(0);
   await expect(visitorComments.getByRole("link", { name: "Sign in" })).toBeVisible();
   await checkpoint(visitor, "portal-entry-comments-signed-out");
-  // In the app, a published entry without any says where they'll come from.
+  // In the app, a published entry without any says so.
   await team.goto(`/app/${slug}/changelog/1`);
-  await expect(team.getByRole("region", { name: "Comments" }).getByRole("heading", { name: "No comments yet. Users comment on it on your portal." })).toBeVisible();
+  await expect(team.getByRole("region", { name: "Comments" }).getByRole("heading", { name: "No comments yet" })).toBeVisible();
 
   // Signed in: they comment, under the reactions.
   const ada = await signUp(browser, portalUrl(slug), "Ada Reader");
@@ -1933,8 +1934,8 @@ test("readers comment on an entry's page: they edit and delete their own, the te
   await teamOwn.getByRole("button", { name: "Delete your comment" }).click();
   await team.getByRole("alertdialog", { name: "Delete this comment?" }).getByRole("button", { name: "Delete comment" }).click();
   await expect(team.getByText("Comment deleted")).toBeVisible();
-  const none = teamComments.getByRole("heading", { name: "No comments. Users comment on it on your portal once it's published." });
-  await expect(none).toBeVisible();
+  // A draft without any says nothing of them; the keyboard waits on their unseen heading.
+  const none = teamComments.getByRole("heading", { name: "No comments" });
   await expect(none).toBeFocused();
 });
 
