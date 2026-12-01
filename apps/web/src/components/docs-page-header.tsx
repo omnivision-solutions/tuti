@@ -45,12 +45,11 @@ function DocsBrowseButton() {
 }
 
 /**
- * A Docs page's pane header (PaneHeader): its title (an icon before it), a line on it, the way back, `filters` (its
+ * A Docs page's pane header (PaneHeader): its title (an icon before it), the way back, `filters` (its
  * views as pills), its actions and "More actions". It stays at the top of the page's pane as the page scrolls.
  */
 export function DocsPageHeader({
   title,
-  description,
   back,
   filters,
   actions,
@@ -60,7 +59,6 @@ export function DocsPageHeader({
   helpCenter,
 }: {
   title: ReactNode;
-  description?: ReactNode;
   back?: { href: string; label: ReactNode };
   filters?: ReactNode;
   actions?: ReactNode;
@@ -87,8 +85,8 @@ export function DocsPageHeader({
   const [inMenu, setInMenu] = useState(true);
   return (
     // What it shows follows its page's pane (`@container/docs-page`), not the window: the tree's width counts. The pills get a
-    // row of their own under the title, the description goes in a narrow pane, and so do the actions' words.
-    <div ref={measure} data-slot="docs-page-header" className="docs-page-header sticky top-0 z-20 -mx-(--docs-pad) bg-card @max-[52rem]/docs-page:[&_h1+p]:hidden">
+    // row of their own under the title, and the actions' words go in a narrow pane.
+    <div ref={measure} data-slot="docs-page-header" className="docs-page-header sticky top-0 z-20 -mx-(--docs-pad) bg-card">
       <PaneHeader
         title={
           <>
@@ -96,7 +94,6 @@ export function DocsPageHeader({
             {title}
           </>
         }
-        description={description}
         titleInForm={titleInForm}
         back={back}
         actions={

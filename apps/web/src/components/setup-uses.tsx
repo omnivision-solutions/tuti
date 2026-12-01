@@ -5,7 +5,6 @@ import { type ReactNode, useEffect, useRef, useState, useTransition } from "reac
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { CardContent, CardFooter } from "@/components/ui/card";
 import { PROJECT_USES, type ProjectUse } from "@/lib/project-uses";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 
@@ -50,7 +49,7 @@ export function SetupUses({ projectSlug, picked, sample, next, skip }: { project
         });
       }}
     >
-      <CardContent role="group" aria-label="What will you use? Pick any" className="grid gap-3 sm:grid-cols-2">
+      <div role="group" aria-label="What will you use? Pick any" className="grid gap-3 sm:grid-cols-2">
         {(Object.entries(PROJECT_USES) as [ProjectUse, (typeof PROJECT_USES)[ProjectUse]][]).map(([key, use]) => (
           <label key={key} className="flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors hover:bg-muted/50 has-checked:border-primary has-checked:bg-soft">
             <input type="checkbox" name="uses" value={key} defaultChecked={picked.includes(key)} className="mt-0.5 size-4 accent-primary" />
@@ -60,24 +59,22 @@ export function SetupUses({ projectSlug, picked, sample, next, skip }: { project
             </span>
           </label>
         ))}
-      </CardContent>
+      </div>
       {!sample && (
-        <CardContent>
-          <label className="flex cursor-pointer items-start gap-3">
-            <input type="checkbox" name="sample" className="mt-0.5 size-4 accent-primary" />
-            <span className="flex flex-col gap-0.5">
-              <span className="text-sm font-medium">Add sample content to try things with</span>
-              <span className="text-sm text-muted-foreground">For what you pick, labelled Sample. Remove it from Home when you&apos;re done.</span>
-            </span>
-          </label>
-        </CardContent>
+        <label className="flex cursor-pointer items-start gap-3">
+          <input type="checkbox" name="sample" className="mt-0.5 size-4 accent-primary" />
+          <span className="flex flex-col gap-0.5">
+            <span className="text-sm font-medium">Add sample content to try things with</span>
+            <span className="text-sm text-muted-foreground">For what you pick, labelled Sample. Remove it from Home when you&apos;re done.</span>
+          </span>
+        </label>
       )}
-      <CardFooter className="justify-end gap-2">
+      <div className="flex items-center justify-end gap-2">
         {skip}
         <Button type="submit" disabled={pending || (!ticked && picked.length === 0)} focusableWhenDisabled>
           {pending ? "Saving…" : "Continue"}
         </Button>
-      </CardFooter>
+      </div>
     </form>
   );
 }

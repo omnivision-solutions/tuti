@@ -267,7 +267,7 @@ export function TabContents({ projectSlug, contents: { groups: top, references, 
 }
 
 /**
- * A collection's header, on its page and its settings: its icon and name, its description, Add content (and Delete
+ * A collection's header, on its page and its settings: its icon and name, Add content (and Delete
  * behind "More actions"), then its views as underline tabs: Content and Settings.
  */
 export function CollectionHeader({
@@ -280,7 +280,7 @@ export function CollectionHeader({
   projectSlug: string;
   /** The help center's address, for its link (none on its Settings). */
   portal?: string;
-  collection: { slug: string; name: string; description: string; icon: string | null; knownIcon: boolean };
+  collection: { slug: string; name: string; icon: string | null; knownIcon: boolean };
   hasChildren: boolean;
   /** On its Settings tab, whose form has the page's main button (Save): no Add content there. */
   settings?: boolean;
@@ -291,7 +291,6 @@ export function CollectionHeader({
         back={{ href: `/app/${projectSlug}/docs`, label: "Docs" }}
         title={collection.name}
         icon={collection.knownIcon && collection.icon ? <CollectionIcon name={collection.icon} /> : <FolderIcon />}
-        description={collection.description || undefined}
         helpCenter={portal && `${portal}/docs/${collection.slug}`}
         actions={settings ? <div id="collection-actions" className="flex items-center gap-[8px]" /> : <AddContentMenu parent={collection.slug} article={collection.slug} />}
         more={settings ? undefined : <DeleteCollectionButton projectSlug={projectSlug} slug={collection.slug} name={collection.name} hasChildren={hasChildren} />}

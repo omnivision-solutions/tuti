@@ -21,7 +21,7 @@ export default async function AiFirstPage(props: PageProps<"/app/[project]/setti
     notFound();
   }
   return (
-    <SettingsPane title="AI answers first" description="Answers from your help center until a person takes over" back={{ href: `/app/${project.slug}/settings/workflows`, label: "Workflows" }}>
+    <SettingsPane title="AI answers first" back={{ href: `/app/${project.slug}/settings/workflows`, label: "Workflows" }}>
       <AiFirstSettings projectSlug={project.slug} projectName={project.name} settings={settings} maxName={MAX_AI_NAME} />
     </SettingsPane>
   );

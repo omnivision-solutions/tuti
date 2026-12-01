@@ -380,8 +380,7 @@ the list picks none to approve at once.
   the top of its pane as it scrolls; a tab's and a collection's views are pills (a tab's in `?view=`) on a row of their
   own under it, and a page's way back ("Docs ›", or the collection's name) precedes its title. The header follows its
   pane's width (`@container/docs-page`, so the tree's width counts), not the window's: "View on help center" is an
-  outline button in words, under More actions in a pane under 44rem, where Add content is its "+"; the description
-  shows from 52rem. An article's editor keeps its title in its text (`titleInForm`: the header's heading for
+  outline button in words, under More actions in a pane under 44rem, where Add content is its "+". An article's editor keeps its title in its text (`titleInForm`: the header's heading for
   screen readers); its header row has the way back, then the publishing state and live Open link, Saved (Save while there
   are edits), Publish and More actions. As the editor's pane narrows (a container query on it, not the window: the tree's
   width and the tools count) the date and Open go first, then the badge, and the Unpublished changes pill becomes its
@@ -428,7 +427,7 @@ the list picks none to approve at once.
   into view, faded at the end that has more (`useScrollingRow`; the portal's
   parts and their rows too). Settings has a section pane of its own (Panes), in groups (Project,
   Portal, Users, Support, AI, Connections, Billing; a drawer from the page's header below 48rem of sidebar inset); it opens
-  on General. Each of its pages is a `SettingsPane`: a pane titled by the page, a line on what it's for beside the title, then its
+  on General. Each of its pages is a `SettingsPane`: a pane titled by the page (the title stands alone), then its
   `SettingsCard`s (a form that isn't a row in a `SettingBlock`); the Portal group's pages are `PortalSettingsPane`s
   instead, their settings beside a preview (Portal settings, below), except Changelog (how entries are drafted and
   their covers look), a `SettingsPane` with no preview. Reporting is a
@@ -463,7 +462,7 @@ the list picks none to approve at once.
   nothing louder than the form's own primary. Their header (the account pages' layout, under `/app/auth`)
   is Tuti's logo alone, no Sign in or Start free: the form is the way in. On phones no keyboard hints (`Ctrl K`).
 - **Portal settings** (Settings' Portal group: `/app/<project>/settings/<page>`, `lib/portal-pages.ts`; Customize's
-  old addresses send people on to them). `PortalSettingsPane`: one pane, the page's title and description in its
+  old addresses send people on to them). `PortalSettingsPane`: one pane, the page's title alone in its
   header with "Save changes"; its settings in a column (cards inside) and beside it, from 61rem of the shell up, the
   portal it changes in a browser frame at desktop or phone width, light or dark (or the page's own preview: the
   widget, a search result), each scrolling on its own; with less room the preview comes after the settings. Settings
@@ -928,7 +927,7 @@ widths, in light and dark (in development only).
   `lg` instead (`className`).
 - **`ItemGroup`**: a list's group (posts by status): a tinted (`muted`) bar with its icon, title and count that folds
   what's under it.
-- **`SettingsCard`** (`title`, `count`, `action`) + **`SettingRow`** (`label`, `description`, `info`, `htmlFor`,
+- **`SettingsCard`** (`title`, `count`, `info`, `action`) + **`SettingRow`** (`label`, `description`, `info`, `htmlFor`,
   `inline`): settings as one card of rows, the label on the left, the control on the right. In a card under 34rem wide
   the control goes under them at the card's width; `inline` keeps a short control (a switch, a button) on the right.
   **Settings rows**, the rules every settings page follows:
@@ -941,9 +940,8 @@ widths, in light and dark (in development only).
   - A prompt for the team's coding agent (Single sign-on, Sub-folder) is an `AgentPrompt`: "Paste into your coding
     agent. It will:", two or three short steps, Copy prompt, and the full text only behind "Show full prompt". It's
     the first tab; doing it by hand (code, rules) is the other.
-  - The page's description is one short line beside its title in the header (`SettingsPane`'s `description`; above
-    the cards under 56rem, where the header has no room), or nothing. One given as elements (a link in it) stays above
-    the cards at every width.
+  - The page's title stands alone: no line on what the page is for. A rule someone may need goes behind an ⓘ on its
+    card or row, or in the help center.
   - One Save: "Save changes" in the pane's header, there once the page has a form (`useCustomizeForm`), enabled once
     something differs. A switch that acts alone saves at once.
   - A choice of two to five short options is a `Segmented` (`components/ui/segmented.tsx`); more, or long ones, a
@@ -970,9 +968,14 @@ widths, in light and dark (in development only).
     count: the rail going on says it, and screen readers hear "No workflows".
   - An upload is its thumbnail and an Upload button on the row; what files it takes is said when one is refused.
   - A number carries its unit in the field ("25 people").
-- **A pane of one form or settings** (New project, Setup, Account, the first Welcome): one `Pane` with its
-  `PaneHeader`, the body centred in it, max-w-2xl for a form's card (a wizard's step above it), max-w-3xl for
+- **A pane of one form or settings** (New project, Account, the first Welcome): one `Pane` with its
+  `PaneHeader`, the body centred in it, max-w-2xl for a form's card, max-w-3xl for
   settings cards, as Settings' pages.
+- **The first run** (Setup, right after "Create project"): one `Pane`, "Set up" and Skip setup in its header; one
+  question a screen on the left (a bar per step, this one and those before it in primary, "Step 1 of 4" to screen
+  readers; the question as a large heading, 32px, 24px on phones; no card), and beside it, from 61rem of the shell,
+  the project's portal live in Portal settings' frame (`PortalPreview`); with less room the frame comes under the question.
+  Tuti's own chat launcher stays off it, as off Portal settings' pages: the frame shows the project's widget.
 - **`StatStrip`**: a page's numbers in one card, side by side between lines; under 40rem two tiles to a row. A number
   with `href` opens its list (the whole number, named "Need a reply: 4"); `attention` (people waiting) in the highlight colour with its dot.
 - **Pill buttons**: every `Button` in the admin is a pill (`--button-radius`, set while the sidebar's shell is on

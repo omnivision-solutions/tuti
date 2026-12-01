@@ -14,7 +14,7 @@ export default async function GroupsSettingsPage(props: PageProps<"/app/[project
   // Owners and admins only (settings.groups's access): anyone else gets a 404.
   const [{ properties, privatePortal }, { groups }] = await Promise.all([trpc.settings.groups({ project: slug }), trpc.groups.list({ project: slug })]);
   return (
-    <SettingsPane title="Groups" description="Users grouped by their properties, to limit who reads which docs" actions={<NewGroupButton projectSlug={slug} properties={properties} />}>
+    <SettingsPane title="Groups" actions={<NewGroupButton projectSlug={slug} properties={properties} />}>
       {!privatePortal && (
         <PlanNotice feature="privatePortal" projectSlug={slug} admin>
           Without it, content for groups is your team&apos;s only. Your groups are kept.

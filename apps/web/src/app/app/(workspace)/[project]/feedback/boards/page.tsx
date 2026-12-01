@@ -38,7 +38,6 @@ export default async function BoardsPage(props: PageProps<"/app/[project]/feedba
       <Pane aria-label="Boards">
       <PaneHeader
         title="Boards"
-        description="Where people post ideas and problems on your portal."
         actions={isAdmin && !full && <NewBoardDialog projectSlug={project.slug} />}
       />
       <PaneBody className="flex flex-col gap-4 p-3 @min-[48rem]/app:p-5">

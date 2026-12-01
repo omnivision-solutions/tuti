@@ -134,8 +134,6 @@ test("an admin picks the changelog's style examples: published entries from a se
 
   // Nothing published yet: the row says what it needs, with nothing to pick.
   await team.goto(`/app/${slug}/settings/changelog`);
-  // One line on what the page is for, beside its title (above the card where the header has no room).
-  await expect(team.getByText("How entries are drafted and how their covers look").locator("visible=true")).toHaveCount(1);
   await expect(team.getByText("Publish an entry to use it as an example.")).toBeVisible();
   const pick = team.getByRole("button", { name: "Pick a style example" });
   await expect(pick).toHaveCount(0);
