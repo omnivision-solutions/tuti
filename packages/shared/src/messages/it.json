@@ -567,7 +567,7 @@
     "followFooter": "Ricevi questa email perché hai pubblicato, votato, commentato o seguito questa idea. <link>Annulla l’iscrizione a {name}</link>",
     "statusSubject": "{status}: {title}",
     "statusPreview": "Un’idea che segui è passata a: {status}",
-    "statusEyebrow": "Aggiornamento su un’idea che hai chiesto",
+    "statusEyebrow": "Un’idea che hai chiesto è andata avanti",
     "isPlanned": "{title} è pianificata",
     "isInProgress": "{title} è in corso",
     "plannedNext": "Il team prevede di realizzarla. Ti scriveremo di nuovo quando sarà disponibile.",
