@@ -77,11 +77,11 @@ test("a reader reads a GraphQL operation and tries it: the answer's data, then i
   await expect(reader.getByRole("heading", { name: "post", level: 1 })).toBeVisible();
   // The tree labels each operation by its kind.
   const tree = reader.getByRole("navigation", { name: "Docs", exact: true });
-  await expect(tree.getByRole("link", { name: "post query", exact: true })).toBeVisible();
+  await expect(tree.getByRole("link", { name: "query post", exact: true })).toBeVisible();
   await tree.getByText("Mutations", { exact: true }).click();
-  await expect(tree.getByRole("link", { name: "createPost mutation", exact: true })).toBeVisible();
+  await expect(tree.getByRole("link", { name: "mutation createPost", exact: true })).toBeVisible();
   // Shown short, to fit the tree: "mut" (in capitals), the word itself only for screen readers.
-  await expect(tree.getByRole("link", { name: "createPost mutation", exact: true }).locator("[aria-hidden]")).toHaveText("mut");
+  await expect(tree.getByRole("link", { name: "mutation createPost", exact: true }).locator("[aria-hidden]")).toHaveText("mut");
   // The field, its arguments and what it returns, in GraphQL's notation.
   await expect(reader.getByText("post(number, board): Post", { exact: true })).toBeVisible();
   const args = reader.getByRole("region", { name: "Arguments" });

@@ -776,32 +776,41 @@ export async function DocsLayout({
   const browse = (await pageTranslator("helpCenter")).t("browseDocs");
   return (
     // At least the window's height (flex-1 in <main>), so the tree runs to the bottom on a short page.
-    // In the header's 82rem container (100rem on big screens), less its padding, so the tree's left edge is the logo's.
-    <div data-docs-layout className={cn("mx-auto flex w-full flex-1 xl:max-w-[79rem] xl:gap-8 2xl:max-w-[97rem]", sections ? "max-w-[79rem] gap-8" : "max-w-[71rem] gap-10")}>
-      {/* From the header to the bottom of the page; the tree scrolls on its own, under the header. */}
+    // With a tree, the whole window (as Mintlify's docs): the tree at its left padding, "On this page" at its right, the page
+    // between them. Without one, the header's 82rem container (100rem on big screens), less its padding, from the logo.
+    <div
+      data-docs-layout
+      className={cn(
+        "mx-auto flex w-full flex-1",
+        shown ? "gap-6" : cn("xl:max-w-[79rem] xl:gap-8 2xl:max-w-[97rem]", sections ? "max-w-[79rem] gap-8" : "max-w-[71rem] gap-10"),
+      )}
+    >
+      {/* From the header to the bottom of the page; the tree scrolls on its own, under the header. On wide screens its
+          column grows as "On this page"'s does (the tree staying at its left), so the page between them is in the window's middle. */}
       {column(
-        <aside className={cn("-my-10 hidden w-64 shrink-0 md:block", reading && READING_HIDES)}>
-          <div className="sticky top-[var(--portal-header-height,0px)] max-h-[calc(100dvh-var(--portal-header-height,0px))] overflow-y-auto py-8 pr-4 [scrollbar-width:thin]">
+        <aside className={cn("-my-10 hidden w-64 shrink-0 md:block", shown && !wide && "xl:min-w-64 xl:flex-1", reading && READING_HIDES)}>
+          <div className="sticky top-[var(--portal-header-height,0px)] max-h-[calc(100dvh-var(--portal-header-height,0px))] w-64 overflow-y-auto py-8 pr-4 [scrollbar-width:thin]">
             {nav("side")}
           </div>
         </aside>
       )}
       {/* An article with sections keeps its measure even without a tree (and in reading mode): never wider lines.
           Only the overview takes the container's width; tree-less search results and short articles keep their cap.
-          On big screens, beside the tree, the page is centred between the tree and "On this page" (at the container's
-          right edge); a short one too, so both keep one left edge. */}
+          Beside the tree, the page is centred in the room right of it (from wide screens, in the window, a short article
+          too, so every article's text stays put); an operation's page, its examples beside it, at most 61rem (79rem on big
+          screens). */}
       <div
         className={cn(
           "mx-auto flex w-full min-w-0 flex-col gap-6",
-          sections
-            ? cn("max-w-[40.5rem] xl:[:root:not([data-docs-reading])_&]:ml-0", shown && "2xl:[:root:not([data-docs-reading])_&]:ml-auto")
-            : wide
-              ? "max-w-[43rem] xl:ml-0 xl:max-w-none"
-              : shown
-                ? "max-w-[40.5rem] xl:ml-0 2xl:ml-auto"
-                : overview
-                  ? "max-w-[71rem] xl:max-w-none"
-                  : "max-w-[71rem] xl:ml-0",
+          shown
+            ? wide
+              ? "max-w-[43rem] xl:max-w-[61rem] 2xl:max-w-[79rem]"
+              : "max-w-[40.5rem] xl:flex-[0_1_40.5rem]"
+            : sections
+              ? "max-w-[40.5rem] xl:[:root:not([data-docs-reading])_&]:ml-0"
+              : overview
+                ? "max-w-[71rem] xl:max-w-none"
+                : "max-w-[71rem] xl:ml-0",
         )}
       >
         {column(
@@ -820,10 +829,10 @@ export async function DocsLayout({
         <PortalFooter docs />
       </div>
       {(sections || shown) && !wide && (
-        <aside aria-hidden={sections ? undefined : true} className={cn("hidden w-52 shrink-0 xl:block", reading && READING_HIDES)}>
-          {/* Stays in view as the article scrolls, under the header. */}
+        <aside aria-hidden={sections ? undefined : true} className={cn("hidden w-52 shrink-0 xl:block", shown && "xl:min-w-52 xl:flex-1", reading && READING_HIDES)}>
+          {/* Stays in view as the article scrolls, under the header; at its column's right edge. */}
           {sections && (
-            <div className="sticky top-[calc(var(--portal-header-height,0px)+1.5rem)] flex max-h-[calc(100dvh-var(--portal-header-height,0px)-3rem)] flex-col gap-6 overflow-y-auto">
+            <div className="sticky top-[calc(var(--portal-header-height,0px)+1.5rem)] ml-auto flex max-h-[calc(100dvh-var(--portal-header-height,0px)-3rem)] w-52 flex-col gap-6 overflow-y-auto">
               <OnThisPage headings={headings} lang={headingsLang} />
             </div>
           )}
