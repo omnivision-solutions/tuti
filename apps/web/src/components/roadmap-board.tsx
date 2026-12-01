@@ -184,15 +184,15 @@ export function RoadmapBoard({ projectSlug, columns, completedDays }: { projectS
               over === status && "bg-primary/10 ring-2 ring-primary/40",
             )}
           >
-            {/* One line, so every column's cards start level; on phones only Completed's note (the switcher above says
-                which column it is). */}
-            <div className={cn("flex items-center gap-2 px-1 pt-0.5", status !== "COMPLETED" && "max-md:hidden")}>
+            {/* One line, so every column's cards start level (Completed's note drops under its name only where it doesn't
+                fit). On phones only Completed's note: the switcher above says which column it is. */}
+            <div className={cn("flex flex-wrap items-center gap-x-2 px-1 pt-0.5", status !== "COMPLETED" && "max-md:hidden")}>
               <h2 className="flex items-center gap-2 text-[1rem] font-semibold whitespace-nowrap max-md:hidden">
                 <StatusIcon status={status} />
                 {STATUS_LABELS[status]}
                 <span className="rounded-full bg-card px-2 text-xs font-medium text-muted-foreground tabular-nums ring-1 ring-border">{posts.length}</span>
               </h2>
-              {status === "COMPLETED" && <p className="min-w-0 truncate text-xs text-muted-foreground">Last {completedDays} days</p>}
+              {status === "COMPLETED" && <p className="text-xs whitespace-nowrap text-muted-foreground">Last {completedDays} days</p>}
             </div>
             {posts.length === 0 && <p className="rounded-lg border border-dashed py-6 text-center text-sm text-muted-foreground">Drag a post here.</p>}
             <ul className="flex flex-col gap-2">
