@@ -20,17 +20,17 @@ test("in the first run the team brings its help center across by its address: it
   // A key typed for Featurebase never shows, in plain text, as the address; nor does its refusal stay under it.
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
   await owner.getByRole("textbox", { name: "API key" }).fill("sk_typed_for_featurebase");
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   const refused = owner.getByText("Featurebase didn't accept this API key. Check you copied all of it, or make a new one.");
   await expect(refused).toBeVisible();
   await owner.getByRole("textbox", { name: "API key" }).fill("sk_typed_for_featurebase");
 
   // No key: its address, and the help center is what comes.
-  await owner.getByRole("radio", { name: /^Your help center/ }).check();
-  await expect(owner.getByText("GitBook, Docusaurus, Intercom, Zendesk or your own: its articles come across from its address, no key needed.")).toBeVisible();
+  await owner.getByRole("radio", { name: /^My help site/ }).check();
+  await expect(owner.getByText("Your help center's home page, like https://help.example.com.", { exact: true })).toBeVisible();
   await expect(owner.getByRole("link", { name: /^Get your API key/ })).toHaveCount(0);
+  await owner.getByText("Choose what to import").click();
   await expect(owner.getByRole("checkbox", { name: /^Help center/ })).toBeChecked();
-  await expect(owner.getByText(/articles arrive as drafts for you to review and publish, and up to 200 of their old addresses redirect to them/)).toBeVisible();
   const address = owner.getByRole("textbox", { name: "Address" });
   await expect(address).toHaveAttribute("type", "url");
   await expect(address).toHaveValue("");
@@ -42,7 +42,7 @@ test("in the first run the team brings its help center across by its address: it
   const fake = new URL(process.env.E2E_HELP_CENTER_URL!).origin;
   expect((await fetch(`${fake}/_fake/hold`, { method: "POST" })).ok).toBe(true);
   try {
-    await owner.getByRole("button", { name: "Check the address and start" }).click();
+    await owner.getByRole("button", { name: "Import", exact: true }).click();
     await expect(owner.getByRole("button", { name: "Checking the address…" })).toBeVisible();
     // Said to screen readers, and switching does nothing; the radios keep keyboard focus.
     const featurebase = owner.getByRole("radio", { name: /^Featurebase/ });
@@ -51,7 +51,7 @@ test("in the first run the team brings its help center across by its address: it
     await expect(featurebase).toBeFocused();
     await owner.keyboard.press("Space");
     await expect(featurebase).not.toBeChecked();
-    await expect(owner.getByRole("radio", { name: /^Your help center/ })).toBeChecked();
+    await expect(owner.getByRole("radio", { name: /^My help site/ })).toBeChecked();
   } finally {
     // Always let it go, so nothing after waits on it.
     await fetch(`${fake}/_fake/release`, { method: "POST" });

@@ -206,14 +206,14 @@ test("Docs surfaces in laptop light, laptop dark and phone layouts", async ({ br
         await team.getByRole("option", { name: "Signed-in readers", exact: true }).click();
         await expect(team.getByText("1 unsaved change", { exact: true })).toBeVisible();
       }
-      if (name === "01-overview") await expect(team.locator(".docs-live-footer")).toContainText(hostname);
+      if (name === "01-overview") await expect(team.locator(`a[href*="//${hostname}"]`).first()).toBeAttached();
       await team.evaluate(() => document.fonts.ready);
       expect(await team.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       if (path.includes("history")) await expect(team.getByRole("region", { name: "Changes since this version" })).toBeVisible();
       if (path.includes("verify")) {
         await expect(team.getByText("Plans now include 10 seats.").first()).toBeVisible();
         const finding = team.locator("li").filter({ has: team.getByText("Each plan has 5 seats", { exact: true }) });
-        await expect(finding.getByRole("link", { name: "Review it" })).toBeVisible();
+        await expect(finding.getByRole("link", { name: "Review", exact: true })).toBeVisible();
         await expect(team.locator('[data-verdict="unclear"]')).toHaveCount(1);
         await expect(team.locator('[data-verdict="outdated"]')).toHaveCount(1);
         await expect(team.locator('.docs-editor-page [data-finding] > [aria-hidden="true"]')).toHaveText(["1", "2"]);
