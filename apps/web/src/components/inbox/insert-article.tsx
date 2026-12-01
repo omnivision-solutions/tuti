@@ -136,7 +136,7 @@ function Search({
               return;
             }
             // ⌘/Ctrl+K here does nothing: not the app's search on top of the picker.
-            if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
+            if (event.key?.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
               event.stopPropagation();
             } else if (event.key === "ArrowDown") {

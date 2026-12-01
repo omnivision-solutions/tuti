@@ -593,7 +593,7 @@ export function AskQuestionBar() {
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (field.current && event.key.toLowerCase() === "i" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && (event.target === field.current || (!typing(event.target) && !somethingOpen()))) {
+      if (field.current && event.key?.toLowerCase() === "i" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && (event.target === field.current || (!typing(event.target) && !somethingOpen()))) {
         event.preventDefault();
         field.current?.focus();
       }

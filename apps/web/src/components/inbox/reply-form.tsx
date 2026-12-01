@@ -411,7 +411,7 @@ export function ReplyForm({
             onChange={(event) => setDrafts((current) => ({ ...current, [kind]: event.target.value }))}
             onKeyDown={(event) => {
               // As in the docs editor, ⌘/Ctrl+K puts in a link (⌘K's search stays shut).
-              if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey) && !note && articles && !pending) {
+              if (event.key?.toLowerCase() === "k" && (event.metaKey || event.ctrlKey) && !note && articles && !pending) {
                 event.preventDefault();
                 openPicker();
               }
