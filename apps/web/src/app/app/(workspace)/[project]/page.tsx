@@ -1,5 +1,5 @@
 import { answersEnabled, codeChangesEnabled } from "@tuti/shared";
-import { ChevronRightIcon } from "lucide-react";
+import { CopyIcon, GitPullRequestIcon, InboxIcon, LightbulbIcon, SearchXIcon } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode } from "react";
 import { redirect } from "next/navigation";
@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { ResumeAllButton, ScheduledButtons } from "@/components/code-changes";
 import { GoesOut } from "@/components/goes-out";
 import { EmptyState } from "@/components/empty-state";
+import { FilterPills } from "@/components/filter-pills";
 import { ItemList, ItemRow } from "@/components/item-list";
 import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
 import { ImportDetails, InvitationsToSend, RefreshWhile } from "@/components/setup-import";
@@ -18,21 +19,29 @@ import { buttonVariants } from "@/components/ui/button";
 import { formatDate, timeAgo } from "@/lib/format";
 import { homeInvitationsToSend, importBrief, importSummary, importTitle, onHome } from "@/lib/import-parts";
 import { withRange } from "@/lib/report-range";
-import type { HomeNumbers, HomeTile } from "@/server/operations/home";
+import { HOME_KINDS, type HomeKind, type HomeNumbers, type HomeTile } from "@/server/operations/home";
 import { serverCaller } from "@/server/trpc/server";
 
-/** The Feedback list's filters, from when it was the project's first page: a link with them still finds it. */
-const FEEDBACK_FILTERS = ["status", "board", "sort", "show"];
+/** The Feedback list's filters, from when it was the project's first page: a link with them still finds it (its `show`, one that isn't Home's). */
+const FEEDBACK_FILTERS = ["status", "board", "sort"];
+
+/** Each kind's icon in "Waiting on you", its sidebar's where it has one. */
+const KIND_ICONS = { replies: InboxIcon, review: GitPullRequestIcon, triage: LightbulbIcon, duplicates: CopyIcon, docs: SearchXIcon };
 
 /** A project's Home, where the app opens it: its last 30 days' numbers, Get set up, what needs the team, trending feedback, and Autopilot's paused merges. */
 export default async function HomePage(props: PageProps<"/app/[project]">) {
   const { project: slug } = await props.params;
   const searchParams = await props.searchParams;
-  if (FEEDBACK_FILTERS.some((name) => searchParams[name] !== undefined)) {
+  const show = HOME_KINDS.find((kind) => kind === searchParams.show);
+  if (FEEDBACK_FILTERS.some((name) => searchParams[name] !== undefined) || (searchParams.show !== undefined && !show)) {
     const query = new URLSearchParams(Object.entries(searchParams).flatMap(([name, value]) => (typeof value === "string" ? [[name, value]] : [])));
     redirect(`/app/${slug}/feedback?${query}`);
   }
-  const { admin, overview, numbers, paused, pausedCount, included, sample, imported } = await (await serverCaller()).home.page({ project: slug });
+  const { admin, overview, numbers, paused, pausedCount, included, sample, imported } = await (await serverCaller()).home.page({ project: slug, show });
+  // A filter with nothing left in it (its last one done): All.
+  if (show && !overview.kinds.some((kind) => kind.key === show)) {
+    redirect(`/app/${slug}`);
+  }
   const importShown = imported && onHome(imported);
 
   return (
@@ -89,66 +98,77 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
       )}
       {overview.setup && admin && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={overview.setup} quiet={!overview.started} can={{ answers: answersEnabled(), autopilot: included && codeChangesEnabled() }} after="home-attention" />}
       <HomeSection
-        title="Needs your attention"
+        title="Waiting on you"
         headingId="home-attention"
         // Sample content until the project has content of its own: here once the section lists something, in its empty state until then.
         action={admin && !sample && !overview.started && overview.attention.length > 0 && <AddSampleContent projectSlug={slug} />}
       >
+          {overview.kinds.length > 0 && (
+            <FilterPills
+              label="Waiting on you"
+              current={kindHref(slug, overview.show)}
+              items={[
+                { title: "All", href: kindHref(slug, null), count: overview.kinds.reduce((sum, kind) => sum + kind.total, 0) },
+                ...overview.kinds.map((kind) => ({ title: kind.title, href: kindHref(slug, kind.key), count: kind.total })),
+              ]}
+            />
+          )}
           {overview.attention.length > 0 ? (
-            <div className="flex flex-col gap-6">
-              {/* By kind, customers waiting first; each kind's oldest few, and its list for the rest. */}
-              {overview.attention.map((group) => (
-                <section key={group.key} aria-label={group.title} className="flex flex-col gap-2">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h3 className="group-label flex items-center gap-2">
-                      {group.title}{" "}
-                      <Badge variant="secondary" className="tabular-nums">
-                        {group.total}
-                      </Badge>
-                    </h3>
-                    <Link href={group.href} aria-label={`${group.link ?? "See all"}: ${group.title}`} className="shrink-0 text-sm text-muted-foreground hover:text-foreground hover:underline">
-                      {group.link ?? "See all"}
-                    </Link>
-                  </div>
-                  <ItemList>
-                    {group.items.map((item) => (
-                      <ItemRow
-                        key={item.key}
-                        title={
-                          <Link href={item.href} className="hover:underline">
-                            {item.title}
+            <div className="flex flex-col gap-2">
+              <ItemList>
+                {overview.attention.map((item) => {
+                  const Icon = KIND_ICONS[item.kind];
+                  return (
+                    <ItemRow
+                      key={item.key}
+                      leading={
+                        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground [&_svg]:size-4">
+                          <Icon />
+                        </span>
+                      }
+                      title={
+                        <Link href={item.href} className="hover:underline">
+                          {item.title}
+                        </Link>
+                      }
+                      meta={
+                        <>
+                          {overview.kinds.find((kind) => kind.key === item.kind)!.title}
+                          {" · "}
+                          {item.detail ?? <span title={formatDate(item.at)}>{timeAgo(item.at)}</span>}
+                          {item.scheduled && (
+                            <>
+                              {" · "}
+                              <GoesOut at={item.scheduled.dueAt} prefix={item.scheduled.ids.length === 1 ? "1 update goes out" : `${item.scheduled.ids.length} updates go out, the first`} />
+                            </>
+                          )}
+                        </>
+                      }
+                      // Stop, Publish now and Review: under the title on phones, which keeps the width.
+                      wideActions={item.scheduled !== undefined}
+                      actions={
+                        <>
+                          {/* Its buttons the row's own, so on phones Stop, Publish now and Review share its width. */}
+                          {item.scheduled && (
+                            <ScheduledButtons projectSlug={slug} actionIds={item.scheduled.ids} emails={item.scheduled.emails} posts={item.scheduled.posts} warning={item.scheduled.warning} className="contents" />
+                          )}
+                          <Link href={item.href} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                            {item.action}
                           </Link>
-                        }
-                        meta={
-                          <>
-                            <span title={formatDate(item.at)}>{timeAgo(item.at)}</span>
-                            {item.scheduled && (
-                              <>
-                                {" · "}
-                                <GoesOut at={item.scheduled.dueAt} prefix={item.scheduled.ids.length === 1 ? "1 update goes out" : `${item.scheduled.ids.length} updates go out, the first`} />
-                              </>
-                            )}
-                          </>
-                        }
-                        // Stop, Publish now and Review: under the title on phones, which keeps the width.
-                        wideActions={item.scheduled !== undefined}
-                        actions={
-                          <>
-                            {/* Its buttons the row's own, so on phones Stop, Publish now and Review share its width. */}
-                            {item.scheduled && (
-                              <ScheduledButtons projectSlug={slug} actionIds={item.scheduled.ids} emails={item.scheduled.emails} posts={item.scheduled.posts} warning={item.scheduled.warning} className="contents" />
-                            )}
-                            <Link href={item.href} className={buttonVariants({ variant: "ghost", size: "sm" })}>
-                              {item.action}
-                              <ChevronRightIcon aria-hidden data-icon="inline-end" />
-                            </Link>
-                          </>
-                        }
-                      />
-                    ))}
-                  </ItemList>
-                </section>
-              ))}
+                        </>
+                      }
+                    />
+                  );
+                })}
+              </ItemList>
+              {/* One kind: the rest in its own list. All has no one list for them. */}
+              {overview.kinds
+                .filter((kind) => kind.key === overview.show)
+                .map((kind) => (
+                  <Link key={kind.key} href={kind.href} aria-label={`${kind.link ?? "See all"}: ${kind.title}`} className="self-end text-sm text-muted-foreground hover:text-foreground hover:underline">
+                    {kind.link ?? "See all"}
+                  </Link>
+                ))}
             </div>
           ) : overview.started ? (
             <EmptyState title="You're all caught up" description="Conversations to answer, Autopilot's updates, new posts, possible duplicates and failed searches show up here." />
@@ -274,6 +294,9 @@ function HomeStat({ tile, numbers: { range, inbox, ai, docs, feedback }, slug }:
       return <Stat label="Votes" value={count(feedback!.daily.votes.reduce((a, b) => a + b, 0))} href={`/app/${slug}/feedback?status=all`} trend={countTrend(range, feedback!.daily.votes, feedback!.before.votes, "up")} />;
   }
 }
+
+/** Home filtered to one kind of what waits (null: all of them). */
+const kindHref = (slug: string, kind: HomeKind | null) => (kind ? `/app/${slug}?show=${kind}` : `/app/${slug}`);
 
 /**
  * One of Home's parts, on the pane (no card in a card): its title, a line on it and its action at the right, then

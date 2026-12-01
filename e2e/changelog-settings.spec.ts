@@ -376,7 +376,12 @@ test("an admin picks the cover drawn first from the designs drawn with the porta
   // Automatic until the team picks; each design a picture drawn for this project; Your background is an upload till there's one.
   await expect(cover.locator("label")).toHaveText(["Automatic", "Title", "Screenshot", "Sections", "Pattern"]);
   await expect(design("Automatic")).toBeChecked();
-  await expect(cover).toHaveAccessibleDescription("Automatic is Screenshot when the entry has a large enough image, else Title.");
+  // What it's for and what Automatic picks: behind the Cover card's ⓘ.
+  const rules = "Picked first when you publish an entry without a cover, or make one. Automatic is Screenshot when the entry has a large enough image, else Title.";
+  await expect(team.getByText(rules)).toHaveCount(0);
+  await team.getByRole("heading", { name: "Cover", exact: true }).locator("..").getByRole("button", { name: "More about this setting" }).click();
+  await expect(team.getByText(rules)).toBeVisible();
+  await team.keyboard.press("Escape");
   for (const each of ["title", "screenshot", "sections", "pattern"]) {
     const picture = cover.locator(`img[src="/app/${slug}/settings/changelog/cover/${each}"]`);
     await expect(picture).toHaveJSProperty("complete", true);
