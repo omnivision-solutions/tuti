@@ -36,19 +36,19 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
   // The switch that turns Autopilot on comes first; then the AI model: a level, saved as it's chosen, with the model each of its three roles runs on under the label.
   const aiModel = owner.getByRole("radiogroup", { name: "AI model" });
   const level = (name: string) => aiModel.getByRole("radio", { name, exact: true });
-  const summary = (text: string) => owner.getByText(text, { exact: true });
+  
   await expect(owner.locator('[data-slot="setting-row"]').nth(0)).toContainText("Analyse merged pull requests");
   await expect(owner.locator('[data-slot="setting-row"]').nth(1)).toContainText("AI model");
   await expect(aiModel.getByRole("radio")).toHaveText(["Affordable", "Balanced", "Best", "Custom"]);
   await expect(level("Balanced")).toBeChecked();
-  await expect(summary("Decides Claude Haiku 5.5 · Checks Claude Sonnet 5.5 · Writes Claude Sonnet 5.5")).toBeVisible();
+  await expect(aiModel).toHaveAccessibleDescription("Decides Claude Haiku 5.5 · Checks Claude Sonnet 5.5 · Writes Claude Sonnet 5.5");
   // Chosen from the keyboard, the level saves and keeps focus.
   await level("Affordable").focus();
   await owner.keyboard.press("Enter");
   await expect(owner.getByText("AI model saved")).toBeVisible();
   await expect(level("Affordable")).toBeChecked();
   await expect(level("Affordable")).toBeFocused();
-  await expect(summary("Decides Claude Haiku 5.5 · Checks Claude Haiku 5.5 · Writes Claude Haiku 5.5")).toBeVisible();
+  await expect(aiModel).toHaveAccessibleDescription("Decides Claude Haiku 5.5 · Checks Claude Haiku 5.5 · Writes Claude Haiku 5.5");
   expect(await saved(slug)).toEqual({ levels: { code_changes: "affordable" }, models: {} });
 
   // Checks: a switch, on by default. Off from the keyboard: it keeps focus, the line above says Off, and the level stays.
@@ -62,7 +62,7 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
   await expect(owner.getByText("Checks: off")).toBeVisible();
   await expect(checks).not.toBeChecked();
   await expect(checks).toBeFocused();
-  await expect(summary("Decides Claude Haiku 5.5 · Checks Off · Writes Claude Haiku 5.5")).toBeVisible();
+  await expect(aiModel).toHaveAccessibleDescription("Decides Claude Haiku 5.5 · Checks Off · Writes Claude Haiku 5.5");
   await expect(level("Affordable")).toBeChecked();
   expect(await saved(slug)).toEqual({ levels: { code_changes: "affordable" }, models: { code_changes_check: "off" } });
   // No notice that edits wait: the switch's own line says what off does (below).
@@ -83,12 +83,12 @@ test("an owner sets Autopilot's AI model and switches Checks off and on, the two
   await expect(owner.getByText("Checks: on")).toBeVisible();
   await expect(checks).toBeChecked();
   await expect(box("Checks")).toHaveValue("");
-  await expect(summary("Decides Claude Haiku 5.5 · Checks Claude Sonnet 5.5 · Writes Claude Sonnet 5.5")).toBeVisible();
+  await expect(aiModel).toHaveAccessibleDescription("Decides Claude Haiku 5.5 · Checks Claude Sonnet 5.5 · Writes Claude Sonnet 5.5");
   expect(await saved(slug)).toEqual({ levels: { code_changes: "custom" }, models: {} });
   // A model picked for Checks saves from its box, and "off" typed there is the switch off: the switch follows.
   await box("Checks").fill("anthropic/claude-haiku-5.5");
   await owner.keyboard.press("Enter");
-  await expect(summary("Decides Claude Haiku 5.5 · Checks Claude Haiku 5.5 · Writes Claude Sonnet 5.5")).toBeVisible();
+  await expect(aiModel).toHaveAccessibleDescription("Decides Claude Haiku 5.5 · Checks Claude Haiku 5.5 · Writes Claude Sonnet 5.5");
   await expect(box("Checks")).toBeFocused();
   await box("Checks").fill("off");
   await owner.keyboard.press("Enter");
@@ -174,7 +174,7 @@ test("on a plan without AI levels, choosing Autopilot's level opens the upgrade 
   const checks = owner.getByRole("switch", { name: "Check its own edits", exact: true });
   await checks.click();
   await expect(owner.getByText("Checks: off")).toBeVisible();
-  await expect(owner.getByText(/^Decides .+ · Checks Off · Writes .+$/)).toBeVisible();
+  await expect(owner.getByRole("radiogroup", { name: "AI model" })).toHaveAccessibleDescription(/^Decides .+ · Checks Off · Writes .+$/);
   // Off, it keeps its line and what a review would cost.
   await expect(checks).toHaveAccessibleDescription(/^Reviews every article edit.+About 26 credits per edit reviewed$/);
   expect(await saved(slug)).toEqual({ levels: {}, models: { code_changes_check: "off" } });
