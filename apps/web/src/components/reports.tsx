@@ -87,7 +87,7 @@ export function ReportPane({
  * card saying which plan has it, with the way to Billing for owners and admins. Each page decides it, as it decides the numbers: the layout
  * stays as the team moves between pages, so it could disagree with them.
  */
-function ReportBody({ upgrade, children }: { upgrade: { slug: string; admin: boolean } | null; children: ReactNode }) {
+export function ReportBody({ upgrade, children }: { upgrade: { slug: string; admin: boolean } | null; children: ReactNode }) {
   if (!upgrade) {
     return children;
   }

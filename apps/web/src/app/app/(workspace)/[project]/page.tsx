@@ -12,17 +12,19 @@ import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
 import { ImportDetails, InvitationsToSend, RefreshWhile } from "@/components/setup-import";
 import { AddSampleContent, RemoveSampleContent } from "@/components/sample-content";
 import { SetupSpotlight } from "@/components/setup-spotlight";
-import { StatStrip } from "@/components/stat-tile";
+import { count, countTrend, duration, percent, ReportBody, searchesSince, shareTrend, Stat, Stats, timeTrend } from "@/components/reports";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { formatDate, timeAgo } from "@/lib/format";
 import { homeInvitationsToSend, importBrief, importSummary, importTitle, onHome } from "@/lib/import-parts";
+import { withRange } from "@/lib/report-range";
+import type { HomeNumbers, HomeTile } from "@/server/operations/home";
 import { serverCaller } from "@/server/trpc/server";
 
 /** The Feedback list's filters, from when it was the project's first page: a link with them still finds it. */
 const FEEDBACK_FILTERS = ["status", "board", "sort", "show"];
 
-/** A project's Home, where the app opens it: its numbers, Get set up, what needs the team, trending feedback, and Autopilot's paused merges. */
+/** A project's Home, where the app opens it: its last 30 days' numbers, Get set up, what needs the team, trending feedback, and Autopilot's paused merges. */
 export default async function HomePage(props: PageProps<"/app/[project]">) {
   const { project: slug } = await props.params;
   const searchParams = await props.searchParams;
@@ -30,7 +32,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
     const query = new URLSearchParams(Object.entries(searchParams).flatMap(([name, value]) => (typeof value === "string" ? [[name, value]] : [])));
     redirect(`/app/${slug}/feedback?${query}`);
   }
-  const { admin, overview, paused, pausedCount, included, sample, imported } = await (await serverCaller()).home.page({ project: slug });
+  const { admin, overview, numbers, paused, pausedCount, included, sample, imported } = await (await serverCaller()).home.page({ project: slug });
   const importShown = imported && onHome(imported);
 
   return (
@@ -39,16 +41,18 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
         <PaneHeader title="Home" description="What needs the team, and what's left to set up." />
         <PaneBody className="p-4 @min-[48rem]/app:px-6 @min-[48rem]/app:py-7">
           <div className="mx-auto flex max-w-4xl flex-col gap-8">
-      {/* Four numbers, each opening its list; not while the project has nothing of its own and all four are 0. */}
-      {(overview.started || Object.values(overview.numbers).some((n) => n > 0)) && (
-        <StatStrip
-          items={[
-            { label: "New posts this week", value: overview.numbers.newPosts, href: `/app/${slug}/feedback?status=all&sort=new` },
-            { label: "Need a reply", value: overview.numbers.needReply, href: `/app/${slug}/inbox`, attention: overview.numbers.needReply > 0 },
-            { label: "Posts and articles to review", value: overview.numbers.toReview, href: `/app/${slug}/autopilot` },
-            { label: "Searches that found nothing", value: overview.numbers.searchesFailed, href: `/app/${slug}/reporting/searches` },
-          ]}
-        />
+      {/* The last 30 days against the 30 before, each tile opening its list or Reporting page; on a plan without Reporting, made-up numbers
+          behind its card. Not while the project has nothing of its own to count. */}
+      {numbers && overview.started && (
+        <HomeSection title="Last 30 days">
+          <ReportBody upgrade={numbers.sample ? { slug, admin } : null}>
+            <Stats>
+              {numbers.tiles.map((tile) => (
+                <HomeStat key={tile} tile={tile} numbers={numbers} slug={slug} />
+              ))}
+            </Stats>
+          </ReportBody>
+        </HomeSection>
       )}
       {sample && admin && (
         <HomeSection
@@ -224,6 +228,51 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
       </Pane>
     </PaneLayout>
   );
+}
+
+/** One of Home's numbers, as Reporting's tile for it, opening its Reporting page over the same 30 days (new posts and votes: Feedback). */
+function HomeStat({ tile, numbers: { range, inbox, ai, docs, feedback }, slug }: { tile: HomeTile; numbers: HomeNumbers; slug: string }) {
+  const reporting = (page: string) => withRange(`/app/${slug}/reporting/${page}`, "30d");
+  switch (tile) {
+    case "conversations":
+      return <Stat label="Conversations" value={count(inbox!.totals.conversations)} href={reporting("inbox")} trend={countTrend(range, inbox!.daily.created, inbox!.before?.conversations ?? null)} />;
+    case "answered": {
+      const { totals, before, daily } = ai!;
+      return (
+        <Stat
+          label="Answered by AI"
+          value={percent(totals.answered, totals.conversations)}
+          href={reporting("ai-conversations")}
+          trend={shareTrend(range, daily.answered, daily.handled.map((handled, i) => handled + daily.escalated[i]!), before && { part: before.answered, whole: before.conversations }, "up")}
+        />
+      );
+    }
+    case "firstReply":
+      return (
+        <Stat
+          label="First reply"
+          value={inbox!.totals.medianFirstReply === null ? "–" : duration(inbox!.totals.medianFirstReply)}
+          href={reporting("inbox")}
+          trend={timeTrend(range, inbox!.totals.medianFirstReply, inbox!.before?.medianFirstReply ?? null, "down")}
+        />
+      );
+    case "searches":
+      return (
+        <Stat
+          label="Searches that found nothing"
+          value={count(docs!.totals.failedSearches)}
+          info={searchesSince(docs!.searchesSince)}
+          href={reporting("searches")}
+          trend={countTrend(range, docs!.daily.failed, docs!.before.failedSearches, "down")}
+        />
+      );
+    case "views":
+      return <Stat label="Article views" value={count(docs!.totals.views)} href={reporting("articles")} trend={countTrend(range, docs!.daily.views, docs!.before.views, "up")} />;
+    case "posts":
+      return <Stat label="New posts" value={count(feedback!.daily.posts.reduce((a, b) => a + b, 0))} href={`/app/${slug}/feedback?status=all&sort=new`} trend={countTrend(range, feedback!.daily.posts, feedback!.before.posts, "up")} />;
+    case "votes":
+      return <Stat label="Votes" value={count(feedback!.daily.votes.reduce((a, b) => a + b, 0))} href={`/app/${slug}/feedback?status=all`} trend={countTrend(range, feedback!.daily.votes, feedback!.before.votes, "up")} />;
+  }
 }
 
 /**

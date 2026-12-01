@@ -1,17 +1,58 @@
 import { prisma } from "@tuti/db";
-import { planIncludes } from "@tuti/shared";
+import { answersEnabled, planIncludes, type PlanKey } from "@tuti/shared";
 import { z } from "zod";
 
+import { reportRange } from "@/lib/report-range";
 import { isAdminRole } from "@/lib/roles";
 
 import { homeOverview } from "../home";
+import { sampleAiReport, sampleDocsReport, sampleFeedbackReport, sampleInboxReport } from "../reporting";
 import { hasSampleContent } from "../sample-content";
 import { codeChangeList } from "./code-changes";
 import { actingUserId, defineOperation } from "./define";
 import { latestImport } from "./imports";
+import { aiReport, docsReport, feedbackReport, inboxReport } from "./reports";
 
 /**
- * A project's Home (the app's page): its numbers, Get set up, what needs the team and trending feedback (homeOverview),
+ * Home's numbers, in this order: the first four the team uses (`uses`; nothing picked, everything) and the server can do, each
+ * with the report it's read from (docs/plan.md, "Onboarding and Home").
+ */
+const TILES = [
+  { key: "conversations", uses: ["support"], report: "inbox" },
+  { key: "answered", uses: ["docs", "support"], report: "ai", ai: true },
+  { key: "firstReply", uses: ["support"], report: "inbox" },
+  { key: "searches", uses: ["docs"], report: "docs" },
+  { key: "views", uses: ["docs"], report: "docs" },
+  { key: "posts", uses: ["feedback"], report: "feedback" },
+  { key: "votes", uses: ["feedback"], report: "feedback" },
+] as const;
+export type HomeTile = (typeof TILES)[number]["key"];
+
+/**
+ * The last 30 days against the 30 before, over the reports its tiles need: Reporting's (made-up numbers on a plan without
+ * Reporting, `sample`, as its pages show them) and Feedback's. Null with no tile that applies.
+ */
+async function homeNumbers(projectId: string, plan: PlanKey, picked: string[]) {
+  const tiles = TILES.filter((tile) => (picked.length === 0 || tile.uses.some((use) => picked.includes(use))) && (!("ai" in tile) || answersEnabled()))
+    .slice(0, 4)
+    .map((tile) => tile.key);
+  if (tiles.length === 0) return null;
+  const needs = new Set(TILES.filter((tile) => (tiles as string[]).includes(tile.key)).map((tile) => tile.report));
+  const range = reportRange("30d");
+  const sample = !planIncludes(plan, "reporting");
+  const [inbox, ai, docs, feedback] = await Promise.all([
+    needs.has("inbox") ? (sample ? sampleInboxReport(range) : inboxReport(projectId, range)) : null,
+    needs.has("ai") ? (sample ? sampleAiReport(range) : aiReport(projectId, range, undefined, { perPage: 1 })) : null,
+    needs.has("docs") ? (sample ? sampleDocsReport(range) : docsReport(projectId, range)) : null,
+    needs.has("feedback") ? (sample ? sampleFeedbackReport(range) : feedbackReport(projectId, range)) : null,
+  ]);
+  return { tiles, range, sample, inbox, ai, docs, feedback };
+}
+
+export type HomeNumbers = NonNullable<Awaited<ReturnType<typeof homeNumbers>>>;
+
+/**
+ * A project's Home (the app's page): its numbers over the last 30 days, Get set up, what needs the team and trending feedback (homeOverview),
  * Autopilot's paused merges, its sample content, and an import's progress for owners and admins. The team's; internal.
  */
 export const getHome = defineOperation({
@@ -27,6 +68,8 @@ export const getHome = defineOperation({
     /** Owners and admins: Get set up, sample content and imports. */
     admin: z.boolean(),
     overview: z.unknown(),
+    /** The last 30 days against the 30 before (homeNumbers); null with no tile that applies. */
+    numbers: z.unknown(),
     /** Merged pull requests Autopilot paused (for want of credits, or a plan without it), and how many in all. */
     paused: z.array(z.unknown()),
     pausedCount: z.number().int(),
@@ -39,17 +82,18 @@ export const getHome = defineOperation({
   }),
   run: async ({ actor, projectId }) => {
     const [project, member] = await Promise.all([
-      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, plan: true } }),
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, plan: true, uses: true } }),
       prisma.teamMember.findUnique({ where: { projectId_userId: { projectId, userId: actingUserId(actor) } }, select: { role: true } }),
     ]);
     const admin = !!member && isAdminRole(member.role);
-    const [overview, paused, pausedCount, sample, imported] = await Promise.all([
+    const [overview, numbers, paused, pausedCount, sample, imported] = await Promise.all([
       homeOverview(projectId, project.slug),
+      homeNumbers(projectId, project.plan, project.uses),
       codeChangeList(projectId, { paused: true }),
       prisma.codeChange.count({ where: { projectId, state: "PAUSED" } }),
       hasSampleContent(projectId),
       admin ? latestImport(projectId) : null,
     ]);
-    return { admin, overview, paused, pausedCount, included: planIncludes(project.plan, "codeChanges"), sample, imported };
+    return { admin, overview, numbers, paused, pausedCount, included: planIncludes(project.plan, "codeChanges"), sample, imported };
   },
 });
