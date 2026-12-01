@@ -310,7 +310,7 @@ the list picks none to approve at once.
   end ("+ Link", "+ Add", named "Link post…" and "Add changes…"): the posts it completes, and its merged pull requests,
   one line each (a `PR #41` chip as Autopilot shows them, its title cut to the line; a draft's taken out with ×, their
   line with them; Add listing the ones no entry has, ticked unless Autopilot found nothing for users in them, with what
-  their analyses cost where credits are on; a published entry's listed as they shipped; past five, the rest behind "Show N more", as Docs' "Waiting to publish"), then, on a draft whose saved posts publishing
+  their analyses cost where credits are on; a published entry's listed as they shipped; past five, the rest behind "Show N more", as Docs' "Waiting to publish"); under Posts, on a draft whose saved posts publishing
   would complete (a sample or imported one's too), "Publishing completes linked posts and emails their
   voters." ("Publishing completes linked posts." when nobody would be emailed, counted as the Completed dialog does) The sidebar ends with room for the support chat's button.
   Once it's published, "View on portal" is in the header's More actions, as on a post's page. Its readers' comments sit under both ("N comments", or "No comments yet"; nothing on a draft without any; the thread as on a post, flat; Delete under

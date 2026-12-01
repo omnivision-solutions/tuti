@@ -1462,9 +1462,17 @@ function EntryPullRequests({
   pullRequests: EntryPullRequestsProps;
 }) {
   const [pending, startTransition] = useTransition();
-  const [expanded, setExpanded] = useState(false);
+  // The first five; all of them once Add or Take out changes the list (ones just added go at the end, past the five).
+  const [expanded, setExpanded] = useState(() => focusPullRequests.next);
   // Once the list has changed (or the form, given a new text, is made again with it): focus to the heading, if asked.
   const shown = list.map((pr) => pr.url).join(" ");
+  const [had, setHad] = useState(shown);
+  if (had !== shown) {
+    setHad(shown);
+    if (focusPullRequests.next) {
+      setExpanded(true);
+    }
+  }
   useEffect(() => {
     if (focusPullRequests.next) {
       focusPullRequests.next = false;

@@ -11,7 +11,7 @@ import { query } from "./db";
 import { connectGithub, mergedOnGithub, mergePullRequest, publishRelease } from "./github";
 import { afterIntersections, apiFor, createProject, holdActions, holdNavigations, isSave, newPerson, postFeedback, replaceText, signUp, trpcRequest } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
-import { publishedOn } from "./changelog-dates";
+import { linkPullRequest, publishedOn } from "./changelog-dates";
 import { modelRequests, nextModelReply } from "./model";
 
 test("the team writes what shipped and publishes it", async ({ browser }, testInfo) => {
@@ -1988,6 +1988,13 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   await expect(team.getByRole("link", { name: "Its activity" })).toHaveCount(0);
   await team.keyboard.press("Escape");
 
+  // Four more it has already (from another repository): the ones added go past the first five.
+  for (const number of [1, 2, 3, 4]) {
+    await linkPullRequest(slug, 1, { repo: `${repo}-ios`, number, title: `iOS fix ${number}` });
+  }
+  await team.reload();
+  await expect(section.getByRole("listitem")).toHaveCount(5);
+
   // Add changes… lists the ones no entry has: those Autopilot found nothing for users in start unticked.
   await section.getByRole("button", { name: "Add changes…" }).click();
   const dialog = team.getByRole("dialog", { name: "Add changes" });
@@ -2029,12 +2036,14 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   await team.unroute("**/*");
   await expect(dialog).toBeHidden();
 
-  // In the sidebar's list and in the text, a line each.
+  // In the sidebar's list (all of it shown, the added ones past the first five) and in the text, a line each.
   await expect(chip(11, "Add a dark theme")).toBeVisible();
   await expect(chip(12, "Export to CSV")).toBeVisible();
+  await expect(section.getByRole("button", { name: "Show fewer" })).toBeVisible();
   await expect(text).toContainText("Add a dark theme");
   await expect(text).toContainText("Export to CSV");
   await checkpoint(team, "team-changelog-pull-requests");
+  await query(`DELETE FROM changelog_entry_pull_request WHERE repo = $1`, [`${repo}-ios`]);
 
   // Taking one out edits the saved text: unsaved changes are saved first.
   await team.getByLabel("Title").fill("Dark theme");
