@@ -7,7 +7,7 @@ import { APP_URL } from "./env";
 import { createProject, signUp } from "./helpers";
 import { latestEmailTo } from "./mail";
 
-test("after Create project, the team starts fresh, picks what it will use, gets the widget's snippet and invites a teammate; Home's Get set up follows", async ({ browser }, testInfo) => {
+test("after Create project, the team starts fresh, picks what it will use (all four to begin with), gets the widget's snippet and invites a teammate; Home's Get set up follows", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const teammate = `e2e-${randomUUID()}@example.com`;
@@ -55,25 +55,30 @@ test("after Create project, the team starts fresh, picks what it will use, gets 
   await owner.setViewportSize({ width: 1280, height: 720 });
   await owner.getByRole("button", { name: "Continue" }).click();
 
-  // What will you use: several at once.
+  // What will you use: several at once, all four to begin with.
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
   await expect(setupPane.getByRole("img", { name: "Step 2 of 4" })).toBeVisible();
   await expect(question).toHaveText("What will you use?");
-  for (const name of ["Feedback", "Docs", "Changelog", "Support"]) {
-    await expect(owner.getByRole("checkbox", { name: new RegExp(`^${name}`) })).not.toBeChecked();
+  const uses = ["Feedback", "Docs", "Changelog", "Support"].map((name) => owner.getByRole("checkbox", { name: new RegExp(`^${name}`) }));
+  for (const use of uses) {
+    await expect(use).toBeChecked();
   }
+  await checkpoint(owner, "setup-what-you-use");
   // Nothing picked, Continue would only do what Skip does: it waits for a pick.
   const next = owner.getByRole("button", { name: "Continue" });
+  await expect(next).toBeEnabled();
+  for (const use of uses) {
+    await use.uncheck();
+  }
   await expect(next).toBeDisabled();
   // Sample content alone is something to continue with (sample content for everything).
   await owner.getByRole("checkbox", { name: /^Add sample content/ }).check();
   await expect(next).toBeEnabled();
   await owner.getByRole("checkbox", { name: /^Add sample content/ }).uncheck();
   await expect(next).toBeDisabled();
-  await owner.getByRole("checkbox", { name: /^Feedback/ }).check();
-  await expect(next).toBeEnabled();
-  await owner.getByRole("checkbox", { name: /^Changelog/ }).check();
-  await checkpoint(owner, "setup-what-you-use");
+  for (const use of uses) {
+    await use.check();
+  }
   // On a phone and in dark mode too, nothing wider than the screen.
   await owner.setViewportSize({ width: 390, height: 844 });
   await owner.emulateMedia({ colorScheme: "dark" });
@@ -81,15 +86,20 @@ test("after Create project, the team starts fresh, picks what it will use, gets 
   await checkpoint(owner, "setup-what-you-use-phone-dark");
   await owner.setViewportSize({ width: 1280, height: 720 });
   await owner.emulateMedia({ colorScheme: "light" });
-  await owner.getByRole("button", { name: "Continue" }).click();
+  // Continue as they start: all four saved.
+  const saved = owner.waitForRequest("**/api/trpc/project.update*");
+  await next.click();
+  expect((await saved).postData()).toContain('"uses":["feedback","docs","changelog","support"]');
   await owner.waitForURL(`**/app/${slug}/setup?step=widget`);
-  // Back to the question, the picks are there as saved, and Continue keeps them.
+  // Back to the question, the picks are there as saved; two fewer, Continue saves those.
   await owner.goBack();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
-  await expect(owner.getByRole("checkbox", { name: /^Feedback/ })).toBeChecked();
-  await expect(owner.getByRole("checkbox", { name: /^Changelog/ })).toBeChecked();
-  await expect(owner.getByRole("checkbox", { name: /^Docs/ })).not.toBeChecked();
-  await owner.getByRole("button", { name: "Continue" }).click();
+  for (const use of uses) {
+    await expect(use).toBeChecked();
+  }
+  await owner.getByRole("checkbox", { name: /^Docs/ }).uncheck();
+  await owner.getByRole("checkbox", { name: /^Support/ }).uncheck();
+  await next.click();
 
   // The widget's script tag, to copy.
   await owner.waitForURL(`**/app/${slug}/setup?step=widget`);

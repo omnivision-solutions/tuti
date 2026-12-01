@@ -123,9 +123,6 @@ export async function ArticleHistory({
         <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
           <HistoryIcon aria-hidden className="size-6 text-muted-foreground" />
           <p className="text-sm font-medium">No earlier versions yet</p>
-          <p className="max-w-xs text-sm text-muted-foreground">
-            Each time you save a change, the version before it is kept here, to compare and restore.
-          </p>
         </div>
       )}
     </>
