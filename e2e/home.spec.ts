@@ -65,7 +65,8 @@ test("Home: what needs the team by kind, customers waiting first, three of each;
   await expect(numbers).toHaveCount(4);
   expect(await numbers.evaluateAll((tiles) => tiles.map((tile) => tile.getAttribute("aria-label")))).toEqual([
     "Conversations",
-    expect.stringMatching(/^(Answered by AI|Article views)$/),
+    // Journeys run with the AI (a fake): its tile is second (without it, Article views would come fourth).
+  "Answered by AI",
     "First reply",
     "Searches that found nothing",
   ]);
