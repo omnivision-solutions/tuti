@@ -77,7 +77,7 @@ function Chip({ label, pill, after, popup, part }: { label: string; pill: ReactN
         </span>
         {after}
       </PopoverTrigger>
-      <PopoverContent ref={popover} initialFocus={popover} finalFocus={part?.finalFocus} className="flex w-80 flex-col gap-2 p-3 text-sm">
+      <PopoverContent ref={popover} initialFocus={popover} aria-label={label} finalFocus={part?.finalFocus} className="flex w-80 flex-col gap-2 p-3 text-sm">
         {popup}
         {part?.children}
       </PopoverContent>

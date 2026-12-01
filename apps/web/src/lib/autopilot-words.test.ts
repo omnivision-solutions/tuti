@@ -279,6 +279,10 @@ test("a post's card says who stopped its update, a comment too long to post (App
   expect(
     postWaits({ kind: "moves_forward", parts: [pending("Another part of its update waits for you"), pending("Its post reaches 25 people or more")], text: "Out now.", commented: true, waitReason: "Another part of its update waits for you", reach: 41 }),
   ).toMatchObject({ followers: 41, lines: [] });
+  // Fewer follow it now than the setting: no count, the setting it passed.
+  expect(
+    postWaits({ kind: "moves_forward", parts: [pending("Its post reaches 25 people or more")], text: "Out now.", commented: true, reach: 18 }),
+  ).toMatchObject({ followers: null, lines: ["Waits for you: 25 people or more follow this post."] });
   // A completion with no comment to post: nothing to say, nothing in the way.
   expect(postWaits({ kind: "moves_forward", parts: [pending(null)], text: "", commented: false })).toEqual({ followers: null, lines: [], blocked: false });
   expect(postWaits({ kind: "moves_forward", parts: [{ kind: "moves_forward", status: "dismissed", waitReason: "Stopped by Sam" }], text: "Out.", commented: true }).lines).toEqual([]);

@@ -65,6 +65,9 @@ export function plainWhy(why: string | null | undefined, kind: string, reach?: n
   return why;
 }
 
+/** plainWhy's reason for a post that waits because many follow it, said while it's still past the setting. */
+export const FOLLOWED = /\b\d+ (person follows|people follow) this post$/;
+
 /**
  * What a post's card says while its update waits, and why Approve is off (`blocked`): who stopped it (`stopped`, its
  * part, said with when it would have gone out), its comment too long to post (as the server's `tooLong` says it, counted
@@ -101,8 +104,9 @@ export function postWaits({
   const other = [...parts.filter((part) => part.status === "pending").map((part) => plainWhy(part.waitReason, part.kind ?? kind, reach, emails)), plainWhy(waitReason, kind, reach, emails)].find(
     (why) => why && !/^(Stopped by|Its comment is too long|Another part of its update)/.test(why),
   );
-  // Many follow it: the status line says how many. Completing it emails everyone: the status line says whom.
-  const followers = other && /follows? this post$/.test(other) && typeof reach === "number" ? reach : null;
+  // Many follow it (still past the setting): the status line says how many. Completing it emails everyone: the status
+  // line says whom.
+  const followers = other && FOLLOWED.test(other) ? reach! : null;
   return {
     stopped,
     followers,
