@@ -593,7 +593,7 @@ export function AskQuestionBar() {
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() === "i" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && (event.target === field.current || (!typing(event.target) && !somethingOpen()))) {
+      if (field.current && event.key.toLowerCase() === "i" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && (event.target === field.current || (!typing(event.target) && !somethingOpen()))) {
         event.preventDefault();
         field.current?.focus();
       }
@@ -617,9 +617,8 @@ export function AskQuestionBar() {
       data-ask-bar
       className="sticky bottom-[calc(1.125rem+env(safe-area-inset-bottom))] z-30 mt-2 flex items-center gap-2 rounded-full border bg-card py-1.5 pr-1.5 pl-5 shadow-[0_6px_24px_-6px_rgb(0_0_0/0.18)] focus-within:ring-3 focus-within:ring-ring/50 dark:shadow-[0_6px_24px_-6px_rgb(0_0_0/0.6)]"
     >
-      {/* While the bar is on the page (unlayered, over the loader's own styles): no launcher (a new announcement's popup
-          still shows, above where it was, clear of the bar), and what scrolls into view (a link tabbed to, a match found)
-          stops above the bar, never under it. */}
+      {/* While the bar is on the page (unlayered, over the loader's own styles): no launcher (nor, the loader sees the bar,
+          a new announcement's popup), and what scrolls into view (a link tabbed to, a match found) stops above the bar. */}
       <style>{'body > button[aria-controls="tuti-widget"] { display: none !important; } html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }'}</style>
       <input
         ref={field}

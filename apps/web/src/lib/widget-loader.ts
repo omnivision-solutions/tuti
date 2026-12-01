@@ -372,7 +372,18 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
   // The entry this page view has shown: it may come back here (after the panel closes, say), never on another load,
   // even one that reuses this answer (cached a minute) and so still finds the announcement after the last visit.
   var popupShown = null;
+  // A portal article's "Ask a question" bar is on the page, and the launcher gives way to it (the page hides it): no
+  // popup, and the visit isn't recorded, so it shows on the reader's next page with the launcher (gaveWay: once it's gone
+  // without a reload, too).
+  function askBarHere() {
+    return onPortal && !!document.querySelector("[data-ask-bar]");
+  }
+  var gaveWay = false;
   function popupWanted() {
+    if (askBarHere()) {
+      gaveWay = true;
+      return false;
+    }
     if (!announcement || hideLauncher || sidebar || opened || !known || checking || onChangelog() || !isUnseen() || hidden.indexOf("whatsNew") >= 0 ||
       !lastVisit || !(latest > lastVisit) || (forGroups && latest !== everyones)) return false;
     var number = String(announcement.number);
@@ -860,7 +871,7 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       latest = data && typeof data.latest === "string" ? data.latest : null;
       everyones = latest;
       // Only the server's time: without an answer this visit saw nothing, so the last one still counts.
-      if (data && typeof data.now === "string") recordVisit(data.now);
+      if (data && typeof data.now === "string" && !askBarHere()) recordVisit(data.now);
       var entry = data && data.announcement;
       announcement = entry && typeof entry.number === "number" && typeof entry.title === "string" ? entry : null;
       inbox = !!(data && data.inbox === true);
@@ -1143,8 +1154,9 @@ export function widgetLoader(portalTemplate: string, own: { slug: string; url: s
       new window.MutationObserver(function () {
         mountInline();
         coverPage();
-        // Another page of a single-page site (the portal's changelog), maybe.
-        if (popup && onChangelog()) showPopup();
+        // Another page of a single-page site (the portal's changelog, an article with its Ask a question bar, or a page
+        // without it after one), maybe.
+        if (popup ? onChangelog() || askBarHere() : gaveWay && !askBarHere()) showPopup();
       }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-modal", "open", "hidden"] });
     }
   });

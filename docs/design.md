@@ -668,8 +668,8 @@ the list picks none to approve at once.
     cards or the footer; a rounded-full field on the card colour with a soft shadow, ⌘I / Ctrl I (from tablet width;
     the shortcut focuses it unless the reader's typing elsewhere or a dialog or menu is open) and a round accent button with an up arrow, faded until
     there's a question. Enter asks the assistant and empties it. It's the page's one AI entry point: the widget's
-    launcher hides while it shows (a new announcement's popup still shows, above where it was), Contact us still opening
-    Messages, and what scrolls into view stops above the bar. Not on the docs home
+    launcher hides while it shows (a new announcement's popup waits for the reader's next page with it), Contact us still
+    opening Messages, and what scrolls into view stops above the bar. Not on the docs home
     (its search has Ask AI) or API pages. With two or more
     sections, "On this page" on the right from 1280px (13rem, after a list icon, no rule; the section being read in the accent, a dot sliding beside it). Every docs page uses
     the same desktop container (79rem, the header 82rem; from 1536px 97rem and 100rem) so navigation keeps the logo, tree and article's left edge in place.

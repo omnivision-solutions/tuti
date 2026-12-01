@@ -1945,6 +1945,14 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await checkpoint(visitor, "portal-docs-ask-bar-phone", { fullPage: false });
   await visitor.setViewportSize(desktop);
   await visitor.emulateMedia({ colorScheme: null });
+  // Not while a menu is open: focus stays in it.
+  await visitor.getByRole("button", { name: "More page actions" }).click();
+  await expect(visitor.getByRole("menu")).toBeVisible();
+  await visitor.keyboard.press("Control+i");
+  await expect(bar).not.toBeFocused();
+  await expect(visitor.getByRole("menu")).toBeVisible();
+  await visitor.keyboard.press("Escape");
+  await expect(visitor.getByRole("menu")).toBeHidden();
   await visitor.keyboard.press("Control+i");
   await expect(bar).toBeFocused();
   await visitor.keyboard.type("Is there an API?");

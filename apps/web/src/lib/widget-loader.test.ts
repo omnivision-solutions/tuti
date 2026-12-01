@@ -2079,6 +2079,31 @@ test("no popup on the portal's changelog pages, where the announcement is alread
   expect(home.popup).toBeUndefined();
 });
 
+test("beside a portal article's Ask a question bar (which hides the launcher), no popup and no visit recorded: it shows once a page without the bar comes", async () => {
+  const location = { pathname: "/docs/sso", origin: "https://acme.com" };
+  let bar = true;
+  const page = loadWidget({
+    attributes: { "data-on-portal": "" },
+    latest: ANNOUNCED,
+    before: (p) => {
+      visitedAt("2026-10-17T00:00:00.000Z")(p);
+      p.window.location = location;
+      Object.assign(p.document, { querySelector: (selector: string) => (selector === "[data-ask-bar]" && bar ? {} : null) });
+    },
+  });
+  await settled();
+  expect(page.popup).toBeUndefined();
+  expect(page.stored.get("tuti:popup:acme")).toBeUndefined();
+  expect(page.stored.get("tuti:visit:acme")).toBe("2026-10-17T00:00:00.000Z");
+  // The portal goes to another page without reloading the script: the popup comes then, and goes on an article again.
+  bar = false;
+  page.mutated();
+  expect(page.popup).toBeDefined();
+  bar = true;
+  page.mutated();
+  expect(page.popup).toBeUndefined();
+});
+
 test("no popup with the launcher hidden, inline or as a sidebar; on the left with a left launcher", async () => {
   for (const attributes of [{ "data-hide-launcher": "" }, { "data-display": "inline" }, { "data-display": "sidebar" }] as Record<string, string>[]) {
     const page = loadWidget({ attributes, latest: ANNOUNCED, before: visitedAt("2026-10-17T00:00:00.000Z") });
