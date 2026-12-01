@@ -763,7 +763,7 @@ export async function DocsLayout({
       data-docs-layout
       className={cn(
         "mx-auto flex w-full flex-1",
-        shown ? "gap-8" : cn("xl:max-w-[79rem] xl:gap-8 2xl:max-w-[97rem]", sections ? "max-w-[79rem] gap-8" : "max-w-[71rem] gap-10"),
+        shown ? "gap-6" : cn("xl:max-w-[79rem] xl:gap-8 2xl:max-w-[97rem]", sections ? "max-w-[79rem] gap-8" : "max-w-[71rem] gap-10"),
       )}
     >
       {/* From the header to the bottom of the page; the tree scrolls on its own, under the header. On wide screens its

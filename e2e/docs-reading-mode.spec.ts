@@ -45,11 +45,16 @@ test("the docs span the window, and moving between articles with and without sec
     // The way up, over the title: its collection alone.
     await expect(reader.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link")).toHaveText(["Getting started"]);
     const withSections = await positions();
-    // The whole window: the tree at its left padding, the text in its middle, "On this page" at its right padding.
-    const [treeBox, articleBox, outlineBox] = await Promise.all([tree, reader.getByRole("article"), outline].map(async (element) => (await element.boundingBox())!));
+    // The window's whole width, less its padding (and the scrollbar's gutter): the tree at its left, the text in its
+    // middle, "On this page" at its right.
+    const [treeBox, articleBox, outlineBox, layout] = await Promise.all(
+      [tree, reader.getByRole("article"), outline, reader.locator("[data-docs-layout]")].map(async (element) => (await element.boundingBox())!),
+    );
+    expect(layout.x).toBe(24);
+    expect(layout.width).toBeGreaterThan(width - 48 - 20);
     expect(treeBox.x).toBe(24);
-    expect(Math.abs(articleBox.x + articleBox.width / 2 - width / 2)).toBeLessThanOrEqual(1);
-    expect(Math.abs(outlineBox.x + outlineBox.width - (width - 24))).toBeLessThanOrEqual(1);
+    expect(Math.abs(articleBox.x + articleBox.width / 2 - (layout.x + layout.width / 2))).toBeLessThanOrEqual(1);
+    expect(Math.abs(outlineBox.x + outlineBox.width - (layout.x + layout.width))).toBeLessThanOrEqual(1);
     await checkpoint(reader, `docs-with-sections-${width}`, { fullPage: false });
     await tree.getByRole("link", { name: "Calendar basics", exact: true }).click();
     await expect(reader.getByRole("heading", { name: "Calendar basics", level: 1 })).toBeVisible();
