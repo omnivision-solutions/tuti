@@ -158,14 +158,3 @@ export function workflowSummary(workflow: { conditions: WorkflowCondition[]; act
   const who = workflow.conditions.map((condition) => `In ${groupNames[condition.group] ?? condition.group}`).join(", ") || "Everyone";
   return `${who}: ${workflow.actions.map((action) => ACTIONS[action.kind].label.toLowerCase()).join(", ")}`;
 }
-
-/**
- * A workflow read back as a sentence, as its editor shows it: "When a conversation starts, if the person is in
- * Enterprise: mark priority." `groupNames`: the groups' names by key.
- */
-export function workflowSentence(workflow: { trigger: WorkflowTrigger; conditions: WorkflowCondition[]; actions: Pick<WorkflowAction, "kind">[] }, groupNames: Record<string, string>) {
-  const when = `When ${TRIGGERS[workflow.trigger].charAt(0).toLowerCase()}${TRIGGERS[workflow.trigger].slice(1)}`;
-  const who = workflow.conditions.map((condition) => `if the person is in ${groupNames[condition.group] ?? condition.group}`).join(", ") || "for everyone";
-  const what = workflow.actions.map((action) => ACTIONS[action.kind].label.toLowerCase());
-  return `${when}, ${who}: ${what.length ? new Intl.ListFormat("en-GB").format(what) : "nothing yet"}.`;
-}
