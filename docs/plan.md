@@ -1273,6 +1273,101 @@ Decisions:
 - [x] H3. The mobile app's contract: the operations it calls are found by reading `apps/mobile/src` for `trpc.<group>.<name>`, and their inputs' and outputs' JSON Schemas are pinned in a committed file. A unit test fails when they differ, and says the rule: an input only gains optional fields, an output only gains fields, since released builds keep calling. Through the router only: sign-in and the live stream keep their own tests (the decision above). A change within the rule updates the file; one outside it says in its PR why no released build breaks. Tests: the test itself; a required field added to one of those inputs fails it Done (2026-11-30): `server/trpc/mobile-contract.test.ts` finds the app's calls (`trpc.<group>.<name>.query(…)` or `.mutate(…)` in `apps/mobile/src`, its tests aside; a file with a `.query(` or `.mutate(` it can't read fails the test) and pins each operation's method, access and its input's and output's JSON Schemas (`z.toJSONSchema`) in `mobile-contract.json` beside it, the 16 operations the app calls today, with Vitest's file snapshot; a difference fails with the rule (an operation also leaves the file only once no released build calls it) and the command that updates the file
 - [x] H4. AGENTS.md's promises: each claim in AGENTS.md and the skills that a check enforces something ("fails until", "checks", "typecheck fails") is traced to the check. A claim with none gets the check or is reworded (T12's review found two). And one rule added: an owners' and admins' page lives under `customize/`, `settings/(admin)/` or `setup/`, where the page test opens it as a member Done (2026-11-30): every such claim in AGENTS.md, pr-watch and test-audit traced to its check, and the matrices' rows, the sorted lists and the migrations rule proved by breaking each once. Two were wider than their checks and are reworded: `sorted-lists.test.ts` sorts `procedures` and the operations matrix, not `PUBLIC_PROCEDURES` or `PORTAL_PROCEDURES`; the operations matrix's internal rows make a real call but assert no refusal (the authorization matrix does). test-audit's page owner is the workspace's pages, and its last mentions of server actions are gone. The admins' page rule is in AGENTS.md
 
+## Onboarding and Home (asked 2026-12-01)
+
+A new project's first hour doesn't lead to the moments that show Tuti working. "Get set up" starts with the widget, which needs a deploy and opens with nothing in it; single sign-on comes third, before there is anything to sign in to; nothing leads a team to ask the AI a question it answers from their own articles; and an import skipped in the first run is never offered again. The first run asks for the widget's snippet and the team's invites before there is anything to show either of them. And Home counts what waits without saying whether things are getting better.
+
+Decided (2026-12-01), from mocks of each:
+
+- **What goes where.** The first run holds only what one person answers in a tap, right away. Everything that takes doing, waiting or someone else (a deploy, a merged pull request, a teammate, an import finishing) is a step of "Get set up" on Home.
+- **The first run is three screens:** where you're coming from, what you'll use, and your logo and colour. Each is one question, with the portal live beside it (under it on phones), taking the logo and colour as they change. The widget's snippet and the team's invites leave it for "Get set up".
+- **"Get set up" is ten steps in three stages**, in the order a team does them. See it work (alone, no code): import from your old tool, add your logo and colour, publish an article, ask the AI a question, connect GitHub, publish an update. Go live (needs their site or email): add the widget, set up the support inbox, set up single sign-on. Bring the team: invite your team. What the team said it will use still decides which steps show. A step can be skipped, and then counts as done: a team that will never set up single sign-on isn't left with a checklist that can't finish.
+- **The next step gets the room:** every step in a quiet list by stage, and beside it the next one with a line on what it gives, its button, Skip and a picture of the result. Open until "See it work" is done, then one line that opens it again; once every step is done, a line that can be hidden.
+- **Home's numbers are the last 30 days against the 30 before:** conversations, the share the AI answered, the time to a first reply, and searches that found nothing, each with its change (coloured by better or worse, not up or down) and a line, as Reporting's tiles. On a plan without Reporting they are made-up numbers behind the card that says so, as on Reporting. The numbers follow what the team said it will use and what the server can do, as the steps do. For every team, the first four tiles that apply, in this order: conversations (Support), the share the AI answered (Docs or Support, where the server's AI can answer), the time to a first reply (Support), searches that found nothing (Docs), article views (Docs), new posts (Feedback), votes (Feedback). So a team using everything sees the four above, or article views in the AI's place on a server whose AI can't answer; a team using only Feedback sees two tiles, new posts and votes; and with none that apply (a team that picked only Changelog) there is no numbers card at all.
+- **What waits is one list**, oldest first, each row saying what it is and carrying its own button, with filters above it by kind. Trending feedback sits beside it.
+- **Not doing:** the picks in "What will you use?" changing what the portal shows; a custom domain as a step (it's offered where an import ends, when old links need redirecting).
+
+- [ ] O1. The steps (server): `homeOverview`'s steps in the order above, each with its stage, never reordered by what's done. New done checks: an import that finished, a logo or a colour of the project's own, and a question the AI answered (recorded once on the project when it first answers one, as the widget's first visit is, so deleting old questions never unticks it; shown to a team that picked Docs or Support, and only where the server's AI can answer, as Connect GitHub is only where GitHub can be connected). Skipped steps on the project (`setupSkipped`, a new column), added one at a time by an optional field on `project.update`, so two people's skips both stay. Projects that exist when this lands have the three new steps skipped by its migration: one that finished setting up doesn't get "Get set up" back. The widget's step opens Settings → Widget; "Publish an update" opens a new entry, as today. Home keeps its cards, reading the new list
+- [ ] O2. "Get set up" on Home as decided: the list by stage, the next step with its picture (ten, drawn with the app's tokens, no image files), Skip, any step opened from the list; on phones the picture, the step, then the list behind "All steps"; the one-line form once the first stage is done; the finished line
+- [ ] O3. Home's numbers over the last 30 days against the 30 before, with Reporting's tiles and reports, picked by what the team uses and the server can do as decided (new posts and votes counted the same way, by day with the days before); each opens its list or its Reporting page
+- [ ] O4. "Waiting on you": the one list with its filters (`?show=`), replacing the groups of "Needs your attention"; Autopilot's scheduled rows keep Publish now and Stop. `docs/design.md`'s rule for a card listing several kinds of thing no longer names Home: it says the one list, and keeps the grouped form for the panes that still use it; the Group label row's example names a pane that still has group labels
+- [ ] O5. Trending feedback beside the list (under it on phones), each post with a bar for its votes this week; the line beside Home's title goes; `docs/design.md` says how Home is laid out
+- [ ] O6. The first run's frame: every screen as one question on the left with the live portal beside it (under it on phones), and bars for where you are in place of "Step 1 of 4". The screens' own content stays as it is. `docs/design.md`'s rule for a pane of one form names Setup: it says Setup's layout instead, and keeps the centred form for New project, Account and Welcome
+- [ ] O7. "Where are you coming from?": the tools as tiles with a logo and a name, the picked tool's key or address under them, the rest behind "Choose what to import". "Starting fresh" records the import step as skipped (O1): it stays in "Get set up", ticked, and Settings → Import is where to change one's mind
+- [ ] O8. "What will you use?": all four ticked to begin with, a short line each, and sample content offered only to a team with no import started (Skip and "Starting fresh" both count)
+- [ ] O9. "Make it yours" as the third screen (logo and colour, saved as Settings → Branding saves them), ending on Home; the widget and team screens go, their addresses opening Settings → Widget and Settings → Team
+- Tests: database tests for each done check, the order, Skip (two at once both stay), a finished project staying finished, and Home's numbers (for a team using everything, with and without a server whose AI can answer; one using only Feedback; and one using only Changelog, which has none); the new-project journey goes through the three screens and ends on Home with its steps ticked; Home's journey skips a step and filters the list
+
+## Less text, one look: the sixth screen review (asked 2026-12-01)
+
+Many screens carry so much explanation that they look busy, and the same job is drawn in different ways from one screen to the next. Every screen of the team's app was reviewed against two questions: is each element consistent with the rest of the app, and can the screen do its job with much less text. Home and the first run are in "Onboarding and Home"; this is the rest.
+
+Decided (2026-12-01), from before-and-after mocks of each screen:
+
+- **A pane's title stands alone.** No line beside it saying what the page is for: the pages without one already read fine, and on narrow panes the line squeezes the breadcrumb. `docs/design.md`'s rule that asks for the line changes. Where the line held a rule, the rule goes behind an ⓘ or stays in the help center.
+- **A row has one short line, for what you need on each visit.** Anything else is behind its ⓘ (`InfoTip`). Never both saying the same thing.
+- **One name per thing:** "Searches that found nothing" where it stands alone and "Found nothing" beside "Searches"; "Needs reply" (the Inbox's view, its status and the API's name; Home's group and number follow it); "First reply"; "Internal note"; "Needs triage".
+- **One component per job:** the app's chevron for every fold (not the browser's triangle), one look per status, ghost buttons for an action repeated on every row, "+ Add …" for adding to a list, and empty states that are a short title with no full stop and no line explaining the feature.
+- **Rarely used tools fold away** behind a button or an ⓘ.
+- **How it's split:** cuts that only change words go together by area, a PR each; a change to a screen's layout or to a component gets a PR of its own.
+- **Not doing:** a user's page keeps its properties first, as it is.
+
+Shared:
+
+- [ ] C1. Settings: no line beside a page's title, on the 20 pages that have one (and above the cards on phones); `docs/design.md`'s rule for a pane's title
+- [ ] C2. Feedback, Docs and Changelog: no line beside the title on Boards, Roadmap, Users, Docs' overview, a collection, a collection's settings and the Changelog's list
+- [ ] C3. AI model rows (Settings → Changelog, AI answers, Inbox, Autopilot): the models' names behind the row's ⓘ, so the row is one line
+
+Account and sign-in:
+
+- [ ] C4. Words: the command menu ("New post"; no foot of key hints); Licenses (no intro; "No licenses yet", "Redeem one from your AppSumo account."); Welcome (the two lines under the bird and in the card go); Sign in takes Sign up's headline, "Ship code. Your help center keeps up.", and loses "Welcome back."; Sign up loses "Start collecting feedback in minutes."
+
+Feedback:
+
+- [ ] C5. Feedback's list: the section pane loses "Needs triage" and its Statuses group (the pills under the title filter the same, with counts); a row's board moves into its meta line in sentence case (a line of its own on phones); the "Open" group is "Needs triage", as its pill; the no-match state is its title and Clear search
+- [ ] C6. Boards: a card's two stats and divider become one muted line ("10 posts · 7 open · /feedback/feature-requests ↗"); "New board" gets its plus; the new board dialog loses its three explanation lines
+- [ ] C7. Roadmap: the lines under Planned and In progress go, Completed's is "Last 90 days" beside its heading so the columns start level, and each status has the icon Feedback gives it
+- [ ] C8. A post: "No description." isn't shown; the side's "Properties" label goes; votes show once; "Email 41 voters"; a completed post's "No comments yet. Reply to tell its voters what's next." goes
+
+Inbox:
+
+- [ ] C9. The Inbox's overview pane: titled "Overview", without the "Open a conversation" heading and hint; its numbers at the top as one strip (Needs reply in the highlight colour, First reply over the last 30 days, New this week), one card down to the pane's width; the list's "All conversations stay here." goes; empty views are "Nothing's with the AI" and "No spam" alone; a conversation's "Note" is "Internal note", as a post's; Home's group and number, and `docs/design.md`'s example, say "Needs reply"
+
+Docs:
+
+- [ ] C10. Docs' overview and a collection: the footer line and "Readers see the published version until you publish." go; "Review Autopilot edit" is "Review"; Verify is one line, "Check articles against your code", with "Verify all"; a collection's "Drag rows to reorder them; readers see this order." goes
+- [ ] C11. The article editor: the published date moves into the pill's tooltip; a new article loses "Not saved yet", its summary's hint becomes the placeholder "Shows in search results and link previews", and its body's is "Type / for headings, lists and more"; History loses its explanation and its empty state is "No earlier versions yet"
+- [ ] C12. The Verify panel: "Checked 3 minutes ago"; the counts row goes; "Fix ready" with "Review"; "How it works" behind an ⓘ beside "Verify"
+
+Changelog:
+
+- [ ] C13. The entry editor: the cover's drop hint goes (the size in its button's tooltip); "All users" under "Everyone" and the "Ships" label over "Posts" go; the body's placeholder is "What's new, and how to use it"; comments say "No comments yet", and nothing on a draft; the email row says "Not sent"; on phones the title wraps; pull requests show five, then "Show 12 more"
+
+Autopilot:
+
+- [ ] C14. A post's review and the pull request popover: the reach on the status line ("Stays In progress · 42 followers") in place of "Waits for you: …"; "Open the post" as the small outline button; "(waits)" goes; completing keeps one line on its email, with "Add a comment to the email (optional)" in the box; the popover loses what its chip and the page say, and "Its activity" is "Activity"
+- [ ] C15. An article's review: "What changed" folds with the app's chevron; a new article's opens on "Article", without "A new article, in no collection"
+- [ ] C16. Activity: "Nothing to do · 1" as a group label with the app's chevron; "Changelog: Next release"; an item's "Why" with the app's chevron
+
+Reporting:
+
+- [ ] C17. Every report: a tile is its label, number and change (no second line), "Changes are on the 30 days before." goes, and so do the dates beside the range menu
+- [ ] C18. Searches, Feedback and Unanswered questions: the lines under the lists' titles go; "Write an article" and "Dismiss" are ghost buttons; the "No matching article" badge on every row goes
+- [ ] C19. AI conversations: only the exceptions keep a badge (no "Answered" on every row), and "Latest conversations" with its pills sits inside the list's section. Conversations: where they began is "Widget", "Passed from AI" and "API"
+
+Settings:
+
+- [ ] C20. Single sign-on: the three step cards go behind the row's ⓘ; the prompt block says "Paste into your coding agent."; the return address's line goes behind its ⓘ
+- [ ] C21. Import (after O7, which shares its component): "What to bring"'s right-hand lines go (each row has its ⓘ); the line saying where the key is goes (the link stays)
+- [ ] C22. Changelog: the Cover's two lines become one ⓘ beside "Cover"
+- [ ] C23. Languages and Glossary: "What your team writes in."; "Only English so far."; Terms' ⓘ holds what the Glossary's line and footer said; "No terms yet."
+- [ ] C24. One line a row: Widget's "Announcement popup"; Who's asking's "Totals a property over each post's voters." with the rest behind ⓘ; Inbox and email's "Read in your language, reply in theirs." (the credits note behind ⓘ) and "What your team reads and writes."; Developers' "No webhooks yet."; Billing's Usage line goes (the table has both numbers)
+- [ ] C25. Spam: "Matching new conversations go to Spam." goes; "The AI checks what the rules miss."; "Try a message" is one row with "Try it", opening its form in a dialog
+- [ ] C26. A new workflow: When's and If's lines go behind ⓘ; "One that's off never runs." and the summary that repeats the form go; "+ Add action"
+- [ ] C27. Autopilot and Advanced tuning: "Link posts"; "2 of its last 2 updates kept as written." (one: "Its one update so far was kept as written."); each tuning row's trade-off behind its ⓘ
+- [ ] C28. Screenshots: the lines that restate their labels go; Window's sizes and the proxy's cost go behind ⓘ; Test says "Takes a few minutes."
+- Tests: each PR updates the journeys and tests that name a text it changes, and adds one where behaviour changes (a fold, a dialog, a tab opened first)
+
 ## Later
 
 - [ ] The app host's hourly limit on emailed links (`SIGN_IN_LINKS_PER_PORTAL_PER_HOUR`, shared by password resets) is one count for the whole server: on a server with many teams it wants a limit of its own, or none beside the per-address and per-visitor ones
