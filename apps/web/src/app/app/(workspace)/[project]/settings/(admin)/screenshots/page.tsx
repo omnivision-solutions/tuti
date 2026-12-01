@@ -17,7 +17,7 @@ export default async function ScreenshotsSettingsPage(props: PageProps<"/app/[pr
   // Owners and admins only (screenshotSettings.get): anyone else gets a 404.
   const settings = await trpc.screenshotSettings.get({ project: slug });
   return (
-    <SettingsPane title="Screenshots" description="Screenshots of your app, taken by an agent that signs in to it">
+    <SettingsPane title="Screenshots">
       {settings.available ? (
         <ScreenshotSettings projectSlug={slug} settings={settings} aboutMax={MAX_ABOUT} />
       ) : (

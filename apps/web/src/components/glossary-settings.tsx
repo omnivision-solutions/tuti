@@ -44,7 +44,7 @@ const plural = (count: number, one: string, many: string) => (count === 1 ? `1 $
  */
 export function GlossarySettings(props: { projectSlug: string; languages: Language[]; terms: GlossaryTermInput[]; hash: string }) {
   return (
-    <SettingsPane title="Glossary" description="Words kept as they are, or always translated one way." back={{ href: `/app/${props.projectSlug}/settings/languages`, label: "Languages" }}>
+    <SettingsPane title="Glossary" back={{ href: `/app/${props.projectSlug}/settings/languages`, label: "Languages" }}>
       <GlossaryEditor {...props} />
     </SettingsPane>
   );
@@ -194,6 +194,7 @@ function GlossaryEditor({ projectSlug, languages, terms, hash }: { projectSlug: 
     >
       <SettingsCard
         title="Terms"
+        info="Words kept as they are, or always translated one way."
         count={rows.filter((row) => row.term.trim()).length}
         action={
           <Button id={addId} type="button" variant="outline" size="sm" onClick={add}>

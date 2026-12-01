@@ -8,12 +8,13 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 /**
  * Settings as row cards (docs/design.md → Settings rows): a group's title, then one card of `SettingRow`s divided by
  * lines. No cards inside it. A list's card says how many it holds beside its title (`count`) and has its "Add" button
- * at the title's right (`action`).
+ * at the title's right (`action`). `info`: what the card's rule is, behind an ⓘ beside its title.
  */
 export function SettingsCard({
   title,
   count,
   description,
+  info,
   action,
   children,
   className,
@@ -21,6 +22,7 @@ export function SettingsCard({
   title?: ReactNode;
   count?: number;
   description?: ReactNode;
+  info?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -30,10 +32,13 @@ export function SettingsCard({
       {title && (
         <div className="flex items-end justify-between gap-3">
           <div className="flex min-w-0 flex-col">
-            <h2 className="text-base font-semibold">
-              {title}
-              {count !== undefined && <> <span className="font-normal text-muted-foreground">{count}</span></>}
-            </h2>
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-base font-semibold">
+                {title}
+                {count !== undefined && <> <span className="font-normal text-muted-foreground">{count}</span></>}
+              </h2>
+              {info && <InfoTip>{info}</InfoTip>}
+            </div>
             {description && <p className="text-sm text-muted-foreground">{description}</p>}
           </div>
           {action}

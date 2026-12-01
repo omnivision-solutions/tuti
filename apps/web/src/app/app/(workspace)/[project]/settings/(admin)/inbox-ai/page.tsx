@@ -28,7 +28,7 @@ export default async function InboxAiSettingsPage(props: PageProps<"/app/[projec
     trpc.support.get({ project: slug }),
   ]);
   return (
-    <SettingsPane title="Inbox" description="AI drafts, summaries and translation in the Inbox">
+    <SettingsPane title="Inbox">
       <SettingsCard>
         <AiModelSetting {...model} />
         <AiModelSetting {...translation} label="Translation model" />

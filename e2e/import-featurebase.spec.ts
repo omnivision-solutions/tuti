@@ -175,8 +175,6 @@ test("after setup, Settings → Import brings what's in Featurebase across any t
   // Only the tools to import from: starting fresh is the first run's.
   await expect(owner.getByRole("radio", { name: /^Featurebase/ })).toBeChecked();
   await expect(owner.getByRole("radio", { name: /^Starting fresh/ })).toHaveCount(0);
-  // Said once, beside the title: importing again brings only what's new.
-  await expect(owner.getByText("Run it again any time: only what's new comes across").filter({ visible: true })).toHaveCount(1);
   // The tools are a grid of logos, four a row: what each brings is its tooltip, and the checklist below.
   const tile = (name: string) => owner.getByRole("radio", { name, exact: true });
   await expect(owner.locator("label").filter({ has: tile("Featurebase") })).toHaveAttribute("title", "Bring your team, users, feedback, help center and inbox across with an API key.");
