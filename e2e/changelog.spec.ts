@@ -107,6 +107,15 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
     title.evaluate((box, composing) => !box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: composing, bubbles: true, cancelable: true })), isComposing);
   expect(await enterHeld(true)).toBe(false);
   expect(await enterHeld(false)).toBe(true);
+  // A line break pasted mid-title becomes a space, and the caret stays after the paste, not at the end.
+  await title.fill("Dark mode here");
+  await title.evaluate((box: HTMLTextAreaElement) => box.setSelectionRange(10, 10));
+  await title.evaluate((box: HTMLTextAreaElement) => {
+    box.setRangeText("is\n", box.selectionStart, box.selectionEnd, "end");
+    box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+  await expect(title).toHaveValue("Dark mode is here");
+  expect(await title.evaluate((box: HTMLTextAreaElement) => box.selectionStart)).toBe("Dark mode is ".length);
   await title.fill("Dark mode is here");
   // Done typing the title (the bar steps aside while text is typed).
   await title.blur();
