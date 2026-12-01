@@ -220,7 +220,11 @@ function Menu({ projectSlug, items, onClose }: { projectSlug: string; items: Com
                 <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                 {/* The meta (an email, say) goes under the title when both don't fit; long ones wrap. */}
                 <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2">
-                  <span className="min-w-0 break-words">{option.title}</span>
+                  <span className="min-w-0 break-words">
+                    {option.title}
+                    {/* "New post" leaves for the portal, in a new tab. */}
+                    {option.external && <span className="sr-only"> (on your portal, opens in a new tab)</span>}
+                  </span>
                   {option.meta && <span className="min-w-0 text-xs break-all text-muted-foreground">{option.meta}</span>}
                 </span>
               </div>
