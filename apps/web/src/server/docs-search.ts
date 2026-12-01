@@ -153,8 +153,9 @@ export async function searchForReader(
 /**
  * searchDocs in the page's language (docs/plan.md L10): at another language's address, the articles found by their
  * translations there (current ones only: never a version made from an older English text), at their slug there and marked
- * as in it; then the rest the default language's search finds (and API references' operations), in the team's words (one
- * translated there links to its page there). At the default language's address, searchDocs as it is.
+ * as in it; then the rest the default language's search finds (and API references' operations): one with a current version
+ * there listed as that version (ownSlugs: in the team's words), the others in the team's words. At the default language's
+ * address, searchDocs as it is.
  */
 export async function searchFor(projectId: string, query: string, limit: number, reader: Reader, options: SearchOptions): Promise<DocsSearchResult[]> {
   const { language, prefix } = options.page ?? (await portalLanguage());
