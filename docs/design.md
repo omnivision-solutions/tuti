@@ -382,7 +382,7 @@ the list picks none to approve at once.
   pane's width (`@container/docs-page`, so the tree's width counts), not the window's: "View on help center" is an
   outline button in words, under More actions in a pane under 44rem, where Add content is its "+". An article's editor keeps its title in its text (`titleInForm`: the header's heading for
   screen readers); its header row has the way back, then the publishing state and live Open link, Saved (Save while there
-  are edits), Publish and More actions; a published article's date is in its pill's tooltip (in words beside the Unpublished changes pill). As the editor's pane narrows (a container query on it, not the window: the tree's
+  are edits), Publish and More actions; a published article's date opens from its pill on hover or a press (in words beside the Unpublished changes pill). As the editor's pane narrows (a container query on it, not the window: the tree's
   width and the tools count) the details beside the badge (when it was edited, how it's listed) and Open go first, then the badge, and the Unpublished changes pill becomes its
   dot. New and saved articles use the same inset thresholds for editor padding and formatting controls.
   The formatting row stays pinned while the article body scrolls. Settings,

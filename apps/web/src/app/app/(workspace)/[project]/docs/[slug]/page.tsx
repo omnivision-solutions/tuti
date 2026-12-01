@@ -19,7 +19,7 @@ import { ArticleVerify } from "@/components/article-verify";
 import { ArticleTools } from "@/components/article-tools";
 import { DocsMore, DocsPageHeader } from "@/components/docs-page-header";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { type Listing, LISTING_LABELS } from "@/lib/article-listing";
 import { formatDay, timeAgo } from "@/lib/format";
 import { pageTitle } from "@/lib/page-title";
@@ -141,14 +141,14 @@ export default async function ArticlePage(
                 {article.changes ? (
                   <span id="article-state-tools" className="relative" />
                 ) : published ? (
-                  // The date on hover or focus, and read with the pill.
-                  <Tooltip>
-                    <TooltipTrigger render={<span className="flex" tabIndex={0} />}>
+                  // The date on hover or a press (as InfoTip), and read with the pill.
+                  <Popover>
+                    <PopoverTrigger openOnHover className="flex rounded-4xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <ArticleStateBadge state="published" />
                       <span className="sr-only"> {published}</span>
-                    </TooltipTrigger>
-                    <TooltipContent>Published {published}</TooltipContent>
-                  </Tooltip>
+                    </PopoverTrigger>
+                    <PopoverContent align="center" className="px-3 py-1.5 text-xs">Published {published}</PopoverContent>
+                  </Popover>
                 ) : (
                   <ArticleStateBadge state="draft" />
                 )}
