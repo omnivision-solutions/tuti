@@ -420,6 +420,7 @@
     "apiKeyQuery": "Clé d’API dans le paramètre de requête <code>{name}</code>",
     "apiKeyCookie": "Clé d’API dans le cookie <code>{name}</code>",
     "authorization": "Autorisation",
+    "authorizations": "Autorisations",
     "or": "ou",
     "and": "et",
     "orNone": ", ou aucune",

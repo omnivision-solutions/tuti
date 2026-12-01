@@ -420,6 +420,7 @@
     "apiKeyQuery": "API-sleutel in de queryparameter <code>{name}</code>",
     "apiKeyCookie": "API-sleutel in de cookie <code>{name}</code>",
     "authorization": "Autorisatie",
+    "authorizations": "Autorisaties",
     "or": "of",
     "and": "en",
     "orNone": ", of geen",

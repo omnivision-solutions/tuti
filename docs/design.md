@@ -484,7 +484,7 @@ the list picks none to approve at once.
   - **Accent.** "Green" on the portal means the project's accent (Settings → Branding), Tuti's green only when it has
     none: `brandCss` (`lib/colors.ts`) sets `primary`, its text, the focus `ring` and the `soft` tint and its text (at
     Tuti's own tints' lightness in each mode, in the accent's hue) on the portal's pages and the widget's panel. Used
-    sparingly: the accent is only the letter mark, the page's one filled primary, links, a docs article's collection over its title, focus rings, toggles that are
+    sparingly: the accent is only the letter mark, the page's one filled primary, links, a docs article's collection over its title (an API operation's group), an API operation's field names and its path's parameter chips, focus rings, toggles that are
     on, a vote cast (its soft tint and a thin inset ring in it, the chevron in the accent: never a fill alone, as a grey or
     black accent's tint is near the grey; your own changelog reaction the same), the open part's underline in the header, the docs "On this page" section being read (its name and dot), the docs tree's current page (its text, a little heavier, no fill), the team's replies (a soft tint),
     the widget's header and launcher (unless Settings → Widget gives it a colour of its own, or the accent wouldn't stand
@@ -500,8 +500,8 @@ the list picks none to approve at once.
     Lists are rows on the paper; hairlines only between rows, in `divider` (every default border on the portal is one;
     lighter than a control's edge), and the header's bottom line, the changelog's timeline
     and `kbd` keep theirs. No rule under a page's header or above the footer. Asides (empty states, "Can't find it?",
-    callouts, tags) are fills, not outlines. Controls keep their edges: fields and search boxes (`border-input`) and
-    focus rings. Secondary buttons are grey fills without an edge (the `outline` Button variant takes the `secondary`
+    callouts, tags) are fills, not outlines. Controls keep their edges: fields and search boxes (`border-input`),
+    focus rings, and an API operation's request bar (a hairline `divider` box holding Try it, as Mintlify's: no card shadow). Secondary buttons are grey fills without an edge (the `outline` Button variant takes the `secondary`
     look there, by the `portal:` variant), round icon buttons too; filter pills (`FilterPills`) have no outline, the
     others muted text on the paper and the picked one the neutral fill; vote boxes and counts are grey fills (voted the
     `soft` tint with a 1px inset ring in the accent, a completed idea's the Completed tint). The page keeps the scrollbar's room (`scrollbar-gutter:
@@ -686,6 +686,17 @@ the list picks none to approve at once.
     (79rem, from 1536px 97rem) from the logo's left edge. An API operation's page is centred right of the tree, at most
     61rem (79rem from 1536px), and from 1536px gives the extra room
     to both of its columns there: the examples three-quarters as wide as the page, at least 26rem (26rem below 1536px).
+    Its text, as Mintlify's: the group's name small in the accent over the title (34–36px at 550, Copy page at its right,
+    under it on phones), the description's first sentence under it at 18px in `reading` (when it opens with plain words and
+    doesn't repeat the title), then the request as one hairline-bordered rounded box the column's width: the method a
+    pill in its colour's tint, the path in monospace with each `{parameter}` a small accent-tinted chip, Try it the accent
+    button with a play icon at the right. The rest of the description follows as an article's text (16px/28px). Then
+    Authorizations, Path and Query parameters, Headers, Body (its content type in monospace at the heading's right) and
+    Responses, each a 19px semibold heading over a hairline; a field a row between hairlines: its name in the accent's
+    monospace (600), grey chips for its type and where it goes (`string`, `header`, `enum<string>`), "required" a red-tinted
+    chip, its description at 15px/24px, its limits, default and allowed values as chips under it, and "2 properties" a
+    small outlined toggle opening the nested rows behind a rule. A response's row: its status's dot and code, its
+    description, its content type at the right.
     The examples are cards (Mintlify's) that stay in view under the header as the page scrolls, from 1280px: the request
     (the operation's name at 13px medium, the language as a compact dropdown, Copy as an icon), then the responses
     (statuses as tabs, the picked one in the accent with an underline, and Copy); a GraphQL operation's variables get a

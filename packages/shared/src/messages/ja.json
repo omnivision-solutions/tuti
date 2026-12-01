@@ -420,6 +420,7 @@
     "apiKeyQuery": "<code>{name}</code> クエリパラメーターの API キー",
     "apiKeyCookie": "<code>{name}</code> Cookie の API キー",
     "authorization": "認可",
+    "authorizations": "認可",
     "or": "または",
     "and": "と",
     "orNone": "、またはなし",

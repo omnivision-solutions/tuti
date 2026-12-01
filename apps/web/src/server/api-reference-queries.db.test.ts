@@ -61,6 +61,7 @@ paths:
     post:
       tags: [Posts]
       summary: Create a post
+      description: Adds a post to a board. It starts in the board's first status.
       security: [{}, { key: [] }]
       requestBody:
         required: true
@@ -191,8 +192,14 @@ describe("an operation's page", () => {
     expect(page).toMatchObject({ kind: "reference", tab: "api", restricted: false, reference: { name: "Reference", treeStyle: "FOLDERS" } });
     expect(page?.operations.map((o) => o.slug)).toEqual(["get-a-post", "create-a-post", "purge"]);
     const text = await pageText("get-a-post");
-    // The reference's name over the title links to its page.
-    expect(text).toContain('"href":"/docs/reference","className":"truncate hover:text-foreground","children":"Reference"');
+    // Its group over the title, in the accent.
+    expect(text).toContain('"className":"-mb-1 truncate text-sm font-medium text-primary","children":"Posts"');
+    // Its description opens with Markdown a cut would break: no lead, all of it under the request.
+    expect(text).not.toContain('"id":"article_summary"');
+    // One of plain words: its first sentence the lead under the title, the rest under the request.
+    const create = await pageText("create-a-post");
+    expect(create).toContain('"id":"article_summary","className":"text-lg leading-7 break-words text-reading","children":"Adds a post to a board."');
+    expect(create).toContain("It starts in the board's first status.");
     for (const shown of ["Get a post", "/posts/", "{number}", "Path parameters", "Query parameters", "expand", "at least 1", "Bearer token", "No such post", "curl ", "import requests", `Dark ${SECRET} mode`, "Create a post", "Admin"]) {
       expect(text).toContain(shown);
     }
@@ -240,6 +247,8 @@ describe("an operation's page", () => {
     const optional = await pageText("create-a-post");
     expect(optional).toContain('"Bearer token"');
     expect(optional).toContain(", or none");
+    // Not required, beside unsigned (its body's field is).
+    expect(optional.match(/"children":"required"/g)).toHaveLength(1);
     // A way that needs a scheme the reference can't describe isn't named by the rest of it: the token alone isn't enough.
     await addTags();
     const partly = await pageText("set-the-tags", "tags");
@@ -260,10 +269,40 @@ describe("an operation's page", () => {
     expect(half).not.toContain("Bearer token");
     // (The request example still sends the key: it's one of what the way needs.)
     expect(half).not.toContain('"children":"Authorization"');
+    // Beside a way left out, the shown one isn't "required" (the operation has no required field: any chip is the token's).
+    doc.operations.find((o) => o.slug === "list-the-tags")!.auth = [["key", "ghost"], ["key"]];
+    await prisma.apiReference.update({ where: { id: row.id }, data: { doc: doc as never } });
+    const beside = await pageText("list-the-tags", "tags");
+    expect(beside).toContain('"Bearer token"');
+    expect(beside).not.toContain('"children":"required"');
     // None listed: it needs none, or one the reference doesn't show, so the page says nothing either way.
     const unlisted = await pageText("purge");
     expect(unlisted).toContain("/admin/purge");
     expect(unlisted).not.toContain("Authorization");
+  });
+
+  test("names each scheme's key with where it's sent, and the scheme's own description", async () => {
+    // A bearer token goes in a header.
+    expect(await pageText("get-a-post")).toContain('"children":"header"');
+    await call(createApiReference, as(), {
+      name: "Keys",
+      tab: "api",
+      spec: `
+openapi: 3.1.0
+info: { title: Keys, version: "1" }
+components:
+  securitySchemes:
+    key: { type: apiKey, in: query, name: api_key, description: From your settings }
+security: [{ key: [] }]
+paths:
+  /ping: { get: { summary: Ping, responses: { "200": { description: ok } } } }
+`,
+    });
+    const text = await pageText("ping", "keys");
+    for (const shown of ['"children":"api_key"', '"children":"query"', "From your settings"]) {
+      expect(text).toContain(shown);
+    }
+    expect(text).not.toContain('"children":"header"');
   });
 
   test("sends examples to the team's base address when the spec's server has no host", async () => {
@@ -304,7 +343,7 @@ describe("a body or response that isn't an object", () => {
     await addTags();
     const text = await pageText("set-the-tags", "tags");
     // The body: an array of strings, each one of two.
-    for (const shown of ["application/json · array of string · at most 5 items", `Every ${SECRET} tag`, '"Default:"', '[\\"bug\\"]', "Each item: ", "at most 20 characters", '"Each item one of"', '\\"idea\\"']) {
+    for (const shown of ["application/json · array of string", '"children":"at most 5 items"', `Every ${SECRET} tag`, '"Default:"', '[\\"bug\\"]', "Each item: ", "at most 20 characters", '"Each item one of"', '\\"idea\\"']) {
       expect(text).toContain(shown);
     }
     // A field that's such an array says the same of its items, and an object says what it is over its fields.
@@ -313,9 +352,36 @@ describe("a body or response that isn't an object", () => {
       expect(list).toContain(shown);
     }
     // The response: a plain string, one of two.
-    for (const shown of ["text/plain · string", `The ${SECRET} outcome`, '"One of"', '\\"saved\\"', '\\"unchanged\\"']) {
+    for (const shown of ['"children":"text/plain"', '"children":"string"', `The ${SECRET} outcome`, '"One of"', '\\"saved\\"', '\\"unchanged\\"']) {
       expect(text).toContain(shown);
     }
+  });
+});
+
+describe("a field's chips", () => {
+  test("its type, enum<…> for set values, and its limits a chip each, a pattern whole even with a comma in it", async () => {
+    await call(createApiReference, as(), {
+      name: "Places",
+      spec: `
+openapi: 3.1.0
+info: { title: Places API, version: "1" }
+paths:
+  /places:
+    get:
+      summary: Find places
+      parameters:
+        - { name: city, in: query, schema: { type: string, maxLength: 40, pattern: "^[A-Z][a-z]+, [A-Z]{2}$", readOnly: true } }
+      responses: { "204": { description: Done } }
+`,
+      tab: "api",
+    });
+    const text = await pageText("find-places", "places");
+    for (const chip of ["at most 40 characters", "matches ^[A-Z][a-z]+, [A-Z]{2}$", "read-only"]) {
+      expect(text).toContain(`"children":"${chip}"`);
+    }
+    expect(text).not.toContain('"children":"[A-Z]{2}$"');
+    // A field with set values is an enum of its type.
+    expect(await pageText("get-a-post")).toContain('"children":"enum<string>"');
   });
 });
 
@@ -398,7 +464,7 @@ describe("a GraphQL reference", () => {
   test("its page: the field's arguments, the type it returns, and the query to send in the examples", async () => {
     await call(createApiReference, as(), {
       name: "Graph",
-      spec: `type Query {\n  "A ${SECRET} by its id."\n  post(id: ID!): Post\n}\ntype Post {\n  id: ID!\n  title: String\n}\n`,
+      spec: `type Query {\n  "A ${SECRET} by its id."\n  post(id: ID!): Post\n}\ntype Post {\n  id: ID!\n  title: String\n  status: Status!\n}\nenum Status {\n  OPEN\n  DONE\n}\n`,
       tab: "api",
     });
     const page = await apiReferencePage(project.slug, "graph");
@@ -409,6 +475,9 @@ describe("a GraphQL reference", () => {
     for (const shown of [`A ${SECRET} by its id.`, "Arguments", '"children":"id"', "ID!", "query", "curl ", "post(id: $id)", "post(id): Post", '"aria-label":"Returns"']) {
       expect(text).toContain(shown);
     }
+    // An enum is named by its own type, never enum<…>.
+    expect(text).toContain('"children":"Status!"');
+    expect(text).not.toContain("enum<");
     // Its kind beside its name in the tree and in the method box, in the help center's fixed hue for reading (A13).
     expect(text).toContain("[--method:var(--color-status-planned)]");
     // No signing line and no status rows: those are OpenAPI's.

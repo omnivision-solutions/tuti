@@ -955,12 +955,15 @@ paths:
     // An operation's page.
     await reader.goto("/de/docs/reference/get-a-post");
     await expect(main.getByRole("heading", { level: 1, name: "Get a post" })).toHaveAttribute("lang", "en");
-    await expect(main.getByText("Autorisierung Bearer-Token")).toBeVisible();
+    const signing = main.getByRole("region", { name: "Autorisierungen" }).getByRole("listitem");
+    await expect(signing).toContainText("Authorization");
+    await expect(signing).toContainText("Bearer-Token");
+    await expect(signing.getByText("erforderlich", { exact: true })).toBeVisible();
     await expect(main.getByRole("region", { name: "Pfadparameter" })).toContainText("erforderlich");
     const responses = main.getByRole("region", { name: "Antworten" });
     await expect(responses.getByText("The post")).toHaveAttribute("lang", "en");
     await expect(responses.getByText("1 Eigenschaft anzeigen")).toBeAttached();
-    await expect(responses.getByText("string · kann null sein")).toBeAttached();
+    await expect(responses.getByText("kann null sein", { exact: true })).toBeAttached();
     await expect(reader.getByRole("region", { name: "Beispielanfrage" })).toBeVisible();
     await expect(reader.getByRole("region", { name: "Beispielantwort" })).toBeVisible();
     await checkpoint(reader, "api-reference-in-german", { fullPage: false });
