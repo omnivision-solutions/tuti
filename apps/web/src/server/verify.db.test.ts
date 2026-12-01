@@ -470,8 +470,8 @@ test("a waiting Verify fix is on Home's list of what needs the team, opening its
   model.reply(CHECK);
   await call(verifyArticle, team(), { slug: article.slug });
   const home = await homeOverview(project.id, project.slug);
-  const autopilot = home.attention.find((group) => group.key === "autopilot");
-  expect(autopilot).toMatchObject({ total: 1, items: [expect.objectContaining({ title: "Your team", action: "Review", href: `/app/${project.slug}/autopilot/articles/${article.id}` })] });
+  expect(home.kinds.find((kind) => kind.key === "review")?.total).toBe(1);
+  expect(home.attention).toEqual([expect.objectContaining({ title: "Your team", action: "Review", href: `/app/${project.slug}/autopilot/articles/${article.id}` })]);
 });
 
 test("starting Verify while one runs returns it, even out of credits", async () => {
@@ -562,7 +562,7 @@ test("a Verify fix on a sample article isn't on Home: neither listed nor counted
   model.reply(CHECK);
   expect(await call(verifyArticle, team(), { slug: article.slug })).toMatchObject({ fix: { status: "waiting" } });
   const home = await homeOverview(project.id, project.slug);
-  expect(home.attention.find((group) => group.key === "autopilot")).toBeUndefined();
+  expect(home.kinds.find((kind) => kind.key === "review")).toBeUndefined();
 });
 
 test("a second execution of the same run (a redelivered job) does nothing: nothing read again, no second AI call", async () => {

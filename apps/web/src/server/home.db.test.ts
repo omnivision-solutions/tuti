@@ -60,30 +60,23 @@ test("Home: what needs the team by kind (oldest first) with its action, and this
   });
 
   const home = await homeOverview(project.id, project.slug);
-  // Customers waiting first, then posts to triage, then searches; each with how many wait and the list of them all.
-  expect(home.attention.map((group) => [group.key, group.total, group.href, group.items.map((item) => [item.title, item.action, item.href])])).toEqual([
-    [
-      "replies",
-      2,
-      `${base}/inbox`,
-      [
-        ["Can't log in", "Reply", `${base}/inbox/1`],
-        ["Reopened", "Reply", `${base}/inbox/3`],
-      ],
-    ],
-    [
-      "triage",
-      2,
-      `${base}/feedback`,
-      [
-        ["Dark mode", "Triage", `${base}/p/${old.number}`],
-        ["Exports", "Triage", `${base}/p/${fresh.number}`],
-      ],
-    ],
-    ["searches", 1, `${base}/reporting/searches`, [["“refund” found nothing (2 times)", "Write it", `${base}/docs/new?title=refund`]]],
+  // Each kind with how many wait and the list of them all (the filters), customers waiting first.
+  expect(home.kinds).toEqual([
+    { key: "replies", title: "Needs reply", total: 2, href: `${base}/inbox` },
+    { key: "triage", title: "To triage", total: 2, href: `${base}/feedback` },
+    { key: "docs", title: "Missing from docs", total: 1, href: `${base}/reporting/searches` },
   ]);
-  // "See all", except Reporting's Searches, which lists only the most searched: "Open Searches".
-  expect(home.attention.map((group) => group.link ?? "See all")).toEqual(["See all", "See all", "Open Searches"]);
+  // One list across kinds, oldest first, each with its action; a search says how often it was searched instead of its age.
+  expect(home.attention.map((item) => [item.kind, item.title, item.detail, item.action, item.href])).toEqual([
+    ["replies", "Can't log in", undefined, "Reply", `${base}/inbox/1`],
+    ["triage", "Dark mode", undefined, "Triage", `${base}/p/${old.number}`],
+    ["docs", "“refund”", "2 searches", "Write", `${base}/docs/new?title=refund`],
+    ["replies", "Reopened", undefined, "Reply", `${base}/inbox/3`],
+    ["triage", "Exports", undefined, "Triage", `${base}/p/${fresh.number}`],
+  ]);
+  // Filtered to one kind: only its rows, still oldest first.
+  const triage = await homeOverview(project.id, project.slug, "triage");
+  expect([triage.show, triage.attention.map((item) => item.title)]).toEqual(["triage", ["Dark mode", "Exports"]]);
   // Votes this week, most first: SSO's two and its author's own (cast today; not the one from ten days ago),
   // Exports' author's and Vera's, Dark mode's author's.
   expect(home.trending.map((post) => [post.title, post.thisWeek])).toEqual([
@@ -373,17 +366,21 @@ test("Home groups what needs the team, customers waiting first, five of each wit
   await prisma.conversation.create({ data: { projectId: project.id, number: 21, subject: "Reopened", status: "OPEN", origin: "API", lastMessageAt: ago(7) } });
 
   const home = await homeOverview(project.id, project.slug);
-  // A new article's draft each (no article yet): 104 to review, as To review counts them.
-  expect(home.attention.find((group) => group.key === "autopilot")?.total).toBe(104);
-  // Conversations, then Autopilot's posts and articles to review (To review's rows), then posts to triage (no
-  // duplicates: the one suggested is settled); at most three each.
-  expect(home.attention.map((group) => [group.key, group.title, group.total, group.items.length])).toEqual([
-    ["replies", "Needs reply", 21, 3],
-    ["autopilot", "To review in Autopilot", 104, 3],
-    ["triage", "New posts to triage", 2, 2],
+  // A new article's draft each (no article yet): 104 to review, as To review counts them. No duplicates: the one
+  // suggested is settled.
+  expect(home.kinds.map((kind) => [kind.key, kind.title, kind.total])).toEqual([
+    ["replies", "Needs reply", 21],
+    ["review", "To review", 104],
+    ["triage", "To triage", 2],
   ]);
-  // The oldest first: the one reopened by hand a week ago, then the day-old ones.
-  expect(home.attention[0]!.items[0]!.title).toBe("Reopened");
+  // All: the most recent eight across kinds, oldest first. The week-old conversation is too old to be among them.
+  expect(home.attention).toHaveLength(8);
+  expect(home.attention.map((item) => item.title)).not.toContain("Reopened");
+  expect(home.attention.map((item) => item.at.getTime())).toEqual(home.attention.map((item) => item.at.getTime()).toSorted((a, b) => a - b));
+  // One kind: its first eight, the oldest first: the one reopened by hand a week ago, then the day-old ones.
+  const replies = (await homeOverview(project.id, project.slug, "replies")).attention;
+  expect([replies.length, replies[0]!.title]).toEqual([8, "Reopened"]);
+  expect((await homeOverview(project.id, project.slug, "review")).attention).toHaveLength(8);
 });
 
 test("searches that found nothing, the most searched first as Insights lists them; one dismissed there leaves Home until searched again on a later day, then as new", async () => {
@@ -400,12 +397,11 @@ test("searches that found nothing, the most searched first as Insights lists the
   });
   const searches = async () => {
     const home = await homeOverview(project.id, project.slug);
-    const group = home.attention.find((g) => g.key === "searches")!;
-    return { titles: group.items.map((item) => item.title).slice(0, 2), total: group.total };
+    const { attention } = await homeOverview(project.id, project.slug, "docs");
+    return { titles: attention.map((item) => `${item.title} ${item.detail}`).slice(0, 2), total: home.kinds.find((kind) => kind.key === "docs")!.total };
   };
   // Named for what it counts (distinct queries), unlike the tile above, which counts every failed search.
-  expect(await searches()).toEqual({ titles: ["“refund” found nothing (3 times)", "“hellp” found nothing (2 times)"], total: 23 });
-  expect((await homeOverview(project.id, project.slug)).attention.find((g) => g.key === "searches")!.title).toBe("Queries that found nothing");
+  expect(await searches()).toEqual({ titles: ["“refund” 3 searches", "“hellp” 2 searches"], total: 23 });
 
   // Dismissed (as Insights' Gaps do, whatever the case and spacing).
   actAs(owner);
@@ -413,10 +409,10 @@ test("searches that found nothing, the most searched first as Insights lists the
   expect(await (await callerNow()).docs.dismissGap({ project: project.slug, question: "  Hellp " })).toEqual({ dismissed: "Hellp" });
   // Today, by the test's clock (the database's may have passed midnight).
   await prisma.docsGapDismissal.updateMany({ where: { projectId: project.id }, data: { dismissedAt: new Date() } });
-  expect(await searches()).toEqual({ titles: ["“refund” found nothing (3 times)", "“other 0” found nothing (1 time)"], total: 22 });
+  expect(await searches()).toEqual({ titles: ["“refund” 3 searches", "“other 0” 1 search"], total: 22 });
 
   // Searched again tomorrow: back, as new: its count and age start then.
   await prisma.docsFailedSearchDay.deleteMany({ where: { projectId: project.id, query: { startsWith: "other" } } });
   await prisma.docsFailedSearchDay.create({ data: { projectId: project.id, day: ago(-1), query: "hellp", count: 1 } });
-  expect((await searches()).titles).toEqual(["“refund” found nothing (3 times)", "“hellp” found nothing (1 time)"]);
+  expect((await searches()).titles).toEqual(["“refund” 3 searches", "“hellp” 1 search"]);
 });

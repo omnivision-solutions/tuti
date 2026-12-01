@@ -1,4 +1,4 @@
-import { prisma } from "@tuti/db";
+import { Prisma, prisma } from "@tuti/db";
 import { answersEnabled } from "@tuti/shared";
 
 import { githubConfig } from "@/lib/github";
@@ -7,6 +7,7 @@ import { progressWarning, treeOrder } from "@/lib/autopilot-words";
 import { autopilotTargets, emailedOnCompletion, emailedOnMove } from "@/server/operations/code-changes";
 import { awake } from "@/server/operations/conversations";
 import { portalAddress } from "@/server/custom-domains";
+import type { HomeKind } from "@/server/operations/home";
 import { failedSearchesSql, insightsSince } from "@/server/operations/docs-insights";
 import { supportDomain } from "@/server/inbound";
 import { hasOwnContent } from "@/server/sample-content";
@@ -14,15 +15,18 @@ import { hasOwnContent } from "@/server/sample-content";
 /** What needs the team (by kind, oldest first), what's left to set up and the trending feedback. */
 export type HomeOverview = Awaited<ReturnType<typeof homeOverview>>;
 
-/** How much each of "Needs your attention"'s groups lists; past it, "See all" opens its list. */
-const ATTENTION = 3;
+/** How many rows "Waiting on you" lists, for All and for one kind; past it, a kind's "See all" opens its list. */
+const ATTENTION = 8;
 const DAY = 86_400_000;
 
 /** One thing waiting for the team, with what to do about it. */
 export type AttentionItem = {
   key: string;
+  kind: HomeKind;
   at: Date;
   title: string;
+  /** What its muted line says after its kind, instead of its age (a search's "26 searches"). */
+  detail?: string;
   action: string;
   href: string;
   /** Autopilot's updates going out by themselves, with when the first goes (Publish now, Stop). */
@@ -32,14 +36,17 @@ export type AttentionItem = {
 
 /**
  * A project's Home (docs/plan.md, the redesign's step 3; its numbers are operations/home.ts's): what
- * needs the team, by kind in the order it matters (conversations needing a reply, Autopilot's posts and articles to review,
- * posts to triage, possible duplicates, docs searches that found nothing), each kind's oldest few (the
- * searches: the most searched) with their action and its list; "Get set up" while a step is neither done nor skipped (verifying the person's own email
+ * waits on the team as one list, oldest first (conversations needing a reply, Autopilot's posts and articles to review,
+ * posts to triage, possible duplicates, docs searches that found nothing), each with its action: with `show`, that kind's
+ * first few (as its own list ranks them: the oldest; Autopilot's in To review's order, the searches the most searched);
+ * without, the most recent few across kinds. With how many of each kind (its filter) and its list; "Get set up" while a step is neither done nor skipped (verifying the person's own email
  * isn't a step: the strip above every page in /app asks for it), with sample content offered until the project has content of its own; and the ideas with the most
  * votes this week.
  * Sample content (server/sample-content.ts) is left out of all of it.
  */
-export async function homeOverview(projectId: string, slug: string) {
+export async function homeOverview(projectId: string, slug: string, show?: HomeKind) {
+  // All: each kind's newest, the newest of them shown; one kind: its first few.
+  const order = show ? "asc" : "desc";
   const now = Date.now();
   const week = new Date(now - 7 * DAY);
   // Searches as Reporting → Searches counts them (the page their number opens): its days.
@@ -55,15 +62,15 @@ export async function homeOverview(projectId: string, slug: string) {
     await Promise.all([
     // Set back to Open by hand, one has no `waitingSince`: its last message says how long. Both kinds' oldest, merged below.
     Promise.all([
-      prisma.conversation.findMany({ where: { ...needsReply, waitingSince: { not: null } }, orderBy: { waitingSince: "asc" }, take: ATTENTION, select: conversationSelect }),
-      prisma.conversation.findMany({ where: { ...needsReply, waitingSince: null }, orderBy: { lastMessageAt: "asc" }, take: ATTENTION, select: conversationSelect }),
+      prisma.conversation.findMany({ where: { ...needsReply, waitingSince: { not: null } }, orderBy: { waitingSince: order }, take: ATTENTION, select: conversationSelect }),
+      prisma.conversation.findMany({ where: { ...needsReply, waitingSince: null }, orderBy: { lastMessageAt: order }, take: ATTENTION, select: conversationSelect }),
     ]).then((lists) => lists.flat()),
     prisma.conversation.count({ where: needsReply }),
-    prisma.post.findMany({ where: toTriage, orderBy: { createdAt: "asc" }, take: ATTENTION, select: { number: true, title: true, createdAt: true } }),
+    prisma.post.findMany({ where: toTriage, orderBy: { createdAt: order }, take: ATTENTION, select: { number: true, title: true, createdAt: true } }),
     prisma.post.count({ where: toTriage }),
     prisma.duplicateSuggestion.findMany({
       where: duplicate,
-      orderBy: { createdAt: "asc" },
+      orderBy: { createdAt: order },
       take: ATTENTION,
       select: { id: true, createdAt: true, post: { select: { number: true, title: true } }, original: { select: { title: true } } },
     }),
@@ -71,9 +78,9 @@ export async function homeOverview(projectId: string, slug: string) {
     // Autopilot's To review (posts and articles, the sidebar's count too), sample content left out.
     // In To review's order first, then without sample content: a sample row leading its board keeps the board's place.
     autopilotTargets(projectId).then(({ feedback, helpCenter }) => treeOrder([...feedback, ...helpCenter]).filter((target) => !target.sample)),
-    // The queries that found nothing in the last 30 days and weren't dismissed since, the one first seen longest ago first.
-    // The most searched first, as Reporting → Searches lists them (the page its link opens).
-    prisma.$queryRaw<{ query: string; count: number; firstDay: Date }[]>`SELECT * FROM (${failedSearchesSql(projectId, month)}) s ORDER BY count DESC, query LIMIT ${ATTENTION}`,
+    // The queries that found nothing in the last 30 days and weren't dismissed since: the most searched first, as Reporting →
+    // Searches lists them (the page its link opens); for All, the newest.
+    prisma.$queryRaw<{ query: string; count: number; firstDay: Date }[]>`SELECT * FROM (${failedSearchesSql(projectId, month)}) s ORDER BY ${show ? Prisma.sql`count DESC` : Prisma.sql`"firstDay" DESC, count DESC`}, query LIMIT ${ATTENTION}`,
     prisma.$queryRaw<[{ count: number }]>`SELECT count(*)::int AS count FROM (${failedSearchesSql(projectId, month)}) s`,
     prisma.project.findUniqueOrThrow({
       where: { id: projectId },
@@ -111,7 +118,7 @@ export async function homeOverview(projectId: string, slug: string) {
   ]);
 
   // Publish now on what completes a post emails people: Home asks first, saying how many.
-  const shown = targets.slice(0, ATTENTION);
+  const shown = (show ? targets : [...targets].sort((a, b) => b.since.localeCompare(a.since))).slice(0, ATTENTION);
   const completions = await prisma.codeChangeAction.findMany({
     where: { id: { in: shown.flatMap((target) => target.scheduled) }, kind: "RESOLVES", post: { status: { not: "COMPLETED" }, duplicateOfId: null } },
     select: { postId: true },
@@ -128,22 +135,23 @@ export async function homeOverview(projectId: string, slug: string) {
     emailedOnMove(projectId, progressing.flatMap((action) => (action.post && !completing.has(action.post.id) ? [action.post] : []))),
   ]);
 
-  // Each kind with the list that has them all (`link`: "See all" unless it says otherwise); kinds with nothing waiting are left out.
-  const attention: { key: string; title: string; total: number; href: string; link?: string; items: AttentionItem[] }[] = [
+  // Each kind with the list that has them all; kinds with nothing waiting are left out.
+  const everyKind: { key: HomeKind; title: string; total: number; href: string; items: AttentionItem[] }[] = [
     {
       key: "replies",
       title: "Needs reply",
       total: replyCount,
       href: `${base}/inbox`,
       items: replies
-        .map((c) => ({ key: `c${c.number}`, at: c.waitingSince ?? c.lastMessageAt, title: c.subject, action: "Reply", href: `${base}/inbox/${c.number}` }))
+        .map((c): AttentionItem => ({ key: `c${c.number}`, kind: "replies", at: c.waitingSince ?? c.lastMessageAt, title: c.subject, action: "Reply", href: `${base}/inbox/${c.number}` }))
         .sort((a, b) => a.at.getTime() - b.at.getTime())
-        .slice(0, ATTENTION),
+        // All takes the newest of every kind below.
+        .slice(0, show ? ATTENTION : undefined),
     },
     {
-      // To review's rows, in its order: a post or article each (whatever pull requests and Verify runs are behind it), opening its review.
-      key: "autopilot",
-      title: "To review in Autopilot",
+      // To review's rows: a post or article each (whatever pull requests and Verify runs are behind it), opening its review.
+      key: "review",
+      title: "To review",
       total: targets.length,
       href: `${base}/autopilot`,
       items: shown.map((target): AttentionItem => {
@@ -152,6 +160,7 @@ export async function homeOverview(projectId: string, slug: string) {
         const moving = progress.get(target.path.slice("feedback/".length))?.IN_PROGRESS ?? 0;
         return {
           key: `t${target.path}`,
+          kind: "review",
           at: new Date(target.since),
           title: target.title,
           action: "Review",
@@ -166,33 +175,43 @@ export async function homeOverview(projectId: string, slug: string) {
     },
     {
       key: "triage",
-      title: "New posts to triage",
+      title: "To triage",
       total: triageCount,
       href: `${base}/feedback`,
-      items: triage.map((p) => ({ key: `p${p.number}`, at: p.createdAt, title: p.title, action: "Triage", href: `${base}/p/${p.number}` })),
+      items: triage.map((p): AttentionItem => ({ key: `p${p.number}`, kind: "triage", at: p.createdAt, title: p.title, action: "Triage", href: `${base}/p/${p.number}` })),
     },
     {
       key: "duplicates",
-      title: "Possible duplicates",
+      title: "Duplicates",
       total: duplicateCount,
       href: `${base}/feedback?show=duplicates`,
-      items: duplicates.map((d) => ({ key: `d${d.id}`, at: d.createdAt, title: `${d.post.title} → ${d.original.title}`, action: "Merge", href: `${base}/feedback?show=duplicates` })),
+      items: duplicates.map((d): AttentionItem => ({ key: `d${d.id}`, kind: "duplicates", at: d.createdAt, title: `${d.post.title} → ${d.original.title}`, action: "Merge", href: `${base}/feedback?show=duplicates` })),
     },
     {
-      key: "searches",
-      title: "Queries that found nothing",
+      key: "docs",
+      title: "Missing from docs",
       total: failedQueries[0].count,
       href: `${base}/reporting/searches`,
-      link: "Open Searches",
-      items: failedSearches.map((s) => ({
+      items: failedSearches.map((s): AttentionItem => ({
         key: `s${s.query}`,
+        kind: "docs",
         at: s.firstDay,
-        title: `“${s.query}” found nothing (${s.count} ${s.count === 1 ? "time" : "times"})`,
-        action: "Write it",
+        title: `“${s.query}”`,
+        detail: `${s.count} ${s.count === 1 ? "search" : "searches"}`,
+        action: "Write",
         href: `${base}/docs/new?title=${encodeURIComponent(s.query)}`,
       })),
     },
-  ].filter((group) => group.items.length > 0);
+  ];
+  const kinds = everyKind.filter((kind) => kind.total > 0);
+  // One kind: its rows as its list has them. All: the newest across kinds, oldest first.
+  const attention = show
+    ? (kinds.find((kind) => kind.key === show)?.items ?? [])
+    : kinds
+        .flatMap((kind) => kind.items)
+        .sort((a, b) => b.at.getTime() - a.at.getTime())
+        .slice(0, ATTENTION)
+        .reverse();
 
   const trendingPosts = await prisma.post.findMany({
     where: { id: { in: trendingVotes.map((v) => v.postId) }, duplicateOfId: null },
@@ -239,7 +258,10 @@ export async function homeOverview(projectId: string, slug: string) {
   });
 
   return {
+    // Each kind's name, how many and its list (the filters), and the rows shown.
+    kinds: kinds.map(({ items: _, ...kind }) => kind),
     attention,
+    show: show ?? null,
     // Nothing of its own yet (sample content aside): Home offers sample content, and says how to start rather than "all caught up".
     started,
     // Get set up's pictures show it.

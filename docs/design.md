@@ -158,7 +158,7 @@ the list picks none to approve at once.
 | Body | default (`text-base`) or `text-sm` in dense UI |
 | Secondary | `text-sm text-muted-foreground` |
 | Meta | `text-xs text-muted-foreground` in rows, parts joined with ` · `; under a post's title in its pane `text-sm` |
-| Group label | `group-label` (a utility in `globals.css`: 12px semibold capitals, tracked 0.06em, muted; capitals read a size up, the one size under 13px): the heading of a group inside a list or card (Home's Needs your attention, with its count as a `secondary` badge; a pull request's activity page's Help center and Feedback). Quieter than the items under it, never in a colour. A section pane's groups (Panes) are sentence case instead |
+| Group label | `group-label` (a utility in `globals.css`: 12px semibold capitals, tracked 0.06em, muted; capitals read a size up, the one size under 13px): the heading of a group inside a list or card (a pull request's activity page's Help center and Feedback). Quieter than the items under it, never in a colour. A section pane's groups (Panes) are sentence case instead |
 
 | Tree level | `text-sm text-muted-foreground` after its icon, sentence case: a tree's sections and their groups (Autopilot's list: Feedback, Help center, a board, a collection) |
 
@@ -849,9 +849,13 @@ Use these instead of hand-rolling layout:
   - Compact actions (a badge, one or two small buttons) stay on the right.
   - Pickers or several buttons → `wideActions`: on phones they move under the
     title and share the row width. Give select triggers `w-full sm:w-…`.
-  - A card or a pane's section listing several kinds of thing (Home's "Needs your attention", a section on its pane)
-    groups them by kind, the most urgent first: each a heading with how many,
-    its first few rows, the longest waiting first (or, where its list shows only the top few, as that list ranks them; Autopilot's, To review's first rows in its order, so the two read the same), and a link to that list ("See all" when it holds them all, else named for where it goes); no kind badge per row.
+  - What waits on the team across several kinds of thing (Home's "Waiting on you") is one list, oldest first: each row
+    its kind's icon, its title, a muted "<kind> · <age>" line and its own button (Reply, Review, Triage, Merge, Write).
+    Pills above it filter by kind ("All N", then each kind that has any, `?show=`); a kind's filter ends with "See all",
+    its own list. All shows the most recent few across kinds and no "See all".
+  - A card or a pane's section listing several kinds of thing that aren't one queue (a pull request's activity page's
+    Help center and Feedback) groups them by kind: each a group label, its rows, and a link to that kind's list where
+    it shows only some; no kind badge per row.
 - A list compared across columns is a table, in a `Card` on a page or straight on its pane (Users' People and
   Companies, the pane's whole width): its headings
   sort it (a link each, `aria-sort` on the one in use, the most first; a rate whose low end is what needs the team,
