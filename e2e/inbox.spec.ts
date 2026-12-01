@@ -1195,6 +1195,24 @@ test("until a conversation opens, the pane beside the list has the Inbox's numbe
   await expect(pane).toBeHidden();
 });
 
+test("the overview's First reply, once five are answered, fits its number's one line beside the others", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  for (let i = 1; i <= 5; i++) {
+    await api("/conversations", { email: `e2e-asker-${i}@example.com`, body: `Question number ${i}` });
+    await api(`/conversations/${i}/messages`, { body: "Answered." });
+  }
+  await owner.setViewportSize({ width: 1280, height: 800 });
+  await owner.goto(`/app/${slug}/inbox`);
+  const value = (label: string) => owner.locator(".inbox-overview-stats dl > div").filter({ hasText: label }).locator("dd");
+  // Short, the longest it gets ("< 5 min"), in a third of the pane at its default width: as tall as a single digit.
+  await expect(value("First reply")).toHaveText("< 5 min");
+  const height = async (label: string) => (await value(label).boundingBox())!.height;
+  expect(await height("First reply")).toBe(await height("New this week"));
+});
+
 test("an Inbox row keeps who, subject and message on separate lines, each cut short", async ({ browser }) => {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");

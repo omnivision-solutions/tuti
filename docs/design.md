@@ -225,7 +225,7 @@ the list picks none to approve at once.
   marked; J and K open the next and the previous one. Until one opens, the pane
   beside the list, titled "Overview", has the Inbox's numbers at its top (`StatStrip`, one card): Needs reply
   and the longest wait (the view's count, opening it; in the highlight colour with its dot when above 0), the
-  first reply over the last 30 days (the widget's, "—" with "Not enough yet" below before five answers) and
+  first reply over the last 30 days (short, as "< 1 h" or "2 h"; the widget's, "—" with "Not enough yet" below before five answers) and
   new this week (those two without sample content); an empty Inbox says under them that new ones show up here,
   rather than in the list's empty state too. The list's foot has only the J and K keys, and only beside that pane.
   Empty views say what's empty and nothing else in With AI and Spam ("Nothing's with the AI", "No spam"). On phones the list is alone.

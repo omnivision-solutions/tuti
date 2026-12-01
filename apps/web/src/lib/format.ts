@@ -185,6 +185,12 @@ export function rowBy(
 export const votersNote = (voters: number | "paused") =>
   voters === "paused" ? "your project's email is paused" : voters === 0 ? "nobody to email" : voters === 1 ? "1 person" : `${voters} people`;
 
+/** replyTime's steps, short enough for a number's place (the Inbox overview's First reply): "< 5 min", "< 1 h", "2 h", "3 d". */
+export function shortReplyTime(ms: number): string {
+  const { unit, count } = replyTimeUnit(ms);
+  return unit === "minutes" ? "< 5 min" : unit === "underHour" ? "< 1 h" : `${count} ${unit === "hours" ? "h" : "d"}`;
+}
+
 /** replyTime's steps as message values (`widget.usuallyReplies`), for the widget's words in its reader's language. */
 export function replyTimeUnit(ms: number): { unit: "minutes" | "underHour" | "hours" | "days"; count: number } {
   const minutes = ms / 60_000;
