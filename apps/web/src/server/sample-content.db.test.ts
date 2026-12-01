@@ -11,6 +11,7 @@ import { GET as rss } from "@/app/portal/[project]/(site)/changelog/rss.xml/rout
 import { GET as llms } from "@/app/portal/[project]/(site)/llms.txt/route";
 import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route";
 import { postPath } from "@/lib/post-urls";
+import { reportRange } from "@/lib/report-range";
 import { call } from "@/test/call";
 import { actAs, asTheApp, createProject, onPortalHost, signUp, untilWaitingOnLock } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
@@ -27,6 +28,7 @@ import { createChangelogEntry, publishChangelogEntry, unpublishChangelogEntry, u
 import { createArticle, createCollection, publishArticle, updateArticle, updateCollection } from "./operations/docs";
 import { mergePost, updatePost } from "./operations/manage";
 import { setVote } from "./operations/more";
+import { feedbackReport } from "./operations/reports";
 import { addSampleContent, removeSampleContent, setProjectUses } from "@/test/projects";
 import { lockSampleContent } from "./sample-content";
 import { ideaNews } from "./widget-home";
@@ -141,7 +143,8 @@ test("adds the sample content for what the team picked, marked, emailing, queuei
   expect(jobs.emitEvent).not.toHaveBeenCalled();
   // Home counts none of it: no numbers, nothing waiting, nothing trending, no step done by it.
   const home = await homeOverview(project.id, project.slug);
-  expect(home.numbers).toEqual({ newPosts: 0, needReply: 0, toReview: 0, searchesFailed: 0 });
+  const feedback = await feedbackReport(project.id, reportRange("30d"));
+  expect([feedback.daily.posts, feedback.daily.votes].map((days) => days.reduce((a, b) => a + b, 0))).toEqual([0, 0]);
   expect(home.attention).toEqual([]);
   // Not the project's own: Home still says how to start, with Get set up.
   expect(home.started).toBe(false);

@@ -563,7 +563,6 @@ test("a Verify fix on a sample article isn't on Home: neither listed nor counted
   expect(await call(verifyArticle, team(), { slug: article.slug })).toMatchObject({ fix: { status: "waiting" } });
   const home = await homeOverview(project.id, project.slug);
   expect(home.attention.find((group) => group.key === "autopilot")).toBeUndefined();
-  expect(home.numbers.toReview).toBe(0);
 });
 
 test("a second execution of the same run (a redelivered job) does nothing: nothing read again, no second AI call", async () => {
