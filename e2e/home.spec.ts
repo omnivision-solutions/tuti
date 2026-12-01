@@ -350,6 +350,14 @@ test("a new project: Home leads with sample content and each setup step's action
     await expect(setup.getByText("Importing now")).toBeVisible();
     await expect(setup.getByRole("link", { name: "Import", exact: true })).toHaveCount(0);
     await checkpoint(owner, "home-import-running");
+    // The import the only step left (the rest skipped): Get set up shows it, still with nothing to press.
+    await imports.query(`UPDATE project SET "setupSkipped" = ARRAY['brand', 'article', 'ask', 'github', 'changelog', 'widget', 'support', 'sso', 'team'] WHERE slug = $1`, [slug]);
+    await owner.reload();
+    await expect(shown).toHaveText("Import from your old tool");
+    await expect(setup.getByText("Importing now")).toBeVisible();
+    await expect(setup.getByRole("link", { name: "Import", exact: true })).toHaveCount(0);
+    await expect(setup.getByRole("button", { name: "Skip", exact: true })).toHaveCount(0);
+    await imports.query(`UPDATE project SET "setupSkipped" = '{}' WHERE slug = $1`, [slug]);
     // One that failed is to do again.
     await imports.query(`UPDATE data_import SET state = 'FAILED' WHERE id = $1`, [run]);
     await owner.reload();

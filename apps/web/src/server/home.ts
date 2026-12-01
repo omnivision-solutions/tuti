@@ -96,7 +96,8 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
         brandColor: true,
         aiAnsweredAt: true,
         githubInstallation: { select: { projectId: true } },
-        dataImports: { where: { state: { in: ["DONE", "RUNNING"] } }, select: { state: true } },
+        // One running is enough to know: never every import's row.
+        dataImports: { where: { state: "RUNNING" }, select: { id: true }, take: 1 },
         _count: {
           select: {
             team: true,
@@ -104,6 +105,7 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
             invitations: { where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date(now) }, sentAt: { not: null } } },
             articles: { where: { publishedAt: { not: null }, deletedAt: null, sample: false } },
             changelogEntries: { where: { publishedAt: { not: null }, sample: false } },
+            dataImports: { where: { state: "DONE" } },
           },
         },
       },
@@ -233,8 +235,8 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
   // the server takes no email.
   const supportSet = setup.supportInbox && (firstEmail.found || supportDomain() === null);
   // An import running: nothing for the team to do on it until it finishes (a failed one is to do again).
-  const imported = setup.dataImports.some((run) => run.state === "DONE");
-  const importing = !imported && setup.dataImports.some((run) => run.state === "RUNNING");
+  const imported = setup._count.dataImports > 0;
+  const importing = !imported && setup.dataImports.length > 0;
   // Ten steps in three stages (see it work, go live, bring the team), in the order a team does them. Each with what it's
   // for, in a line under its title: the same whatever the server or the project has turned on (a product choice: most
   // teams will use it all).
