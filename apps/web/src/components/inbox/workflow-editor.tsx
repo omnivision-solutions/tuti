@@ -1,6 +1,6 @@
 "use client";
 
-import { XIcon } from "lucide-react";
+import { PlusIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { ACTIONS, actionsFor, MAX_WORKFLOW_NAME, MAX_WORKFLOW_REPLY, TRIGGER_HINTS, TRIGGER_KEYS, TRIGGERS, type WorkflowAction, type WorkflowTrigger, workflowSentence } from "@/lib/workflows";
+import { ACTIONS, actionsFor, MAX_WORKFLOW_NAME, MAX_WORKFLOW_REPLY, TRIGGER_HINTS, TRIGGER_KEYS, TRIGGERS, type WorkflowAction, type WorkflowTrigger } from "@/lib/workflows";
 import { useWorkflowSave } from "@/components/inbox/workflows";
 
 /** What the editor changes. `group`: the reader group's key it's for, null for everyone; `reply`: Reply with set text's text. */
@@ -26,8 +26,8 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const ROW_SELECT = "w-full @min-[34rem]/settings:w-64";
 
 /**
- * Settings → Workflows → a workflow (docs/plan.md, Inbox automation, W10): one form, Name, When, If, Then, On, the
- * workflow read back as a sentence, and Delete in a card of its own. Saved by "Save changes" in the pane's header (the
+ * Settings → Workflows → a workflow (docs/plan.md, Inbox automation, W10): one form, Name, When, If, On, Then, and
+ * Delete in a card of its own. Saved by "Save changes" in the pane's header (the
  * form registers with the pane, so leaving with changes asks first). `id` null: a new one, for `workflow.trigger`;
  * saved, it goes to the list. `groups`: the project's reader groups, by key.
  */
@@ -76,7 +76,7 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
   ];
   const triggerItems = TRIGGER_KEYS.map((trigger) => ({ value: trigger, label: TRIGGERS[trigger] }));
   const list = `/app/${projectSlug}/settings/workflows`;
-  // Where the focus goes once a removed action's row (and its button) is gone: the next action's Remove, else Add an action.
+  // Where the focus goes once a removed action's row (and its button) is gone: the next action's Remove, else Add action.
   const refocus = useRef<string | null>(null);
   useEffect(() => {
     if (refocus.current) {
@@ -163,9 +163,9 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
             {nameError && <FieldError id="workflow-name-error">{nameError}</FieldError>}
           </div>
         </SettingRow>
-        <SettingRow label={<span id="workflow-when-label">When</span>} description={<span id="workflow-when-description">{TRIGGER_HINTS[draft.trigger]}</span>}>
+        <SettingRow label={<span id="workflow-when-label">When</span>} info={TRIGGER_HINTS[draft.trigger]}>
           <Select items={triggerItems} value={draft.trigger} readOnly={locked} onValueChange={(next) => set({ trigger: next as WorkflowTrigger })}>
-            <SelectTrigger className={ROW_SELECT} aria-labelledby="workflow-when-label" aria-describedby="workflow-when-description">
+            <SelectTrigger className={ROW_SELECT} aria-labelledby="workflow-when-label">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -177,13 +177,13 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
             </SelectContent>
           </Select>
         </SettingRow>
-        <SettingRow label={<span id="workflow-if-label">If</span>} description={<span id="workflow-if-description">Their groups are checked each time it runs.</span>}>
+        <SettingRow label={<span id="workflow-if-label">If</span>} info="Their groups are checked each time it runs.">
           <div className="flex flex-col gap-1.5">
             <Select items={groupItems} value={draft.group} readOnly={locked} onValueChange={(next) => set({ group: next as string | null })}>
               <SelectTrigger
                 className={ROW_SELECT}
                 aria-labelledby="workflow-if-label"
-                aria-describedby={groupError ? "workflow-if-description workflow-if-error" : "workflow-if-description"}
+                aria-describedby={groupError ? "workflow-if-error" : undefined}
                 aria-invalid={groupError ? true : undefined}
               >
                 <SelectValue />
@@ -199,8 +199,8 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
             {groupError && <FieldError id="workflow-if-error">{groupError}</FieldError>}
           </div>
         </SettingRow>
-        <SettingRow label="On" description="One that's off never runs." htmlFor="workflow-on" inline>
-          <Switch id="workflow-on" aria-describedby="workflow-on-description" aria-readonly={locked || undefined} checked={draft.enabled} onChange={(event) => set({ enabled: event.currentTarget.checked })} />
+        <SettingRow label="On" htmlFor="workflow-on" inline>
+          <Switch id="workflow-on" aria-readonly={locked || undefined} checked={draft.enabled} onChange={(event) => set({ enabled: event.currentTarget.checked })} />
         </SettingRow>
       </SettingsCard>
 
@@ -210,7 +210,7 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
         action={
           <DropdownMenu>
             <DropdownMenuTrigger id="workflow-add-action" render={<Button type="button" variant="outline" size="sm" disabled={locked} focusableWhenDisabled />}>
-              Add an action
+              <PlusIcon aria-hidden /> Add action
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-auto min-w-40">
               {offered.map((kind) => (
@@ -268,9 +268,6 @@ export function WorkflowEditor({ projectSlug, id, workflow, groups }: { projectS
       </SettingsCard>
       {actionsError && <FieldError className="-mt-5">{actionsError}</FieldError>}
 
-      <p aria-label="Reads as" className="rounded-xl bg-soft px-4 py-3 text-sm text-soft-foreground @min-[48rem]/app:px-5">
-        {workflowSentence({ trigger: draft.trigger, conditions: draft.group === null ? [] : [{ kind: "in_group", group: draft.group }], actions: actions.map((kind) => ({ kind })) }, groups)}
-      </p>
       {error && <FieldError className="-mt-5">{error}</FieldError>}
 
       {id !== null && <DeleteWorkflow projectSlug={projectSlug} id={id} name={saved.name} onDeleted={() => router.push(list)} />}
