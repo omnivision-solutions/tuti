@@ -72,12 +72,14 @@ export function NewBoardDialog({
           <PlusIcon />
         </DialogTrigger>
       ) : (
-        <DialogTrigger render={<Button />}>New board</DialogTrigger>
+        <DialogTrigger render={<Button />}>
+          <PlusIcon />
+          New board
+        </DialogTrigger>
       )}
       <DialogContent className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto p-5 sm:max-w-md sm:p-6">
         <DialogHeader>
           <DialogTitle className="text-xl font-semibold">New board</DialogTitle>
-          <DialogDescription>A place on your portal for one kind of feedback.</DialogDescription>
         </DialogHeader>
         <CreateBoardForm projectSlug={projectSlug} onCreated={() => setOpen(false)} />
       </DialogContent>
@@ -143,10 +145,8 @@ function CreateBoardForm({ projectSlug, onCreated }: { projectSlug: string; onCr
               }}
               required
               aria-invalid={state.error ? true : undefined}
-              aria-describedby="board-slug-hint"
             />
           </div>
-          <FieldDescription id="board-slug-hint">Its address on your portal, filled in from the name.</FieldDescription>
           {state.error && <FieldError>{state.error}</FieldError>}
         </Field>
         <Field>
@@ -317,11 +317,12 @@ export function EditBoardDialog({
 /** Who sees the board's new posts (each post's can be changed on its page), with what the choice means. */
 function BoardVisibilityField({ id, saved, existing = false }: { id: string; saved: PostVisibility; existing?: boolean }) {
   const [visibility, setVisibility] = useState(saved);
+  const description = [BOARD_VISIBILITY_DESCRIPTIONS[visibility], existing && "Posts already on it keep theirs."].filter(Boolean).join(" ");
   return (
     <Field>
       <FieldLabel id={`${id}-label`}>Who sees new posts</FieldLabel>
       <Select name="postVisibility" items={VISIBILITY_LABELS} value={visibility} onValueChange={(value) => setVisibility(value as PostVisibility)}>
-        <SelectTrigger className="w-full" aria-labelledby={`${id}-label`} aria-describedby={`${id}-description`}>
+        <SelectTrigger className="w-full" aria-labelledby={`${id}-label`} aria-describedby={description ? `${id}-description` : undefined}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -332,10 +333,7 @@ function BoardVisibilityField({ id, saved, existing = false }: { id: string; sav
           ))}
         </SelectContent>
       </Select>
-      <FieldDescription id={`${id}-description`}>
-        {BOARD_VISIBILITY_DESCRIPTIONS[visibility]}
-        {existing && " Posts already on it keep theirs."}
-      </FieldDescription>
+      {description && <FieldDescription id={`${id}-description`}>{description}</FieldDescription>}
     </Field>
   );
 }
