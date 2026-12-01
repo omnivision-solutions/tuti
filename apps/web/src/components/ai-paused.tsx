@@ -15,7 +15,7 @@ export function AiPaused({ projectSlug, stops, admin }: { projectSlug: string; s
       data-slot="out-of-credits"
       role="alert"
       title={`${stops} until it has more.`}
-      className="fixed inset-x-0 top-0 z-20 flex h-(--app-top) items-center justify-center gap-3 border-b border-status-under-review/40 bg-[color-mix(in_oklch,var(--color-status-under-review)_18%,var(--background))] px-4 text-sm font-medium"
+      className="fixed inset-x-0 top-0 z-20 flex h-(--app-top) items-center justify-center gap-3 border-b border-status-under-review/40 bg-out-of-credits px-4 text-sm font-medium"
     >
       <PauseCircleIcon aria-hidden className="size-4 flex-none text-status-under-review" />
       <span className="truncate">

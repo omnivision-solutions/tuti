@@ -67,6 +67,7 @@
   --color-unread: var(--unread);
   --color-status-open: var(--status-open);
   --color-status-under-review: var(--status-under-review);
+  --color-out-of-credits: var(--out-of-credits);
   --color-status-planned: var(--status-planned);
   --color-status-in-progress: var(--status-in-progress);
   --color-status-completed: var(--status-completed);
@@ -170,6 +171,8 @@
   /* A post status's dot (PostStatusBadge), so a list of mixed statuses can be scanned. */
   --status-open: oklch(0.66 0.012 58);
   --status-under-review: oklch(0.77 0.16 76);
+  /* The out-of-credits strip (AiPaused): a soft amber. */
+  --out-of-credits: oklch(0.95 0.05 85);
   --status-planned: oklch(0.55 0.17 300);
   --status-in-progress: oklch(0.6 0.16 250);
   --status-completed: oklch(0.64 0.17 150);
@@ -242,6 +245,7 @@
   --highlight-foreground: oklch(0.825 0.115 56.4);
   --status-open: oklch(0.66 0.015 160);
   --status-under-review: oklch(0.8 0.15 80);
+  --out-of-credits: oklch(0.3 0.06 75);
   --status-planned: oklch(0.72 0.13 300);
   --status-in-progress: oklch(0.72 0.13 250);
   --status-completed: oklch(0.79 0.17 152);
