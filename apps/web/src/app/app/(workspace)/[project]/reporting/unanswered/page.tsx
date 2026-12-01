@@ -11,7 +11,7 @@ import { reportingPage } from "@/lib/reporting-page";
 
 export const metadata = { title: "Unanswered questions · Reporting" };
 
-/** Why a question's latest "I don't know" happened, when it's an exception (no matching article is the usual one: its "Write an article" says so). */
+/** Why a question's latest "I don't know" happened, when it's an exception (no matching article is the usual one, so it has no badge). */
 const CAUSES: Record<string, string> = {
   no_valid_citation: "AI found no answer",
   source_unpublished: "Article unpublished",
