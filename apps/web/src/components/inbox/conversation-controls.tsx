@@ -346,11 +346,11 @@ export function SpamButton({
   }
   return (
     <>
-      <DropdownMenuItem disabled={pending} onClick={() => mark(true)}>
-        Report spam
-      </DropdownMenuItem>
-      {blockSender && <ReportItem label="Report spam and block sender" blocks={blockSender} disabled={pending} onClick={() => mark(true, { blockSender })} />}
-      {blockDomain && <ReportItem label="Report spam and block domain" blocks={blockDomain} disabled={pending} onClick={() => mark(true, { blockDomain })} />}
+        <DropdownMenuItem disabled={pending} onClick={() => mark(true)}>
+          Report spam
+        </DropdownMenuItem>
+        {blockSender && <ReportItem label="Report spam and block sender" blocks={blockSender} disabled={pending} onClick={() => mark(true, { blockSender })} />}
+        {blockDomain && <ReportItem label="Report spam and block domain" blocks={blockDomain} disabled={pending} onClick={() => mark(true, { blockDomain })} />}
     </>
   );
 }
@@ -495,13 +495,17 @@ export function TakeOver({ projectSlug, number, ai, children }: Props & { ai: bo
   );
 }
 
-/** "Summarize": the AI's summary of the conversation, added as a note (disabled while the project is out of credits: the strip at the top of the page says so, AiPaused). */
+/** "Summarize": the AI's summary of the conversation, added as a note (disabled while the project is out of credits). */
 export function SummarizeButton({ projectSlug, number, paused }: Props & { paused: boolean }) {
   const [pending, startTransition] = useTransition();
   const save = useSave(projectSlug, number);
+  const why = useId();
   return (
+    <>
     <DropdownMenuItem
       disabled={pending || paused}
+      // Why it's off, read with it (a disabled item shows no tooltip); the strip at the top says so for everyone.
+      aria-describedby={paused ? why : undefined}
       onClick={() =>
         startTransition(async () => {
           const result = await save("summarize");
@@ -515,6 +519,13 @@ export function SummarizeButton({ projectSlug, number, paused }: Props & { pause
     >
       {pending ? "Summarizing…" : "Summarize with AI"}
     </DropdownMenuItem>
+    {/* Beside it, not in it: inside, it would be part of its name. */}
+    {paused && (
+      <span id={why} className="sr-only">
+        This project is out of credits
+      </span>
+    )}
+    </>
   );
 }
 
