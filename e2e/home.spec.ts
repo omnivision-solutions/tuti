@@ -93,7 +93,10 @@ test("Home: what needs the team by kind, customers waiting first, three of each;
   const change = changes.getByRole("listitem").filter({ hasText: "Use the dark theme" });
   await expect(change).toContainText(/(just now|ago) · 1 update goes out (today|tomorrow) at/);
   // Under way with posts of its own: Get set up for what's left, but no sample content offered.
-  await expect(owner.getByRole("region", { name: "Get set up" }).getByRole("link", { name: "Import", exact: true })).toHaveAttribute("href", `/app/${slug}/settings/import`);
+  const step = owner.getByRole("region", { name: "Get set up" }).getByRole("link", { name: "Import", exact: true });
+  await expect(step).toHaveAttribute("href", `/app/${slug}/settings/import`);
+  // With no Add sample content on the page, the step's button is the filled primary.
+  await expect(step).toHaveClass(/\bbg-primary\b/);
   await expect(owner.getByRole("button", { name: "Add sample content" })).toHaveCount(0);
   await checkpoint(owner, "home");
 
@@ -295,11 +298,19 @@ test("a new project: Home leads with sample content and each setup step's action
   await allSteps.click();
   await expect(allSteps).toHaveAttribute("aria-expanded", "true");
   await expect(rows.first()).toBeVisible();
+  // The list comes right after All steps, for Tab and for screen readers.
+  await owner.keyboard.press("Tab");
+  await expect(rows.first()).toBeFocused();
   await checkpoint(owner, "home-new-project-phone-all-steps");
   await rows.filter({ hasText: "Invite your team" }).click();
   await expect(shown).toHaveText("Invite your team");
   await expect(shown).toBeFocused();
   await expect(rows.first()).toBeHidden();
+  // Picking the step already shown closes the list onto it too.
+  await allSteps.click();
+  await setup.locator('[aria-current="step"]').click();
+  await expect(shown).toHaveText("Invite your team");
+  await expect(shown).toBeFocused();
   await owner.setViewportSize({ width: 1280, height: 720 });
 
   // Feedback with nothing in it: the portal's link to copy, and New post on the portal.

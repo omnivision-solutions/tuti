@@ -7,6 +7,7 @@ import {
   GitMergeIcon,
   KeyRoundIcon,
   LightbulbIcon,
+  LinkIcon,
   MailIcon,
   MegaphoneIcon,
   MessageCircleIcon,
@@ -22,12 +23,15 @@ import type { ReactNode } from "react";
  * Home's "Get set up": a small picture of what each step gives the team, beside it (on a phone over it). Drawn with
  * the app's tokens, decorative (the step's title and line say it), with made-up sample names.
  */
-export function SetupPicture({ step, projectName }: { step: string; projectName: string }) {
+export function SetupPicture({ step, projectName, can }: { step: string; projectName: string; can: Can }) {
   const Picture = PICTURES[step];
-  return Picture ? <Picture projectName={projectName} /> : null;
+  return Picture ? <Picture projectName={projectName} can={can} /> : null;
 }
 
-const PICTURES: Record<string, (props: { projectName: string }) => ReactNode> = {
+/** What the server and the plan can do: a picture shows the AI's part only where it can. */
+export type Can = { /** The server's AI answers questions. */ answers: boolean; /** The project has Autopilot: its plan includes it and the server can run it. */ autopilot: boolean };
+
+const PICTURES: Record<string, (props: { projectName: string; can: Can }) => ReactNode> = {
   // What comes across from the old tool, ticking off.
   import: () => (
     <Frame>
@@ -111,8 +115,8 @@ const PICTURES: Record<string, (props: { projectName: string }) => ReactNode> = 
       </div>
     </Frame>
   ),
-  // A merged pull request, and what Autopilot does with it.
-  github: () => (
+  // A merged pull request, and what Autopilot does with it; without Autopilot, the post it's linked to.
+  github: ({ can }) => (
     <Frame>
       <div className="flex items-center gap-2 px-3.5 py-3">
         <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-background">
@@ -121,15 +125,27 @@ const PICTURES: Record<string, (props: { projectName: string }) => ReactNode> = 
         <span className="min-w-0 flex-1 truncate font-semibold">Calendar sync</span>
         <Tag className="bg-secondary text-secondary-foreground">Merged</Tag>
       </div>
-      <div className="flex items-center gap-1.5 bg-soft px-3.5 py-1 text-xs font-semibold text-soft-foreground">
-        <SparklesIcon className="size-3.5" />
-        Autopilot
-      </div>
-      <div className="py-1.5">
-        <Got icon={MegaphoneIcon} label="Changelog entry drafted" done />
-        <Got icon={LightbulbIcon} label="Post completed" done />
-        <Got icon={BookOpenIcon} label="Article updated" done />
-      </div>
+      {can.autopilot ? (
+        <>
+          <div className="flex items-center gap-1.5 bg-soft px-3.5 py-1 text-xs font-semibold text-soft-foreground">
+            <SparklesIcon className="size-3.5" />
+            Autopilot
+          </div>
+          <div className="py-1.5">
+            <Got icon={MegaphoneIcon} label="Changelog entry drafted" done />
+            <Got icon={LightbulbIcon} label="Post completed" done />
+            <Got icon={BookOpenIcon} label="Article updated" done />
+          </div>
+        </>
+      ) : (
+        <div className="flex items-center gap-2.5 border-t px-3.5 py-2.5">
+          <span className="flex size-6.5 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+            <LightbulbIcon className="size-3.5" />
+          </span>
+          <span className="min-w-0 flex-1 truncate">Sync with my calendar</span>
+          <LinkIcon className="size-3.5 text-muted-foreground" />
+        </div>
+      )}
     </Frame>
   ),
   // A new changelog entry.
@@ -182,8 +198,8 @@ const PICTURES: Record<string, (props: { projectName: string }) => ReactNode> = 
       </span>
     </Frame>
   ),
-  // Conversations from the widget and from email in one list; one the AI already answered.
-  support: () => (
+  // Conversations from the widget and from email in one list; one the AI already answered, where it can.
+  support: ({ can }) => (
     <Frame className="py-1">
       {(
         [
@@ -197,7 +213,7 @@ const PICTURES: Record<string, (props: { projectName: string }) => ReactNode> = 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 font-semibold">
               {name}
-              {ai && (
+              {ai && can.answers && (
                 <Tag>
                   <SparklesIcon className="size-2.5" />
                   AI answered

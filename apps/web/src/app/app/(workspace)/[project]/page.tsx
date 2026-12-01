@@ -1,3 +1,4 @@
+import { answersEnabled, codeChangesEnabled } from "@tuti/shared";
 import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode } from "react";
@@ -82,7 +83,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
           {homeInvitationsToSend(imported, admin) > 0 && <InvitationsToSend projectSlug={slug} count={homeInvitationsToSend(imported, admin)} />}
         </HomeSection>
       )}
-      {overview.setup && admin && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={overview.setup} quiet={!overview.started} />}
+      {overview.setup && admin && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={overview.setup} quiet={!overview.started} can={{ answers: answersEnabled(), autopilot: included && codeChangesEnabled() }} />}
       <HomeSection
         title="Needs your attention"
         // Sample content until the project has content of its own: here once the section lists something, in its empty state until then.
