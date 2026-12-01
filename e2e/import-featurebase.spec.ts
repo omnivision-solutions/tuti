@@ -193,13 +193,13 @@ test("after setup, Settings → Import brings what's in Featurebase across any t
   await expect(owner.getByText("Bring your team, users, feedback, help center and inbox across with an API key.")).toHaveCount(0);
   const top = async (name: string) => (await tile(name).boundingBox())!.y;
   expect(await top("Canny")).toBe(await top("Featurebase"));
-  // The key's row: where it's made, with the rest of its help behind the ⓘ.
+  // The key's row: the link to make one, with where it's made and the rest of its help behind the ⓘ.
   const keyRow = owner.locator('[data-slot="setting-row"]').filter({ hasText: "API key" });
-  await expect(keyRow).toContainText("In Featurebase, Settings → API.");
+  await expect(owner.getByText("In Featurebase, Settings → API.")).toHaveCount(0);
   await expect(keyRow.getByRole("link", { name: /^Get your API key.*Featurebase, opens in a new tab/ })).toHaveAttribute("href", "https://auth.featurebase.app/login?redirect=/settings/api");
   await expect(owner.getByText("It's kept only while the import runs.")).toHaveCount(0);
   await keyRow.getByRole("button", { name: "More about this setting" }).click();
-  await expect(owner.getByText("It's kept only while the import runs.")).toBeVisible();
+  await expect(owner.getByText("In Featurebase, Settings → API. It's kept only while the import runs.")).toBeVisible();
   await owner.keyboard.press("Escape");
   await expect(owner.getByText("It's kept only while the import runs.")).toHaveCount(0);
   // Importing again brings only what's new: behind the From card's ⓘ, not beside the page's title.
@@ -208,12 +208,9 @@ test("after setup, Settings → Import brings what's in Featurebase across any t
   await owner.getByRole("heading", { name: "From", exact: true }).locator("..").getByRole("button", { name: "More about this setting" }).click();
   await expect(owner.getByText(again)).toBeVisible();
   await owner.keyboard.press("Escape");
-  // What to bring: a checklist, a few words on each beside its name and all it brings behind its ⓘ.
+  // What to bring: a checklist of names, all each brings behind its ⓘ.
   const teamRow = owner.locator('[data-slot="setting-row"]').filter({ has: owner.getByRole("checkbox", { name: "Team", exact: true }) });
-  const teamLabel = owner.locator('label[for="bring-team"]');
-  const teamBrings = teamRow.locator('[data-slot="brings"]');
-  await expect(teamBrings).toHaveText("Your team, as invitations to send");
-  expect((await teamBrings.boundingBox())!.x).toBeGreaterThan((await teamLabel.boundingBox())!.x + (await teamLabel.boundingBox())!.width);
+  await expect(owner.locator('[data-slot="brings"]')).toHaveCount(0);
   await expect(owner.getByText(/They join as members/)).toHaveCount(0);
   await teamRow.getByRole("button", { name: "More about this setting" }).click();
   await expect(owner.getByText("Your Featurebase team, as invitations you review and send. They join as members; owners can change roles in Team & roles.")).toBeVisible();
@@ -233,13 +230,16 @@ test("after setup, Settings → Import brings what's in Featurebase across any t
   await owner.setViewportSize({ width: 1440, height: 1000 });
   await checkpoint(owner, "settings-import");
 
-  // On a phone the tools go two a row (not seven squeezed), a part's few words go under its name, and nothing runs
-  // off the side.
+  // On a phone the tools go two a row (not seven squeezed), a part's row ends at its name (no empty line under it), and
+  // nothing runs off the side.
   await owner.setViewportSize({ width: 390, height: 844 });
   await expect.poll(async () => (await top("Ferndesk")) > (await top("Featurebase"))).toBe(true);
   expect(await top("Intercom")).toBe(await top("Featurebase"));
   expect((await tile("Featurebase").boundingBox())!.width).toBeGreaterThan(140);
-  expect((await teamBrings.boundingBox())!.y).toBeGreaterThanOrEqual((await teamLabel.boundingBox())!.y + (await teamLabel.boundingBox())!.height);
+  const teamBox = (await teamRow.boundingBox())!;
+  const teamLabel = (await owner.locator('label[for="bring-team"]').boundingBox())!;
+  // The row's own padding (14px) under the name, not that and a line's gap.
+  expect(teamBox.y + teamBox.height - (teamLabel.y + teamLabel.height)).toBeLessThanOrEqual(16);
   expect(await owner.locator('[data-slot="pane-body"]').evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await checkpoint(owner, "settings-import-phone");
@@ -250,11 +250,10 @@ test("after setup, Settings → Import brings what's in Featurebase across any t
   await expect(owner.getByRole("textbox", { name: "Address" })).toHaveAttribute("placeholder", "https://help.example.com");
   await expect(owner.getByRole("textbox", { name: "API key" })).toHaveCount(0);
   await expect(owner.getByRole("link", { name: /^Get your API key/ })).toHaveCount(0);
-  await expect(owner.locator('[data-slot="setting-row"]').filter({ hasText: "Address" })).toContainText("Your help center's home page, like https://help.example.com.");
+  await expect(owner.getByText("Your help center's home page, like https://help.example.com.")).toHaveCount(0);
   await expect(bring).toHaveCount(1);
   await expect(owner.getByRole("checkbox", { name: "Help center", exact: true })).toBeChecked();
   await expect(owner.getByRole("checkbox", { name: "Help center", exact: true })).toBeDisabled();
-  await expect(owner.locator('[data-slot="brings"]')).toHaveText("Its articles, as drafts");
   await expect(owner.getByRole("button", { name: "Select all" })).toHaveCount(0);
   await expect(owner.getByRole("button", { name: "Start import" })).toBeEnabled();
   await tile("Featurebase").check();
