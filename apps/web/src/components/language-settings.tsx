@@ -104,7 +104,7 @@ export function LanguageSettings({
       >
         {languages.length === 0 ? (
           <SettingBlock>
-            <p className="text-sm text-muted-foreground">Only {byCode(defaultLanguage).native} so far. Add a language to offer your portal, help center and changelog in it too.</p>
+            <p className="text-sm text-muted-foreground">Only {byCode(defaultLanguage).native} so far</p>
           </SettingBlock>
         ) : (
           <ul aria-label="Other languages" className="flex flex-col divide-y">
@@ -210,7 +210,7 @@ function DefaultLanguage({ projectSlug, value, offered, locked }: { projectSlug:
   return (
     <SettingRow
       label="Default language"
-      description={locked ? "What your team writes in. Remove the other languages first to change it." : "What your team writes in. Its pages keep their addresses."}
+      description={locked ? "What your team writes in. Remove the other languages first to change it." : "What your team writes in."}
       htmlFor="default-language"
     >
       <Select
