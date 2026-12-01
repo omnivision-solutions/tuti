@@ -678,6 +678,13 @@ the list picks none to approve at once.
     (79rem, from 1536px 97rem) from the logo's left edge. An API operation's page is centred right of the tree, at most
     61rem (79rem from 1536px), and from 1536px gives the extra room
     to both of its columns there: the examples three-quarters as wide as the page, at least 26rem (26rem below 1536px).
+    The examples are cards (Mintlify's) that stay in view under the header as the page scrolls, from 1280px: the request
+    (the operation's name at 13px medium, the language as a compact dropdown, Copy as an icon), then the responses
+    (statuses as tabs, the picked one in the accent with an underline, and Copy); a GraphQL operation's variables get a
+    card between them. Each is a soft grey fill (16px corners) around the code in a white panel (`card` in dark; a
+    hairline, 12px corners) at 12.5px on 21px lines. Long lines are cut at the edge (still selectable; Copy takes them
+    whole) and a card taller than the room left scrolls its code inside itself, never the column. Below 1280px the cards
+    stack under the text and their code scrolls sideways.
     **Reading mode** hides the tree and "On this page", leaving the article alone; the same
     button (pressed, soft green) brings them back. Remembered per browser (`localStorage`, set on `<html>` before the
     page shows, `lib/docs-reading.ts`). A collection's page: its icon and name, a card
