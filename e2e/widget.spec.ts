@@ -658,7 +658,7 @@ test("a new announcement pops up by the launcher, once, for visitors who were he
 
   // The team turns it on in Settings → Widget.
   await owner.goto(`/app/${slug}/settings/widget`);
-  const setting = owner.getByRole("switch", { name: "Show new announcements as a popup" });
+  const setting = owner.getByRole("switch", { name: "Announcement popup" });
   await expect(setting).not.toBeChecked();
   await setting.scrollIntoViewIfNeeded();
   await setting.click();

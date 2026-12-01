@@ -123,7 +123,7 @@ test("past a paid plan's included emails, each spends credits.perEmail (0.2) and
   // Billing's Usage: an Emails row with its count and credits, said in the month's line, in its credits.
   const usage = renderToStaticMarkup(UsageMonths(await (await callerAs(owner)).usage.get({ project: project.slug, months: 12 }))).replaceAll("&#x27;", "'");
   expect(usage).toMatch(/<td[^>]*>Emails<\/td><td[^>]*>2<\/td><td[^>]*>0<\/td><td[^>]*>0\.4<\/td>/);
-  expect(usage).toContain("; 2 emails past the plan's");
+  expect(usage).toContain(">2 emails past the plan's<");
   expect(usage).toContain(">0.4 credits<");
   // Spending credits, they're followed by the credits emails: under credits.low (100), the owner hears once.
   const low = mailbox.emails.filter((email) => email.to.includes(owner.email) && email.subject.endsWith("is running low on credits"));

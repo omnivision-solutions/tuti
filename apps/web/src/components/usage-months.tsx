@@ -29,12 +29,14 @@ export function UsageMonths({ months }: { months: inferRouterOutputs<AppRouter>[
           <SettingsCard
             key={month.month}
             title={`Usage · ${monthName(month.month)}`}
+            // The table has the requests and tokens; the line says only what it doesn't.
             description={
-              <>
-                {count(month.requests)} AI {month.requests === 1 ? "request" : "requests"}, {count(month.inputTokens + month.outputTokens)} tokens
-                {month.unpriced > 0 && `; ${count(month.unpriced)} without a price from the provider${inCredits ? `, charged no credits` : ""}`}
-                {emails > 0 && `; ${count(emails)} ${emails === 1 ? "email" : "emails"} past the plan's`}
-              </>
+              [
+                month.unpriced > 0 && `${count(month.unpriced)} without a price from the provider${inCredits ? ", charged no credits" : ""}`,
+                emails > 0 && `${count(emails)} ${emails === 1 ? "email" : "emails"} past the plan's`,
+              ]
+                .filter(Boolean)
+                .join("; ") || undefined
             }
             action={<span className="shrink-0 text-sm font-medium tabular-nums">{"credits" in month ? `${credits(month.credits)} credits` : money(month.cost)}</span>}
           >
