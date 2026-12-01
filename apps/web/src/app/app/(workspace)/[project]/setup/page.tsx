@@ -25,7 +25,10 @@ type Step = keyof typeof STEPS;
 const ORDER = Object.keys(STEPS) as Step[];
 
 /** Steps the first run had before, now in Settings ("Get set up" on Home has a step for each). */
-const MOVED: Record<string, string> = { widget: "settings/widget", team: "settings/team" };
+const MOVED = new Map([
+  ["widget", "settings/widget"],
+  ["team", "settings/team"],
+]);
 
 /**
  * The first run, right after "Create project" (docs/plan.md, Onboarding and Home): one question a screen, with the
@@ -36,14 +39,16 @@ const MOVED: Record<string, string> = { widget: "settings/widget", team: "settin
 export default async function SetupPage(props: PageProps<"/app/[project]/setup">) {
   const { project: slug } = await props.params;
   const { step: asked } = await props.searchParams;
-  if (typeof asked === "string" && MOVED[asked]) {
-    redirect(`/app/${slug}/${MOVED[asked]}`);
-  }
   const trpc = await serverCaller();
   // Owners and admins (off the team: not found; signed out: the sign-in page).
   const [{ role }, { uses }] = await Promise.all([trpc.settings.role({ project: slug }), trpc.project.get({ project: slug })]);
   if (!isAdminRole(role)) {
     notFound();
+  }
+  // After the access check, so setup's own rule (owners and admins) answers first.
+  const moved = typeof asked === "string" ? MOVED.get(asked) : undefined;
+  if (moved) {
+    redirect(`/app/${slug}/${moved}`);
   }
   const step = ORDER.find((s) => s === asked) ?? "from";
   // What the step shows: the import's settings and the latest one; whether sample content is on offer (none yet, and no
