@@ -18,15 +18,14 @@ export default async function ReportingInboxPage(props: PageProps<"/app/[project
   const { totals, before } = report;
   return (
     <ReportPane title="Conversations" range={range} locked={locked} upgrade={upgrade}>
-      <Stats compared={range}>
-        <Stat label="New conversations" value={count(totals.conversations)} hint="Spam left out" trend={countTrend(range, report.daily.created, before?.conversations ?? null)} />
+      <Stats>
+        <Stat label="New conversations" value={count(totals.conversations)} trend={countTrend(range, report.daily.created, before?.conversations ?? null)} />
         <Stat
           label="First reply"
           value={totals.medianFirstReply === null ? "–" : duration(totals.medianFirstReply)}
-          hint={`The median, of ${count(totals.replied)} replied to`}
           trend={timeTrend(range, totals.medianFirstReply, before?.medianFirstReply ?? null, "down")}
         />
-        <Stat label="Open now" value={count(totals.openNow)} hint="Right now, whatever the range" href={`/app/${slug}/inbox`} />
+        <Stat label="Open now" value={count(totals.openNow)} href={`/app/${slug}/inbox`} />
       </Stats>
       <DailyChart title="New conversations" days={report.days} today={range.today} series={[{ label: "New conversations", values: report.daily.created }]} />
       <div className="grid gap-6 lg:grid-cols-2">

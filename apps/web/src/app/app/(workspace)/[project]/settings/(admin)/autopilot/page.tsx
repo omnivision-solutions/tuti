@@ -40,7 +40,7 @@ export default async function AutopilotSettingsPage(props: PageProps<"/app/[proj
   // the upgrade prompt, so a link under the card is the way to see them.
   const kept = settings.tuningKept;
   return (
-    <SettingsPane title="Autopilot" description="Turns merged pull requests into post, docs and changelog updates">
+    <SettingsPane title="Autopilot">
       {!github && (
         <p className="text-sm text-muted-foreground">
           It reads the repositories you add in{" "}

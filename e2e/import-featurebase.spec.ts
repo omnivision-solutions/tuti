@@ -19,8 +19,7 @@ test("in the first run the team comes from Featurebase: a bad key is refused, a 
 
   // Where are you coming from: Featurebase, with a key and what to bring.
   await owner.waitForURL(`**/app/${slug}/setup`);
-  await expect(owner.getByText("Step 1 of 4")).toBeVisible();
-  await expect(owner.getByText("Bring what you have in another tool across, or start fresh. You can always import later, in Settings → Import.")).toBeVisible();
+  await expect(owner.getByRole("img", { name: "Step 1 of 4" })).toBeVisible();
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
   // Where the key is made, beside its field, in a new tab.
   const keysLink = owner.getByRole("link", { name: /^Get your API key.*opens in a new tab/ });
@@ -86,7 +85,7 @@ test("in the first run the team comes from Featurebase: a bad key is refused, a 
   // Setup goes on.
   await owner.getByRole("link", { name: "Continue" }).click();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
-  await expect(owner.getByText("Step 2 of 4")).toBeVisible();
+  await expect(owner.getByRole("img", { name: "Step 2 of 4" })).toBeVisible();
   await owner.getByRole("link", { name: "Skip setup" }).click();
 
   // Home says what came across, and the contacts are the project's users, with their company.
@@ -175,8 +174,6 @@ test("after setup, Settings → Import brings what's in Featurebase across any t
   // Only the tools to import from: starting fresh is the first run's.
   await expect(owner.getByRole("radio", { name: /^Featurebase/ })).toBeChecked();
   await expect(owner.getByRole("radio", { name: /^Starting fresh/ })).toHaveCount(0);
-  // Said once, beside the title: importing again brings only what's new.
-  await expect(owner.getByText("Run it again any time: only what's new comes across").filter({ visible: true })).toHaveCount(1);
   // The tools are a grid of logos, four a row: what each brings is its tooltip, and the checklist below.
   const tile = (name: string) => owner.getByRole("radio", { name, exact: true });
   await expect(owner.locator("label").filter({ has: tile("Featurebase") })).toHaveAttribute("title", "Bring your team, users, feedback, help center and inbox across with an API key.");
@@ -192,6 +189,12 @@ test("after setup, Settings → Import brings what's in Featurebase across any t
   await expect(owner.getByText("It's kept only while the import runs.")).toBeVisible();
   await owner.keyboard.press("Escape");
   await expect(owner.getByText("It's kept only while the import runs.")).toHaveCount(0);
+  // Importing again brings only what's new: behind the From card's ⓘ, not beside the page's title.
+  const again = "Run it again any time: only what's new comes across.";
+  await expect(owner.getByText(again)).toHaveCount(0);
+  await owner.getByRole("heading", { name: "From", exact: true }).locator("..").getByRole("button", { name: "More about this setting" }).click();
+  await expect(owner.getByText(again)).toBeVisible();
+  await owner.keyboard.press("Escape");
   // What to bring: a checklist, a few words on each beside its name and all it brings behind its ⓘ.
   const teamRow = owner.locator('[data-slot="setting-row"]').filter({ has: owner.getByRole("checkbox", { name: "Team", exact: true }) });
   const teamLabel = owner.locator('label[for="bring-team"]');

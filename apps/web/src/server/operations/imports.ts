@@ -9,6 +9,7 @@ import { z } from "zod";
 import { IMPORT_PARTS, IMPORT_SOURCES, type ImportPart, type ImportSourceInfo, type ImportSourceKey, missingNeed } from "@/lib/import-parts";
 
 import { forgetLanguages } from "../language-addresses";
+import { forgetRedirects } from "../portal-redirects";
 import { defineOperation, OperationError } from "./define";
 import { projectSlug } from "./read";
 
@@ -384,9 +385,12 @@ export const startImport = defineOperation({
         select: { id: true },
       });
     });
+    const slug = await projectSlug(projectId);
     if (tookLanguage) {
-      forgetLanguages(await projectSlug(projectId));
+      forgetLanguages(slug);
     }
+    // The portal's redirects as kept are from before it: while it runs they're kept a second at a time (portal-redirects.ts).
+    forgetRedirects(slug);
     await continueImport(started.id, log, inBackground());
     return importView(await prisma.dataImport.findUniqueOrThrow({ where: { id: started.id }, select: importSelect }));
   },

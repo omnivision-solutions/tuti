@@ -6,7 +6,7 @@ import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useCustomizeForm, useFieldChanged } from "@/components/customize-shell";
-import { SettingBlock, SettingRow } from "@/components/settings-card";
+import { InfoTip, SettingBlock, SettingRow } from "@/components/settings-card";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { FieldError } from "@/components/ui/field";
 import { Segmented } from "@/components/ui/segmented";
@@ -68,9 +68,12 @@ export function AssistantSettings({ projectSlug, settings, limits }: { projectSl
         <Segmented name="length" options={LENGTHS} defaultValue={settings.length} aria-labelledby={`${id}-length`} />
       </SettingRow>
       <SettingBlock className="gap-2">
-        <label htmlFor="assistant-instructions" className="font-medium">
-          Instructions
-        </label>
+        <div className="flex items-center gap-1.5">
+          <label htmlFor="assistant-instructions" className="font-medium">
+            Instructions
+          </label>
+          <InfoTip>Answers come only from your published articles and API reference.</InfoTip>
+        </div>
         <Textarea
           id="assistant-instructions"
           name="instructions"
