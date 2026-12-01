@@ -280,8 +280,8 @@ export function FeaturedImage({
   // Generate: its dialog keeps its tries while the editor is open. A generated image used, focus goes to Replace.
   const [generating, setGenerating] = useState(false);
   const used = useRef(false);
-  // Out of credits, why it's off: its description (read with it), its tooltip (hover and focus), and in the empty band,
-  // the band's line (seen on touch screens too).
+  // Out of credits, why it's off: its description (read with it) and its tooltip (hover and focus); the strip at the top
+  // of the page says so for everyone (AiPaused).
   const paused = !!generator?.paused;
   const PAUSED = "This project is out of credits";
   const generateButton = entry && generator && (
@@ -393,16 +393,8 @@ export function FeaturedImage({
           </Button>
           {make}
           {generate}
-          {status ||
-            (paused && generate ? (
-              // Instead of the hint: the band's one line says why Generate is off, on touch screens too.
-              <span id={`${id}-paused`} className="text-xs text-muted-foreground">
-                {PAUSED}
-              </span>
-            ) : (
-              <span className="text-xs text-muted-foreground">or drop one here · 1200×630 works best</span>
-            ))}
-          {status && paused && generate && (
+          {status || <span className="text-xs text-muted-foreground">or drop one here · 1200×630 works best</span>}
+          {paused && generate && (
             <span id={`${id}-paused`} className="sr-only">
               {PAUSED}
             </span>

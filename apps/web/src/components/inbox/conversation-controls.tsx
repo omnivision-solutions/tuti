@@ -499,22 +499,33 @@ export function TakeOver({ projectSlug, number, ai, children }: Props & { ai: bo
 export function SummarizeButton({ projectSlug, number, paused }: Props & { paused: boolean }) {
   const [pending, startTransition] = useTransition();
   const save = useSave(projectSlug, number);
+  const why = useId();
   return (
-    <DropdownMenuItem
-      disabled={pending || paused}
-      onClick={() =>
-        startTransition(async () => {
-          const result = await save("summarize");
-          if (result.error) {
-            toast.error(result.error);
-          } else {
-            toast.success("Summary added as a note");
-          }
-        })
-      }
-    >
-      {pending ? "Summarizing…" : paused ? "Summarize with AI: out of credits" : "Summarize with AI"}
-    </DropdownMenuItem>
+    <>
+      <DropdownMenuItem
+        disabled={pending || paused}
+        // Why it's off, read with it (a disabled item shows no tooltip); the strip at the top says so for everyone.
+        aria-describedby={paused ? why : undefined}
+        onClick={() =>
+          startTransition(async () => {
+            const result = await save("summarize");
+            if (result.error) {
+              toast.error(result.error);
+            } else {
+              toast.success("Summary added as a note");
+            }
+          })
+        }
+      >
+        {pending ? "Summarizing…" : "Summarize with AI"}
+      </DropdownMenuItem>
+      {/* Beside it, not in it: inside, it would be part of its name. */}
+      {paused && (
+        <span id={why} className="sr-only">
+          This project is out of credits
+        </span>
+      )}
+    </>
   );
 }
 
