@@ -77,11 +77,11 @@ test("a merged pull request becomes a code change; the team completes the post i
   );
   await mergePullRequest(installationId, { number, title: pr, files: [{ filename: "src/theme.css", patch: "+.dark { --background: #111; }" }] });
 
-  // Home's "Needs your attention" has what it updates, as To review lists them, each with Review: the post and the
-  // article wait for the team (not 95% sure, and completing a post asks first). The changelog line was written into
-  // the running draft by itself: it never waits.
-  await owner.goto(`/app/${slug}`);
-  const catchUp = owner.getByRole("region", { name: "To review in Autopilot" });
+  // Home's Waiting on you, filtered to To review, has what it updates as To review lists them, each with Review: the
+  // post and the article wait for the team (not 95% sure, and completing a post asks first). The changelog line was
+  // written into the running draft by itself: it never waits.
+  await owner.goto(`/app/${slug}?show=review`);
+  const catchUp = owner.getByRole("region", { name: "Waiting on you" });
   await expect(catchUp.getByRole("listitem")).toHaveText([new RegExp(title), new RegExp(article)]);
   await expect(catchUp).not.toContainText("goes out");
   await expect(catchUp.getByRole("listitem").filter({ hasText: title }).getByRole("link", { name: "Review" })).toHaveAttribute("href", new RegExp(`/autopilot/feedback/`));
@@ -906,8 +906,8 @@ test("an article edit Autopilot is sure of goes out by itself once the hold pass
   const articleReview = owner.url();
 
   // Home says it goes out by itself, with Publish now and Stop; the list and the page say when.
-  await owner.goto(`/app/${slug}`);
-  const catchUp = owner.getByRole("region", { name: "To review in Autopilot" }).getByRole("listitem").filter({ hasText: article });
+  await owner.goto(`/app/${slug}?show=review`);
+  const catchUp = owner.getByRole("region", { name: "Waiting on you" }).getByRole("listitem").filter({ hasText: article });
   await expect(catchUp).toContainText(/1 update goes out tomorrow at \d/);
   await expect(catchUp.getByRole("button", { name: "Stop" })).toBeVisible();
   // On a phone, Stop, Publish now and Review share the line under it.
