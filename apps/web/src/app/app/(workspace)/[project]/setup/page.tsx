@@ -42,10 +42,11 @@ export default async function SetupPage(props: PageProps<"/app/[project]/setup">
     notFound();
   }
   const step = ORDER.find((s) => s === asked) ?? "from";
-  // What the step shows: the import's settings and the latest one; whether there's sample content already. And the portal's frame.
-  const [imports, sample, preview] = await Promise.all([
+  // What the step shows: the import's settings and the latest one; whether sample content is on offer (none yet, and no
+  // import started: a team bringing its own has no need of it). And the portal's frame.
+  const [imports, offerSample, preview] = await Promise.all([
     step === "from" ? Promise.all([trpc.settings.import({ project: slug }), trpc.imports.get({ project: slug })]) : null,
-    step === "use" ? trpc.sampleContent.get({ project: slug }) : null,
+    step === "use" ? Promise.all([trpc.sampleContent.get({ project: slug }), trpc.imports.get({ project: slug })]).then(([sample, latest]) => !sample.present && !latest.import) : false,
     trpc.customize.preview({ project: slug, path: "/" }),
   ]);
   const next = (s: Step) => `/app/${slug}/setup?step=${s}`;
@@ -89,7 +90,7 @@ export default async function SetupPage(props: PageProps<"/app/[project]/setup">
                   next={next("use")}
                 />
               )}
-              {step === "use" && <SetupUses projectSlug={slug} picked={uses} sample={sample!.present} next={next("widget")} skip={skip(next("widget"))} />}
+              {step === "use" && <SetupUses projectSlug={slug} picked={uses} offerSample={offerSample} next={next("widget")} skip={skip(next("widget"))} />}
               {step === "widget" && (
                 <>
                   <CopyField label="Before </body>" name="the widget's script tag" value={`<script src="${appUrl().origin}/api/widget.js" data-project="${slug}" async></script>`} />

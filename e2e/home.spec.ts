@@ -388,7 +388,7 @@ test("Get set up's support step waits for the inbox's first email once it's on, 
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
   await owner.goto(`/app/${slug}/setup?step=use`);
-  await owner.getByRole("checkbox", { name: /^Support/ }).check();
+  await expect(owner.getByRole("checkbox", { name: /^Support/ })).toBeChecked();
   await owner.getByRole("button", { name: "Continue" }).click();
   await owner.waitForURL(`**/app/${slug}/setup?step=widget`);
 

@@ -96,6 +96,9 @@ test("in the first run the team comes from Featurebase: a bad key is refused, a 
   await owner.getByRole("link", { name: "Continue" }).click();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
   await expect(owner.getByRole("img", { name: "Step 2 of 4" })).toBeVisible();
+  // Its own content coming across: no sample content offered.
+  await expect(owner.getByRole("checkbox", { name: /^Feedback/ })).toBeChecked();
+  await expect(owner.getByRole("checkbox", { name: /^Add sample content/ })).toHaveCount(0);
   await owner.getByRole("link", { name: "Skip setup" }).click();
 
   // Home says what came across, and the contacts are the project's users, with their company.

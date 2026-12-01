@@ -1,3 +1,4 @@
+import { prisma } from "@tuti/db";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
@@ -29,13 +30,23 @@ test("setup is for owners and admins: each step renders its question and where i
   await expect(open("from")).rejects.toMatchObject({ digest: expect.stringMatching(/^NEXT_REDIRECT;replace;\/app\/auth\/sign-in;/) });
 });
 
-// "What will you use?" offers sample content once (sampleContent.get): added, it isn't offered again (Back to the step).
-test("setup's What will you use? offers sample content until the project has it", async () => {
+// "What will you use?": all four ticked while none are saved; sample content offered once (sampleContent.get), and only to
+// a team with no import started (imports.get): added, it isn't offered again (Back to the step).
+test("setup's What will you use? starts with all four ticked, and offers sample content until the project has it or an import", async () => {
   const owner = await signUp("Owner");
   const project = await createProject(owner);
-  const use = async () => renderToStaticMarkup(await SetupPage({ params: Promise.resolve({ project: project.slug }), searchParams: Promise.resolve({ step: "use" }) } as never));
+  const use = async (slug = project.slug) => renderToStaticMarkup(await SetupPage({ params: Promise.resolve({ project: slug }), searchParams: Promise.resolve({ step: "use" }) } as never));
   actAs(owner);
-  expect(await use()).toContain("Add sample content to try things with");
+  const page = await use();
+  const tiles = page.match(/<input[^>]* name="uses"[^>]*>/g)!;
+  expect(tiles).toHaveLength(4);
+  expect(tiles.filter((tile) => tile.includes('checked=""'))).toHaveLength(4);
+  expect(page).toContain("Add sample content to try things with");
   expect(await addSampleContent(project.slug)).toEqual({});
   expect(await use()).not.toContain("Add sample content to try things with");
+
+  // An import running: nothing to offer.
+  const importing = await createProject(owner);
+  await prisma.dataImport.create({ data: { projectId: importing.id, source: "FEATUREBASE", startedById: owner.id, parts: ["contacts"], step: "contacts" } });
+  expect(await use(importing.slug)).not.toContain("Add sample content to try things with");
 });
