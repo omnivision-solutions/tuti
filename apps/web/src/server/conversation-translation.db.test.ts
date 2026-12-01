@@ -517,25 +517,17 @@ test("internal notes are never translated, and with Translate conversations off 
   await expect(call(replyToConversation, off.team, { number: 1, body: "Thanks!", translation: "Danke!" })).rejects.toMatchObject({ status: 400 });
 });
 
-test("out of credits: a message in a language known not to be the team's keeps why; one whose language isn't known is left as written", async () => {
+test("out of credits: the message keeps why, and the model isn't asked", async () => {
   const { project, team } = await setup({ translate: false });
   await call(createConversation, team, { email: "e2e-kai@example.com", body: GERMAN });
   await prisma.project.update({ where: { id: project.id }, data: { translateConversations: true } });
-  await prisma.conversation.updateMany({ where: { projectId: project.id }, data: { language: "de" } });
-  const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id } });
-  const short = await addMessage(conversation.id, project.id, { author: "USER", authorId: null, channel: "EMAIL", body: "Danke schön!" });
-  const long = await addMessage(conversation.id, project.id, { author: "USER", authorId: null, channel: "EMAIL", body: "Hi, I can't sign in to my account since yesterday, can you help?" });
+  const { id } = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } });
   vi.stubEnv("TUTI_CONFIG", creditsOn());
-  const log = { info: () => {}, warn: () => {} };
   const decided = model.decisions.length;
-  // Too short to tell, so it takes the conversation's German: not the team's, so why it wasn't translated is said.
-  expect(await translateMessage({ messageId: short.id }, log)).toEqual({ failed: "out of credits" });
-  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: short.id } })).toMatchObject({ teamText: null, translationError: "Out of credits" });
-  // Long enough that only the decision model would say: likely the team's, so no failure shown on it.
-  expect(await translateMessage({ messageId: long.id }, log)).toEqual({ skipped: "out of credits, its language unknown" });
-  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id: long.id } })).toMatchObject({ teamText: null, translationError: null });
+  expect(await translateMessage({ messageId: id }, { info: () => {}, warn: () => {} })).toEqual({ failed: "out of credits" });
   expect(model.requests).toHaveLength(0);
   expect(model.decisions).toHaveLength(decided);
+  expect(await prisma.conversationMessage.findUniqueOrThrow({ where: { id } })).toMatchObject({ teamText: null, translationError: "Out of credits" });
 });
 
 test("the translation check's model is the config file's ai.translationCheck; off, every message is translated", async () => {

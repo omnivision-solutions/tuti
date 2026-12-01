@@ -331,10 +331,8 @@ async function translateOne({ messageId }: JobInput<"translateMessage">, log: Jo
     ask = await asker(message.projectId);
   } catch (error) {
     if (error instanceof OutOfCredits) {
-      // Its language not known yet, it's most likely the team's (finding out costs credits too): left as written, unmarked.
-      if (!from) {
-        return { skipped: "out of credits, its language unknown" };
-      }
+      // Even one whose language isn't known (the decision model would say): it says why, so Try again can translate it
+      // once there are credits, and the team's notices about it don't wait for a translation that isn't coming.
       await settle({ translationError: "Out of credits" });
       // A failure, so the reason stays for Try again (a skip would clear it).
       return { failed: "out of credits" };
