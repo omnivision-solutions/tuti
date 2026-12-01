@@ -45,6 +45,9 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
 
   // The sidebar counts the posts waiting for triage (Open), where the team works.
   await team.goto(`/app/${slug}/p/2`);
+  // With no description and nothing said yet, nothing says so: the reply box is right there.
+  await expect(team.getByRole("region", { name: "Comments" })).toHaveText(/^Reply/);
+  await expect(team.getByText("No description.")).toHaveCount(0);
   const feedbackItem = team.locator('[data-slot="sidebar-menu-item"]').filter({ has: team.getByRole("link", { name: "Feedback", exact: true }) });
   await expect(feedbackItem).toContainText("2 to triage");
   await expect(team.getByRole("link", { name: "Feedback", exact: true }).first()).toHaveAccessibleDescription("2 to triage");
@@ -86,7 +89,7 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
     await route.fallback();
   });
   await team.reload({ waitUntil: "commit" });
-  const emailVoters = team.getByRole("switch", { name: "Email voters (2 people)" });
+  const emailVoters = team.getByRole("switch", { name: "Email 2 voters" });
   await expect(emailVoters).toBeDisabled();
   await expect(team.getByRole("tab", { name: "Internal note" })).toBeDisabled();
   await checkpoint(team, "team-reply-before-scripts");

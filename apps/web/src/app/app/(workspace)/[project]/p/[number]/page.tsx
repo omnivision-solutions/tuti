@@ -145,9 +145,8 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
             aria-label="Properties"
             className="text-sm @min-[48rem]/post:sticky @min-[48rem]/post:top-0 @min-[48rem]/post:col-start-2 @min-[48rem]/post:row-span-2 @min-[48rem]/post:row-start-1 @min-[48rem]/post:flex @min-[48rem]/post:flex-col @min-[48rem]/post:gap-6 @min-[48rem]/post:max-h-[calc(100dvh-9rem-var(--app-top))] @min-[48rem]/post:overflow-y-auto @min-[48rem]/post:border-l @min-[48rem]/post:pl-6"
           >
-            {/* A card on phones, folded to a line (status, owner, ETA); beside the post, open rows under a heading. */}
+            {/* A card on phones, folded to a line (status, owner, ETA); beside the post, open rows (they name themselves). */}
             <div className="flex flex-col rounded-xl bg-card px-4 py-3 shadow-xs ring-1 ring-border @min-[48rem]/post:rounded-none @min-[48rem]/post:bg-transparent @min-[48rem]/post:p-0 @min-[48rem]/post:shadow-none @min-[48rem]/post:ring-0">
-              <h2 className="group-label mb-1 @min-[48rem]/post:mb-2">Properties</h2>
               <PhoneFold
                 summary={
                   <>
@@ -216,11 +215,7 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
           </aside>
         )}
           <div className="flex min-w-0 flex-col gap-6 @min-[48rem]/post:col-start-1 @min-[48rem]/post:row-start-2">
-          {isEmptyDoc(doc) ? (
-            <p className="text-sm text-muted-foreground italic">No description.</p>
-          ) : (
-            <RichText doc={doc} mediaUrls={page.media.post as MediaUrls | null} className="rich-text max-w-[65ch] break-words" />
-          )}
+          {!isEmptyDoc(doc) && <RichText doc={doc} mediaUrls={page.media.post as MediaUrls | null} className="rich-text max-w-[65ch] break-words" />}
 
           {!post.duplicateOf && post.links.length > 0 && <PostLinks projectSlug={slug} number={post.number} links={post.links} />}
 
@@ -235,32 +230,30 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
           {/* A merged post's comments and notes moved with it; its status history stays. */}
           {(!post.duplicateOf || post.events.length > 0) && (
             <section className="flex flex-col gap-4" aria-label={post.duplicateOf ? "Status history" : "Comments"}>
-              {!post.duplicateOf && (
+              {/* Nothing over the reply box while there's nothing to count. */}
+              {!post.duplicateOf && post.comments.length + post.notes.length > 0 && (
                 <div className="flex items-center justify-between gap-3">
                 <h2 className="text-sm font-semibold">
-                  {post.comments.length === 0 ? (
-                    <span className="font-normal text-muted-foreground">No comments yet. Reply to tell its voters what&apos;s next.</span>
-                  ) : (
-                    `${post.comments.length} ${post.comments.length === 1 ? "comment" : "comments"}`
-                  )}
+                  {post.comments.length > 0 && `${post.comments.length} ${post.comments.length === 1 ? "comment" : "comments"}`}
                   {post.notes.length > 0 && (
                     <span className="font-normal text-muted-foreground">
-                      {" "}
-                      · {post.notes.length} internal {post.notes.length === 1 ? "note" : "notes"}
+                      {post.comments.length > 0 && " · "}
+                      {post.notes.length} internal {post.notes.length === 1 ? "note" : "notes"}
                     </span>
                   )}
                 </h2>
                 {post.comments.length + post.notes.length > 1 && <CommentSortMenu sort={sort} />}
                 </div>
               )}
-              <CommentList
+              {/* Nothing yet (no comments, notes or status changes): the reply box alone, not the list's "No comments yet." */}
+              {post.comments.length + post.notes.length + post.events.length > 0 && <CommentList
                 sort={sort}
                 ability={post.duplicateOf ? undefined : { can: "act", postId: post.id, project: slug, number: post.number, uploads }}
                 comments={[...post.comments, ...post.notes.map((note) => ({ ...note, internal: true }))].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())}
                 teamUserIds={new Set(team.map((m) => m.userId))}
                 events={post.events}
                 mediaUrls={page.media.comments as MediaUrls | null}
-              />
+              />}
               {!post.duplicateOf && <CommentForm
                   postId={post.id}
                   post={{ project: slug, number: post.number }}
