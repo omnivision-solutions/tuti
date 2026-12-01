@@ -2,7 +2,7 @@ import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
 import { expect, test } from "vitest";
 
-import { asking, askingTotal, conversationDay, etaOnPortal, etaToast, firstLine, formatDate, formatDay, formatMonth, formatShortDate, shortDate, initial, longDuration, replyTime, replyTimeUnit, rowBy, rowLine, shortDuration, subjectFrom, timeAgo, votersNote } from "./format";
+import { asking, askingTotal, conversationDay, etaOnPortal, etaToast, firstLine, formatDate, formatDay, formatMonth, formatShortDate, shortDate, initial, longDuration, replyTime, replyTimeUnit, rowBy, rowLine, shortDuration, subjectFrom, timeAgo, emailVotersLabel } from "./format";
 
 test.each([
   ["2026-11-10T00:01:00Z", "2026-11-10T23:59:00Z", "Today · 10 November"],
@@ -151,10 +151,10 @@ test("a post's ETA is on the portal from this month on, until it's completed or 
 });
 
 test("Email voters says who it reaches, and that the project's email is paused rather than that nobody voted", () => {
-  expect(votersNote(40)).toBe("40 people");
-  expect(votersNote(1)).toBe("1 person");
-  expect(votersNote(0)).toBe("nobody to email");
-  expect(votersNote("paused")).toBe("your project's email is paused");
+  expect(emailVotersLabel(40)).toBe("Email 40 voters");
+  expect(emailVotersLabel(1)).toBe("Email 1 voter");
+  expect(emailVotersLabel(0)).toBe("Email voters (nobody to email)");
+  expect(emailVotersLabel("paused")).toBe("Email voters (your project's email is paused)");
 });
 
 test("a short date has its year only when it isn't this one's", () => {

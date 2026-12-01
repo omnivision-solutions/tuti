@@ -772,10 +772,12 @@ Use these instead of hand-rolling layout:
   is `PaneHeader`'s `back` (a post's: "All posts", its newer and older post as ‹ ›
   among the header's actions, away from the title).
 - **A post's page** (the team's): its header and text in one column (up to 48rem, the page the whole width), its
-  sidebar beside it from the top with a line on its left: "Properties" as icon + label rows whose values are quiet
-  selects (`QUIET_TRIGGER`: no border until hover, the chevron on hover), then Voters (their faces, three by name,
-  "N more"), what shipped it, its changelog entries (Draft/Published badges), posts like it. The meta line under the
-  title: number · author · age · "▲ N votes". Its status changes read as sentences ("Olive Owner moved it to [In
+  sidebar beside it from the top with a line on its left (a landmark named "Properties"): icon + label rows with no
+  heading over them, each naming itself, whose values are quiet selects (`QUIET_TRIGGER`: no border until hover, the
+  chevron on hover), then Voters (their faces, three by name, "N more"; their count for screen readers only, since the
+  meta line shows it), what shipped it, its changelog entries (Draft/Published badges), posts like it. The meta line under the
+  title: number · author · age · "▲ N votes". No description shows nothing in its place, and a post with nothing on it yet shows the
+  reply box alone. Its status changes read as sentences ("Olive Owner moved it to [In
   progress] · 11 people emailed · 2 days ago"). The team's reply box picks "Reply | Internal note" above it (tinted in
   the highlight colour for a note), Email voters at its left, the button at its right. Team replies and notes: a 3px
   line down the left and a light tint (green, the highlight's); every comment inset by that line, so the avatars
