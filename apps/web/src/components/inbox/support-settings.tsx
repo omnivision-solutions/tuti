@@ -98,9 +98,10 @@ export function TranslationSettings({
         label="Translate conversations"
         description={
           ai
-            ? `Customers' messages are shown in your team's language, and your replies go out in theirs.${credits ? " Uses credits." : ""}`
+            ? "Read in your language, reply in theirs."
             : "Needs AI, which isn't set up on this server."
         }
+        info={ai && credits && "Uses credits."}
         htmlFor="translate-conversations"
         inline
       >
@@ -121,7 +122,7 @@ export function TranslationSettings({
           }}
         />
       </SettingRow>
-      <SettingRow label={<span id="team-language-label">Team language</span>} description="What your team reads and writes conversations in." htmlFor="team-language" inline>
+      <SettingRow label={<span id="team-language-label">Team language</span>} description="What your team reads and writes." htmlFor="team-language" inline>
         <Select
           items={items}
           value={language}

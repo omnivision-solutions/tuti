@@ -142,7 +142,7 @@ function AddWebhookForm({ projectSlug, transition: [pending, startTransition], s
 /** Developers' webhooks: each endpoint with its events and its last delivery; Send test and Delete under the row's ⋯. */
 export function Webhooks({ projectSlug, webhooks }: { projectSlug: string; webhooks: WebhookView[] }) {
   if (webhooks.length === 0) {
-    return <p className="px-4 py-3.5 text-sm text-muted-foreground @min-[34rem]/settings:px-5">No webhooks yet. Tuti POSTs to your endpoint as things happen.</p>;
+    return <p className="px-4 py-3.5 text-sm text-muted-foreground @min-[34rem]/settings:px-5">No webhooks yet</p>;
   }
   return (
     <ItemList aria-label="Webhooks">

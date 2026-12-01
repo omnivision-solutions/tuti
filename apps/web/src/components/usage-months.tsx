@@ -29,12 +29,14 @@ export function UsageMonths({ months }: { months: inferRouterOutputs<AppRouter>[
           <SettingsCard
             key={month.month}
             title={`Usage · ${monthName(month.month)}`}
+            // The table has the requests and tokens (on phones, under the requests); the line says only what it doesn't.
             description={
-              <>
-                {count(month.requests)} AI {month.requests === 1 ? "request" : "requests"}, {count(month.inputTokens + month.outputTokens)} tokens
-                {month.unpriced > 0 && `; ${count(month.unpriced)} without a price from the provider${inCredits ? `, charged no credits` : ""}`}
-                {emails > 0 && `; ${count(emails)} ${emails === 1 ? "email" : "emails"} past the plan's`}
-              </>
+              [
+                month.unpriced > 0 && `${count(month.unpriced)} AI ${month.unpriced === 1 ? "request" : "requests"} without a price from the provider${inCredits ? ", charged no credits" : ""}`,
+                emails > 0 && `${count(emails)} ${emails === 1 ? "email" : "emails"} past the plan's`,
+              ]
+                .filter(Boolean)
+                .join("; ") || undefined
             }
             action={<span className="shrink-0 text-sm font-medium tabular-nums">{"credits" in month ? `${credits(month.credits)} credits` : money(month.cost)}</span>}
           >
@@ -51,7 +53,11 @@ export function UsageMonths({ months }: { months: inferRouterOutputs<AppRouter>[
                 {month.features.map((feature) => (
                   <tr key={feature.feature} className="*:px-4 *:py-3 @min-[34rem]/settings:*:px-5">
                     <td className="font-medium">{AI_FEATURE_NAMES[feature.feature] ?? feature.feature}</td>
-                    <td className="text-right tabular-nums">{count(feature.requests)}</td>
+                    <td className="text-right tabular-nums">
+                      {count(feature.requests)}
+                      {/* Phones hide the Tokens column: its number goes under the requests. */}
+                      <span className="block text-xs text-muted-foreground sm:hidden">{count(feature.inputTokens + feature.outputTokens)} tokens</span>
+                    </td>
                     <td className="hidden text-right tabular-nums sm:table-cell">{count(feature.inputTokens + feature.outputTokens)}</td>
                     <td className="text-right tabular-nums">{"credits" in feature ? credits(feature.credits) : costOf(feature)}</td>
                   </tr>
