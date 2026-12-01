@@ -80,7 +80,6 @@ test("on a plan with a board limit, the setup step names Canny in what happens t
   await createProject(owner, "Acme", slug, cloudPortalUrl);
   await owner.goto(`/app/${slug}/setup`);
   await owner.getByRole("radio", { name: /^Canny/ }).check();
-  await owner.getByText("Choose what to import").click();
   await expect(
     owner.getByText(
       "Projects on the Free plan have up to 2 feedback boards: Canny's boards past that come across turned off, seen only by your team in the app until an upgrade lets you turn them on. Pro has up to 5, and Business any number.",

@@ -191,6 +191,8 @@ export function SetupImport({
   const router = useRouter();
   const trpc = useTRPCClient();
   const [pending, startTransition] = useTransition();
+  // The first run's "Choose what to import", closed to begin with.
+  const [choosing, setChoosing] = useState(false);
   const [from, setFrom] = useState<"fresh" | ImportSourceKey>(latest?.source ?? (next ? "fresh" : (Object.keys(IMPORT_SOURCES)[0] as ImportSourceKey)));
   const source: ImportSourceInfo | null = from === "fresh" ? null : IMPORT_SOURCES[from];
   // The first run brings everything the tool has unless told otherwise; Settings starts from the people.
@@ -253,8 +255,14 @@ export function SetupImport({
         .mutate({ project: projectSlug, source: from, key, parts: chosen, publishArticles: asksPublish ? publishArticles : undefined, publicPosts: asksVisibility ? publicPosts : undefined, takeLanguage })
         .then(
           (started) => ({ import: started }),
-          (error: unknown) =>
-            error instanceof TRPCClientError && error.shape && error.data?.code === "confirm_language" ? { confirm: errorMessage(error) } : { error: errorMessage(error) },
+          (error: unknown) => {
+            const code = error instanceof TRPCClientError && error.shape ? error.data?.code : undefined;
+            // A refusal that names a part opens the parts, where it's left out.
+            if (["other_language", "cant_read", "needs_part"].includes(code)) {
+              setChoosing(true);
+            }
+            return code === "confirm_language" ? { confirm: errorMessage(error) } : { error: errorMessage(error) };
+          },
         );
       setError(result.error ?? null);
       setConfirmLanguage(result.confirm ? { message: result.confirm, field } : null);
@@ -297,13 +305,22 @@ export function SetupImport({
     setError(null);
   };
   // Starting fresh and Skip: Home's import step counts as skipped, then on. A failed save only leaves the step to do.
+  const [skipping, startSkip] = useTransition();
   const skipImport = () =>
-    startTransition(async () => {
+    startSkip(async () => {
       await trpc.project.update.mutate({ project: projectSlug, skipSetupStep: "import" }).catch(() => {});
       router.push(next!);
     });
   const submitLabel = pending ? (byAddress ? "Checking the address…" : "Checking the key…") : shown?.state === "done" ? "Import again" : null;
 
+  // What happens to what's picked, said before starting: in Settings under the parts, in the first run outside its toggle.
+  const notes = (boardsNotes && chosen.includes("feedback")) || noMedia;
+  const notesBody = (
+    <>
+      {boardsNotes && chosen.includes("feedback") && <p>{boardsNotes[from as ImportSourceKey]}</p>}
+      {noMedia && <p>This server has no media storage, so images and files can&apos;t come across: they&apos;re left out and counted.</p>}
+    </>
+  );
   // Where the key is made (the help's first sentence) shows with its field; in Settings the rest of the help is behind the row's ⓘ.
   const [where, ...more] = source?.credential.help.split(/(?<=\.) /) ?? [];
   // What to bring, and what some tools ask about it: Settings' card, and the first run's "Choose what to import".
@@ -377,11 +394,8 @@ export function SetupImport({
           />
         </SettingRow>
       )}
-      {((boardsNotes && chosen.includes("feedback")) || noMedia) && (
-        <SettingBlock className="gap-1 text-sm text-muted-foreground">
-          {boardsNotes && chosen.includes("feedback") && <p>{boardsNotes[from as ImportSourceKey]}</p>}
-          {noMedia && <p>This server has no media storage, so images and files can&apos;t come across: they&apos;re left out and counted.</p>}
-        </SettingBlock>
+      {!next && notes && (
+        <SettingBlock className="gap-1 text-sm text-muted-foreground">{notesBody}</SettingBlock>
       )}
     </SettingsCard>
   );
@@ -545,13 +559,14 @@ export function SetupImport({
             {error && <FieldError>{error}</FieldError>}
           </Field>
           {/* Closed to begin with: everything the tool has comes, with the safe answers to what it asks. */}
-          <details className="group">
+          <details className="group" open={choosing} onToggle={(event) => setChoosing(event.currentTarget.open)}>
             <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-md text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
               Choose what to import
               <ChevronDownIcon aria-hidden className="size-3.5 transition-transform group-open:rotate-180" />
             </summary>
             <div className="mt-3">{partsCard}</div>
           </details>
+          {notes && <div className="flex flex-col gap-1 text-sm text-muted-foreground">{notesBody}</div>}
         </>
       )}
       {/* On the page before there's anything in it, so screen readers hear the import start and end: the title while
@@ -579,7 +594,7 @@ export function SetupImport({
         )}
         {/* Starting fresh goes on with Home's import step skipped (Settings → Import is still there). */}
         {!source && !running && (
-          <Button type="button" disabled={pending} focusableWhenDisabled onClick={skipImport}>
+          <Button type="button" disabled={pending || skipping} focusableWhenDisabled onClick={skipImport}>
             Continue
           </Button>
         )}
@@ -595,7 +610,7 @@ export function SetupImport({
           </Button>
         )}
         {source && !running && shown?.state !== "done" && (
-          <Button type="button" variant="ghost" disabled={pending} focusableWhenDisabled onClick={skipImport}>
+          <Button type="button" variant="ghost" disabled={pending || skipping} focusableWhenDisabled onClick={skipImport}>
             Skip
           </Button>
         )}

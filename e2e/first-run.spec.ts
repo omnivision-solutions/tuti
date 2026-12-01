@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
-import { signUp } from "./helpers";
+import { createProject, signUp } from "./helpers";
 import { latestEmailTo } from "./mail";
 
 test("after Create project, the team starts fresh, picks what it will use, gets the widget's snippet and invites a teammate; Home's Get set up follows", async ({ browser }, testInfo) => {
@@ -142,4 +142,25 @@ test("after Create project, the team starts fresh, picks what it will use, gets 
   await expect(owner.getByRole("button", { name: "Continue" })).toBeEnabled();
   await owner.getByRole("link", { name: "Skip setup" }).click();
   await owner.waitForURL(`**/app/${slug}`);
+});
+
+test("with a tool picked, a refusal that names a part opens Choose what to import, and Skip goes on with Home's import step skipped", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await owner.goto(`/app/${slug}/setup`);
+  await owner.getByRole("radio", { name: /^Featurebase/ }).check();
+  await owner.getByRole("textbox", { name: "API key" }).fill("sk_any_key");
+  // Sent as if Feedback were picked without Contacts: the refusal names a part, so the parts open where it's put right.
+  await owner.route("**/api/trpc/imports.start*", (route) => route.continue({ postData: route.request().postData()!.replace(/"parts":\[[^\]]*\]/, '"parts":["feedback"]') }));
+  const feedback = owner.getByRole("checkbox", { name: /^Feedback/ });
+  await expect(feedback).toBeHidden();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(owner.getByText("Feedback needs Contacts: pick it too.")).toBeVisible();
+  await expect(feedback).toBeVisible();
+
+  await owner.getByRole("button", { name: "Skip", exact: true }).click();
+  await owner.waitForURL(`**/app/${slug}/setup?step=use`);
+  await owner.goto(`/app/${slug}`);
+  await expect(owner.getByRole("list", { name: "Get set up" }).getByRole("listitem").filter({ hasText: "Import from your old tool" })).toHaveText("Import from your old tool(skipped)");
 });
