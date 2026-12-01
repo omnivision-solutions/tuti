@@ -98,3 +98,33 @@ test("Delete goes back to the changelog's list once the entry is gone", async ()
   expect(router.push).toHaveBeenCalledWith("/app/acme/changelog");
   expect(router.refresh).not.toHaveBeenCalled();
 });
+
+test("an entry's title grows with its lines by its scroll height where the browser lacks field-sizing (Firefox)", async () => {
+  vi.stubGlobal("CSS", { supports: () => false });
+  const tall = vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockReturnValue(72);
+  const title = () => document.querySelector<HTMLTextAreaElement>("textarea[name='title']")!;
+  // Typed as a browser does (past React's value tracker, so its handlers run).
+  const typeTitle = (value: string) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(title(), value);
+    title().dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  try {
+    const root = mount();
+    const entry = { number: 7, title: "Dark mode", content: { type: "doc", content: [] } as Doc, tags: [], groups: [], posts: [], published: false, cover: null, told: null, announced: false, emailedSubscribers: false, subscribersLeft: 0, subscribersSent: 0 };
+    await act(async () => root.render(h(ChangelogSaving, null, h(ChangelogForm, { projectSlug: "acme", entry, posts: [], mediaUrls: null, pullRequests: { list: [], canAdd: true, addsTo: null } }))));
+    expect(title().style.height).toBe("72px");
+    tall.mockReturnValue(108);
+    await act(async () => typeTitle("Dark mode for every screen, phones and tablets too"));
+    expect(title().style.height).toBe("108px");
+    // Pasted lines are joined first, then measured: the joined line's height, not the pasted one's.
+    tall.mockImplementation(function (this: HTMLTextAreaElement) {
+      return /\n/.test(this.value) ? 144 : 36;
+    });
+    await act(async () => typeTitle("Dark mode\nfor all"));
+    expect(title().value).toBe("Dark mode for all");
+    expect(title().style.height).toBe("36px");
+  } finally {
+    tall.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});

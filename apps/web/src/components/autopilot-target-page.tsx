@@ -26,7 +26,7 @@ const PROPOSED = ":proposed";
  * version against its unpublished changes, each run of changed blocks a change to step to (`data-change`), and the new
  * text alone.
  */
-function articleViews({ before, after, current, mediaUrls: media, version }: { before: JSONContent; after: JSONContent; current: JSONContent; mediaUrls: Record<string, string> | null; version: string }) {
+function articleViews({ before, after, current, mediaUrls: media, version }: { before: JSONContent; after: JSONContent; current: JSONContent; mediaUrls: Record<string, string> | null; version: string }, isNew: boolean) {
   const text = (doc: JSONContent) => <RichText doc={doc} mediaUrls={media} className="rich-text article-text" />;
 
   // Runs of changed blocks, each one change.
@@ -67,7 +67,7 @@ function articleViews({ before, after, current, mediaUrls: media, version }: { b
   );
 
   // Anew for each version (one dismissed or published): stepping starts again at its first change.
-  return <ArticleChangesView key={version} changes={changes} article={text(current)} count={count} />;
+  return <ArticleChangesView key={version} changes={changes} article={text(current)} count={count} isNew={isNew} />;
 }
 
 /** Who voted, as a post's review says it: "Ana Abbott, Ben Castro and 25 more". */
@@ -145,14 +145,17 @@ export async function AutopilotTargetPage({
             <p aria-hidden className="font-heading text-2xl font-semibold tracking-[-0.02em] break-words @min-[48rem]/app:text-[1.75rem]">
               {review.title}
             </p>
-            <p className="text-sm text-muted-foreground">
-              {post
-                ? [board, `#${post.number}`, plural(post.votes, "vote")].filter(Boolean).join(" · ")
-                : article
-                  ? (article.collection ?? "No collection")
-                  : // Where approving saves it, unless the team picks another below.
-                    `A new article, ${placed ?? "in no collection"}`}
-            </p>
+            {/* A new article waiting for the team has none: the Collection picker at the foot says where it goes. */}
+            {picker.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                {post
+                  ? [board, `#${post.number}`, plural(post.votes, "vote")].filter(Boolean).join(" · ")
+                  : article
+                    ? (article.collection ?? "No collection")
+                    : // Going out by itself: where it goes.
+                      `A new article, ${placed ?? "in no collection"}`}
+              </p>
+            )}
           </div>
           <PullRequestChips outOfDate={chips.map(({ parts }) => parts.some((part) => part.status === "stale"))}>
             {chips.map(({ key, parts, ...of }) =>
@@ -220,7 +223,7 @@ export async function AutopilotTargetPage({
               teammateEdit={review.teammateEdit ?? false}
               overview={review.overview ?? ""}
               updates={updates}
-              view={read.article && articleViews(read.article)}
+              view={read.article && articleViews(read.article, !review.article)}
               changesReaders={review.changesReaders ?? true}
               outOfDate={review.outOfDate ?? []}
               writing={review.writing ?? []}

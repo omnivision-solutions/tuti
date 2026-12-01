@@ -5,7 +5,7 @@ import { type Doc, type MediaUrls } from "@tuti/content";
 import type { ChangelogTag, PostStatus } from "@tuti/db";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cn } from "cn";
-import { CheckIcon, ImageIcon, PlusIcon, SparklesIcon, UploadIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ImageIcon, PlusIcon, SparklesIcon, UploadIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 
 import { UpgradeDialog } from "@/components/upgrade-dialog";
@@ -387,13 +387,17 @@ export function FeaturedImage({
             dragging && "border-primary bg-soft",
           )}
         >
-          <Button type="button" variant="ghost" size="sm" className="-ml-1.5" ref={add} disabled={uploading} focusableWhenDisabled onClick={pick}>
+          {/* Dropping one here works too. */}
+          <Button type="button" variant="ghost" size="sm" className="-ml-1.5" ref={add} disabled={uploading} focusableWhenDisabled title="1200×630 works best" aria-describedby={`${id}-cover-size`} onClick={pick}>
             <ImageIcon />
             Add featured image
           </Button>
+          <span id={`${id}-cover-size`} className="sr-only">
+            1200×630 works best
+          </span>
           {make}
           {generate}
-          {status || <span className="text-xs text-muted-foreground">or drop one here · 1200×630 works best</span>}
+          {status}
           {paused && generate && (
             <span id={`${id}-paused`} className="sr-only">
               {PAUSED}
@@ -705,7 +709,17 @@ export function ChangelogForm({
   const entryNumber = entry?.number;
   const takeAskAiFocus = useCallback((button: HTMLButtonElement | null) => askAiFocus.take(button, entryNumber), [entryNumber]);
   const askPausedId = useId();
-  const shipsId = useId();
+  // The title grows with its lines (`field-sizing`); where a browser lacks that (Firefox), by its scroll height, as an
+  // article's does: when it's made, on resize, and as it's typed in.
+  const fitTitle = useCallback((field: HTMLTextAreaElement | null) => {
+    if (!field || CSS.supports("field-sizing", "content")) {
+      return;
+    }
+    const refit = () => fit(field);
+    refit();
+    window.addEventListener("resize", refit);
+    return () => window.removeEventListener("resize", refit);
+  }, []);
   // Changes not saved yet: the AI helpers edit the saved text, and accepting would lose them.
   const [dirty, setDirty] = useState(false);
   const [linked, setLinked] = useState(entry?.posts ?? []);
@@ -772,16 +786,31 @@ export function ChangelogForm({
       {/* Written as it's published: the title, then the text, no boxes. */}
       <FieldGroup className="min-w-0">
         <div className="flex flex-col gap-2">
-          <input
+          {/* A line that wraps (a long title stays in sight on a phone), as an article's: Enter adds none, nor does a paste. */}
+          <textarea
             name="title"
             aria-label="Title"
+            rows={1}
             defaultValue={entry?.title}
             placeholder="What shipped, in a few words"
             required
             autoComplete="off"
             aria-invalid={state.error ? true : undefined}
             aria-describedby={state.error ? "entry-error" : undefined}
-            className={`${BARE_TITLE} text-2xl`}
+            // No line breaks in a title; Enter while an input method composes confirms its text, so it's left alone then.
+            onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229 && event.preventDefault()}
+            ref={fitTitle}
+            onInput={(event) => {
+              const field = event.currentTarget;
+              if (/[\r\n]/.test(field.value)) {
+                // The caret stays where it was in the text, line breaks counted as the spaces they become.
+                const caret = field.value.slice(0, field.selectionStart).replace(/[\r\n]+/g, " ").length;
+                field.value = field.value.replace(/[\r\n]+/g, " ");
+                field.setSelectionRange(caret, caret);
+              }
+              fit(field);
+            }}
+            className={`${BARE_TITLE} resize-none text-2xl [field-sizing:content]`}
           />
           {state.error && <FieldError id="entry-error">{state.error}</FieldError>}
         </div>
@@ -833,7 +862,7 @@ export function ChangelogForm({
             profile="changelog"
             name="content"
             label="What changed"
-            placeholder="What's new for people, and how to use it. Type / for headings, lists and more"
+            placeholder="What's new, and how to use it"
             initial={entry?.content}
             uploads={mediaUrls ? { projectSlug, mediaUrls } : undefined}
             editorRef={editor}
@@ -929,11 +958,8 @@ export function ChangelogForm({
           saving={pending}
           onChange={() => setDirty(true)}
         />
-        {/* What it ships: the posts it completes and the pull requests it's written from, with what each does. */}
-        <section aria-labelledby={shipsId} className="flex flex-col gap-3">
-          <h2 id={shipsId} className="group-label">
-            Ships
-          </h2>
+        {/* What it ships: the posts it completes (with what publishing does to them) and the pull requests it's written from. */}
+        <div className="flex flex-col gap-2">
           {/* Published: the saved ones, which publishing completed (not links changed since and not saved). */}
           <CompletedPosts
             projectSlug={projectSlug}
@@ -943,9 +969,9 @@ export function ChangelogForm({
             sampleEntry={entry?.sample ?? false}
             onChange={link}
           />
-          {entry && pullRequests && <EntryPullRequests projectSlug={projectSlug} number={entry.number} published={entry.published} dirty={dirty} pullRequests={pullRequests} />}
           {shipsLine && <p className="text-xs text-muted-foreground">{shipsLine}</p>}
-        </section>
+        </div>
+        {entry && pullRequests && <EntryPullRequests projectSlug={projectSlug} number={entry.number} published={entry.published} dirty={dirty} pullRequests={pullRequests} />}
       </aside>
     </form>
   );
@@ -1010,7 +1036,7 @@ export function WhoSeesIt({
   const reachesId = useId();
   // Who it reaches: the list, the widget and the email all leave out anyone outside its groups. Not said once it's been
   // emailed with groups: those it went to keep it.
-  const reach = !someGroups ? "All users" : entry?.emailedSubscribers ? null : "Only users in selected groups";
+  const reach = !someGroups ? null : entry?.emailedSubscribers ? null : "Only users in selected groups";
   return (
     <>
       {changed && <input type="hidden" name="groupsEditable" value="1" />}
@@ -1211,7 +1237,7 @@ function AnnounceRows({
           ? "No subscribers yet"
           : subscriberCountText(n);
   const email = entry.published ? (
-    <GoesToRow label="Email" checked={entry.emailedSubscribers} disabled readOnly line={join(entry.emailedSubscribers ? sentLine : "Published without it", askedLine)} />
+    <GoesToRow label="Email" checked={entry.emailedSubscribers} disabled readOnly line={join(entry.emailedSubscribers ? sentLine : "Not sent", askedLine)} />
   ) : quietReason ? (
     <GoesToRow label="Email" checked={false} disabled readOnly line={quietReason} />
   ) : entry.emailedSubscribers ? (
@@ -1330,7 +1356,7 @@ function CompletedPosts({
       {/* The ones shown: a linked post merged away since isn't (saving drops it; it can't be listed). */}
       {editable && shown.map((post) => <input key={post.number} type="hidden" name="posts" value={post.number} />)}
       <GroupHeading count={shown.length}>
-        <h3 className="group-label">Posts</h3>
+        <h2 className="group-label">Posts</h2>
         {editable && (
           <Dialog
             open={open}
@@ -1411,6 +1437,14 @@ export type EntryPullRequestsProps = {
   addsTo: string | null;
 };
 
+/** A title field's height to its lines, where the browser has no `field-sizing` (Firefox); elsewhere CSS does it. */
+function fit(field: HTMLTextAreaElement) {
+  if (!CSS.supports("field-sizing", "content")) {
+    field.style.height = "auto";
+    field.style.height = `${field.scrollHeight}px`;
+  }
+}
+
 /** The section's heading: Take out and Add change its rows (and a new text remounts the form), so focus goes here. */
 const PULL_REQUESTS_HEADING = "entry-pull-requests";
 const focusPullRequests = { next: false };
@@ -1435,8 +1469,17 @@ function EntryPullRequests({
   pullRequests: EntryPullRequestsProps;
 }) {
   const [pending, startTransition] = useTransition();
+  // The first five; all of them once Add or Take out changes the list (ones just added go at the end, past the five).
+  const [expanded, setExpanded] = useState(() => focusPullRequests.next);
   // Once the list has changed (or the form, given a new text, is made again with it): focus to the heading, if asked.
   const shown = list.map((pr) => pr.url).join(" ");
+  const [had, setHad] = useState(shown);
+  if (had !== shown) {
+    setHad(shown);
+    if (focusPullRequests.next) {
+      setExpanded(true);
+    }
+  }
   useEffect(() => {
     if (focusPullRequests.next) {
       focusPullRequests.next = false;
@@ -1476,14 +1519,14 @@ function EntryPullRequests({
   return (
     <section aria-labelledby={PULL_REQUESTS_HEADING} className="flex flex-col gap-2">
       <GroupHeading count={list.length}>
-        <h3 id={PULL_REQUESTS_HEADING} tabIndex={-1} className="group-label outline-none">
+        <h2 id={PULL_REQUESTS_HEADING} tabIndex={-1} className="group-label outline-none">
           Pull requests
-        </h3>
+        </h2>
         {!published && canAdd && <AddChanges projectSlug={projectSlug} addsTo={addsTo} saved={saved} />}
       </GroupHeading>
       {list.length > 0 && (
         <ul className="flex flex-col gap-1">
-          {list.map((pr) => (
+          {list.slice(0, expanded ? undefined : 5).map((pr) => (
             <li key={pr.url} className="flex items-center gap-2">
               {/* As Autopilot shows them: "PR #41", its title on one line, and a link to GitHub on hover or a press. */}
               <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -1510,6 +1553,13 @@ function EntryPullRequests({
             </li>
           ))}
         </ul>
+      )}
+      {/* As Docs' "Waiting to publish": the first five, the rest on a press. */}
+      {list.length > 5 && (
+        <button type="button" className="flex items-center gap-1.25 self-start text-[13px] text-muted-foreground" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          <ChevronDownIcon className="size-4" />
+          {expanded ? "Show fewer" : `Show ${list.length - 5} more`}
+        </button>
       )}
       {/* Not closed while it's taking it out: Cancel then would undo nothing. */}
       <AlertDialog open={confirming !== null} onOpenChange={(open) => !open && !pending && setConfirming(null)}>

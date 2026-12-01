@@ -11,7 +11,7 @@ import { query } from "./db";
 import { connectGithub, mergedOnGithub, mergePullRequest, publishRelease } from "./github";
 import { afterIntersections, apiFor, createProject, holdActions, holdNavigations, isSave, newPerson, postFeedback, replaceText, signUp, trpcRequest } from "./helpers";
 import { countEmailsTo, latestEmailTo, linkIn } from "./mail";
-import { publishedOn } from "./changelog-dates";
+import { linkPullRequest, publishedOn } from "./changelog-dates";
 import { modelRequests, nextModelReply } from "./model";
 
 test("the team writes what shipped and publishes it", async ({ browser }, testInfo) => {
@@ -95,8 +95,30 @@ test("the team writes what shipped and publishes it", async ({ browser }, testIn
   // for it), the page leaving room for it under the sidebar.
   await team.setViewportSize({ width: 390, height: 844 });
   expect((await sidebar.boundingBox())!.y).toBeGreaterThan((await editor.boundingBox())!.y + (await editor.boundingBox())!.height);
+  // A long title wraps rather than being cut off; Enter adds no line, and a pasted one's breaks are spaces.
+  const title = team.getByLabel("Title");
+  const oneLine = (await title.boundingBox())!.height;
+  await title.fill("Dark mode is here, on every screen,\nfollowing your system setting");
+  await title.press("Enter");
+  await expect(title).toHaveValue("Dark mode is here, on every screen, following your system setting");
+  expect((await title.boundingBox())!.height).toBeGreaterThan(oneLine * 1.5);
+  // The Enter that ends composing a word with an input method (Japanese, Chinese…) is left to it; a plain one isn't.
+  const enterHeld = (isComposing: boolean) =>
+    title.evaluate((box, composing) => !box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: composing, bubbles: true, cancelable: true })), isComposing);
+  expect(await enterHeld(true)).toBe(false);
+  expect(await enterHeld(false)).toBe(true);
+  // A line break pasted mid-title becomes a space, and the caret stays after the paste, not at the end.
+  await title.fill("Dark mode here");
+  await title.evaluate((box: HTMLTextAreaElement) => box.setSelectionRange(10, 10));
+  await title.evaluate((box: HTMLTextAreaElement) => {
+    box.setRangeText("is\n", box.selectionStart, box.selectionEnd, "end");
+    box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+  await expect(title).toHaveValue("Dark mode is here");
+  expect(await title.evaluate((box: HTMLTextAreaElement) => box.selectionStart)).toBe("Dark mode is ".length);
+  await title.fill("Dark mode is here");
   // Done typing the title (the bar steps aside while text is typed).
-  await team.getByLabel("Title").blur();
+  await title.blur();
   await expect(saveDraft).toBeInViewport();
   await expect(saveDraft).toHaveCount(1);
   await expect(team.getByRole("button", { name: "More actions" })).toHaveCount(0);
@@ -971,7 +993,8 @@ test("the next release waits to be written; its entry gets a featured image read
   // Not in the sidebar any more: it leads the text, between the title and the text.
   await expect(sidebar.getByText(/featured image|cover image/i)).toHaveCount(0);
   await expect(addButton).toBeVisible();
-  await expect(featured).toContainText("or drop one here · 1200×630 works best");
+  // Its size on hover; dropping a file on the band works too.
+  await expect(addButton).toHaveAttribute("title", "1200×630 works best");
   const band = (await featured.boundingBox())!;
   // One row, not a tall band pushing the text down.
   expect(band.height).toBeLessThan(64);
@@ -1210,7 +1233,7 @@ test("the next release waits to be written; its entry gets a featured image read
   await expect(team.getByText("Published", { exact: true })).toBeVisible();
   await latestEmailTo(ada.email, { subject: /^Done: Dark mode$/ });
   await team.reload();
-  await expect(sidebar.getByRole("group", { name: "Published in" }).getByRole("switch", { name: "Email" })).toHaveAccessibleDescription("Published without it · told 1 person who asked");
+  await expect(sidebar.getByRole("group", { name: "Published in" }).getByRole("switch", { name: "Email" })).toHaveAccessibleDescription("Not sent · told 1 person who asked");
   // Published as it was, Ask AI is its way into AI (Draft with AI is for drafts).
   await expect(team.getByRole("button", { name: "Ask AI", exact: true })).toBeVisible();
   await checkpoint(team, "team-changelog-told");
@@ -1767,7 +1790,7 @@ test("readers get the changelog by email: confirmed first, each entry published 
   await team.getByRole("button", { name: "Publish" }).click();
   await team.getByRole("alertdialog").getByRole("button", { name: "Publish", exact: true }).click();
   await expect(team.getByText("Published", { exact: true })).toBeVisible();
-  await expect(email).toHaveAccessibleDescription("Published without it");
+  await expect(email).toHaveAccessibleDescription("Not sent");
   expect(countEmailsTo(address)).toBe(before);
 });
 
@@ -1790,9 +1813,9 @@ test("readers comment on an entry's page: they edit and delete their own, the te
   await expect(visitorComments.getByRole("textbox", { name: "Comment" })).toHaveCount(0);
   await expect(visitorComments.getByRole("link", { name: "Sign in" })).toBeVisible();
   await checkpoint(visitor, "portal-entry-comments-signed-out");
-  // In the app, a published entry without any says where they'll come from.
+  // In the app, a published entry without any says so.
   await team.goto(`/app/${slug}/changelog/1`);
-  await expect(team.getByRole("region", { name: "Comments" }).getByRole("heading", { name: "No comments yet. Users comment on it on your portal." })).toBeVisible();
+  await expect(team.getByRole("region", { name: "Comments" }).getByRole("heading", { name: "No comments yet" })).toBeVisible();
 
   // Signed in: they comment, under the reactions.
   const ada = await signUp(browser, portalUrl(slug), "Ada Reader");
@@ -1933,9 +1956,10 @@ test("readers comment on an entry's page: they edit and delete their own, the te
   await teamOwn.getByRole("button", { name: "Delete your comment" }).click();
   await team.getByRole("alertdialog", { name: "Delete this comment?" }).getByRole("button", { name: "Delete comment" }).click();
   await expect(team.getByText("Comment deleted")).toBeVisible();
-  const none = teamComments.getByRole("heading", { name: "No comments. Users comment on it on your portal once it's published." });
-  await expect(none).toBeVisible();
+  // A draft without any says nothing of them (the section unseen); the keyboard waits on its heading.
+  const none = teamComments.getByRole("heading", { name: "No comments" });
   await expect(none).toBeFocused();
+  await expect(teamComments).toHaveClass(/sr-only/);
 });
 
 test("pull requests by hand: ones merged before GitHub was connected are added from the draft's sidebar, and one taken out is missing again", async ({ browser }, testInfo) => {
@@ -1978,6 +2002,13 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   await expect(team.getByRole("dialog").getByRole("link", { name: "Activity", exact: true })).toHaveCount(0);
   await team.keyboard.press("Escape");
 
+  // Four more it has already (from another repository): the ones added go past the first five.
+  for (const number of [1, 2, 3, 4]) {
+    await linkPullRequest(slug, 1, { repo: `${repo}-ios`, number, title: `iOS fix ${number}` });
+  }
+  await team.reload();
+  await expect(section.getByRole("listitem")).toHaveCount(5);
+
   // Add changes… lists the ones no entry has: those Autopilot found nothing for users in start unticked.
   await section.getByRole("button", { name: "Add changes…" }).click();
   const dialog = team.getByRole("dialog", { name: "Add changes" });
@@ -2019,12 +2050,14 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   await team.unroute("**/*");
   await expect(dialog).toBeHidden();
 
-  // In the sidebar's list and in the text, a line each.
+  // In the sidebar's list (all of it shown, the added ones past the first five) and in the text, a line each.
   await expect(chip(11, "Add a dark theme")).toBeVisible();
   await expect(chip(12, "Export to CSV")).toBeVisible();
+  await expect(section.getByRole("button", { name: "Show fewer" })).toBeVisible();
   await expect(text).toContainText("Add a dark theme");
   await expect(text).toContainText("Export to CSV");
   await checkpoint(team, "team-changelog-pull-requests");
+  await query(`DELETE FROM changelog_entry_pull_request WHERE repo = $1`, [`${repo}-ios`]);
 
   // Taking one out edits the saved text: unsaved changes are saved first.
   await team.getByLabel("Title").fill("Dark theme");

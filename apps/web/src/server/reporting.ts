@@ -1,7 +1,7 @@
 import type { ReportRange } from "@/lib/report-range";
 
 import type { docsGaps } from "./operations/docs-insights";
-import type { aiReport, docsReport, inboxReport } from "./operations/reports";
+import type { aiReport, docsReport, feedbackReport, inboxReport } from "./operations/reports";
 
 // Made-up numbers in the reports' shapes, for the blurred pages: the same each time, rising and falling over the range's days.
 
@@ -129,4 +129,8 @@ export function sampleGaps(range: ReportRange): Awaited<ReturnType<typeof docsGa
     follows: null,
     article: null,
   }));
+}
+
+export function sampleFeedbackReport(range: ReportRange): Awaited<ReturnType<typeof feedbackReport>> {
+  return { daily: { posts: wave(range.days, 5), votes: wave(range.days, 40, 1) }, before: { posts: waveBefore(range, 5), votes: waveBefore(range, 40, 1) } };
 }
