@@ -190,6 +190,12 @@ test("after setup, Settings → Import brings what's in Featurebase across any t
   await expect(owner.getByText("It's kept only while the import runs.")).toBeVisible();
   await owner.keyboard.press("Escape");
   await expect(owner.getByText("It's kept only while the import runs.")).toHaveCount(0);
+  // Importing again brings only what's new: behind the From card's ⓘ, not beside the page's title.
+  const again = "Run it again any time: only what's new comes across.";
+  await expect(owner.getByText(again)).toHaveCount(0);
+  await owner.getByRole("heading", { name: "From", exact: true }).locator("..").getByRole("button", { name: "More about this setting" }).click();
+  await expect(owner.getByText(again)).toBeVisible();
+  await owner.keyboard.press("Escape");
   // What to bring: a checklist, a few words on each beside its name and all it brings behind its ⓘ.
   const teamRow = owner.locator('[data-slot="setting-row"]').filter({ has: owner.getByRole("checkbox", { name: "Team", exact: true }) });
   const teamLabel = owner.locator('label[for="bring-team"]');
