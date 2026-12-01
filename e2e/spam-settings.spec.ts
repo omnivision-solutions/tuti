@@ -133,6 +133,8 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await owner.setViewportSize(desktop);
   await open.click();
   await expect(attempt.getByRole("status")).toHaveText("The AI spam check would decide this one.");
+  await expect(attempt.getByLabel("From")).toHaveValue("e2e-kim@strangers.example");
+  await expect(attempt.getByLabel("Message")).toHaveValue("Can I export to CSV?");
   await owner.keyboard.press("Escape");
   await expect(attempt).toBeHidden();
 
