@@ -17,8 +17,13 @@ test("⌘K's listener lets a keydown with no key through (a browser's autofill s
   const errors: unknown[] = [];
   const onError = (event: ErrorEvent) => errors.push(event.error);
   window.addEventListener("error", onError);
-  document.body.dispatchEvent(new Event("keydown", { bubbles: true }));
-  window.removeEventListener("error", onError);
-  act(() => root.unmount());
+  // Taken down even if the keydown throws, so no listener outlives the test (into another file's, in this worker).
+  try {
+    document.body.dispatchEvent(new Event("keydown", { bubbles: true }));
+  } finally {
+    window.removeEventListener("error", onError);
+    act(() => root.unmount());
+    box.remove();
+  }
   expect(errors).toEqual([]);
 });

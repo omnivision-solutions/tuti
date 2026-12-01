@@ -75,7 +75,10 @@ test("a keydown with no key (a browser's autofill sends one) is let through", as
   const errors: unknown[] = [];
   const onError = (event: ErrorEvent) => errors.push(event.error);
   window.addEventListener("error", onError);
-  document.body.dispatchEvent(new Event("keydown", { bubbles: true }));
-  window.removeEventListener("error", onError);
+  try {
+    document.body.dispatchEvent(new Event("keydown", { bubbles: true }));
+  } finally {
+    window.removeEventListener("error", onError);
+  }
   expect(errors).toEqual([]);
 });
