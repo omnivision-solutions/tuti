@@ -171,7 +171,6 @@ export function CodeChangesTuningSettings({
   return (
     <SettingsPane
       title="Advanced tuning"
-      description={tuning.available && !owner ? "Only owners change these." : undefined}
       back={back}
       actions={
         editable && (
@@ -185,6 +184,7 @@ export function CodeChangesTuningSettings({
       }
     >
       {notice}
+      {tuning.available && !owner && <p className="-mb-3 text-sm text-muted-foreground">Only owners change these.</p>}
       <div ref={cards} className="flex flex-col gap-7" onInput={() => setTyped(offDefault().length > 0)} onChange={() => setTyped(offDefault().length > 0)}>
         {editable ? (
           <TuningForm key={formKey} {...props} resets={resets} setResets={setResets} onReset={(key) => putBack([key], true)} onPending={setSaving} onFailed={setFailed} />

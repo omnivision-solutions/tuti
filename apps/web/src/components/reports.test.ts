@@ -108,9 +108,11 @@ test("the range picker's dates are the page's range's: worked out on its day, no
   const range = reportRange("30d", new Date("2025-01-15T23:59:59.900Z"));
   const html = renderToStaticMarkup(ReportPane({ title: "Help center", range, locked: { ranges: [], hint: "" }, upgrade: null, children: null })).replaceAll("\u2009", " ");
   expect(html).toContain("Date range: Past 30 days, 17 Dec 2024 – 15 Jan 2025");
+  // Said only in the button's name (and its menu, once open): not beside it.
+  expect(html.replace(/aria-label="[^"]*"/g, "")).not.toContain("17 Dec 2024");
 });
 
 test("the Searches tile says since when, day first", () => {
-  expect(searchesSince("2026-10-05")).toBe("Since 5 Oct");
+  expect(searchesSince("2026-10-05")).toBe("Counted since 5 Oct");
   expect(searchesSince(null)).toBeNull();
 });

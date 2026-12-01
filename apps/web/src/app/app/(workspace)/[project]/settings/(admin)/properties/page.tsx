@@ -13,7 +13,7 @@ export default async function PropertiesSettingsPage(props: PageProps<"/app/[pro
   // Owners and admins only (settings.properties): anyone else gets a 404.
   const { properties: listed, numbers, formats } = await trpc.settings.properties({ project: slug });
   return (
-    <SettingsPane title="User properties" description="Names and formats for the properties your app sends">
+    <SettingsPane title="User properties">
       <SettingsCard>
         {listed.length > 0 ? (
           <PropertyFormatsList projectSlug={slug} properties={listed} numbers={numbers} formats={formats} />

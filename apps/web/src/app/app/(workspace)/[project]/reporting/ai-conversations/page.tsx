@@ -39,16 +39,15 @@ export default async function ReportingAiConversationsPage(props: PageProps<"/ap
   };
   return (
     <ReportPane title="AI conversations" range={range} locked={locked} upgrade={upgrade}>
-      <Stats compared={range}>
-        <Stat label="Conversations" value={count(totals.conversations)} hint="A question and its follow-ups" trend={countTrend(range, conversations, before?.conversations ?? null, "up")} />
-        <Stat label="Answered" value={percent(totals.answered, totals.conversations)} hint="Every question answered from the docs"
+      <Stats>
+        <Stat label="Conversations" value={count(totals.conversations)} trend={countTrend(range, conversations, before?.conversations ?? null, "up")} />
+        <Stat label="Answered" value={percent(totals.answered, totals.conversations)}
           trend={shareTrend(range, report.daily.answered, conversations, before && { part: before.answered, whole: before.conversations }, "up")}
         />
-        <Stat label="Passed to your team" value={count(totals.escalated)} hint="To your inbox" href={withRange(`${base}?show=escalated`, range.key)} trend={countTrend(range, report.daily.escalated, before?.escalated ?? null, "down")} />
+        <Stat label="Passed to your team" value={count(totals.escalated)} href={withRange(`${base}?show=escalated`, range.key)} trend={countTrend(range, report.daily.escalated, before?.escalated ?? null, "down")} />
         <Stat
           label="Rated helpful"
           value={percent(totals.helpful, totals.rated)}
-          hint={`Thumbs up, of ${plural(totals.rated, "conversation", "conversations")} rated`}
           trend={shareTrend(range, report.daily.helpful, report.daily.rated, before && { part: before.helpful, whole: before.rated }, "up")}
         />
       </Stats>

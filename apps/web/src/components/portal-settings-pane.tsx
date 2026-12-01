@@ -25,7 +25,7 @@ export function PortalSettingsPane({
   preview: { origin: string; path: string; address: string; token?: string } | { custom: ReactNode };
   children: ReactNode;
 }) {
-  const { title, description } = portalPage(page);
+  const { title } = portalPage(page);
   const { provider, leaveDialog, version, draft, hasForms, dirty, pending, save } = usePreviewPage(title);
   return provider(
     // On phones the page scrolls, not the pane: its header (and "Save changes") sticks under the app's bar.
@@ -33,7 +33,6 @@ export function PortalSettingsPane({
       <div className="sticky top-[calc(3rem+var(--app-top))] z-10 rounded-t-2xl bg-card topbar:@max-[48rem]/app:top-(--app-top) topbar:@min-[48rem]/app:top-0">
         <PaneHeader
           title={title}
-          description={description}
           actions={
             hasForms && (
               <Button type="button" disabled={!dirty || pending} focusableWhenDisabled onClick={save}>

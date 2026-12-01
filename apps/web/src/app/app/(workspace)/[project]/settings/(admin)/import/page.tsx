@@ -13,7 +13,7 @@ export default async function ImportSettingsPage(props: PageProps<"/app/[project
   // Owners and admins only (their access): anyone else gets a 404.
   const [{ mediaStorage, boardsNotes }, { import: latest }] = await Promise.all([trpc.settings.import({ project: slug }), trpc.imports.get({ project: slug })]);
   return (
-    <SettingsPane title="Import" description="Run it again any time: only what's new comes across">
+    <SettingsPane title="Import">
       <SetupImport projectSlug={slug} latest={latest} mediaStorage={mediaStorage} boardsNotes={boardsNotes} />
     </SettingsPane>
   );
