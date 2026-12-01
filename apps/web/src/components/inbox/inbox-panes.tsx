@@ -353,8 +353,9 @@ export async function InboxPanes({
             </ListKeys>
             {/* J and K's keys, where there's a conversation beside the list for them to open. */}
             <div className="inbox-list-footer leading-normal mt-auto flex items-center justify-end px-4.5 py-4 text-xs text-muted-foreground @max-[52.5rem]/inbox:hidden [&_kbd]:rounded-sm [&_kbd]:border [&_kbd]:border-border [&_kbd]:px-1 [&_kbd]:text-xs [&_kbd]:leading-4">
-              <span>
+              <span title="Next and previous conversation">
                 <kbd>J</kbd> <kbd>K</kbd>
+                <span className="sr-only">: next and previous conversation</span>
               </span>
             </div>
           </Pane>

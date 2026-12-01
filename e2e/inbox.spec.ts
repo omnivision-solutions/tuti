@@ -721,7 +721,7 @@ test("the views, the list and the open conversation side by side, each scrolling
   const views = owner.getByRole("navigation", { name: "Inbox", exact: true });
   const list = owner.getByRole("region", { name: "Conversations", exact: true });
   const conversation = owner.getByRole("region", { name: "Conversation", exact: true });
-  await expect(conversation.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(conversation.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
   // The open view is filled (marked the page here, the current one beside a conversation below).
   const fill = (name: RegExp) => views.getByRole("link", { name }).evaluate((link) => getComputedStyle(link).backgroundColor);
   expect(await fill(/^Needs reply/)).not.toBe(await fill(/^Spam/));
@@ -871,7 +871,7 @@ test("the team member's own action taking the open conversation out of its view 
   await owner.getByRole("menuitem", { name: "Assign to me" }).click();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/inbox\\?view=unassigned$`));
   await expect(owner.getByText("Every open conversation has someone on it")).toBeVisible();
-  await expect(owner.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
   // The keyboard's focus on the view's tab, rather than lost with the button that had it.
   await expect(views.getByRole("link", { name: "Unassigned 0" })).toBeFocused();
   await checkpoint(owner, "unassigned-none-left", { fullPage: false });
@@ -1113,7 +1113,7 @@ test("until a conversation opens, the pane beside the list has the Inbox's numbe
   // An empty Inbox: its numbers at zero and that new ones show up here, beside the list (not said twice).
   await owner.setViewportSize({ width: 1280, height: 800 });
   await owner.goto(`/app/${slug}/inbox`);
-  await expect(pane.getByRole("heading", { level: 2, name: "Overview" })).toBeVisible();
+  await expect(pane.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
   await expect(tile("Needs reply")).toHaveText(/^Needs reply\s*Nobody's waiting\s*0$/);
   await expect(tile("First reply")).toContainText("Not enough yet");
   await expect(tile("New this week")).toHaveText(/^New this week\s*0$/);
@@ -1162,6 +1162,7 @@ test("until a conversation opens, the pane beside the list has the Inbox's numbe
   await owner.goto(`/app/${slug}/inbox`);
   await expect(tile("Needs reply")).toHaveText(/^Needs reply\s*Longest \d+ minutes?\s*1$/);
   await expect(tile("New this week")).toHaveText(/^New this week\s*2$/);
+  await expect(pane).not.toContainText("Open a conversation");
   // People wait on the team: Needs reply's number in the highlight colour with its dot, as on Home.
   await expect(tile("Needs reply").locator("dd span[aria-hidden]")).toHaveCount(1);
   await expect(tile("First reply").locator("dd span[aria-hidden]")).toHaveCount(0);
