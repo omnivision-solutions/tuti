@@ -28,7 +28,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { dismissOrder, type DraftPick, draftPick, FOLLOWED, lookAgainIn, STILL_AFTER, nothingToShow, partState as statusOf, POST_PART, undoQuestion, updateKind, approvedSays } from "@/lib/autopilot-words";
+import { dismissOrder, type DraftPick, draftPick, FOLLOWED_REASON, lookAgainIn, STILL_AFTER, nothingToShow, partState as statusOf, POST_PART, undoQuestion, updateKind, approvedSays } from "@/lib/autopilot-words";
 import type { TargetReview } from "@/server/operations/code-changes";
 
 type Update = TargetReview["actions"][number];
@@ -525,7 +525,7 @@ export function PartChip({
         {(POST_PART.has(update.kind) || update.kind === "links") && <p className="text-xs font-medium">{updateKind(update)}</p>}
         {update.reason && <p className="break-words">{update.reason}</p>}
         {/* A post's part waiting for its followers: the post's card under it says how many. */}
-        {!(POST_PART.has(update.kind) && FOLLOWED.test(statusOf(update, reach))) && <p className="text-xs text-muted-foreground">{statusOf(update, reach)}</p>}
+        <p className="text-xs text-muted-foreground">{POST_PART.has(update.kind) ? statusOf(update, reach).replace(FOLLOWED_REASON, "") : statusOf(update, reach)}</p>
         <div className="flex flex-wrap gap-2">
           {update.status === "stale" && canAnalyse && update.codeChangeId && (
             <AnalyseCodeChangeButton

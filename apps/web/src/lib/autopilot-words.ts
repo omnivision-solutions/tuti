@@ -66,7 +66,9 @@ export function plainWhy(why: string | null | undefined, kind: string, reach?: n
 }
 
 /** plainWhy's reason for a post that waits because many follow it, said while it's still past the setting. */
-export const FOLLOWED = /\b\d+ (person follows|people follow) this post$/;
+const FOLLOWED = /\b\d+ (person follows|people follow) this post$/;
+/** The same, after "Waits for you" (a post's part, whose card says how many follow it). */
+export const FOLLOWED_REASON = /: \d+ (person follows|people follow) this post$/;
 
 /**
  * What a post's card says while its update waits, and why Approve is off (`blocked`): who stopped it (`stopped`, its
