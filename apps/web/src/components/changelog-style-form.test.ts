@@ -48,8 +48,8 @@ test.each([
   );
   expect(html).toContain("0/3");
   expect(html).toContain("Entries that read the way you like.");
-  // The screenshots' row has its own.
-  expect(html.split('aria-label="More about this setting"').length - 1).toBe(says ? 2 : 1);
+  // The screenshots' row and the Cover have their own.
+  expect(html.split('aria-label="More about this setting"').length - 1).toBe(says ? 3 : 2);
 });
 
 // Taken as the team's choice once hydrated: never a state the browser put back after Back or a reload.
