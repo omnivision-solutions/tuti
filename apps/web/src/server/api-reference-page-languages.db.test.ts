@@ -122,6 +122,9 @@ const words = (value: unknown): string =>
   typeof value === "string" ? value : Array.isArray(value) ? value.map(words).join("") : value && typeof value === "object" ? Object.entries(value).map(([key, inner]) => (key === "text" || key === "children" || key === "content" || key === "props" ? words(inner) : "")).join("") : "";
 
 test("an operation's page marks each of the spec's texts with its language: the address's where translated, else the team's", async () => {
+  // Another of the team's references, listed in the tree by its name.
+  const as = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  await call(createApiReference, as, { name: "Webhooks", spec: JSON.stringify({ openapi: "3.1.0", info: { title: "Hooks", version: "1" }, paths: { "/hooks": { get: { summary: "List hooks", responses: { 200: { description: "OK" } } } } } }) });
   at("de");
   const page = langs(await rendered(await DocsOperationPage({ params: Promise.resolve({ project: project.slug, slug: "api", operation: "list-posts" }) } as never)));
   const of = (text: string) => [...new Set(page.filter(([, said]) => said === text).map(([lang]) => lang))];
@@ -130,8 +133,8 @@ test("an operation's page marks each of the spec's texts with its language: the 
   expect(of("Beiträge")).toEqual(["de"]);
   expect(of("Newest first.")).toEqual(["en"]);
   expect(of("OK")).toEqual(["en"]);
-  // The team's name for the reference: theirs.
-  expect(of("API")).toEqual(["en"]);
+  // The team's name for a reference: theirs.
+  expect(of("Webhooks")).toEqual(["en"]);
 });
 
 test("the spec's Markdown (an operation's description, a parameter's) and a response carry the address's language once translated", async () => {
