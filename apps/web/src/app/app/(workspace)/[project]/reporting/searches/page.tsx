@@ -5,7 +5,7 @@ import { ItemList, ItemRow } from "@/components/item-list";
 import { count, countTrend, DailyChart, percent, plural, ReportPane, searchesSince, shareTrend, Stat, Stats } from "@/components/reports";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { reportingPage } from "@/lib/reporting-page";
 
 export const metadata = { title: "Searches · Reporting" };
@@ -38,7 +38,6 @@ export default async function ReportingSearchesPage(props: PageProps<"/app/[proj
       <Card>
         <CardHeader>
           <CardTitle>Searches that found nothing</CardTitle>
-          <CardDescription>Topics to write about, most searched first.</CardDescription>
         </CardHeader>
         <CardContent>
           {report.failedSearches.length === 0 ? (
@@ -58,7 +57,7 @@ export default async function ReportingSearchesPage(props: PageProps<"/app/[proj
                       <Link
                         href={`/app/${slug}/docs/new?${new URLSearchParams({ title: search.query })}`}
                         aria-label={`Write an article about “${search.query}”`}
-                        className={buttonVariants({ variant: "outline", size: "sm" })}
+                        className={buttonVariants({ variant: "ghost", size: "sm" })}
                       >
                         Write an article
                       </Link>
