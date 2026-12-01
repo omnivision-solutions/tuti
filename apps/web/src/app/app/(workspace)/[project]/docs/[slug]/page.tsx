@@ -75,6 +75,7 @@ export default async function ArticlePage(
   const { edited, newest, autopilotEdits, url, readers } = article;
   const listing = article.listing as Listing;
   const publishedAt = article.publishedAt === null ? null : new Date(article.publishedAt);
+  const published = publishedAt && `${formatDay(publishedAt)} ${publishedAt.getUTCFullYear()}`;
   const content = edited.content as Doc;
   const languages = article.languages as EntryLanguage[] | null;
   // The history and Verify panels' article, as they take it.
@@ -139,22 +140,25 @@ export default async function ArticlePage(
               <div className={EDITOR_STATE}>
                 {article.changes ? (
                   <span id="article-state-tools" className="relative" />
-                ) : publishedAt ? (
-                  // The date on hover, and read with the pill.
+                ) : published ? (
+                  // The date on hover or focus, and read with the pill.
                   <Tooltip>
-                    <TooltipTrigger render={<span className="flex" />}>
+                    <TooltipTrigger render={<span className="flex" tabIndex={0} />}>
                       <ArticleStateBadge state="published" />
-                      <span className="sr-only"> {formatDay(publishedAt)} {publishedAt.getUTCFullYear()}</span>
+                      <span className="sr-only"> {published}</span>
                     </TooltipTrigger>
-                    <TooltipContent>Published {formatDay(publishedAt)} {publishedAt.getUTCFullYear()}</TooltipContent>
+                    <TooltipContent>Published {published}</TooltipContent>
                   </Tooltip>
                 ) : (
                   <ArticleStateBadge state="draft" />
                 )}
-                {!publishedAt ? (
+                {/* Beside the Unpublished changes pill, the date stays in words. */}
+                {!published ? (
                   <span>Edited {timeAgo(new Date(newest?.savedAt ?? article.updatedAt))}</span>
-                ) : listing !== "everywhere" && (
-                  <span>{LISTING_LABELS[listing]}</span>
+                ) : (article.changes || listing !== "everywhere") && (
+                  <span>
+                    {[article.changes && `Published ${published}`, listing !== "everywhere" && LISTING_LABELS[listing]].filter(Boolean).join(" · ")}
+                  </span>
                 )}
                 {article.publishedAt &&
                   listing !== "hidden" &&
