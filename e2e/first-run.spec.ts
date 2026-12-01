@@ -188,12 +188,7 @@ test("Make it yours: Skip opens Home without saving the logo or colour picked, a
   // A colour picked and not saved goes with its step: Back to the step before, its portal has the default accent.
   const pane = owner.getByRole("region", { name: "Setup" });
   const portal = pane.frameLocator('iframe[title="Portal preview"]');
-  // A frame still loading (a step's new one) has no accent yet: polled again, not failed.
-  const primary = () =>
-    portal
-      .locator("html")
-      .evaluate((html) => getComputedStyle(html).getPropertyValue("--primary").trim())
-      .catch((error: Error) => (/Execution context was destroyed|Frame was detached/.test(error.message) ? "" : Promise.reject(error)));
+  const primary = () => portal.locator("html").evaluate((html) => getComputedStyle(html).getPropertyValue("--primary").trim());
   await owner.goto(`/app/${slug}/setup?step=use`);
   // The frame has taken what the page sends it once dark mode, posted after the look, shows: then its accent is the look's.
   const lookTaken = async () => {
@@ -214,7 +209,8 @@ test("Make it yours: Skip opens Home without saving the logo or colour picked, a
   await expect(phone).toHaveAttribute("aria-pressed", "true");
   await pane.getByRole("button", { name: "Desktop", exact: true }).click();
   await owner.getByLabel("Colour", { exact: true }).fill("#7c3aed");
-  await expect.poll(primary).toBe("#7c3aed");
+  // Read once the step's frame (a new one, maybe still loading) has taken the look: not while it loads.
+  expect(await lookTaken()).toBe("#7c3aed");
   await owner.goBack();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
   // The new frame, once it has taken what the page sends it: the portal's own accent again.
