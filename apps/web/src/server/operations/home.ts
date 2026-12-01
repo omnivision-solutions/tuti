@@ -11,7 +11,7 @@ import { hasSampleContent } from "../sample-content";
 import { codeChangeList } from "./code-changes";
 import { actingUserId, defineOperation } from "./define";
 import { latestImport } from "./imports";
-import { aiReport, docsReport, feedbackReport, inboxReport } from "./reports";
+import { aiReport, docsReport, feedbackReport, inboxReport, lockedRanges } from "./reports";
 
 /**
  * Home's numbers, in this order: the first four the team uses (`uses`; nothing picked, everything) and the server can do, each
@@ -30,7 +30,7 @@ export type HomeTile = (typeof TILES)[number]["key"];
 
 /**
  * The last 30 days against the 30 before, over the reports its tiles need: Reporting's (made-up numbers on a plan without
- * Reporting, `sample`, as its pages show them) and Feedback's. Null with no tile that applies.
+ * Reporting or with under 30 days of it, `sample`, as its pages show them) and Feedback's. Null with no tile that applies.
  */
 async function homeNumbers(projectId: string, plan: PlanKey, picked: string[]) {
   const tiles = TILES.filter((tile) => (picked.length === 0 || tile.uses.some((use) => picked.includes(use))) && (!("ai" in tile) || answersEnabled()))
@@ -39,7 +39,8 @@ async function homeNumbers(projectId: string, plan: PlanKey, picked: string[]) {
   if (tiles.length === 0) return null;
   const needs = new Set(TILES.filter((tile) => (tiles as string[]).includes(tile.key)).map((tile) => tile.report));
   const range = reportRange("30d");
-  const sample = !planIncludes(plan, "reporting");
+  // As a plan without Reporting where its Reporting has fewer days: Home shows none of a range the plan can't pick.
+  const sample = !planIncludes(plan, "reporting") || lockedRanges(plan).includes("30d");
   const [inbox, ai, docs, feedback] = await Promise.all([
     needs.has("inbox") ? (sample ? sampleInboxReport(range) : inboxReport(projectId, range)) : null,
     needs.has("ai") ? (sample ? sampleAiReport(range) : aiReport(projectId, range, undefined, { perPage: 1 })) : null,

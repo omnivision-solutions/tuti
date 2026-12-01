@@ -65,10 +65,14 @@ test("a team using only Changelog has no numbers", async () => {
   expect(await numbers()).toBeNull();
 });
 
-test("a plan without Reporting: made-up numbers (for the upgrade card)", async () => {
+test("a plan without Reporting, or with under 30 days of it: made-up numbers (for the upgrade card)", async () => {
   vi.stubEnv("BILLING_CONFIG", billingFile());
   await prisma.project.update({ where: { id: project.id }, data: { plan: "free" } });
   const read = (await numbers())!;
   expect(read.sample).toBe(true);
   expect(read.inbox!.totals.conversations).toBeGreaterThan(0);
+  // Reporting with fewer days than Home's 30: the same.
+  vi.stubEnv("BILLING_CONFIG", billingFile((_, { pro }) => { pro.limits.reportingDays = 14; }));
+  await prisma.project.update({ where: { id: project.id }, data: { plan: "pro" } });
+  expect(await numbers()).toMatchObject({ sample: true });
 });
