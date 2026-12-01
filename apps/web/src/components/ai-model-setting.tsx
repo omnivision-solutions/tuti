@@ -79,7 +79,16 @@ export function AiModelSetting({
 
   return (
     <div>
-      <SettingRow label={<span id={`${id}-label`}>{label}</span>} description={<span id={`${id}-summary`}>{summary}</span>}>
+      <SettingRow
+        label={<span id={`${id}-label`}>{label}</span>}
+        // The models in use, a role a line, behind the ⓘ: beside the control they wrapped to three lines.
+        info={summary.split(" · ").map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      >
+        <span id={`${id}-summary`} hidden>
+          {summary}
+        </span>
         {/* ponytail: each segment is a tab stop; arrow keys between them (roving focus) if anyone asks. */}
         <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={notice ? `${id}-summary ${id}-notice` : `${id}-summary`} className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-muted-foreground @min-[34rem]/settings:flex @min-[34rem]/settings:w-fit">
           {levels.map(({ level, name, upgrade }) => (
