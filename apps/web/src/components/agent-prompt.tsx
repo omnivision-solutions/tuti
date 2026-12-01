@@ -6,10 +6,10 @@ import { type ReactNode, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
 
 /**
- * A prompt for the team's coding agent, folded: what it will do in a few steps and Copy prompt, the whole text on
- * request (it's long, and pasted rather than read).
+ * A prompt for the team's coding agent, folded: what it will do in a few steps (or nothing, when the page already says)
+ * and Copy prompt, the whole text on request (it's long, and pasted rather than read).
  */
-export function AgentPrompt({ prompt, steps }: { prompt: string; steps: ReactNode[] }) {
+export function AgentPrompt({ prompt, steps }: { prompt: string; steps?: ReactNode[] }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex flex-wrap items-start gap-3 rounded-xl border p-3">
@@ -17,12 +17,14 @@ export function AgentPrompt({ prompt, steps }: { prompt: string; steps: ReactNod
         <SparklesIcon aria-hidden className="size-4" />
       </span>
       <div className="flex min-w-48 flex-1 flex-col gap-1.5 text-sm">
-        <p className="font-medium">Paste into your coding agent. It will:</p>
-        <ol className="list-decimal pl-5 text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_code]:text-foreground">
-          {steps.map((step, i) => (
-            <li key={i}>{step}</li>
-          ))}
-        </ol>
+        <p className="font-medium">{steps ? "Paste into your coding agent. It will:" : "Paste into your coding agent."}</p>
+        {steps && (
+          <ol className="list-decimal pl-5 text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_code]:text-foreground">
+            {steps.map((step, i) => (
+              <li key={i}>{step}</li>
+            ))}
+          </ol>
+        )}
         <button
           type="button"
           aria-expanded={open}
