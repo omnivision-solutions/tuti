@@ -61,6 +61,7 @@ paths:
     post:
       tags: [Posts]
       summary: Create a post
+      description: Adds a post to a board. It starts in the board's first status.
       security: [{}, { key: [] }]
       requestBody:
         required: true
@@ -191,8 +192,14 @@ describe("an operation's page", () => {
     expect(page).toMatchObject({ kind: "reference", tab: "api", restricted: false, reference: { name: "Reference", treeStyle: "FOLDERS" } });
     expect(page?.operations.map((o) => o.slug)).toEqual(["get-a-post", "create-a-post", "purge"]);
     const text = await pageText("get-a-post");
-    // The reference's name over the title links to its page.
-    expect(text).toContain('"href":"/docs/reference","className":"truncate hover:text-foreground","children":"Reference"');
+    // Its group over the title, in the accent.
+    expect(text).toContain('"className":"-mb-1 truncate text-sm font-medium text-primary","children":"Posts"');
+    // Its description opens with Markdown a cut would break: no lead, all of it under the request.
+    expect(text).not.toContain('"id":"article_summary"');
+    // One of plain words: its first sentence the lead under the title, the rest under the request.
+    const create = await pageText("create-a-post");
+    expect(create).toContain('"id":"article_summary","className":"text-lg leading-7 break-words text-reading","children":"Adds a post to a board."');
+    expect(create).toContain("It starts in the board's first status.");
     for (const shown of ["Get a post", "/posts/", "{number}", "Path parameters", "Query parameters", "expand", "at least 1", "Bearer token", "No such post", "curl ", "import requests", `Dark ${SECRET} mode`, "Create a post", "Admin"]) {
       expect(text).toContain(shown);
     }
@@ -304,7 +311,7 @@ describe("a body or response that isn't an object", () => {
     await addTags();
     const text = await pageText("set-the-tags", "tags");
     // The body: an array of strings, each one of two.
-    for (const shown of ["application/json · array of string · at most 5 items", `Every ${SECRET} tag`, '"Default:"', '[\\"bug\\"]', "Each item: ", "at most 20 characters", '"Each item one of"', '\\"idea\\"']) {
+    for (const shown of ["application/json · array of string", '"children":"at most 5 items"', `Every ${SECRET} tag`, '"Default:"', '[\\"bug\\"]', "Each item: ", "at most 20 characters", '"Each item one of"', '\\"idea\\"']) {
       expect(text).toContain(shown);
     }
     // A field that's such an array says the same of its items, and an object says what it is over its fields.
@@ -313,7 +320,7 @@ describe("a body or response that isn't an object", () => {
       expect(list).toContain(shown);
     }
     // The response: a plain string, one of two.
-    for (const shown of ["text/plain · string", `The ${SECRET} outcome`, '"One of"', '\\"saved\\"', '\\"unchanged\\"']) {
+    for (const shown of ['"children":"text/plain"', '"children":"string"', `The ${SECRET} outcome`, '"One of"', '\\"saved\\"', '\\"unchanged\\"']) {
       expect(text).toContain(shown);
     }
   });

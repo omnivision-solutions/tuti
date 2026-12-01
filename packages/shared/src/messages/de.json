@@ -423,6 +423,7 @@
     "apiKeyQuery": "API-Schlüssel im Query-Parameter <code>{name}</code>",
     "apiKeyCookie": "API-Schlüssel im Cookie <code>{name}</code>",
     "authorization": "Autorisierung",
+    "authorizations": "Autorisierungen",
     "or": "oder",
     "and": "und",
     "orNone": " oder keine",

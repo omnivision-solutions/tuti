@@ -135,14 +135,19 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   await expect(page.getByText("/posts", { exact: true })).toBeVisible();
   // The description's Markdown, rendered.
   await expect(page.locator("strong", { hasText: "first status" })).toBeVisible();
-  await expect(page.getByText("Authorization Bearer token")).toBeVisible();
+  // How it's signed: the header as a row, its kind under it.
+  const signing = page.getByRole("region", { name: "Authorizations" }).getByRole("listitem");
+  await expect(signing).toContainText("Authorization");
+  await expect(signing).toContainText("Bearer token");
+  await expect(signing.getByText("required", { exact: true })).toBeVisible();
   // The body's fields: name, type, limits, required, description, default and allowed values.
   const body = page.getByRole("region", { name: "Body" });
   await expect(body.getByText("application/json · object · required")).toBeVisible();
   const title = body.getByRole("listitem").filter({ hasText: "What the post asks." });
   await expect(title).toContainText("title");
-  await expect(title).toContainText("string · 3–200 characters");
-  await expect(title).toContainText("required");
+  await expect(title.getByText("string", { exact: true })).toBeVisible();
+  await expect(title.getByText("3–200 characters", { exact: true })).toBeVisible();
+  await expect(title.getByText("required", { exact: true })).toBeVisible();
   await expect(body.getByRole("listitem").filter({ hasText: "Default:" })).toContainText('One of"open""planned"');
   // Each response is a row that opens to its fields; a field with fields of its own opens too.
   const responses = page.getByRole("region", { name: "Responses" });
@@ -196,7 +201,9 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   const deleting = reader.getByRole("article", { name: "Delete a post" });
   await expect(deleting.getByText("Deprecated", { exact: true })).toBeVisible();
   await expect(deleting.getByText("{number}", { exact: true })).toBeVisible();
-  await expect(deleting.getByRole("region", { name: "Path parameters" }).getByRole("listitem")).toContainText("integer · at least 1");
+  const number = deleting.getByRole("region", { name: "Path parameters" }).getByRole("listitem");
+  await expect(number.getByText("integer", { exact: true })).toBeVisible();
+  await expect(number.getByText("at least 1", { exact: true })).toBeVisible();
 
   // On a phone the examples come after the page, and the tree is in the menu.
   await reader.setViewportSize({ width: 390, height: 844 });

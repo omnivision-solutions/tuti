@@ -15,7 +15,7 @@ import {
   tryRequest,
   tryServers,
 } from "@tuti/shared/api-reference";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, PlayIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -114,8 +114,9 @@ export function TryIt(props: Props) {
   const form = useForm(props);
   return (
     <>
-      <Button size="sm" className="ml-auto" onClick={() => setOpen(true)}>
+      <Button size="sm" className="shrink-0" onClick={() => setOpen(true)}>
         {t("tryIt")}
+        <PlayIcon aria-hidden className="size-3 fill-current" />
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent

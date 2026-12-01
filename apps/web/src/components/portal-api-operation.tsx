@@ -1,4 +1,4 @@
-import { ARTICLE_TITLE_ID, type Doc, MAX_CODE_TABS, toPlainText } from "@tuti/content";
+import { ARTICLE_SUMMARY_ID, ARTICLE_TITLE_ID, type Doc, MAX_CODE_TABS, toPlainText } from "@tuti/content";
 import { RichText } from "@tuti/content/react";
 import {
   type ApiAuth,
@@ -27,7 +27,7 @@ import { TryIt } from "@/components/portal-api-try";
 import { DocsLayout, LockedMessage } from "@/components/portal-docs";
 import { cn } from "@/lib/utils";
 import { langOf, type SpecWords } from "@/lib/api-reference";
-import { firstLine, markdownDoc } from "@/lib/api-reference-markdown";
+import { firstLine, markdownDoc, splitLead } from "@/lib/api-reference-markdown";
 import { docsTree, type DocsTree } from "@/lib/docs-tree";
 import type { PortalDocsPage } from "@/lib/portal-docs-reads";
 import type { PortalDocs, PortalReference } from "@/server/operations/docs-portal";
@@ -163,12 +163,13 @@ function authLabel(auth: ApiAuth, t: Translate): ReactNode {
 }
 
 /**
- * How the operation is signed: any one of its ways, each the schemes it needs together, and "or none" when unsigned
- * is one of them. A way that needs a scheme the reference doesn't show (digest, mutual TLS) is left out whole: named
- * by the rest of its schemes, it would read as if they were enough. Nothing for an operation with no way left: it needs
- * none, or only ones that can't be described, and the shape doesn't say which, so the page never says "none needed".
+ * How the operation is signed, as Authorizations: a row per scheme its ways need, "required" when there's only the one
+ * way. With more ways, or unsigned among them, a line under the heading says which go together ("Bearer token, or
+ * none"). A way that needs a scheme the reference doesn't show (digest, mutual TLS) is left out whole: named by the
+ * rest of its schemes, it would read as if they were enough. Nothing for an operation with no way left: it needs none,
+ * or only ones that can't be described, and the shape doesn't say which, so the page never says "none needed".
  */
-async function Signing({ operation, schemes }: { operation: ApiOperation; schemes: ApiAuth[] }) {
+async function Authorizations({ operation, schemes, spec }: { operation: ApiOperation; schemes: ApiAuth[]; spec: SpecWords }) {
   const { t } = await pageTranslator("apiReference");
   const ways = operation.auth
     .filter((keys) => keys.length > 0)
@@ -177,9 +178,11 @@ async function Signing({ operation, schemes }: { operation: ApiOperation; scheme
   if (ways.length === 0) {
     return null;
   }
-  return (
-    <p className="text-sm text-muted-foreground">
-      <span className="font-medium text-foreground">{t("authorization")}</span>{" "}
+  const optional = operation.auth.some((keys) => keys.length === 0);
+  const alone = ways.length === 1 && !optional;
+  const used = [...new Map(ways.flat().map((scheme) => [scheme.key, scheme])).values()];
+  const note = !alone && (
+    <>
       {ways.map((way, i) => (
         <Fragment key={i}>
           {i > 0 && ` ${t("or")} `}
@@ -191,8 +194,25 @@ async function Signing({ operation, schemes }: { operation: ApiOperation; scheme
           ))}
         </Fragment>
       ))}
-      {operation.auth.some((keys) => keys.length === 0) && t("orNone")}
-    </p>
+      {optional && t("orNone")}
+    </>
+  );
+  return (
+    <Section title={t("authorizations")} note={note}>
+      <ul className="flex flex-col">
+        {used.map((scheme) => (
+          <Field
+            key={scheme.key}
+            name={scheme.name}
+            place={scheme.kind === "query" || scheme.kind === "cookie" ? scheme.kind : "header"}
+            required={alone}
+            lead={authLabel(scheme, t)}
+            schema={{ type: "string", description: scheme.description }}
+            spec={spec}
+          />
+        ))}
+      </ul>
+    </Section>
   );
 }
 
@@ -221,53 +241,58 @@ function plainItems(schema: ApiSchema): ApiSchema | null {
   return item && !inside(item) ? item : null;
 }
 
-/** The values a schema may be. */
-function Allowed({ label, values }: { label: string; values: unknown[] | undefined }) {
+/** A line of chips under a field's description: its limits, default or allowed values, after their label. */
+function Limits({ label, values }: { label?: ReactNode; values: string[] | undefined }) {
   return (
     values &&
     values.length > 0 && (
-      <p className="flex flex-wrap items-center gap-1.5 text-[0.8125rem] text-muted-foreground">
+      <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
         {label}
         {values.map((value, i) => (
-          <Value key={i}>{literal(value)}</Value>
+          <Value key={i}>{value}</Value>
         ))}
       </p>
     )
   );
 }
 
+/** Limits in words ("1–80 characters, at least 1"), a chip each. */
+const limitsOf = (schema: ApiSchema | null | undefined) => schema?.constraints?.split(", ").filter(Boolean);
+
 /**
- * What a schema says about its own value, under its name and type: its description, default and allowed values, and
- * for an array of plain values what each item is held to. A field's, and a body's or response's own (one that's an
- * array of strings or a plain value has nothing else to show).
+ * What a schema says about its own value, under its name and chips: its description, then its limits, default and
+ * allowed values as chips, and for an array of plain values what each item is held to. A field's, and a body's or
+ * response's own (one that's an array of strings or a plain value has nothing else to show).
  */
 async function Details({ schema, description, spec }: { schema: ApiSchema; description?: string; spec: SpecWords }) {
   const { t } = await pageTranslator("apiReference");
   const item = plainItems(schema);
-  const limits = item && [item.format, item.nullable && t("nullable"), item.constraints].filter(Boolean).join(" · ");
+  const itemLimits = item && [item.format, item.nullable && t("nullable"), item.constraints].filter(Boolean).join(" · ");
   return (
     <>
-      <Markdown text={description || schema.description} spec={spec} className="gap-2 text-[0.9375rem] text-muted-foreground" />
-      {schema.default !== undefined && (
-        <p className="text-[0.8125rem] text-muted-foreground">
-          {t("defaultIs")} <Value>{literal(schema.default)}</Value>
-        </p>
-      )}
-      <Allowed label={t("oneOf")} values={schema.enum} />
-      {limits && <p className="text-[0.8125rem] text-muted-foreground">{t("eachItem", { limits })}</p>}
-      <Markdown text={item?.description} spec={spec} className="gap-2 text-[0.9375rem] text-muted-foreground" />
-      <Allowed label={t("eachItemOneOf")} values={item?.enum} />
+      <Markdown text={description || schema.description} spec={spec} className={FIELD_TEXT} />
+      <Limits values={limitsOf(schema)} />
+      {schema.default !== undefined && <Limits label={t("defaultIs")} values={[literal(schema.default)]} />}
+      <Limits label={t("oneOf")} values={schema.enum?.map(literal)} />
+      {itemLimits && <p className="text-sm text-muted-foreground">{t("eachItem", { limits: itemLimits })}</p>}
+      <Markdown text={item?.description} spec={spec} className={FIELD_TEXT} />
+      <Limits label={t("eachItemOneOf")} values={item?.enum?.map(literal)} />
     </>
   );
 }
 
-/** A schema's type in words, with its format and limits. */
-const typeLine = (schema: ApiSchema, t: Translate) => [schema.type, schema.format, schema.nullable && t("nullable"), schema.constraints];
+/** A field's description: 15px/24px in the article's soft grey. */
+const FIELD_TEXT = "gap-2 text-[0.9375rem] leading-6 text-reading";
+
+/** A schema's type as chips: "enum<string>" for one with set values, its format, "nullable". */
+const typeChips = (schema: ApiSchema, t: Translate) =>
+  [schema.enum?.length ? `enum<${schema.type}>` : schema.type, schema.format, schema.nullable && t("nullable")].filter((chip): chip is string => !!chip);
 
 /** A body's or a response's schema: what it says of itself, then its fields. */
 function Root({ schema, graphql, spec }: { schema: ApiSchema; graphql?: boolean; spec: SpecWords }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    // The schema's own words under the section's hairline, its fields' rows straight after it.
+    <div className="flex flex-col gap-2 [&>:first-child:not(ul)]:mt-4">
       <Details schema={schema} spec={spec} />
       <Fields schema={schema} graphql={graphql} spec={spec} />
     </div>
@@ -291,13 +316,16 @@ async function Fields({ schema, graphql, spec }: { schema: ApiSchema; graphql?: 
 }
 
 /**
- * A parameter or a field: its name, type, limits and whether it's required, its description, default and
- * allowed values, and what's in it behind "Show properties" (as deep as the spec was read: two levels).
+ * A parameter, a field or a way of signing: its name in the accent's monospace, chips for its type and where it goes
+ * (`place`), "required" in red; under it its description (`lead` first: a scheme's kind), limits, default and allowed
+ * values, and what's in it behind "Show properties" (as deep as the spec was read: two levels). Rows between hairlines.
  * A named type is only named: types have no pages yet. GraphQL's types have fields, not properties.
  */
 async function Field({
   name,
   required = false,
+  place,
+  lead,
   description,
   schema,
   graphql,
@@ -305,6 +333,8 @@ async function Field({
 }: {
   name: string;
   required?: boolean;
+  place?: string;
+  lead?: ReactNode;
   description?: string;
   schema: ApiSchema;
   graphql?: boolean;
@@ -315,23 +345,22 @@ async function Field({
   const count = within ? ("properties" in within ? within.properties.length : within.oneOf.length) : 0;
   const what = within && ("properties" in within ? (graphql ? "Fields" : "Properties") : "Options");
   return (
-    <li className="flex flex-col gap-1.5 border-t border-divider py-3">
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <code className={cn("font-mono text-sm font-medium break-all", schema.deprecated && "line-through")}>{name}</code>
-        <span className="text-[0.8125rem] break-words text-muted-foreground">
-          {typeLine(schema, t).filter(Boolean).join(" · ")}
-        </span>
-        {required && <span className="text-xs font-medium text-muted-foreground">{t("required")}</span>}
-        {schema.deprecated && <span className="text-xs font-medium text-muted-foreground">{t("deprecated")}</span>}
+    <li className="flex flex-col gap-2 border-b border-divider py-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <code className={cn("font-mono text-sm font-semibold break-all text-primary", schema.deprecated && "line-through")}>{name}</code>
+        {[...typeChips(schema, t), place].map((chip, i) => chip && <Chip key={i}>{chip}</Chip>)}
+        {required && <Chip className="bg-destructive/10 text-destructive-foreground">{t("required")}</Chip>}
+        {schema.deprecated && <Chip>{t("deprecated")}</Chip>}
       </div>
+      {lead && <p className={FIELD_TEXT}>{lead}</p>}
       <Details schema={schema} description={description} spec={spec} />
       {what && (
         // Its own toggle only ([open]>summary>): a named group would follow any open field it's in.
         <details>
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-sm font-medium text-primary hover:underline [&::-webkit-details-marker]:hidden">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md border border-divider px-2.5 py-1 text-[0.8125rem] font-medium text-reading hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <ChevronRightIcon aria-hidden className="size-3.5 transition-transform [[open]>summary>&]:rotate-90" />
             <span className="[[open]>summary>&]:hidden">{t(`show${what}`, { count })}</span>
             <span className="hidden [[open]>summary>&]:inline">{t(`hide${what}`, { count })}</span>
-            <ChevronRightIcon aria-hidden className="size-3.5 transition-transform [[open]>summary>&]:rotate-90" />
           </summary>
           <div className="mt-2 ml-1 border-l border-divider pl-4">
             <Fields schema={schema} graphql={graphql} spec={spec} />
@@ -342,15 +371,24 @@ async function Field({
   );
 }
 
+/** A type's or a place's small grey chip (`string`, `header`). */
+function Chip({ className, children }: { className?: string; children: ReactNode }) {
+  return <span className={cn("rounded-md bg-secondary px-1.5 py-0.5 font-mono text-xs leading-4 text-reading", className)}>{children}</span>;
+}
+
 function Value({ children }: { children: ReactNode }) {
   return <code className="rounded-sm bg-secondary px-1.5 py-px font-mono text-xs break-all text-foreground">{children}</code>;
 }
 
-function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
+/** A section of the page: a 19px heading over a hairline, `aside` at its right (a content type), `note` under it. */
+function Section({ title, aside, note, children }: { title: string; aside?: ReactNode; note?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col">
-      <h2 className="font-sans text-lg font-[650] tracking-[-0.01em]">{title}</h2>
-      {note && <p className="mt-1 mb-2 text-[0.8125rem] text-muted-foreground">{note}</p>}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-divider pb-3">
+        <h2 className="font-sans text-[1.1875rem] font-semibold tracking-[-0.3px]">{title}</h2>
+        {aside && <span className="min-w-0 font-mono text-[0.8125rem] break-all text-muted-foreground">{aside}</span>}
+      </div>
+      {note && <p className="pt-3 text-sm text-muted-foreground">{note}</p>}
       {children}
     </section>
   );
@@ -434,7 +472,7 @@ async function ResponseRow({ response, spec }: { response: ApiResponse; spec: Sp
   const { t } = await pageTranslator("apiReference");
   const description = response.description.trim() ? await markdownDoc(response.description) : null;
   const lang = langOf(spec, response.description);
-  const text = "gap-2 text-[0.9375rem]";
+  const text = "gap-2 text-[0.9375rem] leading-6 text-reading";
   const status = (
     <>
       <span aria-hidden className={cn("size-2 shrink-0 rounded-full", statusColour(response.status))} />
@@ -442,26 +480,37 @@ async function ResponseRow({ response, spec }: { response: ApiResponse; spec: Sp
     </>
   );
   return (
-    <li className="border-t border-divider">
+    <li className="border-b border-divider">
       {response.schema ? (
         <details className="group/response">
-          <summary className="flex cursor-pointer list-none items-center gap-2.5 py-3 [&::-webkit-details-marker]:hidden">
+          <summary className="flex cursor-pointer list-none items-center gap-2.5 py-4 [&::-webkit-details-marker]:hidden">
             <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-open/response:rotate-90" />
             {status}
             {description && (
-              <span lang={lang} className="min-w-0 text-[0.9375rem] break-words">
+              <span lang={lang} className="min-w-0 text-[0.9375rem] leading-6 break-words text-reading">
                 {toPlainText(description)}
               </span>
             )}
+            {/* Its content type at the row's right (with the type's chips below once it's open, on phones). */}
+            {response.contentType && <span className="ml-auto shrink-0 pl-2 font-mono text-[0.8125rem] text-muted-foreground max-sm:hidden">{response.contentType}</span>}
           </summary>
-          <div className="flex flex-col gap-2 pb-3 pl-6.5">
+          <div className="flex flex-col gap-2 pb-4 pl-6.5">
             {description && JSON.stringify(description).includes('"type":"link"') && <RichText doc={description} lang={lang} className={cn("rich-text break-words", text)} />}
-            <p className="text-[0.8125rem] text-muted-foreground">{[response.contentType, ...typeLine(response.schema, t)].filter(Boolean).join(" · ")}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              {response.contentType && (
+                <Chip key="type" className="sm:hidden">
+                  {response.contentType}
+                </Chip>
+              )}
+              {typeChips(response.schema, t).map((chip, i) => (
+                <Chip key={i}>{chip}</Chip>
+              ))}
+            </div>
             <Root schema={response.schema} spec={spec} />
           </div>
         </details>
       ) : (
-        <div className="flex items-baseline gap-2.5 py-3 pl-6.5">
+        <div className="flex items-baseline gap-2.5 py-4 pl-6.5">
           {status}
           {description && <RichText doc={description} lang={lang} className={cn("rich-text min-w-0 break-words", text)} />}
         </div>
@@ -470,13 +519,13 @@ async function ResponseRow({ response, spec }: { response: ApiResponse; spec: Sp
   );
 }
 
-/** The path with each parameter marked. */
+/** The path, each parameter a small chip in a tint of the accent. */
 function Path({ path }: { path: string }) {
   return (
-    <code className="min-w-0 font-mono text-sm font-medium break-all">
+    <code className="min-w-0 flex-1 font-mono text-sm break-all">
       {path.split(/(\{[^{}]+\})/).map((part, i) =>
         i % 2 ? (
-          <span key={i} className="rounded-sm bg-secondary px-1 py-px">
+          <span key={i} className="rounded-md bg-primary/10 px-1 py-px text-primary">
             {part}
           </span>
         ) : (
@@ -499,16 +548,17 @@ function tabTree(docs: PortalDocs, page: Reference) {
  * examples. GraphQL's: its arguments and the type it returns, and beside them the query, its variables and an answer.
  */
 export async function ApiOperationPage({ docs, site, page, operation }: { docs: PortalDocs; site: { address: string }; page: Reference; operation: ApiOperation }) {
-  const at = await portalLinks();
   // Its Markdown at the page's own address (/de/docs/…/<operation>.md, in the words it shows), as an article's is.
   const { prefix } = await portalLanguage();
   const { t } = await pageTranslator("apiReference");
-  const team = await teamLanguage();
   const tree = tabTree(docs, page);
   const group = page.groups.find((g) => g.key === operation.group);
   const openapi = page.doc.format === "openapi";
   /** GraphQL: the type the field returns. */
   const returned = operation.responses[0]?.schema;
+  // Its description's first sentence as the lead under the title, the rest under the request.
+  const descriptionLang = langOf(page.words, operation.description);
+  const described = operation.description.trim() ? splitLead(await markdownDoc(operation.description), operation.title, descriptionLang) : null;
   // Copy page and its menu, as an article's (Customize → Content actions): its Markdown, and its .md for AI tools.
   const actions = (
     <ArticleActions
@@ -519,33 +569,31 @@ export async function ApiOperationPage({ docs, site, page, operation }: { docs: 
   return (
     <DocsLayout tree={tree} current={null} wide extra={<ReferenceTree page={page} references={tree.references} current={operation.slug} />}>
       <div className="grid min-w-0 gap-8 xl:grid-cols-[minmax(0,1fr)_26rem] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_minmax(26rem,0.75fr)]">
-        <article className="flex min-w-0 flex-col gap-8" aria-labelledby={ARTICLE_TITLE_ID}>
+        <article className="flex min-w-0 flex-col gap-8" aria-labelledby={ARTICLE_TITLE_ID} aria-describedby={described?.lead ? ARTICLE_SUMMARY_ID : undefined}>
           <div className="flex flex-col gap-3">
-            {/* The way up, and the page's actions at the row's end on wide screens, under the title on phones (as an article's). */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-                <Link href={at(`/docs/${page.reference.slug}`)} lang={team} className="truncate hover:text-foreground">
-                  {page.reference.name}
-                </Link>
-                {group && (
-                  <>
-                    <ChevronRightIcon aria-hidden className="size-3.5 shrink-0" />
-                    <span lang={langOf(page.words, group.name)} className="truncate font-medium text-foreground">
-                      {group.name}
-                    </span>
-                  </>
-                )}
+            {/* Its group over the title in the accent, as an article's collection. */}
+            {group && (
+              <p lang={langOf(page.words, group.name)} className="-mb-1 truncate text-sm font-medium text-primary">
+                {group.name}
               </p>
-              <div className="max-sm:hidden">{actions}</div>
+            )}
+            {/* The title, the page's actions beside it on wide screens (under it on phones), as an article's. */}
+            <div className="flex items-start justify-between gap-4">
+              <h1 id={ARTICLE_TITLE_ID} lang={langOf(page.words, operation.title)} className="min-w-0 font-heading text-[1.75rem] leading-[1.15] font-[550] tracking-[-0.5px] break-words sm:text-[2.25rem] sm:leading-10">
+                {operation.title}
+              </h1>
+              <div className="shrink-0 max-sm:hidden">{actions}</div>
             </div>
-            <h1 id={ARTICLE_TITLE_ID} lang={langOf(page.words, operation.title)} className="font-heading text-[1.75rem] leading-[1.15] font-[650] tracking-[-0.025em] break-words sm:text-[2.25rem]">
-              {operation.title}
-            </h1>
+            {described?.lead && (
+              <p id={ARTICLE_SUMMARY_ID} lang={descriptionLang} className="text-lg leading-7 break-words text-reading">
+                {described.lead}
+              </p>
+            )}
             <div className="w-fit sm:hidden">{actions}</div>
             {operation.deprecated && <span className="w-fit rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">{t("deprecatedBadge")}</span>}
-            <Markdown text={operation.description} spec={page.words} className="article-text gap-4 text-foreground" />
-            <div className="mt-1 flex items-center gap-3 rounded-xl bg-card px-4 py-3 shadow-card ring-1 ring-card-edge">
-              <Method kind={operation.kind} />
+            {/* The request: its method as a pill, the path with its parameters marked, and Try it at the right. */}
+            <div className="mt-2 flex items-center gap-2.5 rounded-xl border border-divider bg-card py-1.5 pr-1.5 pl-3">
+              <Method kind={operation.kind} className="rounded-md bg-current/10 px-1.5 py-0.5" />
               <Path path={openapi ? operation.path : graphqlSignature(operation)} />
               {/* Only while the team lets readers try requests (Settings' Try it; the proxy refuses them too), and where there's
                   somewhere to send it: never servers without a host and no base address, nor a subscription. */}
@@ -563,16 +611,18 @@ export async function ApiOperationPage({ docs, site, page, operation }: { docs: 
                 />
               )}
             </div>
-            {openapi && <Signing operation={operation} schemes={page.doc.auth} />}
             {/* Only where its queries and mutations can be tried: elsewhere nothing is, and the note would single it out. */}
             {operation.kind === "subscription" && page.reference.tryIt && tryServers(page.doc, operation, page.reference.baseUrl).length > 0 && <p className="text-[0.8125rem] text-muted-foreground">{t("subscription")}</p>}
           </div>
+          {/* The rest of its description, as an article's text. */}
+          {described && described.rest.content?.length ? <RichText doc={described.rest} lang={descriptionLang} className="rich-text article-text -mt-2 gap-4 break-words text-reading" /> : null}
+          {openapi && <Authorizations operation={operation} schemes={page.doc.auth} spec={page.words} />}
           {PLACES.map(([place, title]) => {
             const params = operation.params.filter((param) => param.in === place);
             return (
               params.length > 0 && (
                 <Section key={place} title={t(title)}>
-                  <ul className="mt-2 flex flex-col">
+                  <ul className="flex flex-col">
                     {params.map((param) => (
                       <Field key={param.name} name={param.name} required={param.required} description={param.description} schema={param.schema} graphql={!openapi} spec={page.words} />
                     ))}
@@ -582,21 +632,21 @@ export async function ApiOperationPage({ docs, site, page, operation }: { docs: 
             );
           })}
           {operation.body && (
-            <Section title={t("body")} note={[operation.body.contentType, ...typeLine(operation.body.schema, t), operation.body.required && t("required")].filter(Boolean).join(" · ")}>
+            <Section title={t("body")} aside={[operation.body.contentType, ...typeChips(operation.body.schema, t), operation.body.required && t("required")].filter(Boolean).join(" · ")}>
               <Root schema={operation.body.schema} spec={page.words} />
             </Section>
           )}
           {!openapi && returned && (
             <Section title={t("returns")}>
-              <div className="mt-2 flex flex-col gap-1.5">
-                <code className="font-mono text-sm font-medium break-all">{returned.type}</code>
+              <div className="mt-4 flex flex-col gap-2">
+                <Chip className="w-fit break-all">{returned.type}</Chip>
                 <Root schema={returned} graphql spec={page.words} />
               </div>
             </Section>
           )}
           {openapi && operation.responses.length > 0 && (
             <Section title={t("responses")}>
-              <ul className="mt-2 flex flex-col">
+              <ul className="flex flex-col">
                 {operation.responses.map((response) => (
                   <ResponseRow key={response.status} response={response} spec={page.words} />
                 ))}
@@ -708,7 +758,7 @@ export async function ApiReferenceOverview({ docs, page }: { docs: PortalDocs; p
                         <Value>{`{${name}}`}</Value>
                         {t("serverDefault")} <Value>{variable.default}</Value>
                       </p>
-                      <Allowed label={t("oneOf")} values={variable.enum} />
+                      <Limits label={t("oneOf")} values={variable.enum?.map(literal)} />
                       <Markdown text={variable.description} spec={spec} className="gap-2" />
                     </div>
                   ))}

@@ -423,6 +423,7 @@
     "apiKeyQuery": "<code>{name}</code> 쿼리 매개변수의 API 키",
     "apiKeyCookie": "<code>{name}</code> 쿠키의 API 키",
     "authorization": "인증",
+    "authorizations": "인증",
     "or": "또는",
     "and": "및",
     "orNone": ", 또는 없음",

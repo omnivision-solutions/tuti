@@ -423,6 +423,7 @@
     "apiKeyQuery": "Clave de API en el parámetro de consulta <code>{name}</code>",
     "apiKeyCookie": "Clave de API en la cookie <code>{name}</code>",
     "authorization": "Autorización",
+    "authorizations": "Autorizaciones",
     "or": "o",
     "and": "y",
     "orNone": ", o ninguna",

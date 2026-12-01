@@ -423,6 +423,7 @@
     "apiKeyQuery": "<code>{name}</code> 查询参数中的 API 密钥",
     "apiKeyCookie": "<code>{name}</code> Cookie 中的 API 密钥",
     "authorization": "授权",
+    "authorizations": "授权",
     "or": "或",
     "and": "和",
     "orNone": "，或不需要",

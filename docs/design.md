@@ -670,6 +670,17 @@ the list picks none to approve at once.
     From 1536px the extra room goes around the text, not into it: "On this page" at the container's right edge and the
     column centred between it and the tree (with or without sections). An API operation's page gives it
     to both of its columns there: the examples three-quarters as wide as the page, at least 26rem (26rem below 1536px).
+    Its text, as Mintlify's: the group's name small in the accent over the title (34–36px at 550, Copy page at its right,
+    under it on phones), the description's first sentence under it at 18px in `reading` (when it opens with plain words and
+    doesn't repeat the title), then the request as one hairline-bordered rounded box the column's width: the method a
+    pill in its colour's tint, the path in monospace with each `{parameter}` a small accent-tinted chip, Try it the accent
+    button with a play icon at the right. The rest of the description follows as an article's text (16px/28px). Then
+    Authorizations, Path and Query parameters, Headers, Body (its content type in monospace at the heading's right) and
+    Responses, each a 19px semibold heading over a hairline; a field a row between hairlines: its name in the accent's
+    monospace (600), grey chips for its type and where it goes (`string`, `header`, `enum<string>`), "required" a red-tinted
+    chip, its description at 15px/24px, its limits, default and allowed values as chips under it, and "2 properties" a
+    small outlined toggle opening the nested rows behind a rule. A response's row: its status's dot and code, its
+    description, its content type at the right.
     **Reading mode** hides the tree and "On this page", leaving the article alone; the same
     button (pressed, soft green) brings them back. Remembered per browser (`localStorage`, set on `<html>` before the
     page shows, `lib/docs-reading.ts`). A collection's page: its icon and name, a card
