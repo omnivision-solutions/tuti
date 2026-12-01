@@ -1935,15 +1935,9 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   // The loader's launcher is on the page (it added it), not shown.
   await expect(launcher).toBeAttached();
   await expect(launcher).toBeHidden();
+  // What scrolls into view (a link tabbed to) stops above it.
+  await expect(visitor.locator("html")).toHaveCSS("scroll-padding-bottom", "80px");
   await checkpoint(visitor, "portal-docs-ask-bar", { fullPage: false });
-  await visitor.keyboard.press("Control+i");
-  await expect(bar).toBeFocused();
-  await visitor.keyboard.type("Is there an API?");
-  await visitor.keyboard.press("Enter");
-  await expect(conversation).toContainText("Is there an API?");
-  await expect(bar).toHaveValue("");
-  await assistant.getByRole("button", { name: "Close the assistant" }).click();
-  await expect(assistant).toBeHidden();
   const desktop = visitor.viewportSize()!;
   await visitor.emulateMedia({ colorScheme: "dark" });
   await checkpoint(visitor, "portal-docs-ask-bar-dark", { fullPage: false });
@@ -1951,6 +1945,16 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await checkpoint(visitor, "portal-docs-ask-bar-phone", { fullPage: false });
   await visitor.setViewportSize(desktop);
   await visitor.emulateMedia({ colorScheme: null });
+  await visitor.keyboard.press("Control+i");
+  await expect(bar).toBeFocused();
+  await visitor.keyboard.type("Is there an API?");
+  await visitor.keyboard.press("Enter");
+  await expect(conversation).toContainText("Is there an API?");
+  await expect(bar).toHaveValue("");
+  await expect(conversation.getByText("I don't know")).toBeVisible();
+  await assistant.getByRole("button", { name: "Clear the conversation" }).click();
+  await assistant.getByRole("button", { name: "Close the assistant" }).click();
+  await expect(assistant).toBeHidden();
 
   // Where the browser won't store anything (storage blocked or full), the assistant still works, and so does the page.
   const unstored = await newPerson(browser, portalUrl(slug));

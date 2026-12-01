@@ -12,7 +12,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useWidgetSignIn } from "@/components/widget-feedback";
-import { useShortcutLabel, typing } from "@/lib/shortcut-keys";
+import { somethingOpen, typing, useShortcutLabel } from "@/lib/shortcut-keys";
 import { MAX_QUESTION, widgetSourceHref } from "@/lib/widget-docs";
 import { WIDGET_ASK_MESSAGE, WIDGET_ASK_READY_MESSAGE } from "@/lib/widget-messages";
 import { useAskAi } from "@/components/ask-ai-calls";
@@ -582,8 +582,8 @@ export function CantFindIt({ support }: { support: SupportContact }) {
 /**
  * An article's "Ask a question" bar, as Mintlify's: held at the bottom of the window in the article's column (its natural
  * place the article's end, so it never covers Previous and Next or the footer), asking the assistant (where the portal has
- * it) and emptying. ⌘I / Ctrl+I focuses it, unless the reader is typing elsewhere. The one AI entry point there: while it
- * shows, the widget's launcher (and its announcement popup, which sits on it) is hidden; Contact us still opens Messages.
+ * it) and emptying. ⌘I / Ctrl+I focuses it, unless the reader is typing elsewhere or a dialog or menu is open. The one AI
+ * entry point there: while it shows, the widget's launcher is hidden; Contact us still opens Messages.
  */
 export function AskQuestionBar() {
   const assistant = useDocsAssistant();
@@ -593,7 +593,7 @@ export function AskQuestionBar() {
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() === "i" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && (event.target === field.current || !typing(event.target))) {
+      if (event.key.toLowerCase() === "i" && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && (event.target === field.current || (!typing(event.target) && !somethingOpen()))) {
         event.preventDefault();
         field.current?.focus();
       }
@@ -617,8 +617,10 @@ export function AskQuestionBar() {
       data-ask-bar
       className="sticky bottom-[calc(1.125rem+env(safe-area-inset-bottom))] z-30 mt-2 flex items-center gap-2 rounded-full border bg-card py-1.5 pr-1.5 pl-5 shadow-[0_6px_24px_-6px_rgb(0_0_0/0.18)] focus-within:ring-3 focus-within:ring-ring/50 dark:shadow-[0_6px_24px_-6px_rgb(0_0_0/0.6)]"
     >
-      {/* Unlayered: over the loader's own styles, while the bar is on the page. */}
-      <style>{'body > button[aria-controls="tuti-widget"], #tuti-popup { display: none !important; }'}</style>
+      {/* While the bar is on the page (unlayered, over the loader's own styles): no launcher (a new announcement's popup
+          still shows, above where it was, clear of the bar), and what scrolls into view (a link tabbed to, a match found)
+          stops above the bar, never under it. */}
+      <style>{'body > button[aria-controls="tuti-widget"] { display: none !important; } html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }'}</style>
       <input
         ref={field}
         value={question}

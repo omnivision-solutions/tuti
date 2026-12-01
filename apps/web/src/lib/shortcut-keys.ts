@@ -15,7 +15,7 @@ export function useShortcutLabel(key: string) {
 }
 
 /** Whether a dialog, menu or list of choices is showing (a closed one may stay in the page, hidden), or the page's More actions. */
-const somethingOpen = () =>
+export const somethingOpen = () =>
   [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [aria-label="More actions"][aria-expanded="true"]')].some(
     (element) => element.getAttribute("aria-expanded") === "true" || element.checkVisibility(),
   );
