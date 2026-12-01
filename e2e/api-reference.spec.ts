@@ -184,6 +184,23 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   await expect(response.getByText('"error": "Title is required"')).toBeVisible();
   await expect(response.getByText('"number": 128')).toBeHidden();
   await checkpoint(reader, "operation-python-and-400", { fullPage: false });
+  // The docs span the window: the tree at its left padding, and the page (text and examples) at most 61rem, 79rem from
+  // 1536px, centred in the room right of the tree.
+  const placed = async (width: number) => {
+    await reader.setViewportSize({ width, height: 900 });
+    const [tree, column, layout] = await Promise.all(
+      [reader.locator("[data-docs-layout] > aside").first(), reader.locator("[data-docs-layout] > div").first(), reader.locator("[data-docs-layout]")].map(
+        async (element) => (await element.boundingBox())!,
+      ),
+    );
+    expect((await reader.getByRole("navigation", { name: "Docs", exact: true }).boundingBox())!.x).toBe(24);
+    const room = [tree.x + tree.width + 24, layout.x + layout.width];
+    expect(Math.abs(column.x - room[0]! - (room[1]! - column.x - column.width))).toBeLessThanOrEqual(1);
+    return column.width;
+  };
+  expect(await placed(1440)).toBe(61 * 16);
+  expect(await placed(1728)).toBe(79 * 16);
+  await reader.setViewportSize({ width: 1440, height: 900 });
   // On a big screen both columns get the extra room: the examples wider than their 26rem, the page wider than at 1440px.
   const narrow = (await page.boundingBox())!.width;
   await reader.setViewportSize({ width: 1728, height: 900 });
