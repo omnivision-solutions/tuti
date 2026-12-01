@@ -675,6 +675,8 @@ test("the team reviews article history, changes visibility and restores a delete
   const edited = `${original} Members can ask them. Invites last a week.`;
   const unpublished = team.getByRole("region", { name: "Unpublished changes" });
   await expect(team.getByRole("button", { name: "Manage unpublished changes" })).toBeVisible();
+  // Beside that pill, when it was published is in words.
+  await expect(team.locator(".docs-editor-state")).toContainText(/Published \d{1,2} [A-Z][a-z]{2,3} \d{4}/);
   await checkpoint(team, "team-docs-article-unpublished-changes");
   await visitor.goto("/docs/inviting-your-team");
   await expect(visitor.getByText(original, { exact: true })).toBeVisible();
