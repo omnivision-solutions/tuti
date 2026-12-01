@@ -1331,7 +1331,7 @@ Feedback:
 
 Inbox:
 
-- [ ] C9. The Inbox's overview pane: titled "Overview", without the "Open a conversation" heading and hint; its numbers at the top as one strip (Needs reply in the highlight colour, First reply over the last 30 days, New this week), one card down to the pane's width; the list's "All conversations stay here." goes; empty views are "Nothing's with the AI" and "No spam" alone; a conversation's "Note" is "Internal note", as a post's; Home's group and number, and `docs/design.md`'s example, say "Needs reply"
+- [x] C9. The Inbox's overview pane: titled "Overview", without the "Open a conversation" heading and hint; its numbers at the top as one strip (Needs reply in the highlight colour, First reply over the last 30 days, New this week), one card down to the pane's width; the list's "All conversations stay here." goes; empty views are "Nothing's with the AI" and "No spam" alone; a conversation's "Note" is "Internal note", as a post's; Home's group and number, and `docs/design.md`'s example, say "Needs reply" Done (2026-12-01): `StatStrip` is one card from 26rem with up to three numbers (from 40rem for four, Home's as before); every view's empty title lost its full stop, and the list's foot shows only beside the overview or a conversation
 
 Docs:
 

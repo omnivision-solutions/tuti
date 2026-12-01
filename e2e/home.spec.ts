@@ -72,14 +72,14 @@ test("Home: what needs the team by kind, customers waiting first, three of each;
   const tops = await numbers.evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
   // Conversations, then Autopilot, then posts to triage.
-  expect(await groups(owner)).toEqual(["Need a reply", "To review in Autopilot", "New posts to triage"]);
+  expect(await groups(owner)).toEqual(["Needs reply", "To review in Autopilot", "New posts to triage"]);
   // Three of the seven posts, oldest first, each with its action; See all opens Feedback's Needs triage.
   const triage = owner.getByRole("region", { name: "New posts to triage" });
   await expect(triage.getByRole("heading")).toHaveText("New posts to triage 7");
   await expect(triage.getByRole("listitem")).toHaveCount(3);
   await expect(triage.getByRole("listitem").first().getByRole("link", { name: "Triage" })).toHaveAttribute("href", `/app/${slug}/p/1`);
   await expect(triage.getByRole("link", { name: "See all: New posts to triage" })).toHaveAttribute("href", `/app/${slug}/feedback`);
-  await expect(owner.getByRole("region", { name: "Need a reply" }).getByRole("link", { name: "See all: Need a reply" })).toHaveAttribute("href", `/app/${slug}/inbox`);
+  await expect(owner.getByRole("region", { name: "Needs reply" }).getByRole("link", { name: "See all: Needs reply" })).toHaveAttribute("href", `/app/${slug}/inbox`);
   // People wait in the Inbox: its count in the sidebar is in the highlight colour; Feedback's (the team's own queue) is not.
   const counts = owner.locator('[data-slot="sidebar"][data-state] [data-sidebar="menu-badge"]');
   await expect(counts.filter({ hasText: /^\d+ open$/ })).toHaveClass(/\bbg-highlight\b/);
