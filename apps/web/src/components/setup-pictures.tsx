@@ -169,7 +169,6 @@ const PICTURES: Record<string, (props: { projectName: string }) => ReactNode> = 
             [BookOpenIcon, "Help"],
             [LightbulbIcon, "Feedback"],
             [MegaphoneIcon, "What's new"],
-            [MessageCircleIcon, "Message us"],
           ] as const
         ).map(([Icon, label]) => (
           <span key={label} className="flex items-center gap-1.5">

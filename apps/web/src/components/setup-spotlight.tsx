@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, SkipForwardIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { WaitingNotice } from "@/components/dns-setup";
@@ -30,7 +30,18 @@ const settled = (step: Step) => step.done || step.skipped;
  * opened from the list) given the room, with a picture of what it gives. On a phone the list is behind "All steps".
  * Once the first stage is done, one line (the next step, its button) that opens it all.
  */
-export function SetupSpotlight({ projectSlug, projectName, steps }: { projectSlug: string; projectName: string; steps: Step[] }) {
+export function SetupSpotlight({
+  projectSlug,
+  projectName,
+  steps,
+  quiet,
+}: {
+  projectSlug: string;
+  projectName: string;
+  steps: Step[];
+  /** Another button is the page's primary (Add sample content): the step's button is an outline. */
+  quiet: boolean;
+}) {
   const next = steps.find((step) => !settled(step))!;
   const [opened, setOpened] = useState<SetupStepKey | null>(null);
   const shown = steps.find((step) => step.key === opened) ?? next;
@@ -38,6 +49,7 @@ export function SetupSpotlight({ projectSlug, projectName, steps }: { projectSlu
   const short = steps.filter((step) => step.stage === "see").every(settled);
   const [expanded, setExpanded] = useState(false);
   const count = steps.filter(settled).length;
+  const heading = useRef<HTMLHeadingElement>(null);
 
   const card = (
     <div className="flex flex-col @min-[44rem]/setup:grid @min-[44rem]/setup:grid-cols-[16rem_1fr]">
@@ -65,7 +77,11 @@ export function SetupSpotlight({ projectSlug, projectName, steps }: { projectSlu
                         aria-current={step === shown ? "step" : undefined}
                         onClick={() => {
                           setOpened(step.key);
-                          setListOpen(false);
+                          // On a phone the list closes over the row: the keyboard's focus goes to the step it opened.
+                          if (listOpen) {
+                            setListOpen(false);
+                            heading.current?.focus();
+                          }
                         }}
                         className={cn(
                           "flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -99,13 +115,23 @@ export function SetupSpotlight({ projectSlug, projectName, steps }: { projectSlu
           <p className="text-sm text-muted-foreground">
             Step {steps.indexOf(shown) + 1} of {steps.length}
           </p>
-          <h3 className="font-heading text-[1.375rem] leading-tight font-semibold tracking-tight wrap-anywhere @min-[44rem]/setup:text-[1.625rem]">{shown.title}</h3>
+          <h3 ref={heading} tabIndex={-1} className="outline-none font-heading text-[1.375rem] leading-tight font-semibold tracking-tight wrap-anywhere @min-[44rem]/setup:text-[1.625rem]">{shown.title}</h3>
           <p className="text-base wrap-anywhere text-muted-foreground">{shown.description}</p>
           {/* Started, and waiting on something outside the app (the support inbox's first email). */}
           {shown.waiting && !shown.done && <WaitingNotice>{shown.waiting}</WaitingNotice>}
           <div className="mt-2 flex flex-wrap gap-1">
-            <StepLink step={shown} />
-            {!settled(shown) && <SkipButton projectSlug={projectSlug} step={shown} onSkipped={() => setOpened(null)} />}
+            <StepLink step={shown} quiet={quiet} />
+            {!settled(shown) && (
+              <SkipButton
+                projectSlug={projectSlug}
+                step={shown}
+                // The next step takes its place; the card stays open (as one line it would hide the focused Skip).
+                onSkipped={() => {
+                  setOpened(null);
+                  setExpanded(true);
+                }}
+              />
+            )}
           </div>
         </div>
         <div className="-order-1 shrink-0 @min-[44rem]/setup:order-none">
@@ -146,7 +172,7 @@ export function SetupSpotlight({ projectSlug, projectName, steps }: { projectSlu
               <p className="truncate text-sm text-muted-foreground">{next.description}</p>
             </div>
             <div className="ml-13.5 flex flex-1 items-center justify-between gap-1 @min-[44rem]/setup:ml-0 @min-[44rem]/setup:flex-none">
-              <StepLink step={next} hidden={expanded} />
+              <StepLink step={next} quiet={quiet} hidden={expanded} />
               <Button variant="ghost" size="icon" aria-label="Get set up" aria-expanded={expanded} aria-controls="setup-card" onClick={() => setExpanded(!expanded)} className="ml-auto text-muted-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground hover:aria-expanded:bg-muted">
                 <ChevronDownIcon aria-hidden className={cn("size-[18px] transition-transform", expanded && "rotate-180")} />
               </Button>
@@ -162,8 +188,8 @@ export function SetupSpotlight({ projectSlug, projectName, steps }: { projectSlu
 }
 
 /** A step's button: its page, or the portal (another site) in a new tab. */
-function StepLink({ step, hidden = false }: { step: Step; hidden?: boolean }) {
-  const className = buttonVariants();
+function StepLink({ step, quiet, hidden = false }: { step: Step; quiet: boolean; hidden?: boolean }) {
+  const className = buttonVariants({ variant: quiet ? "outline" : "default" });
   if (step.href.startsWith("/")) {
     return (
       <Link href={step.href} className={className} hidden={hidden}>
@@ -197,7 +223,7 @@ function SkipButton({ projectSlug, step, onSkipped }: { projectSlug: string; ste
             toast.error(errorMessage(error));
             return;
           }
-          // The next step takes its place, with the list's mark, in one render.
+          // With the list's mark, in one render.
           startTransition(() => {
             onSkipped();
             router.refresh();

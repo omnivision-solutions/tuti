@@ -261,6 +261,8 @@ test("a new project: Home leads with sample content and each setup step's action
   await expect(setup.getByText("Step 1 of 10")).toBeVisible();
   await expect(rows.first()).toHaveAttribute("aria-current", "step");
   await expect(setup.getByRole("link", { name: "Import", exact: true })).toHaveAttribute("href", `/app/${slug}/settings/import`);
+  // An outline while Add sample content is the page's one primary.
+  await expect(owner.getByRole("region", { name: "Home" }).locator(".bg-primary").and(owner.locator("a, button"))).toHaveText(["Add sample content"]);
   // Any step opens from the list, out of order.
   await rows.filter({ hasText: "Publish an article" }).click();
   await expect(shown).toHaveText("Publish an article");
