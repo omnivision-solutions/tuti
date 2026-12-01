@@ -12,7 +12,7 @@ import { Method } from "@/components/api-method";
 import { ArticleActions, ArticleUpdated } from "@/components/article-actions";
 import { ApiReferenceLanding } from "@/components/portal-api-operation";
 import { articleLinkRenderer } from "@/components/article-links";
-import { StillStuck } from "@/components/docs-assistant";
+import { AskQuestionBar, CantFindIt } from "@/components/docs-assistant";
 import { DocsHomeHeader, PopularArticles, PopularChips } from "@/components/docs-home";
 import { ReadingModeToggle } from "@/components/docs-reading-mode";
 import { DocsSearchBox } from "@/components/docs-search-box";
@@ -218,7 +218,7 @@ async function DocsOverview({ docs, tab, view }: { docs: PortalDocs; tab: Portal
           <ArticleLinks articles={uncollected} href={(slug) => at(`/docs/${slug}`)} lang={lang} />
         </section>
       )}
-      {support && <StillStuck support={support} home />}
+      {support && <CantFindIt support={support} />}
     </div>
   );
 }
@@ -557,6 +557,7 @@ export async function DocsArticle({
               <ArticleFeedback projectSlug={project} slug={slug} support={readable.support} />
               <ArticleEnd end={readable.end} lang={lang} />
             </div>
+            <AskQuestionBar />
           </>
         ) : (
           <LockedMessage signedIn={view.kind === "locked" && view.article.signedIn} />

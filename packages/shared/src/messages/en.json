@@ -346,9 +346,6 @@
     "failedShort": "The AI couldn't answer just now.",
     "askAIColon": "Ask AI:",
     "cantFind": "Can't find it?",
-    "stillStuck": "Still stuck?",
-    "askOrWrite": "Ask AI for a quick answer, or write to the team.",
-    "askQuick": "Ask AI for a quick answer.",
     "write": "Write to the team and we'll help.",
     "contactUs": "Contact us"
   },

@@ -26,7 +26,7 @@ const somethingOpen = () =>
  * reply's Email voters); nor does a tab, unless it's a form's (a reply's Reply and Internal note): leaving it would lose
  * what's written.
  */
-const typing = (target: EventTarget | null) =>
+export const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   !(target instanceof HTMLInputElement && ["checkbox", "radio"].includes(target.type) && !target.closest("form")) &&
   (target.isContentEditable ||

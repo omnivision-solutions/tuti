@@ -346,9 +346,6 @@
     "failedShort": "Die KI konnte gerade nicht antworten.",
     "askAIColon": "KI fragen:",
     "cantFind": "Nicht gefunden?",
-    "stillStuck": "Noch Fragen?",
-    "askOrWrite": "Frag die KI nach einer schnellen Antwort oder schreib dem Team.",
-    "askQuick": "Frag die KI nach einer schnellen Antwort.",
     "write": "Schreib dem Team, wir helfen dir.",
     "contactUs": "Kontakt"
   },

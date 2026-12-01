@@ -1924,6 +1924,34 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await assistant.getByRole("button", { name: "Close the assistant" }).click();
   await expect(assistant).toBeHidden();
 
+  // An article's "Ask a question" bar is its one AI entry point: the widget's launcher, there on the portal's other pages,
+  // gives way to it. Ctrl+I focuses it; Enter asks the assistant and empties it.
+  const launcher = visitor.locator('body > button[aria-controls="tuti-widget"]');
+  await visitor.goto("/feedback/feature-requests");
+  await expect(launcher).toBeVisible();
+  await visitor.goto(`/docs/${article.slug}`);
+  const bar = visitor.getByRole("textbox", { name: "Ask a question" });
+  await expect(bar).toBeVisible();
+  // The loader's launcher is on the page (it added it), not shown.
+  await expect(launcher).toBeAttached();
+  await expect(launcher).toBeHidden();
+  await checkpoint(visitor, "portal-docs-ask-bar", { fullPage: false });
+  await visitor.keyboard.press("Control+i");
+  await expect(bar).toBeFocused();
+  await visitor.keyboard.type("Is there an API?");
+  await visitor.keyboard.press("Enter");
+  await expect(conversation).toContainText("Is there an API?");
+  await expect(bar).toHaveValue("");
+  await assistant.getByRole("button", { name: "Close the assistant" }).click();
+  await expect(assistant).toBeHidden();
+  const desktop = visitor.viewportSize()!;
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(visitor, "portal-docs-ask-bar-dark", { fullPage: false });
+  await visitor.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(visitor, "portal-docs-ask-bar-phone", { fullPage: false });
+  await visitor.setViewportSize(desktop);
+  await visitor.emulateMedia({ colorScheme: null });
+
   // Where the browser won't store anything (storage blocked or full), the assistant still works, and so does the page.
   const unstored = await newPerson(browser, portalUrl(slug));
   await unstored.addInitScript(() => {
@@ -2486,12 +2514,11 @@ test("an article ends with the previous and next in reading order, after “Was 
   const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.goto("/docs/installing");
   const main = visitor.getByRole("main");
-  // First, after a rule, "Was this page helpful?"; no way to reach the team yet (it answers no messages), and no "Still stuck?".
+  // First, after a rule, "Was this page helpful?"; no way to reach the team yet (it answers no messages).
   const feedback = main.getByRole("region", { name: "Was this page helpful?" });
   await expect(feedback.getByRole("button", { name: "Yes" })).toBeVisible();
   await expect(feedback).toHaveCSS("border-top-width", "1px");
   await expect(feedback.getByRole("link")).toHaveCount(0);
-  await expect(main.getByRole("region", { name: "Still stuck?" })).toHaveCount(0);
   // Related: the one alike in meaning, from another collection.
   const related = main.getByRole("region", { name: "Related articles" });
   await expect(related.getByRole("link")).toHaveText(["Paying invoices"]);
