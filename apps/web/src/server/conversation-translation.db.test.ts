@@ -58,7 +58,7 @@ const retryTranslation = (slug: string, number: number) => fromInbox((caller) =>
  * Queuing a job fails for the keys in `failing` (Hatchet unreachable), and for the `failingNth` key's call of that number
  * (counted in `queued`, from 1); everything else is queued as it is.
  */
-const jobs = vi.hoisted(() => ({ failing: new Set<string>(), failingNth: null as { key: string; n: number } | null, queued: new Map<string, number>() }));
+const jobs = vi.hoisted(() => ({ failing: new Set<string>(), failingNth: null as { key: string; n: number } | null, queued: new Map<string, number>(), inputs: [] as { key: string; input: unknown }[] }));
 vi.mock("@tuti/jobs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tuti/jobs")>();
   return {
@@ -66,6 +66,7 @@ vi.mock("@tuti/jobs", async (importOriginal) => {
     enqueue: ((key, input) => {
       const n = (jobs.queued.get(key) ?? 0) + 1;
       jobs.queued.set(key, n);
+      jobs.inputs.push({ key, input });
       return jobs.failing.has(key) || (jobs.failingNth?.key === key && jobs.failingNth.n === n) ? Promise.reject(new Error("Hatchet unreachable")) : actual.enqueue(key, input);
     }) as typeof actual.enqueue,
   };
@@ -249,6 +250,20 @@ test("a pasted log settled before an older German message doesn't stop that one 
   model.reply(translated(ENGLISH, "de"));
   await translateMessage({ messageId: older.id }, quiet);
   expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversation.id } })).toMatchObject({ language: "de" });
+});
+
+test("a customer's message and Try again queue its translation with its project, which the worker runs one at a time each", async () => {
+  const { owner, project, team } = await setup();
+  model.reply(translated(ENGLISH, "de"));
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body: GERMAN });
+  const { id } = await prisma.conversationMessage.findFirstOrThrow({ where: { projectId: project.id } });
+  expect(jobs.inputs.filter(({ key }) => key === "translateMessage").at(-1)?.input).toEqual({ messageId: id, projectId: project.id });
+  // As a translation that failed leaves it.
+  await prisma.conversationMessage.update({ where: { id }, data: { teamText: null, translationError: "The translation provider didn't answer" } });
+  model.reply(translated(ENGLISH, "de"));
+  actAs(owner);
+  expect(await retryTranslation(project.slug, 1)).toEqual({});
+  expect(jobs.inputs.filter(({ key }) => key === "translateMessage").at(-1)?.input).toEqual({ messageId: id, projectId: project.id });
 });
 
 test("a decision that fails doesn't keep a message from being translated", async () => {
