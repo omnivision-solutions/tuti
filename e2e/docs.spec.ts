@@ -1963,6 +1963,19 @@ test("a visitor asks the docs' AI: an answer with its source, or “I don't know
   await assistant.getByRole("button", { name: "Clear the conversation" }).click();
   await assistant.getByRole("button", { name: "Close the assistant" }).click();
   await expect(assistant).toBeHidden();
+  // Sent with its button from the keyboard, the assistant closed: focus is back in the bar, not lost to the page.
+  await bar.focus();
+  await visitor.keyboard.type("Is there an API?");
+  await visitor.keyboard.press("Tab");
+  await visitor.keyboard.press("Enter");
+  await expect(conversation).toContainText("Is there an API?");
+  await expect(conversation.getByText("I don't know")).toBeVisible();
+  await assistant.getByRole("button", { name: "Clear the conversation" }).click();
+  await assistant.getByRole("button", { name: "Close the assistant" }).click();
+  await expect(assistant).toBeHidden();
+  await visitor.keyboard.press("Escape");
+  await expect(visitor.locator("#tuti-widget")).toBeHidden();
+  await expect(bar).toBeFocused();
 
   // Where the browser won't store anything (storage blocked or full), the assistant still works, and so does the page.
   const unstored = await newPerson(browser, portalUrl(slug));

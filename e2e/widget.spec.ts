@@ -1119,9 +1119,11 @@ test("the portal shows the project's own widget, until the team turns it off in 
   await checkpoint(visitor, "portal-widget-open");
   // The portal's Ask AI is the widget's assistant: the panel opens with it (its box ready to type in), already open or not.
   const api = await apiFor(owner, slug);
-  const article = await api("/articles", { title: "Getting started", body: "Install the app." });
+  await api("/collections", { name: "Guides" });
+  const article = await api("/articles", { title: "Getting started", body: "Install the app.", collection: "guides" });
   await api(`/articles/${article.slug}/publish`, {});
-  await visitor.goto(`/docs/${article.slug}`);
+  // From a docs page with the launcher: its collection's (an article's has the Ask a question bar in the launcher's place).
+  await visitor.goto("/docs/guides");
   // `back`: where closing the panel gives focus (what opened it: the header's search, or the launcher when it was open already).
   const askAI = async (back = visitor.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ })) => {
     await visitor.getByRole("banner").getByRole("button", { name: /^Search or ask AI/ }).click();
@@ -1295,7 +1297,7 @@ test("the portal shows the project's own widget, until the team turns it off in 
   await visitor.setViewportSize({ width: 1280, height: 720 });
   // Contacting the team (Contact us beside "Was this page helpful?", once the project answers messages) opens its Messages too.
   await api("/support", { inbox: true }, "PATCH");
-  await visitor.reload();
+  await visitor.goto(`/docs/${article.slug}`);
   await visitor.getByRole("region", { name: "Was this page helpful?" }).getByRole("link", { name: "Contact us" }).click();
   await expect(
     visitor.frameLocator('iframe[title="Feedback"]').getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }),

@@ -607,6 +607,8 @@ export function AskQuestionBar() {
   const send = (event: FormEvent) => {
     event.preventDefault();
     if (question.trim()) {
+      // The field, not Send (which goes disabled as the bar empties), is where focus comes back once the assistant closes.
+      field.current?.focus();
       assistant.ask(question.trim());
       setQuestion("");
     }

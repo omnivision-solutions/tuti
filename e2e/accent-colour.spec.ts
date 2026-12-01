@@ -164,7 +164,10 @@ test("a portal with its own accent colour shows no trace of Tuti's green: every 
       await expect(page.locator("main").first()).toBeVisible();
       // The accent is the project's: the page took it.
       await expect.poll(() => page.locator("html").evaluate((html) => getComputedStyle(html).getPropertyValue("--primary").trim())).toBe("#7c3aed");
-      if (!path.startsWith("/widget")) {
+      // An article's Ask a question bar takes the launcher's place (the page hides it): its button is the accent instead.
+      if (!path.startsWith("/widget") && (await page.locator("[data-ask-bar]").count()) > 0) {
+        await expect.soft(page.locator("[data-ask-bar] button[type=submit]")).toHaveCSS("background-color", "rgb(124, 58, 237)");
+      } else if (!path.startsWith("/widget")) {
         // The widget's launcher, the loader's own button on the page, without a colour of its own: the accent too.
         const launcher = page.locator('body > button[aria-controls="tuti-widget"]');
         await expect(launcher).toBeVisible();
