@@ -68,8 +68,12 @@ const REPLY_TIMEOUT_MS = 45_000;
  * labelled set of messages.
  */
 const GATE_CUT = 0.25;
-/** What the decision model reads of a message: its start, where the customer's own text is. */
+/**
+ * What the decision model reads of a message: all of it up to this, else its start and end with a marker between, so
+ * text a customer wrote after a long paste (a stack trace, a log) is judged too.
+ */
 const GATE_CHARS = 4_000;
+const gateText = (body: string) => (body.length <= GATE_CHARS ? body : `${body.slice(0, GATE_CHARS / 2)}\n[…]\n${body.slice(-GATE_CHARS / 2)}`);
 
 function gateQuestion(team: string): Record<string, DecisionQuestion> {
   return {
@@ -110,7 +114,7 @@ async function checkMessage(projectId: string, body: string, teamLanguage: strin
   const team = languageName(teamLanguage);
   try {
     const { meter } = await aiFor(projectId, "translation");
-    const answers = await decide({ team_language: team, customer_message: body.slice(0, GATE_CHARS) }, gateQuestion(team), { meter, model, timeoutMs: 15_000 });
+    const answers = await decide({ team_language: team, customer_message: gateText(body) }, gateQuestion(team), { meter, model, timeoutMs: 15_000 });
     const [needs, own] = [answers.needs_translation, answers.own_words];
     return { translate: needs?.type !== "noul" || needs.noul >= GATE_CUT, ownWords: own?.type !== "noul" || own.noul >= 0.5 };
   } catch (error) {

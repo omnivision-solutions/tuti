@@ -266,6 +266,18 @@ test("a customer's message and Try again queue its translation with its project,
   expect(jobs.inputs.filter(({ key }) => key === "translateMessage").at(-1)?.input).toEqual({ messageId: id, projectId: project.id });
 });
 
+test("a question written after a long pasted log is in what the decision model reads", async () => {
+  const { project, team } = await setup();
+  const question = "Der Export funktioniert seit dem Update nicht mehr. Was kann ich tun?";
+  const body = `${"at ReportPage.render (reports.js:42)\n".repeat(200)}\n${question}`;
+  // Only what it reads matters here: its answer keeps the translation model out of it.
+  model.decide({ needs_translation: 0.02, own_words: 0.99 }, "Was kann ich tun");
+  await call(createConversation, team, { email: `e2e-kai-${project.slug}@example.com`, body });
+  const state = model.decisions.at(-1)!.state as { customer_message: string };
+  expect(state.customer_message).toContain(question);
+  expect(state.customer_message.length).toBeLessThan(4_100);
+});
+
 test("a decision that fails doesn't keep a message from being translated", async () => {
   const { project, team } = await setup();
   // An answer decide can't take (not a probability): the request fails.
