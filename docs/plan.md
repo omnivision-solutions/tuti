@@ -1360,7 +1360,7 @@ Settings:
 - [x] C20. Single sign-on: the three step cards go behind the row's ⓘ; the prompt block says "Paste into your coding agent."; the return address's line goes behind its ⓘ Done (2026-12-01): the round trip is the switch row's ⓘ; `AgentPrompt`'s steps are optional (Sub-folder keeps its "It will:")
 - [ ] C21. Import (after O7, which shares its component): "What to bring"'s right-hand lines go (each row has its ⓘ); the line saying where the key is goes (the link stays)
 - [x] C22. Changelog: the Cover's two lines become one ⓘ beside "Cover"
-- [ ] C23. Languages and Glossary: "What your team writes in."; "Only English so far."; Terms' ⓘ holds what the Glossary's line and footer said; "No terms yet."
+- [x] C23. Languages and Glossary: "What your team writes in."; "Only English so far."; Terms' ⓘ holds what the Glossary's line and footer said; "No terms yet."
 - [ ] C24. One line a row: Widget's "Announcement popup"; Who's asking's "Totals a property over each post's voters." with the rest behind ⓘ; Inbox and email's "Read in your language, reply in theirs." (the credits note behind ⓘ) and "What your team reads and writes."; Developers' "No webhooks yet."; Billing's Usage line goes (the table has both numbers)
 - [ ] C25. Spam: "Matching new conversations go to Spam." goes; "The AI checks what the rules miss."; "Try a message" is one row with "Try it", opening its form in a dialog
 - [ ] C26. A new workflow: When's and If's lines go behind ⓘ; "One that's off never runs." and the summary that repeats the form go; "+ Add action"

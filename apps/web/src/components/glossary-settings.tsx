@@ -194,7 +194,7 @@ function GlossaryEditor({ projectSlug, languages, terms, hash }: { projectSlug: 
     >
       <SettingsCard
         title="Terms"
-        info="Words kept as they are, or always translated one way."
+        info="Words kept as they are, or always translated one way. Changing a term updates the pages that use it."
         count={rows.filter((row) => row.term.trim()).length}
         action={
           <Button id={addId} type="button" variant="outline" size="sm" onClick={add}>
@@ -204,7 +204,7 @@ function GlossaryEditor({ projectSlug, languages, terms, hash }: { projectSlug: 
       >
         {rows.length === 0 ? (
           <SettingBlock>
-            <p className="text-sm text-muted-foreground">No terms yet. Add your product&apos;s name, or a word your translations should always use.</p>
+            <p className="text-sm text-muted-foreground">No terms yet</p>
           </SettingBlock>
         ) : (
           <>
@@ -242,7 +242,6 @@ function GlossaryEditor({ projectSlug, languages, terms, hash }: { projectSlug: 
           </>
         )}
       </SettingsCard>
-      <p className="-mt-4 text-sm text-muted-foreground">Changing a term updates the pages that use it.</p>
       <AlertDialog open={confirm !== null} onOpenChange={(next) => !next && !pending && setConfirm(null)}>
         <AlertDialogContent closeDisabled={pending}>
           <AlertDialogHeader>
