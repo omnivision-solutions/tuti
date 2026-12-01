@@ -177,14 +177,11 @@ export function SetupImport({
   projectSlug,
   latest,
   mediaStorage,
-  boardsNotes,
   next,
 }: {
   projectSlug: string;
   latest: ImportView | null;
   mediaStorage: boolean;
-  /** The plan's board limit, by source, said while Feedback is picked (null: no limit). */
-  boardsNotes: Record<ImportSourceKey, string> | null;
   /** Setup's next step (none in Settings). */
   next?: string;
 }) {
@@ -314,13 +311,7 @@ export function SetupImport({
   const submitLabel = pending ? (byAddress ? "Checking the address…" : "Checking the key…") : shown?.state === "done" ? "Import again" : null;
 
   // What happens to what's picked, said before starting: in Settings under the parts, in the first run outside its toggle.
-  const notes = (boardsNotes && chosen.includes("feedback")) || noMedia;
-  const notesBody = (
-    <>
-      {boardsNotes && chosen.includes("feedback") && <p>{boardsNotes[from as ImportSourceKey]}</p>}
-      {noMedia && <p>This server has no media storage, so images and files can&apos;t come across: they&apos;re left out and counted.</p>}
-    </>
-  );
+  const notesBody = <p>This server has no media storage, so images and files can&apos;t come across: they&apos;re left out and counted.</p>;
   // Where the key is made (the help's first sentence) shows under the first run's field; in Settings all the help is behind the row's ⓘ.
   const where = source?.credential.help.split(/(?<=\.) /)[0];
   // What to bring, and what some tools ask about it: Settings' card, and the first run's "Choose what to import".
@@ -398,7 +389,7 @@ export function SetupImport({
           />
         </SettingRow>
       )}
-      {!next && notes && (
+      {!next && noMedia && (
         <SettingBlock className="gap-1 text-sm text-muted-foreground">{notesBody}</SettingBlock>
       )}
     </SettingsCard>
@@ -564,7 +555,7 @@ export function SetupImport({
             </summary>
             <div className="mt-3">{partsCard}</div>
           </details>
-          {notes && <div className="flex flex-col gap-1 text-sm text-muted-foreground">{notesBody}</div>}
+          {noMedia && <div className="flex flex-col gap-1 text-sm text-muted-foreground">{notesBody}</div>}
         </>
       )}
       {/* On the page before there's anything in it, so screen readers hear the import start and end: the title while

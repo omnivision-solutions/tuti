@@ -106,7 +106,6 @@ export default async function SetupPage(props: PageProps<"/app/[project]/setup">
                       projectSlug={slug}
                       latest={imports![1].import}
                       mediaStorage={imports![0].mediaStorage}
-                      boardsNotes={imports![0].boardsNotes}
                       next={next("use")}
                     />
                   )}

@@ -11,10 +11,10 @@ export default async function ImportSettingsPage(props: PageProps<"/app/[project
   const { project: slug } = await props.params;
   const trpc = await serverCaller();
   // Owners and admins only (their access): anyone else gets a 404.
-  const [{ mediaStorage, boardsNotes }, { import: latest }] = await Promise.all([trpc.settings.import({ project: slug }), trpc.imports.get({ project: slug })]);
+  const [{ mediaStorage }, { import: latest }] = await Promise.all([trpc.settings.import({ project: slug }), trpc.imports.get({ project: slug })]);
   return (
     <SettingsPane title="Import">
-      <SetupImport projectSlug={slug} latest={latest} mediaStorage={mediaStorage} boardsNotes={boardsNotes} />
+      <SetupImport projectSlug={slug} latest={latest} mediaStorage={mediaStorage} />
     </SettingsPane>
   );
 }

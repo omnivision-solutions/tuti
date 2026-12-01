@@ -400,7 +400,7 @@ test("Feedback comes across with Contacts: the posts with their dates, votes and
   await checkpoint(owner, "app-post-imported-admin");
 });
 
-test("on a plan with a board limit, the setup step and Settings → Import say before starting what happens to Featurebase's boards past it, and which plan has room", async ({ browser }, testInfo) => {
+test("on a plan with a board limit, the setup step and Settings → Import say nothing about Featurebase's boards past it while Feedback is picked", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, CLOUD_URL, "Olive Owner");
@@ -408,22 +408,14 @@ test("on a plan with a board limit, the setup step and Settings → Import say b
   await owner.goto(`/app/${slug}/setup`);
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
   await onlyThePeople(owner);
-  const note = owner.getByText(
-    "Projects on the Free plan have up to 2 feedback boards: Featurebase's boards past that come across turned off, seen only by your team in the app until an upgrade lets you turn them on. Pro has up to 5, and Business any number.",
-  );
-  // Only while Feedback is picked.
-  await expect(note).toHaveCount(0);
   await owner.getByRole("checkbox", { name: /^Feedback/ }).check();
-  await expect(note).toBeVisible();
+  await expect(owner.getByText(/come across turned off/)).toHaveCount(0);
   await checkpoint(owner, "setup-featurebase-board-limit");
-  await owner.getByRole("checkbox", { name: /^Feedback/ }).uncheck();
-  await expect(note).toHaveCount(0);
 
-  // Settings → Import says the same.
   await owner.goto(`/app/${slug}/settings/import`);
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
   await owner.getByRole("checkbox", { name: /^Feedback/ }).check();
-  await expect(note).toBeVisible();
+  await expect(owner.getByText(/come across turned off/)).toHaveCount(0);
 });
 
 test("the help center comes across from Featurebase: the portal's docs have its collections, and its articles with their formatting, images and links to each other", async ({ browser }, testInfo) => {
