@@ -640,7 +640,7 @@
     "useLatestUnsubscribe": "Nutze den Abmeldelink aus der neuesten E-Mail, die du bekommen hast.",
     "allOffText": "{name} mailt dir nicht mehr.",
     "stopTitle": "Keine E-Mails mehr von {name}?",
-    "stopText": "Du bekommst keine E-Mails von {name} mehr: keine Neuigkeiten und Antworten zu Beiträgen, denen du folgst, die du geschrieben oder kommentiert hast oder für die du gestimmt hast, und keine Neuigkeiten."
+    "stopText": "Du bekommst keine E-Mails von {name} mehr: keine Updates und Antworten zu Beiträgen, denen du folgst, die du geschrieben oder kommentiert hast oder für die du gestimmt hast, und keine Neuigkeiten."
   },
   "widget": {
     "nav": "Widget",

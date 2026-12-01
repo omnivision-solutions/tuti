@@ -1224,6 +1224,8 @@ test("a post's news to a reader who chose German: its email in German, and its u
   await reader.setViewportSize({ width: 390, height: 844 });
   await reader.goto(unsubscribe);
   await expect(reader.getByRole("heading", { name: "Keine E-Mails mehr von Acme?" })).toBeVisible();
+  // What it stops: updates on posts, and the changelog, Neuigkeiten in German, named once.
+  await expect(reader.getByText("Du bekommst keine E-Mails von Acme mehr: keine Updates und Antworten zu Beiträgen")).toContainText("und keine Neuigkeiten.");
   await checkpoint(reader, "unsubscribe-in-german-phone", { fullPage: false });
   await reader.getByRole("button", { name: "Abbestellen" }).click();
   await expect(reader).toHaveURL(/\/de\/unsubscribe\?token=/);
