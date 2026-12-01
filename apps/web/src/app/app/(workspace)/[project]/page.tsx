@@ -1,37 +1,23 @@
-import { AppWindowIcon, BookOpenIcon, CheckCircle2Icon, ChevronRightIcon, DownloadIcon, GitMergeIcon, InboxIcon, KeyRoundIcon, type LucideIcon, MegaphoneIcon, PaletteIcon, SkipForwardIcon, SparklesIcon, UserPlusIcon } from "lucide-react";
+import { answersEnabled, codeChangesEnabled } from "@tuti/shared";
+import { ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
-import { Fragment, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { redirect } from "next/navigation";
 
 import { ResumeAllButton, ScheduledButtons } from "@/components/code-changes";
 import { GoesOut } from "@/components/goes-out";
-import { WaitingNotice } from "@/components/dns-setup";
 import { EmptyState } from "@/components/empty-state";
 import { ItemList, ItemRow } from "@/components/item-list";
 import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
 import { ImportDetails, InvitationsToSend, RefreshWhile } from "@/components/setup-import";
 import { AddSampleContent, RemoveSampleContent } from "@/components/sample-content";
+import { SetupSpotlight } from "@/components/setup-spotlight";
 import { StatStrip } from "@/components/stat-tile";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import { formatDate, timeAgo } from "@/lib/format";
 import { homeInvitationsToSend, importBrief, importSummary, importTitle, onHome } from "@/lib/import-parts";
 import { serverCaller } from "@/server/trpc/server";
-
-/** Get set up's steps' icons, by step. */
-const SETUP_ICONS: Record<string, LucideIcon> = {
-  import: DownloadIcon,
-  brand: PaletteIcon,
-  article: BookOpenIcon,
-  ask: SparklesIcon,
-  github: GitMergeIcon,
-  changelog: MegaphoneIcon,
-  widget: AppWindowIcon,
-  support: InboxIcon,
-  sso: KeyRoundIcon,
-  team: UserPlusIcon,
-};
 
 /** The Feedback list's filters, from when it was the project's first page: a link with them still finds it. */
 const FEEDBACK_FILTERS = ["status", "board", "sort", "show"];
@@ -46,9 +32,6 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
   }
   const { admin, overview, paused, pausedCount, included, sample, imported } = await (await serverCaller()).home.page({ project: slug });
   const importShown = imported && onHome(imported);
-  // Get set up's steps in their order: those left as cards, then the done and skipped ones.
-  const left = overview.setup?.filter((step) => !step.done && !step.skipped) ?? [];
-  const settled = overview.setup?.filter((step) => step.done || step.skipped) ?? [];
 
   return (
     <PaneLayout>
@@ -100,67 +83,10 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
           {homeInvitationsToSend(imported, admin) > 0 && <InvitationsToSend projectSlug={slug} count={homeInvitationsToSend(imported, admin)} />}
         </HomeSection>
       )}
-      {overview.setup && admin && (
-        <HomeSection
-          title="Get set up"
-          description={`${settled.length} of ${overview.setup.length} done`}
-          action={<Progress aria-label="Steps done" value={settled.length} max={overview.setup.length} className="w-28 sm:w-36" />}
-        >
-            {/* A card per step left to do, two to a row: what it's for under its title, its own button; the first stands out
-                (its border and icon in green, its button an outline: the page's one primary is elsewhere). The done and
-                skipped ones under them, a line of them together. */}
-            <ul className="flex flex-wrap gap-3" aria-label="Get set up">
-              {[...left, ...settled].map((step, i) => {
-                if (step.done || step.skipped) {
-                  return (
-                    <Fragment key={step.key}>
-                      {/* The done ones on a line of their own, under the cards. */}
-                      {i > 0 && i === left.length && <li role="none" className="h-0 basis-full" />}
-                      <li className="flex min-w-0 items-center gap-2 px-1 pr-3 text-sm text-muted-foreground">
-                      {/* A skipped one without the tick: it wasn't done. */}
-                      {step.done ? <CheckCircle2Icon aria-hidden className="size-4 shrink-0 fill-primary text-primary-foreground" /> : <SkipForwardIcon aria-hidden className="size-4 shrink-0" />}
-                      <span id={`setup-${step.key}`} className="truncate">
-                        {step.title}
-                      </span>
-                      <span className="sr-only">{step.done ? "(done)" : "(skipped)"}</span>
-                      </li>
-                    </Fragment>
-                  );
-                }
-                const Icon = SETUP_ICONS[step.key]!;
-                const next = i === 0;
-                return (
-                  <li key={step.key} className={`flex w-full min-w-0 flex-col gap-3 rounded-lg p-4 sm:w-[calc(50%-0.375rem)] ${next ? "bg-soft/60 ring-1 ring-primary/30" : "bg-muted/60"}`}>
-                    <div className="flex items-center gap-3">
-                      <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg bg-card ${next ? "text-soft-foreground" : "text-muted-foreground"}`}>
-                        <Icon aria-hidden className="size-[18px]" />
-                      </span>
-                      <span id={`setup-${step.key}`} className="text-sm font-medium">
-                        {step.title}
-                      </span>
-                      <span className="sr-only">(to do)</span>
-                    </div>
-                    {/* The project's name is in some: a long one wraps rather than running out of the card. */}
-                    <p className="text-sm wrap-anywhere text-muted-foreground">{step.description}</p>
-                    {/* Started, and waiting on something outside the app (the support inbox's first email). */}
-                    {step.waiting && <WaitingNotice>{step.waiting}</WaitingNotice>}
-                    {/* Its own action, a button rather than a link in the text; described by its step, which screen
-                        readers then read with it ("Connect", Connect GitHub). */}
-                    <Link
-                      href={step.href}
-                      aria-describedby={`setup-${step.key}`}
-                      className={buttonVariants({ variant: "outline", size: "sm", className: "mt-auto self-start" })}
-                    >
-                      {step.action}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-        </HomeSection>
-      )}
+      {overview.setup && admin && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={overview.setup} quiet={!overview.started} can={{ answers: answersEnabled(), autopilot: included && codeChangesEnabled() }} after="home-attention" />}
       <HomeSection
         title="Needs your attention"
+        headingId="home-attention"
         // Sample content until the project has content of its own: here once the section lists something, in its empty state until then.
         action={admin && !sample && !overview.started && overview.attention.length > 0 && <AddSampleContent projectSlug={slug} />}
       >
@@ -304,13 +230,30 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
  * One of Home's parts, on the pane (no card in a card): its title, a line on it and its action at the right, then
  * what it lists. `tinted`: a notice (sample content, an import), on a muted fill.
  */
-function HomeSection({ title, description, action, tinted = false, children }: { title: string; description?: ReactNode; action?: ReactNode; tinted?: boolean; children?: ReactNode }) {
+function HomeSection({
+  title,
+  description,
+  action,
+  tinted = false,
+  headingId,
+  children,
+}: {
+  title: string;
+  description?: ReactNode;
+  action?: ReactNode;
+  tinted?: boolean;
+  /** Its heading's id, to move focus to it (Get set up's last Skip). */
+  headingId?: string;
+  children?: ReactNode;
+}) {
   return (
     <section aria-label={title} className={tinted ? "flex flex-col gap-3 rounded-xl bg-muted/60 p-4" : "flex flex-col gap-3"}>
       {/* Its action under its title when there isn't room for both (a phone). */}
       <div className="flex min-w-0 flex-wrap items-center gap-3">
         <div className="flex min-w-0 grow basis-64 flex-col gap-0.5">
-          <h2 className="font-heading text-base font-semibold">{title}</h2>
+          <h2 id={headingId} tabIndex={headingId ? -1 : undefined} className="font-heading text-base font-semibold outline-none">
+            {title}
+          </h2>
           {description && <p className="text-sm text-muted-foreground">{description}</p>}
         </div>
         {action && <div className="shrink-0">{action}</div>}
