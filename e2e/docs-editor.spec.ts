@@ -709,7 +709,9 @@ test("Publish all skips a published article changed by a late Autopilot edit and
   await api("/articles/invite-your-team", { body: "Late suggested words." }, "PATCH");
   await pendingQueueEdit(slug, "invite-your-team");
   refresh();
-  // The live render now knows about the edit, but the open dialog still confirms the earlier versions.
+  // The live render now knows about the edit (its row has no Publish: a CSS locator, as role queries can't see behind
+  // the open dialog), but the dialog still confirms the earlier versions.
+  await expect(team.locator(".docs-publish-queue li").filter({ hasText: "Invite your team" }).locator("button")).toHaveCount(0);
   await expect(confirm).toHaveAccessibleName("Publish 2 articles?");
   await confirm.getByRole("button", { name: "Publish all", exact: true }).click();
   await expect(confirm).toBeHidden();
