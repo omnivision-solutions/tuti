@@ -1,5 +1,5 @@
 import { prisma } from "@tuti/db";
-import { answersEnabled, planIncludes, type PlanKey } from "@tuti/shared";
+import { answersEnabled, planIncludes, type PlanKey, reportingRangeNeeded } from "@tuti/shared";
 import { z } from "zod";
 
 import { reportRange } from "@/lib/report-range";
@@ -40,14 +40,16 @@ async function homeNumbers(projectId: string, plan: PlanKey, picked: string[]) {
   const needs = new Set(TILES.filter((tile) => (tiles as string[]).includes(tile.key)).map((tile) => tile.report));
   const range = reportRange("30d");
   // As a plan without Reporting where its Reporting has fewer days: Home shows none of a range the plan can't pick.
-  const sample = !planIncludes(plan, "reporting") || lockedRanges(plan).includes("30d");
+  const short = planIncludes(plan, "reporting") && lockedRanges(plan).includes("30d");
+  const sample = !planIncludes(plan, "reporting") || short;
   const [inbox, ai, docs, feedback] = await Promise.all([
     needs.has("inbox") ? (sample ? sampleInboxReport(range) : inboxReport(projectId, range)) : null,
     needs.has("ai") ? (sample ? sampleAiReport(range) : aiReport(projectId, range, undefined, { perPage: 1 })) : null,
     needs.has("docs") ? (sample ? sampleDocsReport(range) : docsReport(projectId, range)) : null,
     needs.has("feedback") ? (sample ? sampleFeedbackReport(range) : feedbackReport(projectId, range)) : null,
   ]);
-  return { tiles, range, sample, inbox, ai, docs, feedback };
+  // The card's line: the plan with longer ranges where this one has Reporting, else Reporting's own (planNeeded).
+  return { tiles, range, sample, hint: short ? reportingRangeNeeded(plan) : null, inbox, ai, docs, feedback };
 }
 
 export type HomeNumbers = NonNullable<Awaited<ReturnType<typeof homeNumbers>>>;

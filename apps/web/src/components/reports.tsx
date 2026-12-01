@@ -88,7 +88,16 @@ export function ReportPane({
  * stays as the team moves between pages, so it could disagree with them. `fit`: a short report (Home's row of tiles), the card
  * centred over it and the report at least as tall as the card.
  */
-export function ReportBody({ upgrade, fit = false, children }: { upgrade: { slug: string; admin: boolean } | null; fit?: boolean; children: ReactNode }) {
+export function ReportBody({
+  upgrade,
+  fit = false,
+  children,
+}: {
+  /** `hint`: the card's line in place of the plan Reporting needs (a plan with too few of its days). */
+  upgrade: { slug: string; admin: boolean; hint?: string | null } | null;
+  fit?: boolean;
+  children: ReactNode;
+}) {
   if (!upgrade) {
     return children;
   }
@@ -105,7 +114,7 @@ export function ReportBody({ upgrade, fit = false, children }: { upgrade: { slug
             <CardTitle>
               <h2>See how your help center, AI and inbox are doing</h2>
             </CardTitle>
-            <CardDescription>{planNeeded("reporting")}</CardDescription>
+            <CardDescription>{upgrade.hint ?? planNeeded("reporting")}</CardDescription>
           </CardHeader>
           <CardContent>
             {upgrade.admin ? (

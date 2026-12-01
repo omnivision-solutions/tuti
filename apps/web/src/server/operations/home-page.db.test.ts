@@ -54,6 +54,8 @@ test("a team using only Feedback: new posts and votes, counted by day with the 3
   await prisma.vote.create({ data: { projectId: project.id, postId: post.id, userId: owner.id } });
   // One from 40 days ago: the days before's.
   await prisma.post.create({ data: { projectId: project.id, boardId: post.boardId, number: 101, title: "Exports", authorId: owner.id, createdAt: new Date(Date.now() - 40 * 86_400_000) } });
+  // One from this month merged into Dark mode: Dark mode's, not a new post of its own.
+  await prisma.post.create({ data: { projectId: project.id, boardId: post.boardId, number: 102, title: "Night theme", authorId: owner.id, duplicateOfId: post.id } });
   const read = (await numbers())!;
   expect(read.tiles).toEqual(["posts", "votes"]);
   expect([read.feedback!.daily.posts.reduce((a, b) => a + b), read.feedback!.daily.votes.reduce((a, b) => a + b)]).toEqual([1, 1]);
@@ -69,10 +71,11 @@ test("a plan without Reporting, or with under 30 days of it: made-up numbers (fo
   vi.stubEnv("BILLING_CONFIG", billingFile());
   await prisma.project.update({ where: { id: project.id }, data: { plan: "free" } });
   const read = (await numbers())!;
-  expect(read.sample).toBe(true);
+  expect(read).toMatchObject({ sample: true, hint: null });
   expect(read.inbox!.totals.conversations).toBeGreaterThan(0);
   // Reporting with fewer days than Home's 30: the same.
   vi.stubEnv("BILLING_CONFIG", billingFile((_, { pro }) => { pro.limits.reportingDays = 14; }));
   await prisma.project.update({ where: { id: project.id }, data: { plan: "pro" } });
-  expect(await numbers()).toMatchObject({ sample: true });
+  // Its card says what longer ranges need, not that Reporting does.
+  expect(await numbers()).toMatchObject({ sample: true, hint: "Longer ranges need the Business plan." });
 });

@@ -45,7 +45,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
           behind its card. Not while the project has nothing of its own to count. */}
       {numbers && overview.started && (
         <HomeSection title="Last 30 days">
-          <ReportBody fit upgrade={numbers.sample ? { slug, admin } : null}>
+          <ReportBody fit upgrade={numbers.sample ? { slug, admin, hint: numbers.hint } : null}>
             <Stats>
               {numbers.tiles.map((tile) => (
                 <HomeStat key={tile} tile={tile} numbers={numbers} slug={slug} />
