@@ -803,7 +803,10 @@ export function ChangelogForm({
             onInput={(event) => {
               const field = event.currentTarget;
               if (/[\r\n]/.test(field.value)) {
+                // The caret stays where it was in the text, line breaks counted as the spaces they become.
+                const caret = field.value.slice(0, field.selectionStart).replace(/[\r\n]+/g, " ").length;
                 field.value = field.value.replace(/[\r\n]+/g, " ");
+                field.setSelectionRange(caret, caret);
               }
               fit(field);
             }}
