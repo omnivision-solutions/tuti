@@ -1306,7 +1306,7 @@ Decided (2026-12-01), from before-and-after mocks of each screen:
 
 - **A pane's title stands alone.** No line beside it saying what the page is for: the pages without one already read fine, and on narrow panes the line squeezes the breadcrumb. `docs/design.md`'s rule that asks for the line changes. Where the line held a rule, the rule goes behind an ⓘ or stays in the help center.
 - **A row has one short line, for what you need on each visit.** Anything else is behind its ⓘ (`InfoTip`). Never both saying the same thing.
-- **One name per thing:** "Searches that found nothing" where it stands alone and "Found nothing" beside "Searches"; "Need a reply"; "First reply"; "Internal note"; "Needs triage".
+- **One name per thing:** "Searches that found nothing" where it stands alone and "Found nothing" beside "Searches"; "Needs reply" (the Inbox's view, its status and the API's name; Home's group and number follow it); "First reply"; "Internal note"; "Needs triage".
 - **One component per job:** the app's chevron for every fold (not the browser's triangle), one look per status, ghost buttons for an action repeated on every row, "+ Add …" for adding to a list, and empty states that are a short title with no full stop and no line explaining the feature.
 - **Rarely used tools fold away** behind a button or an ⓘ.
 - **How it's split:** cuts that only change words go together by area, a PR each; a change to a screen's layout or to a component gets a PR of its own.
@@ -1331,7 +1331,7 @@ Feedback:
 
 Inbox:
 
-- [ ] C9. The Inbox's overview pane: titled "Overview", without the "Open a conversation" heading and hint; its numbers at the top as one strip (Need a reply in the highlight colour, First reply over the last 30 days, New this week), one card down to the pane's width; the list's "All conversations stay here." goes; empty views are "Nothing's with the AI" and "No spam" alone; a conversation's "Note" is "Internal note", as a post's
+- [ ] C9. The Inbox's overview pane: titled "Overview", without the "Open a conversation" heading and hint; its numbers at the top as one strip (Needs reply in the highlight colour, First reply over the last 30 days, New this week), one card down to the pane's width; the list's "All conversations stay here." goes; empty views are "Nothing's with the AI" and "No spam" alone; a conversation's "Note" is "Internal note", as a post's
 
 Docs:
 
