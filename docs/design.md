@@ -827,10 +827,11 @@ Use these instead of hand-rolling layout:
     for one; what fails is said, the rest still go. What emails people
     (Completed, and Planned or In progress moving forward) or can't be undone (Merge) asks first, naming how many.
   - Feedback's rows (`PickedRow`), the same at every width: the votes in a small bordered box (`VoteBox`); the
-    board as a small uppercase label over the title (17px semibold), a line of the post, then who · when · comments;
+    title (17px semibold), a line of the post, then who · board · when · comments (the board in sentence case; on phones
+    a line of its own over the title instead; none when the list is one board's, as its title says it);
     at the right the owner's face (tablet width up) and the status menu, a quiet "⋯" (`PostStatusMenu
     badge={false}`): the tab says the status, and All, when it mixes them, is grouped under each status (its dot,
-    name and count) in the tabs' order. Where no tab or group heading names the status (Possible duplicates, a tab
+    name as its tab's, Open's "Needs triage", and count) in the tabs' order. Where no tab or group heading names the status (Possible duplicates, a tab
     only while there are some; All while it isn't grouped: one status, or more to load) the pill opens the menu, each
     status's group an `ItemGroup`. The list's pane header is its one toolbar (the job is triage: nothing else between
     the statuses and the rows): the view's name as its title, a round search field, one round "Filters" button (a
@@ -838,8 +839,8 @@ Use these instead of hand-rolling layout:
     scrolling sideways when short of room) a row of their own under it at every width (`PaneHeader filtersBelow`:
     six or seven don't fit beside the search, as Autopilot's and Docs' views). The same with a post open or not, so the list
     never moves as one opens. Feedback's menu (`FeedbackMenu`, a `SectionPane`) beside it has the views (All posts,
-    Needs triage, Roadmap), the boards (a + to add one, Manage boards), the statuses and Possible duplicates, with
-    counts; with a post open it shows only where there's room for three panes (80rem of the shell).
+    Roadmap), the boards (a + to add one, Manage boards) and Possible duplicates, with counts; no statuses (the pills
+    filter by them, with a board too); with a post open it shows only where there's room for three panes (80rem of the shell).
   - A post's vote count, first in its row, has the vote arrow over it (and
     "votes" for screen readers), so it doesn't read as a bare number (`VoteCount`, `VoteBox`).
   - Compact actions (a badge, one or two small buttons) stay on the right.

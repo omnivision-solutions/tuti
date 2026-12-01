@@ -242,7 +242,8 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   await search.press("Enter");
   await expect(team.getByText("No posts match")).toBeVisible();
   // The list's pane header: the view's title, the search and Filters in a row, the status pills in a row of their own
-  // under it; beside it Feedback's menu: its views, boards and statuses with their counts, the one open marked.
+  // under it; beside it Feedback's menu: its views and boards with their counts, the one open marked (the statuses are
+  // the pills only).
   await team.setViewportSize({ width: 1920, height: 1080 });
   await team.goto(`/app/${slug}/feedback?status=all`);
   const filtersButton = team.getByRole("button", { name: /^Filters/ });
@@ -253,7 +254,8 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   expect((await filtersButton.boundingBox())!.y).toBeLessThan(tabsBox.y);
   const menu = team.getByRole("navigation", { name: "Feedback" });
   await expect(menu.getByRole("link", { name: "All posts 1" })).toHaveAttribute("aria-current", "page");
-  await expect(menu.getByRole("link", { name: "Planned 1" })).toHaveAttribute("href", `/app/${slug}/feedback?status=planned`);
+  await expect(menu.getByRole("link", { name: /^(Needs triage|Planned)/ })).toHaveCount(0);
+  await expect(tabs.getByRole("link", { name: "Planned 1" })).toHaveAttribute("href", `/app/${slug}/feedback?status=planned`);
   await expect(menu.getByRole("link", { name: "Feature requests 1" })).toHaveAttribute("href", `/app/${slug}/feedback?board=feature-requests&status=all`);
   await expect(menu.getByRole("link", { name: "Roadmap" })).toHaveAttribute("href", `/app/${slug}/feedback/roadmap`);
   await checkpoint(team, "team-feedback-toolbar-wide");
@@ -269,14 +271,19 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   // A status without a tab (an old link to Closed, say) lists All.
   await team.goto(`/app/${slug}/feedback?status=closed`);
   await expect(tabs.getByRole("link", { name: "All 1" })).toHaveAttribute("aria-current", "page");
-  // The menu marks All posts too, not Needs triage (the address has no status of its own there).
+  // The menu marks All posts too (the address has no status of its own there).
   await expect(menu.getByRole("link", { name: "All posts 1" })).toHaveAttribute("aria-current", "page");
-  await expect(menu.getByRole("link", { name: /^Needs triage/ })).not.toHaveAttribute("aria-current");
   await expect(team.getByRole("link", { name: /Dark mode/ })).toBeVisible();
-  // A row shows values, no form controls: its board as a label, who posted it, its status's menu.
+  // A row shows values, no form controls: who posted it and its board in its line, its status's menu.
   const row = team.getByRole("main").getByRole("listitem").filter({ hasText: "Dark mode" });
-  await expect(row).toContainText("Feature requestsDark mode");
-  await expect(row).toContainText("Ada");
+  await expect(row).toContainText("Ada·Feature requests·");
+  await expect(row.getByText("Feature requests", { exact: true }).filter({ visible: true })).toHaveCount(1);
+  // On a phone the board is a line of its own over the title, in sentence case.
+  await team.setViewportSize({ width: 390, height: 844 });
+  const phoneBoard = row.getByText("Feature requests", { exact: true }).filter({ visible: true });
+  await expect(phoneBoard).toHaveCSS("text-transform", "none");
+  expect((await phoneBoard.boundingBox())!.y).toBeLessThan((await row.getByRole("link", { name: "Dark mode" }).boundingBox())!.y);
+  await team.setViewportSize({ width: 1280, height: 720 });
   await expect(row.getByRole("combobox")).toHaveCount(0);
   await row.getByRole("button", { name: "Status: Planned" }).click();
   await checkpoint(team, "team-feedback-status-menu");
@@ -295,6 +302,11 @@ test("a team collects feedback, merges a duplicate and plans it", async ({ brows
   await expect(team.getByText("Status: In progress")).toBeVisible();
   await expect(row.getByRole("button", { name: "Status: In progress" })).toBeVisible();
   await checkpoint(team, "team-feedback-list");
+  // One board's list doesn't say the board on each row (its title does).
+  await menu.getByRole("link", { name: "Feature requests 1" }).click();
+  await team.waitForURL(`**/app/${slug}/feedback?board=feature-requests&status=all`);
+  await expect(row).toContainText("Ada·");
+  await expect(row).not.toContainText("Feature requests");
 });
 
 test("Feedback's statuses are one row of tabs at laptop width and on a phone: too narrow, it scrolls sideways to the current one", async ({ browser }, testInfo) => {
@@ -431,7 +443,7 @@ test("Feedback's menu: beside its pages from tablet width up, a drawer on a phon
   await team.setViewportSize({ width: 1280, height: 800 });
   await team.goto(`/app/${slug}/feedback`);
   const menu = team.getByRole("navigation", { name: "Feedback" });
-  await expect(menu.getByRole("link", { name: /^Needs triage/ })).toHaveAttribute("aria-current", "page");
+  await expect(menu.getByRole("link", { name: /^All posts/ })).toBeVisible();
   // Its + beside Boards adds one, listed under it with its posts' count.
   await menu.getByRole("button", { name: "Add a board" }).click();
   await team.getByRole("dialog", { name: "New board" }).getByLabel("Name").fill("Bug reports");
@@ -455,7 +467,7 @@ test("Feedback's menu: beside its pages from tablet width up, a drawer on a phon
   await expect(menu).toBeHidden();
   await team.getByRole("button", { name: "Open the menu" }).click();
   const drawer = team.getByRole("dialog", { name: "Feedback" });
-  await expect(drawer.getByRole("link", { name: /^Needs triage/ })).toHaveAttribute("aria-current", "page");
+  await expect(drawer.getByRole("link", { name: /^All posts/ })).toBeVisible();
   await checkpoint(team, "feedback-menu-phone");
   await drawer.getByRole("link", { name: "Roadmap" }).click();
   await team.waitForURL(`**/app/${slug}/feedback/roadmap`);
@@ -1559,6 +1571,7 @@ test("Feedback's search field follows Clear search and browser history", async (
   await search.fill("light");
   await search.press("Enter");
   await expect(team.getByText("No posts match your search", { exact: true })).toBeVisible();
+  await expect(team.getByText(/^Try other words/)).toHaveCount(0);
   await expect(team.getByRole("status").filter({ hasText: "Search for" })).toHaveText("Search for “light” found no posts");
   // A draft edit after submitting must be cleared too, rather than submitted by the next Enter.
   await search.fill("lighter");
@@ -2088,8 +2101,8 @@ test("on a laptop another view of the list starts at its top; a post opened and 
   await expect(team.getByRole("region", { name: /^Post #/ })).toHaveCount(0);
   await expect(last).toBeInViewport();
   // Another view, from Feedback's menu: it starts at its top.
-  await team.getByRole("navigation", { name: "Feedback" }).getByRole("link", { name: /^Needs triage/ }).click();
-  await team.waitForURL(`**/app/${slug}/feedback`);
+  await team.getByRole("navigation", { name: "Feedback" }).getByRole("link", { name: /^Feature requests/ }).click();
+  await team.waitForURL(`**/app/${slug}/feedback?board=feature-requests&status=all`);
   await expect(rows.first()).toBeInViewport();
   await checkpoint(team, "feedback-view-from-top", { fullPage: false });
   // Back to All posts: where it was left, at its last row (Back puts a view back, it doesn't start it over).
@@ -2216,12 +2229,14 @@ test("Feedback's rows picked: the bar at four widths, and Set status", async ({ 
   await expect(bar).toHaveCount(0);
   // All, mixing statuses, groups them: each group's fold names it and its count.
   await expect(team.getByRole("region", { name: "Planned" }).locator("summary")).toHaveAccessibleName("Planned 1");
+  // Open's group is named as its pill.
+  await expect(team.getByRole("region", { name: "Needs triage" }).locator("summary")).toHaveAccessibleName("Needs triage 3");
   // The team writes a post on their portal, from the header.
   const newPost = team.getByRole("link", { name: "New post (on your portal)" });
   await expect(newPost).toHaveAttribute("href", `${portalUrl(slug)}/feedback`);
   await expect(newPost).toHaveAttribute("target", "_blank");
   // A vote count says it's votes; each row has its status's menu.
-  await expect(row("Night theme")).toContainText(/^\s*2 votes\s*Feature requests\s*Night theme/);
+  await expect(row("Night theme")).toContainText(/^\s*2 votes\s*Night theme/, { useInnerText: true });
   await expect(row("Night theme").getByRole("button", { name: "Status: Open" })).toBeVisible();
   const background = (title: string) => row(title).evaluate((li) => getComputedStyle(li).backgroundColor);
   // (By its address: under the bar for picked rows it's out of the accessibility tree, still there.)
