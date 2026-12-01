@@ -373,6 +373,13 @@ test("a new project: Home leads with sample content and each setup step's action
   await expect(owner.getByRole("region", { name: "Queries that found nothing" })).toBeVisible();
   await expect(attention.getByRole("button", { name: "Add sample content" })).toBeVisible();
   await expect(owner.getByRole("button", { name: "Add sample content" })).toHaveCount(1);
+  // The last step skipped: Get set up goes, and focus goes to the next part of Home rather than the page.
+  await setup.getByRole("button", { name: "Get set up" }).click();
+  await setup.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(shown).toHaveText("Invite your team");
+  await setup.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(setup).toHaveCount(0);
+  await expect(attention.getByRole("heading", { name: "Needs your attention" })).toBeFocused();
 });
 
 test("Get set up's support step waits for the inbox's first email once it's on, and is done when it arrives", async ({ browser }, testInfo) => {

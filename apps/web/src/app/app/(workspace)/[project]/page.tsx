@@ -83,9 +83,10 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
           {homeInvitationsToSend(imported, admin) > 0 && <InvitationsToSend projectSlug={slug} count={homeInvitationsToSend(imported, admin)} />}
         </HomeSection>
       )}
-      {overview.setup && admin && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={overview.setup} quiet={!overview.started} can={{ answers: answersEnabled(), autopilot: included && codeChangesEnabled() }} />}
+      {overview.setup && admin && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={overview.setup} quiet={!overview.started} can={{ answers: answersEnabled(), autopilot: included && codeChangesEnabled() }} after="home-attention" />}
       <HomeSection
         title="Needs your attention"
+        headingId="home-attention"
         // Sample content until the project has content of its own: here once the section lists something, in its empty state until then.
         action={admin && !sample && !overview.started && overview.attention.length > 0 && <AddSampleContent projectSlug={slug} />}
       >
@@ -229,13 +230,30 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
  * One of Home's parts, on the pane (no card in a card): its title, a line on it and its action at the right, then
  * what it lists. `tinted`: a notice (sample content, an import), on a muted fill.
  */
-function HomeSection({ title, description, action, tinted = false, children }: { title: string; description?: ReactNode; action?: ReactNode; tinted?: boolean; children?: ReactNode }) {
+function HomeSection({
+  title,
+  description,
+  action,
+  tinted = false,
+  headingId,
+  children,
+}: {
+  title: string;
+  description?: ReactNode;
+  action?: ReactNode;
+  tinted?: boolean;
+  /** Its heading's id, to move focus to it (Get set up's last Skip). */
+  headingId?: string;
+  children?: ReactNode;
+}) {
   return (
     <section aria-label={title} className={tinted ? "flex flex-col gap-3 rounded-xl bg-muted/60 p-4" : "flex flex-col gap-3"}>
       {/* Its action under its title when there isn't room for both (a phone). */}
       <div className="flex min-w-0 flex-wrap items-center gap-3">
         <div className="flex min-w-0 grow basis-64 flex-col gap-0.5">
-          <h2 className="font-heading text-base font-semibold">{title}</h2>
+          <h2 id={headingId} tabIndex={headingId ? -1 : undefined} className="font-heading text-base font-semibold outline-none">
+            {title}
+          </h2>
           {description && <p className="text-sm text-muted-foreground">{description}</p>}
         </div>
         {action && <div className="shrink-0">{action}</div>}

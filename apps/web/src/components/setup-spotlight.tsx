@@ -36,6 +36,7 @@ export function SetupSpotlight({
   steps,
   quiet,
   can,
+  after,
 }: {
   projectSlug: string;
   projectName: string;
@@ -44,6 +45,8 @@ export function SetupSpotlight({
   quiet: boolean;
   /** What the server and plan can do, so a picture promises nothing they can't. */
   can: Can;
+  /** The id of Home's next heading: focus goes there once the last step is skipped and Get set up goes. */
+  after: string;
 }) {
   const next = steps.find((step) => !settled(step))!;
   const [opened, setOpened] = useState<SetupStepKey | null>(null);
@@ -80,6 +83,11 @@ export function SetupSpotlight({
                 step={shown}
                 // The next step takes its place; the card stays open (as one line it would hide the focused Skip).
                 onSkipped={() => {
+                  // The last step left: Get set up goes with the refresh, so focus goes to the next part of Home.
+                  if (steps.filter((step) => !settled(step)).length === 1) {
+                    document.getElementById(after)?.focus();
+                    return;
+                  }
                   focusStep.current = true;
                   setOpened(null);
                   setExpanded(true);
