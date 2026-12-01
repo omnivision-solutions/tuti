@@ -653,7 +653,7 @@ the list picks none to approve at once.
     (14px, 20px lines), a collection inside it a row with a chevron that opens (`<details>`, the page's own open), and
     the current page in the accent; the articles in no collection under a line. An API reference's part of it (`ReferenceTree`)
     reads the same (Overview, its groups' 13px semibold headings), each operation's method a pill before its name in a
-    44px column (10px semibold monospace, 5px corners) so every name starts at one edge and wraps under itself: a soft tint of
+    44px column (10px semibold monospace, small corners (`rounded-sm`, the radius scale's, about 6px on the portal)) so every name starts at one edge and wraps under itself: a soft tint of
     the method's own colour, like a status's, never the accent (GET and query blue, POST and mutation green, PUT and PATCH
     orange, DELETE red as "DEL", subscription violet, others grey; `api-method.tsx`; at least 4.5:1 on the tint), filled solid on the current
     operation (white text, the paper's in dark mode). Then its collection's name alone (14px, medium, in the accent, a link), a 36px title (28px on phones; 550, tracked −0.5px) with Reading mode (a ghost book icon, named in its tooltip; from tablet
