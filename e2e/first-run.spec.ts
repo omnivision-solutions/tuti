@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
-import { signUp } from "./helpers";
+import { createProject, signUp } from "./helpers";
 import { latestEmailTo } from "./mail";
 
 test("after Create project, the team starts fresh, picks what it will use, gets the widget's snippet and invites a teammate; Home's Get set up follows", async ({ browser }, testInfo) => {
@@ -32,16 +32,28 @@ test("after Create project, the team starts fresh, picks what it will use, gets 
   expect((await frame.boundingBox())!.x).toBeGreaterThan((await question.boundingBox())!.x + (await question.boundingBox())!.width);
   await expect(owner.getByRole("radio", { name: /^Starting fresh/ })).toBeChecked();
   await checkpoint(owner, "setup-coming-from");
+  // A tool picked: its key under the tiles, Import and Skip; what comes across is behind "Choose what to import", all of it to begin with.
+  await owner.getByRole("radio", { name: /^Featurebase/ }).check();
+  await expect(owner.getByLabel("API key")).toBeVisible();
+  await expect(owner.getByRole("button", { name: "Import", exact: true })).toBeVisible();
+  const feedback = owner.getByRole("checkbox", { name: /^Feedback/ });
+  await expect(feedback).toBeHidden();
+  await owner.getByText("Choose what to import").click();
+  await expect(feedback).toBeChecked();
+  await checkpoint(owner, "setup-coming-from-choose");
+  // Starting fresh again: Continue.
+  await owner.getByRole("radio", { name: /^Starting fresh/ }).check();
+  await expect(owner.getByLabel("API key")).toBeHidden();
   // On a phone the portal comes under the question, and nothing is wider than the screen.
   await owner.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(async () => (await frame.boundingBox())!.y).toBeGreaterThan((await owner.getByRole("link", { name: "Continue" }).boundingBox())!.y);
+  await expect.poll(async () => (await frame.boundingBox())!.y).toBeGreaterThan((await owner.getByRole("button", { name: "Continue" }).boundingBox())!.y);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await checkpoint(owner, "setup-coming-from-phone");
   await frame.scrollIntoViewIfNeeded();
   await expect(portal.getByRole("banner")).toContainText("Acme");
   await checkpoint(owner, "setup-portal-phone", { fullPage: false });
   await owner.setViewportSize({ width: 1280, height: 720 });
-  await owner.getByRole("link", { name: "Continue" }).click();
+  await owner.getByRole("button", { name: "Continue" }).click();
 
   // What will you use: several at once.
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
@@ -108,7 +120,8 @@ test("after Create project, the team starts fresh, picks what it will use, gets 
   await owner.waitForURL(`**/app/${slug}`);
   const setup = owner.getByRole("region", { name: "Get set up" });
   await expect(setup.getByRole("button", { name: /\((to do|done|skipped)\)$/ })).toHaveText([
-    "Import from your old tool(to do)",
+    // Starting fresh skipped the import: Settings → Import is still there.
+    "Import from your old tool(skipped)",
     "Add your logo and colour(to do)",
     "Connect GitHub(to do)",
     "Publish an update(to do)",
@@ -116,7 +129,8 @@ test("after Create project, the team starts fresh, picks what it will use, gets 
     "Set up single sign-on(to do)",
     "Invite your team(done)",
   ]);
-  await expect(setup.getByText("Step 1 of 7")).toBeVisible();
+  // The next step is the first neither done nor skipped.
+  await expect(setup.getByText("Step 2 of 7")).toBeVisible();
   await checkpoint(owner, "home-get-set-up");
 
   // Back in setup, the picks are kept, and unticking them all can still be saved (all of Get set up again); Skip setup goes straight to Home.
@@ -128,4 +142,25 @@ test("after Create project, the team starts fresh, picks what it will use, gets 
   await expect(owner.getByRole("button", { name: "Continue" })).toBeEnabled();
   await owner.getByRole("link", { name: "Skip setup" }).click();
   await owner.waitForURL(`**/app/${slug}`);
+});
+
+test("with a tool picked, a refusal that names a part opens Choose what to import, and Skip goes on with Home's import step skipped", async ({ browser }) => {
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await owner.goto(`/app/${slug}/setup`);
+  await owner.getByRole("radio", { name: /^Featurebase/ }).check();
+  await owner.getByRole("textbox", { name: "API key" }).fill("sk_any_key");
+  // Sent as if Feedback were picked without Contacts: the refusal names a part, so the parts open where it's put right.
+  await owner.route("**/api/trpc/imports.start*", (route) => route.continue({ postData: route.request().postData()!.replace(/"parts":\[[^\]]*\]/, '"parts":["feedback"]') }));
+  const feedback = owner.getByRole("checkbox", { name: /^Feedback/ });
+  await expect(feedback).toBeHidden();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(owner.getByText("Feedback needs Contacts: pick it too.")).toBeVisible();
+  await expect(feedback).toBeVisible();
+
+  await owner.getByRole("button", { name: "Skip", exact: true }).click();
+  await owner.waitForURL(`**/app/${slug}/setup?step=use`);
+  await owner.goto(`/app/${slug}`);
+  await expect(owner.getByRole("region", { name: "Get set up" }).getByRole("button", { name: /^Import from your old tool/ })).toHaveText("Import from your old tool(skipped)");
 });

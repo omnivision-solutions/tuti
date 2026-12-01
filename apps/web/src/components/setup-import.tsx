@@ -1,9 +1,9 @@
 "use client";
 
-import { CircleCheckIcon, CircleDashedIcon, CircleXIcon, ExternalLinkIcon, LoaderCircleIcon } from "lucide-react";
+import { ChevronDownIcon, CircleCheckIcon, CircleDashedIcon, CircleXIcon, ExternalLinkIcon, LoaderCircleIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
+import { type FormEvent, useEffect, useRef, useState, useTransition } from "react";
 
 import { TRPCClientError } from "@trpc/client";
 
@@ -167,8 +167,9 @@ export function RefreshWhile({ on }: { on: boolean }) {
 }
 
 /**
- * The first run's "Where are you coming from?": starting fresh, or a tool to import from (IMPORT_SOURCES), with its API
- * key (or its site's address) and the parts to bring (imports.start). Started, only the import's progress shows while it runs (the picker comes back once it ends), and Continue goes on with setup meanwhile.
+ * The first run's "Where are you coming from?": starting fresh, or a tool to import from (IMPORT_SOURCES) as tiles of a
+ * logo and a name, the picked one's API key (or its site's address) right under them, and everything it has to bring
+ * unless "Choose what to import" says otherwise (imports.start). Started, only the import's progress shows while it runs (the picker comes back once it ends), and Continue goes on with setup meanwhile.
  * Without `next` it's Settings → Import: only the tools to import from, any time, laid out as settings rows (a grid of
  * the tools' logos, the key's row, a checklist of the parts); what it asks, starts and shows is the setup step's.
  */
@@ -178,23 +179,24 @@ export function SetupImport({
   mediaStorage,
   boardsNotes,
   next,
-  skip,
 }: {
   projectSlug: string;
   latest: ImportView | null;
   mediaStorage: boolean;
   /** The plan's board limit, by source, said while Feedback is picked (null: no limit). */
   boardsNotes: Record<ImportSourceKey, string> | null;
-  /** Setup's next step and Skip (none in Settings). */
+  /** Setup's next step (none in Settings). */
   next?: string;
-  skip?: ReactNode;
 }) {
   const router = useRouter();
   const trpc = useTRPCClient();
   const [pending, startTransition] = useTransition();
+  // The first run's "Choose what to import", closed to begin with.
+  const [choosing, setChoosing] = useState(false);
   const [from, setFrom] = useState<"fresh" | ImportSourceKey>(latest?.source ?? (next ? "fresh" : (Object.keys(IMPORT_SOURCES)[0] as ImportSourceKey)));
   const source: ImportSourceInfo | null = from === "fresh" ? null : IMPORT_SOURCES[from];
-  const [picked, setPicked] = useState<ImportPart[]>(["team", "contacts", "avatars"]);
+  // The first run brings everything the tool has unless told otherwise; Settings starts from the people.
+  const [picked, setPicked] = useState<ImportPart[]>(next ? (Object.keys(IMPORT_PARTS) as ImportPart[]) : ["team", "contacts", "avatars"]);
   const [error, setError] = useState<string | null>(null);
   // The parts the source has, and those of them picked.
   const parts = (Object.entries(IMPORT_PARTS) as [ImportPart, (typeof IMPORT_PARTS)[ImportPart]][]).filter(([key]) => source?.parts.includes(key));
@@ -205,12 +207,10 @@ export function SetupImport({
   // begin with, so nothing internal goes live.
   const [publishArticles, setPublishArticles] = useState(false);
   const asksPublish = Boolean(source?.askPublish && (chosen.includes("docs") || chosen.includes("changelog")));
-  const publishId = useId();
   // A source that can't say who saw each post asks where its posts come: a Private board to begin with, so nothing only
   // some people saw goes public.
   const [publicPosts, setPublicPosts] = useState(false);
   const asksVisibility = Boolean(source?.askPostVisibility && chosen.includes("feedback"));
-  const visibilityId = useId();
   const running = latest?.state === "running";
   // The import shown: the one running (only one can at a time), else the latest only when it was from the source picked.
   const shown = running || latest?.source === from ? latest : null;
@@ -255,8 +255,14 @@ export function SetupImport({
         .mutate({ project: projectSlug, source: from, key, parts: chosen, publishArticles: asksPublish ? publishArticles : undefined, publicPosts: asksVisibility ? publicPosts : undefined, takeLanguage })
         .then(
           (started) => ({ import: started }),
-          (error: unknown) =>
-            error instanceof TRPCClientError && error.shape && error.data?.code === "confirm_language" ? { confirm: errorMessage(error) } : { error: errorMessage(error) },
+          (error: unknown) => {
+            const code = error instanceof TRPCClientError && error.shape ? error.data?.code : undefined;
+            // A refusal or question that comes of a part opens the parts, where it's left out.
+            if (["confirm_language", "other_language", "cant_read", "needs_part"].includes(code)) {
+              setChoosing(true);
+            }
+            return code === "confirm_language" ? { confirm: errorMessage(error) } : { error: errorMessage(error) };
+          },
         );
       setError(result.error ?? null);
       setConfirmLanguage(result.confirm ? { message: result.confirm, field } : null);
@@ -298,11 +304,103 @@ export function SetupImport({
     // The last source's refusal isn't this one's.
     setError(null);
   };
+  // Starting fresh and Skip: Home's import step counts as skipped, then on. A failed save only leaves the step to do.
+  const [skipping, startSkip] = useTransition();
+  const skipImport = () =>
+    startSkip(async () => {
+      await trpc.project.update.mutate({ project: projectSlug, skipSetupStep: "import" }).catch(() => {});
+      router.push(next!);
+    });
   const submitLabel = pending ? (byAddress ? "Checking the address…" : "Checking the key…") : shown?.state === "done" ? "Import again" : null;
 
+  // What happens to what's picked, said before starting: in Settings under the parts, in the first run outside its toggle.
+  const notes = (boardsNotes && chosen.includes("feedback")) || noMedia;
+  const notesBody = (
+    <>
+      {boardsNotes && chosen.includes("feedback") && <p>{boardsNotes[from as ImportSourceKey]}</p>}
+      {noMedia && <p>This server has no media storage, so images and files can&apos;t come across: they&apos;re left out and counted.</p>}
+    </>
+  );
+  // Where the key is made (the help's first sentence) shows with its field; in Settings the rest of the help is behind the row's ⓘ.
+  const [where, ...more] = source?.credential.help.split(/(?<=\.) /) ?? [];
+  // What to bring, and what some tools ask about it: Settings' card, and the first run's "Choose what to import".
+  const partsCard = source && (
+    <SettingsCard
+      title={next ? undefined : "What to bring"}
+      action={
+        parts.length > 1 && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => setPicked([...source.parts])}>
+            Select all
+          </Button>
+        )
+      }
+    >
+      {parts.map(([key, part]) => (
+        // What it brings in a few words on the row (under its name on phones); all of it behind the ⓘ.
+        <SettingRow
+          key={key}
+          htmlFor={`bring-${key}`}
+          info={partDescription(source, key)}
+          label={
+            <span className="flex cursor-pointer items-center gap-2.5">
+              <input
+                id={`bring-${key}`}
+                type="checkbox"
+                checked={chosen.includes(key)}
+                disabled={parts.length === 1}
+                onChange={(event) => setPicked(pickPart(picked, key, event.target.checked, IMPORT_PARTS))}
+                className="size-4 accent-primary"
+              />
+              {part.label}
+            </span>
+          }
+        >
+          <span data-slot="brings" className="text-sm text-muted-foreground">
+            {partBrings(source, key)}
+          </span>
+        </SettingRow>
+      ))}
+      {asksPublish && (
+        <SettingRow
+          label={`Articles and changelog entries published in ${source.name}`}
+          info={`${source.name} doesn't tell Tuti which articles and changelog entries only some people could read, so bringing them as published could put internal ones live. As drafts: you check them, then publish them here. As published: published here as they are there, up to your plan's article limit.`}
+        >
+          <Segmented
+            name="publishArticles"
+            aria-label={`Articles and changelog entries published in ${source.name}`}
+            value={publishArticles ? "published" : "drafts"}
+            onValueChange={(value) => setPublishArticles(value === "published")}
+            options={[
+              { value: "drafts", label: "As drafts" },
+              { value: "published", label: "As published" },
+            ]}
+          />
+        </SettingRow>
+      )}
+      {asksVisibility && (
+        <SettingRow
+          label={`Ideas from ${source.name}`}
+          info={`${source.name} doesn't tell Tuti which ideas only some people could see, so a Public board could show private ones. Private board: each idea is seen only by its author and your team. Public board: everyone sees them, as on a public board there.`}
+        >
+          <Segmented
+            name="publicPosts"
+            aria-label={`Ideas from ${source.name}`}
+            value={publicPosts ? "public" : "private"}
+            onValueChange={(value) => setPublicPosts(value === "public")}
+            options={[
+              { value: "private", label: "Private board" },
+              { value: "public", label: "Public board" },
+            ]}
+          />
+        </SettingRow>
+      )}
+      {!next && notes && (
+        <SettingBlock className="gap-1 text-sm text-muted-foreground">{notesBody}</SettingBlock>
+      )}
+    </SettingsCard>
+  );
+
   if (!next) {
-    // Where the key is made (the help's first sentence) shows on its row; the rest of the help is behind the row's ⓘ.
-    const [where, ...more] = source?.credential.help.split(/(?<=\.) /) ?? [];
     return (
       <form className="contents" onSubmit={onSubmit}>
         {languageDialog}
@@ -389,82 +487,7 @@ export function SetupImport({
         )}
         {source && !running && (
           <>
-            <SettingsCard
-              title="What to bring"
-              action={
-                parts.length > 1 && (
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setPicked([...source.parts])}>
-                    Select all
-                  </Button>
-                )
-              }
-            >
-              {parts.map(([key, part]) => (
-                // What it brings in a few words on the row (under its name on phones); all of it behind the ⓘ.
-                <SettingRow
-                  key={key}
-                  htmlFor={`bring-${key}`}
-                  info={partDescription(source, key)}
-                  label={
-                    <span className="flex cursor-pointer items-center gap-2.5">
-                      <input
-                        id={`bring-${key}`}
-                        type="checkbox"
-                        checked={chosen.includes(key)}
-                        disabled={parts.length === 1}
-                        onChange={(event) => setPicked(pickPart(picked, key, event.target.checked, IMPORT_PARTS))}
-                        className="size-4 accent-primary"
-                      />
-                      {part.label}
-                    </span>
-                  }
-                >
-                  <span data-slot="brings" className="text-sm text-muted-foreground">
-                    {partBrings(source, key)}
-                  </span>
-                </SettingRow>
-              ))}
-              {asksPublish && (
-                <SettingRow
-                  label={`Articles and changelog entries published in ${source.name}`}
-                  info={`${source.name} doesn't tell Tuti which articles and changelog entries only some people could read, so bringing them as published could put internal ones live. As drafts: you check them, then publish them here. As published: published here as they are there, up to your plan's article limit.`}
-                >
-                  <Segmented
-                    name="publishArticles"
-                    aria-label={`Articles and changelog entries published in ${source.name}`}
-                    value={publishArticles ? "published" : "drafts"}
-                    onValueChange={(value) => setPublishArticles(value === "published")}
-                    options={[
-                      { value: "drafts", label: "As drafts" },
-                      { value: "published", label: "As published" },
-                    ]}
-                  />
-                </SettingRow>
-              )}
-              {asksVisibility && (
-                <SettingRow
-                  label={`Ideas from ${source.name}`}
-                  info={`${source.name} doesn't tell Tuti which ideas only some people could see, so a Public board could show private ones. Private board: each idea is seen only by its author and your team. Public board: everyone sees them, as on a public board there.`}
-                >
-                  <Segmented
-                    name="publicPosts"
-                    aria-label={`Ideas from ${source.name}`}
-                    value={publicPosts ? "public" : "private"}
-                    onValueChange={(value) => setPublicPosts(value === "public")}
-                    options={[
-                      { value: "private", label: "Private board" },
-                      { value: "public", label: "Public board" },
-                    ]}
-                  />
-                </SettingRow>
-              )}
-              {((boardsNotes && chosen.includes("feedback")) || noMedia) && (
-                <SettingBlock className="gap-1 text-sm text-muted-foreground">
-                  {boardsNotes && chosen.includes("feedback") && <p>{boardsNotes[from as ImportSourceKey]}</p>}
-                  {noMedia && <p>This server has no media storage, so images and files can&apos;t come across: they&apos;re left out and counted.</p>}
-                </SettingBlock>
-              )}
-            </SettingsCard>
+            {partsCard}
             <div className="flex justify-end">
               <Button type="submit" disabled={pending || chosen.length === 0} focusableWhenDisabled>
                 {submitLabel ?? "Start import"}
@@ -477,19 +500,18 @@ export function SetupImport({
   }
 
   return (
-    <form className="contents" onSubmit={onSubmit}>
+    <form className="flex flex-col gap-5" onSubmit={onSubmit}>
       {languageDialog}
       <RefreshWhile on={running} />
       {/* While an import runs only its progress shows: one runs at a time, so there's nothing to pick until it ends. */}
       {!running && (
-        <div role="radiogroup" aria-label="Where are you coming from?" className="grid gap-3 sm:grid-cols-2">
-          {[["fresh", "Starting fresh", "Set Tuti up from scratch."] as const, ...(Object.entries(IMPORT_SOURCES) as [ImportSourceKey, ImportSourceInfo][]).map(([value, { name, description }]) => [value, name[0]!.toUpperCase() + name.slice(1), description] as const)]
-            .map(([value, label, description]) => (
-            // Native radios, invisible over their cards (so a click anywhere on one is on it): arrow keys move between them; the card
-            // shows the pick (its border, fill and tick) and the focus.
+        <div role="radiogroup" aria-label="Where are you coming from?" className="grid grid-cols-2 gap-2">
+          {[["fresh", "Starting fresh"] as const, ...(Object.entries(IMPORT_SOURCES) as [ImportSourceKey, ImportSourceInfo][]).map(([value, { name }]) => [value, value === "website" ? "My help site" : name[0]!.toUpperCase() + name.slice(1)] as const)].map(([value, label]) => (
+            // Native radios, invisible over their tiles (so a click anywhere on one is on it): arrow keys move between them; the tile
+            // shows the pick (its border, fill and, where there's room beside the name, a tick) and the focus.
             <label
               key={value}
-              className="group/source relative flex cursor-pointer items-start gap-3 rounded-xl border p-4 pr-9 transition-colors hover:bg-muted/50 has-checked:border-primary has-checked:bg-soft has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+              className="group/source relative flex min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors hover:bg-muted/50 has-checked:border-primary has-checked:bg-soft has-checked:ring-1 has-checked:ring-primary has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
             >
               <input
                 type="radio"
@@ -501,36 +523,15 @@ export function SetupImport({
                 onChange={() => pick(value)}
                 className="absolute inset-0 size-full cursor-pointer appearance-none rounded-xl opacity-0"
               />
-              <ImportSourceLogo source={value} />
-              <CircleCheckIcon aria-hidden className="absolute top-3 right-3 hidden size-4.5 text-primary group-has-checked/source:block" />
-              <span className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium">{label}</span>
-                <span className="text-sm text-muted-foreground">{description}</span>
-              </span>
+              <ImportSourceLogo source={value} className="size-7 rounded-md" />
+              <span className="min-w-0 flex-1 break-words">{label}</span>
+              <CircleCheckIcon aria-hidden className="hidden size-4.5 shrink-0 text-primary @min-[48rem]/app:group-has-checked/source:block" />
             </label>
           ))}
         </div>
       )}
-      {/* On the page before there's anything in it, so screen readers hear the import start and end: the title while
-          it runs, and the summary once it's over, never each page's count. */}
-      <p role="status" className="sr-only">
-        {source && shown ? (running ? importTitle(shown) : `${importTitle(shown)}. ${importSummary(shown)}`) : ""}
-      </p>
-      <div className={source && shown ? undefined : "sr-only"}>
-        {source && shown && (
-          <div ref={progressRef} tabIndex={-1} className="scroll-mt-2 rounded-xl border p-4 outline-none">
-            <p className="mb-3 text-sm font-medium">
-              {importTitle(shown)}
-              <span className="block font-normal text-muted-foreground">
-                {[importNote(shown), running && "It goes on while you finish setting up; Home shows how it's going."].filter(Boolean).join(" ")}
-              </span>
-            </p>
-            <ImportProgress projectSlug={projectSlug} run={shown} invitations={shown.invitationsToSend} />
-          </div>
-        )}
-      </div>
       {source && !running && (
-        <div className="flex flex-col gap-4">
+        <>
           <Field data-invalid={error ? true : undefined}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <FieldLabel htmlFor={`${from}-key`}>{source.credential.kind === "key" ? "API key" : "Address"}</FieldLabel>
@@ -554,98 +555,62 @@ export function SetupImport({
               required
               aria-invalid={error ? true : undefined}
             />
-            <FieldDescription>{source.credential.help}</FieldDescription>
+            <FieldDescription>{where}</FieldDescription>
             {error && <FieldError>{error}</FieldError>}
           </Field>
-          <div role="group" aria-label="What to bring" className="flex flex-col gap-2">
-            <p className="text-sm font-medium">What to bring</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {parts.map(([key, part]) => (
-                <label key={key} className="flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors hover:bg-muted/50 has-checked:border-primary has-checked:bg-soft">
-                  <input
-                    type="checkbox"
-                    checked={chosen.includes(key)}
-                    disabled={parts.length === 1}
-                    onChange={(event) => setPicked(pickPart(picked, key, event.target.checked, IMPORT_PARTS))}
-                    className="mt-0.5 size-4 accent-primary"
-                  />
-                  <span className="flex flex-col gap-0.5">
-                    <span className="text-sm font-medium">{part.label}</span>
-                    <span className="text-sm text-muted-foreground">{source ? partDescription(source, key) : part.description}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            {asksPublish && source && (
-              <div role="radiogroup" aria-labelledby={`${publishId}-label`} aria-describedby={`${publishId}-why`} className="mt-2 flex flex-col gap-2">
-                <p id={`${publishId}-label`} className="text-sm font-medium">
-                  Articles and changelog entries published in {source.name}
-                </p>
-                <p id={`${publishId}-why`} className="text-sm text-muted-foreground">
-                  {source.name} doesn&apos;t tell Tuti which articles and changelog entries only some people could read, so bringing them as published could put internal ones live.
-                </p>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {(
-                    [
-                      [false, "As drafts", "You check them, then publish them here."],
-                      [true, "As published", "Published here as they are there, up to your plan's article limit."],
-                    ] as const
-                  ).map(([value, label, description]) => (
-                    <label key={label} className="flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors hover:bg-muted/50 has-checked:border-primary has-checked:bg-soft">
-                      <input type="radio" name="publishArticles" checked={publishArticles === value} onChange={() => setPublishArticles(value)} className="mt-0.5 size-4 accent-primary" />
-                      <span className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium">{label}</span>
-                        <span className="text-sm text-muted-foreground">{description}</span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            )}
-            {asksVisibility && source && (
-              <div role="radiogroup" aria-labelledby={`${visibilityId}-label`} aria-describedby={`${visibilityId}-why`} className="mt-2 flex flex-col gap-2">
-                <p id={`${visibilityId}-label`} className="text-sm font-medium">
-                  Ideas from {source.name}
-                </p>
-                <p id={`${visibilityId}-why`} className="text-sm text-muted-foreground">
-                  {source.name} doesn&apos;t tell Tuti which ideas only some people could see, so a Public board could show private ones.
-                </p>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {(
-                    [
-                      [false, "On a Private board", "Each idea is seen only by its author and your team."],
-                      [true, "On a Public board", "Everyone sees them, as on a public board there."],
-                    ] as const
-                  ).map(([value, label, description]) => (
-                    <label key={label} className="flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors hover:bg-muted/50 has-checked:border-primary has-checked:bg-soft">
-                      <input type="radio" name="publicPosts" checked={publicPosts === value} onChange={() => setPublicPosts(value)} className="mt-0.5 size-4 accent-primary" />
-                      <span className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium">{label}</span>
-                        <span className="text-sm text-muted-foreground">{description}</span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            )}
-            {shown && <p className="text-sm text-muted-foreground">Importing again brings only what&apos;s new since: nothing comes twice.</p>}
-            {boardsNotes && from !== "fresh" && chosen.includes("feedback") && <p className="text-sm text-muted-foreground">{boardsNotes[from]}</p>}
-            {noMedia && <p className="text-sm text-muted-foreground">This server has no media storage, so images and files can&apos;t come across: they&apos;re left out and counted.</p>}
-          </div>
+          {/* Closed to begin with: everything the tool has comes, with the safe answers to what it asks. */}
+          <details className="group" open={choosing} onToggle={(event) => setChoosing(event.currentTarget.open)}>
+            <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-md text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+              Choose what to import
+              <ChevronDownIcon aria-hidden className="size-3.5 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="mt-3">{partsCard}</div>
+          </details>
+          {notes && <div className="flex flex-col gap-1 text-sm text-muted-foreground">{notesBody}</div>}
+        </>
+      )}
+      {/* On the page before there's anything in it, so screen readers hear the import start and end: the title while
+          it runs, and the summary once it's over, never each page's count. */}
+      <p role="status" className="sr-only">
+        {source && shown ? (running ? importTitle(shown) : `${importTitle(shown)}. ${importSummary(shown)}`) : ""}
+      </p>
+      {source && shown && (
+        <div ref={progressRef} tabIndex={-1} className="scroll-mt-2 rounded-xl border p-4 outline-none">
+          <p className="mb-3 text-sm font-medium">
+            {importTitle(shown)}
+            <span className="block font-normal text-muted-foreground">
+              {[importNote(shown), running && "It goes on while you finish setting up; Home shows how it's going."].filter(Boolean).join(" ")}
+            </span>
+          </p>
+          <ImportProgress projectSlug={projectSlug} run={shown} invitations={shown.invitationsToSend} />
         </div>
       )}
-      <div className="flex items-center justify-end gap-2">
-        {source && !running && (
-          <>
-            {/* Done, going on is the main action; importing again (more parts, say) the other. */}
-            {shown?.state !== "done" && skip}
-            <Button type="submit" variant={shown?.state === "done" ? "outline" : "default"} disabled={pending || chosen.length === 0} focusableWhenDisabled>
-              {submitLabel ?? (byAddress ? "Check the address and start" : "Check the key and start")}
-            </Button>
-          </>
+      {/* The way on last, on the right (one primary per screen): Import for a tool; Continue when starting fresh, while it
+          runs and once it's done. Before it, Skip, or Import again once one is done (more parts, say, or the other tool). */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {source && !running && shown?.state !== "done" && (
+          <Button type="button" variant="ghost" disabled={pending || skipping} focusableWhenDisabled onClick={skipImport}>
+            Skip
+          </Button>
+        )}
+        {source && !running && shown?.state === "done" && (
+          <Button type="submit" variant="outline" disabled={pending || chosen.length === 0} focusableWhenDisabled>
+            {submitLabel}
+          </Button>
+        )}
+        {source && !running && shown?.state !== "done" && (
+          <Button type="submit" disabled={pending || chosen.length === 0} focusableWhenDisabled>
+            {submitLabel ?? "Import"}
+          </Button>
+        )}
+        {/* Starting fresh goes on with Home's import step skipped (Settings → Import is still there). */}
+        {!source && !running && (
+          <Button type="button" disabled={pending || skipping} focusableWhenDisabled onClick={skipImport}>
+            Continue
+          </Button>
         )}
         {/* One Continue in one place, so it keeps focus as the import goes from running to done. */}
-        {(!source || running || shown?.state === "done") && (
+        {source && (running || shown?.state === "done") && (
           <Link ref={continueRef} href={next} className={buttonVariants()}>
             Continue
           </Link>
