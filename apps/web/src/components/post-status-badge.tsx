@@ -95,8 +95,9 @@ export function StatusPill({ status }: { status: PostStatus }) {
   );
 }
 
-/** A status's icon alone, in its colour (a status change in a post's activity). */
+/** A status's icon alone, in its colour (Feedback's groups, a roadmap column's head, a status change in a post's activity). */
 export function StatusIcon({ status }: { status: PostStatus }) {
   const Icon = STATUS_ICONS[status];
-  return <Icon aria-hidden className={cn("size-4 shrink-0", STATUS_TEXT[status])} />;
+  // Marked as the status's dot, as the journeys count them.
+  return <Icon aria-hidden data-status-dot className={cn("size-4 shrink-0", STATUS_TEXT[status])} />;
 }

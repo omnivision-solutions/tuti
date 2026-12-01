@@ -1288,7 +1288,7 @@ Decided (2026-12-01), from mocks of each:
 - **Not doing:** the picks in "What will you use?" changing what the portal shows; a custom domain as a step (it's offered where an import ends, when old links need redirecting).
 
 - [x] O1. The steps (server): `homeOverview`'s steps in the order above, each with its stage, never reordered by what's done. New done checks: an import that finished, a logo or a colour of the project's own, and a question the AI answered (recorded once on the project when it first answers one, as the widget's first visit is, so deleting old questions never unticks it; shown to a team that picked Docs or Support, and only where the server's AI can answer, as Connect GitHub is only where GitHub can be connected). Skipped steps on the project (`setupSkipped`, a new column), added one at a time by an optional field on `project.update`, so two people's skips both stay. Projects that exist when this lands have the three new steps skipped by its migration: one that finished setting up doesn't get "Get set up" back. The widget's step opens Settings → Widget; "Publish an update" opens a new entry, as today. Home keeps its cards, reading the new list Done (2026-12-01): the field is `skipSetupStep`, and the AI's first answer is kept in `aiAnsweredAt`. For a project that had picked nothing of what it uses, the migration skips the changelog's and the support inbox's steps too: they showed only once picked, so they are new to it as well. Home shows a skipped step on the line of done ones, without the tick
-- [ ] O2. "Get set up" on Home as decided: the list by stage, the next step with its picture (ten, drawn with the app's tokens, no image files), Skip, any step opened from the list; on phones the picture, the step, then the list behind "All steps"; the one-line form once the first stage is done; the finished line
+- [x] O2. "Get set up" on Home as decided: the list by stage, the next step with its picture (ten, drawn with the app's tokens, no image files), Skip, any step opened from the list; on phones the picture, the step, then the list behind "All steps"; the one-line form once the first stage is done; the finished line
 - [ ] O3. Home's numbers over the last 30 days against the 30 before, with Reporting's tiles and reports, picked by what the team uses and the server can do as decided (new posts and votes counted the same way, by day with the days before); each opens its list or its Reporting page
 - [ ] O4. "Waiting on you": the one list with its filters (`?show=`), replacing the groups of "Needs your attention"; Autopilot's scheduled rows keep Publish now and Stop. `docs/design.md`'s rule for a card listing several kinds of thing no longer names Home: it says the one list, and keeps the grouped form for the panes that still use it; the Group label row's example names a pane that still has group labels
 - [ ] O5. Trending feedback beside the list (under it on phones), each post with a bar for its votes this week; the line beside Home's title goes; `docs/design.md` says how Home is laid out
@@ -1324,10 +1324,10 @@ Account and sign-in:
 
 Feedback:
 
-- [ ] C5. Feedback's list: the section pane loses "Needs triage" and its Statuses group (the pills under the title filter the same, with counts); a row's board moves into its meta line in sentence case (a line of its own on phones); the "Open" group is "Needs triage", as its pill; the no-match state is its title and Clear search
+- [x] C5. Feedback's list: the section pane loses "Needs triage" and its Statuses group (the pills under the title filter the same, with counts); a row's board moves into its meta line in sentence case (a line of its own on phones); the "Open" group is "Needs triage", as its pill; the no-match state is its title and Clear search
 - [x] C6. Boards: a card's two stats and divider become one muted line ("10 posts · 7 open · /feedback/feature-requests ↗"); "New board" gets its plus; the new board dialog loses its three explanation lines Done (2026-12-01): the card's counts and address are one muted line (the address under the counts on phones); Public and the URL field lost their hints, and the edit board dialog says "Posts already on it keep theirs." only once its choice changes
-- [ ] C7. Roadmap: the lines under Planned and In progress go, Completed's is "Last 90 days" beside its heading so the columns start level, and each status has the icon Feedback gives it
-- [ ] C8. A post: "No description." isn't shown; the side's "Properties" label goes; votes show once; "Email 41 voters"; a completed post's "No comments yet. Reply to tell its voters what's next." goes
+- [x] C7. Roadmap: the lines under Planned and In progress go, Completed's is "Last 90 days" beside its heading so the columns start level, and each status has the icon Feedback gives it
+- [x] C8. A post: "No description." isn't shown; the side's "Properties" label goes; votes show once; "Email 41 voters"; a completed post's "No comments yet. Reply to tell its voters what's next." goes
 
 Inbox:
 
@@ -1335,7 +1335,7 @@ Inbox:
 
 Docs:
 
-- [ ] C10. Docs' overview and a collection: the footer line and "Readers see the published version until you publish." go; "Review Autopilot edit" is "Review"; Verify is one line, "Check articles against your code", with "Verify all"; a collection's "Drag rows to reorder them; readers see this order." goes
+- [x] C10. Docs' overview and a collection: the footer line and "Readers see the published version until you publish." go; "Review Autopilot edit" is "Review"; Verify is one line, "Check articles against your code", with "Verify all"; a collection's "Drag rows to reorder them; readers see this order." goes
 - [ ] C11. The article editor: the published date moves into the pill's tooltip; a new article loses "Not saved yet", its summary's hint becomes the placeholder "Shows in search results and link previews", and its body's is "Type / for headings, lists and more"; History loses its explanation and its empty state is "No earlier versions yet"
 - [ ] C12. The Verify panel: "Checked 3 minutes ago"; the counts row goes; "Fix ready" with "Review"; "How it works" behind an ⓘ beside "Verify"
 

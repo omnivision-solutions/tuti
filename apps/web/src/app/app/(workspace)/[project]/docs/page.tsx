@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cn } from "cn";
 import { Fragment } from "react";
 import { DELETED_ARTICLE_DAYS } from "@tuti/jobs";
-import { ExternalLinkIcon, ShieldCheckIcon } from "lucide-react";
+import { ShieldCheckIcon } from "lucide-react";
 import Link from "next/link";
 
 import { RestoreDeletedButton } from "@/components/docs";
@@ -20,7 +20,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { VerifyAll } from "@/components/verify-all";
-import { plural } from "@/lib/autopilot-words";
 import { timeAgo } from "@/lib/format";
 import { serverCaller } from "@/server/trpc/server";
 
@@ -89,7 +88,7 @@ export default async function TeamDocsPage(
         "max-xl:gap-6 max-sm:grid-cols-1 max-sm:gap-7.5 max-sm:min-h-0",
       )}>
         <DocsPublishQueue projectSlug={slug} articles={waiting} />
-        <section aria-labelledby="most-read-title" className="docs-most-read [&_li_>_span]:w-14.5 [&_li_>_span]:shrink-0 [&_li_>_span]:text-right [&_li_>_span]:tabular-nums [&_li_>_span]:text-[14px] [&_li_>_span:last-child]:text-muted-foreground [&_.docs-section-heading]:mb-8.75 [&_li]:min-h-18.25 max-sm:[&_.docs-section-heading]:mb-2">
+        <section aria-labelledby="most-read-title" className="docs-most-read [&_li_>_span]:w-14.5 [&_li_>_span]:shrink-0 [&_li_>_span]:text-right [&_li_>_span]:tabular-nums [&_li_>_span]:text-[14px] [&_li_>_span:last-child]:text-muted-foreground [&_.docs-section-heading]:mb-2 [&_li]:min-h-18.25">
           <div className="docs-section-heading flex items-center justify-between gap-2.5 min-h-8 [&_h2]:flex [&_h2]:items-center [&_h2]:gap-2 [&_h2]:[font:600_17px/1.35_var(--font-sans)] [&_h2_small]:text-[13px] [&_h2_small]:text-muted-foreground [&_h2_small]:font-normal max-sm:[&_h2]:text-[16px]">
             <h2 id="most-read-title">
               Most read <small>{INSIGHTS_DAYS} days</small>
@@ -126,12 +125,9 @@ export default async function TeamDocsPage(
           description="Write the first one: how to get started is a good place to begin. Published articles show in your help center."
         />
       )}
-      <section className="docs-verify-all flex gap-3.5 items-center pt-6 [border-top:1px_solid_var(--border)] [&_>_div]:flex-1 [&_h2]:[font:600_15px_var(--font-sans)] [&_p]:text-muted-foreground [&_p]:text-[13px] [&_p]:mt-0.75 max-sm:items-start max-sm:flex-wrap max-sm:[&_>_div]:min-w-60 max-sm:[&_>_button]:ml-8.5">
+      <section className="docs-verify-all flex gap-3.5 items-center pt-6 [border-top:1px_solid_var(--border)] [&_h2]:flex-1 [&_h2]:[font:600_15px_var(--font-sans)] max-sm:flex-wrap max-sm:[&_h2]:min-w-60 max-sm:[&_>_button]:ml-8.5">
         <ShieldCheckIcon className="size-5 text-primary" />
-        <div>
-          <h2>Verify all articles against your code</h2>
-          <p>Checks {plural(published, "published article")}; fixes wait for you in Autopilot.</p>
-        </div>
+        <h2>Check articles against your code</h2>
         <VerifyAll
           projectSlug={slug}
           estimate={docs.verify.estimate}
@@ -140,13 +136,6 @@ export default async function TeamDocsPage(
           unavailable={docs.verify.unavailable}
         />
       </section>
-      <footer className="docs-live-footer flex items-center gap-1.75 text-[13px] text-muted-foreground [&_a]:flex [&_a]:items-center [&_a]:gap-1.25 [&_a]:ml-auto max-sm:flex-wrap max-sm:[&_a]:ml-0 max-sm:[&_a]:basis-full">
-        <span className="size-1.5 rounded-full bg-primary" />
-        {plural(published, "article")} live{firstTab && ` · ${firstTab.name} tab`}
-        <a href={`${portal}/docs`} target="_blank" rel="noreferrer">
-          {portal.replace(/^https?:\/\//, "")}/docs <ExternalLinkIcon className="size-3" />
-        </a>
-      </footer>
       {docs.deleted.length > 0 && (
         <>
           <Card

@@ -242,9 +242,12 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                 <EmptyState
                   title={q ? "No posts match your search" : board || group ? "No posts match" : tab === "open" ? "Nothing to triage" : tab === "duplicates" ? "No possible duplicates" : "No posts here"}
                   description={
-                    q || board || group
-                      ? "Try other words, or another board or tab."
-                      : tab === "duplicates"
+                    // A search: its title and Clear search say it.
+                    q
+                      ? undefined
+                      : board || group
+                        ? "Try another board or tab."
+                        : tab === "duplicates"
                         ? "Posts that may repeat an older one show here."
                         : "Posts show here when they have this status."
                   }
@@ -272,7 +275,8 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                           selected={post.number === open}
                           select={<SelectPost post={{ id: post.id, number: post.number, title: post.title, voteCount: post.voteCount, emails: post.emails, sample: post.sample, visibility: post.visibility, authorId: post.authorId }} />}
                           votes={<VoteBox count={post.voteCount} />}
-                          board={post.board}
+                          // One board listed: not said on each row.
+                          board={board ? undefined : post.board}
                           title={
                             <Link href={withPost(post.number)} scroll={false} aria-current={post.number === open ? "true" : undefined} className="hover:underline">
                               {post.title}
@@ -296,6 +300,13 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                                 </Avatar>
                                 <span className="truncate text-foreground/80">{post.author.name}</span>
                               </span>
+                              {/* The board: here from tablet width up, a line of its own on phones (PickedRow). */}
+                              {!board && (
+                                <>
+                                  <span aria-hidden className="max-sm:hidden">·</span>
+                                  <span className="truncate max-sm:hidden">{post.board}</span>
+                                </>
+                              )}
                               <span aria-hidden>·</span>
                               <time dateTime={post.createdAt} className="whitespace-nowrap">
                                 {timeAgo(new Date(post.createdAt))}
@@ -344,8 +355,8 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                   );
                   // Each status a group that folds, its count beside it.
                   return group.status ? (
-                    <section key={group.status} aria-label={STATUS_LABELS[group.status]}>
-                      <ItemGroup icon={<StatusIcon status={group.status} />} title={STATUS_LABELS[group.status]} count={group.posts.length}>
+                    <section key={group.status} aria-label={group.status === "OPEN" ? "Needs triage" : STATUS_LABELS[group.status]}>
+                      <ItemGroup icon={<StatusIcon status={group.status} />} title={group.status === "OPEN" ? "Needs triage" : STATUS_LABELS[group.status]} count={group.posts.length}>
                         {rows}
                       </ItemGroup>
                     </section>

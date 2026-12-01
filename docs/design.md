@@ -398,7 +398,7 @@ the list picks none to approve at once.
   More actions; the Unpublished changes pill opens Review and Discard. The text remains capped
   (46rem with sections, 43rem without), and the title wraps. A new article includes an optional
   description and its collection beside Draft. Collection settings keep one Save with the title.
-  Docs' home has Verify all beside its explanation: a dialog saying what it will cost first (credits, or how many AI
+  Docs' home has Verify all on one line, "Check articles against your code": a dialog saying what it will cost first (credits, or how many AI
   runs), then, started or opened again while it runs, how far it's got ("Checked 3 of 12
   articles", a bar) and at the end what it found, with Review in Autopilot. Its fix is a part of
   the article's review like a pull request's, named Verify. A pull request's
@@ -444,7 +444,7 @@ the list picks none to approve at once.
   quarter, else a month; a bar's numbers on hover) and the lists behind them. The Docs home starts
   with live articles, views and helpful votes for the last 30 days, followed by Waiting to publish and Most read
   side by side (stacked on phones). The queue shows three saved versions, expands to the rest, and confirms
-  Publish or Publish all before taking them live. Verify all and the live help center link sit below. Collections
+  Publish or Publish all before taking them live. Verify all sits below; the header's View on help center opens it live. Collections
   and tabs remain reachable in the tree. A collection's page is a flat ordered table with article state, views,
   helpful votes and updated date; Content and Settings sit under its header. Collection settings are Settings' cards of
   rows (Settings rows): Details, then Access ("Who can read" and "People without access" as dropdowns, with a line on
@@ -772,18 +772,21 @@ Use these instead of hand-rolling layout:
   is `PaneHeader`'s `back` (a post's: "All posts", its newer and older post as ‹ ›
   among the header's actions, away from the title).
 - **A post's page** (the team's): its header and text in one column (up to 48rem, the page the whole width), its
-  sidebar beside it from the top with a line on its left: "Properties" as icon + label rows whose values are quiet
-  selects (`QUIET_TRIGGER`: no border until hover, the chevron on hover), then Voters (their faces, three by name,
-  "N more"), what shipped it, its changelog entries (Draft/Published badges), posts like it. The meta line under the
-  title: number · author · age · "▲ N votes". Its status changes read as sentences ("Olive Owner moved it to [In
+  sidebar beside it from the top with a line on its left (a landmark named "Properties"): icon + label rows with no
+  heading over them, each naming itself, whose values are quiet selects (`QUIET_TRIGGER`: no border until hover, the
+  chevron on hover), then Voters (their faces, three by name, "N more"; their count for screen readers only, since the
+  meta line shows it), what shipped it, its changelog entries (Draft/Published badges), posts like it. The meta line under the
+  title: number · author · age · "▲ N votes". No description shows nothing in its place, and a post with nothing on it yet shows the
+  reply box alone. Its status changes read as sentences ("Olive Owner moved it to [In
   progress] · 11 people emailed · 2 days ago"). The team's reply box picks "Reply | Internal note" above it (tinted in
   the highlight colour for a note), Email voters at its left, the button at its right. Team replies and notes: a 3px
   line down the left and a light tint (green, the highlight's); every comment inset by that line, so the avatars
   keep one column. On phones the properties are a card folded to one line (status, owner, ETA) over the post, the
   rest of the sidebar after the comments (in a post's pane under 48rem wide: a tablet). Feedback's menu shows beside
   it only from 76rem of the shell, so on a laptop the pane has room for both columns.
-- **The team's roadmap**: no column fill (the cards make the lanes), each column's header an icon in its status's
-  colour, its name, count and a one-line note; cards: board, the vote pill and "⋯" (status menu) on top, a 16px
+- **The team's roadmap**: no column fill (the cards make the lanes), each column's header its status's icon (the
+  one Feedback's groups use, `StatusIcon`), its name and count, and only Completed's "Last 90 days" beside them, so
+  every column's cards start level; cards: board, the vote pill and "⋯" (status menu) on top, a 16px
   title, two lines of the post, then the owner and ETA when there are. On phones one column at a time, picked from a
   segmented row with counts. A card dropped (or moved from its menu) where its people are emailed asks first: "Mark
   “<title>” in progress?", "This emails up to N people who asked for it that it's in progress."; one that emails
@@ -826,10 +829,11 @@ Use these instead of hand-rolling layout:
     for one; what fails is said, the rest still go. What emails people
     (Completed, and Planned or In progress moving forward) or can't be undone (Merge) asks first, naming how many.
   - Feedback's rows (`PickedRow`), the same at every width: the votes in a small bordered box (`VoteBox`); the
-    board as a small uppercase label over the title (17px semibold), a line of the post, then who · when · comments;
+    title (17px semibold), a line of the post, then who · board · when · comments (the board in sentence case; on phones
+    a line of its own over the title instead; none when the list is one board's, as its title says it);
     at the right the owner's face (tablet width up) and the status menu, a quiet "⋯" (`PostStatusMenu
     badge={false}`): the tab says the status, and All, when it mixes them, is grouped under each status (its dot,
-    name and count) in the tabs' order. Where no tab or group heading names the status (Possible duplicates, a tab
+    name as its tab's, Open's "Needs triage", and count) in the tabs' order. Where no tab or group heading names the status (Possible duplicates, a tab
     only while there are some; All while it isn't grouped: one status, or more to load) the pill opens the menu, each
     status's group an `ItemGroup`. The list's pane header is its one toolbar (the job is triage: nothing else between
     the statuses and the rows): the view's name as its title, a round search field, one round "Filters" button (a
@@ -837,8 +841,8 @@ Use these instead of hand-rolling layout:
     scrolling sideways when short of room) a row of their own under it at every width (`PaneHeader filtersBelow`:
     six or seven don't fit beside the search, as Autopilot's and Docs' views). The same with a post open or not, so the list
     never moves as one opens. Feedback's menu (`FeedbackMenu`, a `SectionPane`) beside it has the views (All posts,
-    Needs triage, Roadmap), the boards (a + to add one, Manage boards), the statuses and Possible duplicates, with
-    counts; with a post open it shows only where there's room for three panes (80rem of the shell).
+    Roadmap), the boards (a + to add one, Manage boards) and Possible duplicates, with counts; no statuses (the pills
+    filter by them, with a board too: on a status's tab All posts, or the board, is the link marked); with a post open it shows only where there's room for three panes (80rem of the shell).
   - A post's vote count, first in its row, has the vote arrow over it (and
     "votes" for screen readers), so it doesn't read as a bare number (`VoteCount`, `VoteBox`).
   - Compact actions (a badge, one or two small buttons) stay on the right.
@@ -913,13 +917,14 @@ widths, in light and dark (in development only).
   An editor whose title field shows the title (a changelog entry) sets `titleInForm`: the heading is for screen
   readers at every width, the way back "‹ All entries" alone, and the phone's top bar never names the page (the title
   shows once, the one to edit).
-- **`SectionPane`**, **`SectionGroup`**, **`SectionLink`**: an area's own menu (Feedback's views, boards and
-  statuses; Settings' pages): a 248px pane titled by the area, its actions (search, +) beside the title; groups under
+- **`SectionPane`**, **`SectionGroup`**, **`SectionLink`**: an area's own menu (Feedback's views and boards;
+  Settings' pages): a 248px pane titled by the area, its actions (search, +) beside the title; groups under
   a quiet sentence-case label (13px, muted; never capitals); each link an icon or a colour dot, its title and a count.
   The open one is a neutral fill (`accent`), so a page shows one green, its primary action. On phones the pane is
   hidden and the pane header's menu button opens it as a drawer from the left, with a Close; it closes as the URL
   changes or the shell gets wide enough to show the pane beside the page. One link is open, the one the URL is on (views in the query
-  string too); the pane finds its links in its children, so a client component that renders SectionLinks hides them
+  string too), or the section the page is in (`currentIs="true"`, `aria-current="true"`, not the page: Feedback's All
+  posts or board on a status's tab, the Inbox's view with a conversation open); the pane finds its links in its children, so a client component that renders SectionLinks hides them
   (pass them as elements, or give them `active`).
 - **`FilterPills`** (`pillClass` for a pill that isn't a link): a page's views as rounded pills with counts, the open
   one filled; one row that scrolls sideways when it doesn't fit (`useScrollingRow`). A portal board's sorts wrap below

@@ -86,8 +86,9 @@ export function PostVoters({
   const rest = voteCount - VOTERS_NAMED;
   return (
     <Property label={`Voters${total !== undefined && property ? ` · ${asking(total, property, formats)}` : ""}`}>
-      {/* Their faces at a glance (Canny's way), then the first few by name. */}
-      <VoterFaces voters={voters.slice(0, 6).map((voter) => ({ ...voter, id: voter.userId }))} count={voteCount} label={`${voteCount} ${voteCount === 1 ? "voter" : "voters"}`} />
+      {/* Their faces at a glance (Canny's way), then the first few by name. How many is the post's "▲ N votes", so here
+          it's read aloud only. */}
+      <VoterFaces voters={voters.slice(0, 6).map((voter) => ({ ...voter, id: voter.userId }))} count={voteCount} label={<span className="sr-only">{`${voteCount} ${voteCount === 1 ? "voter" : "voters"}`}</span>} />
       <ul aria-label="Voters" className="flex flex-col gap-2 pt-2">
         {voters.slice(0, VOTERS_NAMED).map(row)}
       </ul>

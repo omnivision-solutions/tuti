@@ -1,5 +1,5 @@
 import type { PostStatus } from "@tuti/db";
-import { ArrowDownUpIcon, BugIcon, CopyIcon, InboxIcon, LightbulbIcon, ListFilterIcon, MapIcon, PlusIcon, SearchIcon, Settings2Icon, SparklesIcon, UsersIcon } from "lucide-react";
+import { ArrowDownUpIcon, BugIcon, CopyIcon, InboxIcon, LightbulbIcon, ListFilterIcon, MapIcon, PlusIcon, SearchIcon, Settings2Icon, UsersIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -80,9 +80,6 @@ function FeedbackMenu({ on }: { on: string }) {
         <SectionLink href="#all" icon={<InboxIcon />} count={38} active={on === "all"}>
           All posts
         </SectionLink>
-        <SectionLink href="#triage" icon={<SparklesIcon />} count={2} active={false}>
-          Needs triage
-        </SectionLink>
         <SectionLink href="#roadmap" icon={<MapIcon />} active={false}>
           Roadmap
         </SectionLink>
@@ -94,13 +91,6 @@ function FeedbackMenu({ on }: { on: string }) {
         <SectionLink href="#bugs" icon={<BugIcon />} count={9} active={false}>
           Bug reports
         </SectionLink>
-      </SectionGroup>
-      <SectionGroup label="Statuses">
-        {POSTS.map(([status, posts]) => (
-          <SectionLink key={status} href={`#${status}`} icon={<StatusIcon status={status} />} count={posts.length} active={false}>
-            {STATUS_LABELS[status]}
-          </SectionLink>
-        ))}
       </SectionGroup>
       <SectionGroup label="Smart views">
         <SectionLink href="#duplicates" icon={<CopyIcon />} count={3} active={false}>
