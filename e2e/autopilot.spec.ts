@@ -704,11 +704,14 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
   await placeDraft(slug, nextDraft, { newCollection: "Imports", icon: "upload" });
   await expect(help.getByRole("listitem").filter({ hasText: draft })).toContainText("New");
   await help.getByRole("link", { name: draft }).click();
-  // Where it goes, with the collection picker on it.
-  await expect(owner.getByText("A new article, in Billing, after “Invoices”")).toBeVisible();
+  // Where it goes is the collection picker's to say, not a line under the title.
   await expect(owner.getByRole("combobox", { name: "Collection" })).toHaveText(/^In Billing, after “Invoices”/);
-  // The draft as readers will see it, all of it new: its heading, its list and its bold.
+  await expect(owner.getByText(/^A new article/)).toHaveCount(0);
+  // It opens on the draft as readers will see it; its Changes are all of it new: its heading, its list and its bold.
   const view = owner.getByRole("region", { name: "The article" });
+  await expect(view.getByRole("tab", { name: "Article" })).toHaveAttribute("aria-selected", "true");
+  await expect(view.getByRole("heading", { name: "Export it" })).toBeVisible();
+  await view.getByRole("tab", { name: "Changes" }).click();
   await expect(view.getByRole("deletion")).toHaveCount(0);
   await expect(view.getByRole("insertion").getByRole("heading", { name: "Export it" })).toBeVisible();
   // What changed isn't its pull request's reason (that's in its chip): a draft is all new.
@@ -773,7 +776,7 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
   await changesList.getByRole("link", { name: lastDraft }).click();
   await expect(owner.getByRole("heading", { name: lastDraft })).toBeVisible();
   // Nowhere said: in no collection, as before.
-  await expect(owner.getByText("A new article, in no collection")).toBeVisible();
+  await expect(owner.getByRole("combobox", { name: "Collection" })).toHaveText(/^No collection/);
   await owner.setViewportSize({ width: 390, height: 844 });
   // (Not the toast's own "Dismiss".)
   await owner.getByRole("button", { name: "Dismiss", exact: true }).filter({ hasText: "Dismiss" }).click();
@@ -812,7 +815,7 @@ test("a pull request that needs a new article: its draft shows formatted, as rea
   // and nothing's left to review.
   await owner.goto(`/app/${slug}/autopilot`);
   await changesList.getByRole("link", { name: nextDraft }).click();
-  await expect(owner.getByText("A new article, in a new collection, Imports")).toBeVisible();
+  await expect(owner.getByRole("combobox", { name: "Collection" })).toHaveText(/^In a new collection, Imports/);
   await owner.getByRole("combobox", { name: "Collection" }).click();
   await expect(owner.getByRole("option")).toHaveText(["In a new collection, Imports", "No collection", "Billing"]);
   await checkpoint(owner, "autopilot-new-article-collection", { fullPage: false });

@@ -353,7 +353,7 @@ the list picks none to approve at once.
   isn't a review item (it changes nothing customers see): Autopilot applies the ones it's sure
   of by itself, and shows none waiting. An article's is
   one view of the whole article, like its editor (`ArticleChangesView`): above it what
-  changed, folded away: what the new text says, written with the edits (none when it wasn't, never their reasons
+  changed, folded away behind Docs' chevron: what the new text says, written with the edits (none when it wasn't, never their reasons
   joined; each pull request's part is in its chip's popover: why, what became of it, and
   Dismiss, Write it again or Undo; a chip whose edit is out of date has an amber dot, and
   once one of them went, focus is on the chip row; when nothing waiting changes the article as
@@ -365,9 +365,10 @@ the list picks none to approve at once.
   ones in `soft`; Article: the new text alone) with "Change 1 of N" and up and down from two changes,
   the change stepped to outlined; one Approve (publishes it at once; asking first when its changes hold a teammate's unpublished edit) and Dismiss (asking first) in
   a bar at the bottom, flush with the pane's bottom at the end of the scroll too, with Edit before publishing (its editor, whose ← leads back to the review). A new article's draft is
-  the same view, all of it added, saying where it goes ("A new article, in Billing, after “Invoices”", "in a new
-  collection, Exports", or "in no collection"), with Docs' collection picker in the bar to put it elsewhere (last
-  there, or none), and its Approve publishes it (Approve and publish, a split button), with Approve as a draft in its menu. Edits on a draft (an article not
+  the same view, opening on Article (its Changes are all of it added), with Docs' collection picker in the bar saying
+  where it goes and putting it elsewhere (last there, or none; no line under the title says it, except for a draft
+  going out by itself, which has no picker: "A new article, in Billing, after “Invoices”", "in a new collection,
+  Exports", or "in no collection"), and its Approve publishes it (Approve and publish, a split button), with Approve as a draft in its menu. Edits on a draft (an article not
   published) are the same view, the Changes against its text before them, with Edit the draft and Approve (they stay in the
   draft, which the team publishes from Docs). In the article's
   editor, a save refused because the article changed since it opened (Autopilot's
