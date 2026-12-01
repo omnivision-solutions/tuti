@@ -144,7 +144,6 @@ export default async function TeamChangelogPage(props: PageProps<"/app/[project]
       <Pane aria-label="Changelog">
         <PaneHeader
           title="Changelog"
-          description="What you shipped, for your users to read."
           filters={
             tags.length > 0 && (
               <FilterPills
