@@ -54,7 +54,7 @@ test.each(failures)("Verify: $name", async ({ error, says }) => {
 test.each(failures)("Verify all's Start: $name", async ({ error, says }) => {
   verifyAll.mockRejectedValueOnce(error);
   await render(h(VerifyAll, { projectSlug: "acme", estimate: { articles: 2, credits: null }, latest: null, unavailable: null }));
-  await click("Start verifying");
+  await click("Verify all");
   await click("Verify 2 articles");
   expect(verifyAll).toHaveBeenCalledWith({ project: "acme" });
   expect(toast.error).toHaveBeenCalledWith(says ?? "Couldn't start Verify all");
