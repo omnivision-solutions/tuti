@@ -176,18 +176,17 @@ export function ScreenshotSettings({ projectSlug, settings, aboutMax }: { projec
         {/* Locked while saving (see AssistantSettings). The sign-in's fields stay in the form when hidden, so "Save changes" compares them all. */}
         {/* noValidate: a hidden sign-in's field the browser finds invalid would block Save without a word; the server says what's wrong. */}
         <form {...form} inert={pending} noValidate className="flex flex-col divide-y">
-          <SettingRow label="App address" description="Where the agent starts." htmlFor="screenshots-app-url">
+          <SettingRow label="App address" htmlFor="screenshots-app-url">
             <Input
               id="screenshots-app-url"
               name="appUrl"
               type="url"
               placeholder="https://app.example.com"
               defaultValue={settings.appUrl ?? ""}
-              aria-describedby="screenshots-app-url-description"
               className="@min-[34rem]/settings:w-72"
             />
           </SettingRow>
-          <SettingRow label={<span id={`${id}-sign-in`}>Sign in</span>} description="How the agent signs in.">
+          <SettingRow label={<span id={`${id}-sign-in`}>Sign in</span>}>
             <Segmented name="signIn" options={SIGN_INS} value={signIn} onValueChange={setSignIn} aria-labelledby={`${id}-sign-in`} />
           </SettingRow>
           <div hidden={signIn !== "password"} className="divide-y">
@@ -224,12 +223,13 @@ export function ScreenshotSettings({ projectSlug, settings, aboutMax }: { projec
               />
             </SettingRow>
           </div>
-          <SettingRow label={<span id={`${id}-window`}>Window</span>} description="Desktop is 1440×900, phone 390×844.">
+          <SettingRow label={<span id={`${id}-window`}>Window</span>} info="Desktop is 1440×900, phone 390×844.">
             <Segmented name="window" options={WINDOWS} defaultValue={settings.window} aria-labelledby={`${id}-window`} />
           </SettingRow>
           <SettingRow
             label="Use a residential proxy"
-            description="Only if your app blocks cloud servers. Costs more."
+            description="Only if your app blocks cloud servers."
+            info="Costs more."
             htmlFor="screenshots-residential-proxy"
             inline
           >
@@ -239,16 +239,12 @@ export function ScreenshotSettings({ projectSlug, settings, aboutMax }: { projec
             <label htmlFor="screenshots-about" className="font-medium">
               About your app
             </label>
-            <p id="screenshots-about-description" className="-mt-1.5 text-sm text-muted-foreground">
-              The agent reads this on every run.
-            </p>
             <Textarea
               id="screenshots-about"
               name="about"
               defaultValue={settings.about}
               maxLength={aboutMax}
               rows={3}
-              aria-describedby="screenshots-about-description"
               placeholder="After signing in, pick the Acme workspace. Close the welcome tour. Don't open Billing."
             />
           </SettingBlock>
@@ -477,7 +473,7 @@ function TestCard({ projectSlug, settings }: { projectSlug: string; settings: Se
 
   return (
     <SettingsCard>
-      <SettingRow label="Test" description="Signs in and shows where it lands. Takes a few minutes." inline>
+      <SettingRow label="Test" description="Takes a few minutes." inline>
         <Button
           variant="outline"
           disabled={!settings.appUrl || busy}
