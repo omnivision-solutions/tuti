@@ -127,7 +127,8 @@ export function PullRequestChip({ projectSlug, pr, byline = false, part }: { pro
             <span className="min-w-0 truncate">
               {author ? (
                 <>
-                  {author.login} · <span title={formatDate(author.merged)}>merged {timeAgo(author.merged)}</span>
+                  {/* The repository, not its number again: the chip says "PR #N", and a project can have several. */}
+                  {author.login} · <span title={formatDate(author.merged)}>merged {timeAgo(author.merged)}</span> · {pr.repo}
                 </>
               ) : (
                 `${pr.repo}#${pr.number}`

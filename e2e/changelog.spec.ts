@@ -2149,6 +2149,6 @@ test("pull requests by hand: ones merged before GitHub was connected are added f
   await team.reload();
   await chip(11, "Add a dark theme").click();
   await expect(team.getByRole("dialog").getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", `/app/${slug}/autopilot/activity/${readId}`);
-  // The chip says "PR #11": the byline doesn't again.
-  await expect(team.getByText(/^ada · merged /)).toHaveText(/^ada · merged [^·]+$/);
+  // The chip says "PR #11": the byline names its repository (a project can have several), not the number again.
+  await expect(team.getByText(/^ada · merged /)).toHaveText(new RegExp(`^ada · merged [^·]+ · ${repo}$`));
 });
