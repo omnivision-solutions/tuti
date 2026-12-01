@@ -43,6 +43,7 @@ test("a team adds, renames and deletes boards; old board links keep working", as
   const newBoard = owner.getByRole("dialog", { name: "New board" });
   await newBoard.getByLabel("Name").fill("Bug reports");
   await expect(newBoard.getByLabel("URL")).toHaveValue("bug-reports");
+  await expect(newBoard.getByLabel("URL")).toHaveAccessibleDescription("/feedback/");
   await newBoard.getByLabel("Description").fill("Something broken? Tell us here.");
   const created = trpcRequest(owner, "boards.create");
   await newBoard.getByRole("button", { name: "Create board" }).click();

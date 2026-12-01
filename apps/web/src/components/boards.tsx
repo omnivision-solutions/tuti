@@ -315,10 +315,10 @@ export function EditBoardDialog({
   );
 }
 
-/** Who sees the board's new posts (each post's can be changed on its page), with what the choice means. */
+/** Who sees the board's new posts (each post's can be changed on its page), with what the choice means (Public's name says it); a change keeps posts already on it as they are. */
 function BoardVisibilityField({ id, saved, existing = false }: { id: string; saved: PostVisibility; existing?: boolean }) {
   const [visibility, setVisibility] = useState(saved);
-  const description = [BOARD_VISIBILITY_DESCRIPTIONS[visibility], existing && "Posts already on it keep theirs."].filter(Boolean).join(" ");
+  const description = [BOARD_VISIBILITY_DESCRIPTIONS[visibility], existing && visibility !== saved && "Posts already on it keep theirs."].filter(Boolean).join(" ");
   return (
     <Field>
       <FieldLabel id={`${id}-label`}>Who sees new posts</FieldLabel>
