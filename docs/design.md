@@ -991,7 +991,7 @@ widths, in light and dark (in development only).
   the project's portal live in Portal settings' frame (`PortalPreview`); with less room the frame comes under the question
   (above it on "Make it yours", whose logo and colour it shows as they're picked).
   Tuti's own chat launcher stays off it, as off Portal settings' pages: the frame shows the project's widget.
-- **Home**: one `Pane`, "Home" alone in its header; the last 30 days' numbers, Get set up while steps are left, then
+- **Home**: one `Pane`, "Home" alone in its header; Get set up at the top while steps are left, the last 30 days' numbers, then
   "Waiting on you" with Trending feedback in a narrower column beside it (from 60rem of the shell; under it on phones).
   Each trending post has a muted bar for its votes this week, against the top post's, and the number.
   Get set up (`SetupSpotlight`) is one card: a title bar ("Get set up", "2 of 10 done", and a bar in two parts, one a

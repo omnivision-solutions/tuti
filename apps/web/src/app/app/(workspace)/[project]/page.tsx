@@ -28,7 +28,7 @@ const FEEDBACK_FILTERS = ["status", "board", "sort"];
 /** Each kind's icon in "Waiting on you", its sidebar's where it has one. */
 const KIND_ICONS = { replies: InboxIcon, review: GitPullRequestIcon, triage: LightbulbIcon, duplicates: CopyIcon, docs: SearchXIcon };
 
-/** A project's Home, where the app opens it: its last 30 days' numbers, Get set up, what needs the team, trending feedback, and Autopilot's paused merges. */
+/** A project's Home, where the app opens it: Get set up, its last 30 days' numbers, what needs the team, trending feedback, and Autopilot's paused merges. */
 export default async function HomePage(props: PageProps<"/app/[project]">) {
   const { project: slug } = await props.params;
   const searchParams = await props.searchParams;
@@ -51,6 +51,8 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
         <PaneHeader title="Home" />
         <PaneBody className="p-4 @min-[48rem]/app:px-6 @min-[48rem]/app:py-7">
           <div className="mx-auto flex max-w-4xl flex-col gap-8">
+      {/* Get set up first, while steps are left: what a new team does next comes before its numbers. */}
+      {overview.setup && admin && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={overview.setup} quiet={!overview.started} can={{ answers: answersEnabled(), autopilot: included && codeChangesEnabled() }} after="home-attention" />}
       {/* The last 30 days against the 30 before, each tile opening its list or Reporting page; on a plan without Reporting, made-up numbers
           behind its card. Not while the project has nothing of its own to count. */}
       {numbers && overview.started && (
@@ -97,7 +99,6 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
           {homeInvitationsToSend(imported, admin) > 0 && <InvitationsToSend projectSlug={slug} count={homeInvitationsToSend(imported, admin)} />}
         </HomeSection>
       )}
-      {overview.setup && admin && <SetupSpotlight projectSlug={slug} projectName={overview.name} steps={overview.setup} quiet={!overview.started} can={{ answers: answersEnabled(), autopilot: included && codeChangesEnabled() }} after="home-attention" />}
       {/* Trending feedback in a narrower column beside "Waiting on you" where both fit, under it with less room. */}
       <div className={overview.trending.length > 0 ? "grid grid-cols-1 items-start gap-8 @min-[60rem]/app:grid-cols-[minmax(0,1fr)_18rem]" : "contents"}>
       <HomeSection

@@ -122,6 +122,8 @@ test("Home: what waits on the team as one list, the most recent across kinds, ol
   await expect(step).toHaveAttribute("href", `/app/${slug}/settings/import`);
   // With no Add sample content on the page, the step's button is the filled primary.
   await expect(step).toHaveClass(/\bbg-primary\b/);
+  // Get set up comes first on Home, above the numbers.
+  expect((await owner.getByRole("region", { name: "Get set up" }).boundingBox())!.y).toBeLessThan((await owner.getByRole("region", { name: "Last 30 days" }).boundingBox())!.y);
   await expect(owner.getByRole("button", { name: "Add sample content" })).toHaveCount(0);
   // Trending feedback in a column beside "Waiting on you", each post with its votes this week, the top one's bar the longest.
   const trending = owner.getByRole("region", { name: "Trending feedback" });
