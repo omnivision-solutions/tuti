@@ -213,7 +213,7 @@ test("Docs surfaces in laptop light, laptop dark and phone layouts", async ({ br
       if (path.includes("verify")) {
         await expect(team.getByText("Plans now include 10 seats.").first()).toBeVisible();
         const finding = team.locator("li").filter({ has: team.getByText("Each plan has 5 seats", { exact: true }) });
-        await expect(finding.getByRole("link", { name: "Review it" })).toBeVisible();
+        await expect(finding.getByRole("link", { name: "Review", exact: true })).toBeVisible();
         await expect(team.locator('[data-verdict="unclear"]')).toHaveCount(1);
         await expect(team.locator('[data-verdict="outdated"]')).toHaveCount(1);
         await expect(team.locator('.docs-editor-page [data-finding] > [aria-hidden="true"]')).toHaveText(["1", "2"]);
