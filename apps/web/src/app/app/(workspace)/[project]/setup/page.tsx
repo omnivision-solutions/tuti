@@ -70,56 +70,57 @@ export default async function SetupPage(props: PageProps<"/app/[project]/setup">
 
   return (
     <PaneLayout>
-      {/* A step of its own each: a logo or colour picked and not saved goes when the step does (Back included). */}
-      <SetupPreviewPage key={step}>
-        {/* On phones the page scrolls, not the pane, as on Settings' portal pages. */}
-        <Pane aria-label="Setup" className="@max-[48rem]/app:overflow-visible">
-          <PaneHeader
-            title="Set up"
-            actions={
-              <Link href={home} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                Skip setup
-              </Link>
-            }
-          />
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @min-[61rem]/app:flex-row @min-[61rem]/app:overflow-hidden">
-            {/* On "Make it yours" the portal comes first where it stacks: the logo and colour show as they're picked. */}
-            <div
-              className={cn(
-                "shrink-0 border-b px-4 py-6 @min-[48rem]/app:px-8 @min-[48rem]/app:py-10 @min-[61rem]/app:w-1/2 @min-[61rem]/app:overflow-y-auto @min-[61rem]/app:border-r @min-[61rem]/app:border-b-0",
-                step === "brand" && "@max-[61rem]/app:order-1 @max-[61rem]/app:border-t @max-[61rem]/app:border-b-0",
-              )}
-            >
-              {/* Positioned: what's absolutely placed in it (sr-only text) scrolls with it. */}
-              <div className="relative mx-auto flex max-w-xl flex-col gap-5">
-                {/* Where you are: a bar per step, this one and the ones before it filled. */}
-                <div role="img" aria-label={`Step ${at + 1} of ${ORDER.length}`} className="flex gap-1.5">
-                  {ORDER.map((s, i) => (
-                    <span key={s} className={cn("h-1 w-8 rounded-full", i <= at ? "bg-primary" : "bg-border")} />
-                  ))}
-                </div>
-                <h2 className="text-2xl font-semibold tracking-tight @min-[48rem]/app:text-[2rem] @min-[48rem]/app:leading-tight">{STEPS[step]}</h2>
-                {step === "from" && (
-                  <SetupImport
-                    projectSlug={slug}
-                    latest={imports![1].import}
-                    mediaStorage={imports![0].mediaStorage}
-                    boardsNotes={imports![0].boardsNotes}
-                    next={next("use")}
-                  />
+      {/* The preview's size and mode stay from step to step; a step of its own each: a logo or colour picked and not
+          saved goes when the step does (Back included). */}
+      <PreviewChoices>
+        <SetupPreviewPage key={step}>
+          {/* On phones the page scrolls, not the pane, as on Settings' portal pages. */}
+          <Pane aria-label="Setup" className="@max-[48rem]/app:overflow-visible">
+            <PaneHeader
+              title="Set up"
+              actions={
+                <Link href={home} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  Skip setup
+                </Link>
+              }
+            />
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @min-[61rem]/app:flex-row @min-[61rem]/app:overflow-hidden">
+              {/* On "Make it yours" the portal comes first where it stacks: the logo and colour show as they're picked. */}
+              <div
+                className={cn(
+                  "shrink-0 border-b px-4 py-6 @min-[48rem]/app:px-8 @min-[48rem]/app:py-10 @min-[61rem]/app:w-1/2 @min-[61rem]/app:overflow-y-auto @min-[61rem]/app:border-r @min-[61rem]/app:border-b-0",
+                  step === "brand" && "@max-[61rem]/app:order-1 @max-[61rem]/app:border-t @max-[61rem]/app:border-b-0",
                 )}
-                {step === "use" && <SetupUses projectSlug={slug} picked={uses} offerSample={offerSample} next={next("brand")} skip={skip(next("brand"))} />}
-                {step === "brand" && <SetupBrand projectSlug={slug} logo={brand!.logo} color={brand!.color ?? DEFAULT_WIDGET_COLOR} defaultColor={DEFAULT_WIDGET_COLOR} home={home} />}
+              >
+                {/* Positioned: what's absolutely placed in it (sr-only text) scrolls with it. */}
+                <div className="relative mx-auto flex max-w-xl flex-col gap-5">
+                  {/* Where you are: a bar per step, this one and the ones before it filled. */}
+                  <div role="img" aria-label={`Step ${at + 1} of ${ORDER.length}`} className="flex gap-1.5">
+                    {ORDER.map((s, i) => (
+                      <span key={s} className={cn("h-1 w-8 rounded-full", i <= at ? "bg-primary" : "bg-border")} />
+                    ))}
+                  </div>
+                  <h2 className="text-2xl font-semibold tracking-tight @min-[48rem]/app:text-[2rem] @min-[48rem]/app:leading-tight">{STEPS[step]}</h2>
+                  {step === "from" && (
+                    <SetupImport
+                      projectSlug={slug}
+                      latest={imports![1].import}
+                      mediaStorage={imports![0].mediaStorage}
+                      boardsNotes={imports![0].boardsNotes}
+                      next={next("use")}
+                    />
+                  )}
+                  {step === "use" && <SetupUses projectSlug={slug} picked={uses} offerSample={offerSample} next={next("brand")} skip={skip(next("brand"))} />}
+                  {step === "brand" && <SetupBrand projectSlug={slug} logo={brand!.logo} color={brand!.color ?? DEFAULT_WIDGET_COLOR} defaultColor={DEFAULT_WIDGET_COLOR} home={home} />}
+                </div>
               </div>
-            </div>
-            <PreviewChoices>
               {/* A new frame for each step, and on the import's own step once it ends (its end the frame's version): the portal
                   with what the step before, or the import, put in it. Later steps don't follow an import still running: Home does. */}
               <SetupPortalPreview key={step} version={Date.parse(imports?.[1].import?.finishedAt ?? "") || 0} {...preview} />
-            </PreviewChoices>
-          </div>
-        </Pane>
-      </SetupPreviewPage>
+            </div>
+          </Pane>
+        </SetupPreviewPage>
+      </PreviewChoices>
     </PaneLayout>
   );
 }

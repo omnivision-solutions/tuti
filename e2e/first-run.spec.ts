@@ -119,7 +119,10 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   // Finish saves them as Settings → Branding does, and opens Home.
   const branded = owner.waitForRequest("**/api/trpc/branding.update*");
   await owner.getByRole("button", { name: "Finish" }).click();
-  expect((await branded).postData()).toContain('"color":"#7c3aed"');
+  const sent = (await branded).postData()!;
+  expect(sent).toContain('"color":"#7c3aed"');
+  // The logo too: the upload's id.
+  expect(sent).toMatch(/"logo":"[^"]+"/);
 
   // Home's Get set up follows the picks, in the order a team does them: the changelog's step, no article's (Docs wasn't picked), the logo and colour done.
   await owner.waitForURL(`**/app/${slug}`);
@@ -137,6 +140,9 @@ test("after Create project, the team starts fresh, picks what it will use (all f
   // The next step is the first neither done nor skipped.
   await expect(setup.getByText("Step 3 of 7")).toBeVisible();
   await checkpoint(owner, "home-get-set-up");
+  // Saved as Settings → Branding saves them: the logo is there.
+  await owner.goto(`/app/${slug}/settings/branding`);
+  await expect(owner.getByRole("img", { name: "Logo preview" })).toBeVisible();
 
   // Back in setup, the picks are kept, and unticking them all can still be saved (all of Get set up again); Skip setup goes straight to Home.
   await owner.goto(`/app/${slug}/setup?step=use`);
@@ -170,7 +176,7 @@ test("with a tool picked, a refusal that names a part opens Choose what to impor
   await expect(owner.getByRole("region", { name: "Get set up" }).getByRole("button", { name: /^Import from your old tool/ })).toHaveText("Import from your old tool(skipped)");
 });
 
-test("Make it yours: Skip opens Home without saving the logo or colour picked", async ({ browser }, testInfo) => {
+test("Make it yours: Skip opens Home without saving the logo or colour picked, and Skip setup asks first", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -184,17 +190,51 @@ test("Make it yours: Skip opens Home without saving the logo or colour picked", 
   const portal = pane.frameLocator('iframe[title="Portal preview"]');
   const primary = () => portal.locator("html").evaluate((html) => getComputedStyle(html).getPropertyValue("--primary").trim());
   await owner.goto(`/app/${slug}/setup?step=use`);
+  // The frame has taken what the page sends it once dark mode, posted after the look, shows: then its accent is the look's.
+  const lookTaken = async () => {
+    await pane.getByRole("button", { name: "Dark mode", exact: true }).click();
+    await expect(portal.locator("html")).toHaveClass(/\bdark\b/);
+    await pane.getByRole("button", { name: "Light mode", exact: true }).click();
+    await expect(portal.locator("html")).not.toHaveClass(/\bdark\b/);
+    return primary();
+  };
+  // The portal's own accent, with nothing picked.
+  const unbranded = await lookTaken();
+  expect(unbranded).not.toBe("");
+  // The preview's size stays from one step to the next.
+  const phone = pane.getByRole("button", { name: "Phone", exact: true });
+  await phone.click();
   await owner.getByRole("button", { name: "Continue", exact: true }).click();
   await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
+  await expect(phone).toHaveAttribute("aria-pressed", "true");
+  await pane.getByRole("button", { name: "Desktop", exact: true }).click();
   await owner.getByLabel("Colour", { exact: true }).fill("#7c3aed");
   await expect.poll(primary).toBe("#7c3aed");
   await owner.goBack();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
-  await expect.poll(primary).not.toBe("#7c3aed");
+  // The new frame, once it has taken what the page sends it: the portal's own accent again.
+  expect(await lookTaken()).toBe(unbranded);
   await owner.goForward();
   await owner.waitForURL(`**/app/${slug}/setup?step=brand`);
-  await owner.getByLabel("Colour", { exact: true }).fill("#7c3aed");
+  const colour = owner.getByLabel("Colour", { exact: true });
+  await colour.fill("#7c3aed");
+  // Skip setup with a pick not saved asks first: Keep editing stays with the pick, Leave goes to Home without it.
+  await owner.getByRole("link", { name: "Skip setup" }).click();
+  const leave = owner.getByRole("alertdialog", { name: "Leave without saving?" });
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: "Keep editing" }).click();
+  await expect(leave).toBeHidden();
+  expect(owner.url()).toContain("setup?step=brand");
+  await expect(colour).toHaveValue("#7c3aed");
+  await owner.getByRole("link", { name: "Skip setup" }).click();
+  await leave.getByRole("button", { name: "Leave" }).click();
+  await owner.waitForURL(`**/app/${slug}`);
+  const logoStep = owner.getByRole("region", { name: "Get set up" }).getByRole("button", { name: /^Add your logo and colour/ });
+  await expect(logoStep).toHaveText("Add your logo and colour(to do)");
+  // Skip on the screen goes without asking.
+  await owner.goto(`/app/${slug}/setup?step=brand`);
+  await colour.fill("#7c3aed");
   await owner.getByRole("button", { name: "Skip", exact: true }).click();
   await owner.waitForURL(`**/app/${slug}`);
-  await expect(owner.getByRole("region", { name: "Get set up" }).getByRole("button", { name: /^Add your logo and colour/ })).toHaveText("Add your logo and colour(to do)");
+  await expect(logoStep).toHaveText("Add your logo and colour(to do)");
 });
