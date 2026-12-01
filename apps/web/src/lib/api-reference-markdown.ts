@@ -42,7 +42,7 @@ export function splitLead(doc: Doc, title: string, lang?: string): { lead: strin
   const [sentence = "", ...after] = Array.from(new Intl.Segmenter(lang, { granularity: "sentence" }).segment(only.text), (part) => part.segment);
   const words = (text: string) => text.trim().replace(/[.!?。]+$/, "").toLowerCase();
   // The segmenter knows no abbreviations: a cut after "e.g." or "U.S.", or one that doesn't end a sentence ("Filters by:"), is no lead.
-  const cutWrong = !/[.!?。]\s*$/u.test(sentence) || /(\b\p{L}\.(\p{L}\.)*|\b(?:e\.g|i\.e|etc|vs)\.)\s*$/iu.test(sentence);
+  const cutWrong = !/[.!?。]\s*$/u.test(sentence) || /((?<![\p{L}\p{N}])\p{L}\.(\p{L}\.)*|(?<![\p{L}\p{N}])(?:e\.g|i\.e|etc|vs)\.)\s*$/iu.test(sentence);
   if (cutWrong || words(sentence) === words(title)) {
     return { lead: null, rest: doc };
   }

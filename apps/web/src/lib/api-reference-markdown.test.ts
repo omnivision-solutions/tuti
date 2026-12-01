@@ -29,4 +29,16 @@ describe("an operation's lead", () => {
       expect(splitLead(doc, "List posts"), text).toEqual({ lead: null, rest: doc });
     }
   });
+
+  it("keeps a lead whose last word has a letter outside ASCII (a word start is a letter's, not \\b's), and catches such a one-letter abbreviation", () => {
+    for (const [text, lead] of [
+      ["Crea una publicación. Más texto.", "Crea una publicación."],
+      ["Liefert die Größe. Mehr.", "Liefert die Größe."],
+      ["Crée une entrée. Plus.", "Crée une entrée."],
+    ]) {
+      expect(splitLead(fromPlainText(text), "List posts").lead, text).toBe(lead);
+    }
+    const abbreviated = fromPlainText("Von Ö. Müller geschrieben.");
+    expect(splitLead(abbreviated, "List posts")).toEqual({ lead: null, rest: abbreviated });
+  });
 });
