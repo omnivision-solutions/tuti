@@ -67,6 +67,7 @@
   --color-unread: var(--unread);
   --color-status-open: var(--status-open);
   --color-status-under-review: var(--status-under-review);
+  --color-out-of-credits: var(--out-of-credits);
   --color-status-planned: var(--status-planned);
   --color-status-in-progress: var(--status-in-progress);
   --color-status-completed: var(--status-completed);
@@ -170,6 +171,8 @@
   /* A post status's dot (PostStatusBadge), so a list of mixed statuses can be scanned. */
   --status-open: oklch(0.66 0.012 58);
   --status-under-review: oklch(0.77 0.16 76);
+  /* The out-of-credits strip (AiPaused): a soft amber. */
+  --out-of-credits: oklch(0.95 0.05 85);
   --status-planned: oklch(0.55 0.17 300);
   --status-in-progress: oklch(0.6 0.16 250);
   --status-completed: oklch(0.64 0.17 150);
@@ -242,6 +245,7 @@
   --highlight-foreground: oklch(0.825 0.115 56.4);
   --status-open: oklch(0.66 0.015 160);
   --status-under-review: oklch(0.8 0.15 80);
+  --out-of-credits: oklch(0.3 0.06 75);
   --status-planned: oklch(0.72 0.13 300);
   --status-in-progress: oklch(0.72 0.13 250);
   --status-completed: oklch(0.79 0.17 152);
@@ -336,6 +340,14 @@
   --button-radius-sm: 9999px;
 }
 
+/* A project out of credits: its strip (OutOfCredits) runs across the top of the app, and the shell starts under it. */
+:root {
+  --app-top: 0px;
+}
+:root:has([data-slot="out-of-credits"]) {
+  --app-top: 2.5rem;
+}
+
 /* A group's label: the heading of a group inside a list, card or menu (docs/design.md, Group label). */
 @utility group-label {
   @apply text-[0.75rem] leading-4 font-semibold tracking-[0.06em] text-muted-foreground uppercase;
@@ -375,9 +387,9 @@
   html:has([data-marketing-header]) {
     scroll-padding-top: 4rem;
   }
-  /* The app's own toolbar can wrap. Focus and anchor targets clear its measured height. */
+  /* The app's own toolbar can wrap. Focus and anchor targets clear its measured height, and the out-of-credits strip. */
   html:has([data-slot="sidebar-inset"]) {
-    scroll-padding-top: var(--app-toolbar-height, 0px);
+    scroll-padding-top: calc(var(--app-top) + var(--app-toolbar-height, 0px));
   }
   /* Pages of panes (PaneLayout), the window's height once 48rem is beside the sidebar (64rem from the window's edge, with
      it open): a pane scrolled past its end doesn't bounce the whole window up (macOS's elastic scroll), which showed the
@@ -392,14 +404,14 @@
      menu row on phones). */
   @media (width < 64rem) {
     html:has([data-slot="portal-settings"]) {
-      scroll-padding-top: 3.75rem;
+      scroll-padding-top: calc(3.75rem + var(--app-top));
     }
   }
   /* A page's actions pinned to the bottom on phones (PageActions), or the tab bar (AppTabBar): what's focused near the
      bottom scrolls above them. */
   @media (width < 48rem) {
     html:has([data-slot="portal-settings"]) {
-      scroll-padding-top: 6.75rem;
+      scroll-padding-top: calc(6.75rem + var(--app-top));
     }
     html:has([data-pinned-actions]),
     html:has([data-tab-bar]) {
