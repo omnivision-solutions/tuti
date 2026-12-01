@@ -31,6 +31,10 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   await owner.getByRole("link", { name: "Add workflow when a user replies" }).click();
   await owner.waitForURL(`**/settings/workflows/new?trigger=user_replied`);
   await expect(owner.getByRole("combobox", { name: "When" })).toContainText("A user replies");
+  // When's ⓘ follows the trigger picked: this one's hint here, the first trigger's below.
+  await owner.getByRole("main").locator('[data-slot="setting-row"]', { has: owner.getByRole("combobox", { name: "When" }) }).getByRole("button", { name: "More about this setting" }).click();
+  await expect(owner.getByText("On every later message from the user, one that reopens a closed conversation too.")).toBeVisible();
+  await owner.keyboard.press("Escape");
   await owner.goBack();
   await owner.getByRole("link", { name: "Add workflow when a conversation starts" }).click();
   await owner.waitForURL(`**/settings/workflows/new?trigger=conversation_started`);
@@ -45,6 +49,12 @@ test("an owner makes a priority workflow in its editor, a user in its group writ
   await owner.keyboard.press("Escape");
   await expect(whenInfo).toBeHidden();
   const ifGroup = owner.getByRole("combobox", { name: "If" });
+  // If's ⓘ: the groups are checked as it runs.
+  await main.locator('[data-slot="setting-row"]', { has: ifGroup }).getByRole("button", { name: "More about this setting" }).click();
+  const ifInfo = owner.getByText("Their groups are checked each time it runs.");
+  await expect(ifInfo).toBeVisible();
+  await owner.keyboard.press("Escape");
+  await expect(ifInfo).toBeHidden();
   const actionsList = main.getByRole("list", { name: "Actions" });
 
   // Who it's for, then saved with no name and no action: each says what's missing.
