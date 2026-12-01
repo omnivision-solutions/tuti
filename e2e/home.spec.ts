@@ -95,6 +95,7 @@ test("Home: what waits on the team as one list, the most recent across kinds, ol
   await pills.filter({ hasText: "All" }).click();
   await owner.waitForURL(`**/app/${slug}`);
   await expect(waiting(owner)).toHaveCount(8);
+  await checkpoint(owner, "home-all");
   // A kind with nothing waiting (its last one done, or an old Feedback link): All.
   await owner.goto(`/app/${slug}?show=duplicates`);
   await owner.waitForURL(`**/app/${slug}`);
