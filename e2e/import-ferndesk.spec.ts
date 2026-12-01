@@ -21,41 +21,37 @@ test("in the first run the team comes from Ferndesk: a bad key is refused, a goo
 
   // Ferndesk: its key, made in its dashboard, and only the parts it has.
   await owner.getByRole("radio", { name: /^Ferndesk/ }).check();
-  await expect(owner.getByText("Bring your team, help center, changelog, users and your helpdesk's and AI assistant's conversations across with an API key.")).toBeVisible();
   await expect(owner.getByRole("link", { name: /^Get your API key.*opens in a new tab/ })).toHaveAttribute("href", "https://ferndesk.com/app/settings/developers");
-  await expect(owner.getByText("In Ferndesk, Developers → API → New API key, with Full access (it reads drafts, the helpdesk and AI conversations). It's kept only while the import runs.")).toBeVisible();
-  // Its helpdesk's teammates, as invitations to send.
+  await expect(owner.getByText("In Ferndesk, Developers → API → New API key, with Full access (it reads drafts, the helpdesk and AI conversations).", { exact: true })).toBeVisible();
+  // Everything it has, behind "Choose what to import": its helpdesk's teammates, as invitations to send, too.
+  await owner.getByText("Choose what to import").click();
   await expect(owner.getByRole("checkbox", { name: /^Team/ })).toBeChecked();
   await expect(owner.getByRole("checkbox", { name: /^Feedback/ })).toHaveCount(0);
   await expect(owner.getByRole("checkbox", { name: /^Contacts/ })).toBeChecked();
-  // What each part brings from Ferndesk: its users have no company; its conversations are its helpdesk's and the AI's.
-  await expect(owner.getByText("Your help center's users, with their attributes, as Users.")).toBeVisible();
-  await expect(owner.getByText("Your helpdesk's conversations with their notes and files, and your AI assistant's chats, closed, as the Inbox. Nothing is emailed.")).toBeVisible();
   // Picking the help center or the changelog asks how their published articles and entries come: Ferndesk doesn't say
   // which were private, so drafts to begin with.
   const publishAs = owner.getByRole("radiogroup", { name: "Articles and changelog entries published in Ferndesk" });
   await owner.getByRole("checkbox", { name: /^Changelog/ }).uncheck();
+  await owner.getByRole("checkbox", { name: /^Help center/ }).uncheck();
   await expect(publishAs).toHaveCount(0);
   await owner.getByRole("checkbox", { name: /^Changelog/ }).check();
   await expect(publishAs).toBeVisible();
   await owner.getByRole("checkbox", { name: /^Help center/ }).check();
-  await owner.getByRole("checkbox", { name: /^Inbox/ }).check();
-  await expect(
-    publishAs.getByText("Ferndesk doesn't tell Tuti which articles and changelog entries only some people could read, so bringing them as published could put internal ones live."),
-  ).toBeVisible();
+  await expect(owner.getByRole("checkbox", { name: /^Inbox/ })).toBeChecked();
   await expect(publishAs.getByRole("radio", { name: /^As drafts/ })).toBeChecked();
   await checkpoint(owner, "setup-ferndesk");
   // This team's help center and changelog are all public.
-  await publishAs.getByRole("radio", { name: /^As published/ }).check();
+  await publishAs.getByText("As published").click();
+  await expect(publishAs.getByRole("radio", { name: "As published" })).toBeChecked();
 
   // A key Ferndesk refuses: said under the field, nothing started.
   const key = owner.getByRole("textbox", { name: "API key" });
   await key.fill("fdsk_not_a_real_key");
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   await expect(owner.getByText("Ferndesk didn't accept this API key. Check you copied all of it, or make a new one.")).toBeVisible();
 
   await key.fill(FAKE_FERNDESK_KEY);
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   const status = owner.getByRole("status").filter({ hasText: "Ferndesk" });
   await expect(status).toHaveText("Imported from Ferndesk. 1 invitation, 3 contacts, 3 changelog entries, 1 image in the changelog, 5 collections, 4 articles, 5 conversations, 1 attachment brought across; 4 old addresses redirected. Left out: 1 invitation for people no longer on the team there; 1 attachment that couldn't be fetched.", { timeout: 15_000 });
   // Ines, still on Ferndesk's team, is invited, once an owner sends it.
@@ -138,13 +134,12 @@ test("changelog entries published in Ferndesk come as drafts by default; publish
   await owner.getByRole("button", { name: "Create project" }).click();
   await owner.waitForURL(`**/app/${slug}/setup`);
   await owner.getByRole("radio", { name: /^Ferndesk/ }).check();
+  // The team and the changelog only.
+  await owner.getByText("Choose what to import").click();
   await owner.getByRole("checkbox", { name: /^Contacts/ }).uncheck();
-  await owner.getByRole("checkbox", { name: /^Changelog/ }).check();
-  await expect(
-    owner.getByText("Your changelog entries (from every changelog, into one) with their images and dates; published ones come as drafts or published, as you pick, and drafts stay drafts. Tags like New, Improved and Fixed become Tuti's. Nothing is emailed."),
-  ).toBeVisible();
+  await owner.getByRole("checkbox", { name: /^Help center/ }).uncheck();
   await owner.getByRole("textbox", { name: "API key" }).fill(FAKE_FERNDESK_KEY);
-  await owner.getByRole("button", { name: "Check the key and start" }).click();
+  await owner.getByRole("button", { name: "Import", exact: true }).click();
   await expect(owner.getByRole("status").filter({ hasText: "Ferndesk" })).toContainText("2 changelog entries as drafts", { timeout: 15_000 });
 
   // Published in Ferndesk on 2 April 2024: old news, so it keeps that date and goes out quietly.
