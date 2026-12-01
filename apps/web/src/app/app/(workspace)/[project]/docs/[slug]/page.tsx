@@ -20,6 +20,7 @@ import { ArticleTools } from "@/components/article-tools";
 import { InfoTip } from "@/components/settings-card";
 import { DocsMore, DocsPageHeader } from "@/components/docs-page-header";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { type Listing, LISTING_LABELS } from "@/lib/article-listing";
 import { formatDay, timeAgo } from "@/lib/format";
 import { pageTitle } from "@/lib/page-title";
@@ -75,6 +76,7 @@ export default async function ArticlePage(
   const { edited, newest, autopilotEdits, url, readers } = article;
   const listing = article.listing as Listing;
   const publishedAt = article.publishedAt === null ? null : new Date(article.publishedAt);
+  const published = publishedAt && `${formatDay(publishedAt)} ${publishedAt.getUTCFullYear()}`;
   const content = edited.content as Doc;
   const languages = article.languages as EntryLanguage[] | null;
   // The history and Verify panels' article, as they take it.
@@ -128,7 +130,6 @@ export default async function ArticlePage(
             </InfoTip>
           ) : null
         }
-        historyNote={article.historyNote}
       >
         <section className={EDITOR_PAGE}>
           <DocsPageHeader
@@ -147,19 +148,26 @@ export default async function ArticlePage(
               <div className={EDITOR_STATE}>
                 {article.changes ? (
                   <span id="article-state-tools" className="relative" />
+                ) : published ? (
+                  // The date on hover or a press (as InfoTip), and read with the pill.
+                  <Popover>
+                    <PopoverTrigger openOnHover className="flex rounded-4xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <ArticleStateBadge state="published" />
+                      <span className="sr-only"> {published}</span>
+                    </PopoverTrigger>
+                    <PopoverContent align="center" className="px-3 py-1.5 text-xs">Published {published}</PopoverContent>
+                  </Popover>
                 ) : (
-                  <ArticleStateBadge
-                    state={!article.publishedAt ? "draft" : "published"}
-                  />
+                  <ArticleStateBadge state="draft" />
                 )}
-                <span>
-                  {article.publishedAt
-                    ? `Published ${formatDay(publishedAt!)} ${publishedAt!.getUTCFullYear()}`
-                    : `Edited ${timeAgo(new Date(newest?.savedAt ?? article.updatedAt))}`}
-                  {article.publishedAt &&
-                    listing !== "everywhere" &&
-                    ` · ${LISTING_LABELS[listing]}`}
-                </span>
+                {/* Beside the Unpublished changes pill, the date stays in words. */}
+                {!published ? (
+                  <span>Edited {timeAgo(new Date(newest?.savedAt ?? article.updatedAt))}</span>
+                ) : (article.changes || listing !== "everywhere") && (
+                  <span>
+                    {[article.changes && `Published ${published}`, listing !== "everywhere" && LISTING_LABELS[listing]].filter(Boolean).join(" · ")}
+                  </span>
+                )}
                 {article.publishedAt &&
                   listing !== "hidden" &&
                   listing !== "ai_only" && (

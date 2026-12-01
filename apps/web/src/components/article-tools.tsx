@@ -39,7 +39,6 @@ export function ArticleTools({
   history,
   verify,
   verifyInfo,
-  historyNote,
 }: {
   children: ReactNode;
   settings: ReactNode;
@@ -47,7 +46,6 @@ export function ArticleTools({
   verify: ReactNode;
   /** Beside the Verify panel's title: what Verify does (an ⓘ). */
   verifyInfo?: ReactNode;
-  historyNote: string;
 }) {
   const pathname = usePathname();
   const search = useSearchParams();
@@ -175,10 +173,7 @@ export function ArticleTools({
         {active === "Settings" ? (
           <section aria-label="Article settings">{settings}</section>
         ) : active === "History" ? (
-          <>
-            <p className="mb-4 text-xs text-muted-foreground">{historyNote}</p>
-            {history}
-          </>
+          history
         ) : (
           verify
         )}

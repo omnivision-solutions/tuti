@@ -195,6 +195,20 @@ test("the team writes a docs article in a collection, publishes it, and a visito
   await expect(confirm).toContainText("search engines can find it");
   await confirm.getByRole("button", { name: "Publish" }).click();
   await expect(team.getByText("Published", { exact: true }).first()).toBeVisible();
+  // The pill says when on a press (a tap on a tablet; hover too), and to screen readers with its name.
+  const pill = team.locator(".docs-editor-state [data-slot=popover-trigger]");
+  await expect(pill).toHaveAccessibleName(/^Published \d{1,2} [A-Z][a-z]{2,3} \d{4}$/);
+  await pill.click();
+  await expect(team.locator("[data-slot=popover-content]")).toHaveText(/^Published \d{1,2} [A-Z][a-z]{2,3} \d{4}$/);
+  await team.keyboard.press("Escape");
+  await expect(team.locator("[data-slot=popover-content]")).toBeHidden();
+  // From the keyboard too: it takes focus, and Enter opens it.
+  await pill.focus();
+  await expect(pill).toBeFocused();
+  await team.keyboard.press("Enter");
+  await expect(team.locator("[data-slot=popover-content]")).toHaveText(/^Published \d{1,2} [A-Z][a-z]{2,3} \d{4}$/);
+  await team.keyboard.press("Escape");
+  await expect(team.locator("[data-slot=popover-content]")).toBeHidden();
   // Unpublish is behind "More actions", with Delete.
   await team.getByRole("button", { name: "More actions" }).click();
   await expect(team.getByRole("menuitem", { name: "Unpublish" })).toBeVisible();
@@ -670,6 +684,8 @@ test("the team reviews article history, changes visibility and restores a delete
   const edited = `${original} Members can ask them. Invites last a week.`;
   const unpublished = team.getByRole("region", { name: "Unpublished changes" });
   await expect(team.getByRole("button", { name: "Manage unpublished changes" })).toBeVisible();
+  // Beside that pill, when it was published is in words.
+  await expect(team.locator(".docs-editor-state")).toContainText(/Published \d{1,2} [A-Z][a-z]{2,3} \d{4}/);
   await checkpoint(team, "team-docs-article-unpublished-changes");
   await visitor.goto("/docs/inviting-your-team");
   await expect(visitor.getByText(original, { exact: true })).toBeVisible();
