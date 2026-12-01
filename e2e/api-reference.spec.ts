@@ -75,6 +75,13 @@ paths:
         "409": { description: Conflict, content: { application/json: { example: { error: Conflict (409) } } } }
         "410": { description: Gone, content: { application/json: { example: { error: Gone (410) } } } }
         "422": { description: Unprocessable, content: { application/json: { example: { error: Unprocessable (422) } } } }
+        "412": { description: Precondition failed, content: { application/json: { example: { error: Precondition failed (412) } } } }
+        "413": { description: Too large, content: { application/json: { example: { error: Too large (413) } } } }
+        "415": { description: Unsupported type, content: { application/json: { example: { error: Unsupported type (415) } } } }
+        "418": { description: Teapot, content: { application/json: { example: { error: Teapot (418) } } } }
+        "423": { description: Locked, content: { application/json: { example: { error: Locked (423) } } } }
+        "502": { description: Bad gateway, content: { application/json: { example: { error: Bad gateway (502) } } } }
+        "503": { description: Unavailable, content: { application/json: { example: { error: Unavailable (503) } } } }
         "429": { description: Too many requests, content: { application/json: { example: { error: Too many requests (429) } } } }
         "500": { description: Server error, content: { application/json: { example: { error: Server error (500) } } } }
   /posts/{number}/archive:
@@ -241,7 +248,7 @@ test("a reader opens an API reference's operation: its method, path and fields, 
   await expect(deleting.getByText("Deprecated", { exact: true })).toBeVisible();
   await expect(deleting.getByText("{number}", { exact: true })).toBeVisible();
   await expect(deleting.getByRole("region", { name: "Path parameters" }).getByRole("listitem")).toContainText("integer · at least 1");
-  // Every status with an example gets a tab, the ninth too (the row scrolls sideways): picking it shows its example.
+  // Every status with an example gets a tab, past the eighth too (the row scrolls sideways): picking one shows its example.
   await expect(response.getByText("500", { exact: true })).toBeAttached();
   await response.getByText("500", { exact: true }).click();
   await expect(response.getByText('"error": "Server error (500)"')).toBeVisible();
@@ -254,15 +261,16 @@ test("a reader opens an API reference's operation: its method, path and fields, 
     return own.left >= row.left && own.right <= row.right;
   });
   expect(inRow).toBe(true);
-  // A status in the middle, picked, is clear of the fades (3rem at each end with more).
-  await response.getByText("409", { exact: true }).click();
-  await expect(response.locator("[data-active]")).toHaveText("409");
+  // A status in the middle of the long row, picked, is in view clear of the fades at both ends (3rem each).
+  await response.getByText("413", { exact: true }).click();
+  await expect(response.locator("[data-active]")).toHaveText("413");
+  await expect(response.locator("[data-more]")).toHaveAttribute("data-more", "both");
   const clear = await response.locator("[data-active]").evaluate((tab) => {
     const [own, row] = [tab.getBoundingClientRect(), tab.parentElement!.getBoundingClientRect()];
-    return { left: own.left - row.left, right: row.right - own.right, more: tab.parentElement!.dataset.more ?? "" };
+    return { left: own.left - row.left, right: row.right - own.right };
   });
-  if (/start|both/.test(clear.more)) expect(clear.left).toBeGreaterThanOrEqual(48);
-  if (/end|both/.test(clear.more)) expect(clear.right).toBeGreaterThanOrEqual(48);
+  expect(clear.left).toBeGreaterThanOrEqual(48);
+  expect(clear.right).toBeGreaterThanOrEqual(48);
   await reader.setViewportSize({ width: 1440, height: 900 });
 
   // On a phone the examples come after the page, and the tree is in the menu.
