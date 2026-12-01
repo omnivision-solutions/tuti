@@ -511,7 +511,7 @@ test("conversations from the API land in the inbox, where the team replies, assi
   // Reporting counts this project's conversations, spam left out, and the team's replies.
   await owner.goto(`/app/${slug}/reporting/inbox`);
   await expect(owner.getByRole("group", { name: "New conversations", exact: true })).toContainText("1");
-  await expect(owner.getByRole("table", { name: "Where they began" }).getByRole("row").filter({ hasText: "The API" })).toContainText("1");
+  await expect(owner.getByRole("table", { name: "Where they began" }).getByRole("row").filter({ hasText: "API" })).toContainText("1");
   await expect(owner.getByRole("table", { name: "Replies by teammate" })).toContainText("Olive Owner");
   await checkpoint(owner, "team-reporting-inbox");
 });

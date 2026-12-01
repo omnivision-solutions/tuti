@@ -29,7 +29,7 @@ test("in the first run the team comes from Featurebase: a bad key is refused, a 
 
   // Where are you coming from: Featurebase, with a key and what to bring.
   await owner.waitForURL(`**/app/${slug}/setup`);
-  await expect(owner.getByRole("img", { name: "Step 1 of 4" })).toBeVisible();
+  await expect(owner.getByRole("img", { name: "Step 1 of 3" })).toBeVisible();
   await owner.getByRole("radio", { name: /^Featurebase/ }).check();
   await onlyThePeople(owner);
   // Where the key is made, beside its field, in a new tab.
@@ -95,7 +95,7 @@ test("in the first run the team comes from Featurebase: a bad key is refused, a 
   // Setup goes on.
   await owner.getByRole("link", { name: "Continue" }).click();
   await owner.waitForURL(`**/app/${slug}/setup?step=use`);
-  await expect(owner.getByRole("img", { name: "Step 2 of 4" })).toBeVisible();
+  await expect(owner.getByRole("img", { name: "Step 2 of 3" })).toBeVisible();
   // Its own content coming across: no sample content offered.
   await expect(owner.getByRole("checkbox", { name: /^Feedback/ })).toBeChecked();
   await expect(owner.getByRole("checkbox", { name: /^Add sample content/ })).toHaveCount(0);

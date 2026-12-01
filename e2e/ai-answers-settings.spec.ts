@@ -15,13 +15,13 @@ test("an owner opens Settings → AI answers: its AI model and settings; on Free
   await createProject(owner, "Acme", slug, cloudPortalUrl);
   const levels = async () => (await query(`SELECT "aiLevels" AS levels FROM project WHERE slug = $1`, [slug]))[0].levels;
 
-  // Free: the page starts with the AI model, on Balanced, naming the model of each of its two roles.
+  // Free: the page starts with the AI model, on Balanced, naming the model of each of its two roles (behind its ⓘ).
   await owner.goto(`/app/${slug}/settings/ai-answers`);
   const aiModel = owner.getByRole("radiogroup", { name: "AI model" });
   const level = (name: string) => aiModel.getByRole("radio", { name, exact: true });
   await expect(aiModel.getByRole("radio")).toHaveText(["Affordable", "Balanced", "Best", "Custom"]);
   await expect(level("Balanced")).toBeChecked();
-  await expect(owner.getByText("Answers Claude Haiku 5.5 · Summaries Claude Haiku 5.5", { exact: true })).toBeVisible();
+  await expect(aiModel).toHaveAccessibleDescription("Answers Claude Haiku 5.5 · Summaries Claude Haiku 5.5");
   // Then the page's own settings, a label each.
   const length = owner.getByRole("radiogroup", { name: "Answer length" });
   await expect(length.locator("label")).toHaveText(["Short", "Medium", "Detailed"]);
