@@ -18,19 +18,27 @@ const shared = ((globalThis as { tutiPortalRedirects?: { cache: Map<string, Cach
 });
 const cache = shared.cache;
 
-/** The portal's redirects as cached: read again after CACHE_MS, or once forgotten. */
+/**
+ * The portal's redirects as cached: read again after CACHE_MS, or once forgotten. Not kept while an import runs (it's
+ * adding them, from the worker): read for each request then, so old addresses answer as soon as they're in.
+ */
 async function portalRedirects(slug: string): Promise<Cached> {
   let cached = cache.get(slug);
   if (!cached || cached.until <= Date.now()) {
     const started = shared.forgets;
     const project = await prisma.project.findUnique({
       where: { slug },
-      select: { id: true, portalRedirects: { select: { from: true, to: true } }, importedRedirects: { take: 1, select: { id: true } } },
+      select: {
+        id: true,
+        portalRedirects: { select: { from: true, to: true } },
+        importedRedirects: { take: 1, select: { id: true } },
+        dataImports: { where: { state: "RUNNING" }, take: 1, select: { id: true } },
+      },
     });
     // Not a rule saved before its address became one of the portal's own (e.g. /llms-full.txt): the portal's wins.
     const rules = (project?.portalRedirects ?? []).filter((row) => "from" in redirectFrom(row.from)).map((row) => [row.from, row.to] as const);
     cached = { rules: new Map(rules), imported: project?.importedRedirects.length ? project.id : null, until: Date.now() + CACHE_MS };
-    if (shared.forgets === started) {
+    if (shared.forgets === started && !project?.dataImports.length) {
       if (cache.size >= MAX_CACHED) {
         cache.clear();
       }
@@ -46,7 +54,7 @@ export async function redirectFor(slug: string, path: string): Promise<string | 
   return rules.size > 0 ? (rules.get(redirectKey(path)) ?? null) : null;
 }
 
-/** After a portal's redirects change (the team's, or an import's removed). */
+/** After a portal's redirects change (the team's, or an import's removed), and as an import starts (what was kept is from before it). */
 export function forgetRedirects(slug: string) {
   shared.forgets++;
   cache.delete(slug);

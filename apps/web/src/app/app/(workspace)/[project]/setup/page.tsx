@@ -115,7 +115,8 @@ export default async function SetupPage(props: PageProps<"/app/[project]/setup">
             </div>
           </div>
           <PreviewChoices>
-            <PortalPreview version={0} draft={{}} {...preview} />
+            {/* A new frame for each step, and once an import ends (its end the frame's version): the portal with what the step before, or the import, put in it. */}
+            <PortalPreview key={step} version={Date.parse(imports?.[1].import?.finishedAt ?? "") || 0} draft={{}} {...preview} />
           </PreviewChoices>
         </div>
       </Pane>

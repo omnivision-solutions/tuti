@@ -69,10 +69,7 @@ test("in the first run the team brings its help center across by its address: it
   await expect(queue.getByRole("listitem").filter({ hasText: "Install Acme" }).getByRole("button", { name: "Publish", exact: true })).toBeVisible();
   await checkpoint(owner, "help-center-drafts");
 
-  // An old path goes to its new page. (The portal keeps its redirects for a few seconds, portal-redirects.ts, and
-  // setup's frame asked it before this import made them: the old path answers once they're read again.)
-  await expect(async () => {
-    await owner.goto(`${portalUrl(slug)}/docs/getting-started/install`);
-    expect(owner.url()).toBe(`${portalUrl(slug)}/docs/install`);
-  }).toPass({ timeout: 15_000 });
+  // An old path goes to its new page.
+  await owner.goto(`${portalUrl(slug)}/docs/getting-started/install`);
+  await expect(owner).toHaveURL(`${portalUrl(slug)}/docs/install`);
 });

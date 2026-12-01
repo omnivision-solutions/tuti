@@ -664,12 +664,8 @@ test("an import's old addresses go to their pages, and Settings → Domain → R
   await owner.getByRole("alertdialog", { name: "Change your portal's language?" }).getByRole("button", { name: "Change and import" }).click();
   await expect(owner.getByRole("status").filter({ hasText: "Featurebase" })).toContainText("Imported from Featurebase.", { timeout: 30_000 });
 
-  // The portal keeps "no imported redirects" for a few seconds (portal-redirects.ts), and setup's frame asked it just
-  // before this import: the old address answers once that's read again.
-  await expect(async () => {
-    await owner.goto(`${portalUrl(slug)}/de/articles/0200002-paying-by-card`);
-    expect(owner.url()).toBe(`${portalUrl(slug)}/docs/paying-by-card`);
-  }).toPass({ timeout: 15_000 });
+  await owner.goto(`${portalUrl(slug)}/de/articles/0200002-paying-by-card`);
+  await expect(owner).toHaveURL(`${portalUrl(slug)}/docs/paying-by-card`);
   await owner.goto(`/app/${slug}/settings/domain`);
   const imported = owner.getByText(/^\d+ imported redirects/);
   await expect(imported).toBeVisible();
