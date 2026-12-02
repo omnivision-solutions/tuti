@@ -89,6 +89,7 @@ export const APP_ROUTES = [
   "[project]/settings/developers",
   "[project]/settings/docs-home",
   "[project]/settings/domain",
+  "[project]/settings/feedback",
   "[project]/settings/general",
   "[project]/settings/groups",
   "[project]/settings/import",

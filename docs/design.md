@@ -435,7 +435,7 @@ the list picks none to approve at once.
   products share sits in the shared groups. The groups and their pages, in order: Project (General, Team & roles,
   Billing, Import), Users and access (Access, Single sign-on, User properties, Groups), Portal and widget (Branding,
   Navigation, Widget, Domain, SEO, Languages, Custom code), Inbox (Inbox and email, AI replies, Workflows, Spam),
-  Feedback and changelog (Who's asking, Changelog), Docs (Docs home, Content actions, AI answers), AI
+  Feedback and changelog (Feedback, Changelog), Docs (Docs home, Content actions, AI answers), AI
   (Autopilot, Screenshots), Developers (Integrations, API keys and webhooks). Each of its pages is a `SettingsPane`: a
   pane titled by the page (the title stands alone), then its `SettingsCard`s (a form that isn't a row in a
   `SettingBlock`); the pages about how the portal looks (`PORTAL_PAGES`: Branding, Navigation, Widget, SEO, Custom
@@ -1067,7 +1067,7 @@ widths, in light and dark (in development only).
   ("Merged into #12", "Status: Planned").
 - Disable buttons while their action runs.
 - A setting left empty offers the obvious pick first in its list, marked
-  "Suggested" (Who's asking's Seats); it isn't picked for the team.
+  "Suggested" (Value of a post's Seats); it isn't picked for the team.
 - Users' properties show in words until the team names them: the key in
   sentence case (`company_size` is Company size, `mrr` MRR), a number as a
   number unless its key says it's an id, a time, a year, a zip code or a

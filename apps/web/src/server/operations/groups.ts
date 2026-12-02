@@ -135,13 +135,13 @@ export async function numberPropertyNames(projectId: string): Promise<string[]> 
 }
 
 /**
- * Settings → Feedback and changelog → Who's asking, page-shaped (internal): the property Feedback totals over each post's voters (null:
+ * Settings → Feedback and changelog → Feedback's "Value of a post", page-shaped (internal): the property Feedback totals over each post's voters (null:
  * none), the users' number properties to pick from, and how the team shows each property.
  */
 export const getAskingSettings = defineOperation({
   name: "settings.asking",
   title: "Get Who's asking",
-  summary: "Settings → Who's asking: the property totalled over each post's voters, the users' number properties, and their formats.",
+  summary: "Settings → Feedback's Value of a post: the property totalled over each post's voters, the users' number properties, and their formats.",
   method: "GET",
   internal: true,
   scope: "read",

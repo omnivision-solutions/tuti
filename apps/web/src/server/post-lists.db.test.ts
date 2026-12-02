@@ -223,7 +223,7 @@ test("Who's asking: each post's voters' total of the number property the team pi
     ],
   });
 
-  // Picked in Settings → Feedback and changelog → Who's asking, from the number properties.
+  // Picked in Settings → Feedback and changelog → Feedback, from the number properties.
   expect(await numberPropertyNames(project.id)).toEqual(["mrr"]);
   // Up to a thousand number properties are offered (past 200, the old cap); an app naming one per user can't send more.
   await prisma.ssoIdentity.create({
@@ -232,7 +232,7 @@ test("Who's asking: each post's voters' total of the number property the team pi
   const names = await numberPropertyNames(project.id);
   expect([names.length, names.includes("mrr"), names.includes("p0250")]).toEqual([1000, true, true]);
   await prisma.ssoIdentity.deleteMany({ where: { projectId: project.id, externalId: "many" } });
-  // As Settings → Who's asking saves it (project.update), as the signed-in admin.
+  // As Settings → Feedback saves it (project.update), as the signed-in admin.
   const caller = await callerNow();
   await caller.project.update({ project: project.slug, askingProperty: "mrr" });
   await expect(caller.project.update({ project: project.slug, askingProperty: " " })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Pick one of your users' properties" });

@@ -149,7 +149,7 @@ function RenameForm({ name, label: kept, save, close }: { name: string; label: s
     >
       <DialogHeader>
         <DialogTitle className="wrap-anywhere">{name}</DialogTitle>
-        <DialogDescription>How it shows on Users, beside a conversation and in Who&apos;s asking.</DialogDescription>
+        <DialogDescription>How it shows on Users, beside a conversation and in Feedback.</DialogDescription>
       </DialogHeader>
       <Field>
         <FieldLabel htmlFor="property-label">Name shown</FieldLabel>
