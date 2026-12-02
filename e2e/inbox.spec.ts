@@ -2306,7 +2306,8 @@ test("the team's own address: add it, put SES's records in DNS, check, a test em
   await verifySesDomain(domain);
   await owner.getByRole("button", { name: "Check DNS" }).click();
   await expect(owner.getByText(`support@${domain} is verified`)).toBeVisible();
-  await expect(owner.getByText(`Replies to your users come from support@${domain}.`, { exact: false })).toBeVisible();
+  // Every email to its users, not replies alone: the rest come from updates@ the same domain (projectSender).
+  await expect(owner.getByText(`Replies come from support@${domain}, your other emails to users from updates@${domain}.`, { exact: false })).toBeVisible();
   // Sending works; nothing forwarded from it yet.
   await expect(ownRow).toContainText(`Replies come from support@${domain}.`);
   await expect(ownRow).toContainText("No email received yet");

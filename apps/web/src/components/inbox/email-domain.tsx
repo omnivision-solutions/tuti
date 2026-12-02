@@ -43,7 +43,7 @@ type OwnDomain = {
 };
 
 const LABEL = "Send from your own address";
-const INFO = "Use your company's address, like support@yourcompany.com, instead of your support address: replies come from it, and emails to it land in the Inbox.";
+const INFO = "Use your company's address, like support@yourcompany.com, instead of your support address: replies come from it, your other emails to users from updates@ its domain, and emails to it land in the Inbox.";
 
 /** The row's line: the address replies come from now, broken anywhere where the row has no room for it (beside a status, on phones). */
 const repliesFrom = (address: string) => (
@@ -100,6 +100,7 @@ export function EmailDomainSettings({
     return <SetUp projectSlug={projectSlug} supportAddress={supportAddress} upgrade={upgrade} />;
   }
   const sending = own.verified && own.included;
+  const domain = own.address.slice(own.address.lastIndexOf("@") + 1);
   // SES checks the 3 together. A failure isn't always theirs (SES may have lost the domain): it says
   // why above them, and they get no status.
   const status: DnsStatus | undefined = own.verified ? "verified" : own.error ? undefined : "pending";
@@ -119,7 +120,7 @@ export function EmailDomainSettings({
             state={sending ? "done" : "current"}
             description={
               sending
-                ? `Replies to your users come from ${own.address}. Keep these records at your DNS provider.`
+                ? `Replies come from ${own.address}, your other emails to users from updates@${domain}. Keep these records at your DNS provider.`
                 : !own.included
                   ? `Your plan doesn't include sending from your own address any more: replies come from ${supportAddress} until it does.`
                   : own.error
@@ -132,7 +133,7 @@ export function EmailDomainSettings({
             {!own.verified && !own.error && own.included && (
               <WaitingNotice>Waiting for your DNS records. Changes can take a while to show; we check again daily.</WaitingNotice>
             )}
-            <DnsRecords records={own.records.map((record) => ({ ...record, status }))} label={`DNS records for ${own.address.slice(own.address.lastIndexOf("@") + 1)}`} />
+            <DnsRecords records={own.records.map((record) => ({ ...record, status }))} label={`DNS records for ${domain}`} />
             <div>{sending ? <TestButton projectSlug={projectSlug} /> : !own.verified && <CheckButton projectSlug={projectSlug} address={own.address} />}</div>
           </SetupStep>
           <SetupStep
@@ -204,7 +205,7 @@ function SetUp({ projectSlug, supportAddress, upgrade }: { projectSlug: string; 
               <SetupStep title="Your address" state="current" description="Your company's address. Your users' replies to it still land in the Inbox.">
                 <AddAddressForm projectSlug={projectSlug} />
               </SetupStep>
-              <SetupStep title="Sending emails" state="upcoming" description="Replies to your users come from it once 3 DNS records are in." />
+              <SetupStep title="Sending emails" state="upcoming" description="Your emails to users come from your domain once 3 DNS records are in." />
               <SetupStep title="Receiving emails" state="upcoming" description="Forward it to your support address, so emails to it land in the Inbox." />
             </SetupSteps>
           </div>
