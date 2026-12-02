@@ -10,7 +10,7 @@ import { serverCaller } from "@/server/trpc/server";
 export const metadata: Metadata = { title: "AI answers · Settings" };
 
 /**
- * Settings → AI → AI answers: the AI model (where the server has AI), then how the docs' AI answers: its length,
+ * Settings → Docs → AI answers: the AI model (where the server has AI), then how the docs' AI answers: its length,
  * instructions (a tone saved before they were one field is shown in them) and off-limits topics.
  */
 export default async function AiAnswersSettingsPage(props: PageProps<"/app/[project]/settings/ai-answers">) {

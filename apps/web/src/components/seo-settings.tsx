@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 type Image = { id: string; url: string } | null;
 
 /**
- * Settings → Portal → SEO: the portal's title, description and share image in search results and links to it (see
+ * Settings → Portal and widget → SEO: the portal's title, description and share image in search results and links to it (see
  * branding.update's seo and seoImage), one row each in one card (docs/design.md → Settings rows).
  */
 export function SeoSettings({

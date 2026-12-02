@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
  * card or row, or in the help center), then its cards in one centred column. `back`: the page it's a part of
  * (Advanced tuning's Autopilot).
  * A page with forms (useCustomizeForm) gets "Save changes" in its header, the one Save on the page: enabled once
- * something differs from what's saved, and leaving with changes not saved asks first, as on Portal pages. Its saves
+ * something differs from what's saved, and leaving with changes not saved asks first, as on the pages with a preview. Its saves
  * share one queue (InOrderProvider), the page's: they land in the order made, and a new page starts a fresh one.
  */
 export function SettingsPane({

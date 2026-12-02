@@ -116,7 +116,7 @@ export async function postFeedback(page: Page, title: string) {
 }
 
 /**
- * Makes an API key named `name` in project `slug`'s settings (Developers' Create key dialog) and gives the key, which
+ * Makes an API key named `name` in project `slug`'s settings (API keys and webhooks' Create key dialog) and gives the key, which
  * the dialog shows once. Read and write unless `write` is false.
  */
 export async function createApiKey(team: Page, slug: string, name: string, { write = true } = {}) {

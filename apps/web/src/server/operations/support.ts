@@ -15,7 +15,7 @@ import { defineOperation, OperationError } from "./define";
 import { requirePlan } from "./plan";
 import { person } from "./team";
 
-/** The support inbox's settings (Settings → Inbox and email, and Settings → AI → Inbox; docs/plan.md, Support inbox). */
+/** The support inbox's settings (Settings → Inbox and email, and Settings → Inbox → AI replies; docs/plan.md, Support inbox). */
 
 export const MAX_DRAFT_INSTRUCTIONS = 2000;
 

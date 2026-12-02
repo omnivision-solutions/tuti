@@ -182,7 +182,7 @@ export function GetSupportAddressButton({ projectSlug }: { projectSlug: string }
   );
 }
 
-/** Settings → AI → Inbox: the team's standing instructions for replies drafted by AI, saved by the page's "Save changes". */
+/** Settings → Inbox → AI replies: the team's standing instructions for replies drafted by AI, saved by the page's "Save changes". */
 export function DraftInstructionsForm({ projectSlug, instructions }: { projectSlug: string; instructions: string }) {
   const trpc = useTRPCClient();
   const router = useRouter();

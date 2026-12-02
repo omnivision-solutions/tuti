@@ -50,7 +50,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "aiFirst.get": () => ({}),
   // Each changed from the fixture's, so a refused write would show.
   "aiFirst.update": () => ({ widget: false, email: true, name: "Ada" }),
-  // Like usage.get: admins only in the app (each feature's AI model, under Settings → AI).
+  // Like usage.get: admins only in the app (each feature's AI model, on its own page in Settings).
   "aiModels.get": () => ({}),
   "aiModels.setting": () => ({ group: "changelog" }),
   "aiModels.update": () => ({ answers: "acme/tiny", changelog: "" }),

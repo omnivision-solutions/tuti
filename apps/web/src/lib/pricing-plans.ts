@@ -108,7 +108,7 @@ const reporting = (plan: PlanKey): PlanLine[] => {
   return [{ text: days === null ? "Reporting, every range" : days === 31 ? "Reporting, up to a month" : `Reporting, up to ${days} days` }];
 };
 
-/** A feature's line where the plan includes it. Email from the team's domain only where the server has support email and Amazon SES (as Settings → Support offers it). */
+/** A feature's line where the plan includes it. Email from the team's domain only where the server has support email and Amazon SES (as Settings → Inbox and email offers it). */
 const feature = (plan: PlanKey, name: PlanFeature, text: string): PlanLine[] =>
   planIncludes(plan, name) && (name !== "emailDomain" || (process.env.SUPPORT_EMAIL_DOMAIN?.trim() && ses())) ? [{ text }] : [];
 

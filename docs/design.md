@@ -430,12 +430,17 @@ the list picks none to approve at once.
   three fixed parts of one board that always fit, side by side on wider screens. A row of tabs
   never wraps, except a portal board's pills on phones (one with more than fits puts the rest under More): too narrow, it scrolls sideways, with the active tab scrolled
   into view, faded at the end that has more (`useScrollingRow`; the portal's
-  parts and their rows too). Settings has a section pane of its own (Panes), in groups (Project,
-  Portal, Users, Support, AI, Connections, Billing; a drawer from the page's header below 48rem of sidebar inset); it opens
-  on General. Each of its pages is a `SettingsPane`: a pane titled by the page (the title stands alone), then its
-  `SettingsCard`s (a form that isn't a row in a `SettingBlock`); the Portal group's pages are `PortalSettingsPane`s
-  instead, their settings beside a preview (Portal settings, below), except Changelog (how entries are drafted and
-  their covers look), a `SettingsPane` with no preview. Reporting is a
+  parts and their rows too). Settings has a section pane of its own (Panes), in groups (a drawer from the page's header below 48rem of sidebar
+  inset); it opens on General. A setting lives under the product it changes, named as in the sidebar; what several
+  products share sits in the shared groups. The groups and their pages, in order: Project (General, Team & roles,
+  Billing, Import), Users and access (Access, Single sign-on, User properties, Groups), Portal and widget (Branding,
+  Navigation, Widget, Domain, SEO, Languages, Custom code), Inbox (Inbox and email, AI replies, Workflows, Spam),
+  Feedback and changelog (Who's asking, Changelog), Docs (Docs home, Content actions, AI answers), AI
+  (Autopilot, Screenshots), Developers (Integrations, API keys and webhooks). Each of its pages is a `SettingsPane`: a
+  pane titled by the page (the title stands alone), then its `SettingsCard`s (a form that isn't a row in a
+  `SettingBlock`); the pages about how the portal looks (`PORTAL_PAGES`: Branding, Navigation, Widget, SEO, Custom
+  code, and Docs' Docs home and Content actions) are `PortalSettingsPane`s instead, their settings beside a preview
+  (Portal settings, below). Reporting is a
   `SectionPane` (Help center, AI support, Inbox, each page with its icon; a drawer on phones), its links keeping the
   range. Each report is a pane (`ReportPane`): its title in the `PaneHeader`, the date range picker at its right
   (`?range=`; on phones in a row under the title; each range's dates in its menu, none beside it); never a sentence
@@ -466,7 +471,7 @@ the list picks none to approve at once.
   Continue with Google and Continue with GitHub are both outline buttons with their marks, under
   nothing louder than the form's own primary. Their header (the account pages' layout, under `/app/auth`)
   is Tuti's logo alone, no Sign in or Start free: the form is the way in. On phones no keyboard hints (`Ctrl K`).
-- **Portal settings** (Settings' Portal group: `/app/<project>/settings/<page>`, `lib/portal-pages.ts`; Customize's
+- **Portal settings** (Settings' pages with a preview: `/app/<project>/settings/<page>`, `lib/portal-pages.ts`; Customize's
   old addresses send people on to them). `PortalSettingsPane`: one pane, the page's title alone in its
   header with "Save changes"; its settings in a column (cards inside) and beside it, from 61rem of the shell up, the
   portal it changes in a browser frame at desktop or phone width, light or dark (or the page's own preview: the
@@ -474,8 +479,8 @@ the list picks none to approve at once.
   that change how the portal looks go here. A page's forms use `useCustomizeForm`: "Save changes" saves every one with
   a change (enabled once something changed), and `toDraft` shows a change in the frame as it's made (the portal's
   `PortalLookProvider` takes it); leaving with changes not saved asks first. Tuti's own chat launcher stays off these
-  pages: their previews show the project's widget. Changelog, in the group with no preview, isn't one of them
-  (`PORTAL_PAGES`): it's a `SettingsPane`, and the launcher shows there as on other settings pages.
+  pages: their previews show the project's widget. Domain and Languages, in Portal and widget with no preview, aren't
+  among them (`PORTAL_PAGES`): each is a `SettingsPane`, and the launcher shows there as on other settings pages.
 - **Portals** (the public portal's own look: one page header, rows on the paper, a plain rail, a calm shell):
   - **Look.** Inter for headings and text by default (preloaded; headings 650, tracked −0.022em; body 15–17px); a project's own
     fonts (Settings → Branding: `headingFont`, `bodyFont`) still win, and the portal's dialogs and menus take them too.
@@ -769,7 +774,7 @@ Use these instead of hand-rolling layout:
   Where Tuti's own chat launcher shows in the app (its cloud), what's held at the
   bottom of the screen keeps its buttons clear of the launcher's corner
   (`launcher:`): a bar (that one, Autopilot's Approve) stops them left of it, a
-  row more if they need it. The launcher isn't in the Inbox or on Settings' Portal pages with a preview (`AppWidget`), so
+  row more if they need it. The launcher isn't in the Inbox or on Settings' pages with a preview (`AppWidget`), so
   the Inbox's reply box needs no room for it.
   It assumes the launcher at the bottom right, where Tuti's help project keeps it:
   moved to the left (Settings → Widget), `launcher:` would need its side too.
@@ -1016,7 +1021,7 @@ widths, in light and dark (in development only).
   with the sidebar's count, and More opens the sidebar as a menu for the rest. The open part's tab is a raised white
   pill (Feedback on the Roadmap; More on a part without a tab). It shows on a part's lists only: a page of one thing
   (a post, a conversation, an article, a review), a new one, its history and a settings page of its own (Settings'
-  (its Portal pages too), a collection's) have the screen to themselves and their way back, as does a page that pins its actions
+  (its pages with a preview too), a collection's) have the screen to themselves and their way back, as does a page that pins its actions
   to the bottom. A view inside a list's page (`?view=`) keeps the bar with the page. Docs has none: it has its own
   phone navigation, and its workspace is the window's height, scrolling inside. Tuti's own chat launcher sits above it.
 

@@ -12,18 +12,18 @@ import { defineOperation, OperationError } from "./define";
 import { person } from "./team";
 
 /**
- * Settings → Developers: the project's API keys and webhooks. Internal, and people's only: a key never makes a key (it
+ * Settings → API keys and webhooks: the project's API keys and webhooks. Internal, and people's only: a key never makes a key (it
  * would outlive its own revoking) or a webhook (where the project's events go).
  */
 
 const MAX_KEYS = 25;
 const MAX_WEBHOOKS = 10;
 
-/** Internal: Settings → Developers: the keys that work, newest first, and the webhooks, each with its last delivery. */
+/** Internal: Settings → API keys and webhooks: the keys that work, newest first, and the webhooks, each with its last delivery. */
 export const getDevelopersSettings = defineOperation({
   name: "settings.developers",
   title: "Get API keys and webhooks",
-  summary: "Settings → Developers: the project's API keys (never the keys themselves) and webhooks (never their secrets).",
+  summary: "Settings → API keys and webhooks: the project's API keys (never the keys themselves) and webhooks (never their secrets).",
   method: "GET",
   internal: true,
   scope: "read",

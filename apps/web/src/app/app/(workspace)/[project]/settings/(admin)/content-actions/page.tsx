@@ -6,7 +6,7 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Content actions · Settings" };
 
-/** Settings → Portal → Content actions: what readers can do with an article, beside one of the docs' articles. */
+/** Settings → Docs → Content actions: what readers can do with an article, beside one of the docs' articles. */
 export default async function ContentActionsPage(props: PageProps<"/app/[project]/settings/content-actions">) {
   const { project: slug } = await props.params;
   const trpc = await serverCaller();

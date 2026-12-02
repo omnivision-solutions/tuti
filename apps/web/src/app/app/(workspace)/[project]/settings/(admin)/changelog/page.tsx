@@ -9,7 +9,7 @@ import { serverCaller } from "@/server/trpc/server";
 export const metadata: Metadata = { title: "Changelog · Settings" };
 
 /**
- * Settings → Portal → Changelog (was Writing style): how Draft with AI and Edit with AI write (the AI model, instructions,
+ * Settings → Feedback and changelog → Changelog (was Writing style): how Draft with AI and Edit with AI write (the AI model, instructions,
  * examples), where the server has AI, and the cover design picked first, everywhere.
  */
 export default async function ChangelogSettingsPage(props: PageProps<"/app/[project]/settings/changelog">) {

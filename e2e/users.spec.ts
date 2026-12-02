@@ -297,13 +297,13 @@ test("who's asking: Feedback totals the property the team picks over each post's
   await api("/posts/1/vote", { voted: true, author: { id: "user-2" } });
   await api("/posts/2/vote", { voted: true, author: { id: "user-2" } });
 
-  // Settings → Users → User properties: the synced keys in words, mrr a number as its values are (an id isn't), and nothing the team set yet.
+  // Settings → Users and access → User properties: the synced keys in words, mrr a number as its values are (an id isn't), and nothing the team set yet.
   await owner.goto(`/app/${slug}/settings/properties`);
   const properties = owner.getByRole("region", { name: "User properties" });
   await expect(properties.getByRole("listitem")).toHaveText([/^Account IDaccount_idText/, /^CompanycompanyText/, /^MRRmrrNumber/, /^PlanplanText/]);
   // No Edit buttons, and no Save: a format saves as it's picked.
   await expect(properties.getByRole("button", { name: /^(Edit|Save)/ })).toHaveCount(0);
-  // Who's asking, beside it in Users, is None, and lists the users' first amount first, as suggested (not their id, a number too).
+  // Who's asking, from the menu, is None, and lists the users' first amount first, as suggested (not their id, a number too).
   const menu = owner.getByRole("navigation", { name: "Settings" });
   await menu.getByRole("link", { name: "Who's asking" }).click();
   const card = owner.getByRole("region", { name: "Who's asking" });

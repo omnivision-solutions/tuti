@@ -44,7 +44,7 @@ function ActionRow({ name, label, info, on }: { name: string; label: string; inf
 }
 
 /**
- * Settings → Portal → Content actions: the "Copy page" menu on articles, what's in it (indented under it), and the
+ * Settings → Docs → Content actions: the "Copy page" menu on articles, what's in it (indented under it), and the
  * "Updated" date (see branding.update's contentActions), one switch a row in one card. The preview shows what each does.
  */
 export function ContentActionsSettings({ projectSlug, actions }: { projectSlug: string; actions: ContentActions }) {

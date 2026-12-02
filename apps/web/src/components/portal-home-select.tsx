@@ -16,7 +16,7 @@ const HOMES: Record<PortalHomePage, string> = {
   docs: "Documentation",
 };
 
-/** Settings → Portal → Navigation → Home page (see portal.update's `home`): what the portal's address opens, saved as it's picked. */
+/** Settings → Portal and widget → Navigation → Home page (see portal.update's `home`): what the portal's address opens, saved as it's picked. */
 export function PortalHomeSelect({ projectSlug, home }: { projectSlug: string; home: PortalHomePage }) {
   const [pending, startTransition] = useTransition();
   const preview = usePreview();
