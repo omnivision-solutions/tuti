@@ -70,7 +70,7 @@ test("an owner sets the Inbox's AI model and instructions for drafts, and Draft 
   await instructions.fill(`  End by asking whether that helped ${slug}.\n`);
   await expect(save).toBeEnabled();
   // Leaving with them not saved asks first.
-  await menu.and(owner.locator('[href$="/settings/ai-answers"]')).click();
+  await owner.getByRole("link", { name: "AI answers", exact: true }).click();
   await expect(owner.getByRole("alertdialog", { name: "Leave without saving?" })).toBeVisible();
   await owner.getByRole("button", { name: "Keep editing" }).click();
   await expect(owner).toHaveURL(new RegExp(`/app/${slug}/settings/inbox-ai$`));

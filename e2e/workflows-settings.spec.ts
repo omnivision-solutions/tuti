@@ -250,7 +250,7 @@ test("an owner turns AI answers first off and on for the widget and email on Set
   await expect(row).toContainText("Off for now: Out of credits");
 
   // Both off, from the menu's AI replies; then the widget on again, and the name cleared.
-  await owner.locator(`a[href="/app/${slug}/settings/inbox-ai"]`).click();
+  await owner.getByRole("link", { name: "AI replies", exact: true }).click();
   await expect(main.getByRole("status")).toHaveText(/Out of credits/);
   await email.click();
   await save.click();
