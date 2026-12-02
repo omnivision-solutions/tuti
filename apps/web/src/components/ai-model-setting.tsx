@@ -34,7 +34,7 @@ export function AiModelSetting({
   creditsPerDollar,
   label = "AI model",
 }: AiModelSettingProps & {
-  /** The row's name, where a page has more than one ("Translation model"). */
+  /** The row's name, where "AI model" wouldn't say which ("Translation model", among the Inbox's settings). */
   label?: string;
 }) {
   const [, startTransition] = useTransition();

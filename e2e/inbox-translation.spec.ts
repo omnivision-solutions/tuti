@@ -36,9 +36,21 @@ test("a German conversation: the customer's message read in English, the reply p
   await expect(translate).toBeChecked();
   // Saved: the switch takes clicks again.
   await expect(translate).toBeEnabled();
+  // Its model, picked in the same card: saved as a level is clicked.
+  const model = owner.getByRole("radiogroup", { name: "Translation model" });
+  const best = model.getByRole("radio", { name: "Best", exact: true });
+  await expect(model.getByRole("radio", { name: "Balanced", exact: true })).toBeChecked();
+  await expect(model).toHaveAccessibleDescription(/^Translation .+$/);
+  await best.click();
+  await expect(owner.getByText("AI model saved")).toBeVisible();
+  await expect(best).toBeChecked();
   await checkpoint(owner, "settings-translation-on");
+  // On a phone the levels go under the label, and nothing is wider than the window.
   await owner.setViewportSize({ width: 390, height: 844 });
   await expect(translate).toBeVisible();
+  const paneBody = owner.locator('[data-slot="pane-body"]').last();
+  expect(await paneBody.evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await checkpoint(owner, "settings-translation-on-phone");
   await owner.setViewportSize({ width: 1440, height: 900 });
   // The team language is saved as it's picked; back to English for the conversation.
@@ -51,6 +63,8 @@ test("a German conversation: the customer's message read in English, the reply p
     await owner.reload();
     await expect(language).toContainText(name);
   }
+  // The model's level was saved too: still Best after the reloads.
+  await expect(best).toBeChecked();
 
   // Its own words, so journeys side by side don't take each other's replies.
   const german = `Der Export-Knopf auf der Berichtsseite tut nichts (${slug}).`;
