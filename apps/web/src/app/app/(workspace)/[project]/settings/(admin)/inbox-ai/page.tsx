@@ -7,10 +7,10 @@ import { DraftInstructionsForm } from "@/components/inbox/support-settings";
 import { SettingBlock, SettingsCard, SettingsPane } from "@/components/settings-card";
 import { serverCaller } from "@/server/trpc/server";
 
-export const metadata: Metadata = { title: "Inbox · Settings" };
+export const metadata: Metadata = { title: "AI replies · Settings" };
 
 /**
- * Settings → AI → Inbox: the AI model for the inbox's drafted replies and summaries, the one for translating conversations,
+ * Settings → Inbox → AI replies: the AI model for the inbox's drafted replies and summaries, the one for translating conversations,
  * and the team's instructions for drafts. Only where the server has AI; the instructions only where it drafts (Draft with AI needs docs search too).
  */
 export default async function InboxAiSettingsPage(props: PageProps<"/app/[project]/settings/inbox-ai">) {
@@ -28,7 +28,7 @@ export default async function InboxAiSettingsPage(props: PageProps<"/app/[projec
     trpc.support.get({ project: slug }),
   ]);
   return (
-    <SettingsPane title="Inbox">
+    <SettingsPane title="AI replies">
       <SettingsCard>
         <AiModelSetting {...model} />
         <AiModelSetting {...translation} label="Translation model" />

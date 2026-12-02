@@ -35,13 +35,13 @@ test("an owner sets the Inbox's AI model and instructions for drafts, and Draft 
   await api(`/articles/${article.slug}/publish`, {});
   await api("/conversations", { email: "e2e-asker@example.com", subject: "Invoices", body: question });
 
-  // Settings → AI → Inbox, after AI answers in the menu.
+  // Settings → Inbox → AI replies, from the menu.
   await owner.goto(`/app/${slug}/settings/ai-answers`);
   const menu = owner.locator(`a[href^="/app/${slug}/settings/"]`);
   await menu.and(owner.locator('[href$="/settings/inbox-ai"]')).click();
   await owner.waitForURL(`**/app/${slug}/settings/inbox-ai`);
-  await expect(owner.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
-  await expect(owner).toHaveTitle(/Inbox · Settings · Acme/);
+  await expect(owner.getByRole("heading", { name: "AI replies", level: 1 })).toBeVisible();
+  await expect(owner).toHaveTitle(/AI replies · Settings · Acme/);
 
   // The AI model: one level for both roles, saved as it's chosen.
   const aiModel = owner.getByRole("radiogroup", { name: "AI model" });

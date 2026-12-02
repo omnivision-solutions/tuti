@@ -7,7 +7,7 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Languages · Settings" };
 
-/** Settings → Portal → Languages (docs/plan.md, Languages): the language the team writes in, and the others the portal is in. */
+/** Settings → Portal and widget → Languages (docs/plan.md, Languages): the language the team writes in, and the others the portal is in. */
 export default async function LanguagesPage(props: PageProps<"/app/[project]/settings/languages">) {
   const { project: slug } = await props.params;
   const { languages: saved, pages, glossaryTerms, plan, limit } = await (await serverCaller()).settings.languages({ project: slug });

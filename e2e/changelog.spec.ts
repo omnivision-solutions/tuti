@@ -425,7 +425,7 @@ test("the changelog's AI settings shape the next draft; the list groups, filters
   await expect(team.getByRole("region", { name: "Drafts" })).toHaveCount(0);
   await expect(team.getByRole("button", { name: "Writing style" })).toHaveCount(0);
 
-  // The changelog's AI settings (Settings → Portal → Changelog): instructions, and the published entry as an example.
+  // The changelog's AI settings (Settings → Feedback and changelog → Changelog): instructions, and the published entry as an example.
   const tone = `Friendly, short sentences, no jargon (${slug}).`;
   await team.goto(`/app/${slug}/settings`);
   await team.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Changelog" }).click();

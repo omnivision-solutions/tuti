@@ -364,7 +364,7 @@ function projectNav(project: ProjectSummary): NavItem[][] {
       { title: "Reporting", href: `${base}/reporting`, icon: ChartColumnIcon, section: true },
     ],
     [
-      // Every member's: Team & roles is in it (and how the portal looks, its Portal pages, for owners and admins).
+      // Every member's: Team & roles is in it (and the rest of its pages, for owners and admins).
       { title: "Settings", href: `${base}/settings`, icon: SettingsIcon, section: true },
     ],
   ];

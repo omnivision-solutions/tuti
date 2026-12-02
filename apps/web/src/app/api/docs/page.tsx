@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "API · Tuti",
   description: "Read and change your project's feedback from code with Tuti's REST API.",
-  // A reference for the signed-in teams who use it (Settings → Developers links here), not a search result.
+  // A reference for the signed-in teams who use it (Settings → API keys and webhooks links here), not a search result.
   robots: { index: false, follow: false },
 };
 
@@ -70,7 +70,7 @@ export default function ApiDocsPage() {
         </h2>
         <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
           <li>
-            Create a key in your project&apos;s <strong>Settings → Developers</strong> and send it as{" "}
+            Create a key in your project&apos;s <strong>Settings → API keys and webhooks</strong> and send it as{" "}
             <code className="font-mono">Authorization: Bearer tuti_…</code>. Keep it on your server. A key works
             for one project, with the role of the person who created it: it stops working if they leave the team, and
             project settings need them to still be an owner or admin.
@@ -115,7 +115,7 @@ export default function ApiDocsPage() {
           Webhooks
         </h2>
         <p className="text-sm">
-          Add endpoints in <strong>Settings → Developers</strong>. Tuti sends a POST with a JSON body for each event you
+          Add endpoints in <strong>Settings → API keys and webhooks</strong>. Tuti sends a POST with a JSON body for each event you
           pick: {Object.entries(WEBHOOK_EVENTS).map(([event, label], i) => (
             <span key={event}>
               {i > 0 && ", "}

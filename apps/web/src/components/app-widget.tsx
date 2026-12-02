@@ -30,7 +30,7 @@ const getToken = () =>
  * it (docs/widget.md): the script tag, then `Tuti.identify` with a token for the signed-in account.
  * Leaving the team app (signing out goes to the home page without a reload, where the launcher
  * stays) signs its panels out, as does a script that loads only after that; coming back asks again.
- * Not on Settings' Portal pages or in the first run (Setup), whose previews show the team's own widget, nor in the Inbox, where the team chats with its own
+ * Not on Settings' pages with a preview or in the first run (Setup), whose previews show the team's own widget, nor in the Inbox, where the team chats with its own
  * customers: it isn't installed there, and if it came from another page it's closed (on a phone its open panel makes
  * the page inert) and hidden.
  */

@@ -9,7 +9,7 @@ import { serverCaller } from "@/server/trpc/server";
 export const metadata: Metadata = { title: "Docs home · Settings" };
 
 /**
- * Settings → Portal → Docs home: the heading at the top of the docs' home, and its popular articles; with another language
+ * Settings → Docs → Docs home: the heading at the top of the docs' home, and its popular articles; with another language
  * and a title or subtitle of the team's, their Translations (docs/plan.md, Languages, L15: without them, readers see the
  * portal's own words, already in their language).
  */

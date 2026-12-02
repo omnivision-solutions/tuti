@@ -6,7 +6,7 @@ import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "Who's asking · Settings" };
 
-/** Settings → Users → Who's asking: the property Feedback totals over each post's voters (was in Access). */
+/** Settings → Feedback and changelog → Who's asking: the property Feedback totals over each post's voters (was in Access). */
 export default async function AskingSettingsPage(props: PageProps<"/app/[project]/settings/asking">) {
   const { project: slug } = await props.params;
   // Owners and admins only (settings.asking's access): anyone else gets a 404.

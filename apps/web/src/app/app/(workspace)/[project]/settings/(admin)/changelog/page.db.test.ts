@@ -3,7 +3,6 @@ import { prisma } from "@tuti/db";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { ChangelogStyleForm } from "@/components/changelog";
-import { settingsGroups } from "@/lib/settings-pages";
 import { actAs, callerAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import ChangelogSettingsPage from "./page";
@@ -28,10 +27,9 @@ async function form() {
   return found as ReactElement<{ model: unknown }>;
 }
 
-test("without AI, the page is there with the cover only, and its link with the portal's pages", async () => {
+test("without AI, the page is there with the cover only", async () => {
   vi.stubEnv("OPENAI_API_KEY", "");
   expect((await form()).props.model).toBeNull();
-  expect(settingsGroups(slug, true).find((group) => group.title === "Portal")!.pages.map((page) => page.title)).toContain("Changelog");
 });
 
 test("the examples picked are in the changelog's order, newest first, whatever order they were picked in", async () => {

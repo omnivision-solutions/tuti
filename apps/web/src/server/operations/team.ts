@@ -239,7 +239,7 @@ export const changeTeamRole = defineOperation({
 /**
  * Takes `userId` off the team, if `actorId` (them, leaving, or whoever removes them) still may; the conversations
  * assigned to them become unassigned, the posts they owned have no owner, and the API keys they created are revoked
- * (they'd stop working anyway, without a role; revoked, they come off Settings → Developers and stay dead if the person
+ * (they'd stop working anyway, without a role; revoked, they come off Settings → API keys and webhooks and stay dead if the person
  * is invited back), as are the invites they sent. `refused` says why it may not.
  */
 async function removeFromTeam(

@@ -85,7 +85,7 @@ export const USAGE_FEATURES = [...AI_FEATURES, "duplicates", "screenshots", "ima
 export type UsageFeature = (typeof USAGE_FEATURES)[number];
 
 /**
- * A role is one kind of work a model does for a feature, and what a project picks a model for (each feature's page under Settings → AI).
+ * A role is one kind of work a model does for a feature, and what a project picks a model for (each feature's own page in Settings).
  * Code asks for a role, never a model: a feature's steps can be added, removed or reordered without a new setting,
  * as long as each names the role it works in. `feature` is what its requests are metered as; `tools`: an agent's
  * role, so only models with tool calls; `off`: a role a project may switch off.

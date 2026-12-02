@@ -45,7 +45,7 @@ test("The app's tabs say the page and the project, its pages keep out of search,
   await expect(owner).toHaveTitle("Acme $$ · Tuti");
   expect(await meta(owner, 'name="robots"')).toBe("noindex, nofollow");
   const api = await apiFor(owner, slug);
-  await expect(owner).toHaveTitle("Developers · Settings · Acme $$");
+  await expect(owner).toHaveTitle("API keys and webhooks · Settings · Acme $$");
   await api("/posts", { board: "feature-requests", title: "Dark mode" });
   await owner.goto(`/app/${slug}/inbox`);
   await expect(owner).toHaveTitle("Inbox · Acme $$");

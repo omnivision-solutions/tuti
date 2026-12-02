@@ -18,7 +18,7 @@ test("Tuti's own widget in the team app signs people in with their account once 
   await panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
   await expect(panel.getByRole("button", { name: "Sign in to post" })).toBeVisible();
 
-  // Not on Settings' Portal pages, whose previews show the project's own widget: opened there, the app doesn't install it…
+  // Not on Settings' pages with a preview, whose previews show the project's own widget: opened there, the app doesn't install it…
   const appLauncher = owner.locator('body > button[aria-controls="tuti-widget"]');
   const script = owner.locator('script[src*="/widget.js"]');
   const sidebar = owner.locator('[data-slot="sidebar"][data-state]');

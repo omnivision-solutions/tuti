@@ -1,9 +1,9 @@
 import { BookOpenIcon, CodeIcon, ListIcon, type LucideIcon, MessageSquareIcon, NavigationIcon, PaletteIcon, SearchIcon } from "lucide-react";
 
 /**
- * Settings' Portal pages (how the portal looks, each beside a preview of it), in the menu's order. `slug`: the page's
- * path under /settings. Customize's before (/customize/<slug> sends people on to them). No server imports: AppWidget
- * reads it in the browser.
+ * Settings' pages with a live preview beside them (how the portal looks). `slug`: the page's path under /settings.
+ * Customize's before (/customize/<slug> sends people on to them). Settings' menu has them in two groups (Portal and
+ * widget, Docs: `settingsGroups`). No server imports: AppWidget reads it in the browser.
  */
 export const PORTAL_PAGES: { slug: string; title: string; icon: LucideIcon }[] = [
   { slug: "branding", title: "Branding", icon: PaletteIcon },
@@ -15,10 +15,10 @@ export const PORTAL_PAGES: { slug: string; title: string; icon: LucideIcon }[] =
   { slug: "custom-code", title: "Custom code", icon: CodeIcon },
 ];
 
-/** A Portal page, by its slug. */
+/** A page with a preview, by its slug. */
 export function portalPage(slug: string) {
   return PORTAL_PAGES.find((page) => page.slug === slug)!;
 }
 
-/** Settings' Portal pages, whose previews show the project's own widget (AppWidget keeps Tuti's own out of them). */
+/** Settings' pages with a preview, whose previews show the project's own widget (AppWidget keeps Tuti's own out of them). */
 export const PORTAL_PAGE_PATH = new RegExp(`^/app/[^/]+/settings/(${PORTAL_PAGES.map((page) => page.slug).join("|")})(/|$)`);

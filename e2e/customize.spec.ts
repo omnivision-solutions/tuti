@@ -24,11 +24,11 @@ test("the team sets what readers can do with an article and the docs' home, seei
     await api(`/articles/${article.slug}/publish`, {});
   }
 
-  // How the portal looks is Settings' Portal group, each page beside a preview; Customize's old address lands on its first.
+  // How the portal looks is Settings' Portal and widget group, most pages beside a preview; Customize's old address lands on its first.
   await owner.goto(`/app/${slug}/customize`);
   await owner.waitForURL(`**/app/${slug}/settings/branding`);
-  const rail = owner.getByRole("navigation", { name: "Settings" }).getByRole("group", { name: "Portal", exact: true });
-  await expect(rail.getByRole("link")).toHaveText(["Branding", "Navigation", "Docs home", "Content actions", "Changelog", "Widget", "SEO", "Languages", "Custom code"]);
+  const rail = owner.getByRole("navigation", { name: "Settings" });
+  await expect(rail.getByRole("group", { name: "Portal and widget", exact: true }).getByRole("link")).toHaveText(["Branding", "Navigation", "Widget", "Domain", "SEO", "Languages", "Custom code"]);
   await expect(rail.getByRole("link", { name: "Branding" })).toHaveAttribute("aria-current", "page");
   await expect(owner.getByRole("region", { name: "Branding" }).getByRole("heading", { name: "Branding", level: 1 })).toBeVisible();
   // Each of Customize's old addresses lands on its page.
@@ -385,14 +385,13 @@ test("the team sends its old help center's addresses to the new docs", async ({ 
     const panes = document.querySelector('[data-slot="pane-layout"]')!.getBoundingClientRect();
     return [Math.round(panes.x - inset.x), Math.round(panes.right - inset.right)];
   })).toEqual([0, -8]);
-  // Settings' menu is a section pane beside the page's; the users' settings in a group of their own.
+  // Settings' menu is a section pane beside the page's, a group for each product and for what they share.
   const menu = owner.getByRole("navigation", { name: "Settings" });
   await expect(menu).toBeVisible();
-  for (const group of ["Project", "Portal", "Users", "Support"]) {
+  for (const group of ["Project", "Users and access", "Portal and widget", "Inbox", "Feedback and changelog", "Docs", "AI", "Developers"]) {
     await expect(menu.getByRole("group", { name: group, exact: true })).toBeVisible();
   }
-  await expect(menu.getByRole("group", { name: "Users", exact: true }).getByRole("link")).toHaveText(["Groups", "Who's asking", "User properties"]);
-  await expect(menu.getByRole("link")).toContainText(["General", "Team & roles", "Access", "Single sign-on", "Domain", "Branding", "Navigation", "Groups", "Who's asking", "User properties"]);
+  await expect(menu.getByRole("group", { name: "Users and access", exact: true }).getByRole("link")).toHaveText(["Access", "Single sign-on", "User properties", "Groups"]);
   await checkpoint(owner, "settings-panes", { fullPage: false });
   // And through a Portal page.
   await menu.getByRole("link", { name: "Branding" }).click();
