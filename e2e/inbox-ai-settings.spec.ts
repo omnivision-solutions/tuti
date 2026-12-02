@@ -52,14 +52,8 @@ test("an owner sets the Inbox's AI model and instructions for drafts, and Draft 
   await expect(aiModel.getByRole("radio", { name: "Best", exact: true })).toBeChecked();
   expect((await query(`SELECT "aiLevels" AS levels FROM project WHERE slug = $1`, [slug]))[0].levels).toEqual({ support: "best" });
 
-  // Translation's model (Translate conversations), its own setting beside it.
-  const translationModel = owner.getByRole("radiogroup", { name: "Translation model" });
-  await expect(translationModel.getByRole("radio", { name: "Balanced", exact: true })).toBeChecked();
-  await expect(translationModel).toHaveAccessibleDescription(/^Translation .+$/);
-  await translationModel.getByRole("radio", { name: "Best", exact: true }).click();
-  await expect(translationModel.getByRole("radio", { name: "Best", exact: true })).toBeChecked();
-  await expect.poll(async () => (await query(`SELECT "aiLevels" AS levels FROM project WHERE slug = $1`, [slug]))[0].levels).toEqual({ support: "best", translation: "best" });
-  await checkpoint(owner, "translation-model");
+  // Translation's model is picked beside its switch, on Settings → Inbox and email (inbox-translation.spec.ts), not here.
+  await expect(owner.getByRole("radiogroup", { name: "Translation model" })).toHaveCount(0);
 
   // The page's title stands alone: no line on what it's for beside it or above the cards.
   await owner.setViewportSize({ width: 1440, height: 900 });

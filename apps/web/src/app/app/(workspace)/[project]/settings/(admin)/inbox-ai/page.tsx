@@ -10,8 +10,9 @@ import { serverCaller } from "@/server/trpc/server";
 export const metadata: Metadata = { title: "AI replies · Settings" };
 
 /**
- * Settings → Inbox → AI replies: the AI model for the inbox's drafted replies and summaries, the one for translating conversations,
- * and the team's instructions for drafts. Only where the server has AI; the instructions only where it drafts (Draft with AI needs docs search too).
+ * Settings → Inbox → AI replies: the AI model for the inbox's drafted replies and summaries, and the team's instructions for drafts.
+ * Only where the server has AI; the instructions only where it drafts (Draft with AI needs docs search too). The model for
+ * translating conversations is beside its switch, on Settings → Inbox and email.
  */
 export default async function InboxAiSettingsPage(props: PageProps<"/app/[project]/settings/inbox-ai">) {
   const { project: slug } = await props.params;
@@ -20,18 +21,15 @@ export default async function InboxAiSettingsPage(props: PageProps<"/app/[projec
   }
   const trpc = await serverCaller();
   // Owners and admins only (settings.access): anyone else gets a 404.
-  const [, model, translation, { draftInstructions }] = await Promise.all([
+  const [, model, { draftInstructions }] = await Promise.all([
     trpc.settings.access({ project: slug }),
     trpc.aiModels.setting({ project: slug, group: "support" }),
-    // Translate conversations' role (docs/plan.md L22): the Inbox is what it translates.
-    trpc.aiModels.setting({ project: slug, group: "translation" }),
     trpc.support.get({ project: slug }),
   ]);
   return (
     <SettingsPane title="AI replies">
       <SettingsCard>
         <AiModelSetting {...model} />
-        <AiModelSetting {...translation} label="Translation model" />
         {answersEnabled() && (
           <SettingBlock>
             {/* Not keyed on what's saved: the form trims what it sends, so the box already shows what was saved. */}
