@@ -28,10 +28,12 @@ test("Settings' menu: a setting under the product it changes, the shared groups 
   expect(settingsGroups("acme", false)[0]!.pages[0]!.href).toBe("/app/acme/settings/team");
 });
 
-test("without AI on the server, AI replies and Autopilot leave the menu; AI answers and Screenshots stay", () => {
+test("without AI on the server, AI replies and Autopilot leave the menu; AI answers, Changelog and Screenshots stay", () => {
   vi.stubEnv("OPENAI_API_KEY", "");
   const groups = Object.fromEntries(menu(true).map(([title, ...pages]) => [title, pages]));
   expect(groups.Inbox).toEqual(["Inbox and email", "Workflows", "Spam"]);
   expect(groups.AI).toEqual(["Screenshots"]);
   expect(groups.Docs).toContain("AI answers");
+  // Its covers need no AI.
+  expect(groups["Feedback and changelog"]).toEqual(["Who's asking", "Changelog"]);
 });
