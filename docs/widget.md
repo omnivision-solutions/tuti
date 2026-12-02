@@ -57,7 +57,7 @@ And the **Panel**, what its Home shows:
   it still counts in `Tuti.unseen()`, for a dot of your own. With Feedback off, the
   docs' assistant doesn't offer "Post this as feedback"; with Messages off, it doesn't offer "Ask a
   person" either (here or on the portal), since the reply would show in Messages.
-- **AI answers first** (on by default; in Settings → Workflows): a new message in Messages starts
+- **AI answers first** (on by default; in Settings → AI replies): a new message in Messages starts
   a conversation the docs' AI answers first, in the thread, with its sources and thumbs, and
   follow-ups too. **Ask a person** under its answers hands the conversation to your team, with a
   short summary for you. Only where your server has AI answers and you've published articles; a

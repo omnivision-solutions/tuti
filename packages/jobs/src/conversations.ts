@@ -393,7 +393,7 @@ async function sendReplies(conversationId: string, domain: string, now: Date, lo
   }
   const { to, subdomain } = recipient;
   const address = (token?: string) => `support${token ? `+${token}` : ""}@${subdomain}.${domain}`;
-  // Who wrote it: a teammate, or the AI by the name the team gave it (Settings → Workflows → AI answers first, W14).
+  // Who wrote it: a teammate, or the AI by the name the team gave it (Settings → AI replies, W14).
   const nameOf = (m: (typeof messages)[number]) => m.authorUser?.name ?? (m.author === "AI" ? conversation.project.aiName : null);
   const teammate = nameOf(messages.at(-1)!);
   // From the team's own domain once SES has it verified (on a plan with it), else the project's support address.

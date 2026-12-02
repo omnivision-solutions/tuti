@@ -1,5 +1,7 @@
 "use client";
 
+import { ChevronRightIcon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -20,8 +22,9 @@ export const OFF_FOR: Record<Settings["offFor"][number], string> = {
 };
 
 /**
- * Settings → Workflows → AI answers first (docs/plan.md, Inbox automation, W14): what keeps it off right now, then its
- * switches for the widget and email and the name its emails come from, saved with the page's "Save changes".
+ * Settings → AI replies' "AI answers first" (docs/plan.md, Inbox automation, W14): what keeps it off right now, then its
+ * switches for the widget and email and the name its emails come from, saved with the page's "Save changes", and the
+ * way to Settings → AI answers, whose length, instructions and off-limits topics its replies follow.
  */
 export function AiFirstSettings({ projectSlug, projectName, settings, maxName }: { projectSlug: string; projectName: string; settings: Settings; maxName: number }) {
   const trpc = useTRPCClient();
@@ -47,7 +50,7 @@ export function AiFirstSettings({ projectSlug, projectName, settings, maxName }:
         </Alert>
       )}
       <form {...form} inert={pending} className="flex flex-col gap-2">
-        <SettingsCard>
+        <SettingsCard title="AI answers first">
           <SettingRow label="Widget" htmlFor="ai-first-widget" inline>
             <Switch id="ai-first-widget" name="widget" defaultChecked={settings.widget} />
           </SettingRow>
@@ -57,6 +60,16 @@ export function AiFirstSettings({ projectSlug, projectName, settings, maxName }:
           <SettingRow label="Name on emails" htmlFor="ai-first-name" inline>
             <Input id="ai-first-name" name="name" defaultValue={settings.name ?? ""} maxLength={maxName} placeholder={projectName} autoComplete="off" className="w-28 @min-[20rem]/settings:w-40" />
           </SettingRow>
+          <Link
+            href={`/app/${projectSlug}/settings/ai-answers`}
+            className="flex w-full items-center gap-3 rounded-b-xl px-4 py-3.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @min-[34rem]/settings:px-5"
+          >
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="font-medium">How it answers</span>
+              <span className="text-sm text-muted-foreground">Length, instructions and off-limits topics, shared with your docs.</span>
+            </span>
+            <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          </Link>
         </SettingsCard>
         {state.error && <FieldError>{state.error}</FieldError>}
       </form>

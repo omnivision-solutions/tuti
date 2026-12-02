@@ -3,16 +3,20 @@ import { aiEnabled, answersEnabled } from "@tuti/shared";
 import { notFound } from "next/navigation";
 
 import { AiModelSetting } from "@/components/ai-model-setting";
+import { AiFirstSettings } from "@/components/inbox/ai-first-settings";
 import { DraftInstructionsForm } from "@/components/inbox/support-settings";
 import { SettingBlock, SettingsCard, SettingsPane } from "@/components/settings-card";
+import { MAX_AI_NAME } from "@/server/operations/ai-first";
 import { serverCaller } from "@/server/trpc/server";
 
 export const metadata: Metadata = { title: "AI replies · Settings" };
 
 /**
- * Settings → Inbox → AI replies: the AI model for the inbox's drafted replies and summaries, and the team's instructions for drafts.
- * Only where the server has AI; the instructions only where it drafts (Draft with AI needs docs search too). The model for
- * translating conversations is beside its switch, on Settings → Inbox and email.
+ * Settings → Inbox → AI replies, how the AI replies to the team's users. "AI answers first" (the workflows' built-in
+ * step, W14): where it answers before the team and under what name, only where the server has AI answers. "Drafts": the
+ * AI model for the inbox's drafted replies and summaries, and the team's instructions for drafts (only where it drafts:
+ * Draft with AI needs docs search too). Each card is a form of its own, both saved by the page's "Save changes".
+ * Only where the server has AI. The model for translating conversations is beside its switch, on Settings → Inbox and email.
  */
 export default async function InboxAiSettingsPage(props: PageProps<"/app/[project]/settings/inbox-ai">) {
   const { project: slug } = await props.params;
@@ -21,14 +25,17 @@ export default async function InboxAiSettingsPage(props: PageProps<"/app/[projec
   }
   const trpc = await serverCaller();
   // Owners and admins only (settings.access): anyone else gets a 404.
-  const [, model, { draftInstructions }] = await Promise.all([
+  const [, model, { draftInstructions }, aiFirst, project] = await Promise.all([
     trpc.settings.access({ project: slug }),
     trpc.aiModels.setting({ project: slug, group: "support" }),
     trpc.support.get({ project: slug }),
+    trpc.aiFirst.get({ project: slug }),
+    trpc.project.get({ project: slug }),
   ]);
   return (
     <SettingsPane title="AI replies">
-      <SettingsCard>
+      {!aiFirst.offFor.includes("no_ai_answers") && <AiFirstSettings projectSlug={slug} projectName={project.name} settings={aiFirst} maxName={MAX_AI_NAME} />}
+      <SettingsCard title="Drafts">
         <AiModelSetting {...model} />
         {answersEnabled() && (
           <SettingBlock>
