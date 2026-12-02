@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 import { emailConfigured } from "@tuti/email";
-import { codeChangesEnabled } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
 import { cookies } from "next/headers";
 
 import { AccountForms } from "@/components/account-forms";
-import { AutopilotEmailsChoice } from "@/components/autopilot-settings";
 import { PaneLayout } from "@/components/pane";
-import { SettingsCard, SettingsPane } from "@/components/settings-card";
+import { SettingsPane } from "@/components/settings-card";
 import { LAST_PROJECT_COOKIE } from "@/lib/last-project";
 import { SOCIAL_PROVIDER_NAMES, type SocialProvider } from "@/lib/social-sign-in";
 import { serverCaller } from "@/server/trpc/server";
@@ -47,11 +45,6 @@ export default async function AccountPage() {
                   : undefined
               }
             />
-            {codeChangesEnabled() && (
-              <SettingsCard title="Notifications">
-                <AutopilotEmailsChoice choice={user.autopilotEmails} timeZone={user.autopilotTimeZone} />
-              </SettingsCard>
-            )}
       </SettingsPane>
     </PaneLayout>
   );

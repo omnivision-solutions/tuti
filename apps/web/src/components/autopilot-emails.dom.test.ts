@@ -35,3 +35,13 @@ test("a pick saved before a queued one is refused: the page is refreshed as save
   expect(radio("DIGEST").checked).toBe(true);
   expect(refresh).toHaveBeenCalledTimes(1);
 });
+
+test("the choice and its time zone saved elsewhere show once the page refreshes under the open row", async () => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  const root = createRoot(box);
+  await act(async () => root.render(h(AutopilotEmailsChoice, { choice: "OFF", timeZone: null })));
+  await act(async () => root.render(h(AutopilotEmailsChoice, { choice: "DIGEST", timeZone: "Pacific/Chatham" })));
+  expect(box.querySelector<HTMLInputElement>('input[value="DIGEST"]')!.checked).toBe(true);
+  expect(box.textContent).toContain("Daily at 8 am (Pacific/Chatham).");
+});

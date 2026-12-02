@@ -535,7 +535,7 @@ export async function sendAutopilotEmails(now = new Date()): Promise<number> {
       try {
         await sendEmail({
           to: mine[0]!.user.email,
-          ...autopilotEmail({ projectName: project.name, changes, totals, more: five.more(), autopilotUrl: `${appOrigin()}/app/${project.slug}/autopilot`, accountUrl: `${appOrigin()}/app/account` }),
+          ...autopilotEmail({ projectName: project.name, changes, totals, more: five.more(), autopilotUrl: `${appOrigin()}/app/${project.slug}/autopilot`, emailsUrl: `${appOrigin()}/app/${project.slug}/autopilot?emails` }),
         });
       } catch (error) {
         // Not sent: tried again once its claim lapses (CLAIM_MINUTES on); the others still go. The mail server
@@ -746,7 +746,7 @@ export async function sendAutopilotDigests(now = new Date()): Promise<number> {
               more: five.more(),
               digest: true,
               autopilotUrl: `${appOrigin()}/app/${project.slug}/autopilot`,
-              accountUrl: `${appOrigin()}/app/account`,
+              emailsUrl: `${appOrigin()}/app/${project.slug}/autopilot?emails`,
             }),
           });
         } catch (error) {

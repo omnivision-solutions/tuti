@@ -1,8 +1,9 @@
+import { codeChangesEnabled } from "@tuti/shared";
 import { cn } from "cn";
 import { ClockIcon } from "lucide-react";
 import Link from "next/link";
 
-import { AutopilotPanes, ChangeLink } from "@/components/autopilot-list";
+import { AutopilotOptions, AutopilotPanes, ChangeLink } from "@/components/autopilot-list";
 import { CollectionIcon } from "@/components/collection-icon";
 import { AnalyseCodeChangeButton } from "@/components/code-changes";
 import { GoesOut } from "@/components/goes-out";
@@ -27,7 +28,12 @@ const SECTIONS = { feedback: "Feedback", help_center: "Help center" } as const;
  */
 export default async function AutopilotLayout({ children, params }: LayoutProps<"/app/[project]/autopilot">) {
   const { project: slug } = await params;
-  const { toReview: targets, reviewed: decided, changes, waiting, included } = await (await serverCaller()).autopilot.list({ project: slug });
+  const caller = await serverCaller();
+  // Their own emails choice, in the list's options: where this server has Autopilot (whatever the project's plan: it's one choice for all their projects).
+  const [{ toReview: targets, reviewed: decided, changes, waiting, included }, me] = await Promise.all([
+    caller.autopilot.list({ project: slug }),
+    codeChangesEnabled() ? caller.account.get({}) : null,
+  ]);
   // A post or article, in its board or collection: its title (the whole row opens it; cut to a line, in full on hover)
   // and its badge, and when its updates go out by themselves.
   const targetRow = (target: AutopilotTarget) => ({
@@ -164,6 +170,7 @@ export default async function AutopilotLayout({ children, params }: LayoutProps<
       activity={changes.filter((change) => change.state !== "nothing_to_do" || change.waiting > 0).map(row)}
       nothingToDo={changes.filter((change) => change.state === "nothing_to_do" && change.waiting === 0).map(row)}
       unread={changes.filter((change) => change.state === "analysing" || change.state === "failed" || change.state === "paused").length}
+      options={me && <AutopilotOptions choice={me.autopilotEmails} timeZone={me.autopilotTimeZone} />}
     >
       {children}
     </AutopilotPanes>

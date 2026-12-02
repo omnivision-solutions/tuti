@@ -143,6 +143,8 @@ test("the email: what goes out by itself and when, what needs you (Edit on its p
   expect(email!.html).toContain(`/app/${project.slug}/autopilot/activity/${one.id}"`);
   const waiting = await prisma.codeChangeAction.findFirstOrThrow({ where: { codeChangeId: one.id, kind: "RESOLVES" }, select: { id: true, postId: true } });
   expect(email!.html).toContain(`/app/${project.slug}/autopilot/feedback/${waiting.postId}"`);
+  // "Choose when you hear from it": the project's Autopilot, its emails choice open.
+  expect(email!.html).toContain(`/app/${project.slug}/autopilot?emails"`);
   // Once.
   expect(await sendAutopilotEmails(later())).toBe(0);
   expect(await prisma.autopilotNotice.count({ where: { codeChangeId: one.id, sentAt: { not: null } } })).toBe(1);
@@ -961,6 +963,7 @@ test("the daily digest: in their morning (their browser's time zone), once a day
   const [digest] = to(owner);
   expect(digest!.subject).toBe("1 still needs you · Add a dark theme");
   expect(digest!.text).toMatch(/1 Still needs your approval[\s\S]*Completes the post Dark mode \d+\s+90% sure/);
+  expect(digest!.html).toContain(`/app/${project.slug}/autopilot?emails"`);
   // A day the sweep ran late (11:00 in Berlin): still that day's, once.
   expect(await sendAutopilotDigests(new Date("2026-11-03T10:00:00Z"))).toBe(1);
   expect(await sendAutopilotDigests(new Date("2026-11-03T10:01:00Z"))).toBe(0);

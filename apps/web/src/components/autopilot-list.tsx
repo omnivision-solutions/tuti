@@ -7,7 +7,11 @@ import { usePathname, useRouter, useSearchParams, useSelectedLayoutSegments } fr
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
+import { AutopilotEmailsChoice } from "@/components/autopilot-settings";
+import { ConversationMore } from "@/components/inbox/more-actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { ItemList } from "@/components/item-list";
 import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
 import { pillClass } from "@/components/filter-pills";
@@ -97,6 +101,41 @@ export function ChangeLink({ href, title, className, children }: { href: string;
 }
 
 /**
+ * The list header's "Autopilot options": the signed-in teammate's own choices. "Autopilot emails" opens the choice in
+ * a dialog, as its emails' footer link does (`?emails`, dropped from the address once it's closed).
+ */
+export function AutopilotOptions(props: Parameters<typeof AutopilotEmailsChoice>[0]) {
+  const pathname = usePathname();
+  const asked = useSearchParams().has("emails");
+  const [open, setOpen] = useState(asked);
+  return (
+    <ConversationMore label="Autopilot options">
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next && asked) {
+            window.history.replaceState(null, "", pathname);
+          }
+        }}
+      >
+        <DropdownMenuItem onClick={() => setOpen(true)}>Autopilot emails</DropdownMenuItem>
+        {/* Named by the row's own label. It opens on the choice as it is, and hands focus back to the options' button
+            (the menu's item is hidden in its closed menu). */}
+        <DialogContent
+          aria-labelledby="autopilot-emails"
+          initialFocus={() => document.querySelector<HTMLElement>('input[name="autopilotEmails"]:checked')}
+          finalFocus={() => document.querySelector<HTMLElement>('button[aria-label="Autopilot options"]') ?? true}
+          className="@container/settings p-0"
+        >
+          <AutopilotEmailsChoice {...props} />
+        </DialogContent>
+      </Dialog>
+    </ConversationMore>
+  );
+}
+
+/**
  * Autopilot's three panes: a column of what it updates (To review, then Reviewed, each in two sections: Feedback, then
  * Help center), and Activity, every merged pull request (those with nothing to do folded away); the open one's page
  * beside it. Once the open one is reviewed, the next one to review opens. On phones and tablets, the list or the page.
@@ -108,6 +147,7 @@ export function AutopilotPanes({
   activity,
   nothingToDo,
   unread,
+  options,
   children,
 }: {
   projectSlug: string;
@@ -117,6 +157,8 @@ export function AutopilotPanes({
   nothingToDo: Row[];
   /** Pull requests not read yet (being read, failed or paused), under Activity. */
   unread: number;
+  /** The list header's options (AutopilotOptions), where this server has Autopilot. */
+  options?: ReactNode;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -285,7 +327,7 @@ export function AutopilotPanes({
         <aside ref={aside} aria-label="Changes" data-empty={empty || undefined} className="group/list flex min-h-0 flex-1 flex-col">
           <Tabs value={tab} onValueChange={pick} className="min-h-0 flex-1 gap-0">
             {/* The page's heading while none is open beside it; the open one's title is, then. */}
-            <PaneHeader title="Autopilot" level={listed ? 1 : 2} />
+            <PaneHeader title="Autopilot" level={listed ? 1 : 2} actions={options} />
             {/* Its views as pills, a row of their own: the list is too narrow for them beside its title. */}
             <TabsList className="w-full shrink-0 group-data-empty/list:@max-[61rem]/app:hidden justify-start gap-1.5 rounded-none border-b bg-transparent px-3 py-2.5 text-foreground @min-[48rem]/app:px-4">
               <TabsTrigger value="review" className={PILL}>

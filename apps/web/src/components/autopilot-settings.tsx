@@ -341,7 +341,7 @@ export function AutopilotRecipientsForm({
   const rest = members.filter((member) => !picked.told.includes(member.userId));
   return (
     <>
-      <SettingRow label="Owners" info="Owners always hear when something customers see goes out by itself. Everyone picks how often they get these emails in their account settings." inline>
+      <SettingRow label="Owners" info="Owners always hear when something customers see goes out by itself. Everyone picks how often they get these emails in Autopilot's options." inline>
         <span className="text-sm text-muted-foreground">Always</span>
       </SettingRow>
       <SettingRow label="Admins" htmlFor="autopilot-tell-admins" inline>
@@ -411,7 +411,7 @@ const EMAILS = [
 ] as const;
 
 /**
- * Account → Notifications' "Autopilot emails" row: as each change is analysed, a daily digest, or off. Saved as it's
+ * "Autopilot emails", in Autopilot's options (AutopilotOptions): as each change is analysed, a daily digest, or off. Saved as it's
  * picked; one picked while another is on its way is saved after it (the options stay focusable).
  */
 export function AutopilotEmailsChoice({ choice, timeZone }: { choice: "AS_THEY_HAPPEN" | "DIGEST" | "OFF"; timeZone: string | null }) {

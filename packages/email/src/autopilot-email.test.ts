@@ -36,7 +36,7 @@ const props = {
   totals: { goesOut: 1, wentOut: 0, needsYou: 1, done: 1, first: "in 24 hours" },
   more: 0,
   autopilotUrl: "https://app.example.com/autopilot",
-  accountUrl: "https://app.example.com/account",
+  emailsUrl: "https://app.example.com/app/acme/autopilot?emails",
 };
 
 test("Autopilot's email: from Tuti Autopilot, what needs you first in a short subject, the updates by name under it, an overview's tiles, then each list's cards with how sure, edits as lines", async () => {
