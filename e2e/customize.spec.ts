@@ -44,9 +44,9 @@ test("the team sets what readers can do with an article and the docs' home, seei
   const mode = owner.getByRole("group", { name: "Preview mode" });
   await size.getByRole("button", { name: "Phone" }).click();
   await mode.getByRole("button", { name: "Dark mode" }).click();
-  // Settings → Content actions, beside one of the docs' articles.
-  await rail.getByRole("link", { name: "Content actions" }).click();
-  await expect(owner.getByRole("heading", { name: "Content actions", level: 1 })).toBeVisible();
+  // Settings → Article page, beside one of the docs' articles.
+  await rail.getByRole("link", { name: "Article page" }).click();
+  await expect(owner.getByRole("heading", { name: "Article page", level: 1 })).toBeVisible();
   await expect(size.getByRole("button", { name: "Phone" })).toHaveAttribute("aria-pressed", "true");
   await expect(mode.getByRole("button", { name: "Dark mode" })).toHaveAttribute("aria-pressed", "true");
   // And so does the preview itself: laid out at a phone's width, dark.
@@ -98,7 +98,7 @@ test("the team sets what readers can do with an article and the docs' home, seei
   const actionsSaved = trpcRequest(owner, "branding.update");
   await owner.getByRole("button", { name: "Save changes" }).click();
   await actionsSaved;
-  await expect(owner.getByText("Content actions saved")).toBeVisible();
+  await expect(owner.getByText("Article page saved")).toBeVisible();
 
   // Readers get the same.
   const visitor = await newPerson(browser, portalUrl(slug));
