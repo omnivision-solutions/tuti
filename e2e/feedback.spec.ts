@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 
 import { expect, type Locator, test } from "./fixtures";
 import pg from "pg";
@@ -1106,10 +1106,11 @@ test("a board's posts are rows, in Trending, Top or New order, and its search na
   }
 });
 
-test("on wide screens a board has a sidebar: the boards with their counts and the latest shipped; Get updates is a bell in its card; your votes are filled in, and Mine lists yours", async ({
-  browser,
-}, testInfo) => {
-  const checkpoint = checkpoints(testInfo);
+/**
+ * A project with two boards, three ideas on Feature requests (Sync contacts shipped) and one on Bug reports; Ada has
+ * posted Slack alerts and voted for Calendar sync, from its row.
+ */
+async function boardWithVotes(browser: Browser) {
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Tess Team");
   await createProject(team, "Acme", slug);
@@ -1127,16 +1128,24 @@ test("on wide screens a board has a sidebar: the boards with their counts and th
   await api("/posts/3", { status: "completed" }, "PATCH");
   await api("/posts", { board: "bugs", title: "Crash on save" });
 
-  // Ada posts an idea and votes for another, from its row: her vote is filled in, and stays so.
   const ada = await signUp(browser, portalUrl(slug), "Ada");
   await ada.setViewportSize({ width: 1280, height: 900 });
   await ada.goto("/feedback/feature-requests");
   await postFeedback(ada, "Slack alerts");
-  const main = ada.getByRole("main");
-  const rowOf = (title: string) => main.getByRole("listitem").filter({ has: ada.getByRole("link", { name: title, exact: true }) });
+  const rowOf = (title: string) => ada.getByRole("main").getByRole("listitem").filter({ has: ada.getByRole("link", { name: title, exact: true }) });
   await rowOf("Calendar sync").getByRole("button", { name: "Upvote" }).click();
   // Saved once it's back (it's off while the vote is sent).
   await expect(rowOf("Calendar sync").getByRole("button", { name: "Remove vote" })).toBeEnabled();
+  return { slug, ada, rowOf };
+}
+
+test("on wide screens a board has a sidebar: the boards with their counts and the latest shipped; Get updates is a bell in its card; your votes are filled in, and Mine lists yours", async ({
+  browser,
+}, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  // Ada posts an idea and votes for another, from its row: her vote is filled in, and stays so.
+  const { slug, ada, rowOf } = await boardWithVotes(browser);
+  const main = ada.getByRole("main");
   await ada.reload();
   const voted = rowOf("Calendar sync").getByRole("button", { name: "Remove vote" });
   const notVoted = rowOf("Dark mode").getByRole("button", { name: "Upvote" });
@@ -1217,6 +1226,11 @@ test("on wide screens a board has a sidebar: the boards with their counts and th
   await expect(shippedRow.getByRole("button")).toHaveCount(0);
   await expect(shippedRow.getByText(/^\d+ votes?$/)).toBeAttached();
   await expect(visitor.getByRole("main").getByRole("listitem").filter({ hasText: "Calendar sync" }).getByRole("link", { name: /^Sign in to vote/ })).toBeVisible();
+});
+
+test("a board on a phone has no sidebar, light and dark: the latest shipped and Get updates are under the list", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const { slug, ada } = await boardWithVotes(browser);
 
   // On a phone no sidebar: the board's pills are above, the latest shipped and Get updates under the list, and nothing runs off the side. Light and dark.
   const signedIn = await ada.context().storageState();
@@ -1260,10 +1274,19 @@ test("on wide screens a board has a sidebar: the boards with their counts and th
       await checkpoint(page, `portal-board-sidebar-${width === 390 ? "phone" : "desktop"}-${colorScheme}`);
     }
   }
+});
 
-  // More boards than a phone's width, one with a long name: the switcher pill names the board and lists them all.
+test("with more boards than a phone's width, one with a long name, the switcher pill names the board and lists them all", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Tess Team");
+  await createProject(team, "Acme", slug);
   const more = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
   await more.connect();
+  await more.query(
+    `INSERT INTO board (id, "projectId", slug, name, "createdAt", "updatedAt") SELECT 'e2e-bugs-' || id, id, 'bugs', 'Bug reports', now(), now() FROM project WHERE slug = $1`,
+    [slug],
+  );
   // Eight more boards, a second apart so their order is theirs, then Integrations last.
   await more.query(
     `INSERT INTO board (id, "projectId", slug, name, "createdAt", "updatedAt") SELECT 'e2e-more-' || n || '-' || id, id, 'more-' || n, 'More ideas ' || n, now() + n * interval '1 second', now() FROM project, generate_series(1, 8) n WHERE slug = $1`,
@@ -1274,6 +1297,7 @@ test("on wide screens a board has a sidebar: the boards with their counts and th
     [slug],
   );
   await more.end();
+  const visitor = await newPerson(browser, portalUrl(slug));
   await visitor.setViewportSize({ width: 390, height: 844 });
   await visitor.goto("/feedback/integrations");
   const switcher = visitor.getByRole("button", { name: "Board: Integrations and the public API" });
