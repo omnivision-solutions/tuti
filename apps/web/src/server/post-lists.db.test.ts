@@ -237,7 +237,7 @@ test("Who's asking: each post's voters' total of the number property the team pi
   await caller.project.update({ project: project.slug, askingProperty: "mrr" });
   await expect(caller.project.update({ project: project.slug, askingProperty: " " })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Pick one of your users' properties" });
   // And the page reads it back, with the users' number properties.
-  expect(await caller.settings.asking({ project: project.slug })).toMatchObject({ property: "mrr", properties: ["mrr"] });
+  expect(await caller.settings.asking({ project: project.slug })).toMatchObject({ property: "mrr", properties: ["mrr"], boards: project.boards.length });
   expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).askingProperty).toBe("mrr");
   const totals = await voterTotals(project.id, "mrr", [sso.id, exports.id, quiet.id]);
   expect(new Map(totals)).toEqual(new Map([[sso.id, 1500.5], [quiet.id, 99]]));

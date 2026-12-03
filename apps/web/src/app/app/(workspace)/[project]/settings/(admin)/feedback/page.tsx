@@ -12,9 +12,8 @@ export const metadata: Metadata = { title: "Feedback · Settings" };
 /** Settings → Feedback and changelog → Feedback: the way to its boards (Feedback → Boards), and the property Feedback totals over each post's voters. */
 export default async function FeedbackSettingsPage(props: PageProps<"/app/[project]/settings/feedback">) {
   const { project: slug } = await props.params;
-  const caller = await serverCaller();
   // Owners and admins only (settings.asking's access): anyone else gets a 404. Every board counts, one turned off too.
-  const [{ property, properties, formats }, { boards }] = await Promise.all([caller.settings.asking({ project: slug }), caller.feedback.menu({ project: slug, counts: false })]);
+  const { property, properties, formats, boards } = await (await serverCaller()).settings.asking({ project: slug });
   return (
     <SettingsPane title="Feedback">
       <SettingsCard>
@@ -24,7 +23,7 @@ export default async function FeedbackSettingsPage(props: PageProps<"/app/[proje
         >
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="font-medium">Boards</span>
-            <span className="text-sm text-muted-foreground">{plural(boards.length, "board")}</span>
+            <span className="text-sm text-muted-foreground">{plural(boards, "board")}</span>
           </span>
           <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
         </Link>
