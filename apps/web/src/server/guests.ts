@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
-import { lockProject, placeholderEmail } from "@tuti/jobs";
+import { GUEST_LIMIT_WINDOW_MS, lockProject, placeholderEmail } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { headers } from "next/headers";
 
@@ -61,7 +61,7 @@ export async function guestUser(context: { actor: Actor; projectId: string }, ki
   const key = actor.guest;
   const typed = { ...(details.name && { name: details.name }), ...(details.email && { guestEmail: details.email }) };
   const client = await clientHash(await headers());
-  const since = new Date(Date.now() - 60 * 60 * 1000);
+  const since = new Date(Date.now() - GUEST_LIMIT_WINDOW_MS);
   const guest = await prisma.$transaction(async (tx) => {
     // One at a time per project, so actions at once can't overrun the limits together (nor make the guest twice).
     await lockProject(tx, projectId);
@@ -86,8 +86,7 @@ export async function guestUser(context: { actor: Actor; projectId: string }, ki
   if (limited) {
     throw new OperationError(429, "rate_limited", LIMITED[kind]);
   }
-  // Older rows count for nothing now.
-  await prisma.guestAction.deleteMany({ where: { createdAt: { lt: since } } }).catch((error: unknown) => log.warn("Clearing old guest actions failed", { error }));
+  // Older rows count for nothing now: the hourly cleanupMedia job clears them.
   return guest!.id;
 }
 
@@ -157,6 +156,8 @@ async function handOverGuest(from: string, userId: string) {
       return;
     }
   }
+  // Still writing or voting all along: they stay a guest, and it's said.
+  log.error("Handing a guest's posts and votes over on sign-in gave up: they kept changing", { guestId: from, userId });
 }
 
 /** The guest an operation's caller already is (guestUser made them), for what follows an action (an upload's finish); 401 for none. */

@@ -181,6 +181,9 @@ describe("with guests on", () => {
     // An hour on, the guest may post again.
     await prisma.guestAction.updateMany({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 61 * 60_000) } });
     await expect(one.post("Next hour")).resolves.toMatchObject({ title: "Next hour" });
+    // The hourly cleanup clears what counts for nothing now, and only that.
+    expect(await handlers.cleanupMedia({}, log)).toMatchObject({ guestActions: 10 });
+    expect(await prisma.guestAction.count({ where: { projectId: project.id } })).toBe(1);
   });
 
   test("a guest uploads an image as themselves, found again to finish it, up to their limit an hour", async () => {

@@ -13,7 +13,7 @@ import { magicLink } from "better-auth/plugins/magic-link";
 
 import { portalAddress, requestTarget, sessionBinding, sessionWorksOn, siteMount } from "@/server/custom-domains";
 
-import { APP_ORIGIN, appSignIn, noAccountFromApp } from "./app-sign-in";
+import { APP_ORIGIN, appSignIn, noAccountFromApp, startedByApp } from "./app-sign-in";
 import { appPortalMount } from "@/lib/app-portal";
 import { CLIENT_IP_HEADER, withClientIp } from "@/lib/client-ip";
 import { allowedHostPatterns, appUrl, portalTemplate } from "@/lib/hosts";
@@ -193,13 +193,13 @@ const signedUpHere = (headers: Headers | null | undefined, userId: string) => {
 /**
  * Whether the browser itself started a new session's sign-in, so its reader cookie is the guest who's signing in
  * (Session.startedHere): a password sign-in or sign-up (a POST from the page's own site), OAuth's callbacks (tied to the
- * browser by their state cookie), and a verification link opened in the browser that signed up (signedUpHere). Never a
+ * browser by their state cookie; never one the mobile app started, whose browser keeps no session), and a verification link opened in the browser that signed up (signedUpHere). Never a
  * link that signs in whoever made it (someone else's verification link, a sign-in link, single sign-on's /sso/jwt,
  * support's sign-in as a customer): opened in a guest's browser, it would hand the guest to someone else. The portal's
  * hand-off (/continue/callback) is as the app session it came from was (portal-handoff.ts), since its state cookie
  * proves only that this browser clicked through, not that it started that session.
  */
-function startedHere(ctx: { path?: string; headers?: Headers } | null | undefined, session: { userId: string; startedHere?: unknown }): boolean {
+async function startedHere(ctx: { path?: string; headers?: Headers } | null | undefined, session: { userId: string; startedHere?: unknown }): Promise<boolean> {
   const path = ctx?.path ?? "";
   if (path === "/continue/callback") {
     return session.startedHere === true;
@@ -207,7 +207,11 @@ function startedHere(ctx: { path?: string; headers?: Headers } | null | undefine
   if (path === "/verify-email") {
     return signedUpHere(ctx?.headers, session.userId);
   }
-  return ["/sign-in/email", "/sign-up/email"].includes(path) || path.startsWith("/callback/") || path.startsWith("/oauth2/callback/");
+  if (path.startsWith("/callback/") || path.startsWith("/oauth2/callback/")) {
+    // Not one the mobile app started (app-sign-in.ts): any browser can carry its state, and keeps no session of it.
+    return !(await startedByApp());
+  }
+  return ["/sign-in/email", "/sign-up/email"].includes(path);
 }
 
 /** A new session's hand-over of the browser's guests (server/guests.ts), where the browser started it itself. */
@@ -388,7 +392,7 @@ export const auth = betterAuth({
           data: {
             ...session,
             boundTo: await sessionBinding(ctx?.headers?.get("host") ?? null),
-            startedHere: startedHere(ctx, session),
+            startedHere: await startedHere(ctx, session),
           },
         }),
         // Signed in from the browser a guest was in (its reader cookie): what the guest did becomes theirs (server/guests.ts).

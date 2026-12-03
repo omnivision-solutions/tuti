@@ -88,14 +88,19 @@ type AppSignIn = { challenge: string; provider: unknown };
 const appSignInOf = (state: unknown) => (state as { serverContext?: { app?: Partial<AppSignIn> } } | null)?.serverContext?.app;
 
 /**
+ * Whether the sign-in under way is a Google or GitHub one the app started (its state's server context): its browser,
+ * any browser that went through /expo-authorization-proxy, keeps no session of it.
+ */
+export const startedByApp = async () => !!appSignInOf(await getOAuthState().catch(() => null));
+
+/**
  * For `databaseHooks.user.create.before` (server/auth/auth.ts): the app has no sign-up, so a Google or GitHub sign-in it
  * started makes no account. Someone new goes back to the app with this error, to make their account on the web first.
  * Every other way an account is made, the web's Continue with Google and GitHub among them, is as it was.
  */
 export async function noAccountFromApp() {
   // No sign-in under way (an account made outside a request): nothing to read.
-  const state = await getOAuthState().catch(() => null);
-  if (appSignInOf(state)) {
+  if (await startedByApp()) {
     throw new APIError("FORBIDDEN", { code: "signup_disabled", message: "There's no account for this address yet. Create one on the web first." });
   }
 }
