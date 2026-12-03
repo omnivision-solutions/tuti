@@ -189,6 +189,13 @@ test("a deleted user leaves their companies; the companies stay", async () => {
   await call(deleteUser, team(), { user: "ada" });
   expect(await memberships()).toEqual([]);
   expect(await companies()).toEqual([{ externalId: null, name: "Acme" }]);
+  // One a release before this one deleted kept theirs: not counted.
+  await sync([{ id: "bea", properties: { company: "Acme" } }]);
+  const acme = await upsert({ name: "Acme" });
+  expect(acme.users).toBe(1);
+  const bea = await prisma.ssoIdentity.findFirstOrThrow({ where: { projectId: project.id, externalId: "bea" } });
+  await prisma.user.update({ where: { id: bea.userId }, data: { deletedAt: new Date() } });
+  expect((await call(getCompany, team(), { company: acme.id })).users).toBe(0);
 });
 
 /** Holds a transaction open after `work` (its locks held) until the returned `release` is called. */

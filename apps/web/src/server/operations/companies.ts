@@ -40,8 +40,11 @@ async function companyView(projectId: string, id: string) {
   if (!company) {
     throw new OperationError(404, "not_found", "There's no such company");
   }
-  // Each person once, though more than one source put them there.
-  const [{ users }] = await prisma.$queryRaw<[{ users: number }]>`SELECT count(DISTINCT "userId")::int AS users FROM company_member WHERE "companyId" = ${id}`;
+  // Each person once, though more than one source put them there; not one deleted (a release before CO1's users.delete
+  // left their memberships).
+  const [{ users }] = await prisma.$queryRaw<[{ users: number }]>`
+    SELECT count(DISTINCT m."userId")::int AS users FROM company_member m JOIN "user" u ON u.id = m."userId"
+    WHERE m."companyId" = ${id} AND u."deletedAt" IS NULL`;
   return { ...company, properties: storedProperties(company.properties), users };
 }
 
