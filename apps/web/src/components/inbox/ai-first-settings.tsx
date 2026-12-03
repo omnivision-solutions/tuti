@@ -34,7 +34,10 @@ export function AiFirstSettings({ projectSlug, projectName, settings, maxName }:
       try {
         await trpc.aiFirst.update.mutate({ project: projectSlug, widget: formData.get("widget") === "on", email: formData.get("email") === "on", name: String(formData.get("name") ?? "") });
       } catch (error) {
-        return { error: errorMessage(error) };
+        // In a toast too, as the drafts' form does: saved with it, this card may be off the screen.
+        const said = errorMessage(error);
+        toast.error(said);
+        return { error: said };
       }
       toast.success("AI answers first saved");
       router.refresh();
