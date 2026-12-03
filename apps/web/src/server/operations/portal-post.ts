@@ -72,6 +72,8 @@ export const getPortalPost = defineOperation({
         team: z.boolean(),
         likes: z.number(),
         liked: z.boolean(),
+        /** The one the team pinned (posts.pinComment): first in the list. */
+        pinned: z.boolean(),
       }),
     ),
     events: z.array(z.object({ id: z.string(), from: z.enum(POST_STATUSES), to: z.enum(POST_STATUSES), createdAt: date })),
@@ -178,13 +180,17 @@ export const getPortalPost = defineOperation({
         board,
         author: { name: author.name, image: author.image },
       },
-      comments: comments.map(({ _count, likes, author: by, ...comment }) => ({
-        ...comment,
-        author: { name: by.name, image: by.image },
-        team: team.has(by.id),
-        likes: _count.likes,
-        liked: likes.length > 0,
-      })),
+      // The pinned one first (its replies stay in their order: the page puts them under it).
+      comments: comments
+        .map(({ _count, likes, author: by, ...comment }) => ({
+          ...comment,
+          author: { name: by.name, image: by.image },
+          team: team.has(by.id),
+          likes: _count.likes,
+          liked: likes.length > 0,
+          pinned: comment.id === post.pinnedCommentId,
+        }))
+        .sort((a, b) => Number(b.pinned) - Number(a.pinned)),
       events,
       voters: voters.map(({ user }) => ({ name: user.name.slice(0, 1), image: user.image })),
       // As the page lists them: no author's id, nor its own.

@@ -1121,11 +1121,14 @@ model Post {
   sample              Boolean        @default(false)
   /// Who sees it, its comments and votes besides the team; its board's postVisibility when it's made.
   visibility          PostVisibility @default(PUBLIC)
+  /// The comment the team pinned (posts.pinComment): one of its own top-level comments, shown first to readers; null: none.
+  pinnedCommentId     String?        @unique
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 
   project                Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
   board                  Board                 @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  pinnedComment          Comment?              @relation("PinnedComment", fields: [pinnedCommentId], references: [id], onDelete: SetNull)
   owner                  User?                 @relation("PostOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   author                 User                  @relation(fields: [authorId], references: [id], onDelete: Cascade)
   duplicateOf            Post?                 @relation("PostDuplicates", fields: [duplicateOfId], references: [id], onDelete: SetNull)
@@ -1784,6 +1787,7 @@ model Comment {
   replies     Comment[]     @relation("CommentReplies")
   replyEmails ReplyEmail[]
   likes       CommentLike[]
+  pinnedOn    Post?         @relation("PinnedComment")
 
   @@index([postId, createdAt])
   @@index([parentId])

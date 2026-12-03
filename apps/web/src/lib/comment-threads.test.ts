@@ -25,3 +25,9 @@ test("written in the same millisecond, they keep the order they're read in (date
   expect(threads(same, "oldest").map((t) => t.item.id)).toEqual(["first", "second"]);
   expect(threads(same, "newest").map((t) => t.item.id)).toEqual(["second", "first"]);
 });
+
+test("the pinned comment comes first whichever way the thread is sorted", () => {
+  const pinned = items.map((item) => ({ ...item, pinned: item.id === "b" }));
+  expect(threads(pinned, "oldest").map((t) => t.item.id)).toEqual(["b", "a", "orphan"]);
+  expect(threads(pinned, "newest").map((t) => t.item.id)).toEqual(["b", "orphan", "a"]);
+});

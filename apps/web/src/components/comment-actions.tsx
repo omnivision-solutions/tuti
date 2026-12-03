@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDownIcon, HeartIcon, ReplyIcon } from "lucide-react";
+import { ChevronDownIcon, HeartIcon, MoreHorizontalIcon, ReplyIcon } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -11,10 +11,10 @@ import { CommentForm } from "@/components/comment-form";
 import type { EditorUploads } from "@/components/rich-editor";
 import { useSignInHref } from "@/components/sign-in-link";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { CommentSort } from "@/lib/comment-threads";
 import { cn } from "@/lib/utils";
-import { errorMessage, useTRPCClient } from "@/components/trpc";
+import { errorMessage, useInOrder, useTRPCClient } from "@/components/trpc";
 
 /**
  * What a reader may do with a thread's comments: `act` (signed in here: reply and like), `signIn` (signed out on a portal: both
@@ -178,6 +178,57 @@ export function CommentActions({ ability, commentId, author, likes, liked }: { a
         )
       )}
     </div>
+  );
+}
+
+/** A comment's ⋯ menu on the team's post page: Pin (readers see it first; it replaces the one pinned) or Unpin. */
+export function CommentPinMenu({
+  project,
+  number,
+  commentId,
+  author,
+  current,
+}: {
+  project: string;
+  number: number;
+  commentId: string;
+  author: string;
+  /** The comment pinned as the page shows it: a teammate's pin since is kept (the save is refused). */
+  current: string | null;
+}) {
+  const pinned = current === commentId;
+  const client = useTRPCClient();
+  const router = useRouter();
+  const inOrder = useInOrder();
+  const [pending, startTransition] = useTransition();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<Button variant="ghost" size="icon-sm" className="-my-1 ml-auto text-muted-foreground" disabled={pending} focusableWhenDisabled aria-label={`Actions for ${author}'s comment`} />}
+      >
+        <MoreHorizontalIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-auto min-w-32">
+        <DropdownMenuItem
+          onClick={() =>
+            startTransition(async () => {
+              try {
+                await inOrder(() => client.posts.pinComment.mutate({ project, number, comment: pinned ? null : commentId, from: current }));
+              } catch (error) {
+                toast.error(errorMessage(error));
+                // Refused (a teammate's pin since): the page as it is now, so the next try starts from it.
+                startTransition(() => router.refresh());
+                return;
+              }
+              startTransition(() => router.refresh());
+              toast.success(pinned ? "Comment unpinned" : "Comment pinned");
+            })
+          }
+        >
+          {pinned ? "Unpin" : "Pin"}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

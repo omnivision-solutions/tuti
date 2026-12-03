@@ -153,6 +153,7 @@
   "posts.get": ["closed","completed","content","expects","hides","looks","month","number","owner","passed","portal","post","rich","team","text"],
   "posts.list": ["duplicates","first","left","list","merged","newest","posts","voted"],
   "posts.merge": ["another","comments","duplicate","every","leaves","list","merge","move","post","votes"],
+  "posts.pinComment": ["another","comment","comments","first","null","pinning","post","readers","replaces","reply","unpins"],
   "posts.update": ["2026","another","author","board","change","changed","changes","comments","email","expected","like","looks","member","month","move","nobody","nothing","null","owner","post","private","public","said","sees","since","status","still","team","visibility","votes","written"],
   "project.get": ["belongs","portal","project","said","team","update","uses"],
   "project.update": ["address","asking","changelog","columns","currency","date","docs","emails","every","feedback","follows","format","home","label","like","money","name","none","null","number","order","pick","portal","post","project","properties","property","propertyformats","rename","show","shows","stays","step","support","sync","team","text","totals","usercolumns","users","uses","voters"],
