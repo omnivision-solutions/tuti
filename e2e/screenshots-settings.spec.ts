@@ -512,8 +512,12 @@ test("a save's read for an address changed elsewhere before its refresh lands is
     const changeElsewhere = async (address: string) => {
       await other.getByLabel("App address").fill(address);
       const updated = other.waitForResponse((response) => callsTrpc(response.request(), "screenshotSettings.update"));
-      await other.getByRole("button", { name: "Save changes" }).click();
+      const saveElsewhere = other.getByRole("button", { name: "Save changes" });
+      await saveElsewhere.click();
       await updated;
+      // Its save done there too (the button's name back, nothing left to save): the form is locked while it saves, and
+      // an address filled in then would be dropped.
+      await expect(saveElsewhere).toBeDisabled();
     };
     await changeElsewhere(root);
     await expect(owner.getByRole("button", { name: "Saving…" })).toBeVisible();
