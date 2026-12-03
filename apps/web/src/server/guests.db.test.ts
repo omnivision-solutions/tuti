@@ -67,11 +67,24 @@ async function guest(by: { cookie: string } | { visitor: string }, site = "same-
   };
 }
 
-/** A browser's request to Better Auth on the app: a POST with `body`, or a GET of `link`, with the guest's reader cookie. */
-function authRequest(target: string | URL, { cookie, body }: { cookie: string; body?: object }) {
+/** A browser's request to Better Auth on the app's host: a POST with `body`, or a GET of `link`, with that host's cookies (none: none). */
+function authRequest(target: string | URL, { cookie, body }: { cookie?: string; body?: object } = {}) {
   const url = typeof target === "string" ? new URL(`/api/auth/${target}`, appUrl()) : target;
-  const headers = { host: appUrl().host, origin: appUrl().origin, cookie: `tuti_reader=${cookie}`, ...(body && { "content-type": "application/json" }) };
+  const headers = { host: appUrl().host, origin: appUrl().origin, ...(cookie && { cookie }), ...(body && { "content-type": "application/json" }) };
   return auth.handler(new Request(url, body ? { method: "POST", headers, body: JSON.stringify(body) } : { headers }));
+}
+
+/** The cookies a response set, as a browser sends them back. */
+const cookiesFrom = (response: Response) =>
+  response.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+
+/** The verification link in the latest email to `email`. */
+async function verificationLink(email: string) {
+  const message = await mailbox.latestTo(email);
+  return new URL(/https?:\/\/\S+\/api\/auth\/verify-email\?[^\s)"<]+/.exec(message.text)![0].replaceAll("&amp;", "&"));
 }
 
 /**
@@ -87,12 +100,6 @@ async function continueAs(account: TestUser, cookie: string) {
     new Request(`http://${host}${url.pathname}${url.search}`, { headers: { host, cookie: `${HANDOFF_STATE_COOKIE}=${state}; tuti_reader=${cookie}` } }),
   );
   expect(response.headers.getSetCookie().some((c) => c.includes("session_token"))).toBe(true);
-}
-
-/** The verification link in the latest email to `email`. */
-async function verificationLink(email: string) {
-  const message = await mailbox.latestTo(email);
-  return new URL(/https?:\/\/\S+\/api\/auth\/verify-email\?[^\s)"<]+/.exec(message.text)![0].replaceAll("&amp;", "&"));
 }
 
 const guestsIn = () => prisma.user.findMany({ where: { guestProjectId: project.id }, select: { id: true, name: true, email: true, guestEmail: true } });
@@ -262,43 +269,36 @@ describe("with guests on", () => {
     expect(await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: own.number }, select: { authorId: true } })).toEqual({ authorId: signedIn.id });
   });
 
-  test("signing up from the guest's browser hands them over when its verification link opens there", async () => {
+  // A team's portal: sign-up and its verification link on the app's host (its own cookies), then "Continue as" to the
+  // portal, whose host alone has the guest's reader cookie.
+  test("signing up from the guest's browser hands them over on the portal, after its verification link opens in that browser", async () => {
     const cookie = randomUUID();
     const own = await (await guest({ cookie })).post("Dark mode");
     const email = `e2e-${randomUUID()}@example.com`;
-    expect((await authRequest("sign-up/email", { cookie, body: { email, name: "Sam", password: "correct horse battery staple" } })).ok).toBe(true);
-    // Not yet: the address isn't verified.
-    expect(await guestsIn()).toHaveLength(1);
+    const signedUp = await authRequest("sign-up/email", { body: { email, name: "Sam", password: "correct horse battery staple" } });
+    expect(signedUp.ok).toBe(true);
 
-    await authRequest(await verificationLink(email), { cookie });
+    const opened = await authRequest(await verificationLink(email), { cookie: cookiesFrom(signedUp) });
     const account = await prisma.user.findUniqueOrThrow({ where: { email }, select: { id: true } });
+    await continueAs({ id: account.id, email, cookie: cookiesFrom(opened) }, cookie);
     expect(await guestsIn()).toEqual([]);
     expect(await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: own.number }, select: { authorId: true } })).toEqual({ authorId: account.id });
   });
 
-  test("a link someone else made, opened in a guest's browser, hands over nothing: not theirs, not their sign-up's guest", async () => {
-    // Someone posts as a guest, signs up from that browser, and sends their verification link on.
-    const theirs = randomUUID();
-    await (await guest({ cookie: theirs })).post("Spam");
+  test("a verification link someone else made, opened in a guest's browser, hands over nothing, on the way back to the portal too", async () => {
+    // Someone signs up in their browser and sends their verification link on.
     const email = `e2e-${randomUUID()}@example.com`;
-    await authRequest("sign-up/email", { cookie: theirs, body: { email, name: "Mallory", password: "correct horse battery staple" } });
+    await authRequest("sign-up/email", { body: { email, name: "Mallory", password: "correct horse battery staple" } });
     const link = await verificationLink(email);
     const mine = randomUUID();
     await (await guest({ cookie: mine })).post("Dark mode");
 
-    const opened = await authRequest(link, { cookie: mine });
+    // Opened in the guest's browser, which has no sign-up of theirs on the app's host.
+    const opened = await authRequest(link);
     expect(opened.headers.getSetCookie().some((c) => c.includes("session_token"))).toBe(true);
     const account = await prisma.user.findUniqueOrThrow({ where: { email }, select: { id: true } });
-    expect(await guestsIn()).toHaveLength(2);
-    expect(await prisma.post.count({ where: { authorId: account.id } })).toBe(0);
-
-    // Nor on the way back to the portal: "Continue as" with the app session that link started.
-    const appSession = opened.headers
-      .getSetCookie()
-      .map((c) => c.split(";")[0])
-      .join("; ");
-    await continueAs({ id: account.id, email, cookie: appSession }, mine);
-    expect(await guestsIn()).toHaveLength(2);
+    await continueAs({ id: account.id, email, cookie: cookiesFrom(opened) }, mine);
+    expect(await guestsIn()).toHaveLength(1);
     expect(await prisma.post.count({ where: { authorId: account.id } })).toBe(0);
   });
 

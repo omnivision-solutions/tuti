@@ -92,29 +92,18 @@ export async function guestUser(context: { actor: Actor; projectId: string }, ki
 }
 
 /**
- * Marks the guests `key` finds (in every project: the reader's cookie is the browser's, whichever portal set it) for
- * `userId`, who just signed up from that browser, for when its verification link is opened there (handOverGuests).
- */
-export async function claimGuests(key: string | undefined, userId: string): Promise<void> {
-  if (key) {
-    await prisma.user.updateMany({ where: { guestKey: key, guestProjectId: { not: null } }, data: { guestHandOverTo: userId } });
-  }
-}
-
-/**
  * Hands the guests the browser was (`key`: the reader's cookie, or in `projectId` the widget's visitor token) to
  * `userId`, who just signed in there: their posts, votes, comments and uploads become the account's, then the guest
- * goes. `claimed`: only those the account's sign-up from this browser claimed (claimGuests), for a sign-in by its
- * verification link. Only where the account may act in the project. Never by an address a guest typed: only the same
+ * goes. Only where the account may act in the project. Never by an address a guest typed: only the same
  * browser moves anything. A failure is logged, never failing the sign-in: the guest stays a guest.
  */
-export async function handOverGuests(key: string | undefined, userId: string, { projectId, claimed = false }: { projectId?: string; claimed?: boolean } = {}): Promise<void> {
+export async function handOverGuests(key: string | undefined, userId: string, { projectId }: { projectId?: string } = {}): Promise<void> {
   if (!key) {
     return;
   }
   try {
     const guests = await prisma.user.findMany({
-      where: { guestKey: key, guestProjectId: projectId ?? { not: null }, ...(claimed && { guestHandOverTo: userId }) },
+      where: { guestKey: key, guestProjectId: projectId ?? { not: null } },
       select: { id: true, guestProjectId: true },
     });
     // Imported here: membership.ts reaches the operations, which import this file.
@@ -130,21 +119,25 @@ export async function handOverGuests(key: string | undefined, userId: string, { 
 }
 
 async function handOverGuest(from: string, userId: string) {
-  // A vote of theirs on a post not locked yet: once more, with it.
+  // A post of theirs not locked yet: once more, with it.
   for (let attempt = 0; attempt < 3; attempt++) {
     const done = await prisma.$transaction(
       async (tx) => {
-        // The posts they voted for first, then the guest, in the order every writer of a post's votes and comments
-        // takes them (votes.set, comments.create, a merge: the post, then the author's row by its foreign key).
+        // The posts they wrote or voted for first, then the guest, in the order every writer of a post's votes and
+        // comments takes them (votes.set, comments.create, a merge: the post, then the author's row by its foreign key).
         const locked = (
           await tx.$queryRaw<{ id: string }[]>`
-            SELECT id FROM post WHERE id IN (SELECT "postId" FROM vote WHERE "userId" = ${from}) ORDER BY id FOR NO KEY UPDATE`
+            SELECT id FROM post WHERE "authorId" = ${from} OR id IN (SELECT "postId" FROM vote WHERE "userId" = ${from}) ORDER BY id FOR NO KEY UPDATE`
         ).map((post) => post.id);
         if ((await tx.$queryRaw<unknown[]>`SELECT 1 FROM "user" WHERE id = ${from} FOR UPDATE`).length === 0) {
           return true;
         }
-        const voted = (await tx.vote.findMany({ where: { userId: from }, select: { postId: true } })).map((vote) => vote.postId);
-        if (voted.some((id) => !locked.includes(id))) {
+        // A post they wrote or voted for since: once more, with it locked first.
+        const [voted, wrote] = await Promise.all([
+          tx.vote.findMany({ where: { userId: from }, select: { postId: true } }).then((votes) => votes.map((vote) => vote.postId)),
+          tx.post.findMany({ where: { authorId: from }, select: { id: true } }).then((posts) => posts.map((post) => post.id)),
+        ]);
+        if ([...voted, ...wrote].some((id) => !locked.includes(id))) {
           return false;
         }
         await tx.post.updateMany({ where: { authorId: from }, data: { authorId: userId } });

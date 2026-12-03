@@ -24,6 +24,7 @@ import { hashSecret, portalHandoff } from "./portal-handoff";
 import { supportSignIn } from "./support-sign-in";
 import { readerGuestKey } from "./visitor-session";
 import { PASSWORD_RESET_MINUTES, SIGN_IN_LINK_MINUTES, type SignInLinkMetadata } from "@/lib/sign-in-link";
+import { signValue, verifyValue } from "@/lib/signed";
 import { socialSignInConfig } from "@/lib/social-sign-in";
 import { jwtSso } from "./sso";
 
@@ -164,43 +165,73 @@ async function withoutHandoffState(link: string, userId: string, signingUp: bool
  */
 const unsentOnSignIn = new Map<string, number>();
 
-/** handOverOnVerified, never failing what verified the address (it's verified either way); a failure is logged. */
+/** A cookie's value on a request, by name. */
+const cookieOf = (headers: Headers | null | undefined, name: string) =>
+  headers?.get("cookie")?.split(/;\s*/).find((pair) => pair.startsWith(`${name}=`))?.slice(name.length + 1);
+
 /** The guest key of the browser's reader cookie on a request (server/guests.ts), if it has one. */
-const readerKeyOf = (headers: Headers | null | undefined) =>
-  readerGuestKey(headers?.get("cookie")?.split(/;\s*/).find((pair) => pair.startsWith(`${READER_COOKIE}=`))?.slice(READER_COOKIE.length + 1));
+const readerKeyOf = (headers: Headers | null | undefined) => readerGuestKey(cookieOf(headers, READER_COOKIE));
+
+/**
+ * Set on the app's host by a password sign-up, signed and naming the new account, for as long as its verification
+ * link works: the link's sign-in is this browser's own (startedHere) only where it comes back with it. Someone else's
+ * link, opened in another browser, finds none.
+ */
+const SIGNED_UP_COOKIE = "tuti_signed_up";
+const SIGNED_UP = "signed-up";
+
+/** Whether a verification link's sign-in for `userId` opens in the browser that signed up (SIGNED_UP_COOKIE). */
+const signedUpHere = (headers: Headers | null | undefined, userId: string) => {
+  const value = cookieOf(headers, SIGNED_UP_COOKIE);
+  try {
+    return !!value && verifyValue(SIGNED_UP, decodeURIComponent(value))?.[0] === userId;
+  } catch {
+    return false;
+  }
+};
 
 /**
  * Whether the browser itself started a new session's sign-in, so its reader cookie is the guest who's signing in
- * (Session.startedHere): a password sign-in or sign-up (a POST from the page's own site) or OAuth's callbacks (tied to
- * the browser by their state cookie). Never a link that signs in whoever made it (a verification or sign-in link, single
- * sign-on's /sso/jwt, support's sign-in as a customer): opened in a guest's browser, it would hand the guest to someone
- * else. The portal's hand-off (/continue/callback) is as the app session it came from was (portal-handoff.ts), since its
- * state cookie proves only that this browser clicked through, not that it started that session.
+ * (Session.startedHere): a password sign-in or sign-up (a POST from the page's own site), OAuth's callbacks (tied to the
+ * browser by their state cookie), and a verification link opened in the browser that signed up (signedUpHere). Never a
+ * link that signs in whoever made it (someone else's verification link, a sign-in link, single sign-on's /sso/jwt,
+ * support's sign-in as a customer): opened in a guest's browser, it would hand the guest to someone else. The portal's
+ * hand-off (/continue/callback) is as the app session it came from was (portal-handoff.ts), since its state cookie
+ * proves only that this browser clicked through, not that it started that session.
  */
-const startedHere = (path: string | undefined) =>
-  !!path && (["/sign-in/email", "/sign-up/email"].includes(path) || path.startsWith("/callback/") || path.startsWith("/oauth2/callback/"));
-
-/**
- * A new session's hand-over of guests (server/guests.ts): the browser's, where it started the session itself; on a
- * verification link, only those its account's sign-up claimed from this same browser (claimGuests), so neither someone
- * else's link nor someone else's sign-up moves anything.
- */
-async function handOverGuestsOnSignIn(session: { userId: string; startedHere?: boolean | null }, ctx: { path?: string; headers?: Headers } | null | undefined) {
-  const verified = ctx?.path === "/verify-email";
-  if (!session.startedHere && !verified) {
-    return;
+function startedHere(ctx: { path?: string; headers?: Headers } | null | undefined, session: { userId: string; startedHere?: unknown }): boolean {
+  const path = ctx?.path ?? "";
+  if (path === "/continue/callback") {
+    return session.startedHere === true;
   }
-  // Imported here: guests.ts reaches this file (its limits' client hash). A failure is logged there, never failing the sign-in.
-  await (await import("@/server/guests")).handOverGuests(readerKeyOf(ctx?.headers), session.userId, { claimed: !session.startedHere });
+  if (path === "/verify-email") {
+    return signedUpHere(ctx?.headers, session.userId);
+  }
+  return ["/sign-in/email", "/sign-up/email"].includes(path) || path.startsWith("/callback/") || path.startsWith("/oauth2/callback/");
 }
 
-/** Signing up from a guest's browser: its guests become the account's when its verification link opens there (claimGuests). */
-async function claimGuestsOnSignUp(ctx: { path?: string; headers?: Headers } | null | undefined, userId: string) {
+/** A new session's hand-over of the browser's guests (server/guests.ts), where the browser started it itself. */
+async function handOverGuestsOnSignIn(session: { userId: string; startedHere?: boolean | null }, ctx: { headers?: Headers } | null | undefined) {
+  if (session.startedHere) {
+    // Imported here: guests.ts reaches this file (its limits' client hash). A failure is logged there, never failing the sign-in.
+    await (await import("@/server/guests")).handOverGuests(readerKeyOf(ctx?.headers), session.userId);
+  }
+}
+
+/** A password sign-up's SIGNED_UP_COOKIE, on the app's host. */
+function markSignUp(ctx: { path?: string; setCookie?: (name: string, value: string, options: object) => unknown } | null | undefined, userId: string) {
   if (ctx?.path === "/sign-up/email") {
-    await (await import("@/server/guests")).claimGuests(readerKeyOf(ctx.headers), userId).catch((error: unknown) => log.error("Marking a guest for a sign-up failed", { error, userId }));
+    ctx.setCookie?.(SIGNED_UP_COOKIE, signValue(SIGNED_UP, [userId], VERIFICATION_SECONDS), {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: appUrl().protocol === "https:",
+      maxAge: VERIFICATION_SECONDS,
+      path: "/",
+    });
   }
 }
 
+/** handOverOnVerified, never failing what verified the address (it's verified either way); a failure is logged. */
 const handOverPlaceholdersLogged = (userId: string) =>
   handOverOnVerified(userId).catch((error: unknown) => log.error("Handing an import's placeholders over failed", { error, userId }));
 
@@ -357,7 +388,7 @@ export const auth = betterAuth({
           data: {
             ...session,
             boundTo: await sessionBinding(ctx?.headers?.get("host") ?? null),
-            startedHere: ctx?.path === "/continue/callback" ? (session as { startedHere?: unknown }).startedHere === true : startedHere(ctx?.path),
+            startedHere: startedHere(ctx, session),
           },
         }),
         // Signed in from the browser a guest was in (its reader cookie): what the guest did becomes theirs (server/guests.ts).
@@ -367,8 +398,8 @@ export const auth = betterAuth({
     // However an address comes to be verified (its link, a sign-in link, an account from Google or GitHub), an import's
     // placeholders for it hand over, in the projects they're on (a password reset is a direct update: it calls it too).
     // No account comes of a sign-in the mobile app started: it has no sign-up (server/auth/app-sign-in.ts).
-    // A sign-up from a guest's browser claims the guest for the account (server/guests.ts: claimGuests).
-    user: { create: { before: noAccountFromApp, after: async (user, ctx) => void (await claimGuestsOnSignUp(ctx, user.id)) }, update: { after: async (user) => void (user.emailVerified && (await handOverPlaceholdersLogged(user.id))) } },
+    // A password sign-up marks its browser, for its verification link's sign-in there (SIGNED_UP_COOKIE).
+    user: { create: { before: noAccountFromApp, after: async (user, ctx) => markSignUp(ctx, user.id) }, update: { after: async (user) => void (user.emailVerified && (await handOverPlaceholdersLogged(user.id))) } },
     account: {
       create: { before: async (account) => ({ data: { ...account, accessToken: null, refreshToken: null, idToken: null } }) },
       update: { before: async (account) => ({ data: { ...account, accessToken: null, refreshToken: null, idToken: null } }) },

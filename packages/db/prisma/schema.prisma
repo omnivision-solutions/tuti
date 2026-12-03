@@ -48,8 +48,6 @@ model User {
   guestKey             String?
   /// The address a guest typed, never verified: never matched to accounts and never emailed (their `email` is a placeholder).
   guestEmail           String?
-  /// The account that signed up from this guest's browser: theirs at that account's first sign-in (server/guests.ts: claimGuests).
-  guestHandOverTo      String?
   guestActions         GuestAction[]
   /// When their first project started its free trial (the billing file's `trial`): one trial per account, so their later projects start on the default plan.
   trialStartedAt       DateTime?
@@ -119,7 +117,6 @@ model User {
   @@unique([guestProjectId, guestKey])
   /// Partial: a sign-in finds the browser's guests in every project by their key alone (server/guests.ts: handOverGuests).
   @@index([guestKey], where: raw("\"guestKey\" IS NOT NULL"))
-  @@index([guestHandOverTo], where: raw("\"guestHandOverTo\" IS NOT NULL"))
   @@index([imageId])
   @@map("user")
 }
