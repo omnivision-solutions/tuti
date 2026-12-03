@@ -60,18 +60,20 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await expect(rules.getByRole("listitem")).toHaveText(["Sender domain · is · spam-corp.example"]);
   await expect(rules.getByLabel("Value")).toHaveValue("");
   await add("Facebook Admin", "Subject or body", "contains");
-  await expect(rules.getByRole("listitem")).toHaveCount(2);
-  // Field's list opens over its field, up to the pane's top, where that rule's toast still is: the list draws over the
-  // toast, so an option under it can be picked.
+  // Field's list opens over its field, up to the pane's top, where the rules' toasts are: the list draws over a toast, so
+  // the option under it can be picked. Looked at as soon as a toast is over that option, whichever of the two came first.
   await rules.getByRole("combobox", { name: "Field" }).click();
-  const under = owner.getByRole("option", { name: "Sender address", exact: true });
-  await expect(under).toBeVisible();
-  expect(
-    await under.evaluate((option) => {
-      const { left, top, width, height } = option.getBoundingClientRect();
-      return option.contains(document.elementFromPoint(left + width / 2, top + height / 2));
-    }),
-  ).toBe(true);
+  const drawn = await owner.waitForFunction(() => {
+    const option = [...document.querySelectorAll('[role="option"]')].find((one) => one.textContent === "Sender address");
+    const { left = 0, top = 0, width = 0, height = 0 } = option?.getBoundingClientRect() ?? {};
+    const [x, y] = [left + width / 2, top + height / 2];
+    const toastOver = [...document.querySelectorAll("[data-sonner-toast]")].some((toast) => {
+      const box = toast.getBoundingClientRect();
+      return box.left <= x && x <= box.right && box.top <= y && y <= box.bottom;
+    });
+    return option && toastOver ? { optionOnTop: option.contains(document.elementFromPoint(x, y)) } : null;
+  });
+  expect(await drawn.jsonValue()).toEqual({ optionOnTop: true });
   await owner.keyboard.press("Escape");
   await add("*giveaway*", "Sender name", "matches pattern", "Strangers only");
   await expect(rules.getByRole("listitem")).toHaveText([
