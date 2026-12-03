@@ -5,6 +5,7 @@ import { z } from "zod";
 import { MAX_PROPERTIES, MAX_PROPERTY_TEXT, propertyChangesInput, storedProperties } from "@tuti/shared/user-properties";
 
 import { companyDomain as domain, companyExternalId as externalId, companyName as name } from "../company-claims";
+import { withLockRetries } from "../lock-retries";
 import { defineOperation, OperationError } from "./define";
 import { MAX_USERS_PER_SYNC } from "./users";
 
@@ -80,13 +81,16 @@ export const upsertCompany = defineOperation({
   output: companyOutput.describe("The company, as it is now"),
   example: { externalId: "acme", name: "Acme", domain: "acme.com", properties: { plan: "enterprise", mrr: 4800 } },
   run: async ({ projectId }, input) => {
-    const id = await prisma.$transaction(async (tx) => {
-      const saved = await saveCompany(tx, projectId, { id: input.externalId, name: input.name, domain: input.domain, properties: input.properties });
-      if (saved.dropped.length > 0) {
-        throw new OperationError(400, "invalid_input", `The company would have more than ${MAX_PROPERTIES} properties`);
-      }
-      return saved.id;
-    });
+    // Again when Postgres aborts it for its locks: a sign-in taking companies over can deadlock with it (as syncUsers).
+    const id = await withLockRetries(() =>
+      prisma.$transaction(async (tx) => {
+        const saved = await saveCompany(tx, projectId, { id: input.externalId, name: input.name, domain: input.domain, properties: input.properties });
+        if (saved.dropped.length > 0) {
+          throw new OperationError(400, "invalid_input", `The company would have more than ${MAX_PROPERTIES} properties`);
+        }
+        return saved.id;
+      }),
+    );
     return companyView(projectId, id);
   },
 });
@@ -111,28 +115,30 @@ export const setCompanyMembers = defineOperation({
   output: companyOutput.describe("The company, as it is now"),
   example: { company: "cm3k2x9a10000", users: ["user-42", "user-43"] },
   run: async ({ projectId }, input) => {
-    await prisma.$transaction(async (tx) => {
-      // The users first, locked in the order syncs and deletes lock them (by id in the app): one being deleted isn't put
-      // back, and a sync of the same people at once waits rather than deadlock on their memberships.
-      const identities = await tx.$queryRaw<{ externalId: string; userId: string }[]>`
-        SELECT "externalId", "userId" FROM sso_identity WHERE "projectId" = ${projectId} AND "externalId" = ANY(${input.users}::text[])
-        ORDER BY "externalId" FOR UPDATE`;
-      // Then the company, so two calls at once for it end with the later one's users; FOR NO KEY UPDATE, so someone joining
-      // it meanwhile (a membership's key share) doesn't wait on this while this waits on their memberships: a deadlock.
-      const [company] = await tx.$queryRaw<unknown[]>`SELECT id FROM company WHERE id = ${input.company} AND "projectId" = ${projectId} FOR NO KEY UPDATE`;
-      if (!company) {
-        throw new OperationError(404, "not_found", "There's no such company");
-      }
-      const missing = input.users.find((user) => !identities.some((identity) => identity.externalId === user));
-      if (missing !== undefined) {
-        throw new OperationError(404, "not_found", `There's no user “${missing}”`);
-      }
-      const userIds = identities.map((identity) => identity.userId);
-      await tx.companyMember.deleteMany({ where: { companyId: input.company, source: "API", userId: { notIn: userIds } } });
-      // This project's only, whoever else these accounts may be.
-      await tx.companyMember.deleteMany({ where: { userId: { in: userIds }, source: "TEXT", company: { projectId } } });
-      await tx.companyMember.createMany({ data: userIds.map((userId) => ({ companyId: input.company, userId, source: "API" as const })), skipDuplicates: true });
-    });
+    await withLockRetries(() =>
+      prisma.$transaction(async (tx) => {
+        // The users first, locked in the order syncs and deletes lock them (by id in the app): one being deleted isn't put
+        // back, and a sync of the same people at once waits rather than deadlock on their memberships.
+        const identities = await tx.$queryRaw<{ externalId: string; userId: string }[]>`
+          SELECT "externalId", "userId" FROM sso_identity WHERE "projectId" = ${projectId} AND "externalId" = ANY(${input.users}::text[])
+          ORDER BY "externalId" FOR UPDATE`;
+        // Then the company, so two calls at once for it end with the later one's users; FOR NO KEY UPDATE, so someone joining
+        // it meanwhile (a membership's key share) doesn't wait on this while this waits on their memberships: a deadlock.
+        const [company] = await tx.$queryRaw<unknown[]>`SELECT id FROM company WHERE id = ${input.company} AND "projectId" = ${projectId} FOR NO KEY UPDATE`;
+        if (!company) {
+          throw new OperationError(404, "not_found", "There's no such company");
+        }
+        const missing = input.users.find((user) => !identities.some((identity) => identity.externalId === user));
+        if (missing !== undefined) {
+          throw new OperationError(404, "not_found", `There's no user “${missing}”`);
+        }
+        const userIds = identities.map((identity) => identity.userId);
+        await tx.companyMember.deleteMany({ where: { companyId: input.company, source: "API", userId: { notIn: userIds } } });
+        // This project's only, whoever else these accounts may be.
+        await tx.companyMember.deleteMany({ where: { userId: { in: userIds }, source: "TEXT", company: { projectId } } });
+        await tx.companyMember.createMany({ data: userIds.map((userId) => ({ companyId: input.company, userId, source: "API" as const })), skipDuplicates: true });
+      }),
+    );
     return companyView(projectId, input.company);
   },
 });

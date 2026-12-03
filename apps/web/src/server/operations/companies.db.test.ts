@@ -317,6 +317,20 @@ test("a sign-in taking a company over while another sign-in joins it, each then 
   expect(await memberships()).toEqual(["ada → acme by SSO", "ada → b by SSO", "ada → m by SSO", "bea → acme by SSO", "bea → b by SSO"]);
 });
 
+test("an upsert taking over the company a sign-in is taking over, each then waiting on the other's id, both land", async () => {
+  await sync([{ id: "bea", properties: { company: "Acme" } }]);
+  // A third, upserting "a5", holds the sign-in once it has taken Acme over as "a1", so the upsert of "b1" runs in between.
+  const mid = await heldOpen((tx) => companyWithId(tx, project.id, "a5", "Mid"));
+  const signingIn = signIn("ada", { companies: [{ id: "a1", name: "Acme" }, { id: "a5", name: "Mid" }, { id: "b1", name: "Beta" }] });
+  await untilWaitingOnLock();
+  const upserting = upsert({ externalId: "b1", name: "Acme" });
+  await untilWaitingOnLock(2);
+  mid.release();
+  await mid.transaction;
+  expect((await Promise.allSettled([signingIn, upserting])).map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+  expect(await memberships()).toEqual(["ada → a1 by SSO", "ada → a5 by SSO", "ada → b1 by SSO", "bea → a1 by TEXT"]);
+});
+
 test("two upserts at once with different external ids: one takes over the named company, the other makes its own", async () => {
   await sync([{ id: "ada", properties: { company: "Acme" } }]);
   const first = await heldOpen((tx) => companyWithId(tx, project.id, "acme-1", "Acme"));
