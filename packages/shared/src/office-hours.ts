@@ -73,27 +73,46 @@ function wallClock(timeZone: string, at: number) {
 
 /**
  * The instant the wall clock in `timeZone` reads `local` (a wall-clock time written as if it were UTC): in the hour that
- * comes twice, the first (`first`) or the last; a time the clocks skip, moved on by the gap (02:30 reads 03:30).
+ * comes twice, the first (`first`) or the last; a time the clocks skip, the instant they skip it at (02:30, when 02:00
+ * jumps to 03:00, is that jump), for a start and an end alike.
  */
 function instantOf(timeZone: string, local: number, first: boolean): number {
   // The offsets a day and more either side, so any change near it falls between them, whatever the zone's offset
   // (Pacific/Kiritimati is UTC+14); no zone changes twice in two days.
-  const candidates = [local - 26 * HOUR_MS, local + 26 * HOUR_MS].map((at) => local - wallClock(timeZone, at).offset);
-  const right = candidates.filter((at) => at + wallClock(timeZone, at).offset === local);
-  return right.length > 0 ? (first ? Math.min(...right) : Math.max(...right)) : Math.max(...candidates);
+  const [before, after] = [local - 26 * HOUR_MS, local + 26 * HOUR_MS].map((at) => wallClock(timeZone, at).offset) as [number, number];
+  const right = [local - before, local - after].filter((at) => at + wallClock(timeZone, at).offset === local);
+  if (right.length > 0) {
+    return first ? Math.min(...right) : Math.max(...right);
+  }
+  // Skipped: the jump lies between the two readings (the earlier still on the old offset), found to the minute.
+  let [old, jumped] = [local - after, local - before];
+  while (jumped - old > 60_000) {
+    const mid = old + Math.floor((jumped - old) / 120_000) * 60_000;
+    if (wallClock(timeZone, mid).offset === before) {
+      old = mid;
+    } else {
+      jumped = mid;
+    }
+  }
+  return jumped;
 }
 
 /**
- * The open ranges, as instants, of the local days from the day before `now`'s to a week after it. One policy for isOpen
- * and nextOpen: a range is open from its start's first instant to its end's last.
+ * The open ranges, as instants, of the local days from the day before `now`'s to two weeks after it (so a weekly range
+ * a clock change empties once still has its next week). One policy for isOpen and nextOpen: a range is open from its
+ * start's first instant to its end's last; one the clocks skip whole (02:30 to 03:00 as 02:00 jumps to 03:00) is empty, and left out.
  */
 function openRanges(hours: OfficeHours, now: Date): [number, number][] {
   const { date } = wallClock(hours.timeZone, now.getTime());
   const ranges: [number, number][] = [];
-  for (let ahead = -1; ahead <= 7; ahead++) {
+  for (let ahead = -1; ahead <= 14; ahead++) {
     const day = Date.UTC(date.y, date.m - 1, date.d + ahead);
     for (const range of hours.days[WEEKDAYS[new Date(day).getUTCDay()]!] ?? []) {
-      ranges.push([instantOf(hours.timeZone, day + minutes(range.start) * 60_000, true), instantOf(hours.timeZone, day + minutes(range.end) * 60_000, false)]);
+      const start = instantOf(hours.timeZone, day + minutes(range.start) * 60_000, true);
+      const end = instantOf(hours.timeZone, day + minutes(range.end) * 60_000, false);
+      if (start < end) {
+        ranges.push([start, end]);
+      }
     }
   }
   return ranges;
@@ -110,6 +129,6 @@ export function nextOpen(hours: OfficeHours | null, now: Date): Date {
     return now;
   }
   const starts = openRanges(hours, now).map(([start]) => start).filter((start) => start > now.getTime());
-  // Never empty: the schema asks for at least one open day, and the ranges reach a week on.
+  // Never empty: the schema asks for at least one open day, and the ranges reach two weeks on.
   return starts.length > 0 ? new Date(Math.min(...starts)) : now;
 }
