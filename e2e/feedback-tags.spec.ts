@@ -31,6 +31,12 @@ test("the team filters Feedback's list by tags: posts with any of them, kept in 
   await expect(rows.filter({ hasText: "Invoices as PDF" })).toContainText("Tags:Billing");
   await expect(rows.filter({ hasText: "Offline mode" })).toContainText("Tags:Mobile");
   await expect(rows.filter({ hasText: "Dark mode" })).not.toContainText("Tags:");
+  // A chip cut short still has its whole name on hover.
+  await expect(rows.filter({ hasText: "Invoices as PDF" }).getByTitle("Billing")).toBeVisible();
+  // The post opened beside the list shows its tags, read-only.
+  await owner.getByRole("link", { name: "Invoices as PDF" }).click();
+  await expect(owner.getByRole("region", { name: `Post #${invoices.number}` })).toContainText("TagsTags:Billing");
+  await owner.goto(`/app/${slug}/feedback`);
 
   // One tag: its post alone, and the address says it.
   await owner.getByRole("button", { name: "Tags", exact: true }).click();

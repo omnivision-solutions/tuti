@@ -14,6 +14,7 @@ import { FeedbackBulk, FeedbackSelection, FiltersFold, PickedRow, SelectPost, Vo
 import { ListFilters } from "@/components/list-filters";
 import { feedbackMenu } from "@/components/feedback-menu";
 import { FilterPills } from "@/components/filter-pills";
+import { TagChips } from "@/components/tag-chips";
 import { TagFilter } from "@/components/tag-filter";
 import { ItemGroup } from "@/components/item-list";
 import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
@@ -59,7 +60,9 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
   const q = first(searchParams.q)?.trim().slice(0, 255) || undefined;
   const caller = await serverCaller();
   // The project's tags; the address's (`?tags=<id>,<id>`) that are among them, as many as the list takes: posts with any.
-  // Read first, so an id the project no longer has can't narrow the list behind a Tags pill that shows none picked.
+  // Read beside the portal's address; the list waits for it alone, so an id the project no longer has can't narrow the
+  // list behind a Tags pill that shows none picked.
+  const projectRead = caller.project.get({ project: slug });
   const { tags: projectTags } = await caller.tags.list({ project: slug });
   const asked = new Set(first(searchParams.tags)?.split(","));
   const tags = projectTags
@@ -80,7 +83,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
       sort: filters.sort,
       page: filters.page,
     }),
-    caller.project.get({ project: slug }),
+    projectRead,
   ]);
   const { posts, more } = list;
   const board = list.board ?? undefined;
@@ -341,14 +344,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                               )}
                               {/* Its tags, neutral chips (no dot before them: one left at a line's end when they wrap). */}
                               {post.tags.length > 0 && (
-                                <span className="flex flex-wrap gap-1">
-                                  <span className="sr-only">Tags:</span>
-                                  {post.tags.map((tag) => (
-                                    <Badge key={tag.id} variant="secondary" className="max-w-40">
-                                      <span className="truncate">{tag.name}</span>
-                                    </Badge>
-                                  ))}
-                                </span>
+                                <TagChips tags={post.tags} />
                               )}
                               {post.asking && (
                                 <>
