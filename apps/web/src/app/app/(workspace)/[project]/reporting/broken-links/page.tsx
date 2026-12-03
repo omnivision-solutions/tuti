@@ -9,6 +9,9 @@ import { timeAgo } from "@/lib/format";
 import { isAdminRole } from "@/lib/roles";
 import { serverCaller } from "@/server/trpc/server";
 
+/** When a check ended, to the second, for the live region: the server's, without the reader's time zone, so UTC and said. */
+const checkedAtTime = new Intl.DateTimeFormat("en-GB", { timeStyle: "medium", timeZone: "UTC" });
+
 export const metadata = { title: "Broken links · Reporting" };
 
 /** What came back for a link, in a few words: a docs page of the portal's own no reader finds, or another site's answer. */
@@ -33,9 +36,10 @@ export default async function ReportingBrokenLinksPage(props: PageProps<"/app/[p
           <Card>
             <CardHeader>
               <CardTitle>{title}</CardTitle>
-              {/* In the page from the start, so a check starting ("Checking…") and ending (what it found) are read out; a refresh that changes neither says nothing. */}
+              {/* In the page from the start, so a check starting ("Checking…") and ending (what it found, and when: each check's end
+                  changes it, even with the same result) are read out; a refresh that changes neither says nothing. */}
               <p role="status" className={checking ? "text-sm text-muted-foreground" : "sr-only"}>
-                {checking ? "Checking…" : checkedAt && title}
+                {checking ? "Checking…" : checkedAt && `${title}. Checked at ${checkedAtTime.format(new Date(checkedAt))} UTC`}
               </p>
               {!checking && checkedAt && <p className="text-sm text-muted-foreground">Checked {timeAgo(new Date(checkedAt))}</p>}
             </CardHeader>

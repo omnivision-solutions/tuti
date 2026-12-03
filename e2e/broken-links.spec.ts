@@ -8,6 +8,8 @@ import { APP_URL, portalUrl } from "./env";
 import { apiFor, createProject, signUp } from "./helpers";
 
 test("Reporting's Broken links lists a link to a missing article, opens its fixes, and drops it once the article exists", async ({ browser }, testInfo) => {
+  // Three checks, four screenshots and a few pages: past the default 30 seconds with 4× CPU throttling.
+  test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -30,7 +32,7 @@ test("Reporting's Broken links lists a link to a missing article, opens its fixe
   await hold(true);
   // The page's reads (its server components, RSC) pass through here, so the journey can wait for the one that shows a check
   // ended (the save's own refresh, or one of the page's re-reads while a check runs) rather than for a timer.
-  let waiting: { found: string; done: () => void }[] = [];
+  let waiting: { found: string; before: string | null; done: () => void }[] = [];
   await owner.route(
     (url) => url.pathname.endsWith("/reporting/broken-links"),
     async (route) => {
@@ -44,11 +46,18 @@ test("Reporting's Broken links lists a link to a missing article, opens its fixe
       }
       const { response, read } = fetched;
       await route.fulfill({ response, body: read });
-      waiting = waiting.filter(({ found, done }) => (read.includes("Checking…") || !read.includes(found) ? true : (done(), false)));
+      waiting = waiting.filter(({ found, before, done }) =>
+        read.includes("Checking…") || !read.includes(found) || (before !== null && read.includes(before)) ? true : (done(), false),
+      );
     },
   );
-  /** The page's first read from now on with no check running and saying `found`: asserted after it, what it shows is on the page once it renders. */
-  const checkEnded = (found: string) => new Promise<void>((done) => waiting.push({ found, done }));
+  /**
+   * The page's first read from now on with no check running, saying `found` and not `before` (the last check's end time, for one
+   * finding the same): asserted after it, what it shows is on the page once it renders.
+   */
+  const checkEnded = (found: string, before: string | null = null) => new Promise<void>((done) => waiting.push({ found, before, done }));
+  /** What the live region says once a check has ended: its result and when it ended. */
+  const endedSaying = (result: string) => new RegExp(`^${result}\\. Checked at \\d\\d:\\d\\d:\\d\\d UTC$`);
   // The project's live stream refreshes the page once as it opens: after that, only the page's own re-reads can show the check ended.
   const streamRefresh = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/reporting/broken-links") && "rsc" in request.headers());
   await owner.goto(`/app/${slug}/reporting/broken-links`);
@@ -67,7 +76,7 @@ test("Reporting's Broken links lists a link to a missing article, opens its fixe
   await expect(row).toHaveCount(1);
   await expect(row).toContainText(missing);
   await expect(row).toContainText("Missing page · in “Billing guide”");
-  await expect(owner.getByRole("status")).toHaveText("1 broken link");
+  await expect(owner.getByRole("status")).toHaveText(endedSaying("1 broken link"));
   await expect(owner.getByText(/^Checked /)).toBeVisible();
   for (const scheme of ["light", "dark"] as const) {
     await owner.emulateMedia({ colorScheme: scheme });
@@ -85,6 +94,16 @@ test("Reporting's Broken links lists a link to a missing article, opens its fixe
   await row.getByRole("link", { name: "Edit article “Billing guide”" }).click();
   await owner.waitForURL(`**/app/${slug}/docs/${guide}`);
 
+  // Checked again with the same result: the live region still changes (its end time), so the check's end is read out.
+  await owner.goto(`/app/${slug}/reporting/broken-links`);
+  const first = (await owner.getByRole("status").textContent())!;
+  expect(first).toMatch(endedSaying("1 broken link"));
+  ended = checkEnded("1 broken link", first.slice(first.indexOf("Checked at")));
+  await owner.getByRole("button", { name: "Check now" }).click();
+  await ended;
+  await expect(owner.getByRole("status")).toHaveText(endedSaying("1 broken link"));
+  await expect(owner.getByRole("status")).not.toHaveText(first);
+
   // The missing article written: the next check finds nothing broken.
   const { slug: written } = await api("/articles", { title: "Refund policy", body: "Refunds within 30 days." });
   await api(`/articles/${written}/publish`, {});
@@ -93,7 +112,7 @@ test("Reporting's Broken links lists a link to a missing article, opens its fixe
   ended = checkEnded("No broken links");
   await owner.getByRole("button", { name: "Check now" }).click();
   await ended;
-  await expect(owner.getByRole("status")).toHaveText("No broken links");
+  await expect(owner.getByRole("status")).toHaveText(endedSaying("No broken links"));
   await expect(row).toHaveCount(0);
   await owner.unrouteAll({ behavior: "ignoreErrors" });
 });
