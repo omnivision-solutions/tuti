@@ -1,4 +1,4 @@
-/** What a team can say it will use, after "Create project" (project.update's `uses`): Home's "Get set up" follows it. */
+/** What a team can say it will use, after "Create project" and in Settings → General (project.update's `uses`): Home's "Get set up" and numbers follow it. */
 export const PROJECT_USES = {
   feedback: { label: "Feedback", description: "Posts, votes and a roadmap" },
   docs: { label: "Docs", description: "A help center with AI answers" },
