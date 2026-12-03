@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 
 import { prisma } from "@tuti/db";
-import { handlers, linkCheck } from "@tuti/jobs";
+import { handlers, linkCheck, linkChecksSettled } from "@tuti/jobs";
 import { type SiteFake, startSiteFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -53,7 +53,18 @@ afterEach(() => {
 const log = { info() {}, warn() {} };
 const as = (projectId = project.id) => ({ actor: { kind: "user" as const, userId: owner.id }, projectId });
 const portal = (path: string) => `http://${project.slug}.localhost:3100${path}`;
-const check = (projectId = project.id) => call(checkDocsLinks, as(projectId), {});
+/** "Check now", and the check it started (inline, it goes on after the call returns) to its end. */
+async function check(projectId = project.id) {
+  const started = await call(checkDocsLinks, as(projectId), {});
+  await linkChecksSettled();
+  return started;
+}
+/** The hourly job, and the checks it started to their end. */
+async function due() {
+  const result = await handlers.linkChecksDue({}, log);
+  await linkChecksSettled();
+  return result;
+}
 const listed = async () => (await call(getBrokenLinks, as(), {})).links.map(({ url, kind, status, article }) => ({ url, kind, status, article: article.slug }));
 /** A check whose request to the site waits until the test ends: no answer in its (short) time. */
 async function silentCheck() {
@@ -141,11 +152,11 @@ test("one check at a time per project, unless the one holding it is an hour old"
 
 test("a check that fails isn't counted as done, so the next hour's job runs it again", async () => {
   await article("guide", [portal("/docs/nowhere")]);
-  vi.spyOn(prisma.brokenLink, "upsert").mockRejectedValueOnce(new Error("connection reset"));
-  await expect(check()).rejects.toThrow("connection reset");
+  vi.spyOn(prisma.brokenLink, "createMany").mockRejectedValueOnce(new Error("connection reset"));
+  await check();
   expect(await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ runningSince: null, checkedAt: null, offset: 0 });
 
-  await handlers.linkChecksDue({}, log);
+  await due();
   expect(await listed()).toEqual([{ url: portal("/docs/nowhere"), kind: "internal", status: 404, article: "guide" }]);
 });
 
@@ -181,7 +192,7 @@ test("each week, a project with published articles is checked again", async () =
   await prisma.linkCheck.update({ where: { projectId: project.id }, data: { checkedAt: weekAgo } });
   const before = await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: recent.id } });
 
-  await handlers.linkChecksDue({}, log);
+  await due();
 
   expect((await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: project.id } })).checkedAt!.getTime()).toBeGreaterThan(weekAgo.getTime());
   expect(await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: recent.id } })).toEqual(before);
@@ -243,7 +254,7 @@ test("a link stops being listed once its article is unpublished, hidden or sampl
 
 test("sample content isn't checked, nor a project with only that", async () => {
   await prisma.article.update({ where: { id: (await article("sample", [portal("/docs/nowhere")])).id }, data: { sample: true } });
-  await handlers.linkChecksDue({}, log);
+  await due();
   expect(await prisma.linkCheck.findUnique({ where: { projectId: project.id } })).toBeNull();
   await check();
   expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(0);
@@ -262,14 +273,14 @@ test("the hourly job starts the longest unchecked first, skips projects a run ho
 
   // One a run: not the held one (never checked, so first by its date), but the next.
   linkCheck.duePerRun = 1;
-  expect(await handlers.linkChecksDue({}, log)).toEqual({ started: 1, failed: 0 });
+  expect(await due()).toEqual({ started: 1, failed: 0 });
   expect(await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: never.id } })).toMatchObject({ checkedAt: expect.any(Date) });
 
   // The first's start fails (its claim): the next still starts.
   await prisma.linkCheck.delete({ where: { projectId: never.id } });
   linkCheck.duePerRun = kept.duePerRun;
   vi.spyOn(prisma, "$queryRaw").mockRejectedValueOnce(new Error("connection reset"));
-  expect(await handlers.linkChecksDue({}, log)).toEqual({ started: 1, failed: 1 });
+  expect(await due()).toEqual({ started: 1, failed: 1 });
   expect(await prisma.linkCheck.findUnique({ where: { projectId: never.id } })).toBeNull();
   expect((await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: old.id } })).checkedAt!.getTime()).toBeGreaterThan(Date.now() - 60_000);
 });

@@ -3,7 +3,7 @@ import { isIP } from "node:net";
 
 import { type Doc, docLinks, portalDocsLink } from "@tuti/content";
 import { type Prisma, prisma } from "@tuti/db";
-import type { JobInput } from "@tuti/shared";
+import { type JobInput, log as serverLog } from "@tuti/shared";
 import { redirectKey } from "@tuti/shared/portal-redirects";
 import { isPrivate, publicOnlyLookup } from "@tuti/shared/webhook-url";
 import { Agent, fetch } from "undici";
@@ -32,17 +32,17 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /**
  * Each request's time limit, the pause between two of a host's pages, the outside pages a run asks for at most (different
  * addresses: the same one in several articles is asked once), and how long after it starts a run asks for its last (the
- * job has 10 minutes), and the projects the hourly job starts at most (the rest the next hour). Changeable for tests, as is how
- * it waits.
+ * job has 10 minutes), and the projects the hourly job starts at most (the rest the next hour). Changeable for tests, as are
+ * its clock and how it waits.
  */
-export const linkCheck = { timeoutMs: 10_000, paceMs: 1_000, maxUrls: 500, budgetMs: 8 * 60_000, duePerRun: 100, wait: pause as (ms: number) => Promise<unknown> };
+export const linkCheck = { timeoutMs: 10_000, paceMs: 1_000, maxUrls: 500, budgetMs: 8 * 60_000, duePerRun: 100, now: () => Date.now(), wait: pause as (ms: number) => Promise<unknown> };
 
 /** Served on the portal: published, not deleted, with a page (not hidden or AI only). */
 const served = { publishedAt: { not: null }, deletedAt: null, listing: { in: ["EVERYWHERE", "UNLISTED"] } } satisfies Prisma.ArticleWhereInput;
 /** The articles checked: served ones, sample content (Home's "Add sample content") left out. */
 export const checkedArticle = { ...served, sample: false } satisfies Prisma.ArticleWhereInput;
-/** Ids deleted in one statement, well inside Postgres's bind parameters. */
-const DELETE_BATCH = 10_000;
+/** Rows written or ids named in one statement, well inside Postgres's bind parameters. */
+const BATCH = 1_000;
 
 const holding = { articles: { some: served } } satisfies Prisma.CollectionWhereInput;
 /**
@@ -69,14 +69,35 @@ async function claimLinkCheck(projectId: string): Promise<Date | null> {
 const releaseLinkCheck = (projectId: string, claimedAt: Date, data: { checkedAt?: Date } = {}) =>
   prisma.linkCheck.updateMany({ where: { projectId, runningSince: claimedAt }, data: { runningSince: null, ...data } });
 
+/**
+ * Inline (JOBS_DRIVER=inline), checks run here one after another, without the request or the hourly timer that started
+ * them waiting: each lets its claim go itself, failed or not.
+ */
+let inlineChecks: Promise<unknown> = Promise.resolve();
+
+/** Resolves once every check started inline here has ended: for tests. */
+export async function linkChecksSettled(): Promise<void> {
+  for (let tail = inlineChecks; ; tail = inlineChecks) {
+    await tail;
+    if (tail === inlineChecks) {
+      return;
+    }
+  }
+}
+
 /** Starts a check of the project's links: false when one is running already. */
 export async function startLinkCheck(projectId: string): Promise<boolean> {
   const claimedAt = await claimLinkCheck(projectId);
   if (!claimedAt) {
     return false;
   }
+  const input = { projectId, claimedAt: claimedAt.toISOString() };
+  if (process.env.JOBS_DRIVER === "inline") {
+    inlineChecks = inlineChecks.then(() => enqueue("checkLinks", input)).catch((error: unknown) => serverLog.error("A link check failed", { error, projectId }));
+    return true;
+  }
   try {
-    await enqueue("checkLinks", { projectId, claimedAt: claimedAt.toISOString() });
+    await enqueue("checkLinks", input);
   } catch (error) {
     await releaseLinkCheck(projectId, claimedAt);
     throw error;
@@ -135,7 +156,6 @@ export async function checkLinks({ projectId, claimedAt }: JobInput<"checkLinks"
 type Link = { articleId: string; url: string } & ({ kind: "INTERNAL"; slug: string } | { kind: "EXTERNAL"; page: string });
 
 async function check(projectId: string): Promise<JobResult> {
-  const startedAt = new Date();
   const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
   const addresses = [...new Set([portalOrigin(project.slug), await portalAddress(project.slug)])];
   // The portal's own pages: under one of its addresses (on a team's site, only under the portal's path there).
@@ -167,34 +187,52 @@ async function check(projectId: string): Promise<JobResult> {
   const { offset } = await prisma.linkCheck.findUniqueOrThrow({ where: { projectId }, select: { offset: true } });
   const from = pages.length ? offset % pages.length : 0;
   const turn = [...pages.slice(from), ...pages.slice(0, from)].slice(0, linkCheck.maxUrls);
-  const answers = await answersFor(turn, startedAt.getTime() + linkCheck.budgetMs);
+  const answers = await answersFor(turn, linkCheck.now() + linkCheck.budgetMs);
 
-  let broken = 0;
+  // The project's rows, read once: what's broken now is added or counted again in batches, the rest goes, but for pages the
+  // run had no time or room to ask for, which stay as the last check left them.
+  const now = new Date();
+  const rows = new Map(
+    (await prisma.brokenLink.findMany({ where: { projectId }, select: { id: true, articleId: true, url: true } })).map((row) => [`${row.articleId} ${row.url}`, row.id]),
+  );
+  const kept = new Set<string>();
+  const added: Prisma.BrokenLinkCreateManyInput[] = [];
+  /** Rows broken again, by what came back this time. */
+  const again = new Map<string, { kind: Link["kind"]; status: number | null; ids: string[] }>();
   for (const link of links) {
+    const key = `${link.articleId} ${link.url}`;
+    if (link.kind === "EXTERNAL" && !answers.has(link.page)) {
+      kept.add(key);
+      continue;
+    }
     const status = link.kind === "INTERNAL" ? (found.has(link.slug) ? 200 : 404) : answers.get(link.page);
     if (!(status === null || status === 404 || status === 410)) {
       continue;
     }
-    broken++;
-    const now = new Date();
-    const urlHash = createHash("md5").update(link.url).digest("hex");
-    await prisma.brokenLink.upsert({
-      where: { articleId_urlHash: { articleId: link.articleId, urlHash } },
-      create: { projectId, articleId: link.articleId, url: link.url, urlHash, kind: link.kind, status, firstSeenAt: now, lastSeenAt: now },
-      update: { kind: link.kind, status, lastSeenAt: now, failures: { increment: 1 } },
-    });
+    kept.add(key);
+    const id = rows.get(key);
+    if (id) {
+      const group = `${link.kind} ${status}`;
+      again.set(group, { kind: link.kind, status, ids: [...(again.get(group)?.ids ?? []), id] });
+    } else {
+      const urlHash = createHash("md5").update(link.url).digest("hex");
+      added.push({ projectId, articleId: link.articleId, url: link.url, urlHash, kind: link.kind, status, firstSeenAt: now, lastSeenAt: now });
+    }
   }
-  // What wasn't seen broken goes, but for pages the run had no time or room to ask for: they stay as the last check left them.
-  // Read, then deleted by id in batches: a filter naming every unasked link could pass Postgres's bind parameter limit.
-  const unasked = new Set(links.filter((link) => link.kind === "EXTERNAL" && !answers.has(link.page)).map((link) => `${link.articleId} ${link.url}`));
-  const stale = await prisma.brokenLink.findMany({ where: { projectId, lastSeenAt: { lt: startedAt } }, select: { id: true, articleId: true, url: true } });
-  const gone = stale.filter((row) => !unasked.has(`${row.articleId} ${row.url}`)).map((row) => row.id);
-  for (let at = 0; at < gone.length; at += DELETE_BATCH) {
-    await prisma.brokenLink.deleteMany({ where: { id: { in: gone.slice(at, at + DELETE_BATCH) } } });
+  const gone = [...rows].flatMap(([key, id]) => (kept.has(key) ? [] : [id]));
+  for (let at = 0; at < Math.max(added.length, gone.length); at += BATCH) {
+    await prisma.brokenLink.createMany({ data: added.slice(at, at + BATCH) });
+    await prisma.brokenLink.deleteMany({ where: { id: { in: gone.slice(at, at + BATCH) } } });
   }
-  // ponytail: on by as many as were asked; pages a host's time cut short among them wait for the turn to come round.
-  await prisma.linkCheck.update({ where: { projectId }, data: { offset: from + answers.size } });
-  return { links: links.length, asked: answers.size, broken };
+  for (const { kind, status, ids } of again.values()) {
+    for (let at = 0; at < ids.length; at += BATCH) {
+      await prisma.brokenLink.updateMany({ where: { id: { in: ids.slice(at, at + BATCH) } }, data: { kind, status, lastSeenAt: now, failures: { increment: 1 } } });
+    }
+  }
+  // On past the pages answered in order only: one a host's time cut short waits at the front of the next run's turn.
+  const answered = turn.findIndex((page) => !answers.has(page));
+  await prisma.linkCheck.update({ where: { projectId }, data: { offset: from + (answered === -1 ? turn.length : answered) } });
+  return { links: links.length, asked: answers.size, broken: added.length + [...again.values()].reduce((sum, group) => sum + group.ids.length, 0) };
 }
 
 /**
@@ -245,7 +283,7 @@ async function answersFor(pages: string[], deadline: number): Promise<Map<string
           if (i > 0) {
             await linkCheck.wait(linkCheck.paceMs);
           }
-          if (Date.now() >= deadline) {
+          if (linkCheck.now() >= deadline) {
             return;
           }
           answers.set(page, await answer(page));

@@ -1,8 +1,8 @@
-import { createServer, type Server } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { prisma } from "@tuti/db";
-import { linkCheck } from "@tuti/jobs";
+import { linkCheck, linkChecksSettled } from "@tuti/jobs";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { call } from "@/test/call";
@@ -12,8 +12,8 @@ import { checkDocsLinks, getBrokenLinks } from "./operations/docs-insights";
 
 /**
  * How the link check asks for outside pages (docs/plan.md, BL1): its pace, its hosts at once, one request per page, redirects,
- * and what counts as gone. Pages come from a server here that records what it's asked; this machine's addresses (127.x) stand
- * in for the public internet, so the guard against private addresses runs as in production (WEBHOOK_ALLOW_PRIVATE_URLS
+ * and what counts as gone. Pages come from a server here that records what it's asked, at host names (`hosta.test`, …) that
+ * all lead to it, told apart by the Host header; this machine's addresses (127.x) stand in for the public internet, so the guard against private addresses runs as in production (WEBHOOK_ALLOW_PRIVATE_URLS
  * unset): 10.x, 169.254.x and the rest are still refused.
  */
 
@@ -22,7 +22,11 @@ vi.mock("node:dns", async (importOriginal) => {
   return {
     ...dns,
     lookup: (host: string, options: unknown, callback: (error: Error | null, ...rest: unknown[]) => void) =>
-      host === "internal.acme.test" ? callback(null, [{ address: "10.0.0.5", family: 4 }]) : (dns.lookup as (...args: unknown[]) => void)(host, options, callback),
+      host === "internal.acme.test"
+        ? callback(null, [{ address: "10.0.0.5", family: 4 }])
+        : /^host[a-z0-9]+\.test$/.test(host)
+          ? callback(null, [{ address: "127.0.0.1", family: 4 }])
+          : (dns.lookup as (...args: unknown[]) => void)(host, options, callback),
   };
 });
 vi.mock("@tuti/shared/webhook-url", async (importOriginal) => {
@@ -46,12 +50,22 @@ vi.mock("@tuti/shared/webhook-url", async (importOriginal) => {
   };
 });
 
-/** What each path answers: a status (and where it redirects), per method; "hold": never. */
+/** What each path answers: a status (and where it redirects), per method; "hold": a 200, once `release` lets the held ones go. */
 type Answer = { status: number; location?: string } | "hold";
 let routes: Record<string, Answer | { HEAD: Answer; GET: Answer }> = {};
 /** What the server was asked, in order (`<METHOD> <host><path>`), with the check's waits between. */
 let events: string[] = [];
-let [inFlight, mostInFlight] = [0, 0];
+/** Requests held now, the most held at once, and how many held let them all go (and later ones answer straight away). */
+let held: ServerResponse[] = [];
+let mostHeld = 0;
+let releaseAt = Infinity;
+let released = false;
+/** Called when a request is held. */
+let onHeld = () => {};
+function release() {
+  released = true;
+  held.splice(0).forEach((response) => response.writeHead(200).end());
+}
 let server: Server;
 let port: number;
 let owner: TestUser;
@@ -64,16 +78,22 @@ beforeAll(async () => {
     events.push(`${request.method} ${request.headers.host!.split(":")[0]}${url.pathname}`);
     const route = routes[url.pathname] ?? { status: 404 };
     const answer = typeof route === "object" && "HEAD" in route ? route[request.method as "HEAD" | "GET"] : route;
+    if (answer === "hold" && !released) {
+      held.push(response);
+      mostHeld = Math.max(mostHeld, held.length);
+      onHeld();
+      if (held.length >= releaseAt) {
+        release();
+      }
+      return;
+    }
     if (answer === "hold") {
-      inFlight++;
-      mostInFlight = Math.max(mostInFlight, inFlight);
-      request.socket.on("close", () => inFlight--);
+      response.writeHead(200).end();
       return;
     }
     response.writeHead(answer.status, answer.location ? { location: answer.location } : {}).end();
   });
-  // Every interface: 127.0.0.2 and the rest are other hosts at the same server.
-  await new Promise<void>((resolve) => server.listen(0, resolve));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   port = (server.address() as AddressInfo).port;
 });
 afterAll(async () => {
@@ -83,18 +103,24 @@ afterAll(async () => {
 beforeEach(async () => {
   vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "");
   Object.assign(linkCheck, { paceMs: 0, wait: async () => {} });
-  [routes, events, inFlight, mostInFlight] = [{}, [], 0, 0];
+  [routes, events, held, mostHeld, releaseAt, released, onHeld] = [{}, [], [], 0, Infinity, false, () => {}];
   owner = await signUp("Owner");
   project = await createProject(owner);
 });
-afterEach(() => {
+afterEach(async () => {
+  release();
+  await linkChecksSettled();
   Object.assign(linkCheck, kept);
   server.closeAllConnections();
 });
 
-const at = (path: string, host = "127.0.0.1") => `http://${host}:${port}${path}`;
+const at = (path: string, host = "hosta.test") => `http://${host}:${port}${path}`;
 const as = () => ({ actor: { kind: "user" as const, userId: owner.id }, projectId: project.id });
-const check = () => call(checkDocsLinks, as(), {});
+/** "Check now", and the check it started (inline, it goes on after the call returns) to its end. */
+async function check() {
+  await call(checkDocsLinks, as(), {});
+  await linkChecksSettled();
+}
 const listed = async () => (await call(getBrokenLinks, as(), {})).links.map(({ url, status }) => ({ url, status }));
 
 async function article(slug: string, links: string[]) {
@@ -105,20 +131,56 @@ async function article(slug: string, links: string[]) {
 test("a host's pages are asked for one after another, a pace apart; another host's don't wait for them", async () => {
   routes = { "/a": { status: 200 }, "/b": { status: 200 }, "/c": { status: 200 } };
   Object.assign(linkCheck, { paceMs: 1_000, wait: async (ms: number) => void events.push(`wait ${ms}`) });
-  await article("guide", [at("/a"), at("/b"), at("/c", "127.0.0.2")]);
+  await article("guide", [at("/a"), at("/b"), at("/c", "hostb.test")]);
   await check();
-  expect(events.filter((event) => !event.includes("127.0.0.2"))).toEqual(["HEAD 127.0.0.1/a", "wait 1000", "HEAD 127.0.0.1/b"]);
-  expect(events).toContain("HEAD 127.0.0.2/c");
+  expect(events.filter((event) => !event.includes("hostb.test"))).toEqual(["HEAD hosta.test/a", "wait 1000", "HEAD hosta.test/b"]);
+  expect(events).toContain("HEAD hostb.test/c");
 });
 
 test("at most 4 hosts are asked at once", async () => {
+  // Held till four are: then answered, and the fifth host's turn comes.
   routes = { "/held": "hold" };
-  // Each held request gets no answer: its short time runs out, and the next host's turn comes.
-  linkCheck.timeoutMs = 50;
-  await article("guide", [1, 2, 3, 4, 5].map((n) => at("/held", `127.0.0.${n}`)));
+  releaseAt = 4;
+  // Each page's start reads the clock (its time limit) before it's asked, and the run once before them: when four are held,
+  // how many the check has started (a fifth host started at once would have read it too).
+  let reads = 0;
+  let startedWhenFourHeld = 0;
+  linkCheck.now = () => (reads++, Date.now());
+  onHeld = () => void (held.length === 4 && (startedWhenFourHeld = reads - 1));
+  await article("guide", [1, 2, 3, 4, 5].map((n) => at("/held", `host${n}.test`)));
   await check();
-  expect(events).toHaveLength(5);
-  expect(mostInFlight).toBe(4);
+  expect(startedWhenFourHeld).toBe(4);
+  expect(mostHeld).toBe(4);
+  expect(events.slice(0, 4).sort()).toEqual([1, 2, 3, 4].map((n) => `HEAD host${n}.test/held`));
+  expect(events[4]).toBe("HEAD host5.test/held");
+});
+
+test("“Check now” returns while the check goes on (inline), saying a check is running", async () => {
+  routes = { "/held": "hold" };
+  const asked = new Promise<void>((resolve) => (onHeld = resolve));
+  await article("guide", [at("/held")]);
+  expect(await call(checkDocsLinks, as(), {})).toEqual({ started: true });
+  await asked;
+  expect(await call(getBrokenLinks, as(), {})).toMatchObject({ checking: true });
+
+  release();
+  await linkChecksSettled();
+  expect(await call(getBrokenLinks, as(), {})).toMatchObject({ checking: false, checkedAt: expect.any(String) });
+});
+
+test("a run cut short goes on from the first page it didn't ask for, though it asked another host's after it", async () => {
+  routes = { "/a1": { status: 200 }, "/a2": { status: 200 }, "/b1": { status: 200 } };
+  // Out of time once a host's first page is answered: hosta's second waits; hostb's first, already asked, is answered.
+  let clock = 0;
+  Object.assign(linkCheck, { now: () => clock, paceMs: 1, wait: async () => void (clock += linkCheck.budgetMs) });
+  await article("guide", [at("/a1"), at("/a2"), at("/b1", "hostb.test")]);
+  await check();
+  expect(events.sort()).toEqual(["HEAD hosta.test/a1", "HEAD hostb.test/b1"]);
+
+  events = [];
+  Object.assign(linkCheck, { maxUrls: 1, wait: async () => {} });
+  await check();
+  expect(events).toEqual(["HEAD hosta.test/a2"]);
 });
 
 test("a page is asked for once a run, however many articles link it and to whichever heading", async () => {
@@ -126,7 +188,7 @@ test("a page is asked for once a run, however many articles link it and to which
   await article("guide", [at("/same"), at("/same#setup")]);
   await article("other", [at("/same#billing")]);
   await check();
-  expect(events).toEqual(["HEAD 127.0.0.1/same"]);
+  expect(events).toEqual(["HEAD hosta.test/same"]);
 });
 
 test("redirects are followed up to 3 times, never to a private address", async () => {
@@ -161,5 +223,5 @@ test("a 410 is gone, and a page that refuses HEAD is asked with GET", async () =
     { url: at("/get-gone"), status: 404 },
     { url: at("/removed"), status: 410 },
   ]);
-  expect(events.filter((event) => event.endsWith("/get-only"))).toEqual(["HEAD 127.0.0.1/get-only", "GET 127.0.0.1/get-only", "HEAD 127.0.0.1/get-only", "GET 127.0.0.1/get-only"]);
+  expect(events.filter((event) => event.endsWith("/get-only"))).toEqual(["HEAD hosta.test/get-only", "GET hosta.test/get-only", "HEAD hosta.test/get-only", "GET hosta.test/get-only"]);
 });
