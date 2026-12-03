@@ -92,18 +92,19 @@ test("feedback: posts' tags come by name, one the project has in another case re
   const tagsOf = () =>
     prisma.post.findMany({ where: { projectId: project.id }, orderBy: { number: "asc" }, select: { title: true, taggings: { orderBy: { tag: { name: "asc" } }, select: { tag: { select: { name: true } } } } } });
   const tagged = [
-    { title: "Dark mode", taggings: [{ tag: { name: "BILLING" } }, { tag: { name: "Mobile" } }] },
+    // Lowered as Postgres lowers it (JavaScript's final sigma isn't), and cut short of a split emoji.
+    { title: "Dark mode", taggings: [{ tag: { name: "BILLING" } }, { tag: { name: "Mobile" } }, { tag: { name: "x".repeat(39) } }, { tag: { name: "ΣΟΦΟΣ" } }] },
     // Its blank tag left out, Mobile once, and a name past 40 characters cut there (no space left at its end).
     { title: "CSV export", taggings: [{ tag: { name: "Enterprise customers on annual contract" } }, { tag: { name: "Mobile" } }] },
     { title: "Quarterly planning", taggings: [] },
     { title: "Keyboard shortcuts", taggings: [] },
   ];
   expect(await tagsOf()).toEqual(tagged);
-  expect((await prisma.postTag.findMany({ where: { projectId: project.id }, orderBy: { name: "asc" } })).map((tag) => tag.name)).toEqual(["BILLING", "Enterprise customers on annual contract", "Mobile"]);
+  expect((await prisma.postTag.findMany({ where: { projectId: project.id }, orderBy: { name: "asc" } })).map((tag) => tag.name)).toEqual(["BILLING", "Enterprise customers on annual contract", "Mobile", "x".repeat(39), "ΣΟΦΟΣ"]);
 
   await importParts(["contacts", "feedback"]);
   expect(await tagsOf()).toEqual(tagged);
-  expect(await prisma.postTag.count({ where: { projectId: project.id } })).toBe(3);
+  expect(await prisma.postTag.count({ where: { projectId: project.id } })).toBe(5);
 });
 
 test("feedback: a tag deleted while the import tags posts with it goes first, and the import goes on without it", async () => {

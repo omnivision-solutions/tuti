@@ -294,17 +294,17 @@ async function guestUser(tx: Tx, job: ImportJob, externalId: string): Promise<st
 
 /**
  * A new post's tags by name, each the project's tag of that name whatever its case, made when it has none (as tags.create:
- * a name is the project's once, by the unique index on lower(name)). Names past 40 characters are cut there.
+ * a name is the project's once, by the unique index on lower(name), lowered by Postgres as it is). Names past 40 characters are
+ * cut there (never through an emoji).
  */
 async function tagPost(tx: Tx, job: ImportJob, postId: string, tags: FeaturebasePost["tags"]) {
-  const names = [...new Map((tags ?? []).map((tag) => (tag.name ?? "").trim().slice(0, 40).trim()).filter(Boolean).map((name) => [name.toLowerCase(), name])).values()];
+  const names = [...new Map((tags ?? []).map((tag) => (tag.name ?? "").trim().slice(0, 40).replace(/[\uD800-\uDBFF]$/, "").trim()).filter(Boolean).map((name) => [name.toLowerCase(), name])).values()];
   if (!names.length) {
     return;
   }
   await tx.postTag.createMany({ data: names.map((name) => ({ projectId: job.projectId, name })), skipDuplicates: true });
-  const lowered = names.map((name) => name.toLowerCase());
   // Held until this commits, as posts.setTags holds them: one deleted meanwhile is gone first, or after with its taggings.
-  const ids = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM post_tag WHERE "projectId" = ${job.projectId} AND lower(name) = ANY(${lowered}) ORDER BY id FOR SHARE`;
+  const ids = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM post_tag WHERE "projectId" = ${job.projectId} AND lower(name) IN (SELECT lower(n) FROM unnest(${names}::text[]) n) ORDER BY id FOR SHARE`;
   await tx.postTagging.createMany({ data: ids.map(({ id }) => ({ postId, tagId: id })), skipDuplicates: true });
 }
 
