@@ -1399,7 +1399,8 @@ A post with many comments buries the team's answer ("This shipped in 2.4, here's
 - **Model:** `Post.pinnedCommentId` (nullable, set null when the comment goes). One per post; pinning another replaces it. Only a comment readers can see (not a note) can be pinned.
 - **Operations:** `posts.pinComment` with a comment id or null (the team). The portal's and widget's reads put the pinned comment first, labelled "Pinned".
 - [ ] PC1. The column, the operation, the reads' order, and Pin and Unpin in the comment's menu on the team's post page
-- [ ] PC2. The portal's post page shows it first with "Pinned" (and the widget's post view, where it shares the component; otherwise PC3)
+- [ ] PC2. The portal's post page shows it first with "Pinned"
+- [ ] PC3. The widget's post view shows it first with "Pinned" (folded into PC2 if the two share the component)
 - Tests: database tests for pin, replace, unpin, deleting the pinned comment, and the reads' order; the post journey pins a comment and sees it first on the portal
 
 ### Broken links in the help center
@@ -1411,7 +1412,7 @@ Articles link to other articles, collections and outside pages; once one of thos
 - **When:** a weekly job per project with published articles, and "Check now" (one run at a time per project).
 - **Operations:** `docsInsights.brokenLinks` (the team), `docsInsights.checkLinks` (starts a run).
 - [ ] BL1. The check (the job, the model, the operations), server only
-- [ ] BL2. Docs → Insights: "Broken links" with each link, its article and what came back; "Edit article" opens it at the link, and for a missing article "Add redirect" (Settings → Redirects, prefilled)
+- [ ] BL2. Docs → Insights: "Broken links" with each link, its article and what came back; "Edit article" opens it, and for a missing article "Add redirect" opens Settings → Redirects with the old address filled in (a link with a query string; Redirects reads it, nothing else changes there)
 - Tests: database tests against a local site fake (a 404, a timeout counted only on its second run, a moved article that still works, a redirect that fixes one); a journey sees a broken link listed and fixes it
 
 ### Office hours and away status
@@ -1444,17 +1445,19 @@ Most teams selling to businesses weigh feedback by account, not by person: "12 c
 Asking people to sign up before they can vote loses most of them; a team without its own sign-in (no SSO) loses nearly all. Some teams prefer that trade, so it's a setting. Holding new posts for approval is how a team takes guests without spam reaching the board, so the two are built together.
 
 - **Default off**, because guests are where spam comes from and a team should choose it knowing it holds their posts; Settings → Feedback turns it on, and the moderation setting beside it defaults to holding guests' posts.
-- **Guests:** someone not signed in posts, votes or comments on the portal or in the widget with a name and email, both optional. Each is a `User` with `guestProjectId` set (like an import's placeholder people: no account anyone signs in to, removed with the project), found again by a first-party cookie, as the widget's visitors are. A guest's email is shown to the team and never emailed until verified; when someone signs in with that address, verified, the guest's posts, votes and comments become theirs.
-- **Spam:** guests' posts and comments go through the spam rules and the spam model the Inbox uses; one judged spam is held, never published. Votes and posts are limited per visitor and per address an hour.
-- **Moderation:** `Project.moderation` (off, guests only, or everyone outside the team; default guests only) and an option to hold comments too. A held post or comment (`heldAt`, nullable) is seen only by its author and the team; nobody is emailed about it and it isn't counted. The team approves (it's published as if new: emails, webhooks, duplicates) or rejects (deleted). Feedback's list gets an "Awaiting approval" pill; Home's "Waiting on you" lists them. During a deploy, the previous release would show held posts to everyone: held posts are only written by the new one, and the hold reaches the portal with it.
+- **Guests:** someone not signed in posts, votes or comments on the portal or in the widget with a name and email, both optional. Each is a `User` with `guestProjectId` set (like an import's placeholder people: no account anyone signs in to, removed with the project), found again by a first-party cookie, as the widget's visitors are. A guest's email is shown to the team marked unverified and never emailed. When a guest signs up or in from the same browser (the same cookie), their posts, votes and comments become the account's; an email typed by a guest never moves anything on its own, so nobody can post as someone else and have it land on their account.
+- **Spam:** guests' posts and comments go through the spam rules and the spam model the Inbox uses; one judged spam is held, never published. Votes, posts, comments and image uploads are limited per visitor and per address an hour; a guest's uploads are capped in size, and those never used in a post go with the `release-media` cleanup, as any unused upload does.
+- **Moderation:** `Project.moderation` (off, guests only, or everyone outside the team; default guests only) and an option to hold comments too. A held post or comment (`heldAt`, nullable) is seen only by its author and the team; nobody is emailed about it and it isn't counted. The team approves (it's published as if new: emails, webhooks, duplicates) or rejects (deleted). Feedback's list gets an "Awaiting approval" pill; Home's "Waiting on you" lists them. So the previous release never shows a held post while a deploy overlaps the two, it takes two releases: first every read, count, email, digest and webhook leaves out held items while nothing holds any yet (GM2), then the hold itself (GM3).
 - **Operations:** `feedback.settings` gains guests and moderation; `posts.approve`, `posts.reject`, `comments.approve`, `comments.reject` (the team); the portal's create, vote and comment accept a guest (in `PORTAL_PROCEDURES`, refused unless guests are on).
 - [ ] GM1. Guests (server): the guest user and cookie, the portal's operations accepting them when on, the limits, and handing over to an account on a verified sign-in
-- [ ] GM2. Moderation (server): the hold, the spam check, approve and reject, held items left out of every read, count, email and webhook
-- [ ] GM3. Settings → Feedback: "Guests can post and vote" and "Hold for approval" (Off, Guests, Everyone outside the team; "Comments too")
-- [ ] GM4. The portal: posting, voting and commenting as a guest (name and email optional), and "Waiting for approval" on one's own held post
-- [ ] GM5. The widget: the same as the portal
-- [ ] GM6. Feedback's list: "Awaiting approval" with Approve and Reject, and the held kind in Home's "Waiting on you"
-- Tests: database tests for guests (off refuses, the cookie finds the same guest, limits, the handover on sign-in), the hold (unseen, unemailed and uncounted until approved; approve sends what a new post sends; spam held), both matrices; journeys for a guest voting on the portal and the team approving a held post
+- [ ] GM2. Held items left out (server): the `heldAt` columns, and every read, count, email, digest and webhook leaving held posts and comments out; nothing holds any yet
+- [ ] GM3. Moderation (server, in a release after GM2): the hold, the spam check, approve and reject
+- [ ] GM4. Settings → Feedback: "Guests can post and vote" and "Hold for approval" (Off, Guests, Everyone outside the team; "Comments too")
+- [ ] GM5. The portal: posting, voting and commenting as a guest (name and email optional), and "Waiting for approval" on one's own held post
+- [ ] GM6. The widget: the same as the portal
+- [ ] GM7. Feedback's list: "Awaiting approval" with Approve and Reject
+- [ ] GM8. Home's "Waiting on you": held posts and comments as a kind of their own
+- Tests: database tests for guests (off refuses, the cookie finds the same guest, limits, the handover on sign-in from the same browser and none from a typed email), the hold (unseen, unemailed and uncounted until approved; approve sends what a new post sends; spam held), both matrices; journeys for a guest voting on the portal and the team approving a held post
 
 ### Screenshots on widget feedback
 
@@ -1481,11 +1484,12 @@ Teams leaving a tool without an API, or keeping feedback in a spreadsheet, have 
 People ask for features in chat ("can you add dark mode?"), the AI says it can't help or hands over, and the request is lost. The AI should find the post, ask "Add your vote?", and file it.
 
 - **In the AI's turn:** the decision model judges whether the message asks for a feature. If it does, the duplicate search (embeddings, then the decision model, as duplicates are found) picks the matching post, or none.
-- **Confirm in the widget:** the AI's reply carries a card: "Add your vote to <post>?" with "Add my vote", or with no match, "Post this as a request?" with its title and the board, and "Post it". Nothing happens until they press it. Then the vote or the post is theirs, the conversation is linked to the post (`ConversationPost`), and the AI says so. A new post gets the team's tags the decision model picks from the project's own (none when unsure).
-- **Who:** a person the widget knows (signed in, or a guest where guests are on); anyone else gets the card's sign-in. Email conversations don't get the card. On wherever the AI answers in the widget; Settings → AI answers can turn it off ("Turn feature requests into votes").
+- **Confirm in the widget:** the AI's reply carries a card: "Add your vote to <post>?" with "Add my vote", or with no match, "Add this to <board>?" with its title, and "Post it". Nothing happens until they press it. Then the vote or the post is theirs, the conversation is linked to the post (`ConversationPost`), and the AI says so. A new post gets the team's tags the decision model picks from the project's own (none when unsure).
+- **Who:** a person the widget knows (signed in, or a guest where guests are on); anyone else gets the card's sign-in. Email conversations don't get the card. On wherever the AI answers in the widget; Settings → AI answers can turn it off ("Add votes from chat").
 - [ ] AV1. The turn's decision, the match, the card as a message kind, and the confirm operation (server)
 - [ ] AV2. The widget's card (both kinds, done and undone states)
-- [ ] AV3. The setting in Settings → AI answers, and the linked post in the Inbox's conversation
+- [ ] AV3. Settings → AI answers: the setting
+- [ ] AV4. The Inbox's conversation: the post the AI linked, with "Voted" or "Posted" by it
 - Tests: database tests with the model fake (a request that matches gets a vote card; no match a new-post card; confirming votes or posts once, linking the conversation; pressing twice does it once; a non-request gets none); the widget journey confirms a vote
 
 ### Websites and files as AI knowledge
@@ -1496,7 +1500,8 @@ Much of what customers ask is answered on the team's marketing site, pricing pag
 - **Websites:** crawled with the website importer's crawler (`import-sources/website.ts`: sitemap, robots, pace), up to 200 pages a site and five sites a project, read again weekly. **Files:** text, Markdown, HTML, CSV and PDF, up to 10 MB each.
 - **Answers:** the AI answers from articles and sources together; a source cited links to its page (or names its file). Articles stay first when both answer.
 - [ ] KS1. The sources, crawling, file reading, chunks and the weekly job (server)
-- [ ] KS2. Answers drawing on sources and citing them (the help center's Ask, the widget and the Inbox's AI)
+- [ ] KS2. Answers drawing on sources (server: every place the AI answers), each source cited with its address or file name in the answer's sources, which every place already shows
+- [ ] KS2b. Where a place shows a source's link differently from an article's (it opens outside the help center), that place's own PR
 - [ ] KS3. Settings → AI answers: "Sources", with "+ Add website", "+ Add file", each one's state, Read again and Remove
 - Tests: database tests against the site fake (crawled within its limits, read again weekly, a removed source's chunks gone, a source's answer cited); the AI answers settings journey adds a website
 
@@ -1507,11 +1512,12 @@ Feedback is spoken in Slack first. Turning a message into a post should be one a
 - **Install:** Settings → Integrations' Slack card, "Add to Slack" (OAuth, the bot's token kept encrypted as other secrets are). Shown only where the server has a Slack app (`SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`), as GitHub is.
 - **A message to a post:** the message action "Send to Tuti" opens a form (title from the message, the board, details), and the post is made with the message's author (a project user by their Slack email, or a placeholder) and a link to the message (`SlackThread`: post, channel, thread).
 - **Status changes:** each change of a linked post's status (Planned, In progress, Completed) is posted in its thread.
+- **Who may:** only someone on the team: the Slack user who runs the action must match a team member (by the email Slack gives for them); anyone else, a Slack guest or someone from a shared channel, is told they can't.
 - **Requests from Slack** are checked against the signing secret and their time. A local Slack fake in `@tuti/testkit` answers the OAuth exchange, `views.open`, `chat.postMessage` and `users.info`.
 - [ ] SL1. Installing and removing Slack: the model, OAuth, the card on Settings → Integrations, the fake
 - [ ] SL2. The message action and its form, the post made from it
 - [ ] SL3. Status changes posted in the thread
-- Tests: database tests with the fake (a request with a bad signature or an old time refused; a message becomes a post on the picked board, once; a status change posts in its thread; removing stops both); the integrations journey connects Slack against the fake
+- Tests: database tests with the fake (a request with a bad signature or an old time refused; a Slack user not on the team refused; a message becomes a post on the picked board, once; a status change posts in its thread; removing stops both); the integrations journey connects Slack against the fake
 
 ## Later
 
