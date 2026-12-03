@@ -112,13 +112,17 @@ export const setCompanyMembers = defineOperation({
   example: { company: "cm3k2x9a10000", users: ["user-42", "user-43"] },
   run: async ({ projectId }, input) => {
     await prisma.$transaction(async (tx) => {
-      // Locked, so two calls at once for one company end with the later one's users; FOR NO KEY UPDATE, so someone joining
+      // The users first, locked in the order syncs and deletes lock them (by id in the app): one being deleted isn't put
+      // back, and a sync of the same people at once waits rather than deadlock on their memberships.
+      const identities = await tx.$queryRaw<{ externalId: string; userId: string }[]>`
+        SELECT "externalId", "userId" FROM sso_identity WHERE "projectId" = ${projectId} AND "externalId" = ANY(${input.users}::text[])
+        ORDER BY "externalId" FOR UPDATE`;
+      // Then the company, so two calls at once for it end with the later one's users; FOR NO KEY UPDATE, so someone joining
       // it meanwhile (a membership's key share) doesn't wait on this while this waits on their memberships: a deadlock.
       const [company] = await tx.$queryRaw<unknown[]>`SELECT id FROM company WHERE id = ${input.company} AND "projectId" = ${projectId} FOR NO KEY UPDATE`;
       if (!company) {
         throw new OperationError(404, "not_found", "There's no such company");
       }
-      const identities = await tx.ssoIdentity.findMany({ where: { projectId, externalId: { in: input.users } }, select: { externalId: true, userId: true } });
       const missing = input.users.find((user) => !identities.some((identity) => identity.externalId === user));
       if (missing !== undefined) {
         throw new OperationError(404, "not_found", `There's no user “${missing}”`);

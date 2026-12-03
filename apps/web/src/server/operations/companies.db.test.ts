@@ -132,6 +132,13 @@ test("the portal's sign-in sets companies as SSO, the widget's and its seen call
   expect(await memberships()).toEqual(["ada → Portal Co by SSO", "bea → Widget Co by IDENTIFY", "cy → Seen Co by IDENTIFY"]);
 });
 
+test("a token's `companies` wins over its `company`, up to 20, leaving out one that doesn't read", async () => {
+  await signIn("ada", { company: { name: "Single" }, companies: [{ name: "Listed" }, { name: "Bad domain", domain: "not a domain" }] });
+  expect(await memberships()).toEqual(["ada → Listed by SSO"]);
+  await signIn("ada", { companies: Array.from({ length: 21 }, (_, i) => ({ id: `c${String(i).padStart(2, "0")}`, name: `Company ${i}` })) });
+  expect(await memberships()).toEqual(Array.from({ length: 20 }, (_, i) => `ada → c${String(i).padStart(2, "0")} by SSO`));
+});
+
 test("a sign-in with both `companies` and a text `company` ends up in exactly the companies it names", async () => {
   await signIn("ada", { companies: [{ id: "acme", name: "Acme" }], properties: { company: "Globex" } });
   expect(await memberships()).toEqual(["ada → acme by SSO"]);
@@ -200,6 +207,35 @@ test("someone joins a company while another write holds it, and setMembers runs 
   joining.release();
   await joining.transaction;
   expect(await memberships()).toEqual(["ada → acme by API", "bea → acme by TEXT", "cy → acme by TEXT"]);
+});
+
+test("setMembers waits for a delete of someone it names, then refuses them, never putting them back", async () => {
+  const acme = await upsert({ externalId: "acme", name: "Acme" });
+  await sync([{ id: "ada" }]);
+  // A delete under way: their identity gone, not yet committed.
+  const deleting = await heldOpen((tx) => tx.ssoIdentity.delete({ where: { projectId_externalId: { projectId: project.id, externalId: "ada" } } }));
+  const setting = setMembers(acme.id, ["ada"]);
+  await untilWaitingOnLock();
+  deleting.release();
+  await deleting.transaction;
+  await expect(setting).rejects.toMatchObject({ status: 404 });
+  expect(await memberships()).toEqual([]);
+});
+
+test("two sign-ins at once naming the same companies, one by id and one by name, both land", async () => {
+  for (const [id, externalId, name] of [["c1", "alpha", "Alpha"], ["c2", "mid", "Mid"], ["c3", "zeta", "Zeta"]]) {
+    await prisma.company.create({ data: { id: id!, projectId: project.id, externalId, name: name! } });
+  }
+  // A third, changing "Mid", holds the first sign-in between "Alpha" and "Zeta", so the second runs in between.
+  const mid = await heldOpen((tx) => saveCompany(tx, project.id, { id: "mid", name: "Mid", properties: { plan: "pro" } }));
+  const first = signIn("ada", { companies: [{ id: "alpha", name: "Alpha" }, { name: "Mid" }, { name: "Zeta", domain: "zeta.com" }] });
+  await untilWaitingOnLock();
+  const second = signIn("bea", { companies: [{ id: "zeta", name: "Zeta" }, { name: "Alpha", domain: "alpha.com" }] });
+  await untilWaitingOnLock(2);
+  mid.release();
+  await mid.transaction;
+  expect((await Promise.allSettled([first, second])).map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+  expect(await memberships()).toEqual(["ada → alpha by SSO", "ada → mid by SSO", "ada → zeta by SSO", "bea → alpha by SSO", "bea → zeta by SSO"]);
 });
 
 test("two syncs at once making the same new text companies in different orders both land", async () => {

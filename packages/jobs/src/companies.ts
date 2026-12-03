@@ -66,14 +66,17 @@ export async function companyWithId(tx: Prisma.TransactionClient, projectId: str
   return made!.id;
 }
 
+/** The company a writer names, found or made: by its external id, else by its name. */
+const companyOf = (tx: Prisma.TransactionClient, projectId: string, details: CompanyDetails) =>
+  details.id === undefined ? companyNamed(tx, projectId, details.name) : companyWithId(tx, projectId, details.id, details.name);
+
 /**
- * Finds or makes the company (by external id, else by name) and sets what's given: the name (by id only: a name match
- * keeps the name it has), the domain, and properties as users' are merged (those past 50 `dropped`, left unsaved).
+ * Sets what's given on the company: the name (by id only: a name match keeps the name it has), the domain, and properties
+ * as users' are merged (those past 50 `dropped`, left unsaved).
  */
-export async function saveCompany(tx: Prisma.TransactionClient, projectId: string, details: CompanyDetails): Promise<{ id: string; dropped: string[] }> {
-  const id = details.id === undefined ? await companyNamed(tx, projectId, details.name) : await companyWithId(tx, projectId, details.id, details.name);
+async function updateCompany(tx: Prisma.TransactionClient, id: string, details: CompanyDetails): Promise<string[]> {
   if (details.id === undefined && details.domain === undefined && details.properties === undefined) {
-    return { id, dropped: [] };
+    return [];
   }
   // FOR NO KEY UPDATE: two merges wait for each other, while someone joining it (a membership's key share) never waits.
   const [row] = await tx.$queryRaw<{ properties: unknown }[]>`SELECT properties FROM company WHERE id = ${id} FOR NO KEY UPDATE`;
@@ -82,20 +85,33 @@ export async function saveCompany(tx: Prisma.TransactionClient, projectId: strin
     where: { id },
     data: { ...(details.id !== undefined && { name: details.name }), domain: details.domain, ...(details.properties && { properties }) },
   });
-  return { id, dropped };
+  return dropped;
 }
 
-/** A company's key for writing several in one order (two writers at once then lock them alike, never deadlocking). */
-const order = (company: CompanyDetails) => (company.id === undefined ? `name:${company.name.toLowerCase()}` : `id:${company.id}`);
+/** Finds or makes the company (by external id, else by name) and sets what's given (updateCompany). */
+export async function saveCompany(tx: Prisma.TransactionClient, projectId: string, details: CompanyDetails): Promise<{ id: string; dropped: string[] }> {
+  const id = await companyOf(tx, projectId, details);
+  return { id, dropped: await updateCompany(tx, id, details) };
+}
 
-/** Replaces the person's memberships `source` set, and their TEXT ones, with these companies (found or made). */
+/** Writing several in one order (two writers at once then lock them alike, never deadlocking). */
+const byKey = <T>(key: (item: T) => string) => (a: T, b: T) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+
+/**
+ * Replaces the person's memberships `source` set, and their TEXT ones, with these companies: found or made first (by how
+ * the token names them), then each updated in the order of Tuti's ids for them, which two tokens naming one company
+ * differently (its id, its name) still agree on.
+ */
 export async function setCompaniesOf(tx: Prisma.TransactionClient, projectId: string, userId: string, source: CompanySource, companies: CompanyDetails[]) {
-  const ids = new Set<string>();
-  for (const company of [...companies].sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0))) {
-    ids.add((await saveCompany(tx, projectId, company)).id);
+  const found: { id: string; details: CompanyDetails }[] = [];
+  for (const details of [...companies].sort(byKey((company) => (company.id === undefined ? `name:${company.name.toLowerCase()}` : `id:${company.id}`)))) {
+    found.push({ id: await companyOf(tx, projectId, details), details });
+  }
+  for (const { id, details } of found.sort(byKey((company) => company.id))) {
+    await updateCompany(tx, id, details);
   }
   await tx.companyMember.deleteMany({ where: { userId, source: { in: [source, "TEXT"] } } });
-  await tx.companyMember.createMany({ data: [...ids].map((companyId) => ({ companyId, userId, source })) });
+  await tx.companyMember.createMany({ data: [...new Set(found.map((company) => company.id))].map((companyId) => ({ companyId, userId, source })) });
 }
 
 /** The company name a text `company` property gives: the text, trimmed; none from anything else. */
