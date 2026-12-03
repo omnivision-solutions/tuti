@@ -30,7 +30,8 @@ export function tokenCompanies(company: unknown, companies: unknown): CompanyDet
     name: companyName,
     // null removes it, as companies.upsert's does.
     domain: companyDomain.nullable().optional(),
-    properties: z.unknown().optional().transform(propertyChanges),
+    // Absent stays absent: a company named alone isn't locked and rewritten on every sign-in.
+    properties: z.unknown().optional().transform((value) => (value === undefined ? undefined : propertyChanges(value))),
   });
   const read = list.flatMap((item) => {
     const parsed = claim.safeParse(item);

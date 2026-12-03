@@ -158,6 +158,14 @@ test("a sign-in, sync or delete here leaves the same account's memberships in an
   expect((await prisma.companyMember.findMany({ where: { companyId: elsewhere.id }, select: { source: true }, orderBy: { source: "asc" } })).map((row) => row.source)).toEqual(["SSO", "IDENTIFY", "TEXT"]);
 });
 
+test("a company a token names alone, without properties or a domain, is left as it is", async () => {
+  await signIn("ada", { company: { name: "Acme" } });
+  const before = await prisma.company.findFirstOrThrow({ where: { projectId: project.id, name: "Acme" }, select: { updatedAt: true } });
+  await signIn("bea", { company: { name: "acme" } });
+  expect(await prisma.company.findFirstOrThrow({ where: { projectId: project.id, name: "Acme" }, select: { updatedAt: true } })).toEqual(before);
+  expect(await memberships()).toEqual(["ada → Acme by SSO", "bea → Acme by SSO"]);
+});
+
 test("a sign-in with both `companies` and a text `company` ends up in exactly the companies it names", async () => {
   await signIn("ada", { companies: [{ id: "acme", name: "Acme" }], properties: { company: "Globex" } });
   expect(await memberships()).toEqual(["ada → acme by SSO"]);
@@ -261,7 +269,7 @@ test("two sign-ins at once naming the same companies, one by id and one by name,
   }
   // A third, changing "Mid", holds the first sign-in between "Alpha" and "Zeta", so the second runs in between.
   const mid = await heldOpen((tx) => saveCompany(tx, project.id, { id: "mid", name: "Mid", properties: { plan: "pro" } }));
-  const first = signIn("ada", { companies: [{ id: "alpha", name: "Alpha" }, { name: "Mid" }, { name: "Zeta", domain: "zeta.com" }] });
+  const first = signIn("ada", { companies: [{ id: "alpha", name: "Alpha" }, { name: "Mid", domain: "mid.com" }, { name: "Zeta", domain: "zeta.com" }] });
   await untilWaitingOnLock();
   const second = signIn("bea", { companies: [{ id: "zeta", name: "Zeta" }, { name: "Alpha", domain: "alpha.com" }] });
   await untilWaitingOnLock(2);
@@ -326,6 +334,7 @@ test("a sign-in taking a company over while another sign-in joins it, each then 
 
 test("an upsert taking over the company a sign-in is taking over, each then waiting on the other's id, both land", async () => {
   await sync([{ id: "bea", properties: { company: "Acme" } }]);
+  const acme = await prisma.company.findFirstOrThrow({ where: { projectId: project.id, name: "Acme" } });
   // A third, upserting "a5", holds the sign-in once it has taken Acme over as "a1", so the upsert of "b1" runs in between.
   const mid = await heldOpen((tx) => companyWithId(tx, project.id, "a5", "Mid"));
   const signingIn = signIn("ada", { companies: [{ id: "a1", name: "Acme" }, { id: "a5", name: "Mid" }, { id: "b1", name: "Beta" }] });
@@ -335,7 +344,10 @@ test("an upsert taking over the company a sign-in is taking over, each then wait
   mid.release();
   await mid.transaction;
   expect((await Promise.allSettled([signingIn, upserting])).map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
-  expect(await memberships()).toEqual(["ada → a1 by SSO", "ada → a5 by SSO", "ada → b1 by SSO", "bea → a1 by TEXT"]);
+  // Whichever Postgres aborts and retries: the retried one finds the other's takeover done, so Acme ends as "a1" (the
+  // upsert's "b1" then renames the sign-in's Beta) or as "b1" (the sign-in then makes another "a1").
+  expect((await memberships()).filter((row) => row.startsWith("ada"))).toEqual(["ada → a1 by SSO", "ada → a5 by SSO", "ada → b1 by SSO"]);
+  expect(await prisma.companyMember.findMany({ where: { company: { projectId: project.id }, source: "TEXT" }, select: { companyId: true } })).toEqual([{ companyId: acme.id }]);
 });
 
 test("two upserts at once with different external ids: one takes over the named company, the other makes its own", async () => {
