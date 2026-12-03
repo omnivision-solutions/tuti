@@ -33,7 +33,7 @@ export function SwitchRow({
 
 const on = (data: FormData, name: string) => data.get(name) === "on";
 
-/** A switch in Content actions' card: its name on the left, the switch on the right, on phones too. */
+/** A switch in Article page's card: its name on the left, the switch on the right, on phones too. */
 function ActionRow({ name, label, info, on }: { name: string; label: string; info?: string; on: boolean }) {
   const id = `content-actions-${name}`;
   return (
@@ -44,7 +44,7 @@ function ActionRow({ name, label, info, on }: { name: string; label: string; inf
 }
 
 /**
- * Settings → Docs → Content actions: the "Copy page" menu on articles, what's in it (indented under it), and the
+ * Settings → Docs → Article page: the "Copy page" menu on articles, what's in it (indented under it), and the
  * "Updated" date (see branding.update's contentActions), one switch a row in one card. The preview shows what each does.
  */
 export function ContentActionsSettings({ projectSlug, actions }: { projectSlug: string; actions: ContentActions }) {
@@ -57,7 +57,7 @@ export function ContentActionsSettings({ projectSlug, actions }: { projectSlug: 
       updatedDate: on(data, "updatedDate"),
     },
   });
-  const { state, form } = useBrandingForm(projectSlug, "Content actions saved", contentActions, false, contentActions);
+  const { state, form } = useBrandingForm(projectSlug, "Article page saved", contentActions, false, contentActions);
   return (
     <form {...form} className="flex flex-col gap-3">
       <SettingsCard>

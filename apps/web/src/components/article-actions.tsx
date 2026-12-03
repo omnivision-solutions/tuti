@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 /**
- * Reader actions on a docs article, as the team picked them (Customize → Content actions): "Copy
+ * Reader actions on a docs article, as the team picked them (Settings → Article page): "Copy
  * page" copies it as Markdown, and its menu takes it to an AI tool or opens its Markdown.
  */
 export function ArticleActions({ markdown, markdownUrl }: { markdown: string; markdownUrl: string }) {
@@ -68,7 +68,7 @@ export function ArticleActions({ markdown, markdownUrl }: { markdown: string; ma
   );
 }
 
-/** "Updated …" under an article's title, unless the team turned it off (Customize → Content actions). */
+/** "Updated …" under an article's title, unless the team turned it off (Settings → Article page). */
 export function ArticleUpdated({ at, label }: { at: string; label: string }) {
   const t = useTranslations("docs");
   if (!usePortalLook().contentActions.updatedDate) {
