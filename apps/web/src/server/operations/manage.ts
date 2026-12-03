@@ -134,7 +134,7 @@ export const pinComment = defineOperation({
   path: "/posts/{number}/pinned-comment",
   scope: "write",
   access: "team",
-  errors: [409],
+  errors: [404, 409],
   input: z.object({
     number: postNumber.describe("The post's number").meta({ examples: [42] }),
     comment: z.string().min(1).max(64).nullable().describe("The comment's id (comments.list); null to unpin").meta({ examples: ["cm3k9a1bc0002ab12cd34ef56"] }),
@@ -156,6 +156,10 @@ export const pinComment = defineOperation({
       // A comment readers see under the post: its own (never a note: those are their own table), and not a reply.
       if (input.comment !== null && !(await tx.comment.findFirst({ where: { id: input.comment, postId: post.id, parentId: null }, select: { id: true } }))) {
         throw noSuchComment();
+      }
+      // A pin the previous release's merge left on the merged post (its comments moved here): that post no longer has it.
+      if (input.comment !== null) {
+        await tx.post.updateMany({ where: { pinnedCommentId: input.comment, id: { not: post.id } }, data: { pinnedCommentId: null } });
       }
       await tx.post.update({ where: { id: post.id }, data: { pinnedCommentId: input.comment } });
       return { comment: input.comment };

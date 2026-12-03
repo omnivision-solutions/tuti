@@ -69,4 +69,8 @@ test("deleting the pinned comment unpins it, and a merged post can't pin (its co
   // The merged post keeps no pin to a comment that's now the other post's.
   expect(await pinned()).toBeNull();
   expect(await pin(late.id)).toEqual({ error: "This post was merged into another one; pin a comment there instead" });
+  // A pin the previous release's merge left on the merged post doesn't stop the comment being pinned where it is now.
+  await prisma.post.update({ where: { projectId_number: { projectId: project.id, number: 1 } }, data: { pinnedCommentId: late.id } });
+  expect(await pin(late.id, 2)).toEqual({ comment: late.id });
+  expect(await pinned()).toBeNull();
 });
