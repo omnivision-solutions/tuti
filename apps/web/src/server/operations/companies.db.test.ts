@@ -144,6 +144,20 @@ test("a token's `companies` wins over its `company`, up to 20, leaving out one t
   expect(await prisma.company.findFirst({ where: { projectId: project.id, externalId: "42" }, select: { domain: true } })).toEqual({ domain: null });
 });
 
+test("a sign-in, sync or delete here leaves the same account's memberships in another project's companies", async () => {
+  await signIn("ada", { company: { name: "Here" } });
+  const ada = await prisma.ssoIdentity.findFirstOrThrow({ where: { projectId: project.id, externalId: "ada" } });
+  // The same account at another project's company, through each source a sign-in or sync here replaces.
+  const other = await createProject(owner);
+  const elsewhere = await prisma.company.create({ data: { projectId: other.id, name: "Elsewhere" } });
+  await prisma.companyMember.createMany({ data: (["SSO", "IDENTIFY", "TEXT"] as const).map((source) => ({ companyId: elsewhere.id, userId: ada.userId, source })) });
+  await signIn("ada", { companies: [] });
+  await signIn("ada", { companies: [] }, "IDENTIFY");
+  await sync([{ id: "ada", properties: { company: null } }]);
+  await call(deleteUser, team(), { user: "ada" });
+  expect((await prisma.companyMember.findMany({ where: { companyId: elsewhere.id }, select: { source: true }, orderBy: { source: "asc" } })).map((row) => row.source)).toEqual(["SSO", "IDENTIFY", "TEXT"]);
+});
+
 test("a sign-in with both `companies` and a text `company` ends up in exactly the companies it names", async () => {
   await signIn("ada", { companies: [{ id: "acme", name: "Acme" }], properties: { company: "Globex" } });
   expect(await memberships()).toEqual(["ada → acme by SSO"]);

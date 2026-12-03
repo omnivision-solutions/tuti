@@ -135,7 +135,7 @@ export async function syncUsersIn(tx: Prisma.TransactionClient, projectId: strin
     const userId = userIds.get(user.externalId)!;
     await (user.companies
       ? setCompaniesOf(tx, projectId, userId, user.companies.source, user.companies.companies)
-      : setTextCompany(tx, userId, named.get(textCompanyName(text)?.toLowerCase() ?? "") ?? null));
+      : setTextCompany(tx, projectId, userId, named.get(textCompanyName(text)?.toLowerCase() ?? "") ?? null));
   }
   return { userIds, created: created.length };
 }

@@ -113,7 +113,8 @@ export async function setCompaniesOf(tx: Prisma.TransactionClient, projectId: st
   for (const { id, details } of found.sort(byKey((company) => company.id))) {
     await updateCompany(tx, id, details);
   }
-  await tx.companyMember.deleteMany({ where: { userId, source: { in: [source, "TEXT"] } } });
+  // This project's only: an account may be someone in another project too.
+  await tx.companyMember.deleteMany({ where: { userId, source: { in: [source, "TEXT"] }, company: { projectId } } });
   await tx.companyMember.createMany({ data: [...new Set(found.map((company) => company.id))].map((companyId) => ({ companyId, userId, source })) });
 }
 
@@ -135,8 +136,8 @@ export async function companiesNamed(tx: Prisma.TransactionClient, projectId: st
 }
 
 /** The person's company from their text `company` property (a source of its own): replaces their TEXT one; null, none. */
-export async function setTextCompany(tx: Prisma.TransactionClient, userId: string, companyId: string | null) {
-  await tx.companyMember.deleteMany({ where: { userId, source: "TEXT" } });
+export async function setTextCompany(tx: Prisma.TransactionClient, projectId: string, userId: string, companyId: string | null) {
+  await tx.companyMember.deleteMany({ where: { userId, source: "TEXT", company: { projectId } } });
   if (companyId) {
     await tx.companyMember.create({ data: { companyId, userId, source: "TEXT" } });
   }
