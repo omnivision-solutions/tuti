@@ -36,6 +36,10 @@ test("an owner sets office hours on Settings → Inbox and email, sees them afte
   await zone.click();
   await owner.getByRole("option", { name: "Asia/Tokyo" }).click();
   await expect(zone).toContainText("Asia/Tokyo");
+  // Off and on again keeps the zone picked.
+  await officeHours.click();
+  await officeHours.click();
+  await expect(zone).toContainText("Asia/Tokyo");
   const monday = day("Monday");
   await monday.getByLabel("Until").fill("12:00");
   await monday.getByRole("button", { name: "Add hours" }).click();
@@ -44,13 +48,31 @@ test("an owner sets office hours on Settings → Inbox and email, sees them afte
   await monday.getByLabel("From").nth(1).fill("13:00");
   await monday.getByLabel("Until").nth(1).fill("11:00");
   await expect(monday.getByText("Ends before it starts")).toBeVisible();
+  // Saved like this: refused, said in a toast and under the card, and nothing saved.
+  await save.click();
+  await expect(owner.locator("[data-sonner-toast]").filter({ hasText: "Check the hours" })).toBeVisible();
+  const refused = owner.locator("form").getByText("Check the hours");
+  await expect(refused).toBeVisible();
+  expect(await api("/office-hours", undefined, "GET")).toEqual({ hours: null });
   await monday.getByLabel("Until").nth(1).fill("00:00");
   await expect(monday.getByText("Ends before it starts")).toHaveCount(0);
+  await expect(refused).toHaveCount(0);
   // A range removed from the keyboard leaves focus on the day's "Add hours".
   await monday.getByRole("button", { name: "Add hours" }).click();
   await monday.getByRole("button", { name: "Remove hours" }).nth(2).press("Enter");
   await expect(monday.getByLabel("From")).toHaveCount(2);
   await expect(monday.getByRole("button", { name: "Add hours" })).toBeFocused();
+  // Removed from a day that stays full (no "Add hours"): focus goes to its first time field.
+  const sunday = day("Sunday");
+  await sunday.getByRole("switch", { name: "Sunday" }).click();
+  await sunday.getByLabel("From").fill("00:00");
+  await sunday.getByRole("button", { name: "Add hours" }).click();
+  await sunday.getByLabel("Until").first().fill("00:00");
+  await expect(sunday.getByRole("button", { name: "Add hours" })).toHaveCount(0);
+  await sunday.getByRole("button", { name: "Remove hours" }).nth(1).press("Enter");
+  await expect(sunday.getByLabel("From")).toHaveCount(1);
+  await expect(sunday.getByLabel("From")).toBeFocused();
+  await sunday.getByRole("switch", { name: "Sunday" }).click();
   await day("Friday").getByRole("switch", { name: "Friday" }).click();
   await expect(day("Friday")).toContainText("Closed");
   // The shots start at the card's title (the pane scrolls, not the page).
@@ -93,14 +115,18 @@ test("an owner sets office hours on Settings → Inbox and email, sees them afte
   await expect(officeHours).not.toBeChecked();
   await expect(owner.getByText("Always open")).toBeVisible();
 
-  // A teammate's hours saved meanwhile, then another card's save refreshing the page: this card still shows what it
-  // did, with nothing to save (Save changes would put it back).
+  // A teammate's hours saved meanwhile, then another card's save refreshing the page: this card shows theirs, with
+  // nothing to save (Save changes would put the old ones back).
   // Their support address too, which the refresh shows: once it's there, the refresh has landed.
   await api("/office-hours", { hours: { timeZone: "Europe/Berlin", days: { mon: [{ start: "09:00", end: "17:00" }] } } }, "PATCH");
   await api("/support", { email: true }, "PATCH");
   await owner.getByRole("switch", { name: "Translate conversations" }).click();
   await expect(owner.getByText("Translation off")).toBeVisible();
   await expect(owner.getByRole("button", { name: "Get a support address" })).toHaveCount(0);
-  await expect(owner.getByText("Always open")).toBeVisible();
+  await expect(officeHours).toBeChecked();
+  await expect(zone).toContainText("Europe/Berlin");
+  await expect(monday.getByLabel("From")).toHaveValue("09:00");
+  await expect(monday.getByLabel("Until")).toHaveValue("17:00");
+  await expect(day("Tuesday")).toContainText("Closed");
   await expect(save).toBeDisabled();
 });

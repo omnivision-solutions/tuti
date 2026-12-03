@@ -39,9 +39,12 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
   const trpc = useTRPCClient();
   const router = useRouter();
   const [on, setOn] = useState(hours !== null);
-  const [timeZone, setTimeZone] = useState(hours?.timeZone ?? "UTC");
+  // Null until first turned on without saved hours: then the browser's zone, once.
+  const [zone, setTimeZone] = useState(hours?.timeZone ?? null);
+  const timeZone = zone ?? "UTC";
   const [rows, setRows] = useState(() => toRows(hours));
   const value = valueOf(on, timeZone, rows);
+  const saved = valueOf(hours !== null, hours?.timeZone ?? "UTC", toRows(hours));
   const field = useRef<HTMLInputElement>(null);
   useFieldChanged(field, value);
   const errors = useMemo(() => (on ? hoursErrors(toHours(timeZone, rows)) : {}), [on, timeZone, rows]);
@@ -51,8 +54,8 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
     return all.includes(timeZone) ? all : [timeZone, ...all];
   }, [timeZone]);
 
-  const { state, pending, form } = useCustomizeForm({
-    // No `saved`: the card keeps what it shows through a refresh (another card's save), so it's only changed once edited here.
+  const { state, pending, dirty, form } = useCustomizeForm({
+    saved: [["hours", saved]],
     save: async (_prev, formData) => {
       const sent = JSON.parse(String(formData.get("hours"))) as OfficeHours | null;
       if (sent && Object.keys(hoursErrors(sent)).length > 0) {
@@ -73,6 +76,17 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
     },
   });
 
+  // Hours saved elsewhere (a teammate's, brought by a refresh): shown, unless they're being edited here.
+  const [given, setGiven] = useState(saved);
+  if (given !== saved) {
+    setGiven(saved);
+    if (!dirty) {
+      setOn(hours !== null);
+      setTimeZone(hours?.timeZone ?? null);
+      setRows(toRows(hours));
+    }
+  }
+
   const setDay = (day: Weekday, change: (row: Rows[Weekday]) => Rows[Weekday]) => setRows((current) => ({ ...current, [day]: change(current[day]) }));
   const setRange = (day: Weekday, index: number, change: Partial<Range>) =>
     setDay(day, (row) => ({ ...row, ranges: row.ranges.map((range, i) => (i === index ? { ...range, ...change } : range)) }));
@@ -89,7 +103,7 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
             onChange={(event) => {
               const next = event.currentTarget.checked;
               // Turned on for the first time: the browser's zone.
-              if (next && !hours) {
+              if (next && zone === null) {
                 setTimeZone(browserZone());
               }
               setOn(next);
@@ -130,7 +144,13 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
               return (
                 <div key={day} role="group" aria-label={name} className={cn("flex gap-x-5 gap-y-2.5 px-4 py-3.5 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-start @min-[34rem]/settings:px-5", row.on ? "flex-col" : "items-center")}>
                   <label className="flex h-9 items-center gap-3 font-medium @min-[34rem]/settings:basis-40">
-                    <Switch checked={row.on} onChange={(event) => setDay(day, (r) => ({ ...r, on: event.currentTarget.checked }))} />
+                    <Switch
+                      checked={row.on}
+                      onChange={(event) => {
+                        const checked = event.currentTarget.checked;
+                        setDay(day, (r) => ({ ...r, on: checked }));
+                      }}
+                    />
                     {name}
                   </label>
                   {row.on ? (
@@ -168,10 +188,11 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
                                   size="icon-xs"
                                   aria-label="Remove hours"
                                   onClick={(event) => {
-                                    // The button goes with its range: focus moves to the day's "Add hours", not the page's top.
+                                    // The button goes with its range: focus moves to the day's "Add hours" (its first time field when
+                                    // the day is still full), not the page's top.
                                     const group = event.currentTarget.closest('[role="group"]');
                                     flushSync(() => setDay(day, (r) => ({ ...r, ranges: r.ranges.filter((_, j) => j !== i) })));
-                                    group?.querySelector<HTMLElement>("[data-add-hours]")?.focus();
+                                    (group?.querySelector<HTMLElement>("[data-add-hours]") ?? group?.querySelector<HTMLElement>('input[type="time"]'))?.focus();
                                   }}
                                 >
                                   <XIcon />
