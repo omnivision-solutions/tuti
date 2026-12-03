@@ -1430,13 +1430,13 @@ A customer writing at 11pm reads "Usually replies in a few minutes" and waits fo
 
 ### Companies as records
 
-Most teams selling to businesses weigh feedback by account, not by person: "12 companies want this, $40k MRR among them". Today a company is a text property on a user, so nothing can be counted per company.
+Most teams selling to businesses weigh feedback by account, not by person: "12 companies want this, $40k MRR among them". Today a company is a text property on a user: Users' Companies view (`companies.list`) groups users by it and counts their votes and Who's asking's total, but a company has no id, domain or properties of its own, nothing can set it but the user's text, and it shows nowhere else.
 
-- **Model:** `Company` (project, external id unique per project when given, name, domain, properties such as plan, MRR and size, as users' properties) and `CompanyMember` (company, user, and what set it: SSO, `identify` or the API). A person can be in more than one; SSO and `identify` replace only the memberships they set, so one the API set stays through a sign-in.
-- **Set by:** single sign-on's token (a `company` claim, or `companies` for several: id, name, domain and properties), the widget's `identify`, and the API (`companies.upsert`, `companies.list`, `companies.get`, `companies.setMembers`). Today's text `company` property keeps working: every write of it (SSO, `identify`, the API, the previous release's code while a deploy overlaps) joins or makes a company by that name, the last through a database trigger on the properties' column, as `SsoIdentity.legacyGroups` is kept in step, and the first PR's job does the same once for everyone who has one.
-- **Shown:** Users (a Companies tab and a company's page with its people, votes and conversations), a post (its voters' companies, counted, with the sum of a number property the team picks, as "Who's asking" does), the Inbox (the person's company in the side panel).
-- [ ] CO1. The model, the operations, SSO and `identify` setting them, the API, and the text property brought across (server only)
-- [ ] CO2. Users → Companies: the list (name, people, votes, the picked number property)
+- **Model:** `Company` (project, external id unique per project when given, name, domain, properties such as plan, MRR and size, as users' properties) with no two companies without an external id sharing a name in a project (compared lowercase, written with ON CONFLICT, so two writes at once make one), and `CompanyMember` (company, user, and what set it: SSO, `identify` or the API). A person can be in more than one; SSO and `identify` replace only the memberships they set, so one the API set stays through a sign-in.
+- **Set by:** single sign-on's token (a `company` claim, or `companies` for several: id, name, domain and properties), the widget's `identify`, and the API (`companies.upsert`, `companies.get`, `companies.setMembers`; the existing `companies.list` reads the records, keeping its input and output for released callers and gaining optional fields only). Today's text `company` property keeps working: every write of it (SSO, `identify`, the API, the previous release's code while a deploy overlaps) joins or makes a company by that name, the last through a database trigger on the properties' column, as `SsoIdentity.legacyGroups` is kept in step (its memberships count as SSO's, so a later sign-in replaces them), and the first PR's job does the same once for everyone who has one.
+- **Shown:** Users (the Companies view as today, now from the records, each opening a company's page with its people, votes and conversations), a post (its voters' companies, counted, with the sum of a number property the team picks, as "Who's asking" does), the Inbox (the person's company in the side panel).
+- [ ] CO1. The model, the operations, SSO and `identify` setting them, the API, `companies.list` moved onto the records, and the text property brought across (server only)
+- [ ] CO2. Users → Companies: the existing list, its rows opening a company's page, and its domain beside the name
 - [ ] CO3. A company's page: its people, votes and conversations
 - [ ] CO4. A post's voters by company (count and the picked property's sum)
 - [ ] CO5. The Inbox's side panel: the person's company, linked to its page (`inbox-companies.ts` reads the records, the text property as before when there are none)
@@ -1513,7 +1513,7 @@ Much of what customers ask is answered on the team's marketing site, pricing pag
 
 Feedback is spoken in Slack first. Turning a message into a post should be one action, and the people in that thread should hear when it moves.
 
-- **Install:** one project per Slack workspace (a second project's install from the same workspace is refused, saying which project has it). Settings → Integrations' Slack card, "Add to Slack" (OAuth, the bot's token kept encrypted as other secrets are). Shown only where the server has a Slack app (`SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`), as GitHub is.
+- **Install:** one project per Slack workspace (a second project's install from the same workspace is refused without naming the other project, unless the installer is the Slack workspace's admin or owner, checked through Slack, whose install moves it to their project). Settings → Integrations' Slack card, "Add to Slack" (OAuth, the bot's token kept encrypted as other secrets are). Shown only where the server has a Slack app (`SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`), as GitHub is.
 - **A message to a post:** the message action "Send to Tuti" opens a form (title from the message, the board, details), and the post is made with the message's author (a project user by their Slack email, or a placeholder) and a link to the message (`SlackThread`: post, channel, thread).
 - **Status changes:** each change of a linked post's status (Planned, In progress, Completed) is posted in its thread.
 - **Who may:** only someone on the team: the Slack user who runs the action must match a team member (by the email Slack gives for them); anyone else, a Slack guest or someone from a shared channel, is told they can't.
@@ -1521,7 +1521,7 @@ Feedback is spoken in Slack first. Turning a message into a post should be one a
 - [ ] SL1. Installing and removing Slack: the model, OAuth, the card on Settings → Integrations, the fake
 - [ ] SL2. The message action and its form, the post made from it
 - [ ] SL3. Status changes posted in the thread
-- Tests: database tests with the fake (a request with a bad signature or an old time refused; a Slack user not on the team refused; a request from another workspace refused; a second project's install from one workspace refused; a message becomes a post on the picked board, once; a status change posts in its thread; removing stops both); the integrations journey connects Slack against the fake
+- Tests: database tests with the fake (a request with a bad signature or an old time refused; a Slack user not on the team refused; a request from another workspace refused; a second project's install from one workspace refused, and a workspace admin's moving it; a message becomes a post on the picked board, once; a status change posts in its thread; removing stops both); the integrations journey connects Slack against the fake
 
 ## Later
 
