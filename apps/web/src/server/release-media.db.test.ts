@@ -79,6 +79,19 @@ test("an upload only a deleted post, comment or internal note used is released; 
   expect(await attached(alsoInChangelog.id)).toEqual([true]);
 });
 
+test("a CSV import's files are kept while it runs, and released once it ends", async () => {
+  const [file, other] = [await upload(), await upload()];
+  await prisma.media.updateMany({ where: { id: { in: [file.id, other.id] } }, data: { attachedAt: daysAgo(2) } });
+  const running = await prisma.dataImport.create({
+    data: { projectId: project.id, source: "CSV", parts: ["contacts"], step: "contacts", apiKey: "sealed", sourceState: { files: { people: { mediaId: file.id, fields: ["email"] } } } },
+  });
+  expect(await release()).toBe(1);
+  expect(await attached(file.id, other.id)).toEqual([true, false]);
+  await prisma.dataImport.update({ where: { id: running.id }, data: { state: "DONE", apiKey: null } });
+  expect(await release()).toBe(1);
+  expect(await attached(file.id)).toEqual([false]);
+});
+
 test("an upload in a comment on a changelog entry is kept while the comment is there", async () => {
   const inComment = await upload();
   const { number } = await call(createChangelogEntry, as(owner), { title: "Shipped", body: "x" });

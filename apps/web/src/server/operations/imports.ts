@@ -1,5 +1,26 @@
 import { type ImportSource, prisma, type Prisma } from "@tuti/db";
-import { continueImport, failStaleImports, type ImportCounts, IMPORT_KEY, IMPORT_SOURCES as SOURCES, type ImportSourceDefinition, importStale, importDue, lockProject, nextStep, offeredLanguage, resumeImport } from "@tuti/jobs";
+import {
+  continueImport,
+  CSV_FIELDS,
+  CSV_KINDS,
+  CsvError,
+  csvFile,
+  type CsvImportState,
+  type CsvKind,
+  csvMappingOf,
+  failStaleImports,
+  type ImportCounts,
+  IMPORT_KEY,
+  IMPORT_SOURCES as SOURCES,
+  type ImportSourceDefinition,
+  importStale,
+  importDue,
+  lockProject,
+  mappingProblem,
+  nextStep,
+  offeredLanguage,
+  resumeImport,
+} from "@tuti/jobs";
 import { isLanguage, LANGUAGES, log } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
 import { sealValue } from "@tuti/shared/signed";
@@ -235,6 +256,19 @@ async function sourceLanguage(tx: Prisma.TransactionClient, projectId: string, s
   return true;
 }
 
+/** An uploaded CSV file and its mapping, as imports.start takes it. */
+const csvFileInput = z.object({
+  mediaId: z.string().trim().min(1).max(100).describe("The file's upload (uploads.create with a .csv name, then uploads.finish)").meta({ examples: ["cm3media0001"] }),
+  fields: z
+    .array(z.string().max(40).nullable())
+    .max(200)
+    .describe("Per column, in order, the field it maps to (imports.csvMapping's, as the team corrected it), or null to leave it out")
+    .meta({ examples: [["email", "name", null]] }),
+});
+const csvInput = z
+  .object({ people: csvFileInput.optional(), posts: csvFileInput.optional(), comments: csvFileInput.optional() })
+  .describe("For csv: the files, each with its mapping (people need email; posts title; comments post and text)");
+
 export const startImport = defineOperation({
   name: "imports.start",
   title: "Start an import",
@@ -252,7 +286,7 @@ export const startImport = defineOperation({
       source: z
         .enum(sourceKeys)
         .describe(
-          "The tool, and the parts it has: featurebase (all of them); intercom (contacts, docs and avatars); ferndesk (team: its helpdesk's teammates, those removed left out; contacts; changelog: every changelog's entries, its tags as tags; docs, its changelogs left out; inbox: its helpdesk's conversations as they stand, with their notes and files, spam left out, then its AI assistant's, closed); canny (contacts, feedback, changelog and avatars: a changelog entry linked to the posts it shipped, a published one only to those already completed, when feedback comes in with it or before); frill (the same: its ideas in one board, bugs (and ideas Frill sends as private) as Private, those waiting for approval, rejected or archived left out); nolt (contacts, feedback and avatars: its board coming turned off, as its API doesn't say who sees it); website (docs only: a public help center, its pages under the address, from its sitemap, else its links; robots.txt respected, public addresses only; each page's main content an article, always as a draft, in collections from its folders, its images copied and its old paths redirected to the new articles, redirects.list)",
+          "The tool, and the parts it has: featurebase (all of them); intercom (contacts, docs and avatars); ferndesk (team: its helpdesk's teammates, those removed left out; contacts; changelog: every changelog's entries, its tags as tags; docs, its changelogs left out; inbox: its helpdesk's conversations as they stand, with their notes and files, spam left out, then its AI assistant's, closed); canny (contacts, feedback, changelog and avatars: a changelog entry linked to the posts it shipped, a published one only to those already completed, when feedback comes in with it or before); frill (the same: its ideas in one board, bugs (and ideas Frill sends as private) as Private, those waiting for approval, rejected or archived left out); nolt (contacts, feedback and avatars: its board coming turned off, as its API doesn't say who sees it); csv (contacts and feedback from up to three uploaded CSV files, given as `csv` with no key, their posts on a Private board unless `publicPosts`); website (docs only: a public help center, its pages under the address, from its sitemap, else its links; robots.txt respected, public addresses only; each page's main content an article, always as a draft, in collections from its folders, its images copied and its old paths redirected to the new articles, redirects.list)",
         )
         .meta({ examples: ["featurebase"] }),
       key: z
@@ -284,6 +318,7 @@ export const startImport = defineOperation({
           "For a source whose API doesn't say who may see each post (Frill): whether its posts come onto a Public board; without it the board is made Private and each post Private (400 for another source)",
         )
         .meta({ examples: [false] }),
+      csv: csvInput.optional(),
       takeLanguage: z
         .boolean()
         .optional()
@@ -292,15 +327,26 @@ export const startImport = defineOperation({
         )
         .meta({ examples: [false] }),
     })
-    .superRefine(({ source, key, parts, publishArticles, publicPosts }, ctx) => {
+    .superRefine(({ source, key, parts, publishArticles, publicPosts, csv }, ctx) => {
       const { name, credential, parts: has, askPublish, askPostVisibility } = IMPORT_SOURCES[source] as ImportSourceInfo;
+      if (credential.kind === "file") {
+        if (!csv || !CSV_KINDS.some((kind) => csv[kind])) {
+          ctx.addIssue({ code: "custom", path: ["csv"], message: "Upload a CSV file" });
+        } else if (parts.includes("feedback") && !csv.posts && !csv.comments) {
+          ctx.addIssue({ code: "custom", path: ["csv"], message: "Feedback needs a posts or comments file" });
+        }
+      } else if (csv) {
+        ctx.addIssue({ code: "custom", path: ["csv"], message: `${name} takes no CSV files` });
+      }
       if (publicPosts !== undefined && !askPostVisibility) {
         ctx.addIssue({ code: "custom", path: ["publicPosts"], message: `${name} says who may see each post: its posts come as they were` });
       }
       if (publishArticles !== undefined && !askPublish) {
         ctx.addIssue({ code: "custom", path: ["publishArticles"], message: `${name} says who may read each article: its articles come as they were` });
       }
-      if (credential.kind === "key" ? key === "" : !z.url({ protocol: /^https?$/ }).safeParse(key).success) {
+      if (credential.kind === "file") {
+        // No key: its files are `csv`'s.
+      } else if (credential.kind === "key" ? key === "" : !z.url({ protocol: /^https?$/ }).safeParse(key).success) {
         ctx.addIssue({ code: "custom", path: ["key"], message: credential.kind === "key" ? `Paste your ${name} API key` : `Paste ${name}'s address` });
       }
       for (const part of parts.filter((p) => !has.includes(p))) {
@@ -324,8 +370,10 @@ export const startImport = defineOperation({
     }
     const sourceRow = input.source.toUpperCase() as ImportSource;
     const source = SOURCES[sourceRow];
+    // CSV files: each read and checked with its mapping now, so a bad one is said before anything starts.
+    const csvState = input.csv && (await csvImport(projectId, input.csv));
     // Someone waits on "Checking the key…": a slow or rate-limited source is said at once, not waited out.
-    const connection = source.connect(input.key, { deadline: Date.now() + START_CHECK_MS });
+    const connection = source.connect(input.key, { deadline: Date.now() + START_CHECK_MS, ...(csvState && { state: csvState }) });
     await connection.checkCredential().catch((error: unknown) =>
       refusal(source, error, { code: "bad_key", message: `${source.name} didn't accept this API key. Check you copied all of it, or make a new one.` }),
     );
@@ -354,12 +402,18 @@ export const startImport = defineOperation({
       if (setupSkipped.includes("import")) {
         await tx.project.update({ where: { id: projectId }, data: { setupSkipped: setupSkipped.filter((key) => key !== "import") } });
       }
+      if (csvState) {
+        // Kept while the import runs (releaseMedia keeps those a running import names), then released as any unused upload.
+        await tx.media.updateMany({ where: { projectId, id: { in: Object.values(csvState.files).map((file) => file.mediaId) } }, data: { attachedAt: new Date() } });
+      }
       return tx.dataImport.create({
         data: {
           projectId,
           source: sourceRow,
           startedById: actor.userId,
-          apiKey: sealValue(IMPORT_KEY, input.key),
+          // A CSV import has no key, but runs only while it has one (cleared as it ends): its files are its state.
+          apiKey: sealValue(IMPORT_KEY, input.key || input.source),
+          ...(csvState && { sourceState: csvState }),
           parts,
           publishArticles: (IMPORT_SOURCES[input.source] as ImportSourceInfo).askPublish ? (input.publishArticles ?? false) : true,
           publicPosts: (IMPORT_SOURCES[input.source] as ImportSourceInfo).askPostVisibility ? (input.publicPosts ?? false) : true,
@@ -376,6 +430,82 @@ export const startImport = defineOperation({
     forgetRedirects(slug);
     await continueImport(started.id, log, inBackground());
     return importView(await prisma.dataImport.findUniqueOrThrow({ where: { id: started.id }, select: importSelect }));
+  },
+});
+
+/** The team's uploaded CSV file in this project, as a table: 404 for none, 400 for one that can't be read (saying why). */
+async function csvTableOf(projectId: string, kind: CsvKind, mediaId: string) {
+  const media = await prisma.media.findFirst({ where: { id: mediaId, projectId, status: "READY", filename: { endsWith: ".csv", mode: "insensitive" } }, select: { id: true } });
+  if (!media) {
+    throw new OperationError(404, "not_found", `The ${kind} file isn't here: upload it again.`);
+  }
+  try {
+    return await csvFile(media.id);
+  } catch (error) {
+    if (error instanceof CsvError) {
+      throw new OperationError(400, "bad_file", `The ${kind} file: ${error.message}`);
+    }
+    throw error;
+  }
+}
+
+/** imports.start's CSV files, each read and its mapping checked: the import's state. */
+async function csvImport(projectId: string, csv: z.infer<typeof csvInput>): Promise<CsvImportState> {
+  const files: CsvImportState["files"] = {};
+  for (const kind of CSV_KINDS) {
+    const file = csv[kind];
+    if (!file) {
+      continue;
+    }
+    const table = await csvTableOf(projectId, kind, file.mediaId);
+    const problem = mappingProblem(kind, table.header, file.fields);
+    if (problem) {
+      throw new OperationError(400, "bad_mapping", `The ${kind} file: ${problem}`);
+    }
+    files[kind] = { mediaId: file.mediaId, fields: file.fields };
+  }
+  return { files };
+}
+
+const csvField = z.string().nullable();
+
+export const csvMapping = defineOperation({
+  name: "imports.csvMapping",
+  title: "Map a CSV file's columns",
+  summary:
+    "An uploaded CSV file's columns, each with the field it maps to (null: left out), for the team to correct before imports.start. The decision model picks them from the header and the first three rows only; without it, by the columns' names.",
+  method: "POST",
+  // The app's only: its files are uploads, which only the app makes.
+  internal: true,
+  scope: "write",
+  access: "admin",
+  input: z.object({
+    mediaId: z.string().trim().min(1).max(100).describe("The file's upload (uploads.create with a .csv name, then uploads.finish)").meta({ examples: ["cm3media0001"] }),
+    kind: z.enum(CSV_KINDS as [CsvKind, ...CsvKind[]]).describe("What the file holds: people, posts or comments").meta({ examples: ["posts"] }),
+  }),
+  output: z.object({
+    columns: z
+      .array(
+        z.object({
+          name: z.string().describe("The column's header"),
+          field: csvField.describe("The field it maps to, or null: left out"),
+          values: z.array(z.string()).describe("Its first three values"),
+        }),
+      )
+      .describe("The file's columns, in order"),
+    fields: z.array(z.string()).describe("The fields a column of this kind of file may map to"),
+    rows: z.number().int().describe("How many rows the file has, the header aside"),
+    by: z.enum(["model", "names"]).describe("Who mapped it: the decision model, or the columns' names (no model here)"),
+  }),
+  run: async ({ projectId }, { mediaId, kind }) => {
+    const table = await csvTableOf(projectId, kind, mediaId);
+    const { fields, by } = await csvMappingOf(projectId, kind, table);
+    return {
+      columns: table.header.map((name, i) => ({ name, field: fields[i] ?? null, values: table.rows.slice(0, 3).map((row) => row[i]!) })),
+      fields: Object.keys(CSV_FIELDS[kind]),
+      rows: table.rows.length,
+      by,
+    };
   },
 });
 

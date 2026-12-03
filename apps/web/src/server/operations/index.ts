@@ -290,6 +290,7 @@ import {
 import { getHome } from "./home";
 import { generateImageOperation } from "./images";
 import {
+  csvMapping,
   getImport,
   getImportSettings,
   startImport,
@@ -828,6 +829,7 @@ export const all = [
   getArticleLanguageVersion,
   saveArticleLanguageVersion,
   startImport,
+  csvMapping,
   getHome,
   getImport,
   getImportSettings,

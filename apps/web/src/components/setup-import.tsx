@@ -166,6 +166,9 @@ export function RefreshWhile({ on }: { on: boolean }) {
   return null;
 }
 
+/** The tools this screen offers: those with a key or an address (CSV files have their own screen). */
+const OFFERED = (Object.entries(IMPORT_SOURCES) as [ImportSourceKey, ImportSourceInfo][]).filter(([, source]) => source.credential.kind !== "file");
+
 /**
  * The first run's "Where are you coming from?": starting fresh, or a tool to import from (IMPORT_SOURCES) as tiles of a
  * logo and a name, the picked one's API key (or its site's address) right under them, and everything it has to bring
@@ -406,7 +409,7 @@ export function SetupImport({
             <SettingBlock>
               {/* Two a row on phones, so each tool's name stays readable beside its logo. */}
               <div role="radiogroup" aria-label="Where are you coming from?" className="grid grid-cols-2 gap-2 @min-[34rem]/settings:grid-cols-4">
-                {(Object.entries(IMPORT_SOURCES) as [ImportSourceKey, ImportSourceInfo][]).map(([value, { name, description }]) => (
+                {OFFERED.map(([value, { name, description }]) => (
                   // Native radios, invisible over their tiles, as in the setup step; what a tool brings is its tooltip
                   // (the checklist below lists it once the tool is picked).
                   <label
@@ -495,7 +498,7 @@ export function SetupImport({
       {/* While an import runs only its progress shows: one runs at a time, so there's nothing to pick until it ends. */}
       {!running && (
         <div role="radiogroup" aria-label="Where are you coming from?" className="grid grid-cols-2 gap-2">
-          {[["fresh", "Starting fresh"] as const, ...(Object.entries(IMPORT_SOURCES) as [ImportSourceKey, ImportSourceInfo][]).map(([value, { name }]) => [value, value === "website" ? "My help site" : name[0]!.toUpperCase() + name.slice(1)] as const)].map(([value, label]) => (
+          {[["fresh", "Starting fresh"] as const, ...OFFERED.map(([value, { name }]) => [value, value === "website" ? "My help site" : name[0]!.toUpperCase() + name.slice(1)] as const)].map(([value, label]) => (
             // Native radios, invisible over their tiles (so a click anywhere on one is on it): arrow keys move between them; the tile
             // shows the pick (its border, fill and, where there's room beside the name, a tick) and the focus.
             <label
