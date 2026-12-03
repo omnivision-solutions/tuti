@@ -13,7 +13,9 @@ import { createComment, createPost } from "@/server/operations/create";
 import { updatePost } from "@/server/operations/manage";
 import { setVote } from "@/server/operations/more";
 import { call } from "@/test/call";
-import { createProject, signUp, type TestUser } from "@/test/helpers";
+import { HANDOFF_STATE_COOKIE, randomSecret } from "@/server/auth/portal-handoff";
+import { actAs, createProject, redirectTarget, signUp, type TestUser } from "@/test/helpers";
+import { continueToPortal } from "@/test/portal-handoff";
 import { mailbox } from "@/test/mailbox";
 import { request } from "@/test/next-headers";
 import { widgetSignIn } from "@/test/widget-panel";
@@ -40,6 +42,7 @@ beforeEach(async () => {
 afterEach(() => {
   guests.on = false;
   request.headers = {};
+  request.cookie = "";
   vi.unstubAllEnvs();
 });
 
@@ -69,6 +72,21 @@ function authRequest(target: string | URL, { cookie, body }: { cookie: string; b
   const url = typeof target === "string" ? new URL(`/api/auth/${target}`, appUrl()) : target;
   const headers = { host: appUrl().host, origin: appUrl().origin, cookie: `tuti_reader=${cookie}`, ...(body && { "content-type": "application/json" }) };
   return auth.handler(new Request(url, body ? { method: "POST", headers, body: JSON.stringify(body) } : { headers }));
+}
+
+/**
+ * `account` continues to the project's portal ("Continue as", server/auth/portal-handoff.ts), as a team's portal signs
+ * people in: confirmed on the app, then the callback on the portal's host, with its state cookie and the guest's reader cookie.
+ */
+async function continueAs(account: TestUser, cookie: string) {
+  actAs(account);
+  const state = randomSecret();
+  const url = new URL(await redirectTarget(continueToPortal(project.slug, state, "/")));
+  const host = `${project.slug}.localhost:3100`;
+  const response = await auth.handler(
+    new Request(`http://${host}${url.pathname}${url.search}`, { headers: { host, cookie: `${HANDOFF_STATE_COOKIE}=${state}; tuti_reader=${cookie}` } }),
+  );
+  expect(response.headers.getSetCookie().some((c) => c.includes("session_token"))).toBe(true);
 }
 
 /** The verification link in the latest email to `email`. */
@@ -171,6 +189,27 @@ describe("with guests on", () => {
     await expect((await guest({ cookie })).upload()).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
   });
 
+  test("continuing to a team's portal as an account, from the guest's browser there, hands the guest over", async () => {
+    const cookie = randomUUID();
+    const own = await (await guest({ cookie })).post("Dark mode");
+    const account = await signUp("Sam");
+    await continueAs(account, cookie);
+    expect(await guestsIn()).toEqual([]);
+    expect(await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: own.number }, select: { authorId: true } })).toEqual({ authorId: account.id });
+  });
+
+  test("a guest isn't handed to an account that may not act in their project", async () => {
+    const cookie = randomUUID();
+    const own = await (await guest({ cookie })).post("Dark mode");
+    const [left] = await guestsIn();
+    // Made private since: the account isn't one of its readers.
+    await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+    const account = await signUp("Sam");
+    await auth.api.signInEmail({ body: { email: account.email, password: "correct horse battery staple" }, headers: new Headers({ host: appUrl().host, cookie: `tuti_reader=${cookie}` }) });
+    expect(await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: own.number }, select: { authorId: true } })).toEqual({ authorId: left!.id });
+  });
+
+  // On the app's host: where Tuti's own portal is mounted, so its reader cookie comes with a password sign-in.
   test("signing in from the guest's browser hands their posts, votes and comments to the account", async () => {
     const cookie = randomUUID();
     const author = await signUp("Author");
