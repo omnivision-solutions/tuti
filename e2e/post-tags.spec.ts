@@ -75,4 +75,27 @@ test("the team tags a post from its sidebar: picks one, creates one, takes one o
   await checkpoint(team, "phone-dark", { toasts: false });
   await team.emulateMedia({ colorScheme: "light" });
   await checkpoint(team, "phone-light", { toasts: false });
+  // Its box at 16px on a phone, so iOS doesn't zoom the page as it takes the focus.
+  await properties.getByRole("button", { name: "Add tag" }).click();
+  await expect(box).toHaveCSS("font-size", "16px");
+  await team.keyboard.press("Escape");
+
+  // More tags than the list shows: ↓ past its edge scrolls it, and Enter picks the one in view.
+  await team.setViewportSize({ width: 1280, height: 800 });
+  for (let i = 1; i <= 10; i++) {
+    await api("/tags", { name: `Zone ${String(i).padStart(2, "0")}` });
+  }
+  await team.reload();
+  await properties.getByRole("button", { name: "Add tag" }).click();
+  await expect(picker.getByRole("option")).toHaveCount(13);
+  const last = picker.getByRole("option", { name: "Zone 10" });
+  await expect(last).not.toBeInViewport();
+  for (let i = 0; i < 12; i++) {
+    await box.press("ArrowDown");
+  }
+  await expect(last).toBeInViewport({ ratio: 1 });
+  saved = trpcRequest(team, "posts.setTags");
+  await box.press("Enter");
+  await saved;
+  await expect(tags.getByRole("listitem")).toHaveText(["Enterprise", "Zone 10"]);
 });

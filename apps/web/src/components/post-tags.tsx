@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react";
-import { useId, useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { useRefreshingSave } from "@/components/refreshing-save";
@@ -57,6 +57,12 @@ export function PostTags({ projectSlug, number, tags, all }: { projectSlug: stri
     ...(typed && !all.some((tag) => tag.name.toLowerCase() === typed.toLowerCase()) ? [{ kind: "create" as const, name: typed.slice(0, 40) }] : []),
   ];
   const current = Math.min(active, Math.max(options.length - 1, 0));
+  // ↑/↓ past the list's edge scroll it, so Enter never picks one out of sight.
+  useEffect(() => {
+    if (open) {
+      document.getElementById(`${listId}-${current}`)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [open, listId, current]);
   const pick = (option: (typeof options)[number]) => {
     if (option.kind === "tag") {
       toggle(option.tag);
@@ -138,7 +144,7 @@ export function PostTags({ projectSlug, number, tags, all }: { projectSlug: stri
                 }
               }
             }}
-            className="h-9 w-full border-b bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
+            className="h-9 w-full border-b bg-transparent px-2 text-base outline-none md:text-sm placeholder:text-muted-foreground"
           />
           <ul id={listId} role="listbox" aria-label="Tags" aria-multiselectable className="max-h-64 overflow-y-auto pt-1 empty:hidden">
             {options.map((option, i) => {
