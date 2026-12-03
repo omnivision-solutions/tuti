@@ -24,6 +24,7 @@ export default async function ReportingBrokenLinksPage(props: PageProps<"/app/[p
   const trpc = await serverCaller();
   const [{ checkedAt, checking, links }, { role }] = await Promise.all([trpc.docs.brokenLinks({ project: slug }), trpc.project.shell({ project: slug })]);
   const admin = isAdminRole(role);
+  const title = links.length > 0 ? `${links.length} broken ${links.length === 1 ? "link" : "links"}` : checkedAt ? "No broken links" : "Not checked yet";
   return (
     <Pane aria-label="Broken links">
       <PaneHeader title="Broken links" actions={<CheckLinksButton projectSlug={slug} checking={checking} />} />
@@ -31,10 +32,17 @@ export default async function ReportingBrokenLinksPage(props: PageProps<"/app/[p
         <div className="mx-auto flex max-w-5xl flex-col gap-6">
           <Card>
             <CardHeader>
-              <CardTitle>{links.length === 0 ? "No broken links" : `${links.length} broken ${links.length === 1 ? "link" : "links"}`}</CardTitle>
-              {/* Read out as a check starts and ends. */}
-              <p role="status" className="text-sm text-muted-foreground empty:hidden">
-                {checking ? "Checking…" : checkedAt && `Checked ${timeAgo(new Date(checkedAt))}`}
+              <CardTitle>{title}</CardTitle>
+              {/* In the page from the start (out of sight while empty), so a check starting and ending, and what it found, are read out. */}
+              <p role="status" className="text-sm text-muted-foreground empty:sr-only">
+                {checking ? (
+                  "Checking…"
+                ) : checkedAt ? (
+                  <>
+                    <span className="sr-only">{title}. </span>
+                    Checked {timeAgo(new Date(checkedAt))}
+                  </>
+                ) : null}
               </p>
             </CardHeader>
             {links.length > 0 && (
@@ -50,14 +58,14 @@ export default async function ReportingBrokenLinksPage(props: PageProps<"/app/[p
                         <>
                           <Link
                             href={`/app/${slug}/docs/${link.article.slug}`}
-                            aria-label={`Edit the article “${link.article.title}”`}
+                            aria-label={`Edit article “${link.article.title}”`}
                             className={buttonVariants({ variant: "ghost", size: "sm" })}
                           >
                             Edit article
                           </Link>
                           {/* BL3 fills the redirect's old address in from here. */}
                           {admin && link.kind === "internal" && (
-                            <Link href={`/app/${slug}/settings/domain`} aria-label={`Add a redirect for ${link.url}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                            <Link href={`/app/${slug}/settings/domain`} aria-label={`Add redirect for ${link.url}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
                               Add redirect
                             </Link>
                           )}

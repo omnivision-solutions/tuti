@@ -20,13 +20,13 @@ test("Reporting's Broken links lists a link to a missing article, opens its fixe
   await api(`/articles/${guide}/publish`, {});
 
   await owner.goto(`/app/${slug}/reporting/broken-links`);
-  await expect(owner.getByText("No broken links")).toBeVisible();
+  await expect(owner.getByText("Not checked yet")).toBeVisible();
   await owner.getByRole("button", { name: "Check now" }).click();
   const row = owner.getByRole("list", { name: "Broken links" }).getByRole("listitem");
   await expect(row).toHaveCount(1);
   await expect(row).toContainText(missing);
   await expect(row).toContainText("Missing page · in “Billing guide”");
-  await expect(owner.getByText(/^Checked /)).toBeVisible();
+  await expect(owner.getByRole("status").filter({ hasText: "Checked" })).toBeVisible();
   for (const scheme of ["light", "dark"] as const) {
     await owner.emulateMedia({ colorScheme: scheme });
     await owner.setViewportSize({ width: 1280, height: 720 });
@@ -37,10 +37,10 @@ test("Reporting's Broken links lists a link to a missing article, opens its fixe
   await owner.setViewportSize({ width: 1280, height: 720 });
   await owner.emulateMedia({ colorScheme: "light" });
 
-  await row.getByRole("link", { name: "Add a redirect for" }).click();
+  await row.getByRole("link", { name: "Add redirect for" }).click();
   await owner.waitForURL(`**/app/${slug}/settings/domain`);
   await owner.goBack();
-  await row.getByRole("link", { name: "Edit the article “Billing guide”" }).click();
+  await row.getByRole("link", { name: "Edit article “Billing guide”" }).click();
   await owner.waitForURL(`**/app/${slug}/docs/${guide}`);
 
   // The missing article written: the next check finds nothing broken.
@@ -49,6 +49,6 @@ test("Reporting's Broken links lists a link to a missing article, opens its fixe
   expect(written).toBe("refund-policy");
   await owner.goto(`/app/${slug}/reporting/broken-links`);
   await owner.getByRole("button", { name: "Check now" }).click();
-  await expect(owner.getByText("No broken links")).toBeVisible();
+  await expect(owner.getByText("No broken links", { exact: true })).toBeVisible();
   await expect(row).toHaveCount(0);
 });
