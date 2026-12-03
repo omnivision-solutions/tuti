@@ -4,7 +4,7 @@ import { Prisma, prisma } from "@tuti/db";
 
 import { mergeProperties, type PropertyChanges, type PropertyValue, storedProperties } from "@tuti/shared/user-properties";
 
-import { type CompanyDetails, type CompanySource, setCompaniesOf, setTextCompany } from "./companies";
+import { companiesNamed, type CompanyDetails, type CompanySource, setCompaniesOf, setTextCompany, textCompanyName } from "./companies";
 
 /**
  * A project's users: the people its app tells Tuti about, by SSO sign-ins (and the widget's), `author`
@@ -125,11 +125,14 @@ export async function syncUsersIn(tx: Prisma.TransactionClient, projectId: strin
   }
   await tx.user.createMany({ data: accounts });
   await tx.ssoIdentity.createMany({ data: created });
+  // The text ones all first, in one order (companiesNamed), so two syncs making the same new ones can't deadlock.
+  const texts = companies.filter(({ user }) => !user.companies).map(({ text }) => textCompanyName(text));
+  const named = await companiesNamed(tx, projectId, texts.filter((name) => name !== null));
   for (const { user, text } of companies) {
     const userId = userIds.get(user.externalId)!;
     await (user.companies
       ? setCompaniesOf(tx, projectId, userId, user.companies.source, user.companies.companies)
-      : setTextCompany(tx, projectId, userId, text));
+      : setTextCompany(tx, userId, named.get(textCompanyName(text)?.toLowerCase() ?? "") ?? null));
   }
   return { userIds, created: created.length };
 }

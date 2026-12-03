@@ -202,6 +202,19 @@ test("someone joins a company while another write holds it, and setMembers runs 
   expect(await memberships()).toEqual(["ada → acme by API", "bea → acme by TEXT", "cy → acme by TEXT"]);
 });
 
+test("two syncs at once making the same new text companies in different orders both land", async () => {
+  // A third, making "Mid", holds the first sync between "Alpha" and "Zeta", so the second runs in between.
+  const mid = await heldOpen((tx) => syncUsersIn(tx, project.id, [{ externalId: "c1", properties: { company: "Mid" } }]));
+  const first = sync([{ id: "a1", properties: { company: "Alpha" } }, { id: "a2", properties: { company: "Mid" } }, { id: "a3", properties: { company: "Zeta" } }]);
+  await untilWaitingOnLock();
+  const second = sync([{ id: "b1", properties: { company: "Zeta" } }, { id: "b2", properties: { company: "Alpha" } }]);
+  await untilWaitingOnLock(2);
+  mid.release();
+  await mid.transaction;
+  expect((await Promise.allSettled([first, second])).map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+  expect((await companies()).map((company) => company.name).sort()).toEqual(["Alpha", "Mid", "Zeta"]);
+});
+
 test("two upserts at once with the same external id end in one company, taking over the named one", async () => {
   await sync([{ id: "ada", properties: { company: "Acme" } }]);
   const first = await heldOpen((tx) => companyWithId(tx, project.id, "acme", "Acme"));

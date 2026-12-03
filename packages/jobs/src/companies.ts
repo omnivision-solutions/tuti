@@ -98,11 +98,27 @@ export async function setCompaniesOf(tx: Prisma.TransactionClient, projectId: st
   await tx.companyMember.createMany({ data: [...ids].map((companyId) => ({ companyId, userId, source })) });
 }
 
-/** The person's company from their text `company` property (a source of its own): replaces their TEXT one; no text, none. */
-export async function setTextCompany(tx: Prisma.TransactionClient, projectId: string, userId: string, text: unknown) {
-  const name = typeof text === "string" ? text.trim() : "";
+/** The company name a text `company` property gives: the text, trimmed; none from anything else. */
+export const textCompanyName = (text: unknown) => (typeof text === "string" && text.trim()) || null;
+
+/**
+ * The companies these names (text `company` properties) match, found or made in one order (by lowercase name), so two
+ * writes at once making the same new ones never deadlock on the index keeping their names unique. By lowercase name.
+ */
+export async function companiesNamed(tx: Prisma.TransactionClient, projectId: string, names: string[]): Promise<Map<string, string>> {
+  // The first spelling of each, as one at a time would make it.
+  const byKey = new Map([...names].reverse().map((name) => [name.toLowerCase(), name]));
+  const ids = new Map<string, string>();
+  for (const key of [...byKey.keys()].sort()) {
+    ids.set(key, await companyNamed(tx, projectId, byKey.get(key)!));
+  }
+  return ids;
+}
+
+/** The person's company from their text `company` property (a source of its own): replaces their TEXT one; null, none. */
+export async function setTextCompany(tx: Prisma.TransactionClient, userId: string, companyId: string | null) {
   await tx.companyMember.deleteMany({ where: { userId, source: "TEXT" } });
-  if (name) {
-    await tx.companyMember.create({ data: { companyId: await companyNamed(tx, projectId, name), userId, source: "TEXT" } });
+  if (companyId) {
+    await tx.companyMember.create({ data: { companyId, userId, source: "TEXT" } });
   }
 }
