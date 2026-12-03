@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpenIcon, ChartLineIcon, CircleHelpIcon, InboxIcon, SearchIcon, SparklesIcon, ThumbsUpIcon } from "lucide-react";
+import { BookOpenIcon, ChartLineIcon, CircleHelpIcon, InboxIcon, SearchIcon, SparklesIcon, ThumbsUpIcon, UnlinkIcon } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 
 import { SectionGroup, SectionLink, SectionPane } from "@/components/pane";
@@ -23,6 +23,9 @@ export function ReportingMenu({ slug }: { slug: string }) {
         </SectionLink>
         <SectionLink href={at("/feedback")} icon={<ThumbsUpIcon aria-hidden />}>
           Feedback
+        </SectionLink>
+        <SectionLink href={at("/broken-links")} icon={<UnlinkIcon aria-hidden />}>
+          Broken links
         </SectionLink>
       </SectionGroup>
       <SectionGroup label="AI support">

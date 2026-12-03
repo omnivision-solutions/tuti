@@ -1,0 +1,77 @@
+import Link from "next/link";
+
+import { CheckLinksButton } from "@/components/check-links";
+import { ItemList, ItemRow } from "@/components/item-list";
+import { Pane, PaneBody, PaneHeader } from "@/components/pane";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { timeAgo } from "@/lib/format";
+import { isAdminRole } from "@/lib/roles";
+import { serverCaller } from "@/server/trpc/server";
+
+export const metadata = { title: "Broken links · Reporting" };
+
+/** What came back for a link, in a few words: a docs page of the portal's own no reader finds, or another site's answer. */
+const outcome = (link: { kind: "internal" | "external"; status: number | null }) =>
+  link.kind === "internal" ? "Missing page" : link.status === null ? "No answer" : link.status === 404 ? "Not found" : link.status === 410 ? "Gone" : `Error ${link.status}`;
+
+/**
+ * Reporting → Help center → Broken links (docs.brokenLinks): links in published articles that lead nowhere, as the latest check found them,
+ * each opening its article; a missing docs page, Settings → Domain's redirects too (owners and admins). No plan gate and no range.
+ */
+export default async function ReportingBrokenLinksPage(props: PageProps<"/app/[project]/reporting/broken-links">) {
+  const { project: slug } = await props.params;
+  const trpc = await serverCaller();
+  const [{ checkedAt, checking, links }, { role }] = await Promise.all([trpc.docs.brokenLinks({ project: slug }), trpc.project.shell({ project: slug })]);
+  const admin = isAdminRole(role);
+  return (
+    <Pane aria-label="Broken links">
+      <PaneHeader title="Broken links" actions={<CheckLinksButton projectSlug={slug} checking={checking} />} />
+      <PaneBody className="p-4 @min-[48rem]/app:px-6 @min-[48rem]/app:py-6">
+        <div className="mx-auto flex max-w-5xl flex-col gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>{links.length === 0 ? "No broken links" : `${links.length} broken ${links.length === 1 ? "link" : "links"}`}</CardTitle>
+              {checkedAt && <p className="text-sm text-muted-foreground">Checked {timeAgo(new Date(checkedAt))}</p>}
+            </CardHeader>
+            {links.length > 0 && (
+              <CardContent>
+                <ItemList aria-label="Broken links">
+                  {links.map((link) => (
+                    <ItemRow
+                      key={`${link.article.slug} ${link.url}`}
+                      wideActions
+                      title={
+                        <span title={link.url} className="block truncate">
+                          {link.url}
+                        </span>
+                      }
+                      meta={`${outcome(link)} · in “${link.article.title}”`}
+                      actions={
+                        <>
+                          <Link
+                            href={`/app/${slug}/docs/${link.article.slug}`}
+                            aria-label={`Edit the article “${link.article.title}”`}
+                            className={buttonVariants({ variant: "ghost", size: "sm" })}
+                          >
+                            Edit article
+                          </Link>
+                          {/* BL3 fills the redirect's old address in from here. */}
+                          {admin && link.kind === "internal" && (
+                            <Link href={`/app/${slug}/settings/domain`} aria-label={`Add a redirect for ${link.url}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                              Add redirect
+                            </Link>
+                          )}
+                        </>
+                      }
+                    />
+                  ))}
+                </ItemList>
+              </CardContent>
+            )}
+          </Card>
+        </div>
+      </PaneBody>
+    </Pane>
+  );
+}
