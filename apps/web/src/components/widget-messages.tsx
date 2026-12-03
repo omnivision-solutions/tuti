@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useWidgetSignIn } from "@/components/widget-feedback";
 import { FAILED, ListStatus, LOADING } from "@/components/widget-list-status";
-import { replyTimeUnit, subjectFrom, timeAgo } from "@/lib/format";
+import { backAtParts, replyTimeUnit, replyWhere, subjectFrom, timeAgo } from "@/lib/format";
 import { useLocale, useTranslations } from "next-intl";
 import { keepFocus } from "@/lib/keep-focus";
 import { askedBy, loadOrder } from "@/lib/load-order";
@@ -539,6 +539,33 @@ function ConversationList({
   );
 }
 
+/**
+ * Under the team's name atop Messages: when they usually reply or, away (`backAt`, office hours), when they're back, in the
+ * reader's language and zone. The zone is the browser's, so an away line comes as the page hydrates (a blank line till
+ * then); once `backAt` has passed, the next read shows the usual line again.
+ */
+export function TeamReplyLine({ replyMs, backAt }: { replyMs: number | null; backAt: string | null }) {
+  const t = useTranslations("widget");
+  const language = useLocale();
+  const now = useSyncExternalStore(
+    noChanges,
+    () => true,
+    () => false,
+  ) ? new Date() : null;
+  const back = backAt === null ? null : new Date(backAt);
+  if (back && !now) {
+    return <span className="text-sm text-muted-foreground">{"\u00a0"}</span>;
+  }
+  const away = back && now && back > now ? back : null;
+  return away && now ? (
+    <span className="text-sm text-muted-foreground">{t("backAt", backAtParts(away, now, language))}</span>
+  ) : (
+    replyMs !== null && <span className="text-sm text-muted-foreground">{t("usuallyReplies", replyTimeUnit(replyMs))}</span>
+  );
+}
+
+const noChanges = () => () => {};
+
 /** The team (their faces, when they reply) atop the panel, with what to do next under them and a line below. */
 function TeamCard({ team, children }: { team: ReactNode; children?: ReactNode }) {
   return (
@@ -647,12 +674,6 @@ function Composer({
       </div>
     </form>
   );
-}
-
-/** "We'll reply here, usually in a few minutes. If you've left by then, we'll email you at …": where the team's reply comes, and when. */
-function replyWhere(email: string | null, ms: number | null, t: ReturnType<typeof useTranslations<"widget">>) {
-  const here = ms === null ? t("replyHere") : t("replyHereIn", { when: t("replyWhen", replyTimeUnit(ms)) });
-  return email ? `${here} ${ms === null ? t("emailIfLeft", { email }) : t("emailIfLeftByThen", { email })}` : here;
 }
 
 function BackButton({ onBack }: { onBack: () => void }) {
@@ -894,7 +915,7 @@ function Conversation({
         {opened?.answering
           ? t("answering")
           : opened?.awaitingReply && !opened.withAi && opened.messages.findLast((m) => !m.ai)?.fromTeam === false
-            ? replyWhere(opened.emailedTo, opened.replyMs, t)
+            ? replyWhere(opened.emailedTo, opened.replyMs, opened.backAt === null ? null : new Date(opened.backAt), new Date(), language, t)
             : ""}
       </p>
       {opened && (
