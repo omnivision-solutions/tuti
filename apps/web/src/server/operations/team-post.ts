@@ -91,8 +91,6 @@ export const getPostPane = defineOperation({
       .nullable(),
     boards: z.array(board),
     team: z.array(teammate),
-    /** The project's tags, by name, for its picker. */
-    tags: z.array(tag),
     total: z.number().nullable(),
     voters,
     emails: z.partialRecord(status, z.number()),
@@ -216,6 +214,8 @@ export const getTeamPost = defineOperation({
     media: z.object({ post: media, comments: media }),
     boards: z.array(board),
     team: z.array(teammate),
+    /** The project's tags, by name, for its picker. */
+    tags: z.array(tag),
     total: z.number().nullable(),
     voters,
     emails: z.partialRecord(status, z.number()),

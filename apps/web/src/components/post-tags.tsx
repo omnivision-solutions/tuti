@@ -78,12 +78,14 @@ export function PostTags({ projectSlug, number, tags, all }: { projectSlug: stri
                 <button
                   type="button"
                   aria-label={`Remove tag “${tag.name}”`}
+                  // Just created: its id comes with the refresh, so taking it off waits for that.
+                  disabled={tag.id.startsWith("new:")}
                   onClick={() => {
                     // The chip goes: focus to "Add tag", where the row's left.
                     addButton.current?.focus();
                     toggle(tag);
                   }}
-                  className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-foreground/10 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-foreground/10 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
                 >
                   <XIcon aria-hidden className="size-3" />
                 </button>
