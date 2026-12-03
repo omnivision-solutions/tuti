@@ -86,6 +86,25 @@ test("contacts: Canny's users (not its admins) as the project's users, with thei
   ]);
 });
 
+test("feedback: posts' tags come by name, one the project has in another case reused; their categories stay out; importing again adds none twice", async () => {
+  await prisma.postTag.create({ data: { projectId: project.id, name: "BILLING" } });
+  await importParts(["contacts", "feedback"]);
+  const tagsOf = () =>
+    prisma.post.findMany({ where: { projectId: project.id }, orderBy: { number: "asc" }, select: { title: true, taggings: { orderBy: { tag: { name: "asc" } }, select: { tag: { select: { name: true } } } } } });
+  const tagged = [
+    { title: "Dark mode", taggings: [{ tag: { name: "BILLING" } }, { tag: { name: "Mobile" } }] },
+    { title: "CSV export", taggings: [{ tag: { name: "Mobile" } }] },
+    { title: "Quarterly planning", taggings: [] },
+    { title: "Keyboard shortcuts", taggings: [] },
+  ];
+  expect(await tagsOf()).toEqual(tagged);
+  expect((await prisma.postTag.findMany({ where: { projectId: project.id }, orderBy: { name: "asc" } })).map((tag) => tag.name)).toEqual(["BILLING", "Mobile"]);
+
+  await importParts(["contacts", "feedback"]);
+  expect(await tagsOf()).toEqual(tagged);
+  expect(await prisma.postTag.count({ where: { projectId: project.id } })).toBe(2);
+});
+
 test("feedback: boards, posts with their statuses, public ETA and images, votes, comments and the team's internal ones as notes; a private board's left out", async () => {
   const done = await importParts(["contacts", "feedback"]);
   expect(done.counts).toMatchObject({

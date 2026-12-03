@@ -185,6 +185,8 @@ export type FeaturebasePost = {
   portalHidden: boolean;
   /** Non-empty: only these people (and admins) see it. */
   access?: { userIds?: string[]; companyExternalIds?: string[] } | null;
+  /** Its tags, brought by name. */
+  tags?: { name?: string | null }[] | null;
 };
 
 /** A post's voter (GET /v2/posts/{id}/voters): a contact (or admin), with when they were made, not when they voted. */

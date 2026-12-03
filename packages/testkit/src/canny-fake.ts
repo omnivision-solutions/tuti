@@ -35,6 +35,8 @@ const post = (id: string, title: string, board: Row, author: Row | null, created
   status: "open",
   statusChangedAt: null,
   eta: null,
+  category: null,
+  tags: [],
   created,
   ...rest,
 });
@@ -54,7 +56,7 @@ const entry = (id: string, title: string, markdownDetails: string, rest: Row = {
 /**
  * Made-up Canny data: three users (one signed in through the team's app, with a company and custom field; two without)
  * and an admin; a public and a private board; posts oldest first with Canny's statuses, a public ETA and a private one, images, the admin's,
- * one whose author was deleted, one on the private board; their votes; comments newest first (one with an image, the
+ * one whose author was deleted, one on the private board, two with tags (one in a category); their votes; comments newest first (one with an image, the
  * team's internal one, a user's private one, one on the private board's post); and the changelog, newest first: an
  * entry linked to a post, with an image, one with two types, and a draft.
  */
@@ -70,8 +72,9 @@ export function cannyFixtures(): CannyFixtures {
         statusChangedAt: "2024-03-01T09:00:00.000Z",
         eta: "June 2024",
         etaPublic: true,
+        tags: [{ id: "t1", name: "Mobile" }, { id: "t2", name: "billing" }],
       }),
-      post("c0000000000000000000p002", "CSV export", BOARD, TOBIAS, "2024-02-01T10:00:00.000Z", { status: "under review" }),
+      post("c0000000000000000000p002", "CSV export", BOARD, TOBIAS, "2024-02-01T10:00:00.000Z", { status: "under review", category: { id: "k1", name: "Integrations" }, tags: [{ id: "t1", name: "Mobile" }] }),
       post("c0000000000000000000p003", "Quarterly planning", BOARD, OLIVE, "2024-02-02T10:00:00.000Z", { status: "planned", eta: "March 2027", etaPublic: false }),
       post("c0000000000000000000p004", "Secret plan", PRIVATE_BOARD, OLIVE, "2024-02-03T10:00:00.000Z"),
       post("c0000000000000000000p005", "Keyboard shortcuts", BOARD, null, "2024-02-04T10:00:00.000Z", { status: "Beta" }),
