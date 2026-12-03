@@ -204,7 +204,9 @@ test("an owner turns AI answers first off and on for the widget and email on Set
   await owner.waitForURL(`**/app/${slug}/settings/inbox-ai`);
   await expect(owner).toHaveTitle(/AI replies · Settings · Acme/);
   await expect(pane.getByRole("heading", { level: 2 })).toHaveText(["AI answers first", "Drafts"]);
-  await expect(main.getByRole("status")).toHaveText(/Off for nowNo published articles/);
+  // Under the card's own heading: it's AI answers first that's off, not the page's drafts.
+  await expect(main.getByRole("status")).toHaveText("Off for now: No published articles");
+  await expect(main.getByRole("status").locator("xpath=ancestor::section[1]").getByRole("heading")).toHaveText("AI answers first");
   const widget = main.getByRole("switch", { name: "Widget" });
   const email = main.getByRole("switch", { name: "Email" });
   const name = main.getByRole("textbox", { name: "Name on emails" });
