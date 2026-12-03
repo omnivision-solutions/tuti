@@ -111,6 +111,8 @@ export const getWidgetMessages = defineOperation({
     awaitingReply: z.boolean(),
     emailedTo: z.string().nullable(),
     replyMs: z.number().nullable(),
+    // Outside office hours, when the team is back (ISO 8601); null while it's in.
+    backAt: z.string().nullable(),
     withAi: z.boolean(),
     answering: z.boolean(),
     askPerson: z.boolean(),

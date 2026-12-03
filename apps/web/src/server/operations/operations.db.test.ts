@@ -341,6 +341,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "navigation.updateTranslation": () => ({ language: "de", keepUpToDate: false, texts: { Docs: "Doku" } }),
   "notifications.get": () => ({}),
   "notifications.update": () => ({ showMessageText: false }),
+  "officeHours.get": () => ({}),
+  "officeHours.update": () => ({ hours: { timeZone: "Europe/Berlin", days: { mon: [{ start: "09:00", end: "17:00" }] } } }),
   // A dead token: back to "Forgot your password?".
   "passwordResets.complete": () => ({ token: "not-a-token", password: "a-new-password", confirm: "a-new-password" }),
   "passwordResets.request": () => ({ email: "e2e-matrix-reset@example.com" }),

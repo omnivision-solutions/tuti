@@ -745,7 +745,8 @@
     "filesToSend": "要发送的文件",
     "uploading": "正在上传…",
     "removeFile": "移除 {name}",
-    "overTenMB": "超过 10 MB"
+    "overTenMB": "超过 10 MB",
+    "teamAway": "我们的团队目前不在。回来后会在这里回复你。"
   },
   "editor": {
     "formatting": "格式",

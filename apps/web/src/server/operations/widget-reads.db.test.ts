@@ -1,4 +1,5 @@
 import { prisma } from "@tuti/db";
+import { WEEKDAYS } from "@tuti/shared";
 import { isValidElement, type ReactNode } from "react";
 import { expect, test, vi } from "vitest";
 
@@ -18,6 +19,7 @@ import { searchesLogged } from "../docs-search";
 import { createChangelogEntry, publishChangelogEntry } from "./changelog";
 import { createArticle, publishArticle } from "./docs";
 import { updateLanguages } from "./languages";
+import { updateOfficeHours } from "./office-hours";
 
 /** In what a locked article says, and nowhere else. */
 const SECRET = "zebra";
@@ -175,8 +177,23 @@ test("the panel's frame works out the team's faces and reply time only where the
     expect((await team(tab)).faces.length, String(tab)).toBeGreaterThan(0);
   }
   for (const tab of ["feedback", "whats-new", "docs"]) {
-    expect(await team(tab), tab).toEqual({ faces: [], replyMs: null });
+    expect(await team(tab), tab).toEqual({ faces: [], replyMs: null, backAt: null });
   }
+});
+
+test("outside office hours the panel's frame says when the team is back, where it says the reply time; in them, and without hours, nothing", async () => {
+  const { owner, project } = await widget();
+  const as = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  const backAt = async () => (await (await caller()).widget.frame({ project: project.slug, tab: "messages" })).team.backAt;
+  expect(await backAt()).toBeNull();
+  // Open only three days from now (UTC), all day: closed now, back at that day's midnight.
+  const day = WEEKDAYS[(new Date().getUTCDay() + 3) % 7]!;
+  await call(updateOfficeHours, as, { hours: { timeZone: "UTC", days: { [day]: [{ start: "00:00", end: "24:00" }] } } });
+  const back = new Date((await backAt())!);
+  expect([WEEKDAYS[back.getUTCDay()], back.getUTCHours(), back > new Date()]).toEqual([day, 0, true]);
+  // Every day, all day: in.
+  await call(updateOfficeHours, as, { hours: { timeZone: "UTC", days: Object.fromEntries(WEEKDAYS.map((d) => [d, [{ start: "00:00", end: "24:00" }]])) } });
+  expect(await backAt()).toBeNull();
 });
 
 test("each read returns what its output says in every shape it has (checked fails one that doesn't): signed in, with everything set up", async () => {

@@ -745,7 +745,8 @@
     "filesToSend": "보낼 파일",
     "uploading": "업로드하는 중…",
     "removeFile": "{name} 삭제",
-    "overTenMB": "10MB 초과"
+    "overTenMB": "10MB 초과",
+    "teamAway": "지금은 팀이 자리에 없습니다. 돌아오는 대로 여기에서 답변드리겠습니다."
   },
   "editor": {
     "formatting": "서식",

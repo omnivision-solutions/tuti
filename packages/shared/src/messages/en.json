@@ -745,7 +745,8 @@
     "filesToSend": "Files to send",
     "uploading": "Uploading…",
     "removeFile": "Remove {name}",
-    "overTenMB": "Over 10 MB"
+    "overTenMB": "Over 10 MB",
+    "teamAway": "Our team is away right now. They'll reply here when they're back."
   },
   "editor": {
     "formatting": "Formatting",

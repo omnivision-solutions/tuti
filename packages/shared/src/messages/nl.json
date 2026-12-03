@@ -745,7 +745,8 @@
     "filesToSend": "Bestanden om te versturen",
     "uploading": "Uploaden…",
     "removeFile": "{name} verwijderen",
-    "overTenMB": "Meer dan 10 MB"
+    "overTenMB": "Meer dan 10 MB",
+    "teamAway": "Ons team is er nu niet. Ze reageren hier zodra ze terug zijn."
   },
   "editor": {
     "formatting": "Opmaak",

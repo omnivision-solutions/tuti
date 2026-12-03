@@ -1327,6 +1327,12 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   },
   "notifications.get": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.notifications.get({ project: slug }) },
   "notifications.update": { allowed: "MEMBER", scope: "write", peopleOnly: true, call: (caller, slug) => caller.notifications.update({ project: slug, showMessageText: false }) },
+  "officeHours.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.officeHours.get({ project: slug }) },
+  "officeHours.update": {
+    allowed: "ADMIN",
+    scope: "write",
+    call: (caller, slug) => caller.officeHours.update({ project: slug, hours: { timeZone: "Europe/Berlin", days: { mon: [{ start: "09:00", end: "17:00" }] } } }),
+  },
   // Powered by tuti's add-on removed (adding is refused on the free plan; removing always works), with plans on for this call only.
   "plan.badge": { allowed: "ADMIN", scope: "write", call: (caller, slug) => withEnv({ BILLING_CONFIG: billingFile() }, () => caller.plan.badge({ project: slug, on: false })) },
   "plan.get": { allowed: "ADMIN", scope: "read", call: (caller, slug) => caller.plan.get({ project: slug }) },

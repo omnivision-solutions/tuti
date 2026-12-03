@@ -1,4 +1,5 @@
 import { prisma } from "@tuti/db";
+import { WEEKDAYS } from "@tuti/shared";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { SIGN_IN_LINKS_PER_PORTAL_PER_HOUR } from "@/lib/sign-in-link";
@@ -334,6 +335,17 @@ test("a conversation says whether it waits for a reply (never that it's spam) an
   const spam = await widgetConversation(project.slug, visitor, 2);
   expect(spam).toMatchObject({ awaitingReply: false, emailedTo: null });
   expect(spam).not.toHaveProperty("spam");
+});
+
+test("an open conversation says when the team is back outside office hours, and nothing in them", async () => {
+  const { project, auth } = await setup();
+  await widgetStartConversation(project.slug, auth, "Where's my invoice?");
+  expect(await widgetConversation(project.slug, auth, 1)).toMatchObject({ backAt: null });
+  // Open only three days from now (UTC): back at that day's midnight.
+  const day = WEEKDAYS[(new Date().getUTCDay() + 3) % 7]!;
+  await prisma.project.update({ where: { id: project.id }, data: { officeHours: { timeZone: "UTC", days: { [day]: [{ start: "00:00", end: "24:00" }] } } } });
+  const { backAt } = (await widgetConversation(project.slug, auth, 1)) as { backAt: string };
+  expect([WEEKDAYS[new Date(backAt).getUTCDay()], new Date(backAt).getUTCHours()]).toEqual([day, 0]);
 });
 
 test("someone the page signs in also has the project's conversations from their address, verified: listed, counted, opened, seen and answered", async () => {

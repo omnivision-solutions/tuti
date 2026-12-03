@@ -1,7 +1,9 @@
 import { type ConversationOrigin, type Prisma, prisma } from "@tuti/db";
-import { log } from "@tuti/shared";
+import { isLanguage, isOpen, type Language, LANGUAGE_CODES, log, storedOfficeHours } from "@tuti/shared";
+import { MESSAGES } from "@tuti/shared/messages";
 import { inGroup, storedRule } from "@tuti/shared/group-conditions";
 import { storedProperties } from "@tuti/shared/user-properties";
+import { createTranslator } from "next-intl";
 
 import { ACTIONS, AUTOMATED_REPLIES_PER_HOUR, type HandoverReason, storedWorkflow, type WorkflowAction, type WorkflowTrigger } from "@/lib/workflows";
 
@@ -286,9 +288,10 @@ export async function handOver(
           userId: string | null;
           visitorHash: string | null;
           email: string | null;
+          language: string | null;
         }[]
       >`
-        SELECT "spam", "spamHeldAt", "pathDueAt", "priority", "handledBy", "number", "userId", "visitorHash", "email" FROM "conversation"
+        SELECT "spam", "spamHeldAt", "pathDueAt", "priority", "handledBy", "number", "userId", "visitorHash", "email", "language" FROM "conversation"
         WHERE "id" = ${conversationId} AND "projectId" = ${projectId} FOR NO KEY UPDATE`;
       if (!conversation) {
         return { handedOver: null, changed: {} };
@@ -341,6 +344,20 @@ export async function handOver(
           data: { projectId, conversationId, author: "AI", authorId: null, channel, body: held.reply, requestId: conversationId, createdAt: at },
         });
         await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
+      }
+      // The AI hands it over outside office hours, with no set reply of the team's: it tells them the team replies once back.
+      if (conversation.handledBy === "AI" && !held.keep && held.reply === undefined) {
+        const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { officeHours: true, language: true } });
+        if (!isOpen(storedOfficeHours(project.officeHours), now)) {
+          const { channel, pageLanguage } = await tx.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { channel: true, pageLanguage: true } });
+          const language = messagesLanguage([conversation.language, pageLanguage, project.language]);
+          const body = createTranslator({ locale: language, messages: MESSAGES[language], namespace: "widget" })("teamAway");
+          const [{ latest }] = await tx.$queryRaw<[{ latest: Date | null }]>`
+            SELECT MAX("createdAt") AS latest FROM "conversation_message" WHERE "conversationId" = ${conversationId}`;
+          const at = new Date(Math.max(Date.now(), latest ? latest.getTime() + 1 : 0));
+          await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel, body, createdAt: at } });
+          await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
+        }
       }
       if (note && !held.keep) {
         // For the team, after everything in it, as "Ask a person"'s summary is.
@@ -408,6 +425,17 @@ export async function handOver(
         return onlyFromAi ? { handedOver: null, changed: {} } : { handedOver: reason, changed: { handledBy: "TEAM" } };
       });
   }
+}
+
+/** The first of `codes` (BCP 47) the portal's messages are written in, by its language where the region isn't ("pt" is pt-BR); else English. */
+function messagesLanguage(codes: (string | null)[]): Language {
+  for (const code of codes) {
+    const found = code && (isLanguage(code) ? code : LANGUAGE_CODES.find((one) => one.split("-")[0] === code.split("-")[0]!.toLowerCase()));
+    if (found) {
+      return found;
+    }
+  }
+  return "en";
 }
 
 /**
