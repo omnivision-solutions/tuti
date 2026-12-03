@@ -99,11 +99,16 @@ export async function linkChecksDue(): Promise<JobResult> {
 
 /** The check, for the run that took it (startLinkCheck): records what's broken now, and lets the check go. */
 export async function checkLinks({ projectId, claimedAt }: JobInput<"checkLinks">): Promise<JobResult> {
+  let result: JobResult;
   try {
-    return await check(projectId);
-  } finally {
-    await releaseLinkCheck(projectId, new Date(claimedAt), { checkedAt: new Date() });
+    result = await check(projectId);
+  } catch (error) {
+    // Not checked: the next hour's job starts it again.
+    await releaseLinkCheck(projectId, new Date(claimedAt));
+    throw error;
   }
+  await releaseLinkCheck(projectId, new Date(claimedAt), { checkedAt: new Date() });
+  return result;
 }
 
 type Link = { articleId: string; url: string } & ({ kind: "INTERNAL"; slug: string } | { kind: "EXTERNAL"; page: string });
@@ -142,8 +147,6 @@ async function check(projectId: string): Promise<JobResult> {
   const from = pages.length ? offset % pages.length : 0;
   const turn = [...pages.slice(from), ...pages.slice(0, from)].slice(0, linkCheck.maxUrls);
   const answers = await answersFor(turn, startedAt.getTime() + linkCheck.budgetMs);
-  // ponytail: on by as many as were asked; pages a host's time cut short among them wait for the turn to come round.
-  await prisma.linkCheck.update({ where: { projectId }, data: { offset: from + answers.size } });
 
   let broken = 0;
   for (const link of links) {
@@ -160,8 +163,10 @@ async function check(projectId: string): Promise<JobResult> {
     });
   }
   // What wasn't seen broken goes, but for pages the run had no time or room to ask for: they stay as the last check left them.
-  const unasked = links.filter((link) => link.kind === "EXTERNAL" && !answers.has(link.page)).map((link) => link.url);
-  await prisma.brokenLink.deleteMany({ where: { projectId, lastSeenAt: { lt: startedAt }, url: { notIn: unasked } } });
+  const unasked = links.filter((link) => link.kind === "EXTERNAL" && !answers.has(link.page)).map(({ articleId, url }) => ({ articleId, url }));
+  await prisma.brokenLink.deleteMany({ where: { projectId, lastSeenAt: { lt: startedAt }, ...(unasked.length > 0 && { NOT: { OR: unasked } }) } });
+  // ponytail: on by as many as were asked; pages a host's time cut short among them wait for the turn to come round.
+  await prisma.linkCheck.update({ where: { projectId }, data: { offset: from + answers.size } });
   return { links: links.length, asked: answers.size, broken };
 }
 

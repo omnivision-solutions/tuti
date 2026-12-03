@@ -133,6 +133,16 @@ test("one check at a time per project, unless the one holding it is an hour old"
   expect(await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ runningSince: newer });
 });
 
+test("a check that fails isn't counted as done, so the next hour's job runs it again", async () => {
+  await article("guide", [portal("/docs/nowhere")]);
+  vi.spyOn(prisma.brokenLink, "upsert").mockRejectedValueOnce(new Error("connection reset"));
+  await expect(check()).rejects.toThrow("connection reset");
+  expect(await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ runningSince: null, checkedAt: null, offset: 0 });
+
+  await handlers.linkChecksDue({}, { info() {}, warn() {} });
+  expect(await listed()).toEqual([{ url: portal("/docs/nowhere"), kind: "internal", status: 404, article: "guide" }]);
+});
+
 test("pages at private addresses aren't asked for, by address or by a name that leads to one", async () => {
   vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "");
   const { port } = new URL(site.origin);
@@ -187,6 +197,12 @@ test("pages over a run's cap wait for the next, which goes on from where it stop
   linkCheck.budgetMs = 0;
   await check();
   expect((await listed()).map((link) => link.url)).toEqual([`${site.origin}/gone-a`, `${site.origin}/gone-b`]);
+
+  // Not asked, but no longer in its article: it goes, though another article links the page.
+  await prisma.article.updateMany({ where: { projectId: project.id, slug: "guide" }, data: { content: { type: "doc", content: [] } } });
+  await article("other", [`${site.origin}/gone-a`]);
+  await check();
+  expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(0);
 });
 
 test("on a portal under a path of the team's site, the rest of that site is another site's", async () => {
