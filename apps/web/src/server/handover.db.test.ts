@@ -266,29 +266,34 @@ test("a set reply seen in the widget isn't emailed", async () => {
   expect(mailbox.emails.filter((email) => email.to.includes("e2e-sam-seen@example.com"))).toEqual([]);
 });
 
-test("the AI handing over outside office hours tells the user, in their language, that the team replies once back; in hours, or after the team's set reply, it says nothing", async () => {
+test("the AI handing over outside office hours tells the user, in their language, that the team replies once back, emailed as its answers are; in hours, or after the team's set reply, it says nothing", async () => {
   const { projectId, conversation, workflow, start, state } = await setup();
+  await upsertProjectUser(projectId, "mail-1", { name: "May", email: "e2e-away@example.com" });
   const allDay = [{ start: "00:00", end: "24:00" }];
   const away = { timeZone: "UTC", days: { [WEEKDAYS[(new Date().getUTCDay() + 3) % 7]!]: allDay } };
   /** A conversation the AI has, with a new message from the user it hands over. */
-  const handedByAi = async (language: string | null, meanwhile?: () => Promise<unknown>) => {
-    const number = await start("free-1");
+  const handedByAi = async ({ language = null, pageLanguage, user = "free-1", meanwhile }: { language?: string | null; pageLanguage?: string; user?: string; meanwhile?: () => Promise<unknown> } = {}) => {
+    const number = await start(user);
     await meanwhile?.();
     const { id } = await conversation(number);
     await prisma.conversation.update({ where: { id }, data: { handledBy: "AI", language } });
-    const message = await addMessage(id, projectId, { author: "USER", authorId: null, channel: "API", body: "Can someone help?" });
+    const message = await addMessage(id, projectId, { author: "USER", authorId: null, channel: "API", body: "Can someone help?", pageLanguage });
     await handOver(projectId, id, message.id, "user_asked", { onlyFromAi: true });
     return state(number);
   };
   await prisma.project.update({ where: { id: projectId }, data: { officeHours: away } });
-  // Its language by the conversation's (de-AT reads German), else the project's.
-  expect(await handedByAi("de-AT")).toEqual({ handledBy: "TEAM", replies: [MESSAGES.de.widget.teamAway] });
-  expect(await handedByAi(null)).toEqual({ handledBy: "TEAM", replies: [MESSAGES.en.widget.teamAway] });
+  // Its language by the conversation's (de-AT reads German), else the page's, else the project's.
+  expect(await handedByAi({ language: "de-AT", pageLanguage: "fr" })).toEqual({ handledBy: "TEAM", replies: [MESSAGES.de.widget.teamAway] });
+  expect(await handedByAi({ pageLanguage: "fr" })).toEqual({ handledBy: "TEAM", replies: [MESSAGES.fr.widget.teamAway] });
+  expect(await handedByAi({ user: "mail-1" })).toEqual({ handledBy: "TEAM", replies: [MESSAGES.en.widget.teamAway] });
+  await prisma.$executeRaw`UPDATE "conversation_message" SET "createdAt" = "createdAt" - interval '2 minutes' WHERE "projectId" = ${projectId}`;
+  await handlers.sendConversationReplies({}, log);
+  expect(mailbox.emails.filter((email) => email.to.includes("e2e-away@example.com")).map((email) => email.text.includes(MESSAGES.en.widget.teamAway))).toEqual([true]);
   await prisma.project.update({ where: { id: projectId }, data: { officeHours: { timeZone: "UTC", days: Object.fromEntries(WEEKDAYS.map((d) => [d, allDay])) } } });
-  expect(await handedByAi(null)).toEqual({ handledBy: "TEAM", replies: [] });
+  expect(await handedByAi()).toEqual({ handledBy: "TEAM", replies: [] });
   await prisma.project.update({ where: { id: projectId }, data: { officeHours: away } });
   // A workflow made after the conversation started, so its set reply is this handover's.
-  expect(await handedByAi(null, () => workflow("Thanks", [{ kind: "reply_text", text: "Thanks, we got it." }]))).toEqual({ handledBy: "TEAM", replies: ["Thanks, we got it."] });
+  expect(await handedByAi({ meanwhile: () => workflow("Thanks", [{ kind: "reply_text", text: "Thanks, we got it." }]) })).toEqual({ handledBy: "TEAM", replies: ["Thanks, we got it."] });
 });
 
 test("a handover that fails gives the conversation to the team, so its user's message is told", async () => {

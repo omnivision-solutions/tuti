@@ -75,13 +75,21 @@ function wallClock(timeZone: string, at: Date) {
   };
 }
 
-/** The instant the wall clock in `timeZone` reads `minute` on that date; a time a daylight-saving change skips, moved on by the gap (02:30 reads 03:30). */
+/**
+ * The instant the wall clock in `timeZone` reads `minute` on that date (one of the two in the hour that comes twice);
+ * a time the clocks skip, moved on by the gap (02:30 reads 03:30).
+ */
 function instantOf(timeZone: string, date: { y: number; m: number; d: number }, minute: number): Date {
   const local = Date.UTC(date.y, date.m - 1, date.d, 0, minute);
+  // The local time less each offset either side of it: one of them is right, or neither where the time doesn't exist.
   const first = local - wallClock(timeZone, new Date(local)).offset;
   const second = local - wallClock(timeZone, new Date(first)).offset;
-  // The two agree except where the time doesn't exist (clocks went forward): the later one is past the gap.
-  return new Date(Math.max(first, second));
+  const reads = (at: number) => {
+    const wall = wallClock(timeZone, new Date(at));
+    return wall.minute === minute && wall.date.d === date.d;
+  };
+  const right = [first, second].filter(reads);
+  return new Date(right.length > 0 ? Math.min(...right) : Math.max(first, second));
 }
 
 /** Whether the team is in at `now`. */

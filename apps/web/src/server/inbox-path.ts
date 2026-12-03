@@ -345,8 +345,10 @@ export async function handOver(
         });
         await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
       }
-      // The AI hands it over outside office hours, with no set reply of the team's: it tells them the team replies once back.
-      if (conversation.handledBy === "AI" && !held.keep && held.reply === undefined) {
+      // The AI hands it over outside office hours, with no set reply of the team's: it tells them the team replies once back
+      // (not past the automated replies' cap). It carries their message as its requestId, as the AI's answers do, so it's
+      // emailed as theirs are.
+      if (conversation.handledBy === "AI" && !held.keep && !capped && held.reply === undefined) {
         const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { officeHours: true, language: true } });
         if (!isOpen(storedOfficeHours(project.officeHours), now)) {
           const { channel, pageLanguage } = await tx.conversationMessage.findUniqueOrThrow({ where: { id: messageId }, select: { channel: true, pageLanguage: true } });
@@ -355,7 +357,7 @@ export async function handOver(
           const [{ latest }] = await tx.$queryRaw<[{ latest: Date | null }]>`
             SELECT MAX("createdAt") AS latest FROM "conversation_message" WHERE "conversationId" = ${conversationId}`;
           const at = new Date(Math.max(Date.now(), latest ? latest.getTime() + 1 : 0));
-          await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel, body, createdAt: at } });
+          await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel, body, requestId: messageId, createdAt: at } });
           await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
         }
       }
