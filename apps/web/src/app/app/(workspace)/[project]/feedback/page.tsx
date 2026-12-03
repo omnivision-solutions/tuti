@@ -14,6 +14,7 @@ import { FeedbackBulk, FeedbackSelection, FiltersFold, PickedRow, SelectPost, Vo
 import { ListFilters } from "@/components/list-filters";
 import { feedbackMenu } from "@/components/feedback-menu";
 import { FilterPills } from "@/components/filter-pills";
+import { TagFilter } from "@/components/tag-filter";
 import { ItemGroup } from "@/components/item-list";
 import { Pane, PaneBody, PaneHeader, PaneLayout } from "@/components/pane";
 import { PostStatusMenu } from "@/components/post-status-select";
@@ -57,6 +58,10 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
   const filters = parsePostFilters({ ...searchParams, status: duplicatesOnly ? "all" : tab }, TEAM_SORTS);
   const q = first(searchParams.q)?.trim().slice(0, 255) || undefined;
   const caller = await serverCaller();
+  // The project's tags; the address's (`?tags=<id>,<id>`) that are among them: posts with any.
+  const { tags: projectTags } = await caller.tags.list({ project: slug });
+  const asked = new Set(first(searchParams.tags)?.split(","));
+  const tags = projectTags.filter((tag) => asked.has(tag.id)).map((tag) => tag.id);
   // The team's (others get a 404): the posts, the tabs' counts, the filters' boards and groups; the portal's address.
   const [list, { portalUrl: portal }] = await Promise.all([
     caller.feedback.list({
@@ -67,6 +72,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
       board: within(filters.board),
       group: within(first(searchParams.group)),
       q,
+      tags: tags.length > 0 ? tags : undefined,
       sort: filters.sort,
       page: filters.page,
     }),
@@ -110,11 +116,12 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
   const listKey = new URLSearchParams(Object.entries(searchParams).flatMap(([key, value]) => (key === "post" || key === "page" || first(value) === undefined ? [] : [[key, first(value)!]])));
   listKey.sort();
 
-  // A tab keeps the board, the search and the sort.
+  // A tab keeps the board, the tags, the search and the sort.
   const href = (to: string) => {
     const params = new URLSearchParams({
       ...(board && { board }),
       ...(group && { group: group.key }),
+      ...(tags.length > 0 && { tags: tags.join(",") }),
       ...(q && { q }),
       ...(filters.sort !== "top" && { sort: filters.sort }),
       ...(to === "duplicates" ? { show: "duplicates" } : to !== "open" && { status: to }),
@@ -138,7 +145,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
     project: { slug },
     view: tab,
     board,
-    counts: !board && !q && !group ? counts : undefined,
+    counts: !board && !q && !group && tags.length === 0 ? counts : undefined,
     className: cn(open !== null && "@max-[80rem]/app:hidden!"),
   });
   // The view's name: the board's, filtered to one, else the tab's.
@@ -164,12 +171,19 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
               // The statuses as pills, keeping the board, the search and the sort, in a row of their own under the title (six
               // or seven don't fit beside the search and Filters); scrolling sideways when short of room.
               filtersBelow
-              filters={<FilterPills label="Statuses" current={href(tab)} items={tabs.map((t) => ({ href: href(t.key), title: t.title, count: t.count }))} />}
+              // The project's tags (when it has some) at the row's end, the pills scrolling beside it.
+              filters={
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <FilterPills label="Statuses" current={href(tab)} items={tabs.map((t) => ({ href: href(t.key), title: t.title, count: t.count }))} />
+                  {projectTags.length > 0 && <TagFilter tags={projectTags} picked={tags} />}
+                </div>
+              }
               actions={
                 <>
                   <PaneSearch action={`/app/${slug}/feedback`} q={q} label="Search feedback">
                     {board && <input type="hidden" name="board" value={board} />}
                     {group && <input type="hidden" name="group" value={group.key} />}
+                    {tags.length > 0 && <input type="hidden" name="tags" value={tags.join(",")} />}
                     {filters.sort !== "top" && <input type="hidden" name="sort" value={filters.sort} />}
                     {duplicatesOnly ? <input type="hidden" name="show" value="duplicates" /> : tab !== "open" && <input type="hidden" name="status" value={tab} />}
                   </PaneSearch>
@@ -222,7 +236,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
             {/* Another view of the list starts at its top; a post opened or closed beside it keeps its place. */}
             <ListScrollReset list={listKey.toString()} />
             {posts.length === 0 ? (
-              counts.all === 0 && !q && !board && !group ? (
+              counts.all === 0 && !q && !board && !group && tags.length === 0 ? (
                 <EmptyState
                   title="No feedback yet"
                   description="Share your portal with users, or connect your app with single sign-on in Settings."
@@ -240,13 +254,13 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                 />
               ) : (
                 <EmptyState
-                  title={q ? "No posts match your search" : board || group ? "No posts match" : tab === "open" ? "Nothing to triage" : tab === "duplicates" ? "No possible duplicates" : "No posts here"}
+                  title={q ? "No posts match your search" : board || group || tags.length > 0 ? "No posts match" : tab === "open" ? "Nothing to triage" : tab === "duplicates" ? "No possible duplicates" : "No posts here"}
                   description={
                     // A search: its title and Clear search say it.
                     q
                       ? undefined
-                      : board || group
-                        ? "Try another board or tab."
+                      : board || group || tags.length > 0
+                        ? "Try another filter or tab."
                         : tab === "duplicates"
                         ? "Posts that may repeat an older one show here."
                         : "Posts show here when they have this status."
@@ -320,6 +334,17 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                                     <span className="sr-only">{post.commentCount === 1 ? " comment" : " comments"}</span>
                                   </span>
                                 </>
+                              )}
+                              {/* Its tags, neutral chips (no dot before them: one left at a line's end when they wrap). */}
+                              {post.tags.length > 0 && (
+                                <span className="flex flex-wrap gap-1">
+                                  <span className="sr-only">Tags:</span>
+                                  {post.tags.map((tag) => (
+                                    <Badge key={tag.id} variant="secondary" className="max-w-40">
+                                      <span className="truncate">{tag.name}</span>
+                                    </Badge>
+                                  ))}
+                                </span>
                               )}
                               {post.asking && (
                                 <>

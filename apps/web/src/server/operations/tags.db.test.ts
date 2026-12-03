@@ -71,12 +71,15 @@ test("a merged post's tags don't change: the post it's merged into has them", as
   expect(await prisma.postTagging.count({ where: { post: { projectId: project.id } } })).toBe(0);
 });
 
-test("Feedback's list and the API's posts, filtered by several tags, have the posts with any of them", async () => {
+test("Feedback's list and the API's posts, filtered by several tags, have the posts with any of them (the list's rows with their tags)", async () => {
   const { project, team, billing, mobile } = await setUp();
   await team.posts.setTags({ project: project.slug, number: 1, add: [billing.id] });
   await team.posts.setTags({ project: project.slug, number: 2, add: [mobile.id] });
   const list = await team.feedback.list({ project: project.slug, tags: [billing.id, mobile.id] });
-  expect(list.posts.map((post) => post.number)).toEqual([2, 1]);
+  expect(list.posts.map((post) => [post.number, post.tags])).toEqual([
+    [2, [mobile]],
+    [1, [billing]],
+  ]);
   expect(list.counts.all).toBe(2);
   const api = await team.posts.list({ project: project.slug, tags: `${billing.id},${mobile.id}` });
   expect(api.posts.map((post) => post.number)).toEqual([2, 1]);
