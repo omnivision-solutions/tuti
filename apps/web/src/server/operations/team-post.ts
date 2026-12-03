@@ -13,6 +13,7 @@ import { TEAM_VIEWER } from "../post-visibility";
 import { emailedOnMove } from "./code-changes";
 import { conversationPerson } from "./conversations";
 import { defineOperation, OperationError } from "./define";
+import { postTags } from "./read";
 
 /** A post's page for the team (`posts.team`) and Feedback's pane beside the list (`posts.pane`): what each reads. */
 
@@ -29,6 +30,7 @@ const person = z.object({ id: z.string(), name: z.string(), image: z.string().nu
 const number = z.number().int().min(1).max(2_147_483_647);
 const board = z.object({ slug: z.string(), name: z.string() });
 const teammate = z.object({ userId: z.string(), name: z.string(), email: z.string() });
+const tag = z.object({ id: z.string(), name: z.string() });
 const voters = z.array(z.object({ userId: z.string(), name: z.string(), image: z.string().nullable(), company: z.string().nullable(), value: z.number().nullable() }));
 /** A post as merging names it: who sees it (seenAs) and its author, for what merging would show to whom. */
 const postRef = z.object({ id: z.string(), number: z.number(), title: z.string(), voteCount: z.number(), sample: z.boolean(), visibility, authorId: z.string() });
@@ -171,6 +173,8 @@ export const getTeamPost = defineOperation({
       board: z.object({ slug: z.string(), off: z.boolean() }),
       author: z.object({ name: z.string() }),
       ownerId: z.string().nullable(),
+      /** Its tags, by name. */
+      tags: z.array(tag),
       duplicateOf: z.object({ number: z.number(), title: z.string() }).nullable(),
       duplicates: z.array(z.object({ number: z.number(), title: z.string() })),
       links: z.array(
@@ -210,6 +214,8 @@ export const getTeamPost = defineOperation({
     media: z.object({ post: media, comments: media }),
     boards: z.array(board),
     team: z.array(teammate),
+    /** The project's tags, by name, for its picker. */
+    tags: z.array(tag),
     total: z.number().nullable(),
     voters,
     emails: z.partialRecord(status, z.number()),
@@ -286,7 +292,7 @@ export const getTeamPost = defineOperation({
       visibility: seenAs({ visibility: row.visibility, board: _ }),
     });
     const shown = displayDoc(post);
-    const [beside, shipped, like, neighbours, toEmail, portal, postMedia, commentMedia, candidates, suggestions] = await Promise.all([
+    const [beside, shipped, like, neighbours, toEmail, portal, postMedia, commentMedia, candidates, suggestions, tags, projectTags] = await Promise.all([
       around(projectId, post, askingProperty),
       howShipped(post.id),
       merged ? [] : postsLike(projectId, post, TEAM_VIEWER),
@@ -319,6 +325,8 @@ export const getTeamPost = defineOperation({
             orderBy: { similarity: "desc" },
             select: { id: true, similarity: true, post: { select: postRefSelect }, original: { select: postRefSelect } },
           }),
+      postTags(post.id),
+      prisma.postTag.findMany({ where: { projectId }, orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, name: true } }),
     ]);
     return {
       askingProperty,
@@ -339,6 +347,7 @@ export const getTeamPost = defineOperation({
         board: post.board,
         author: post.author,
         ownerId: post.owner?.id ?? null,
+        tags,
         duplicateOf: post.duplicateOf,
         duplicates: post.duplicates,
         links: post.links,
@@ -354,6 +363,7 @@ export const getTeamPost = defineOperation({
       },
       media: { post: postMedia, comments: commentMedia },
       ...beside,
+      tags: projectTags,
       toEmail,
       shipped,
       like,

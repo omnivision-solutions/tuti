@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { mediaStorage } from "@tuti/shared/storage";
-import { CalendarIcon, CircleDotIcon, EyeIcon, LayoutListIcon, UserRoundIcon } from "lucide-react";
+import { CalendarIcon, CircleDotIcon, EyeIcon, LayoutListIcon, TagIcon, UserRoundIcon } from "lucide-react";
 import Link from "next/link";
 import { cache } from "react";
 import { notFound } from "next/navigation";
@@ -19,6 +19,7 @@ import { PostActions } from "@/components/post-actions";
 import { PostLinks } from "@/components/post-links";
 import { Property, PropertyRow, PostConversations, QUIET_TRIGGER, PostShipped, PostsLike, PostVoters } from "@/components/post-sidebar";
 import { PostSteps } from "@/components/post-steps";
+import { PostTags } from "@/components/post-tags";
 import { PostStatusSelect } from "@/components/post-status-select";
 import { PostStatusBadge } from "@/components/post-status-badge";
 import { InOrderProvider } from "@/components/trpc";
@@ -179,6 +180,9 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
               </PropertyRow>
               <PropertyRow icon={CalendarIcon} label="ETA">
                 <PostEtaSelect projectSlug={slug} number={post.number} eta={post.eta?.toISOString().slice(0, 7) ?? null} status={post.status} className={QUIET_TRIGGER} />
+              </PropertyRow>
+              <PropertyRow icon={TagIcon} label="Tags">
+                <PostTags projectSlug={slug} number={post.number} tags={post.tags} all={page.tags} />
               </PropertyRow>
               </PhoneFold>
             </div>
