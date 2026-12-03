@@ -360,15 +360,40 @@ test("a run's results are written all or nothing: one that fails partway leaves 
   expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(0);
 });
 
+/** Reporting → Broken links as whoever actAs() signed in, as HTML. */
+const brokenLinksPage = async () => renderToStaticMarkup(await ReportingBrokenLinksPage({ params: Promise.resolve({ project: project.slug }) } as never));
+
 test("Reporting's Broken links offers a missing page's redirect to owners and admins only: Settings → Domain refuses the rest", async () => {
   await article("guide", [portal("/docs/nowhere")]);
   await check();
-  const page = async () =>
-    renderToStaticMarkup(await ReportingBrokenLinksPage({ params: Promise.resolve({ project: project.slug }) } as never)).replace(/<[^>]+>/g, "|");
+  const page = async () => (await brokenLinksPage()).replace(/<[^>]+>/g, "|");
   actAs(owner);
   expect(await page()).toMatch(/Edit article.*Add redirect/);
   actAs(await addMember(project.id, "MEMBER"));
   const member = await page();
   expect(member).toContain("Edit article");
   expect(member).not.toContain("Add redirect");
+});
+
+test("Reporting's Broken links says what another site's page answered, with Edit article and no redirect (it isn't the portal's)", async () => {
+  const guide = await article("guide", []);
+  const answers = [
+    { status: 404, says: "Not found" },
+    { status: 410, says: "Gone" },
+    { status: null, says: "No answer" },
+    { status: 451, says: "Error 451" },
+  ];
+  // Listed from their second failed check in a row (BROKEN_AFTER).
+  await prisma.brokenLink.createMany({
+    data: answers.map(({ status }) => ({ projectId: project.id, articleId: guide.id, url: `${site.origin}/answers-${status}`, urlHash: `answers-${status}`, kind: "EXTERNAL" as const, status, failures: 2 })),
+  });
+  actAs(owner);
+  const rows = (await brokenLinksPage()).split("<li").slice(1).map((row) => row.replace(/<[^>]+>/g, "|"));
+  expect(rows).toHaveLength(answers.length);
+  for (const { status, says } of answers) {
+    const row = rows.find((shown) => shown.includes(`/answers-${status}|`))!;
+    expect(row).toContain(`${says} · in “guide”`);
+    expect(row).toContain("Edit article");
+    expect(row).not.toContain("Add redirect");
+  }
 });
