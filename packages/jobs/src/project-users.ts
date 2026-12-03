@@ -5,6 +5,7 @@ import { Prisma, prisma } from "@tuti/db";
 import { mergeProperties, type PropertyChanges, type PropertyValue, storedProperties } from "@tuti/shared/user-properties";
 
 import { companiesNamed, type CompanyDetails, type CompanySource, setCompaniesOf, setTextCompany, textCompanyName } from "./companies";
+import { withLockRetries } from "./lock-retries";
 
 /**
  * A project's users: the people its app tells Tuti about, by SSO sign-ins (and the widget's), `author`
@@ -54,7 +55,9 @@ export const isUniqueViolation = (error: unknown) => error instanceof Prisma.Pri
  * with `strict` (the API) refused. Returns each one's User id, and how many were new.
  */
 export async function syncUsers(projectId: string, users: UserDetails[], { strict = false } = {}) {
-  const run = () => prisma.$transaction((tx) => syncUsersIn(tx, projectId, users, { strict }), { timeout: 60_000 });
+  // Again when Postgres aborts it for its locks: taking a company over locks it fully (its id is in a unique index), which
+  // someone joining it waits on, so a sign-in or sync naming companies in another order can deadlock with it.
+  const run = () => withLockRetries(() => prisma.$transaction((tx) => syncUsersIn(tx, projectId, users, { strict }), { timeout: 60_000 }));
   try {
     return await run();
   } catch (error) {

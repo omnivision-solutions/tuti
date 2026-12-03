@@ -137,6 +137,11 @@ test("a token's `companies` wins over its `company`, up to 20, leaving out one t
   expect(await memberships()).toEqual(["ada → Listed by SSO"]);
   await signIn("ada", { companies: Array.from({ length: 21 }, (_, i) => ({ id: `c${String(i).padStart(2, "0")}`, name: `Company ${i}` })) });
   expect(await memberships()).toEqual(Array.from({ length: 20 }, (_, i) => `ada → c${String(i).padStart(2, "0")} by SSO`));
+  // An id given as a number, as apps' own ids often are; a null domain removes it, as companies.upsert's does.
+  await signIn("ada", { company: { id: 42, name: "Answer", domain: "answer.com" } });
+  await signIn("ada", { company: { id: 42, name: "Answer", domain: null } });
+  expect(await memberships()).toEqual(["ada → 42 by SSO"]);
+  expect(await prisma.company.findFirst({ where: { projectId: project.id, externalId: "42" }, select: { domain: true } })).toEqual({ domain: null });
 });
 
 test("a sign-in with both `companies` and a text `company` ends up in exactly the companies it names", async () => {
@@ -155,6 +160,13 @@ test("companies.setMembers replaces those the API put at the company, and the na
   expect(await memberships()).toEqual(["bea → acme by API", "cy → acme by SSO"]);
   await expect(setMembers(acme.id, ["bea", "nobody"])).rejects.toMatchObject({ status: 404 });
   await expect(setMembers("no-such-company", [])).rejects.toMatchObject({ status: 404 });
+  // A membership in another project's company stays: setMembers changes only its own project's.
+  const other = await createProject(owner);
+  const elsewhere = await prisma.company.create({ data: { projectId: other.id, name: "Elsewhere" } });
+  const bea = await prisma.ssoIdentity.findFirstOrThrow({ where: { projectId: project.id, externalId: "bea" } });
+  await prisma.companyMember.create({ data: { companyId: elsewhere.id, userId: bea.userId, source: "TEXT" } });
+  await setMembers(acme.id, ["bea"]);
+  expect(await prisma.companyMember.count({ where: { companyId: elsewhere.id } })).toBe(1);
   expect(await memberships()).toEqual(["bea → acme by API", "cy → acme by SSO"]);
 });
 
@@ -224,7 +236,7 @@ test("setMembers waits for a delete of someone it names, then refuses them, neve
 
 test("two sign-ins at once naming the same companies, one by id and one by name, both land", async () => {
   for (const [id, externalId, name] of [["c1", "alpha", "Alpha"], ["c2", "mid", "Mid"], ["c3", "zeta", "Zeta"]]) {
-    await prisma.company.create({ data: { id: id!, projectId: project.id, externalId, name: name! } });
+    await prisma.company.create({ data: { id: `${project.id}-${id}`, projectId: project.id, externalId, name: name! } });
   }
   // A third, changing "Mid", holds the first sign-in between "Alpha" and "Zeta", so the second runs in between.
   const mid = await heldOpen((tx) => saveCompany(tx, project.id, { id: "mid", name: "Mid", properties: { plan: "pro" } }));
@@ -260,6 +272,35 @@ test("two upserts at once with the same external id end in one company, taking o
   await first.transaction;
   expect(await second).toMatchObject({ externalId: "acme", users: 1 });
   expect(await companies()).toEqual([{ externalId: "acme", name: "Acme" }]);
+});
+
+test("two upserts at once with the same external id and different names take over one company, not one each", async () => {
+  await sync([{ id: "ada", properties: { company: "Acme" } }, { id: "bea", properties: { company: "Acme Inc" } }]);
+  const first = await heldOpen((tx) => companyWithId(tx, project.id, "acme", "Acme"));
+  const second = upsert({ externalId: "acme", name: "Acme Inc" });
+  await untilWaitingOnLock();
+  first.release();
+  await first.transaction;
+  // The one the first took over, renamed by the second; "Acme Inc" stays without an id.
+  expect(await second).toMatchObject({ externalId: "acme", name: "Acme Inc", users: 1 });
+  expect(await memberships()).toEqual(["ada → acme by TEXT", "bea → Acme Inc by TEXT"]);
+});
+
+test("a sign-in taking a company over while another sign-in joins it, each then naming one the other holds, both land", async () => {
+  // Tuti's ids in the order the sign-ins lock them: M, then B, then Acme (named only, to be taken over).
+  await prisma.company.create({ data: { id: `${project.id}-0`, projectId: project.id, externalId: "m", name: "M" } });
+  await prisma.company.create({ data: { id: `${project.id}-1`, projectId: project.id, externalId: "b", name: "B" } });
+  await prisma.company.create({ data: { id: `${project.id}-2`, projectId: project.id, name: "Acme" } });
+  // A third, changing M, holds the first sign-in once it has taken Acme over, so the second runs in between.
+  const m = await heldOpen((tx) => saveCompany(tx, project.id, { id: "m", name: "M", properties: { plan: "pro" } }));
+  const first = signIn("ada", { companies: [{ id: "acme", name: "Acme" }, { id: "b", name: "B" }, { id: "m", name: "M" }] });
+  await untilWaitingOnLock();
+  const second = signIn("bea", { companies: [{ id: "b", name: "B" }, { name: "Acme" }] });
+  await untilWaitingOnLock(2);
+  m.release();
+  await m.transaction;
+  expect((await Promise.allSettled([first, second])).map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
+  expect(await memberships()).toEqual(["ada → acme by SSO", "ada → b by SSO", "ada → m by SSO", "bea → acme by SSO", "bea → b by SSO"]);
 });
 
 test("two upserts at once with different external ids: one takes over the named company, the other makes its own", async () => {

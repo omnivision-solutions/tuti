@@ -24,7 +24,14 @@ export function tokenCompanies(company: unknown, companies: unknown): CompanyDet
   if (!list) {
     return undefined;
   }
-  const claim = z.object({ id: companyExternalId.optional(), name: companyName, domain: companyDomain.optional(), properties: z.unknown().optional().transform(propertyChanges) });
+  const claim = z.object({
+    // An app's own ids are often numbers.
+    id: z.union([z.string(), z.number().int()]).transform(String).pipe(companyExternalId).optional(),
+    name: companyName,
+    // null removes it, as companies.upsert's does.
+    domain: companyDomain.nullable().optional(),
+    properties: z.unknown().optional().transform(propertyChanges),
+  });
   const read = list.flatMap((item) => {
     const parsed = claim.safeParse(item);
     return parsed.success ? [parsed.data] : [];

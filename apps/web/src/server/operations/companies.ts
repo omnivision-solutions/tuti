@@ -129,7 +129,8 @@ export const setCompanyMembers = defineOperation({
       }
       const userIds = identities.map((identity) => identity.userId);
       await tx.companyMember.deleteMany({ where: { companyId: input.company, source: "API", userId: { notIn: userIds } } });
-      await tx.companyMember.deleteMany({ where: { userId: { in: userIds }, source: "TEXT" } });
+      // This project's only, whoever else these accounts may be.
+      await tx.companyMember.deleteMany({ where: { userId: { in: userIds }, source: "TEXT", company: { projectId } } });
       await tx.companyMember.createMany({ data: userIds.map((userId) => ({ companyId: input.company, userId, source: "API" as const })), skipDuplicates: true });
     });
     return companyView(projectId, input.company);

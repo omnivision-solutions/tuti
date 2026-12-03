@@ -45,6 +45,9 @@ export async function companyNamed(tx: Prisma.TransactionClient, projectId: stri
  * the same id (one having just taken the named company over, or made it) end with that one.
  */
 export async function companyWithId(tx: Prisma.TransactionClient, projectId: string, externalId: string, name: string): Promise<string> {
+  // One at a time per external id, until the transaction ends: two upserts of one id naming different id-less companies
+  // would otherwise each take one over, the second failing on the id's unique index.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`company:${projectId}:${externalId}`}, 0))`;
   const [found] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM company WHERE "projectId" = ${projectId} AND "externalId" = ${externalId}`;
   if (found) {
     return found.id;
