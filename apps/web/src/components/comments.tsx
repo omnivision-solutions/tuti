@@ -1,11 +1,12 @@
 import { RichText } from "@tuti/content/react";
+import { PinIcon } from "lucide-react";
 import type { PostStatus } from "@tuti/db";
 import type { MediaUrls } from "@tuti/content/media";
 import type { Language } from "@tuti/shared/languages";
 import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
 
-import { type CommentAbility, CommentActions, ReplyBox, ReplyThread } from "@/components/comment-actions";
+import { type CommentAbility, CommentActions, CommentPinMenu, ReplyBox, ReplyThread } from "@/components/comment-actions";
 import { PortalAvatar } from "@/components/portal-avatar";
 import { PostStatusBadge, StatusDot, StatusIcon, StatusPill } from "@/components/post-status-badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -33,6 +34,8 @@ export type CommentView = {
   /** How many like it, and whether the reader does. */
   likes?: number;
   liked?: boolean;
+  /** The one the team pinned (posts.pinComment). */
+  pinned?: boolean;
 };
 
 /** A change of the post's status, in its activity; who made it and how many were emailed only in the team's view. */
@@ -43,7 +46,8 @@ export type StatusChangeView = { id: string; from: PostStatus; to: PostStatus; b
  * replies under it, indented, oldest first. Comments by the project's team stand out: tinted, with a "Team" badge (on the portal, the accent's soft tint and rule).
  * `mediaUrls`: their images' links (server/media-urls.ts), read by the page. `ability`: Reply and Like under each comment
  * (never a note: only the team sees those). `editable`: what shows a comment's text, given it (a changelog entry's comments
- * add Edit and Delete there).
+ * add Edit and Delete there). `pins`: the pinned comment first, labelled "Pinned", and Pin or Unpin in each top-level
+ * comment's ⋯ menu (the team's post page).
  */
 export function CommentList({
   comments,
@@ -55,12 +59,14 @@ export function CommentList({
   language = "en",
   ability,
   editable,
+  pins,
   lang,
 }: {
   comments: CommentView[];
   /** The comments' language, where the page around them is in another (teamLanguage). */
   lang?: string;
   editable?: (comment: CommentView, text: React.ReactNode) => React.ReactNode;
+  pins?: { project: string; number: number };
   /** The team's ids, whose comments stand out (unless each comment says `team`). */
   teamUserIds?: Set<string>;
   events?: StatusChangeView[];
@@ -83,7 +89,7 @@ export function CommentList({
     );
   }
   const items = threads<{ id: string; createdAt: Date; parentId?: string | null; comment?: CommentView; event?: StatusChangeView }>(
-    [...comments.map((comment) => ({ id: comment.id, createdAt: comment.createdAt, parentId: comment.parentId, comment })), ...events.map((event) => ({ id: event.id, createdAt: event.createdAt, event }))],
+    [...comments.map((comment) => ({ id: comment.id, createdAt: comment.createdAt, parentId: comment.parentId, pinned: !!pins && comment.pinned, comment })), ...events.map((event) => ({ id: event.id, createdAt: event.createdAt, event }))],
     sort,
   );
 
@@ -119,9 +125,18 @@ export function CommentList({
           {/* A note is always the team's: its own badge says enough. */}
           {byTeam(comment) && !comment.internal && <Badge className={cn(portal && "rounded-full bg-card")}>{t("team")}</Badge>}
           {comment.internal && <Badge variant="highlight">Internal note</Badge>}
+          {pins && comment.pinned && (
+            <Badge variant="outline">
+              <PinIcon aria-hidden />
+              Pinned
+            </Badge>
+          )}
           <time dateTime={comment.createdAt.toISOString()} className={cn("text-muted-foreground", portal ? "text-sm" : "text-xs")}>
             {timeAgo(comment.createdAt, undefined, language)}
           </time>
+          {pins && !comment.internal && !comment.parentId && (
+            <CommentPinMenu project={pins.project} number={pins.number} commentId={comment.id} author={comment.author.name} pinned={!!comment.pinned} />
+          )}
         </div>
         {editable ? editable(comment, text(comment)) : text(comment)}
         {ability && !comment.internal && <CommentActions ability={ability} commentId={comment.id} author={comment.author.name} likes={comment.likes ?? 0} liked={comment.liked ?? false} />}

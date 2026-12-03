@@ -189,7 +189,19 @@ export const getTeamPost = defineOperation({
       conversations: z.array(z.object({ number: z.number(), subject: z.string(), status: z.enum(["OPEN", "WAITING", "CLOSED"]), person: z.string() })),
       events: z.array(z.object({ id: z.string(), from: status, to: status, emailed: z.number(), createdAt: date, by: z.string().nullable() })),
       comments: z.array(
-        z.object({ id: z.string(), body: z.string(), content: doc, createdAt: date, asReader: z.boolean(), parentId: z.string().nullable(), author: person, likes: z.number(), liked: z.boolean() }),
+        z.object({
+          id: z.string(),
+          body: z.string(),
+          content: doc,
+          createdAt: date,
+          asReader: z.boolean(),
+          parentId: z.string().nullable(),
+          author: person,
+          likes: z.number(),
+          liked: z.boolean(),
+          /** The one the team pinned (posts.pinComment). */
+          pinned: z.boolean(),
+        }),
       ),
       notes: z.array(z.object({ id: z.string(), body: z.string(), content: doc, createdAt: date, author: person })),
       doc,
@@ -336,7 +348,7 @@ export const getTeamPost = defineOperation({
           return { number: conversation.number, subject: conversation.subject, status: conversation.status, person: who.name ?? who.email ?? "Unknown" };
         }),
         events: post.events.map(({ actor: by, ...event }) => ({ ...event, by: by?.name ?? null })),
-        comments: post.comments.map(({ _count, likes, ...comment }) => ({ ...comment, likes: _count.likes, liked: likes.length > 0 })),
+        comments: post.comments.map(({ _count, likes, ...comment }) => ({ ...comment, likes: _count.likes, liked: likes.length > 0, pinned: comment.id === post.pinnedCommentId })),
         notes: post.notes,
         doc: shown,
       },

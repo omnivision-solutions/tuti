@@ -175,6 +175,7 @@ export async function findPost(projectId: string, number: number) {
       sample: true,
       authorId: true,
       visibility: true,
+      pinnedCommentId: true,
       duplicateOf: { select: { number: true, authorId: true, visibility: true, board: { select: { off: true } } } },
     },
   });
@@ -284,11 +285,12 @@ const internalOutput = z
   .optional()
   .describe("Only on an internal note, and `true`: only the team sees it, never on the portal, in emails or webhooks")
   .meta({ examples: [true] });
+const pinnedOutput = z.literal(true).optional().describe("Only on the comment the team pinned, and `true`: it comes first").meta({ examples: [true] });
 
 export const listComments = defineOperation({
   name: "comments.list",
   title: "List comments",
-  summary: "List a post's comments, each followed by its replies; to the team (an API key, a team member), with its internal notes between them",
+  summary: "List a post's comments, each followed by its replies, the one the team pinned first; to the team (an API key, a team member), with its internal notes between them",
   method: "GET",
   path: "/posts/{number}/comments",
   scope: "read",
@@ -312,6 +314,7 @@ export const listComments = defineOperation({
               likes: z.number().int().describe("How many like it").meta({ examples: [2] }),
               liked: z.boolean().describe("Whether the caller likes it (a key: its creator)").meta({ examples: [false] }),
               internal: internalOutput,
+              pinned: pinnedOutput,
             })
             .meta({ id: "Comment", description: "A comment on a post, or a reply to one, or the team's internal note" }),
         )
@@ -337,9 +340,9 @@ export const listComments = defineOperation({
     ]);
     const teamIds = new Set(team.map((m) => m.userId));
     const all = [
-      ...comments.map((c) => ({ ...c, internal: false, likes: c._count.likes, liked: c.likes.length > 0 })),
+      ...comments.map((c) => ({ ...c, internal: false, pinned: c.id === post.pinnedCommentId, likes: c._count.likes, liked: c.likes.length > 0 })),
       // The team's notes between them, in order; never replied to or liked.
-      ...notes.map((n) => ({ ...n, internal: true, asReader: false, parentId: null, likes: 0, liked: false })),
+      ...notes.map((n) => ({ ...n, internal: true, pinned: false, asReader: false, parentId: null, likes: 0, liked: false })),
     ];
     return {
       comments: threads(all, sort)
@@ -355,6 +358,7 @@ export const listComments = defineOperation({
           likes: c.likes,
           liked: c.liked,
           ...(c.internal && { internal: true }),
+          ...(c.pinned && { pinned: true as const }),
         })),
     };
   },

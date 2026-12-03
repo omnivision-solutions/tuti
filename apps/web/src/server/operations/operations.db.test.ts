@@ -382,6 +382,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "posts.merge": () => ({ number: 2, into: 1 }),
   // Internal (tRPC only): through the caller, below.
   "posts.pane": () => ({ number: 1 }),
+  "posts.pinComment": () => ({ number: 1, comment: null }),
   // Internal (tRPC only): through the caller, below.
   "posts.similar": () => ({ title: "Dark mode please" }),
   "posts.team": () => ({ number: 1 }),

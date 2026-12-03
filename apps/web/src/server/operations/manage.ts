@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { fromApiVisibility, VISIBILITIES } from "../post-visibility";
 import { lockSampleContent } from "../sample-content";
+import { noSuchComment, orNoSuchComment } from "./create";
 import { actingUserId, defineOperation, OperationError } from "./define";
 import { findPost, fromApiStatus, postNumber, postShape, postSummarySelect, projectPortal, STATUSES, summary } from "./read";
 
@@ -125,6 +126,43 @@ export const updatePost = defineOperation({
   },
 });
 
+export const pinComment = defineOperation({
+  name: "posts.pinComment",
+  title: "Pin a comment",
+  summary: "Pin one of a post's comments, so readers see it first; pinning another replaces it, and null unpins it. Only a comment on the post, not a reply",
+  method: "POST",
+  path: "/posts/{number}/pinned-comment",
+  scope: "write",
+  access: "team",
+  errors: [409],
+  input: z.object({
+    number: postNumber.describe("The post's number").meta({ examples: [42] }),
+    comment: z.string().min(1).max(64).nullable().describe("The comment's id (comments.list); null to unpin").meta({ examples: ["cm3k9a1bc0002ab12cd34ef56"] }),
+  }),
+  output: z
+    .object({ comment: z.string().nullable().describe("The pinned comment's id; null for none").meta({ examples: ["cm3k9a1bc0002ab12cd34ef56"] }) })
+    .describe("The post's pinned comment"),
+  example: { comment: "cm3k9a1bc0002ab12cd34ef56" },
+  run: async ({ projectId }, input) => {
+    const post = await findPost(projectId, input.number);
+    // Its comment deleted meanwhile by a writer that doesn't lock the post (its author's account): "There's no such comment".
+    return orNoSuchComment(input.comment ?? "", () => prisma.$transaction(async (tx) => {
+      // Locked as a merge locks it: a pin during a merge waits for it, then finds the post merged (its comments moved).
+      const [locked] = await tx.$queryRaw<{ duplicateOfId: string | null }[]>`
+        SELECT "duplicateOfId" FROM post WHERE id = ${post.id} FOR NO KEY UPDATE`;
+      if (locked?.duplicateOfId) {
+        throw new OperationError(409, "merged", "This post was merged into another one; pin a comment there instead");
+      }
+      // A comment readers see under the post: its own (never a note: those are their own table), and not a reply.
+      if (input.comment !== null && !(await tx.comment.findFirst({ where: { id: input.comment, postId: post.id, parentId: null }, select: { id: true } }))) {
+        throw noSuchComment();
+      }
+      await tx.post.update({ where: { id: post.id }, data: { pinnedCommentId: input.comment } });
+      return { comment: input.comment };
+    }));
+  },
+});
+
 export const mergePost = defineOperation({
   name: "posts.merge",
   title: "Merge a duplicate post",
@@ -226,7 +264,7 @@ export async function mergePosts(fromId: string, toId: string): Promise<number> 
       ON CONFLICT ("conversationId", "postId") DO NOTHING`;
     await tx.conversationPost.deleteMany({ where: { postId: from } });
     await tx.post.updateMany({ where: { duplicateOfId: from }, data: { duplicateOfId: to } });
-    await tx.post.update({ where: { id: from }, data: { duplicateOfId: to, voteCount: 0, commentCount: 0 } });
+    await tx.post.update({ where: { id: from }, data: { duplicateOfId: to, voteCount: 0, commentCount: 0, pinnedCommentId: null } });
     // The merged post is out of every list, so its duplicate suggestions are settled.
     await tx.duplicateSuggestion.deleteMany({ where: { OR: [{ postId: from }, { originalId: from }] } });
     await tx.$executeRaw`

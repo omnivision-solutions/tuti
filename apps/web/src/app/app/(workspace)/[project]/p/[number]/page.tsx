@@ -243,6 +243,7 @@ export default async function TeamPostPage(props: PageProps<"/app/[project]/p/[n
               {post.comments.length + post.notes.length + post.events.length > 0 && <CommentList
                 sort={sort}
                 ability={post.duplicateOf ? undefined : { can: "act", postId: post.id, project: slug, number: post.number, uploads }}
+                pins={post.duplicateOf ? undefined : { project: slug, number: post.number }}
                 comments={[...post.comments, ...post.notes.map((note) => ({ ...note, internal: true }))].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())}
                 teamUserIds={new Set(team.map((m) => m.userId))}
                 events={post.events}

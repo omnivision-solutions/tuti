@@ -1383,6 +1383,8 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   },
   // Feedback's pane beside the list, and a post's page: the team's.
   "posts.pane": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.posts.pane({ project: slug, number: 1 }) },
+  // A post's page: Pin and Unpin in a comment's menu (unpinning needs no comment).
+  "posts.pinComment": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.posts.pinComment({ project: slug, number: 1, comment: null }) },
   // Similar posts while typing a new one: anyone who can read the portal (a POST: its check may spend credits).
   "posts.similar": { allowed: "public", scope: "read", call: (caller, slug) => caller.posts.similar({ project: slug, title: "Dark mode please" }) },
   "posts.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.posts.team({ project: slug, number: 1 }) },

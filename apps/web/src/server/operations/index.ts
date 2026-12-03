@@ -345,6 +345,7 @@ import {
 } from "./live";
 import {
   mergePost,
+  pinComment,
   updatePost,
 } from "./manage";
 import {
@@ -860,6 +861,7 @@ export const all = [
   createComment,
   updatePost,
   mergePost,
+  pinComment,
   removeLink,
   listCodeChanges,
   getCodeChange,

@@ -8,9 +8,10 @@ export const commentSort = (value: unknown): CommentSort => (value === "newest" 
 /**
  * A thread's top-level items (comments, notes, status changes) in `sort`'s order, each with its replies oldest first.
  * A reply whose parent isn't among them stands on its own. Items written in the same millisecond keep the order they
- * come in (read them by date, then id), and Newest first turns that round too.
+ * come in (read them by date, then id), and Newest first turns that round too. The pinned one (posts.pinComment) comes
+ * first, whichever the sort.
  */
-export function threads<T extends { id: string; createdAt: Date; parentId?: string | null }>(items: T[], sort: CommentSort) {
+export function threads<T extends { id: string; createdAt: Date; parentId?: string | null; pinned?: boolean }>(items: T[], sort: CommentSort) {
   const ids = new Set(items.map((item) => item.id));
   const byDate = [...items].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   const replies = new Map<string, T[]>();
@@ -24,6 +25,10 @@ export function threads<T extends { id: string; createdAt: Date; parentId?: stri
   }
   if (sort === "newest") {
     top.reverse();
+  }
+  const pinned = top.findIndex((item) => item.pinned);
+  if (pinned > 0) {
+    top.unshift(...top.splice(pinned, 1));
   }
   return top.map((item) => ({ item, replies: replies.get(item.id) ?? [] }));
 }
