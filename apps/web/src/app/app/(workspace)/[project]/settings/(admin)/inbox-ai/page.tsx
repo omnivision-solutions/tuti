@@ -34,6 +34,7 @@ export default async function InboxAiSettingsPage(props: PageProps<"/app/[projec
   ]);
   return (
     <SettingsPane title="AI replies">
+      {/* As Settings → Workflows shows its step's chevron. Every server with AI has AI answers today (both need the one key). */}
       {!aiFirst.offFor.includes("no_ai_answers") && <AiFirstSettings projectSlug={slug} projectName={project.name} settings={aiFirst} maxName={MAX_AI_NAME} />}
       <SettingsCard title="Drafts">
         <AiModelSetting {...model} />
