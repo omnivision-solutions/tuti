@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
-import { companyWithId, syncUsersIn } from "@tuti/jobs";
+import { companyWithId, saveCompany, syncUsersIn } from "@tuti/jobs";
 import { SignJWT } from "jose";
 import { beforeEach, expect, test } from "vitest";
 import type { z } from "zod";
 
+import { GET as widgetSeen } from "@/app/api/widget/seen/route";
+import { GET as portalSso } from "@/app/portal/[project]/(site)/sso/route";
 import { generateSsoSecret, verifySsoToken } from "@/server/auth/sso";
 import { call } from "@/test/call";
+import { widgetSignIn } from "@/test/widget-panel";
 import { createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 
 import { getCompany, setCompanyMembers, upsertCompany } from "./companies";
@@ -31,11 +34,15 @@ const sync = (users: z.input<typeof syncUsersOperation.input>["users"]) => call(
 const upsert = (input: z.input<typeof upsertCompany.input>) => call(upsertCompany, team(), input);
 const setMembers = (company: string, users: string[]) => call(setCompanyMembers, team(), { company, users });
 
-/** Signs in `sub` with a token carrying `claims`, through the portal's SSO or the widget's `identify`. */
-async function signIn(sub: string, claims: Record<string, unknown>, source: "SSO" | "IDENTIFY" = "SSO") {
+/** A sign-in token from the project's app for `sub`, carrying `claims`. */
+async function ssoToken(sub: string, claims: Record<string, unknown>) {
   const now = Math.floor(Date.now() / 1000);
-  const token = await new SignJWT({ sub, jti: randomUUID(), ...claims }).setProtectedHeader({ alg: "HS256" }).setIssuedAt(now).setExpirationTime(now + 60).sign(new TextEncoder().encode(secret));
-  const signedIn = await verifySsoToken({ id: project.id, ssoSecret: secret }, token, source);
+  return new SignJWT({ sub, jti: randomUUID(), ...claims }).setProtectedHeader({ alg: "HS256" }).setIssuedAt(now).setExpirationTime(now + 60).sign(new TextEncoder().encode(secret));
+}
+
+/** Signs in `sub` with a token carrying `claims`, as the portal's SSO or the widget's `identify` does. */
+async function signIn(sub: string, claims: Record<string, unknown>, source: "SSO" | "IDENTIFY" = "SSO") {
+  const signedIn = await verifySsoToken({ id: project.id, ssoSecret: secret }, await ssoToken(sub, claims), source);
   expect(signedIn).not.toHaveProperty("error");
 }
 
@@ -116,6 +123,15 @@ test("a token's companies replace only those its own source set, and the text on
   expect(await memberships()).toEqual(["ada → api-co by API", "ada → umbrella by SSO"]);
 });
 
+test("the portal's sign-in sets companies as SSO, the widget's and its seen call as identify", async () => {
+  const response = await portalSso(new Request(`http://${project.slug}.localhost:3100/sso?token=${await ssoToken("ada", { company: { name: "Portal Co" } })}`, { headers: { host: `${project.slug}.localhost:3100` } }));
+  expect(response.headers.get("location")).not.toContain("/sso/error");
+  expect(await widgetSignIn(project.slug, await ssoToken("bea", { company: { name: "Widget Co" } }))).not.toHaveProperty("error");
+  const seen = await widgetSeen(new Request(`http://x/api/widget/seen?project=${project.slug}`, { headers: { authorization: `Bearer ${await ssoToken("cy", { company: { name: "Seen Co" } })}` } }));
+  expect(seen.status).toBe(200);
+  expect(await memberships()).toEqual(["ada → Portal Co by SSO", "bea → Widget Co by IDENTIFY", "cy → Seen Co by IDENTIFY"]);
+});
+
 test("a sign-in with both `companies` and a text `company` ends up in exactly the companies it names", async () => {
   await signIn("ada", { companies: [{ id: "acme", name: "Acme" }], properties: { company: "Globex" } });
   expect(await memberships()).toEqual(["ada → acme by SSO"]);
@@ -168,6 +184,22 @@ test("two first sign-ins at once naming the same company make one company with b
   await Promise.all([first.transaction, second]);
   expect(await companies()).toEqual([{ externalId: null, name: "Acme" }]);
   expect(await memberships()).toEqual(["ada → Acme by SSO", "bea → Acme by SSO"]);
+});
+
+test("someone joins a company while another write holds it, and setMembers runs while someone joins, neither waiting", async () => {
+  const acme = await upsert({ externalId: "acme", name: "Acme" });
+  await sync([{ id: "ada" }]);
+  // A merge of its properties, as companies.upsert and sign-ins make, holding the company until it commits.
+  const merging = await heldOpen((tx) => saveCompany(tx, project.id, { id: "acme", name: "Acme", properties: { plan: "pro" } }));
+  await sync([{ id: "bea", properties: { company: "Acme" } }]);
+  merging.release();
+  await merging.transaction;
+  // Someone joining it, not yet committed.
+  const joining = await heldOpen((tx) => syncUsersIn(tx, project.id, [{ externalId: "cy", properties: { company: "Acme" } }]));
+  await setMembers(acme.id, ["ada"]);
+  joining.release();
+  await joining.transaction;
+  expect(await memberships()).toEqual(["ada → acme by API", "bea → acme by TEXT", "cy → acme by TEXT"]);
 });
 
 test("two upserts at once with the same external id end in one company, taking over the named one", async () => {

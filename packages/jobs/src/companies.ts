@@ -75,7 +75,8 @@ export async function saveCompany(tx: Prisma.TransactionClient, projectId: strin
   if (details.id === undefined && details.domain === undefined && details.properties === undefined) {
     return { id, dropped: [] };
   }
-  const [row] = await tx.$queryRaw<{ properties: unknown }[]>`SELECT properties FROM company WHERE id = ${id} FOR UPDATE`;
+  // FOR NO KEY UPDATE: two merges wait for each other, while someone joining it (a membership's key share) never waits.
+  const [row] = await tx.$queryRaw<{ properties: unknown }[]>`SELECT properties FROM company WHERE id = ${id} FOR NO KEY UPDATE`;
   const { properties, dropped } = mergeProperties(storedProperties(row!.properties), details.properties ?? {});
   await tx.company.update({
     where: { id },

@@ -112,8 +112,9 @@ export const setCompanyMembers = defineOperation({
   example: { company: "cm3k2x9a10000", users: ["user-42", "user-43"] },
   run: async ({ projectId }, input) => {
     await prisma.$transaction(async (tx) => {
-      // Locked, so two calls at once for one company end with the later one's users.
-      const [company] = await tx.$queryRaw<unknown[]>`SELECT id FROM company WHERE id = ${input.company} AND "projectId" = ${projectId} FOR UPDATE`;
+      // Locked, so two calls at once for one company end with the later one's users; FOR NO KEY UPDATE, so someone joining
+      // it meanwhile (a membership's key share) doesn't wait on this while this waits on their memberships: a deadlock.
+      const [company] = await tx.$queryRaw<unknown[]>`SELECT id FROM company WHERE id = ${input.company} AND "projectId" = ${projectId} FOR NO KEY UPDATE`;
       if (!company) {
         throw new OperationError(404, "not_found", "There's no such company");
       }
