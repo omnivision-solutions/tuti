@@ -532,6 +532,23 @@ describe("deciding", () => {
     expect(await prisma.codeChangeAction.findFirst({ where: { codeChangeId: id, kind: "RESOLVES" }, select: { reason: true } })).toEqual({ reason: "It fixes it." });
   });
 
+  test("a post held for approval is never asked about, though it's the nearest and the pull request names it", async () => {
+    await prisma.post.updateMany({ where: { id: { in: [posts.darkMode!.id, posts.named!.id] } }, data: { heldAt: new Date() } });
+    github.pullRequest(repo, pullRequest(13, { body: "Adds a theme switch. Also tuti#6." }));
+    model.decide(INTERNAL);
+    noDocs();
+    await merge(13);
+    const { id } = await prisma.codeChange.findFirstOrThrow({ where: { projectId: project.id } });
+    model.reply(SUMMARY);
+    model.otherwiseDecide(unrelated, '"post"');
+    noDocs();
+    model.reply(JSON.stringify({ why: "", changelog: "A dark theme, in Settings", proposals: {} }), undefined, '"proposals"');
+    await enqueue("codeChange", { codeChangeId: id, force: true, pastGate: true, resume: false });
+    const asked = model.decisions.filter((request) => "effect" in request.questions).map((request) => JSON.stringify(request.state));
+    expect(asked.some((state) => state.includes("Custom colour themes"))).toBe(true);
+    expect(asked.filter((state) => state.includes('"title":"Dark mode"') || state.includes("Keyboard shortcuts"))).toEqual([]);
+  });
+
   test("the ready event is saved with the code change: if it can't be, the code change isn't ready, and the next run sends it", async () => {
     vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "true");
     const receiver = await startWebhookReceiver();

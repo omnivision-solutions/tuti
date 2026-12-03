@@ -252,8 +252,7 @@ async function entryView(entry: EntryRow, portal: PortalAddress, counts?: (entry
     /** The featured image (cover): a lasting link to its smallest stored size, and its size; null for none. */
     cover: lastingImage(entry.cover),
     // A real entry's real posts, a sample entry's sample ones (sample content, server/sample-content.ts, never mixes).
-    // Never one held for approval (heldAt): not to the API, nor to webhooks.
-    posts: entry.posts.filter(({ post }) => post.sample === entry.sample && !post.heldAt).map(({ post }) => ({ number: post.number, title: post.title, url: `${portal}${postPath(post)}` })),
+    posts: entry.posts.filter(({ post }) => post.sample === entry.sample).map(({ post }) => ({ number: post.number, title: post.title, url: `${portal}${postPath(post)}` })),
     /** Merged pull requests the running draft collected. */
     pullRequests: entry.pullRequests,
     /** How many readers reacted with each: thumbs_up 👍, heart ❤️, tada 🎉. */
@@ -273,7 +272,11 @@ export async function isTeam(actor: Actor, projectId: string): Promise<boolean> 
 }
 
 /** An entry as someone off the team reads it: only its public posts (post-visibility.ts), as the portal lists them. */
-const asReaderSees = (entry: EntryRow, team: boolean): EntryRow => (team ? entry : { ...entry, posts: entry.posts.filter(({ post }) => post.visibility === "PUBLIC" && !post.board.off) });
+/** An entry without its posts held for approval (heldAt), for webhooks: the team's own view keeps them, so a write-back keeps their links. */
+const withoutHeld = (entry: EntryRow): EntryRow => ({ ...entry, posts: entry.posts.filter(({ post }) => !post.heldAt) });
+
+const asReaderSees = (entry: EntryRow, team: boolean): EntryRow =>
+  team ? entry : { ...entry, posts: entry.posts.filter(({ post }) => post.visibility === "PUBLIC" && !post.board.off && !post.heldAt) };
 
 const findEntry = (projectId: string, number: number) =>
   prisma.changelogEntry.findUnique({ where: { projectId_number: { projectId, number } }, select: entrySelect });
@@ -1737,7 +1740,7 @@ export const publishChangelogEntry = defineOperation({
       // Counts read in the transaction, on its connection (a second one could wait on the pool).
       const counts = await reactionCounts([published.id], tx);
       if (!sample) {
-        deliveries.push(...(await recordEvent(tx, projectId, "changelog.published", await entryView(published, portal, counts))));
+        deliveries.push(...(await recordEvent(tx, projectId, "changelog.published", await entryView(withoutHeld(published), portal, counts))));
       }
       return { deliveries, completed, emailing };
     });

@@ -1,6 +1,7 @@
 import { prisma } from "@tuti/db";
 import { handlers, postReach, postsReach } from "@tuti/jobs";
-import { describe, expect, it, test } from "vitest";
+import { startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
+import { afterAll, beforeAll, describe, expect, it, test, vi } from "vitest";
 
 import { parsePostFilters } from "@/lib/post-filters";
 import { reportRange } from "@/lib/report-range";
@@ -15,7 +16,10 @@ import { likeComment } from "./operations/more";
 import { getPortalPost } from "./operations/portal-post";
 import { getTeamPost } from "./operations/team-post";
 import { getPost, listBoards, listComments, listPosts } from "./operations/read";
-import { getChangelogEntry, publishChangelogEntry } from "./operations/changelog";
+import { getChangelogEntry, publishChangelogEntry, updateChangelogEntry } from "./operations/changelog";
+import { getPortalRoadmap } from "./operations/portal-roadmap";
+import { cardFile } from "./portal-files/card";
+import { addSampleContent, removeSampleContent } from "./sample-content";
 import { emailedOnCompletion } from "./operations/code-changes";
 import { publishedEntries } from "./changelog-queries";
 import { postFile } from "./portal-files/post-md";
@@ -31,6 +35,21 @@ import { GET as sitemap } from "@/app/portal/[project]/(site)/sitemap.xml/route"
  * and nobody is emailed or sent a webhook about it, and it isn't counted. Nothing holds any yet (GM3 does): heldAt is set
  * here directly.
  */
+
+// The project's webhooks, on this machine: what they'd be told arrives here.
+let receiver: WebhookReceiver;
+beforeAll(async () => {
+  receiver = await startWebhookReceiver();
+  vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "true");
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await receiver.close();
+});
+/** What the receiver got about this project. */
+const told = (f: { project: { slug: string } }) => receiver.received.filter((request) => request.body.includes(f.project.slug)).map((request) => JSON.parse(request.body) as { type: string; data: unknown });
+const hook = (f: { project: { id: string }; owner: { id: string } }, events: string[]) =>
+  prisma.webhook.create({ data: { projectId: f.project.id, url: receiver.url, secret: "whsec_x", events, createdById: f.owner.id } });
 
 /**
  * Carol's public idea (#1, she voted for it) with the team's reply; Bob's held idea (#2, Carol's vote on it) and Bob's held
@@ -103,6 +122,47 @@ describe("held posts and comments aren't counted", () => {
     ["the sidebar's posts to triage", async (f) => (await listMyProjects(f.owner.id))[0]!.toTriage, 1],
     ["Feedback's tabs", async (f) => (await teamPostCounts(f.project.id, {})).all, 1],
     ["Home's posts to triage", async (f) => (await homeOverview(f.project.id, f.project.slug, "triage")).kinds.find((kind) => kind.key === "triage")?.total, 1],
+    // This week's votes: Carol's on her idea; Bob's and Carol's on the held one don't make it trend.
+    ["Home's trending", async (f) => (await homeOverview(f.project.id, f.project.slug)).trending.map((post) => post.number), [1]],
+    [
+      "Home's possible duplicates",
+      async (f) => {
+        await prisma.duplicateSuggestion.create({ data: { projectId: f.project.id, postId: f.held.id, originalId: f.open.id, similarity: 0.9 } });
+        return (await homeOverview(f.project.id, f.project.slug, "duplicates")).kinds.find((kind) => kind.key === "duplicates")?.total ?? 0;
+      },
+      0,
+    ],
+    [
+      "the portal roadmap's board counts, for the author too",
+      async (f) => {
+        await prisma.post.updateMany({ where: { projectId: f.project.id }, data: { status: "PLANNED" } });
+        actAs(f.bob);
+        return (await call(getPortalRoadmap, f.as(f.bob), {})).counts.boards;
+      },
+      { "feature-requests": 1 },
+    ],
+    [
+      "share cards' counts, for the author too",
+      async (f) => {
+        await prisma.post.updateMany({ where: { projectId: f.project.id }, data: { status: "PLANNED" } });
+        actAs(f.bob);
+        const facts = async (...path: string[]) => (await cardFile(f.project.slug, path))?.card.facts;
+        return [await facts("feedback", f.board.slug), await facts("feedback", f.board.slug, "dark-mode-for-the-editor-1"), await facts("roadmap")];
+      },
+      [["1 idea"], ["Planned", "1 vote", "1 comment"], ["1 planned"]],
+    ],
+    [
+      "removing sample content counts the comments it touched again",
+      async (f) => {
+        await addSampleContent(f.project.id, f.owner.id);
+        const person = await prisma.user.findFirstOrThrow({ where: { sampleProjectId: f.project.id }, select: { id: true } });
+        await prisma.vote.create({ data: { postId: f.open.id, userId: person.id, projectId: f.project.id } });
+        await removeSampleContent(f.project.id);
+        return (await prisma.post.findUniqueOrThrow({ where: { id: f.open.id }, select: { commentCount: true } })).commentCount;
+      },
+      // The team's reply, not Bob's held remark.
+      1,
+    ],
     [
       "Home's feedback tiles",
       async (f) => {
@@ -165,10 +225,9 @@ describe("nobody is emailed or sent a webhook about a held post or comment", () 
   ];
   it.each(sends)("%s", async (_, send) => {
     const f = await fixture();
-    await prisma.webhook.create({
-      data: { projectId: f.project.id, url: "https://example.com/hook", secret: "whsec_x", events: ["post.status_changed", "comment.created"], createdById: f.owner.id },
-    });
+    await hook(f, ["post.status_changed", "comment.created"]);
     await send(f);
+    expect(told(f)).toEqual([]);
     expect(await prisma.replyEmail.count()).toBe(0);
     expect(await prisma.shippedEmail.count()).toBe(0);
     expect(await prisma.webhookDelivery.count({ where: { webhook: { projectId: f.project.id } } })).toBe(0);
@@ -222,10 +281,20 @@ test("the sitemap, the posts' Markdown files and the changelog leave out held po
   expect((await postFile(f.project.slug, f.board.slug, "dark-mode-for-the-editor-1"))?.body).toContain("On our list");
   expect((await postFile(f.project.slug, f.board.slug, "dark-mode-for-the-editor-1"))?.body).not.toContain("Held remark");
   expect(await postFile(f.project.slug, f.board.slug, "dark-mode-editor-held-2")).toBeNull();
-  // An entry linked to both: only the published one, to readers, the API (the team's too) and webhooks.
-  await prisma.changelogEntry.create({
-    data: { projectId: f.project.id, number: 1, title: "Dark mode", publishedAt: new Date(), posts: { create: [{ postId: f.open.id }, { postId: f.held.id }] } },
-  });
+});
+
+test("a changelog entry lists a held post to the team only: readers and its webhook don't see it, and the team's write-back keeps it", async () => {
+  const f = await fixture();
+  await hook(f, ["changelog.published"]);
+  await prisma.changelogEntry.create({ data: { projectId: f.project.id, number: 1, title: "Dark mode", posts: { create: [{ postId: f.open.id }, { postId: f.held.id }] } } });
+  await call(publishChangelogEntry, f.key, { number: 1 });
+  const published = told(f).filter((event) => event.type === "changelog.published");
+  expect(published.map((event) => (event.data as { posts: { number: number }[] }).posts.map((post) => post.number))).toEqual([[1]]);
   expect((await publishedEntries(f.project.slug, null, { number: 1 }))[0]!.posts.map((post) => post.number)).toEqual([1]);
-  expect((await call(getChangelogEntry, f.key, { number: 1 })).posts.map((post) => post.number)).toEqual([1]);
+  expect((await call(getChangelogEntry, f.as(f.carol), { number: 1 })).posts.map((post) => post.number)).toEqual([1]);
+  // The team's view has both; writing them back (a published entry keeps its posts) changes nothing.
+  const posts = (await call(getChangelogEntry, f.key, { number: 1 })).posts.map((post) => post.number);
+  expect(posts.sort()).toEqual([1, 2]);
+  await call(updateChangelogEntry, f.key, { number: 1, posts });
+  expect(await prisma.changelogEntryPost.count({ where: { entry: { projectId: f.project.id } } })).toBe(2);
 });

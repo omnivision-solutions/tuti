@@ -345,6 +345,15 @@ test("a page run twice, at once or again later, and a second import, bring nothi
   });
 });
 
+test("a repeat import counts a post's comments again without one held for approval", async () => {
+  await importFeedback();
+  const post = await prisma.post.findFirstOrThrow({ where: { projectId: project.id, title: "Export fails on Safari" }, select: { id: true } });
+  await prisma.comment.create({ data: { projectId: project.id, postId: post.id, authorId: owner.id, body: "Held", heldAt: new Date() } });
+  fake.fixtures.comments.push({ ...fake.fixtures.comments[0]!, id: "65f0000000000000000000cz", postId: "65f0000000000000000000p2", content: "<p>Any news?</p>", createdAt: "2024-03-03T09:00:00.000Z" });
+  await importFeedback();
+  expect(await prisma.post.findUniqueOrThrow({ where: { id: post.id }, select: { commentCount: true } })).toEqual({ commentCount: 1 });
+});
+
 test("a contact matched by address to a user the team's app signed in keeps that user's own avatar: the import doesn't copy or clear it", async () => {
   const image = "http://127.0.0.1:9/avatars/42.png";
   const signedIn = await upsertProjectUser(project.id, "signed-in-mira", { name: "Mira", email: "e2e-mira@example.com", image });
