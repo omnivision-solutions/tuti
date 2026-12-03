@@ -45,8 +45,15 @@ test("an owner sets office hours on Settings → Inbox and email, sees them afte
   await expect(monday.getByText("Ends before it starts")).toBeVisible();
   await monday.getByLabel("Until").nth(1).fill("00:00");
   await expect(monday.getByText("Ends before it starts")).toHaveCount(0);
+  // A range removed from the keyboard leaves focus on the day's "Add hours".
+  await monday.getByRole("button", { name: "Add hours" }).click();
+  await monday.getByRole("button", { name: "Remove hours" }).nth(2).press("Enter");
+  await expect(monday.getByLabel("From")).toHaveCount(2);
+  await expect(monday.getByRole("button", { name: "Add hours" })).toBeFocused();
   await day("Friday").getByRole("switch", { name: "Friday" }).click();
   await expect(day("Friday")).toContainText("Closed");
+  // The shots start at the card's title (the pane scrolls, not the page).
+  await officeHours.evaluate((element) => element.scrollIntoView({ block: "center" }));
   await checkpoint(owner, "office-hours-on-light");
   await owner.emulateMedia({ colorScheme: "dark" });
   await checkpoint(owner, "office-hours-on-dark");

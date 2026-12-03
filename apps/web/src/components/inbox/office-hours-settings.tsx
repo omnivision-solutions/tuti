@@ -1,10 +1,11 @@
 "use client";
 
-import type { OfficeHours, Weekday } from "@tuti/shared/office-hours";
+import { isTimeZone, type OfficeHours, type Weekday } from "@tuti/shared/office-hours";
 import { cn } from "cn";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 
 import { useCustomizeForm, useFieldChanged } from "@/components/customize-shell";
@@ -19,7 +20,13 @@ import { FORM_DAYS, hoursErrors, nextRange, type Range, type Rows, toHours, toRo
 
 const DAY_NAMES: Record<Weekday, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
 
-const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+// UTC where the browser doesn't know its own (Etc/Unknown).
+const browserZone = () => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return isTimeZone(zone) ? zone : "UTC";
+};
+
+const CHECK = "Check the hours";
 
 /** What the form sends: the hours, or null for always open (off). */
 const valueOf = (on: boolean, timeZone: string, rows: Rows) => JSON.stringify(on ? toHours(timeZone, rows) : null);
@@ -49,7 +56,7 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
     save: async (_prev, formData) => {
       const sent = JSON.parse(String(formData.get("hours"))) as OfficeHours | null;
       if (sent && Object.keys(hoursErrors(sent)).length > 0) {
-        return { error: "Check the hours" };
+        return { error: CHECK };
       }
       try {
         await trpc.officeHours.update.mutate({ project: projectSlug, hours: sent });
@@ -74,7 +81,7 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
       <input ref={field} type="hidden" name="hours" value={value} />
       <SettingsCard
         title={<label htmlFor="office-hours">Office hours</label>}
-        info="Outside them, the widget says when your team is back."
+        info="Outside them, the AI tells people it hands to your team that you’ll reply when you’re back."
         action={
           <Switch
             id="office-hours"
@@ -93,18 +100,27 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
         {on ? (
           <>
             <SettingRow label={<span id="office-hours-zone-label">Time zone</span>} htmlFor="office-hours-zone">
-              <Select items={zones.map((zone) => ({ value: zone, label: zone.replaceAll("_", " ") }))} value={timeZone} onValueChange={(next) => typeof next === "string" && setTimeZone(next)}>
-                <SelectTrigger id="office-hours-zone" aria-labelledby="office-hours-zone-label" className="w-64">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {zones.map((zone) => (
-                    <SelectItem key={zone} value={zone}>
-                      {zone.replaceAll("_", " ")}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="flex flex-col gap-1">
+                <Select items={zones.map((zone) => ({ value: zone, label: zone.replaceAll("_", " ") }))} value={timeZone} onValueChange={(next) => typeof next === "string" && setTimeZone(next)}>
+                  <SelectTrigger
+                    id="office-hours-zone"
+                    aria-labelledby="office-hours-zone-label"
+                    aria-invalid={errors.timeZone ? true : undefined}
+                    aria-describedby={errors.timeZone ? "office-hours-zone-error" : undefined}
+                    className="w-full @min-[34rem]/settings:w-64"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {zones.map((zone) => (
+                      <SelectItem key={zone} value={zone}>
+                        {zone.replaceAll("_", " ")}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {errors.timeZone && <FieldError id="office-hours-zone-error">{errors.timeZone}</FieldError>}
+              </div>
             </SettingRow>
             {FORM_DAYS.map((day) => {
               const row = rows[day];
@@ -149,7 +165,12 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
                                   variant="ghost"
                                   size="icon-xs"
                                   aria-label="Remove hours"
-                                  onClick={() => setDay(day, (r) => ({ ...r, ranges: r.ranges.filter((_, j) => j !== i) }))}
+                                  onClick={(event) => {
+                                    // The button goes with its range: focus moves to the day's "Add hours", not the page's top.
+                                    const group = event.currentTarget.closest('[role="group"]');
+                                    flushSync(() => setDay(day, (r) => ({ ...r, ranges: r.ranges.filter((_, j) => j !== i) })));
+                                    group?.querySelector<HTMLElement>("[data-add-hours]")?.focus();
+                                  }}
                                 >
                                   <XIcon />
                                 </Button>
@@ -166,6 +187,7 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
                           variant="ghost"
                           size="sm"
                           className="self-start"
+                          data-add-hours
                           onClick={() => setDay(day, (r) => ({ ...r, ranges: [...r.ranges, nextRange(r.ranges)] }))}
                         >
                           <PlusIcon data-icon="inline-start" />
@@ -189,7 +211,8 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
           <p className="px-4 py-3.5 text-sm text-muted-foreground @min-[34rem]/settings:px-5">Always open</p>
         )}
       </SettingsCard>
-      {state.error && <FieldError>{state.error}</FieldError>}
+      {/* "Check the hours" only while they're wrong: each error is beside its field. */}
+      {state.error && (state.error !== CHECK || Object.keys(errors).length > 0) && <FieldError>{state.error}</FieldError>}
     </form>
   );
 }

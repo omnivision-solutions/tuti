@@ -58,5 +58,8 @@ export function hoursErrors(hours: OfficeHours): Record<string, string> {
   return errors;
 }
 
-/** The next range for a day: from where its last one ends, until midnight. */
-export const nextRange = (ranges: Range[]): Range => ({ start: ranges.at(-1)?.end ?? "09:00", end: "00:00" });
+/** The next range for a day: from where its last one ends until midnight; after one ending at midnight, from 00:00 until its first starts. */
+export function nextRange(ranges: Range[]): Range {
+  const last = ranges.at(-1)?.end ?? "09:00";
+  return last === "00:00" ? { start: "00:00", end: ranges[0]?.start ?? "09:00" } : { start: last, end: "00:00" };
+}

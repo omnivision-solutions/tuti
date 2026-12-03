@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hoursErrors, toHours, toRows } from "./office-hours-form";
+import { hoursErrors, nextRange, toHours, toRows } from "./office-hours-form";
 
 describe("office hours' form", () => {
   it("shows midnight at a day's end as 00:00 and saves it as 24:00, leaving days off out", () => {
@@ -23,5 +23,10 @@ describe("office hours' form", () => {
     });
     expect(hoursErrors({ timeZone: "UTC", days: {} })).toEqual({ days: "Open at least one day" });
     expect(hoursErrors({ timeZone: "UTC", days: { mon: [{ start: "09:00", end: "17:00" }] } })).toEqual({});
+  });
+
+  it("adds a range after the last one, until midnight, or before the first once the last ends at midnight", () => {
+    expect(nextRange([{ start: "09:00", end: "12:00" }])).toEqual({ start: "12:00", end: "00:00" });
+    expect(nextRange([{ start: "18:00", end: "00:00" }])).toEqual({ start: "00:00", end: "18:00" });
   });
 });
