@@ -85,6 +85,8 @@ export const getPostPane = defineOperation({
         board,
         author: z.object({ name: z.string() }),
         ownerId: z.string().nullable(),
+        /** Its tags, by name. */
+        tags: z.array(tag),
         doc,
         media,
       })
@@ -112,7 +114,7 @@ export const getPostPane = defineOperation({
       return { askingProperty, propertyFormats, post: null, boards, team: team.map(({ userId, user }) => ({ userId, name: user.name, email: user.email })), total: null, voters: [], emails: {}, toEmail: 0 as const };
     }
     const shown = displayDoc(post);
-    const [beside, toEmail, postMedia] = await Promise.all([around(projectId, post, askingProperty), votersToEmail(projectId, post.id), mediaUrls(shown)]);
+    const [beside, toEmail, postMedia, tags] = await Promise.all([around(projectId, post, askingProperty), votersToEmail(projectId, post.id), mediaUrls(shown), postTags(post.id)]);
     return {
       askingProperty,
       propertyFormats,
@@ -129,6 +131,7 @@ export const getPostPane = defineOperation({
         board: post.board,
         author: post.author,
         ownerId: post.owner?.id ?? null,
+        tags,
         doc: shown,
         media: postMedia,
       },

@@ -12,6 +12,7 @@ import { Property, PostVoters } from "@/components/post-sidebar";
 import { PostStatusSelect } from "@/components/post-status-select";
 import { buttonVariants } from "@/components/ui/button";
 import { SampleBadge } from "@/components/sample-badge";
+import { TagChips } from "@/components/tag-chips";
 import { asking, timeAgo } from "@/lib/format";
 import { storedPropertyFormats } from "@/lib/property-formats";
 import { serverCaller } from "@/server/trpc/server";
@@ -85,6 +86,14 @@ export async function FeedbackPane({ projectSlug, number, close }: { projectSlug
             <Property label="ETA">
               <PostEtaSelect projectSlug={projectSlug} number={post.number} eta={post.eta?.toISOString().slice(0, 7) ?? null} status={post.status} />
             </Property>
+            {/* Read-only here: picked on the post's page. */}
+            {post.tags.length > 0 && (
+              <div className="col-span-2">
+                <Property label="Tags">
+                  <TagChips tags={post.tags} />
+                </Property>
+              </div>
+            )}
           </div>
           <div className="border-t pt-4">
             <PostVoters voters={voters} voteCount={post.voteCount} property={askingProperty} formats={formats} />

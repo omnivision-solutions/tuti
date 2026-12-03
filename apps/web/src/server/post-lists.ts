@@ -43,6 +43,8 @@ const teamPostSelect = {
   board: { select: { slug: true, name: true, off: true } },
   author: { select: { name: true, image: true } },
   owner: { select: { name: true, image: true } },
+  // Its tags, by name (the team's own words: never in a reader's read).
+  taggings: { orderBy: { tag: { name: "asc" } }, select: { tag: { select: { id: true, name: true } } } },
   _count: { select: { duplicateSuggestions: { where: possibleDuplicateOf } } },
 } satisfies Prisma.PostSelect;
 

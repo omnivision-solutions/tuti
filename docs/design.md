@@ -840,7 +840,7 @@ Use these instead of hand-rolling layout:
     for one; what fails is said, the rest still go. What emails people
     (Completed, and Planned or In progress moving forward) or can't be undone (Merge) asks first, naming how many.
   - Feedback's rows (`PickedRow`), the same at every width: the votes in a small bordered box (`VoteBox`); the
-    title (17px semibold), a line of the post, then who · board · when · comments (the board in sentence case; on phones
+    title (17px semibold), a line of the post, then who · board · when · comments, then its tags as neutral chips by name (`Badge` secondary; no dot before them, which a wrap would strand) (the board in sentence case; on phones
     a line of its own over the title instead; none when the list is one board's, as its title says it);
     at the right the owner's face (tablet width up) and the status menu, a quiet "⋯" (`PostStatusMenu
     badge={false}`): the tab says the status, and All, when it mixes them, is grouped under each status (its dot,
@@ -850,7 +850,8 @@ Use these instead of hand-rolling layout:
     the statuses and the rows): the view's name as its title, a round search field, one round "Filters" button (a
     popover with Board, Voters and the sort; how many are set on it) and New post; the status pills (`FilterPills`,
     scrolling sideways when short of room) a row of their own under it at every width (`PaneHeader filtersBelow`:
-    six or seven don't fit beside the search, as Autopilot's and Docs' views). The same with a post open or not, so the list
+    six or seven don't fit beside the search, as Autopilot's and Docs' views). At the row's end, once the project has tags, a Tags pill (`TagFilter`): a menu ticking tags (posts with any; up to
+    50), "Clear", kept in `?tags=`; it reads "Tags N", or the one tag's name. The same with a post open or not, so the list
     never moves as one opens. Feedback's menu (`FeedbackMenu`, a `SectionPane`) beside it has the views (All posts,
     Roadmap), the boards (a + to add one, Manage boards) and Possible duplicates, with counts; no statuses (the pills
     filter by them, with a board too: on a status's tab All posts, or the board, is the link marked); with a post open it shows only where there's room for three panes (80rem of the shell).
