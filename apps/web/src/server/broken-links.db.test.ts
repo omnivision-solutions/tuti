@@ -152,7 +152,7 @@ test("one check at a time per project, unless the one holding it is an hour old"
 
 test("a check that fails isn't counted as done, so the next hour's job runs it again", async () => {
   await article("guide", [portal("/docs/nowhere")]);
-  vi.spyOn(prisma.brokenLink, "createMany").mockRejectedValueOnce(new Error("connection reset"));
+  vi.spyOn(prisma.brokenLink, "findMany").mockRejectedValueOnce(new Error("connection reset"));
   await check();
   expect(await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ runningSince: null, checkedAt: null, offset: 0 });
 
@@ -298,4 +298,61 @@ test("a docs link with a query is looked up without it, and reported as written"
   await article("guide", [portal("/docs/nowhere?utm_source=email"), portal("/docs/guide?utm_source=email#top")]);
   await check();
   expect(await listed()).toEqual([{ url: portal("/docs/nowhere?utm_source=email"), kind: "internal", status: 404, article: "guide" }]);
+});
+
+/** A collection named `slug`, holding a served article `levels` collections down (0: in it). */
+async function filledCollection(slug: string, levels = 0) {
+  const top = await prisma.collection.create({ data: { projectId: project.id, slug, name: slug } });
+  let holder = top;
+  for (let level = 1; level <= levels; level++) {
+    holder = await prisma.collection.create({ data: { projectId: project.id, slug: `${slug}-${level}`, name: `${slug} ${level}`, parentId: holder.id } });
+  }
+  await prisma.article.update({ where: { id: (await article(`${slug}-article`, [])).id }, data: { collectionId: holder.id } });
+  return top;
+}
+
+// Every kind of page /docs/<slug> can be, each made at slug "target": a link to it isn't broken.
+test.each<[string, () => Promise<unknown>]>([
+  ["an article in another language", async () => {
+    await prisma.projectLanguage.create({ data: { projectId: project.id, code: "de", live: true } });
+    await prisma.articleTranslation.create({ data: { projectId: project.id, articleId: (await article("source", [])).id, language: "de", slug: "target" } });
+  }],
+  ["an article's old slug in another language", async () => {
+    await prisma.articleOldSlug.create({ data: { projectId: project.id, articleId: (await article("source", [])).id, language: "de", slug: "target" } });
+  }],
+  ["a published API reference showing operations", () =>
+    prisma.apiReference.create({ data: { projectId: project.id, slug: "target", name: "API", format: "OPENAPI", spec: "{}", doc: {}, state: {}, publishedAt: new Date(), shownCount: 1 } })],
+  ["a collection with an article in a collection under it", () => filledCollection("target", 1)],
+  ["a collection with an article two collections down", () => filledCollection("target", 2)],
+  ["a tab with a collection holding an article", async () => {
+    const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "target", name: "Target" } });
+    await prisma.collection.update({ where: { id: (await filledCollection("held")).id }, data: { tabId: tab.id } });
+  }],
+  ["a tab whose page is an article", async () => {
+    await prisma.docsTab.create({ data: { projectId: project.id, slug: "target", name: "Target", landingArticleId: (await article("landing", [])).id } });
+  }],
+  ["a redirect to a collection holding an article", async () => {
+    await prisma.docsRedirect.create({ data: { projectId: project.id, slug: "target", collectionId: (await filledCollection("moved")).id } });
+  }],
+  ["a redirect to a tab holding an article", async () => {
+    const tab = await prisma.docsTab.create({ data: { projectId: project.id, slug: "moved-tab", name: "Moved" } });
+    await prisma.collection.update({ where: { id: (await filledCollection("held")).id }, data: { tabId: tab.id } });
+    await prisma.docsRedirect.create({ data: { projectId: project.id, slug: "target", tabId: tab.id } });
+  }],
+  ["an import's redirect", () => prisma.importedRedirect.create({ data: { projectId: project.id, from: "/docs/target", to: "/docs/source" } })],
+])("a link to %s works", async (_, make) => {
+  await make();
+  await article("guide", [portal("/docs/target")]);
+  await check();
+  expect(await listed()).toEqual([]);
+});
+
+test("a run's results are written all or nothing: one that fails partway leaves none", async () => {
+  site.answer("/x", "Here");
+  site.answer("/y", "Here");
+  await article("guide", [portal("/docs/nowhere"), `${site.origin}/x`, `${site.origin}/y`]);
+  // Between the site's two pages, the project's check row goes: the run's last write (its offset) fails, after its rows.
+  Object.assign(linkCheck, { paceMs: 1, wait: () => prisma.linkCheck.deleteMany({ where: { projectId: project.id } }) });
+  await check();
+  expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(0);
 });

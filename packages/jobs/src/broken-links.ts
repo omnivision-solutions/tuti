@@ -43,6 +43,8 @@ const served = { publishedAt: { not: null }, deletedAt: null, listing: { in: ["E
 export const checkedArticle = { ...served, sample: false } satisfies Prisma.ArticleWhereInput;
 /** Rows written or ids named in one statement, well inside Postgres's bind parameters. */
 const BATCH = 1_000;
+/** The run's writes, in one transaction (Prisma's default is 5 seconds): thousands of rows at most. */
+const WRITE_TIMEOUT_MS = 60_000;
 
 const holding = { articles: { some: served } } satisfies Prisma.CollectionWhereInput;
 /**
@@ -226,18 +228,24 @@ async function check(projectId: string): Promise<JobResult> {
     }
   }
   const gone = [...rows].flatMap(([key, id]) => (kept.has(key) ? [] : [id]));
-  for (let at = 0; at < Math.max(added.length, gone.length); at += BATCH) {
-    await prisma.brokenLink.createMany({ data: added.slice(at, at + BATCH) });
-    await prisma.brokenLink.deleteMany({ where: { id: { in: gone.slice(at, at + BATCH) } } });
-  }
-  for (const { kind, status, ids } of again.values()) {
-    for (let at = 0; at < ids.length; at += BATCH) {
-      await prisma.brokenLink.updateMany({ where: { id: { in: ids.slice(at, at + BATCH) } }, data: { kind, status, lastSeenAt: now, failures: { increment: 1 } } });
-    }
-  }
   // On past the pages answered in order only: one a host's time cut short waits at the front of the next run's turn.
   const answered = turn.findIndex((page) => !answers.has(page));
-  await prisma.linkCheck.update({ where: { projectId }, data: { offset: from + (answered === -1 ? turn.length : answered) } });
+  // All or nothing, the offset with them: a run that fails partway leaves no failure counted that its retry counts again.
+  await prisma.$transaction(
+    async (tx) => {
+      for (let at = 0; at < Math.max(added.length, gone.length); at += BATCH) {
+        await tx.brokenLink.createMany({ data: added.slice(at, at + BATCH) });
+        await tx.brokenLink.deleteMany({ where: { id: { in: gone.slice(at, at + BATCH) } } });
+      }
+      for (const { kind, status, ids } of again.values()) {
+        for (let at = 0; at < ids.length; at += BATCH) {
+          await tx.brokenLink.updateMany({ where: { id: { in: ids.slice(at, at + BATCH) } }, data: { kind, status, lastSeenAt: now, failures: { increment: 1 } } });
+        }
+      }
+      await tx.linkCheck.update({ where: { projectId }, data: { offset: from + (answered === -1 ? turn.length : answered) } });
+    },
+    { timeout: WRITE_TIMEOUT_MS },
+  );
   return { links: links.length, asked: answers.size, broken: added.length + [...again.values()].reduce((sum, group) => sum + group.ids.length, 0) };
 }
 
