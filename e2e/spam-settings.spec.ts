@@ -60,6 +60,19 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   await expect(rules.getByRole("listitem")).toHaveText(["Sender domain · is · spam-corp.example"]);
   await expect(rules.getByLabel("Value")).toHaveValue("");
   await add("Facebook Admin", "Subject or body", "contains");
+  await expect(rules.getByRole("listitem")).toHaveCount(2);
+  // Field's list opens over its field, up to the pane's top, where that rule's toast still is: the list draws over the
+  // toast, so an option under it can be picked.
+  await rules.getByRole("combobox", { name: "Field" }).click();
+  const under = owner.getByRole("option", { name: "Sender address", exact: true });
+  await expect(under).toBeVisible();
+  expect(
+    await under.evaluate((option) => {
+      const { left, top, width, height } = option.getBoundingClientRect();
+      return option.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+    }),
+  ).toBe(true);
+  await owner.keyboard.press("Escape");
   await add("*giveaway*", "Sender name", "matches pattern", "Strangers only");
   await expect(rules.getByRole("listitem")).toHaveText([
     "Sender name · matches pattern · *giveaway* · strangers only",

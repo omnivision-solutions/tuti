@@ -13,3 +13,9 @@ html[data-selection-bar] [data-sonner-toaster][data-y-position="top"] {
 html[data-selection-bar]:has([aria-label="Selected posts"] [aria-expanded="true"]) [data-sonner-toaster][data-y-position="top"] {
   z-index: 40 !important;
 }
+
+/* While a select's list is open, toasts go under it too: the list opens over its field, so near a pane's top it reaches
+   where the toasts are, and a toast over an option takes its click (and stays for as long as the pointer is on it). */
+html:has([data-slot="select-content"]) [data-sonner-toaster] {
+  z-index: 40 !important;
+}
