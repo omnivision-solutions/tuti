@@ -19,8 +19,10 @@ import { CLIENT_IP_HEADER, withClientIp } from "@/lib/client-ip";
 import { allowedHostPatterns, appUrl, portalTemplate } from "@/lib/hosts";
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
 import { BASE_HEADER } from "@/lib/portal-base";
+import { READER_COOKIE } from "@/lib/reader-cookie";
 import { hashSecret, portalHandoff } from "./portal-handoff";
 import { supportSignIn } from "./support-sign-in";
+import { readerGuestKey } from "./visitor-session";
 import { PASSWORD_RESET_MINUTES, SIGN_IN_LINK_MINUTES, type SignInLinkMetadata } from "@/lib/sign-in-link";
 import { socialSignInConfig } from "@/lib/social-sign-in";
 import { jwtSso } from "./sso";
@@ -163,6 +165,21 @@ async function withoutHandoffState(link: string, userId: string, signingUp: bool
 const unsentOnSignIn = new Map<string, number>();
 
 /** handOverOnVerified, never failing what verified the address (it's verified either way); a failure is logged. */
+/** A sign-in's hand-over of the guests the browser's reader cookie finds (server/guests.ts), never failing the sign-in. */
+async function handOverReaderGuests(headers: Headers | null, userId: string) {
+  const reader = headers?.get("cookie")?.split(/;\s*/).find((pair) => pair.startsWith(`${READER_COOKIE}=`))?.slice(READER_COOKIE.length + 1);
+  const key = readerGuestKey(reader);
+  if (!key) {
+    return;
+  }
+  try {
+    // Imported here: guests.ts reaches this file (its limits' client hash).
+    await (await import("@/server/guests")).handOverGuests(key, userId);
+  } catch (error) {
+    log.error("Handing a guest's posts and votes over on sign-in failed", { error, userId });
+  }
+}
+
 const handOverPlaceholdersLogged = (userId: string) =>
   handOverOnVerified(userId).catch((error: unknown) => log.error("Handing an import's placeholders over failed", { error, userId }));
 
@@ -312,7 +329,11 @@ export const auth = betterAuth({
   databaseHooks: {
     // Where it's started: see `session` above.
     session: {
-      create: { before: async (session, ctx) => ({ data: { ...session, boundTo: await sessionBinding(ctx?.headers?.get("host") ?? null) } }) },
+      create: {
+        before: async (session, ctx) => ({ data: { ...session, boundTo: await sessionBinding(ctx?.headers?.get("host") ?? null) } }),
+        // Signed in from the browser a guest was in (its reader cookie): what the guest did becomes theirs (server/guests.ts).
+        after: async (session, ctx) => void (await handOverReaderGuests(ctx?.headers ?? null, session.userId)),
+      },
     },
     // However an address comes to be verified (its link, a sign-in link, an account from Google or GitHub), an import's
     // placeholders for it hand over, in the projects they're on (a password reset is a direct update: it calls it too).

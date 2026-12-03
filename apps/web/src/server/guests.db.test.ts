@@ -1,0 +1,206 @@
+import { randomUUID } from "node:crypto";
+
+import { prisma } from "@tuti/db";
+import { handlers } from "@tuti/jobs";
+import { SignJWT } from "jose";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import { auth } from "@/server/auth/auth";
+import { newVisitor } from "@/server/auth/visitor-session";
+import { createComment, createPost } from "@/server/operations/create";
+import { updatePost } from "@/server/operations/manage";
+import { setVote } from "@/server/operations/more";
+import { call } from "@/test/call";
+import { createProject, signUp, type TestUser } from "@/test/helpers";
+import { mailbox } from "@/test/mailbox";
+import { request } from "@/test/next-headers";
+import { widgetSignIn } from "@/test/widget-panel";
+import { appUrl } from "@/lib/hosts";
+
+/**
+ * Guests (docs/plan.md, Guest posting and voting; server/guests.ts). No release takes them before the hold (GM3), so
+ * guestsOn is false; what follows its check is proved with it on, as GM3's setting will turn it.
+ */
+const guests = vi.hoisted(() => ({ on: false }));
+vi.mock("@/server/guests", async (original) => ({ ...(await original<typeof import("@/server/guests")>()), guestsOn: async () => guests.on }));
+
+let owner: TestUser;
+let project: Awaited<ReturnType<typeof createProject>>;
+const log = { info: () => {}, warn: () => {} };
+
+beforeEach(async () => {
+  owner = await signUp("Owner");
+  project = await createProject(owner);
+});
+afterEach(() => {
+  guests.on = false;
+  request.headers = {};
+  vi.unstubAllEnvs();
+});
+
+/** A guest's calls through /api/trpc's context: on the portal by its reader cookie, in the widget by its visitor token. */
+async function guest(by: { cookie: string } | { visitor: string }) {
+  const [{ createCaller }, { requestContext }] = await Promise.all([import("@/server/trpc/server"), import("@/server/trpc/context")]);
+  const headers = new Headers({
+    ...request.headers,
+    host: `${project.slug}.localhost:3100`,
+    "sec-fetch-site": "same-origin",
+    ...("cookie" in by ? { cookie: `tuti_reader=${by.cookie}` } : { authorization: `Visitor ${by.visitor}` }),
+  });
+  const caller = createCaller(await requestContext(headers));
+  const slug = project.slug;
+  return {
+    post: (title: string, details?: { name?: string; email?: string }) => caller.posts.create({ project: slug, board: "feature-requests", title, guest: details }),
+    vote: (number: number, voted = true) => caller.votes.set({ project: slug, number, voted }),
+    comment: (number: number, body: string) => caller.comments.create({ project: slug, number, body }),
+    upload: () => caller.uploads.create({ project: slug, type: "image/png", size: 1000 }),
+  };
+}
+
+const guestsIn = () => prisma.user.findMany({ where: { guestProjectId: project.id }, select: { id: true, name: true, email: true, guestEmail: true } });
+const as = (userId: string) => ({ actor: { kind: "user" as const, userId }, projectId: project.id });
+
+test("no release before the hold takes a guest: posting, voting, commenting and uploading are refused, and nothing is made", async () => {
+  const author = await signUp("Author");
+  const post = await call(createPost, as(author.id), { board: "feature-requests", title: "Dark mode" });
+  for (const by of [{ cookie: randomUUID() }, { visitor: newVisitor(project.id).token }]) {
+    const visitor = await guest(by);
+    for (const act of [() => visitor.post("Spam"), () => visitor.vote(post.number), () => visitor.comment(post.number, "Spam"), () => visitor.upload()]) {
+      await expect(act()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    }
+  }
+  expect(await guestsIn()).toEqual([]);
+  expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(1);
+});
+
+describe("with guests on", () => {
+  beforeEach(() => {
+    guests.on = true;
+  });
+
+  test("the portal's cookie and the widget's visitor token each find the same guest again, with what they typed kept apart from their account email", async () => {
+    const cookie = randomUUID();
+    const visitor = newVisitor(project.id).token;
+    const first = await (await guest({ cookie })).post("Dark mode", { name: "Sam", email: "e2e-sam@example.com" });
+    await (await guest({ cookie })).vote(first.number);
+    await (await guest({ cookie })).comment(first.number, "Please!");
+    await (await guest({ visitor })).vote(first.number);
+    await (await guest({ visitor })).comment(first.number, "Me too");
+
+    const guests = await guestsIn();
+    expect(guests).toHaveLength(2);
+    const portalGuest = guests.find((g) => g.name === "Sam")!;
+    // The typed address in its own column; their User.email a placeholder nothing sends to.
+    expect(portalGuest).toMatchObject({ guestEmail: "e2e-sam@example.com", email: expect.stringMatching(/^guest-.*@users\.tuti\.invalid$/) });
+    const post = await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: first.number }, select: { authorId: true, voteCount: true, comments: { select: { authorId: true, asReader: true } } } });
+    expect(post.authorId).toBe(portalGuest.id);
+    // The author's own vote, and the widget guest's; the portal guest's second vote changed nothing.
+    expect(post.voteCount).toBe(2);
+    expect(new Set(post.comments.map((c) => c.authorId))).toEqual(new Set(guests.map((g) => g.id)));
+    expect(post.comments.every((c) => c.asReader)).toBe(true);
+  });
+
+  test("a guest is refused on a private portal", async () => {
+    await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+    await expect((await guest({ cookie: randomUUID() })).post("Dark mode")).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(await guestsIn()).toEqual([]);
+  });
+
+  test("a guest's posts are limited an hour, and so are everyone's from one address", async () => {
+    vi.stubEnv("TRUSTED_IP_HEADER", "x-test-ip");
+    request.headers = { "x-test-ip": "203.0.113.7" };
+    const one = await guest({ cookie: randomUUID() });
+    for (let n = 0; n < 5; n++) {
+      await one.post(`Idea ${n}`);
+    }
+    await expect(one.post("One more")).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    // Another guest from the same address gets the address's rest, then nothing.
+    const another = await guest({ cookie: randomUUID() });
+    for (let n = 0; n < 5; n++) {
+      await another.post(`Other idea ${n}`);
+    }
+    await expect(another.post("One more")).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    // An hour on, the guest may post again.
+    await prisma.guestAction.updateMany({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 61 * 60_000) } });
+    await expect(one.post("Next hour")).resolves.toMatchObject({ title: "Next hour" });
+  });
+
+  test("signing in from the guest's browser hands their posts, votes and comments to the account", async () => {
+    const cookie = randomUUID();
+    const author = await signUp("Author");
+    const theirs = await call(createPost, as(author.id), { board: "feature-requests", title: "Calendar sync" });
+    const before = await guest({ cookie });
+    const own = await before.post("Dark mode");
+    await before.vote(theirs.number);
+    await before.comment(theirs.number, "Please!");
+    const account = await signUp("Sam");
+    // The account voted for the post already: one vote stays.
+    await call(setVote, as(account.id), { number: theirs.number, voted: true });
+
+    await auth.api.signInEmail({
+      body: { email: account.email, password: "correct horse battery staple" },
+      headers: new Headers({ host: appUrl().host, cookie: `tuti_reader=${cookie}` }),
+    });
+
+    expect(await guestsIn()).toEqual([]);
+    expect(await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: own.number }, select: { authorId: true, voteCount: true } })).toEqual({ authorId: account.id, voteCount: 1 });
+    const voted = await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: theirs.number }, select: { voteCount: true, votes: { select: { userId: true } }, comments: { select: { authorId: true } } } });
+    expect(voted.voteCount).toBe(2);
+    expect(new Set(voted.votes.map((v) => v.userId))).toEqual(new Set([author.id, account.id]));
+    expect(voted.comments).toEqual([{ authorId: account.id }]);
+  });
+
+  test("signing in to the widget from the guest's browser hands over what they did there", async () => {
+    const secret = "s".repeat(32);
+    await prisma.project.update({ where: { id: project.id }, data: { ssoSecret: secret } });
+    const visitor = newVisitor(project.id).token;
+    const own = await (await guest({ visitor })).post("Dark mode");
+    const now = Math.floor(Date.now() / 1000);
+    const jwt = await new SignJWT({ sub: "app-user-1", jti: randomUUID(), name: "Ada" })
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuedAt(now)
+      .setExpirationTime(now + 300)
+      .sign(new TextEncoder().encode(secret));
+
+    request.headers = { authorization: `Visitor ${visitor}` };
+    const signedIn = (await widgetSignIn(project.slug, jwt)) as { id: string };
+
+    expect(await guestsIn()).toEqual([]);
+    expect(await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: own.number }, select: { authorId: true } })).toEqual({ authorId: signedIn.id });
+  });
+
+  test("an address a guest typed moves nothing: whoever signs up or in with it gets none of the guest's activity", async () => {
+    const own = await (await guest({ cookie: randomUUID() })).post("Dark mode", { email: "e2e-typed@example.com" });
+    // Signed up with the typed address, then signed in from another browser (no guest cookie).
+    const account = await signUp("Typed", "e2e-typed@example.com");
+    await auth.api.signInEmail({ body: { email: account.email, password: "correct horse battery staple" }, headers: new Headers({ host: appUrl().host }) });
+
+    const [left] = await guestsIn();
+    expect(await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: own.number }, select: { authorId: true } })).toEqual({ authorId: left!.id });
+    expect(await prisma.post.count({ where: { authorId: account.id } })).toBe(0);
+    expect(await prisma.vote.count({ where: { userId: account.id } })).toBe(0);
+  });
+
+  test("nothing is emailed to a guest's typed address when their post is commented on or completed", async () => {
+    const typed = `e2e-${randomUUID()}@example.com`;
+    const own = await (await guest({ cookie: randomUUID() })).post("Dark mode", { email: typed });
+    // A verified voter, who does hear: so the emails went out.
+    const voter = await signUp("Voter");
+    await call(setVote, as(voter.id), { number: own.number, voted: true });
+
+    await call(createComment, as(owner.id), { number: own.number, body: "On it" });
+    await prisma.comment.updateMany({ where: { projectId: project.id }, data: { authorEmailDueAt: new Date(Date.now() - 1000) } });
+    await handlers.commentEmailsDue({}, log);
+    await call(updatePost, as(owner.id), { number: own.number, status: "completed" });
+
+    expect(mailbox.emails.filter((e) => e.to.includes(voter.email))).not.toEqual([]);
+    expect(mailbox.emails.filter((e) => e.to.includes(typed))).toEqual([]);
+  });
+
+  test("guests are removed with their project", async () => {
+    await (await guest({ cookie: randomUUID() })).post("Dark mode");
+    const [one] = await guestsIn();
+    await prisma.project.delete({ where: { id: project.id } });
+    expect(await prisma.user.count({ where: { id: one!.id } })).toBe(0);
+  });
+});

@@ -39,6 +39,16 @@ model User {
   placeholderProjectId String?
   placeholderProject   Project?        @relation("Placeholders", fields: [placeholderProjectId], references: [id], onDelete: Cascade)
   placeholderFor       String?
+  /// A guest (docs/plan.md, Guest posting and voting): someone not signed in who posted, voted or commented on this
+  /// project's portal or in its widget, with no account anyone signs in to. Removed with the project; handed over (what
+  /// they did, then deleted) to the account they sign in to from the same browser (server/guests.ts).
+  guestProjectId       String?
+  guestProject         Project?        @relation("Guests", fields: [guestProjectId], references: [id], onDelete: Cascade)
+  /// The hash of what finds them again: the portal's guest cookie, or the widget's visitor token (unique per project).
+  guestKey             String?
+  /// The address a guest typed, never verified: never matched to accounts and never emailed (their `email` is a placeholder).
+  guestEmail           String?
+  guestActions         GuestAction[]
   /// When their first project started its free trial (the billing file's `trial`): one trial per account, so their later projects start on the default plan.
   trialStartedAt       DateTime?
   /// When the project's app deleted them (users.delete): kept as "Deleted user", so their posts, comments and
@@ -104,6 +114,7 @@ model User {
   /// Partial: only sample people have it.
   @@index([sampleProjectId], where: raw("\"sampleProjectId\" IS NOT NULL"))
   @@index([placeholderProjectId], where: raw("\"placeholderProjectId\" IS NOT NULL"))
+  @@unique([guestProjectId, guestKey])
   @@index([imageId])
   @@map("user")
 }
@@ -464,6 +475,8 @@ model Project {
   team                     TeamMember[]
   samplePeople             User[]                   @relation("SamplePeople")
   placeholders             User[]                   @relation("Placeholders")
+  guests                   User[]                   @relation("Guests")
+  guestActions             GuestAction[]
   boards                   Board[]
   posts                    Post[]
   postTags                 PostTag[]
@@ -4040,4 +4053,24 @@ model Screenshot {
   @@index([runId, position])
   @@index([projectId])
   @@map("screenshot")
+}
+
+/// What a guest did, for their hourly limits (server/guests.ts): per guest, and per address (an HMAC of their IP's, as
+/// sign-in links keep it). Rows older than an hour go as new ones come.
+model GuestAction {
+  id         String   @id @default(cuid())
+  projectId  String
+  guestId    String
+  /// post, vote, comment or upload.
+  kind       String
+  clientHash String?
+  createdAt  DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  guest   User    @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  @@index([guestId, kind, createdAt])
+  @@index([projectId, clientHash, kind, createdAt])
+  @@index([createdAt])
+  @@map("guest_action")
 }

@@ -5,7 +5,7 @@ import { PROJECT_USE_KEYS, SETUP_STEP_KEYS } from "@/lib/project-uses";
 import { MAX_PROPERTY_FORMATS, propertyFormat, type PropertyFormats, storedPropertyFormats } from "@/lib/property-formats";
 import { portalAddress } from "@/server/custom-domains";
 
-import { authorId, describedAuthor, noSuchComment, orNoSuchComment } from "./create";
+import { authorId, describedAuthor, guestDetails, noSuchComment, orNoSuchComment } from "./create";
 import { defineOperation, OperationError } from "./define";
 import { findVisiblePost, postNumber, postRef } from "./read";
 import { rememberPageLanguage } from "@/server/portal-language";
@@ -294,11 +294,13 @@ export const setVote = defineOperation({
   path: "/posts/{number}/vote",
   scope: "write",
   access: "anyone",
+  guests: true,
   errors: [409],
   input: z.object({
     number: postNumber.describe("The post's number").meta({ examples: [42] }),
     voted: z.boolean().describe("`true` to vote for it, `false` to take the vote back").meta({ examples: [true] }),
     author: describedAuthor,
+    guest: guestDetails,
   }),
   output: z
     .object({
@@ -313,7 +315,7 @@ export const setVote = defineOperation({
     if (post.duplicateOf) {
       throw new OperationError(409, "merged", "This post was merged into another one; vote there instead");
     }
-    const userId = await authorId(context, input.author);
+    const userId = await authorId(context, input.author, { kind: "vote", details: input.guest });
     const votes = await prisma.$transaction(async (tx) => {
       // Its post locked first, as a merge locks it (mergePosts): a vote during a merge waits for it (no
       // deadlock over the votes it moves), then finds the post merged.

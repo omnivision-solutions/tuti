@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 
+import { READER_ID } from "@/lib/reader-cookie";
 import { signValue, verifyValue } from "@/lib/signed";
 
 /**
@@ -26,4 +27,12 @@ export function newVisitor(projectId: string, now = Date.now()) {
 export function visitorHash(projectId: string, token: string, now = Date.now()): string | null {
   const fields = verifyValue(PURPOSE, String(token), now);
   return fields?.length === 2 && fields[0] === projectId && fields[1] ? hashOf(fields[1]) : null;
+}
+
+/**
+ * A guest's key on the portal (server/guests.ts): the hash of the reader's first-party cookie, a random id (READER_ID,
+ * lib/reader-cookie.ts); none for anything else. In the widget a guest's key is their visitor token's hash (visitorHash).
+ */
+export function readerGuestKey(readerId: string | undefined): string | undefined {
+  return readerId && READER_ID.test(readerId) ? hashOf(`reader:${readerId}`) : undefined;
 }

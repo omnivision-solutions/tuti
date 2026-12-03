@@ -4,6 +4,7 @@ import { COMMENT_BATCH_MINUTES, enqueue, seenAs } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { z } from "zod";
 
+import { type GuestActionKind, guestUser } from "@/server/guests";
 import { namedProjectUser } from "@/server/project-users";
 
 import { attachMedia, displayDoc, MediaGoneError, readContent } from "../content";
@@ -56,11 +57,28 @@ export const author = z
   })
   .optional();
 
+/** The name and email a guest typed (server/guests.ts), both optional. */
+export const guestDetails = z
+  .object({
+    name: z.string().trim().min(1).max(100).optional().describe("Their name").meta({ examples: ["Sam"] }),
+    email: z.email().max(320).optional().describe("Their email, never verified, never emailed and never matched to an account").meta({ examples: ["sam@example.com"] }),
+  })
+  .optional()
+  .describe("From a guest (someone not signed in, where the project takes guests): the name and email they gave, both optional. Ignored for anyone else");
+
 /**
  * Who writes it: the signed-in person; for an API key, someone from the project's
- * app when `author` is given (created on first sight; see namedProjectUser), otherwise the key's creator.
+ * app when `author` is given (created on first sight; see namedProjectUser), otherwise the key's creator. A guest (where
+ * authorize let one in: `guest` says what they're doing, and what they typed) as their guest user (guests.ts: guestUser).
  */
-export async function authorId(context: { actor: Actor; projectId: string }, input: z.infer<typeof author>) {
+export async function authorId(
+  context: { actor: Actor; projectId: string },
+  input: z.infer<typeof author>,
+  guest?: { kind: GuestActionKind; details?: z.infer<typeof guestDetails> },
+) {
+  if (context.actor.kind === "visitor" && guest && !input) {
+    return guestUser(context, guest.kind, guest.details);
+  }
   // Only a key writes on someone's behalf: anyone else (a person, the widget's, a visitor) writes as themselves.
   if (context.actor.kind !== "apiKey") {
     if (input) {
@@ -109,6 +127,7 @@ export const createPost = defineOperation({
   path: "/posts",
   scope: "write",
   access: "anyone",
+  guests: true,
   errors: [404, 409],
   input: z.object({
     board: z.string().min(1).describe("The slug of the board to post on (boards.list)").meta({ examples: ["feature-requests"] }),
@@ -120,6 +139,8 @@ export const createPost = defineOperation({
       .optional()
       .describe("Who sees it besides the team: public (everyone), private (its author and the team) or team (the team only). Its board's choice unless the team says; the team's only")
       .meta({ examples: ["public"] }),
+
+    guest: guestDetails,
   }),
   output: z.object(postShape).describe("The post created"),
   example: {
@@ -145,7 +166,7 @@ export const createPost = defineOperation({
     if (text.error !== undefined) {
       throw new OperationError(400, "invalid_content", text.error);
     }
-    const userId = await authorId(context, input.author);
+    const userId = await authorId(context, input.author, { kind: "post", details: input.guest });
     // Before anything is written: a lookup failing after the post is saved would fail a request that did save it.
     const portal = await projectPortal(projectId);
 
@@ -201,6 +222,7 @@ export const createComment = defineOperation({
   path: "/posts/{number}/comments",
   scope: "write",
   access: "anyone",
+  guests: true,
   errors: [409],
   input: z.object({
     number: postNumber.describe("The post's number").meta({ examples: [42] }),
@@ -225,6 +247,7 @@ export const createComment = defineOperation({
         "The id of the post's comment it replies to (comments.list). Replies are one level deep: a reply to a reply goes under the comment it replies to. Not with a note",
       )
       .meta({ examples: ["cm3k9a1bc0002ab12cd34ef56"] }),
+    guest: guestDetails,
   }),
   output: z
     .object({
@@ -269,7 +292,7 @@ export const createComment = defineOperation({
     if (teamOnly && input.author) {
       throw new OperationError(403, "forbidden", teamOnly);
     }
-    const userId = await authorId(context, input.author);
+    const userId = await authorId(context, input.author, teamOnly ? undefined : { kind: "comment", details: input.guest });
     if (teamOnly && !(await actorOnTeam(context.actor, projectId))) {
       throw new OperationError(403, "forbidden", teamOnly);
     }
