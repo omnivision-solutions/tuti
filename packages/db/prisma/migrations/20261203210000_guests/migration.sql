@@ -1,4 +1,10 @@
 -- AlterTable
+ALTER TABLE "session" ADD COLUMN "startedHere" BOOLEAN;
+
+-- AlterTable
+ALTER TABLE "portal_handoff" ADD COLUMN "startedHere" BOOLEAN NOT NULL DEFAULT false;
+
+-- AlterTable
 ALTER TABLE "user" ADD COLUMN "guestEmail" TEXT,
 ADD COLUMN "guestHandOverTo" TEXT,
 ADD COLUMN "guestKey" TEXT,

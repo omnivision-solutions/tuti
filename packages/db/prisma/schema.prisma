@@ -136,6 +136,9 @@ model Session {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// Where it was started (server/auth/auth.ts): "app", or the project whose portal started it, the only place it then works. Null: from before, works nowhere.
   boundTo   String?
+  /// Whether the browser itself started its sign-in (server/auth/auth.ts: startedHere), never a link someone else made:
+  /// only then does its reader cookie hand a guest over. Null: from before, never.
+  startedHere Boolean?
   devices   Device[]
 
   @@unique([token])
@@ -1026,6 +1029,8 @@ model PortalHandoff {
   userId    String
   stateHash String
   expiresAt DateTime
+  /// Whether the app session it came from was started by its browser (Session.startedHere): the portal's session is as it was.
+  startedHere Boolean @default(false)
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)

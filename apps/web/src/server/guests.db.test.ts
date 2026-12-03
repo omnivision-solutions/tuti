@@ -47,12 +47,12 @@ afterEach(() => {
 });
 
 /** A guest's calls through /api/trpc's context: on the portal by its reader cookie, in the widget by its visitor token. */
-async function guest(by: { cookie: string } | { visitor: string }) {
+async function guest(by: { cookie: string } | { visitor: string }, site = "same-origin") {
   const [{ createCaller }, { requestContext }] = await Promise.all([import("@/server/trpc/server"), import("@/server/trpc/context")]);
   const headers = new Headers({
     ...request.headers,
     host: `${project.slug}.localhost:3100`,
-    "sec-fetch-site": "same-origin",
+    "sec-fetch-site": site,
     ...("cookie" in by ? { cookie: `tuti_reader=${by.cookie}` } : { authorization: `Visitor ${by.visitor}` }),
   });
   const caller = createCaller(await requestContext(headers));
@@ -139,6 +139,12 @@ describe("with guests on", () => {
     expect(post.voteCount).toBe(2);
     expect(new Set(post.comments.map((c) => c.authorId))).toEqual(new Set(guests.map((g) => g.id)));
     expect(post.comments.every((c) => c.asReader)).toBe(true);
+  });
+
+  test("a guest's post from another site's page is refused: the reader cookie came with it, not the guest's own page", async () => {
+    await expect((await guest({ cookie: randomUUID() }, "cross-site")).post("Spam")).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(await guestsIn()).toEqual([]);
+    expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
   });
 
   test("a guest is refused on a private portal", async () => {
@@ -283,6 +289,15 @@ describe("with guests on", () => {
     const opened = await authRequest(link, { cookie: mine });
     expect(opened.headers.getSetCookie().some((c) => c.includes("session_token"))).toBe(true);
     const account = await prisma.user.findUniqueOrThrow({ where: { email }, select: { id: true } });
+    expect(await guestsIn()).toHaveLength(2);
+    expect(await prisma.post.count({ where: { authorId: account.id } })).toBe(0);
+
+    // Nor on the way back to the portal: "Continue as" with the app session that link started.
+    const appSession = opened.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
+    await continueAs({ id: account.id, email, cookie: appSession }, mine);
     expect(await guestsIn()).toHaveLength(2);
     expect(await prisma.post.count({ where: { authorId: account.id } })).toBe(0);
   });

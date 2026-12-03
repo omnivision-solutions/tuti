@@ -57,9 +57,9 @@ export const portalHandoff = () =>
             throw failed();
           }
           // Deleting it first makes the code single use, whatever happens next.
-          const [handoff] = await prisma.$queryRaw<{ userId: string; projectId: string; stateHash: string; expiresAt: Date }[]>`
+          const [handoff] = await prisma.$queryRaw<{ userId: string; projectId: string; stateHash: string; expiresAt: Date; startedHere: boolean }[]>`
             DELETE FROM portal_handoff WHERE "codeHash" = ${hashSecret(code)}
-            RETURNING "userId", "projectId", "stateHash", "expiresAt"`;
+            RETURNING "userId", "projectId", "stateHash", "expiresAt", "startedHere"`;
           await prisma.portalHandoff.deleteMany({ where: { expiresAt: { lt: new Date() } } });
           const project = await prisma.project.findUnique({ where: { slug: target.slug }, select: { id: true } });
           if (
@@ -75,7 +75,8 @@ export const portalHandoff = () =>
           if (!user) {
             throw failed();
           }
-          const session = await ctx.context.internalAdapter.createSession(user.id);
+          // As the app session it came from was started (auth.ts: startedHere), for handing a guest over.
+          const session = await ctx.context.internalAdapter.createSession(user.id, false, { startedHere: handoff.startedHere });
           await setSessionCookie(ctx, { session, user });
           // Back under the site's path, for a portal there (see lib/portal-base.ts).
           throw ctx.redirect(withBase(baseFrom(ctx.headers), safeRedirectPath(ctx.query.redirect, "/")));

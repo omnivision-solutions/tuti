@@ -170,23 +170,28 @@ const readerKeyOf = (headers: Headers | null | undefined) =>
   readerGuestKey(headers?.get("cookie")?.split(/;\s*/).find((pair) => pair.startsWith(`${READER_COOKIE}=`))?.slice(READER_COOKIE.length + 1));
 
 /**
- * Sign-ins the browser itself started, so its reader cookie is the guest who's signing in: a password sign-in or
- * sign-up (a POST from the page's own site), the portal's hand-off and OAuth's callbacks (tied to the browser by their
- * state cookie). Never a link that signs in whoever made it (a sign-in link, single sign-on's /sso/jwt): opened in a
- * guest's browser, it would hand the guest to someone else. A verification link only hands over what its account's
- * sign-up claimed from this same browser (claimGuests), so neither someone else's link nor someone else's sign-up does.
+ * Whether the browser itself started a new session's sign-in, so its reader cookie is the guest who's signing in
+ * (Session.startedHere): a password sign-in or sign-up (a POST from the page's own site) or OAuth's callbacks (tied to
+ * the browser by their state cookie). Never a link that signs in whoever made it (a verification or sign-in link, single
+ * sign-on's /sso/jwt, support's sign-in as a customer): opened in a guest's browser, it would hand the guest to someone
+ * else. The portal's hand-off (/continue/callback) is as the app session it came from was (portal-handoff.ts), since its
+ * state cookie proves only that this browser clicked through, not that it started that session.
  */
 const startedHere = (path: string | undefined) =>
-  !!path && (["/sign-in/email", "/sign-up/email", "/continue/callback"].includes(path) || path.startsWith("/callback/") || path.startsWith("/oauth2/callback/"));
+  !!path && (["/sign-in/email", "/sign-up/email"].includes(path) || path.startsWith("/callback/") || path.startsWith("/oauth2/callback/"));
 
-/** A new session's hand-over of guests (server/guests.ts), where the browser started it, or verified its own sign-up. */
-async function handOverGuestsOnSignIn(ctx: { path?: string; headers?: Headers } | null | undefined, userId: string) {
+/**
+ * A new session's hand-over of guests (server/guests.ts): the browser's, where it started the session itself; on a
+ * verification link, only those its account's sign-up claimed from this same browser (claimGuests), so neither someone
+ * else's link nor someone else's sign-up moves anything.
+ */
+async function handOverGuestsOnSignIn(session: { userId: string; startedHere?: boolean | null }, ctx: { path?: string; headers?: Headers } | null | undefined) {
   const verified = ctx?.path === "/verify-email";
-  if (!startedHere(ctx?.path) && !verified) {
+  if (!session.startedHere && !verified) {
     return;
   }
   // Imported here: guests.ts reaches this file (its limits' client hash). A failure is logged there, never failing the sign-in.
-  await (await import("@/server/guests")).handOverGuests(readerKeyOf(ctx?.headers), userId, { claimed: verified });
+  await (await import("@/server/guests")).handOverGuests(readerKeyOf(ctx?.headers), session.userId, { claimed: !session.startedHere });
 }
 
 /** Signing up from a guest's browser: its guests become the account's when its verification link opens there (claimGuests). */
@@ -311,7 +316,8 @@ export const auth = betterAuth({
   },
   // A session is bound to where it was started: a portal's (signing in there, "Continue as", SSO) to its project, as a
   // team runs its portal's custom domain or site, so can see its cookies there. It works there only (hooks.before).
-  session: { additionalFields: { boundTo: { type: "string", required: false, input: false } } },
+  // `startedHere`: whether the browser itself started its sign-in (startedHere), for handing a guest over.
+  session: { additionalFields: { boundTo: { type: "string", required: false, input: false }, startedHere: { type: "boolean", required: false, input: false } } },
   // Read with the user, so a session of someone their project's app deleted (users.delete) is refused (server/session.ts).
   user: { additionalFields: { deletedAt: { type: "date", required: false, input: false } } },
   hooks: {
@@ -346,9 +352,16 @@ export const auth = betterAuth({
     // Where it's started: see `session` above.
     session: {
       create: {
-        before: async (session, ctx) => ({ data: { ...session, boundTo: await sessionBinding(ctx?.headers?.get("host") ?? null) } }),
+        // `startedHere` by the sign-in's path; the portal's hand-off says its own (the app session's it came from).
+        before: async (session, ctx) => ({
+          data: {
+            ...session,
+            boundTo: await sessionBinding(ctx?.headers?.get("host") ?? null),
+            startedHere: ctx?.path === "/continue/callback" ? (session as { startedHere?: unknown }).startedHere === true : startedHere(ctx?.path),
+          },
+        }),
         // Signed in from the browser a guest was in (its reader cookie): what the guest did becomes theirs (server/guests.ts).
-        after: async (session, ctx) => void (await handOverGuestsOnSignIn(ctx, session.userId)),
+        after: async (session, ctx) => void (await handOverGuestsOnSignIn(session as typeof session & { startedHere?: boolean | null }, ctx)),
       },
     },
     // However an address comes to be verified (its link, a sign-in link, an account from Google or GitHub), an import's
