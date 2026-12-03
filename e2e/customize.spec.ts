@@ -647,10 +647,5 @@ test("a broken link's \"Add redirect\" opens Redirects with its old address fill
   await expect(owner.getByLabel("New address")).toBeFocused();
   await expect(owner.getByLabel("New address")).toBeInViewport();
   await checkpoint(owner, "redirect-prefilled-phone");
-
-  const visitor = await newPerson(browser, portalUrl(slug));
-  await expect(async () => {
-    await visitor.goto("/docs/old-article");
-    await expect(visitor).toHaveURL(`${portalUrl(slug)}/docs/${article.slug}`, { timeout: 1_000 });
-  }).toPass({ timeout: 20_000 });
+  // That the portal then sends visitors on is the journey above's.
 });
