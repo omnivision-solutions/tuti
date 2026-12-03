@@ -297,13 +297,14 @@ async function guestUser(tx: Tx, job: ImportJob, externalId: string): Promise<st
  * a name is the project's once, by the unique index on lower(name)). Names past 40 characters are cut there.
  */
 async function tagPost(tx: Tx, job: ImportJob, postId: string, tags: FeaturebasePost["tags"]) {
-  const names = [...new Map((tags ?? []).map((tag) => (tag.name ?? "").trim().slice(0, 40)).filter(Boolean).map((name) => [name.toLowerCase(), name])).values()];
+  const names = [...new Map((tags ?? []).map((tag) => (tag.name ?? "").trim().slice(0, 40).trim()).filter(Boolean).map((name) => [name.toLowerCase(), name])).values()];
   if (!names.length) {
     return;
   }
   await tx.postTag.createMany({ data: names.map((name) => ({ projectId: job.projectId, name })), skipDuplicates: true });
   const lowered = names.map((name) => name.toLowerCase());
-  const ids = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM post_tag WHERE "projectId" = ${job.projectId} AND lower(name) = ANY(${lowered})`;
+  // Held until this commits, as posts.setTags holds them: one deleted meanwhile is gone first, or after with its taggings.
+  const ids = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM post_tag WHERE "projectId" = ${job.projectId} AND lower(name) = ANY(${lowered}) ORDER BY id FOR SHARE`;
   await tx.postTagging.createMany({ data: ids.map(({ id }) => ({ postId, tagId: id })), skipDuplicates: true });
 }
 

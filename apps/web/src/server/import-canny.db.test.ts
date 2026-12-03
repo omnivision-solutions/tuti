@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import { importSummary } from "@/lib/import-parts";
 import { getImport, startImport } from "@/server/operations/imports";
 import { call } from "@/test/call";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 /** Imports from Canny (docs/plan.md, Import from Canny), against the Canny and S3 fakes. */
@@ -93,16 +93,37 @@ test("feedback: posts' tags come by name, one the project has in another case re
     prisma.post.findMany({ where: { projectId: project.id }, orderBy: { number: "asc" }, select: { title: true, taggings: { orderBy: { tag: { name: "asc" } }, select: { tag: { select: { name: true } } } } } });
   const tagged = [
     { title: "Dark mode", taggings: [{ tag: { name: "BILLING" } }, { tag: { name: "Mobile" } }] },
-    { title: "CSV export", taggings: [{ tag: { name: "Mobile" } }] },
+    // Its blank tag left out, Mobile once, and a name past 40 characters cut there (no space left at its end).
+    { title: "CSV export", taggings: [{ tag: { name: "Enterprise customers on annual contract" } }, { tag: { name: "Mobile" } }] },
     { title: "Quarterly planning", taggings: [] },
     { title: "Keyboard shortcuts", taggings: [] },
   ];
   expect(await tagsOf()).toEqual(tagged);
-  expect((await prisma.postTag.findMany({ where: { projectId: project.id }, orderBy: { name: "asc" } })).map((tag) => tag.name)).toEqual(["BILLING", "Mobile"]);
+  expect((await prisma.postTag.findMany({ where: { projectId: project.id }, orderBy: { name: "asc" } })).map((tag) => tag.name)).toEqual(["BILLING", "Enterprise customers on annual contract", "Mobile"]);
 
   await importParts(["contacts", "feedback"]);
   expect(await tagsOf()).toEqual(tagged);
-  expect(await prisma.postTag.count({ where: { projectId: project.id } })).toBe(2);
+  expect(await prisma.postTag.count({ where: { projectId: project.id } })).toBe(3);
+});
+
+test("feedback: a tag deleted while the import tags posts with it goes first, and the import goes on without it", async () => {
+  const billing = await prisma.postTag.create({ data: { projectId: project.id, name: "Billing" } });
+  // The tag held while the delete, then the import's posts page, queue for it: the delete goes first, then the page finds it gone (Dark mode keeps Mobile).
+  let deleted: Promise<unknown> | undefined;
+  let imported: Promise<unknown> | undefined;
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM post_tag WHERE id = ${billing.id} FOR UPDATE`;
+    deleted = prisma.postTag.delete({ where: { id: billing.id } }).then(() => null);
+    await untilWaitingOnLock(1);
+    imported = importParts(["contacts", "feedback"]);
+    await untilWaitingOnLock(2);
+  });
+  await deleted;
+  expect(await imported).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 } } });
+  expect(await prisma.postTagging.findMany({ where: { post: { projectId: project.id } }, select: { post: { select: { title: true } }, tag: { select: { name: true } } } })).toEqual(
+    expect.arrayContaining([{ post: { title: "Dark mode" }, tag: { name: "Mobile" } }]),
+  );
+  expect(await prisma.postTag.findFirst({ where: { projectId: project.id, name: { equals: "billing", mode: "insensitive" } } })).toBeNull();
 });
 
 test("feedback: boards, posts with their statuses, public ETA and images, votes, comments and the team's internal ones as notes; a private board's left out", async () => {
