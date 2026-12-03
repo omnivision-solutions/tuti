@@ -14,7 +14,7 @@ import { addMessage, latestMessages, MAX_MESSAGE_LENGTH, startConversation } fro
 import { notifyInboxNow } from "./live";
 import { presenceKey, touchPresence } from "./presence";
 import { arrivalOf, spamVerdict } from "./spam";
-import { usualReplyMs } from "./widget-home";
+import { backAt, usualReplyMs } from "./widget-home";
 import { newWidgetVisitor, unseenReplies, type WidgetPerson } from "./widget-person";
 
 /**
@@ -110,7 +110,7 @@ async function theirConversation(who: Person, number: number) {
 /**
  * One of their conversations' messages, oldest first (reading them marks nothing seen: widgetMarkSeen does, as the panel shows them).
  * With whether it's waiting for the team's reply (`awaitingReply`: not closed, nor marked spam, which it never says), the address its replies are emailed to once they've left (`emailedTo`, replyRecipient's),
- * and how long the team usually takes to reply (`replyMs`, usualReplyMs). `withAi`: the AI has it (W13), `answering` while
+ * how long the team usually takes to reply (`replyMs`, usualReplyMs) and, outside its office hours, when it's back (`backAt`). `withAi`: the AI has it (W13), `answering` while
  * its turn is due, and `askPerson` while Ask a person would hand it to the team (not once their latest message was).
  */
 export async function widgetConversation(who: Person, number: number): Promise<
@@ -119,6 +119,7 @@ export async function widgetConversation(who: Person, number: number): Promise<
     awaitingReply: boolean;
     emailedTo: string | null;
     replyMs: number | null;
+    backAt: string | null;
     withAi: boolean;
     answering: boolean;
     askPerson: boolean;
@@ -150,7 +151,7 @@ export async function widgetConversation(who: Person, number: number): Promise<
   if (!conversation) {
     return { error: "Conversation not found" };
   }
-  const [messages, to, replyMs, { teamLanguage }] = await Promise.all([
+  const [messages, to, replyMs, away, { teamLanguage }] = await Promise.all([
     prisma.conversationMessage.findMany({
       // The team's notes are theirs alone.
       where: { conversationId: conversation.id, note: false },
@@ -173,6 +174,7 @@ export async function widgetConversation(who: Person, number: number): Promise<
     // Where its replies are emailed: the reply job's own rules (replyRecipient), so it never promises one that won't go.
     replyRecipient(conversation.id).then((recipient) => ("to" in recipient ? recipient.to : null)),
     usualReplyMs(who.projectId),
+    backAt(who.projectId),
     translationSettings(who.projectId),
   ]);
   // Their files and the team's, with links signed for a while (images shown, other files saved under their name).
@@ -189,6 +191,7 @@ export async function widgetConversation(who: Person, number: number): Promise<
     awaitingReply: conversation.status !== "CLOSED" && !conversation.spam,
     emailedTo: to,
     replyMs,
+    backAt: away,
     withAi,
     // Its turn is due (not the spam filter's hold): the AI is writing, or about to.
     answering: withAi && !!conversation.pathDueAt && !conversation.spamHeldAt && messages.at(-1)?.author === "USER",

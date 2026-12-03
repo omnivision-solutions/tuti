@@ -19,7 +19,7 @@ import { currentReader } from "../portal-access";
 import { linksIn } from "../portal-labels";
 import { PORTAL_BOARDS } from "../post-visibility";
 import { getSession } from "../session";
-import { portalReaderHome, suggestedArticles, teamFaces, usualReplyMs, whatsNewSeen } from "../widget-home";
+import { backAt, portalReaderHome, suggestedArticles, teamFaces, usualReplyMs, whatsNewSeen } from "../widget-home";
 import { type Context, defineOperation } from "./define";
 import { askAPerson } from "./docs-escalate";
 import { MAX_DOCS_SLUG } from "./docs-portal";
@@ -108,7 +108,12 @@ export const getWidgetFrame = defineOperation({
     assistant: z.object({ viewer: z.string().nullable(), askAPerson: z.object({ email: z.string() }).nullable() }).nullable(),
     signedIn: z.boolean(),
     uploads: media,
-    team: z.object({ faces: z.array(z.object({ initial: z.string(), image: z.string().nullable() })), replyMs: z.number().nullable() }),
+    team: z.object({
+      faces: z.array(z.object({ initial: z.string(), image: z.string().nullable() })),
+      replyMs: z.number().nullable(),
+      // Outside office hours, when the team is back (ISO 8601), said in place of the usual reply time; null while it's in.
+      backAt: z.string().nullable(),
+    }),
   }),
   run: async (context, { tab }) => {
     const { projectId } = context;
@@ -128,13 +133,14 @@ export const getWidgetFrame = defineOperation({
     // Who's on the team (faces, how soon they reply) only where it shows: Home and Messages. Not a tab that never shows
     // Home (Feedback, What's new, the Help center when there are docs); an unknown one falls back to Home, so it counts.
     const showsTeam = project.supportInbox && tab !== "feedback" && tab !== "whats-new" && !(tab === "docs" && project.articles.length > 0);
-    const [settings, person, session, ask, team, replyMs, aiFirst, { language }] = await Promise.all([
+    const [settings, person, session, ask, team, replyMs, away, aiFirst, { language }] = await Promise.all([
       widgetSettings({ id: projectId }),
       portalPerson(projectId),
       answersEnabled() ? getSession() : null,
       answersEnabled() ? askAPerson(project.slug) : null,
       showsTeam ? faces(projectId) : [],
       showsTeam ? usualReplyMs(projectId) : null,
+      showsTeam ? backAt(projectId) : null,
       // Messages' AI first where the AI can answer a new conversation now (aiAvailable): only on Messages, the one tab that uses it.
       tab === "messages" && project.widgetAiFirst ? aiAvailable(projectId) : false,
       panelOf(context),
@@ -160,7 +166,7 @@ export const getWidgetFrame = defineOperation({
       signedIn: !!person,
       // Their images in posts and comments: only for the portal's own reader (uploads need its session).
       uploads: person ? await mediaUrls() : null,
-      team: { faces: team, replyMs },
+      team: { faces: team, replyMs, backAt: away },
     };
   },
 });

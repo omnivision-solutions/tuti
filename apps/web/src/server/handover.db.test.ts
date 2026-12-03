@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
+import { MESSAGES } from "@tuti/shared/messages";
 import { automatedRepliesEmailed, handlers } from "@tuti/jobs";
 import { startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { AUTOMATED_REPLIES_PER_HOUR } from "@/lib/workflows";
 import { widgetToken } from "@/server/auth/widget-session";
@@ -262,6 +263,51 @@ test("a set reply seen in the widget isn't emailed", async () => {
   await prisma.$executeRaw`UPDATE "conversation_message" SET "createdAt" = "createdAt" - interval '2 minutes' WHERE "projectId" = ${projectId}`;
   await handlers.sendConversationReplies({}, log);
   expect(mailbox.emails.filter((email) => email.to.includes("e2e-sam-seen@example.com"))).toEqual([]);
+});
+
+test("the AI handing over outside office hours tells the user, in their language, that the team replies once back, emailed as its answers are; in hours, or after the team's set reply, it says nothing", async () => {
+  // Thursday 2026-12-03, noon UTC.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-03T12:00:00Z") });
+  onTestFinished(() => void vi.useRealTimers());
+  const { projectId, conversation, workflow, start, state } = await setup();
+  await upsertProjectUser(projectId, "mail-1", { name: "May", email: "e2e-away@example.com" });
+  // Mondays only: away now. Thursdays: in.
+  const away = { timeZone: "UTC", days: { mon: [{ start: "09:00", end: "17:00" }] } };
+  /** A conversation the AI has, with a new message from the user it hands over. */
+  const handedByAi = async ({ language = null, pageLanguage, user = "free-1", meanwhile }: { language?: string | null; pageLanguage?: string; user?: string; meanwhile?: (id: string) => Promise<unknown> } = {}) => {
+    const number = await start(user);
+    const { id } = await conversation(number);
+    await meanwhile?.(id);
+    await prisma.conversation.update({ where: { id }, data: { handledBy: "AI", language } });
+    const message = await addMessage(id, projectId, { author: "USER", authorId: null, channel: "API", body: "Can someone help?", pageLanguage });
+    await handOver(projectId, id, message.id, "user_asked", { onlyFromAi: true });
+    return state(number);
+  };
+  await prisma.project.update({ where: { id: projectId }, data: { officeHours: away } });
+  // Its language by the conversation's (de-AT reads German), else the page's, else the project's.
+  expect(await handedByAi({ language: "de-AT", pageLanguage: "fr" })).toEqual({ handledBy: "TEAM", replies: [MESSAGES.de.widget.teamAway] });
+  expect(await handedByAi({ pageLanguage: "fr" })).toEqual({ handledBy: "TEAM", replies: [MESSAGES.fr.widget.teamAway] });
+  expect(await handedByAi({ user: "mail-1" })).toEqual({ handledBy: "TEAM", replies: [MESSAGES.en.widget.teamAway] });
+  await prisma.$executeRaw`UPDATE "conversation_message" SET "createdAt" = "createdAt" - interval '2 minutes' WHERE "projectId" = ${projectId}`;
+  await handlers.sendConversationReplies({}, log);
+  expect(mailbox.emails.filter((email) => email.to.includes("e2e-away@example.com")).map((email) => email.text.includes(MESSAGES.en.widget.teamAway))).toEqual([true]);
+  await prisma.project.update({ where: { id: projectId }, data: { officeHours: { timeZone: "UTC", days: { thu: [{ start: "09:00", end: "17:00" }] } } } });
+  expect(await handedByAi()).toEqual({ handledBy: "TEAM", replies: [] });
+  await prisma.project.update({ where: { id: projectId }, data: { officeHours: away } });
+  // One the team has already gets nothing: the line is the AI's, as it hands over.
+  const team = await conversation(await start("free-1"));
+  const message = await addMessage(team.id, projectId, { author: "USER", authorId: null, channel: "API", body: "Can someone help?" });
+  await handOver(projectId, team.id, message.id, "user_asked");
+  expect(await state(team.number)).toEqual({ handledBy: "TEAM", replies: [] });
+  // A workflow made after the conversation started, so its set reply is this handover's.
+  expect(await handedByAi({ meanwhile: () => workflow("Thanks", [{ kind: "reply_text", text: "Thanks, we got it." }]) })).toEqual({ handledBy: "TEAM", replies: ["Thanks, we got it."] });
+  // Past the automated replies' cap: nothing more (the set reply is the conversation's start's).
+  const capped = (id: string) =>
+    prisma.conversationMessage.createMany({ data: Array.from({ length: AUTOMATED_REPLIES_PER_HOUR }, () => ({ projectId, conversationId: id, author: "AI" as const, channel: "API" as const, body: "An answer", createdAt: new Date() })) });
+  expect((await handedByAi({ meanwhile: capped })).replies.filter((reply) => reply !== "An answer")).toEqual(["Thanks, we got it."]);
+  // Kept with the AI by Don't hand over (after Thanks, which decides nothing): nobody's away from it.
+  const kept = await handedByAi({ meanwhile: () => workflow("Keep", [{ kind: "dont_hand_over" }]) });
+  expect(kept).toEqual({ handledBy: "AI", replies: ["Thanks, we got it."] });
 });
 
 test("a handover that fails gives the conversation to the team, so its user's message is told", async () => {

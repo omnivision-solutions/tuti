@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
 import { isValidElement, type ReactNode } from "react";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import WidgetPage from "@/app/portal/[project]/widget/page";
 import { DocsSearchLog } from "@/components/docs-search-log";
@@ -18,6 +18,7 @@ import { searchesLogged } from "../docs-search";
 import { createChangelogEntry, publishChangelogEntry } from "./changelog";
 import { createArticle, publishArticle } from "./docs";
 import { updateLanguages } from "./languages";
+import { updateOfficeHours } from "./office-hours";
 
 /** In what a locked article says, and nowhere else. */
 const SECRET = "zebra";
@@ -175,8 +176,24 @@ test("the panel's frame works out the team's faces and reply time only where the
     expect((await team(tab)).faces.length, String(tab)).toBeGreaterThan(0);
   }
   for (const tab of ["feedback", "whats-new", "docs"]) {
-    expect(await team(tab), tab).toEqual({ faces: [], replyMs: null });
+    expect(await team(tab), tab).toEqual({ faces: [], replyMs: null, backAt: null });
   }
+});
+
+test("outside office hours the panel's frame says when the team is back, where it says the reply time; in them, and without hours, nothing", async () => {
+  // Thursday 2026-12-03, noon UTC.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-03T12:00:00Z") });
+  onTestFinished(() => void vi.useRealTimers());
+  const { owner, project } = await widget();
+  const as = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  const backAt = async () => (await (await caller()).widget.frame({ project: project.slug, tab: "messages" })).team.backAt;
+  expect(await backAt()).toBeNull();
+  // Mondays only, 9:00 to 17:00 in New York: back Monday at 14:00 UTC.
+  await call(updateOfficeHours, as, { hours: { timeZone: "America/New_York", days: { mon: [{ start: "09:00", end: "17:00" }] } } });
+  expect(await backAt()).toBe("2026-12-07T14:00:00.000Z");
+  // Thursdays 9:00 to 17:00 UTC: in.
+  await call(updateOfficeHours, as, { hours: { timeZone: "UTC", days: { thu: [{ start: "09:00", end: "17:00" }] } } });
+  expect(await backAt()).toBeNull();
 });
 
 test("each read returns what its output says in every shape it has (checked fails one that doesn't): signed in, with everything set up", async () => {

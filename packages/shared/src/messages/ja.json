@@ -745,7 +745,8 @@
     "filesToSend": "送信するファイル",
     "uploading": "アップロード中…",
     "removeFile": "{name} を削除",
-    "overTenMB": "10 MB を超えています"
+    "overTenMB": "10 MB を超えています",
+    "teamAway": "ただいまチームは不在です。戻り次第、こちらで返信いたします。"
   },
   "editor": {
     "formatting": "書式",

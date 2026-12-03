@@ -362,6 +362,10 @@ import {
   updatePropertyFormats,
 } from "./more";
 import {
+  getOfficeHours,
+  updateOfficeHours,
+} from "./office-hours";
+import {
   completePasswordReset,
   requestPasswordReset,
 } from "./password-resets";
@@ -706,6 +710,8 @@ export const all = [
   updateSpamSettings,
   getAiFirst,
   updateAiFirst,
+  getOfficeHours,
+  updateOfficeHours,
   trySpamFilter,
   getSupportSettings,
   updateSupportSettings,

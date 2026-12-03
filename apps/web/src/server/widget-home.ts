@@ -1,4 +1,5 @@
 import { Prisma, type PostStatus, prisma } from "@tuti/db";
+import { nextOpen, storedOfficeHours } from "@tuti/shared";
 
 import { postPath } from "@/lib/post-urls";
 import type { Reader } from "@/lib/read-access";
@@ -56,6 +57,17 @@ function perProject<T>(work: (projectId: string, now: Date) => Promise<T>) {
  */
 // ponytail: unanswered conversations don't count, so a team that leaves many unanswered looks quicker than it is; count them as open-ended if that matters.
 export const usualReplyMs = perProject(medianFirstReplyMs);
+
+/**
+ * Outside the team's office hours (docs/plan.md, "Office hours and away status"), when it's back as an ISO instant, for
+ * the widget to say in its reader's own zone and language in place of the usual reply time; null while it's in.
+ */
+export async function backAt(projectId: string, now = new Date()): Promise<string | null> {
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { officeHours: true } });
+  // nextOpen is `now` while open (one pass over the hours).
+  const back = nextOpen(storedOfficeHours(project.officeHours), now);
+  return back.getTime() === now.getTime() ? null : back.toISOString();
+}
 
 // Conversations by project_id (with spam, its index's start); each one's messages by conversation and time, its index.
 async function medianFirstReplyMs(projectId: string, now: Date): Promise<number | null> {

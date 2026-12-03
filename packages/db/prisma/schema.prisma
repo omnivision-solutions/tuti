@@ -282,6 +282,9 @@ model Project {
   widgetHidden                   String[]     @default([])
   /// The launcher on the project's own portal too, for its Messages, Feedback and What's new.
   widgetOnPortal                 Boolean      @default(true)
+  /// Office hours (docs/plan.md, "Office hours and away status"): `{ timeZone, days: { mon: [{ start, end }] } }`
+  /// (@tuti/shared's officeHoursSchema); null: always open.
+  officeHours                    Json?
   /// A new message in Messages goes to the docs' AI first, with "Ask a person" to pass it to the team.
   widgetAiFirst                  Boolean      @default(true)
   /// A new email conversation starts with the AI, which answers it from the docs (docs/plan.md, Inbox automation, W12;

@@ -17,3 +17,4 @@ export * from "./provider";
 export * from "./ai-levels";
 export * from "./billing";
 export * from "./languages";
+export * from "./office-hours";
