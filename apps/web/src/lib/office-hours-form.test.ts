@@ -25,8 +25,9 @@ describe("office hours' form", () => {
     expect(hoursErrors({ timeZone: "UTC", days: { mon: [{ start: "09:00", end: "17:00" }] } })).toEqual({});
   });
 
-  it("adds a range after the last one, until midnight, or before the first once the last ends at midnight", () => {
+  it("adds a range after the last one until midnight, else in the first gap, else none", () => {
     expect(nextRange([{ start: "09:00", end: "12:00" }])).toEqual({ start: "12:00", end: "00:00" });
-    expect(nextRange([{ start: "18:00", end: "00:00" }])).toEqual({ start: "00:00", end: "18:00" });
+    expect(nextRange([{ start: "22:00", end: "00:00" }, { start: "00:00", end: "02:00" }])).toEqual({ start: "02:00", end: "22:00" });
+    expect(nextRange([{ start: "00:00", end: "12:00" }, { start: "12:00", end: "00:00" }])).toBeNull();
   });
 });

@@ -81,7 +81,6 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
       <input ref={field} type="hidden" name="hours" value={value} />
       <SettingsCard
         title={<label htmlFor="office-hours">Office hours</label>}
-        info="Outside them, the AI tells people it hands to your team that you’ll reply when you’re back."
         action={
           <Switch
             id="office-hours"
@@ -125,6 +124,8 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
             {FORM_DAYS.map((day) => {
               const row = rows[day];
               const name = DAY_NAMES[day];
+              // Room for another range: under ten, and a free time left in the day.
+              const next = row.ranges.length < 10 ? nextRange(row.ranges) : null;
               return (
                 <div key={day} role="group" aria-label={name} className={cn("flex gap-x-5 gap-y-2.5 px-4 py-3.5 @min-[34rem]/settings:flex-row @min-[34rem]/settings:items-start @min-[34rem]/settings:px-5", row.on ? "flex-col" : "items-center")}>
                   <label className="flex h-9 items-center gap-3 font-medium @min-[34rem]/settings:basis-40">
@@ -181,14 +182,14 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
                         );
                       })}
                       {errors[day] && <FieldError>{errors[day]}</FieldError>}
-                      {row.ranges.length < 10 && (
+                      {next && (
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
                           className="self-start"
                           data-add-hours
-                          onClick={() => setDay(day, (r) => ({ ...r, ranges: [...r.ranges, nextRange(r.ranges)] }))}
+                          onClick={() => setDay(day, (r) => ({ ...r, ranges: [...r.ranges, next] }))}
                         >
                           <PlusIcon data-icon="inline-start" />
                           Add hours

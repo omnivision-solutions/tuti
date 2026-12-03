@@ -58,8 +58,19 @@ export function hoursErrors(hours: OfficeHours): Record<string, string> {
   return errors;
 }
 
-/** The next range for a day: from where its last one ends until midnight; after one ending at midnight, from 00:00 until its first starts. */
-export function nextRange(ranges: Range[]): Range {
-  const last = ranges.at(-1)?.end ?? "09:00";
-  return last === "00:00" ? { start: "00:00", end: ranges[0]?.start ?? "09:00" } : { start: last, end: "00:00" };
+const minutes = (time: string, end = false) => (end && time === "00:00" ? 1440 : Number(time.slice(0, 2)) * 60 + Number(time.slice(3)));
+const clock = (total: number) => (total === 1440 ? "00:00" : `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`);
+
+/** The next range for a day: from its last one until midnight, else the first gap between them; null with none left. */
+export function nextRange(ranges: Range[]): Range | null {
+  const gaps: [number, number][] = [];
+  let free = 0;
+  for (const range of ranges.toSorted((a, b) => minutes(a.start) - minutes(b.start))) {
+    if (minutes(range.start) > free) {
+      gaps.push([free, minutes(range.start)]);
+    }
+    free = Math.max(free, minutes(range.end, true));
+  }
+  const gap = free < 1440 ? [free, 1440] : gaps[0];
+  return gap ? { start: clock(gap[0]), end: clock(gap[1]) } : null;
 }
