@@ -180,6 +180,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
   const targetMember = await prisma.teamMember.create({ data: { projectId, userId: target.id, role: "MEMBER" } });
   const board = project.boards[0]!;
   const emptyBoard = await prisma.board.create({ data: { projectId, slug: "empty", name: "Empty" } });
+  const tag = await prisma.postTag.create({ data: { projectId, name: "Billing" } });
   const [post, duplicate] = await Promise.all(
     [1, 2].map((number) =>
       prisma.post.create({
@@ -427,6 +428,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     emailInvitationId: emailInvitation.id,
     boardId: board.id,
     emptyBoardId: emptyBoard.id,
+    tagId: tag.id,
     postId: post!.id,
     commentId: comment.id,
     entryCommentId: entryComment.id,
@@ -1392,6 +1394,14 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     seed: (f) => prisma.post.updateMany({ where: { projectId: f.projectId }, data: { pinnedCommentId: null } }),
     call: (caller, slug, f) => caller.posts.pinComment({ project: slug, number: 1, comment: f.commentId }),
   },
+  // A post's tags: the team's.
+  "posts.setTags": {
+    allowed: "MEMBER",
+    scope: "write",
+    takesIds: true,
+    seed: (f) => prisma.postTag.upsert({ where: { id: f.tagId }, create: { id: f.tagId, projectId: f.projectId, name: "Billing" }, update: {} }),
+    call: (caller, slug, f) => caller.posts.setTags({ project: slug, number: 1, add: [f.tagId] }),
+  },
   // Similar posts while typing a new one: anyone who can read the portal (a POST: its check may spend credits).
   "posts.similar": { allowed: "public", scope: "read", call: (caller, slug) => caller.posts.similar({ project: slug, title: "Dark mode please" }) },
   "posts.team": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.posts.team({ project: slug, number: 1 }) },
@@ -1596,6 +1606,24 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "tabs.reorder": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.reorder({ project: slug, slug: "docs", position: 0 }) },
   "tabs.update": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.update({ project: slug, slug: "docs", access: "signed_in" }) },
   "tabs.updateTranslation": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tabs.updateTranslation({ project: slug, slug: "docs", language: "de", keepUpToDate: false, name: "Dokumentation" }) },
+  // Tags: the team lists them and makes one from a post's picker; owners and admins rename and delete them.
+  "tags.create": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.tags.create({ project: slug, name: "Mobile" }) },
+  "tags.delete": {
+    allowed: "ADMIN",
+    scope: "write",
+    takesIds: true,
+    // Back for the next caller once one deleted it.
+    seed: (f) => prisma.postTag.upsert({ where: { id: f.tagId }, create: { id: f.tagId, projectId: f.projectId, name: "Billing" }, update: {} }),
+    call: (caller, slug, f) => caller.tags.delete({ project: slug, id: f.tagId }),
+  },
+  "tags.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.tags.list({ project: slug }) },
+  "tags.update": {
+    allowed: "ADMIN",
+    scope: "write",
+    takesIds: true,
+    seed: (f) => prisma.postTag.upsert({ where: { id: f.tagId }, create: { id: f.tagId, projectId: f.projectId, name: "Billing" }, update: {} }),
+    call: (caller, slug, f) => caller.tags.update({ project: slug, id: f.tagId, name: "Billing" }),
+  },
   "team.changeRole": { allowed: "ADMIN", scope: "write", peopleOnly: true, takesIds: true, call: (caller, slug, f) => caller.team.changeRole({ project: slug, memberId: f.targetMemberId, role: "ADMIN" }) },
   "team.leave": { allowed: "MEMBER", scope: "write", peopleOnly: true, call: (caller, slug) => caller.team.leave({ project: slug }) },
   "team.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.team.list({ project: slug }) },

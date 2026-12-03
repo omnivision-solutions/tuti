@@ -492,6 +492,13 @@ import {
   summarizeConversation,
 } from "./support-ai";
 import {
+  createTag,
+  deleteTag,
+  listTags,
+  setPostTags,
+  updateTag,
+} from "./tags";
+import {
   changeTeamRole,
   getProjectShell,
   getSettingsRole,
@@ -862,6 +869,11 @@ export const all = [
   updatePost,
   mergePost,
   pinComment,
+  setPostTags,
+  listTags,
+  createTag,
+  updateTag,
+  deleteTag,
   removeLink,
   listCodeChanges,
   getCodeChange,

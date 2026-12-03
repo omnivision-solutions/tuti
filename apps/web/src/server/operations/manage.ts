@@ -279,6 +279,14 @@ export async function mergePosts(fromId: string, toId: string): Promise<number> 
       SELECT "conversationId", ${to}, "createdAt" FROM conversation_post WHERE "postId" = ${from}
       ON CONFLICT ("conversationId", "postId") DO NOTHING`;
     await tx.conversationPost.deleteMany({ where: { postId: from } });
+    // Its tags, onto the post it's merged into (Feedback's list filters by them, and leaves merged posts out). Held first,
+    // by id (as posts.setTags holds them): one deleted meanwhile is gone before the copy reads it, never copied as it goes.
+    await tx.$queryRaw`SELECT id FROM post_tag WHERE id IN (SELECT "tagId" FROM post_tagging WHERE "postId" = ${from}) ORDER BY id FOR SHARE`;
+    await tx.$executeRaw`
+      INSERT INTO post_tagging ("postId", "tagId")
+      SELECT ${to}, "tagId" FROM post_tagging WHERE "postId" = ${from}
+      ON CONFLICT ("postId", "tagId") DO NOTHING`;
+    await tx.postTagging.deleteMany({ where: { postId: from } });
     await tx.post.updateMany({ where: { duplicateOfId: from }, data: { duplicateOfId: to } });
     await tx.post.update({ where: { id: from }, data: { duplicateOfId: to, voteCount: 0, commentCount: 0, pinnedCommentId: null } });
     // The merged post is out of every list, so its duplicate suggestions are settled.

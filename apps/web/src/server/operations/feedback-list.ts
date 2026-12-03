@@ -34,6 +34,8 @@ export const getFeedbackList = defineOperation({
     board: z.string().max(200).optional(),
     group: z.string().max(200).optional(),
     q: z.string().max(255).optional(),
+    // Posts with any of these tags (their ids).
+    tags: z.array(z.string().max(200)).max(50).optional(),
     sort: z.enum(Object.keys(TEAM_SORTS) as [keyof typeof TEAM_SORTS, ...(keyof typeof TEAM_SORTS)[]]).optional(),
     // Any: each page reads the same few posts (upToPage keeps the last MAX_LISTED), however far Load more goes.
     page: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
@@ -83,7 +85,7 @@ export const getFeedbackList = defineOperation({
     // One of the project's boards and groups, else all of them.
     const board = project.boards.find((b) => b.slug === input.board)?.slug;
     const group = project.readerGroups.find((g) => g.key === input.group);
-    const scope = { board, q: input.q?.trim() || undefined, group: group && storedRule(group) };
+    const scope = { board, q: input.q?.trim() || undefined, group: group && storedRule(group), tags: input.tags };
     const filters: PostFilters = { statusParam: "all", status: input.status, sort: input.sort ?? "top", board, page: input.page ?? 1 };
     const [{ posts, more }, counts] = await Promise.all([teamPosts(projectId, filters, { ...scope, duplicatesOnly: input.duplicates }), teamPostCounts(projectId, scope)]);
     // Who's asking, and how many moving each one to each status emails (asked first, from its row or picked with others:

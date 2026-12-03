@@ -129,6 +129,12 @@ export const listPosts = defineOperation({
   input: z.object({
     board: z.string().optional().describe("Only the posts on this board, by its slug").meta({ examples: ["feature-requests"] }),
     status: z.enum(STATUSES).optional().describe("Only the posts with this status").meta({ examples: ["planned"] }),
+    tags: z
+      .string()
+      .max(2000)
+      .optional()
+      .describe("Only the posts with any of these tags: their ids (tags.list), comma-separated. The team's only")
+      .meta({ examples: ["cm3kt4g0a0001ab12cd34ef56"] }),
     sort: z.enum(["top", "new"]).default("top").describe("`top`: most voted first (the default); `new`: newest first").meta({ examples: ["top"] }),
     limit: z.coerce.number().int().min(1).max(100).default(25).describe("How many to return, 1 to 100 (25 by default)").meta({ examples: [10] }),
     cursor: z.coerce.number().int().min(0).default(0).describe("Where the page starts: the previous page's `nextCursor`").meta({ examples: [25] }),
@@ -141,6 +147,11 @@ export const listPosts = defineOperation({
     .describe("A page of posts"),
   example: { status: "planned", sort: "top", limit: 10 },
   run: async ({ actor, projectId }, input) => {
+    // Tags are the team's alone: nobody else may find which posts have one.
+    const tags = input.tags?.split(",").map((tag) => tag.trim()).filter(Boolean) ?? [];
+    if (tags.length > 0 && (await actorReader(actor, projectId)) !== null) {
+      throw new OperationError(400, "invalid_input", "Only the team can filter posts by tags", "tags");
+    }
     // ponytail: offset cursors; switch to keyset pagination if projects get very large.
     const posts = await prisma.post.findMany({
       where: {
@@ -149,6 +160,7 @@ export const listPosts = defineOperation({
         ...visiblePosts(await actorPostViewer(actor, projectId)),
         ...(input.board && { board: { slug: input.board } }),
         ...(input.status && { status: fromApiStatus(input.status) }),
+        ...(tags.length > 0 && { taggings: { some: { tagId: { in: tags } } } }),
       },
       orderBy: postOrderBy(input.sort),
       skip: input.cursor,
@@ -197,6 +209,12 @@ export async function findVisiblePost(actor: Actor, projectId: string, number: n
   return post;
 }
 
+/** A post's tags, by name: the team's only. */
+export async function postTags(postId: string) {
+  const taggings = await prisma.postTagging.findMany({ where: { postId }, orderBy: [{ tag: { name: "asc" } }, { tagId: "asc" }], select: { tag: { select: { id: true, name: true } } } });
+  return taggings.map((tagging) => tagging.tag);
+}
+
 export const getPost = defineOperation({
   name: "posts.get",
   title: "Get a post",
@@ -243,6 +261,10 @@ export const getPost = defineOperation({
         .nullable()
         .optional()
         .describe("Who on the team looks after it; null for nobody. Only the team (its keys, its members) gets it"),
+      tags: z
+        .array(z.object({ id: z.string().describe("Its id").meta({ examples: ["cm3kt4g0a0001ab12cd34ef56"] }), name: z.string().describe("Its name").meta({ examples: ["Billing"] }) }))
+        .optional()
+        .describe("Its tags, by name. Only the team (its keys, its members) gets them"),
     })
     .describe("The post"),
   run: async ({ actor, projectId }, { number }) => {
@@ -252,7 +274,10 @@ export const getPost = defineOperation({
       actorReader(actor, projectId).then((reader) => reader === null),
     ]);
     // When it's expected, as the team set it (the portal leaves out a month that's passed); who looks after it, the team's to read.
-    const planning = await prisma.post.findUniqueOrThrow({ where: { id: post.id }, select: { eta: true, owner: { select: { name: true, email: true } } } });
+    const [planning, tags] = await Promise.all([
+      prisma.post.findUniqueOrThrow({ where: { id: post.id }, select: { eta: true, owner: { select: { name: true, email: true } } } }),
+      ofTeam ? postTags(post.id) : undefined,
+    ]);
     return {
       ...summary(post, await projectPortal(projectId)),
       body: post.body,
@@ -260,7 +285,7 @@ export const getPost = defineOperation({
       mergedInto: post.duplicateOf?.number ?? null,
       links: links.map(linkView),
       eta: planning.eta?.toISOString().slice(0, 7) ?? null,
-      ...(ofTeam && { owner: planning.owner }),
+      ...(ofTeam && { owner: planning.owner, tags }),
     };
   },
 });
