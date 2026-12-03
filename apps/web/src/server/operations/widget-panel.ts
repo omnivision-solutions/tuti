@@ -68,9 +68,12 @@ export const widgetSignIn = defineOperation({
     if ("error" in verified) {
       return { person: null, refused: "Couldn't sign you in" };
     }
-    // Signed in from the browser a guest was in (the widget's visitor token): what the guest did becomes theirs.
-    if (actor.kind === "visitor" && actor.visitorHash) {
-      await handOverGuests(actor.visitorHash, verified.userId, { projectId: project.id });
+    // Signed in from the browser a guest was in (the widget's reader cookie, or its visitor token where it sent one):
+    // what the guest did becomes theirs. Only that browser's: the cookie and the token are its own.
+    if (actor.kind === "visitor") {
+      for (const key of new Set([actor.guest, actor.visitorHash ?? undefined])) {
+        await handOverGuests(key, verified.userId, { projectId: project.id });
+      }
     }
     const user = await prisma.user.findUniqueOrThrow({ where: { id: verified.userId }, select: { name: true, ssoIdentity: { select: { email: true } } } });
     const token = widgetToken(project.id, verified.userId);

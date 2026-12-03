@@ -44,8 +44,8 @@ export type TrpcContext = {
    */
   sameSite: boolean;
   /**
-   * The reader's first-party cookie (lib/reader-cookie.ts) of someone signed out with no widget token or visitor token:
-   * the guest they'd be on the portal (server/guests.ts). A cookie, so a mutation with it comes from the page's own site.
+   * The reader's cookie (lib/reader-cookie.ts) of someone signed out (no widget token): the guest they'd be on the portal,
+   * or in the widget without a visitor token (server/guests.ts). A cookie, so a mutation with it comes from the page's own site.
    */
   guestCookie?: string;
   /** Each project's membership, read once per request however many procedures ask (keyed by slug). */
@@ -166,7 +166,8 @@ async function whoCalls(headers: Headers, refresh: boolean): Promise<TrpcContext
   const who: Who = session
     ? { kind: "session", userId: session.user.id, sessionId: session.session.id, boundTo: session.session.boundTo ?? "", via: "cookie" }
     : person && { kind: "visitor", token: person.token };
-  const guestCookie = who ? undefined : cookieJar(headers)(READER_COOKIE);
+  // Signed out (with or without the widget's visitor token): a widget's sign-in hands over the guest either finds.
+  const guestCookie = who?.kind === "session" ? undefined : cookieJar(headers)(READER_COOKIE);
   return { who, reader, sameSite: fromOwnSite(headers), memberships, ...(guestCookie && { guestCookie }) };
 }
 

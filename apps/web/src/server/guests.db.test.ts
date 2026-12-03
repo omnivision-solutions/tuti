@@ -253,23 +253,39 @@ describe("with guests on", () => {
     expect(await prisma.media.findUniqueOrThrow({ where: { id: mediaId }, select: { uploaderId: true } })).toEqual({ uploaderId: account.id });
   });
 
-  test("signing in to the widget from the guest's browser hands over what they did there", async () => {
+  test("signing in to the widget hands over the guest that browser was there: by the widget's reader cookie, or its visitor token", async () => {
     const secret = "s".repeat(32);
     await prisma.project.update({ where: { id: project.id }, data: { ssoSecret: secret } });
-    const visitor = newVisitor(project.id).token;
-    const own = await (await guest({ visitor })).post("Dark mode");
-    const now = Math.floor(Date.now() / 1000);
-    const jwt = await new SignJWT({ sub: "app-user-1", jti: randomUUID(), name: "Ada" })
-      .setProtectedHeader({ alg: "HS256" })
-      .setIssuedAt(now)
-      .setExpirationTime(now + 300)
-      .sign(new TextEncoder().encode(secret));
+    const identify = async (sub: string) => {
+      const now = Math.floor(Date.now() / 1000);
+      return new SignJWT({ sub, jti: randomUUID(), name: "Ada" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt(now).setExpirationTime(now + 300).sign(new TextEncoder().encode(secret));
+    };
+    const authorOf = async (number: number) => (await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number }, select: { authorId: true } })).authorId;
+    const author = await signUp("Author");
+    const theirs = await call(createPost, as(author.id), { board: "feature-requests", title: "Calendar sync" });
 
-    request.headers = { authorization: `Visitor ${visitor}` };
-    const signedIn = (await widgetSignIn(project.slug, jwt)) as { id: string };
+    // The widget's calls carry its own (partitioned) reader cookie, and no visitor token.
+    const cookie = randomUUID();
+    const own = await (await guest({ cookie })).post("Dark mode");
+    await (await guest({ cookie })).vote(theirs.number);
+    // Another browser signing in, with its own cookie, takes nothing.
+    request.cookie = `tuti_reader=${randomUUID()}`;
+    await widgetSignIn(project.slug, await identify("app-user-0"));
+    expect(await guestsIn()).toHaveLength(1);
 
+    request.cookie = `tuti_reader=${cookie}`;
+    const signedIn = (await widgetSignIn(project.slug, await identify("app-user-1"))) as { id: string };
     expect(await guestsIn()).toEqual([]);
-    expect(await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: own.number }, select: { authorId: true } })).toEqual({ authorId: signedIn.id });
+    expect(await authorOf(own.number)).toBe(signedIn.id);
+    expect(await prisma.vote.count({ where: { postId: (await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: theirs.number } })).id, userId: signedIn.id } })).toBe(1);
+
+    // Where the widget sends its visitor token, by that.
+    request.cookie = "";
+    const visitor = newVisitor(project.id).token;
+    const byToken = await (await guest({ visitor })).post("Calendar export");
+    request.headers = { authorization: `Visitor ${visitor}` };
+    const again = (await widgetSignIn(project.slug, await identify("app-user-2"))) as { id: string };
+    expect(await authorOf(byToken.number)).toBe(again.id);
   });
 
   // A team's portal: sign-up and its verification link on the app's host (its own cookies), then "Continue as" to the

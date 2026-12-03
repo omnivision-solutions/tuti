@@ -2,7 +2,7 @@ import { prisma } from "@tuti/db";
 import { type TRPCMutationProcedure, type TRPCQueryProcedure, TRPCError } from "@trpc/server";
 import { headers } from "next/headers";
 
-import { visitorHash } from "../auth/visitor-session";
+import { readerGuestKey, visitorHash } from "../auth/visitor-session";
 
 import { checkedPageLanguage } from "./page-language";
 import { all, allOperations } from "../operations";
@@ -110,9 +110,13 @@ function publicProcedure(operation: Operation, allowed: ReturnType<typeof proced
       }
       const { slug, onApp } = await portalOfRequest(await headers());
       const project = slug ? await prisma.project.findUnique({ where: { slug }, select: { id: true } }) : null;
-      // A signed-out visitor by their widget visitor token, for the portal's project: whose guest a sign-in hands over.
+      // Someone signed out, for the portal's project: by their widget visitor token, and the reader cookie the request
+      // came with (the widget's own, partitioned), each finding a guest a sign-in there hands over (server/guests.ts).
+      const readerGuest = readerGuestKey(ctx.guestCookie);
       const actor: Actor =
-        who?.kind === "session" ? { kind: "user", userId: who.userId } : { kind: "visitor", visitorHash: who?.kind === "visitor" && project ? visitorHash(project.id, who.token) : null };
+        who?.kind === "session"
+          ? { kind: "user", userId: who.userId }
+          : { kind: "visitor", visitorHash: who?.kind === "visitor" && project ? visitorHash(project.id, who.token) : null, ...(readerGuest && { guest: readerGuest }) };
       // The page's language, checked for the portal (a live one), as for every portal call: its email's and its link's.
       const run = await allowed({ actor, projectId: project?.id ?? "", onApp, pageLanguage: project ? await checkedPageLanguage(ctx, project.id) : undefined }, null);
       return next({ ctx: { run } });
