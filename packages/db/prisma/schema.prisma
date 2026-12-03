@@ -3070,6 +3070,8 @@ model LinkCheck {
   projectId    String    @id
   runningSince DateTime?
   checkedAt    DateTime?
+  /// Where the next run starts in the project's outside pages (sorted): runs go on from where the last stopped.
+  offset       Int       @default(0)
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 

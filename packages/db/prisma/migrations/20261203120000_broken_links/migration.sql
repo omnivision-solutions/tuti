@@ -22,6 +22,7 @@ CREATE TABLE "link_check" (
     "projectId" TEXT NOT NULL,
     "runningSince" TIMESTAMP(3),
     "checkedAt" TIMESTAMP(3),
+    "offset" INTEGER NOT NULL DEFAULT 0,
 
     CONSTRAINT "link_check_pkey" PRIMARY KEY ("projectId")
 );

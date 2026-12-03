@@ -171,20 +171,31 @@ test("each week, a project with published articles is checked again", async () =
   expect(await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: recent.id } })).toEqual(before);
 });
 
-test("pages over a run's cap aren't asked for, and keep what the last check found", async () => {
-  await article("guide", [`${site.origin}/gone-a`, `${site.origin}/gone-b`]);
-  await check();
+test("pages over a run's cap wait for the next, which goes on from where it stopped", async () => {
+  await article("guide", [`${site.origin}/gone-b`, `${site.origin}/gone-a`]);
   linkCheck.maxUrls = 1;
+  // One page a run, in turn: each has failed once after two runs, and counts from its second.
   await check();
-  expect(await listed()).toEqual([{ url: `${site.origin}/gone-a`, kind: "external", status: 404, article: "guide" }]);
+  await check();
+  expect(await listed()).toEqual([]);
+  await check();
+  expect((await listed()).map((link) => link.url)).toEqual([`${site.origin}/gone-a`]);
+  await check();
+  expect((await listed()).map((link) => link.url)).toEqual([`${site.origin}/gone-a`, `${site.origin}/gone-b`]);
 
   // Out of time before the first: nothing asked, everything as it was.
   linkCheck.budgetMs = 0;
   await check();
-  expect((await listed()).map((link) => link.url)).toEqual([`${site.origin}/gone-a`]);
-
-  linkCheck.maxUrls = 2;
-  linkCheck.budgetMs = kept.budgetMs;
-  await check();
   expect((await listed()).map((link) => link.url)).toEqual([`${site.origin}/gone-a`, `${site.origin}/gone-b`]);
+});
+
+test("on a portal under a path of the team's site, the rest of that site is another site's", async () => {
+  await prisma.siteMount.create({ data: { projectId: project.id, origin: site.origin, path: "/help", verificationToken: "token", verifiedAt: new Date() } });
+  await article("guide", [`${site.origin}/old-pricing`, `${site.origin}/help/roadmap`, `${site.origin}/help/docs/nowhere`]);
+  await check();
+  await check();
+  expect(await listed()).toEqual([
+    { url: `${site.origin}/help/docs/nowhere`, kind: "internal", status: 404, article: "guide" },
+    { url: `${site.origin}/old-pricing`, kind: "external", status: 404, article: "guide" },
+  ]);
 });

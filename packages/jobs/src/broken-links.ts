@@ -112,7 +112,12 @@ async function check(projectId: string): Promise<JobResult> {
   const startedAt = new Date();
   const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
   const addresses = [...new Set([portalOrigin(project.slug), await portalAddress(project.slug)])];
-  const origins = new Set(addresses.map((address) => new URL(address).origin));
+  // The portal's own pages: under one of its addresses (on a team's site, only under the portal's path there).
+  const bases = addresses.map((address) => {
+    const at = new URL(address);
+    return { origin: at.origin, path: at.pathname.replace(/\/$/, "") };
+  });
+  const onPortal = (url: URL) => bases.some(({ origin, path }) => url.origin === origin && (!path || url.pathname === path || url.pathname.startsWith(`${path}/`)));
   const articles = await prisma.article.findMany({ where: { projectId, ...served }, select: { id: true, content: true } });
   const links: Link[] = [];
   for (const article of articles) {
@@ -121,7 +126,7 @@ async function check(projectId: string): Promise<JobResult> {
       const parsed = URL.parse(url);
       if (docs) {
         links.push({ articleId: article.id, url, kind: "INTERNAL", slug: docs.slug });
-      } else if (parsed && (parsed.protocol === "https:" || parsed.protocol === "http:") && !origins.has(parsed.origin)) {
+      } else if (parsed && (parsed.protocol === "https:" || parsed.protocol === "http:") && !onPortal(parsed)) {
         // The page without its #heading: a page's headings aren't checked, and it's asked for once.
         parsed.hash = "";
         links.push({ articleId: article.id, url, kind: "EXTERNAL", page: parsed.href });
@@ -131,8 +136,14 @@ async function check(projectId: string): Promise<JobResult> {
   }
 
   const found = await docsPages(projectId, [...new Set(links.flatMap((link) => (link.kind === "INTERNAL" ? [link.slug] : [])))]);
-  const pages = [...new Set(links.flatMap((link) => (link.kind === "EXTERNAL" ? [link.page] : [])))];
-  const answers = await answersFor(pages.slice(0, linkCheck.maxUrls), startedAt.getTime() + linkCheck.budgetMs);
+  // Each run goes on from where the last stopped (its cap or its time), so every page gets its turn.
+  const pages = [...new Set(links.flatMap((link) => (link.kind === "EXTERNAL" ? [link.page] : [])))].sort();
+  const { offset } = await prisma.linkCheck.findUniqueOrThrow({ where: { projectId }, select: { offset: true } });
+  const from = pages.length ? offset % pages.length : 0;
+  const turn = [...pages.slice(from), ...pages.slice(0, from)].slice(0, linkCheck.maxUrls);
+  const answers = await answersFor(turn, startedAt.getTime() + linkCheck.budgetMs);
+  // ponytail: on by as many as were asked; pages a host's time cut short among them wait for the turn to come round.
+  await prisma.linkCheck.update({ where: { projectId }, data: { offset: from + answers.size } });
 
   let broken = 0;
   for (const link of links) {
