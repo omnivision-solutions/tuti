@@ -1,0 +1,13 @@
+import { redirectFrom } from "@/lib/portal-redirects";
+
+/** Settings → Domain → Redirects with a new redirect's old address filled in: Broken links' "Add redirect". */
+export const redirectLink = (project: string, oldPath: string) => `/app/${project}/settings/domain?redirect=${encodeURIComponent(oldPath)}#redirects`;
+
+/** The Domain page's `?redirect=`: a path on the portal a redirect can take (as it's saved), else null. */
+export function redirectPrefill(param: string | string[] | undefined): string | null {
+  if (typeof param !== "string" || !param.startsWith("/") || param.length > 2000) {
+    return null;
+  }
+  const parsed = redirectFrom(param);
+  return "from" in parsed ? parsed.from : null;
+}
