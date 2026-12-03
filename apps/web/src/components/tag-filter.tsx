@@ -38,9 +38,22 @@ export function TagFilter({ tags, picked: given }: { tags: { id: string; name: s
   const names = tags.filter((tag) => picked.includes(tag.id)).map((tag) => tag.name);
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label={names.length > 0 ? `Tags: ${names.join(", ")}` : "Tags"} className={pillClass(names.length > 0, "max-w-48")} data-pending={pending || undefined}>
+      <DropdownMenuTrigger className={pillClass(names.length > 0, "max-w-48")} data-pending={pending || undefined}>
         <TagIcon aria-hidden />
-        {names.length === 0 ? "Tags" : names.length === 1 ? <span className="truncate">{names[0]}</span> : <>Tags <span className="text-muted-foreground tabular-nums">{names.length}</span></>}
+        {/* Its name starts with what it shows ("Tags 2", "Billing"), then which. */}
+        {names.length === 0 ? (
+          "Tags"
+        ) : names.length === 1 ? (
+          <span className="truncate">
+            {names[0]}
+            <span className="sr-only"> (tag)</span>
+          </span>
+        ) : (
+          <span>
+            Tags <span className="text-muted-foreground tabular-nums">{names.length}</span>
+            <span className="sr-only">{` (${names.join(", ")})`}</span>
+          </span>
+        )}
         <ChevronDownIcon aria-hidden className="text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-80 w-56">

@@ -58,10 +58,14 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
   const filters = parsePostFilters({ ...searchParams, status: duplicatesOnly ? "all" : tab }, TEAM_SORTS);
   const q = first(searchParams.q)?.trim().slice(0, 255) || undefined;
   const caller = await serverCaller();
-  // The project's tags; the address's (`?tags=<id>,<id>`) that are among them: posts with any.
+  // The project's tags; the address's (`?tags=<id>,<id>`) that are among them, as many as the list takes: posts with any.
+  // Read first, so an id the project no longer has can't narrow the list behind a Tags pill that shows none picked.
   const { tags: projectTags } = await caller.tags.list({ project: slug });
   const asked = new Set(first(searchParams.tags)?.split(","));
-  const tags = projectTags.filter((tag) => asked.has(tag.id)).map((tag) => tag.id);
+  const tags = projectTags
+    .filter((tag) => asked.has(tag.id))
+    .map((tag) => tag.id)
+    .slice(0, 50);
   // The team's (others get a 404): the posts, the tabs' counts, the filters' boards and groups; the portal's address.
   const [list, { portalUrl: portal }] = await Promise.all([
     caller.feedback.list({

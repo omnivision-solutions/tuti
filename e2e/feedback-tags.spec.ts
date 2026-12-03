@@ -44,8 +44,8 @@ test("the team filters Feedback's list by tags: posts with any of them, kept in 
   // Kept on reload.
   await owner.reload();
   await expect(titles).toHaveText(["Offline mode", "Invoices as PDF"]);
-  const filter = owner.getByRole("button", { name: "Tags: Billing, Mobile" });
-  await expect(filter).toHaveText("Tags 2");
+  const filter = owner.getByRole("button", { name: "Tags 2 (Billing, Mobile)" });
+  await expect(filter).toBeVisible();
 
   for (const colorScheme of ["light", "dark"] as const) {
     await owner.emulateMedia({ colorScheme });
@@ -59,9 +59,23 @@ test("the team filters Feedback's list by tags: posts with any of them, kept in 
   await owner.emulateMedia({ colorScheme: "light" });
   await owner.setViewportSize({ width: 1280, height: 720 });
 
+  // The tabs and the search keep it.
+  await owner.getByRole("navigation", { name: "Statuses" }).getByRole("link", { name: /^All/ }).click();
+  await owner.waitForURL((url) => url.searchParams.get("status") === "all" && url.searchParams.get("tags") === `${billing.id},${mobile.id}`);
+  await owner.getByRole("searchbox", { name: "Search feedback" }).fill("mode");
+  await owner.getByRole("searchbox", { name: "Search feedback" }).press("Enter");
+  await owner.waitForURL((url) => url.searchParams.get("q") === "mode");
+  expect(new URL(owner.url()).searchParams.get("tags")).toBe(`${billing.id},${mobile.id}`);
+  await expect(titles).toHaveText(["Offline mode"]);
+
+  // An id the project doesn't have (a deleted tag's) is left out.
+  await owner.goto(`/app/${slug}/feedback?tags=gone,${billing.id}`);
+  await expect(titles).toHaveText(["Invoices as PDF"]);
+  await expect(owner.getByRole("button", { name: "Billing (tag)" })).toBeVisible();
+
   // Cleared: every post again.
-  await filter.click();
-  await expect(owner.getByRole("menuitemcheckbox", { name: "Mobile" })).toBeChecked();
+  await owner.getByRole("button", { name: "Billing (tag)" }).click();
+  await expect(owner.getByRole("menuitemcheckbox", { name: "Billing" })).toBeChecked();
   await checkpoint(owner, "feedback-tags-menu", { fullPage: false });
   await owner.getByRole("menuitem", { name: "Clear" }).click();
   await owner.waitForURL((url) => !url.searchParams.has("tags"));
