@@ -138,6 +138,14 @@ export const pinComment = defineOperation({
   input: z.object({
     number: postNumber.describe("The post's number").meta({ examples: [42] }),
     comment: z.string().min(1).max(64).nullable().describe("The comment's id (comments.list); null to unpin").meta({ examples: ["cm3k9a1bc0002ab12cd34ef56"] }),
+    from: z
+      .string()
+      .min(1)
+      .max(64)
+      .nullable()
+      .optional()
+      .describe("The comment pinned now (null: none): `from` changes the pin only while it's still this one. Changed since, nothing is written (409 `changed`)")
+      .meta({ examples: [null] }),
   }),
   output: z
     .object({ comment: z.string().nullable().describe("The pinned comment's id; null for none").meta({ examples: ["cm3k9a1bc0002ab12cd34ef56"] }) })
@@ -148,10 +156,14 @@ export const pinComment = defineOperation({
     // Its comment deleted meanwhile by a writer that doesn't lock the post (its author's account): "There's no such comment".
     return orNoSuchComment(input.comment ?? "", () => prisma.$transaction(async (tx) => {
       // Locked as a merge locks it: a pin during a merge waits for it, then finds the post merged (its comments moved).
-      const [locked] = await tx.$queryRaw<{ duplicateOfId: string | null }[]>`
-        SELECT "duplicateOfId" FROM post WHERE id = ${post.id} FOR NO KEY UPDATE`;
+      const [locked] = await tx.$queryRaw<{ duplicateOfId: string | null; pinnedCommentId: string | null }[]>`
+        SELECT "duplicateOfId", "pinnedCommentId" FROM post WHERE id = ${post.id} FOR NO KEY UPDATE`;
       if (locked?.duplicateOfId) {
         throw new OperationError(409, "merged", "This post was merged into another one; pin a comment there instead");
+      }
+      // Read under the lock: a teammate's pin since (a page not yet refreshed) is kept, never undone unseen.
+      if (input.from !== undefined && locked?.pinnedCommentId !== input.from) {
+        throw new OperationError(409, "changed", "The pinned comment changed since: look at it again");
       }
       // A comment readers see under the post: its own (never a note: those are their own table), and not a reply.
       if (input.comment !== null && !(await tx.comment.findFirst({ where: { id: input.comment, postId: post.id, parentId: null }, select: { id: true } }))) {

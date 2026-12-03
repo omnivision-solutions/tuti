@@ -35,6 +35,12 @@ test("pinning a comment puts it first on the portal, in the API and on the team'
   await pin(early.id);
   expect(await pinned()).toBe(early.id);
 
+  // Unpinning the earlier one from a page not yet refreshed: the newer pin stays.
+  expect(await asTheApp((c) => c.posts.pinComment({ project: project.slug, number: 1, comment: null, from: late.id }))).toEqual({
+    error: "The pinned comment changed since: look at it again",
+  });
+  expect(await pinned()).toBe(early.id);
+
   await pin(null);
   expect(await order()).toEqual({ portal: [["Early", false], ["Late", false]], api: [["Early", false], ["Late", false]], team: [] });
 });

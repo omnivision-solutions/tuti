@@ -182,7 +182,21 @@ export function CommentActions({ ability, commentId, author, likes, liked }: { a
 }
 
 /** A comment's ⋯ menu on the team's post page: Pin (readers see it first; it replaces the one pinned) or Unpin. */
-export function CommentPinMenu({ project, number, commentId, author, pinned }: { project: string; number: number; commentId: string; author: string; pinned: boolean }) {
+export function CommentPinMenu({
+  project,
+  number,
+  commentId,
+  author,
+  current,
+}: {
+  project: string;
+  number: number;
+  commentId: string;
+  author: string;
+  /** The comment pinned as the page shows it: a teammate's pin since is kept (the save is refused). */
+  current: string | null;
+}) {
+  const pinned = current === commentId;
   const client = useTRPCClient();
   const router = useRouter();
   const inOrder = useInOrder();
@@ -199,7 +213,7 @@ export function CommentPinMenu({ project, number, commentId, author, pinned }: {
           onClick={() =>
             startTransition(async () => {
               try {
-                await inOrder(() => client.posts.pinComment.mutate({ project, number, comment: pinned ? null : commentId }));
+                await inOrder(() => client.posts.pinComment.mutate({ project, number, comment: pinned ? null : commentId, from: current }));
               } catch (error) {
                 toast.error(errorMessage(error));
                 return;

@@ -88,6 +88,7 @@ export function CommentList({
       </p>
     );
   }
+  const pinnedId = comments.find((comment) => comment.pinned)?.id ?? null;
   const items = threads<{ id: string; createdAt: Date; parentId?: string | null; comment?: CommentView; event?: StatusChangeView }>(
     [...comments.map((comment) => ({ id: comment.id, createdAt: comment.createdAt, parentId: comment.parentId, pinned: !!pins && comment.pinned, comment })), ...events.map((event) => ({ id: event.id, createdAt: event.createdAt, event }))],
     sort,
@@ -135,7 +136,7 @@ export function CommentList({
             {timeAgo(comment.createdAt, undefined, language)}
           </time>
           {pins && !comment.internal && !comment.parentId && (
-            <CommentPinMenu project={pins.project} number={pins.number} commentId={comment.id} author={comment.author.name} pinned={!!comment.pinned} />
+            <CommentPinMenu project={pins.project} number={pins.number} commentId={comment.id} author={comment.author.name} current={pinnedId} />
           )}
         </div>
         {editable ? editable(comment, text(comment)) : text(comment)}
