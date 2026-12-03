@@ -26,7 +26,7 @@ export const getPortalPreview = defineOperation({
   },
 });
 
-/** Internal: Settings → Content actions' preview, framing the docs' first listed article (or the docs' home if none). */
+/** Internal: Settings → Article page's preview, framing the docs' first listed article (or the docs' home if none). */
 export const getContentActionsPreview = defineOperation({
   name: "settings.contentActions",
   title: "Get the content actions preview",

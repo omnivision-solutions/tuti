@@ -18,7 +18,7 @@ test("Settings' menu: a setting under the product it changes, the shared groups 
     ["Portal and widget", "Branding", "Navigation", "Widget", "Domain", "SEO", "Languages", "Custom code"],
     ["Inbox", "Inbox and email", "AI replies", "Workflows", "Spam"],
     ["Feedback and changelog", "Feedback", "Changelog"],
-    ["Docs", "Docs home", "Content actions", "AI answers"],
+    ["Docs", "Docs home", "Article page", "AI answers"],
     ["AI", "Autopilot", "Screenshots"],
     ["Developers", "Integrations", "API keys and webhooks"],
   ]);

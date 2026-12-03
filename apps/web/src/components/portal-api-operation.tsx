@@ -547,7 +547,7 @@ export async function ApiOperationPage({ docs, site, page, operation }: { docs: 
   // Its description's first sentence as the lead under the title, the rest under the request.
   const descriptionLang = langOf(page.words, operation.description);
   const described = operation.description.trim() ? splitLead(await markdownDoc(operation.description), operation.title, descriptionLang) : null;
-  // Copy page and its menu, as an article's (Customize → Content actions): its Markdown, and its .md for AI tools.
+  // Copy page and its menu, as an article's (Settings → Article page): its Markdown, and its .md for AI tools.
   const actions = (
     <ArticleActions
       markdown={operationMarkdown(page.doc, operation, { base: page.reference.baseUrl ?? undefined })}
