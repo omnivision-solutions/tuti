@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { prisma } from "@tuti/db";
-import { backfillEmbeddings, detectDuplicates, grantCredits } from "@tuti/jobs";
+import { backfillEmbeddings, detectDuplicates, grantCredits, handlers } from "@tuti/jobs";
 import { DUPLICATE_CANDIDATE_MIN_SIMILARITY, DUPLICATE_MIN_SIMILARITY, DEFAULT_DUPLICATES_MODEL, TYPING_SUGGESTION_MIN_SIMILARITY } from "@tuti/shared";
 import { configFile, FAKE_OPENAI_KEY, type ModelFake, type OpenAIFake, startModelFake, startOpenAIFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
@@ -94,6 +94,26 @@ describe("after a post is created", () => {
     expect(await suggestions()).toEqual([
       expect.objectContaining({ postId: newest.id, originalId: original.id }),
     ]);
+  });
+
+  test("a post held for approval is never suggested as an original, and isn't embedded or checked itself", async () => {
+    openai.setVector("Dark mode", along(1));
+    openai.setVector("Dark theme", along(1));
+    const held = await post("Dark mode");
+    await prisma.post.update({ where: { id: held.id }, data: { heldAt: new Date() } });
+    await post("Dark theme");
+    expect(await suggestions()).toEqual([]);
+    // Held before it was embedded (as GM3 holds a new post): the backfill leaves it till it's published.
+    await prisma.postEmbedding.deleteMany({ where: { postId: held.id } });
+    await prisma.post.update({ where: { id: held.id }, data: { duplicatesCheckedAt: null } });
+    await backfillEmbeddings({ info: () => {}, warn: () => {} });
+    const unchecked = { duplicatesCheckedAt: null, embedding: null };
+    const state = () => prisma.post.findUniqueOrThrow({ where: { id: held.id }, select: { duplicatesCheckedAt: true, embedding: { select: { postId: true } } } });
+    expect(await state()).toEqual(unchecked);
+    // Nor when its post-created job runs (as for a post held as it's made).
+    await handlers.postCreated({ projectId: project.id, postId: held.id }, { info: () => {}, warn: () => {} });
+    expect(await state()).toEqual(unchecked);
+    expect(await suggestions()).toEqual([]);
   });
 
   test("posting still works when OpenAI fails, with no suggestions", async () => {

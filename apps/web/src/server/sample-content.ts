@@ -253,7 +253,7 @@ async function removeOnce(projectId: string) {
       await tx.$executeRaw`
         UPDATE post SET
           "voteCount" = (SELECT count(*) FROM vote WHERE "postId" = post.id),
-          "commentCount" = (SELECT count(*) FROM comment WHERE "postId" = post.id)
+          "commentCount" = (SELECT count(*) FROM comment WHERE "postId" = post.id AND "heldAt" IS NULL)
         WHERE id = ANY(${touched}::text[])`;
     }
     // Past Prisma's 5 seconds, as mergePosts: it may wait on the project's lock and on merges holding the posts it counts again.

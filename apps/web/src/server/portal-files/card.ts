@@ -12,7 +12,7 @@ import { articleCount, type DocsPage, docsHome, docsPage, type TabLanding } from
 import { currentPostViewer, currentReader, slugReader } from "@/server/portal-access";
 import { canReadPortal } from "@/server/auth/portal-readers";
 import { portalSite } from "@/server/portal-metadata";
-import { canSeePost, seesBoard, visiblePosts } from "@/server/post-visibility";
+import { canSeePost, PUBLISHED, seesBoard, visiblePosts } from "@/server/post-visibility";
 import { type ShareCard, shareCard } from "@/server/share-card";
 
 /**
@@ -128,7 +128,7 @@ async function feedbackCard(projectId: string, [board, post, ...more]: string[])
   if (!post) {
     const found = await prisma.board.findUnique({
       where: { projectId_slug: { projectId, slug: board } },
-      select: { name: true, postVisibility: true, off: true, _count: { select: { posts: { where: { duplicateOfId: null, ...visiblePosts(viewer) } } } } },
+      select: { name: true, postVisibility: true, off: true, _count: { select: { posts: { where: { duplicateOfId: null, ...PUBLISHED, ...visiblePosts(viewer) } } } } },
     });
     return found && seesBoard(viewer, found) ? { eyebrow: "Feedback", title: found.name, facts: found._count.posts ? [plural(found._count.posts, "idea")] : [], picture: "board" } : null;
   }
@@ -144,8 +144,9 @@ async function feedbackCard(projectId: string, [board, post, ...more]: string[])
             voteCount: true,
             visibility: true,
             authorId: true,
+            heldAt: true,
             board: { select: { name: true, off: true, postVisibility: true } },
-            _count: { select: { comments: true } },
+            _count: { select: { comments: { where: PUBLISHED } } },
           },
         });
   if (!found || !canSeePost(viewer, found)) {
@@ -165,7 +166,7 @@ async function roadmapCard(projectId: string): Promise<ShareCard> {
   // As the roadmap's columns (roadmapColumns): a public idea on a Team only board is on it too.
   const counts = await prisma.post.groupBy({
     by: ["status"],
-    where: { projectId, duplicateOfId: null, status: { in: ["PLANNED", "IN_PROGRESS"] }, ...visiblePosts(viewer) },
+    where: { projectId, duplicateOfId: null, status: { in: ["PLANNED", "IN_PROGRESS"] }, ...PUBLISHED, ...visiblePosts(viewer) },
     _count: { _all: true },
   });
   const count = (status: string) => counts.find((row) => row.status === status)?._count._all ?? 0;

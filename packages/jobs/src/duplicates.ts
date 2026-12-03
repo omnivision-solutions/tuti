@@ -27,7 +27,8 @@ export async function embedPosts(posts: PostText[]): Promise<number> {
   }
   const [existing, samples] = await Promise.all([
     prisma.postEmbedding.findMany({ where: { postId: { in: posts.map((p) => p.id) } }, select: { postId: true, contentHash: true } }),
-    prisma.post.findMany({ where: { id: { in: posts.map((p) => p.id) }, sample: true }, select: { id: true } }),
+    // Nor for one held for approval (heldAt), till it's published.
+    prisma.post.findMany({ where: { id: { in: posts.map((p) => p.id) }, OR: [{ sample: true }, { heldAt: { not: null } }] }, select: { id: true } }),
   ]);
   const hashes = new Map(existing.map((e) => [e.postId, e.contentHash]));
   const sample = new Set(samples.map((p) => p.id));
@@ -63,10 +64,11 @@ export async function embedPosts(posts: PostText[]): Promise<number> {
  */
 export async function detectDuplicates(postId: string, among?: string[]): Promise<number> {
   const [project, embedding] = await Promise.all([
-    prisma.post.findUnique({ where: { id: postId }, select: { projectId: true } }),
+    prisma.post.findUnique({ where: { id: postId }, select: { projectId: true, heldAt: true } }),
     prisma.postEmbedding.findUnique({ where: { postId }, select: { postId: true } }),
   ]);
-  if (!project || !embedding) {
+  // Held for approval: not checked (nor marked) till it's published.
+  if (!project || !embedding || project.heldAt) {
     return 0;
   }
   // The model only while the project has credits (with credits on): out of them, similarity alone.
@@ -83,6 +85,7 @@ export async function detectDuplicates(postId: string, among?: string[]): Promis
     WHERE e."postId" = ${postId}
       AND p."duplicateOfId" IS NULL
       AND op."duplicateOfId" IS NULL
+      AND op."heldAt" IS NULL
       AND op."createdAt" < p."createdAt"
       ${among ? Prisma.sql`AND o."postId" = ANY(${among})` : Prisma.empty}
     ORDER BY o.embedding <=> e.embedding

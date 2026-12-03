@@ -20,7 +20,7 @@ import {
   recordEvent,
   removePullRequest,
   RUNNING_DRAFT_TITLE,
-  SEEN_AS_SQL,
+  EMAILED_AS_SQL,
   setChangelogLine,
   storeImage,
   toApiStatus,
@@ -221,7 +221,7 @@ const entrySelect = {
   createdAt: true,
   updatedAt: true,
   sample: true,
-  posts: { select: { post: { select: { id: true, number: true, title: true, status: true, sample: true, visibility: true, voteCount: true, board: { select: { slug: true, off: true } } } } } },
+  posts: { select: { post: { select: { id: true, number: true, title: true, status: true, sample: true, visibility: true, heldAt: true, voteCount: true, board: { select: { slug: true, off: true } } } } } },
   pullRequests: { orderBy: { createdAt: "asc" }, select: { repo: true, number: true, url: true, title: true } },
 } as const;
 
@@ -252,7 +252,8 @@ async function entryView(entry: EntryRow, portal: PortalAddress, counts?: (entry
     /** The featured image (cover): a lasting link to its smallest stored size, and its size; null for none. */
     cover: lastingImage(entry.cover),
     // A real entry's real posts, a sample entry's sample ones (sample content, server/sample-content.ts, never mixes).
-    posts: entry.posts.filter(({ post }) => post.sample === entry.sample).map(({ post }) => ({ number: post.number, title: post.title, url: `${portal}${postPath(post)}` })),
+    // Never one held for approval (heldAt): not to the API, nor to webhooks.
+    posts: entry.posts.filter(({ post }) => post.sample === entry.sample && !post.heldAt).map(({ post }) => ({ number: post.number, title: post.title, url: `${portal}${postPath(post)}` })),
     /** Merged pull requests the running draft collected. */
     pullRequests: entry.pullRequests,
     /** How many readers reacted with each: thumbs_up 👍, heart ❤️, tada 🎉. */
@@ -1708,8 +1709,8 @@ export const publishChangelogEntry = defineOperation({
         select: { postId: true },
       });
       for (const { postId } of linked) {
-        const [current] = await tx.$queryRaw<{ status: PostStatus; sample: boolean; seen: PostVisibility }[]>`
-          SELECT status, sample, ${SEEN_AS_SQL} AS seen FROM post WHERE id = ${postId} FOR UPDATE`;
+        const [current] = await tx.$queryRaw<{ status: PostStatus; sample: boolean; held: boolean; seen: PostVisibility }[]>`
+          SELECT status, sample, "heldAt" IS NOT NULL AS held, ${EMAILED_AS_SQL} AS seen FROM post WHERE id = ${postId} FOR UPDATE`;
         // A sample entry completes sample posts only, and a real one real posts only, however one got linked (changelog.update refuses them).
         if (!current || sample !== current.sample || current.status === "COMPLETED" || current.status === "CLOSED") {
           continue;
@@ -1719,7 +1720,8 @@ export const publishChangelogEntry = defineOperation({
         await tx.postEvent.create({
           data: { postId, actorId: actingUserId(actor), from: current.status, to: "COMPLETED", changelogEntryId: entry.id },
         });
-        if (current.sample) {
+        // Sample content, or a post held for approval: no webhook.
+        if (current.sample || current.held) {
           continue;
         }
         const updated = await tx.post.findUniqueOrThrow({ where: { id: postId }, select: postSummarySelect });

@@ -6,7 +6,7 @@ import { visibleEntry } from "@/lib/reader-groups";
 import { canActIn } from "../membership";
 import { currentPostViewer, currentReader } from "../portal-access";
 import { boardNames } from "../portal-labels";
-import { shownBoards, visiblePosts } from "../post-visibility";
+import { PUBLISHED, shownBoards, visiblePosts } from "../post-visibility";
 import { getSession } from "../session";
 import { defineOperation } from "./define";
 import { date, person, portalBoard, POST_STATUSES, POST_VISIBILITIES } from "./portal-feedback";
@@ -89,7 +89,7 @@ export const getPortalRoadmap = defineOperation({
       // ponytail: the columns show 50 each; past that a pill counts more than its cards.
       prisma.post.groupBy({
         by: ["boardId"],
-        where: { projectId, status: { in: ROADMAP.map((c) => c.status) }, duplicateOfId: null, ...visiblePosts(viewer) },
+        where: { projectId, status: { in: ROADMAP.map((c) => c.status) }, duplicateOfId: null, ...PUBLISHED, ...visiblePosts(viewer) },
         _count: true,
       }),
     ]);

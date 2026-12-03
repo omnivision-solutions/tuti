@@ -110,6 +110,7 @@ export const getPortalPost = defineOperation({
               createdAt: true,
               asReader: true,
               parentId: true,
+              heldAt: true,
               author: { select: { id: true, name: true, image: true } },
               _count: { select: { likes: true } },
               likes: { where: { userId: me }, select: { userId: true } },
@@ -118,7 +119,7 @@ export const getPortalPost = defineOperation({
           // Its status history: from what to what, and when; not who changed it or how many were emailed.
           events: { orderBy: { createdAt: "asc" }, select: { id: true, from: true, to: true, createdAt: true } },
           project: { select: { slug: true, language: true, portalAccess: true, plan: true, team: { select: { userId: true } } } },
-          duplicateOf: { select: { number: true, title: true, visibility: true, authorId: true, board: { select: { slug: true, off: true } } } },
+          duplicateOf: { select: { number: true, title: true, visibility: true, authorId: true, heldAt: true, board: { select: { slug: true, off: true } } } },
         },
       }),
       currentPostViewer(projectId),
@@ -133,6 +134,8 @@ export const getPortalPost = defineOperation({
     if (post.duplicateOf) {
       return { ...none, merged: postPath(post.duplicateOf) };
     }
+    // Held comments (heldAt): their author's and the team's only.
+    const comments = post.comments.filter((comment) => viewer.team || !comment.heldAt || comment.author.id === viewer.userId);
     // As voting checks it: someone signed in through another project's single sign-on can't vote here.
     const voter = session && (await canActIn(session.user.id, projectId)) ? session.user.id : null;
     // Subscribe, while it may still ship, for people its shipped email can reach (postShipped's postAudience) and hasn't
@@ -153,14 +156,14 @@ export const getPortalPost = defineOperation({
       portalAddress(post.project.slug),
       // A public post on a Team only board, read by someone not on the team: the board stays unnamed, and the way back is the portal's feedback.
       post.board.postVisibility === "TEAM" && !viewer.team ? firstBoardPath(post.project.slug) : null,
-      Promise.all([mediaUrls(displayDoc(post)), mediaUrls(...post.comments.map(displayDoc))]),
+      Promise.all([mediaUrls(displayDoc(post)), mediaUrls(...comments.map(displayDoc))]),
     ]);
     // Its board as the page shows it: its name in the page's language, never its translations; a Team only board, read by
     // someone not on the team, unnamed (its slug is in the post's address already).
     const teamOnly = post.board.postVisibility === "TEAM" && !viewer.team;
     const named = (await boardNames({ language: pageLanguage ?? post.project.language, defaultLanguage: post.project.language }))(post.board);
     const board = { slug: post.board.slug, off: post.board.off, name: teamOnly ? null : named.name, lang: teamOnly ? undefined : named.lang };
-    const { votes, subscriptions, comments, events, author } = post;
+    const { votes, subscriptions, events, author } = post;
     return {
       ...none,
       // Only what the page shows: never who wrote it (their id) or who on the team owns it.
@@ -182,13 +185,14 @@ export const getPortalPost = defineOperation({
       },
       // The pinned one first (its replies stay in their order: the page puts them under it).
       comments: comments
-        .map(({ _count, likes, author: by, ...comment }) => ({
+        .map(({ _count, likes, author: by, heldAt, ...comment }) => ({
           ...comment,
           author: { name: by.name, image: by.image },
           team: team.has(by.id),
           likes: _count.likes,
           liked: likes.length > 0,
-          pinned: comment.id === post.pinnedCommentId,
+          // A held comment is never shown pinned.
+          pinned: comment.id === post.pinnedCommentId && !heldAt,
         }))
         .sort((a, b) => Number(b.pinned) - Number(a.pinned)),
       events,

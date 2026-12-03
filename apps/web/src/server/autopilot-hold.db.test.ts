@@ -436,8 +436,9 @@ test("a progress update going out by itself leaves nothing due with its status: 
   // Right after the runner's move is saved, before anything else follows it, the earlier move's run goes.
   const count = prisma.post.count.bind(prisma.post) as (...args: unknown[]) => Promise<number>;
   let ran = false;
-  vi.spyOn(prisma.post, "count").mockImplementation((async (args: { where?: { id?: string; sample?: boolean } }) => {
-    if (!ran && args?.where?.id === postId && args.where.sample === true) {
+  // postStatusChanged's first step: whether the post is sample content (or held), which reaches nobody.
+  vi.spyOn(prisma.post, "count").mockImplementation((async (args: { where?: { id?: string; OR?: unknown[] } }) => {
+    if (!ran && args?.where?.id === postId && args.where.OR !== undefined) {
       ran = true;
       await handlers.postShipped({ postId }, { info: () => {}, warn: () => {} });
     }

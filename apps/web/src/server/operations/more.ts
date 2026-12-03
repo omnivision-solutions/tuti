@@ -4,6 +4,7 @@ import { z } from "zod";
 import { PROJECT_USE_KEYS, SETUP_STEP_KEYS } from "@/lib/project-uses";
 import { MAX_PROPERTY_FORMATS, propertyFormat, type PropertyFormats, storedPropertyFormats } from "@/lib/property-formats";
 import { portalAddress } from "@/server/custom-domains";
+import { actorPostViewer, visibleComments } from "@/server/post-visibility";
 
 import { authorId, describedAuthor, guestDetails, noSuchComment, orNoSuchComment } from "./create";
 import { defineOperation, OperationError } from "./define";
@@ -372,6 +373,7 @@ export const likeComment = defineOperation({
       throw new OperationError(409, "merged", "This post was merged into another one; like its comments there instead");
     }
     const userId = await authorId(context, input.author);
+    const viewer = await actorPostViewer(context.actor, context.projectId);
     // Its comment deleted by a writer that doesn't lock the post (its author's account): "There's no such comment".
     return orNoSuchComment(input.id, () => prisma.$transaction(async (tx) => {
       // Locked as setVote locks it: a like during a merge waits for it, then finds the post merged (its comments moved).
@@ -381,7 +383,8 @@ export const likeComment = defineOperation({
         throw new OperationError(409, "merged", "This post was merged into another one; like its comments there instead");
       }
       // A comment, never a note (notes are their own table): only the team sees those.
-      const comment = await tx.comment.findFirst({ where: { id: input.id, postId: post.id }, select: { id: true } });
+      // Nor one held for approval, past its author and the team.
+      const comment = await tx.comment.findFirst({ where: { id: input.id, postId: post.id, ...visibleComments(viewer) }, select: { id: true } });
       if (!comment) {
         throw noSuchComment();
       }

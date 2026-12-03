@@ -15,6 +15,8 @@ import {
   shownBoards,
   toApiVisibility,
   VISIBILITIES,
+  PUBLISHED,
+  visibleComments,
   visiblePosts,
   visiblePostsSql,
 } from "../post-visibility";
@@ -107,7 +109,7 @@ export const listBoards = defineOperation({
     const boards = await prisma.board.findMany({
       where: { projectId, ...shownBoards(viewer) },
       orderBy: { createdAt: "asc" },
-      select: { slug: true, name: true, postVisibility: true, off: true, _count: { select: { posts: { where: { duplicateOfId: null, ...visiblePosts(viewer) } } } } },
+      select: { slug: true, name: true, postVisibility: true, off: true, _count: { select: { posts: { where: { duplicateOfId: null, ...PUBLISHED, ...visiblePosts(viewer) } } } } },
     });
     // `off`: turned off, the team's alone (only the team and its keys see one).
     return { boards: boards.map((b) => ({ slug: b.slug, name: b.name, posts: b._count.posts, postVisibility: toApiVisibility(b.postVisibility), off: b.off })) };
@@ -188,7 +190,8 @@ export async function findPost(projectId: string, number: number) {
       authorId: true,
       visibility: true,
       pinnedCommentId: true,
-      duplicateOf: { select: { number: true, authorId: true, visibility: true, board: { select: { off: true } } } },
+      heldAt: true,
+      duplicateOf: { select: { number: true, authorId: true, visibility: true, heldAt: true, board: { select: { off: true } } } },
     },
   });
   if (!post) {
@@ -348,7 +351,7 @@ export const listComments = defineOperation({
     .describe("The post's comments"),
   example: { sort: "newest" },
   run: async ({ actor, projectId }, { number, sort }) => {
-    const post = await findVisiblePost(actor, projectId, number);
+    const [post, viewer] = await Promise.all([findVisiblePost(actor, projectId, number), actorPostViewer(actor, projectId)]);
     const ofTeam = (await actorReader(actor, projectId)) === null;
     // Liked by whoever calls (a key: its creator, as it votes).
     const caller = actingUserId(actor);
@@ -356,16 +359,16 @@ export const listComments = defineOperation({
     const [comments, notes, team] = await Promise.all([
       // In the order they were written (the id breaks a tie: two in the same millisecond), as threads keeps it.
       prisma.comment.findMany({
-        where: { postId: post.id },
+        where: { postId: post.id, ...visibleComments(viewer) },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select: { ...select, asReader: true, parentId: true, _count: { select: { likes: true } }, likes: { where: { userId: caller }, select: { userId: true } } },
+        select: { ...select, asReader: true, parentId: true, heldAt: true, _count: { select: { likes: true } }, likes: { where: { userId: caller }, select: { userId: true } } },
       }),
       ofTeam ? prisma.postNote.findMany({ where: { postId: post.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select }) : [],
       prisma.teamMember.findMany({ where: { projectId }, select: { userId: true } }),
     ]);
     const teamIds = new Set(team.map((m) => m.userId));
     const all = [
-      ...comments.map((c) => ({ ...c, internal: false, pinned: c.id === post.pinnedCommentId, likes: c._count.likes, liked: c.likes.length > 0 })),
+      ...comments.map((c) => ({ ...c, internal: false, pinned: c.id === post.pinnedCommentId && !c.heldAt, likes: c._count.likes, liked: c.likes.length > 0 })),
       // The team's notes between them, in order; never replied to or liked.
       ...notes.map((n) => ({ ...n, internal: true, pinned: false, asReader: false, parentId: null, likes: 0, liked: false })),
     ];

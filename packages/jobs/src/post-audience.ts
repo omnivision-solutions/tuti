@@ -127,20 +127,26 @@ export async function audienceReach(
 /** Who sees a post outside the team: its own visibility, or Team only on a board turned off (Board.off). */
 export const seenAs = (post: { visibility: PostVisibility; board: { off: boolean } }): PostVisibility => (post.board.off ? "TEAM" : post.visibility);
 
-/** seenAs in SQL, for a post's row (`post`, unaliased), as the email claims read it under their lock. */
-export const SEEN_AS_SQL = Prisma.sql`CASE WHEN EXISTS (SELECT 1 FROM board WHERE board.id = post."boardId" AND board.off) THEN 'TEAM' ELSE post.visibility::text END`;
+/**
+ * Who a project's emails about a post may reach: seenAs, or Team only (nobody) while it's held for approval (heldAt), though
+ * its author sees it.
+ */
+export const emailedAs = (post: { visibility: PostVisibility; board: { off: boolean }; heldAt: Date | null }): PostVisibility => (post.heldAt ? "TEAM" : seenAs(post));
+
+/** emailedAs in SQL, for a post's row (`post`, unaliased), as the email claims read it under their lock. */
+export const EMAILED_AS_SQL = Prisma.sql`CASE WHEN post."heldAt" IS NOT NULL OR EXISTS (SELECT 1 FROM board WHERE board.id = post."boardId" AND board.off) THEN 'TEAM' ELSE post.visibility::text END`;
 
 /**
  * Of `ids`, who a project's email about `post` goes to (audienceReach's rule), each address once; only people who
- * may see the post (seenAs): a private post's author, nobody about a Team only one (the team isn't emailed).
+ * may see the post (emailedAs): a private post's author, nobody about a Team only one (the team isn't emailed) or a held one.
  */
 export async function postAudience(
   projectId: string,
   project: Project,
-  post: { authorId: string | null; visibility: PostVisibility; board: { off: boolean } },
+  post: { authorId: string | null; visibility: PostVisibility; heldAt: Date | null; board: { off: boolean } },
   ids: string[],
 ): Promise<Recipient[]> {
-  const visibility = seenAs(post);
+  const visibility = emailedAs(post);
   const seeing = visibility === "PUBLIC" ? ids : visibility === "PRIVATE" ? ids.filter((id) => id === post.authorId) : [];
   const seen = new Set<string>();
   const audience: Recipient[] = [];

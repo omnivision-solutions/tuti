@@ -87,8 +87,8 @@ export async function postStatusChanged(
    */
   { email = true, generation = null }: { email?: boolean; generation?: number | null } = {},
 ) {
-  // Sample content (Home's "Add sample content") reaches no webhooks, and its voters aren't emailed.
-  if ((await prisma.post.count({ where: { id: postId, sample: true } })) > 0) {
+  // Sample content (Home's "Add sample content"), or a post held for approval, reaches no webhooks, and its voters aren't emailed.
+  if ((await prisma.post.count({ where: { id: postId, OR: [{ sample: true }, { heldAt: { not: null } }] } })) > 0) {
     return;
   }
   await emitEvent(projectId, "post.status_changed", { post, previousStatus: toApiStatus(previousStatus) });

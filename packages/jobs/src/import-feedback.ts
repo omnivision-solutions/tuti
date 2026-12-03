@@ -421,7 +421,7 @@ const VOTE_REQUESTS = 10;
 /** Counts the votes and comments of these posts again, from what they have. */
 async function recount(tx: Tx, postIds: string[]) {
   await tx.$executeRaw`
-    UPDATE post SET "voteCount" = (SELECT count(*) FROM vote WHERE "postId" = post.id), "commentCount" = (SELECT count(*) FROM comment WHERE "postId" = post.id)
+    UPDATE post SET "voteCount" = (SELECT count(*) FROM vote WHERE "postId" = post.id), "commentCount" = (SELECT count(*) FROM comment WHERE "postId" = post.id AND "heldAt" IS NULL)
     WHERE id = ANY(${[...new Set(postIds)]}::text[])`;
 }
 
