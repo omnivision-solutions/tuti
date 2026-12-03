@@ -226,7 +226,7 @@ export const listUsers = defineOperation({
       filters.push(
         textCompaniesMovedAt
           ? Prisma.sql`EXISTS (SELECT 1 FROM company_member m JOIN company c ON c.id = m."companyId"
-              WHERE m."userId" = s."userId" AND c."projectId" = ${projectId} AND lower(c.name) = lower(btrim(${input.company}))) AND u."deletedAt" IS NULL`
+              WHERE m."userId" = s."userId" AND c."projectId" = ${projectId} AND ${companyKey(Prisma.sql`c.name`)} = ${companyKey(Prisma.sql`${input.company}`)}) AND u."deletedAt" IS NULL`
           : Prisma.sql`jsonb_typeof(s.attributes -> 'company') = 'string' AND s.attributes ->> 'company' = ${input.company}`,
       );
     }
@@ -534,6 +534,12 @@ export const deleteUser = defineOperation({
   },
 });
 
+/**
+ * A company's name as companies.list groups records and users.list's `company` matches them (CO1b): trimmed and
+ * lowercase, one expression for both, so they can't disagree on who's at a company.
+ */
+const companyKey = (name: Prisma.Sql) => Prisma.sql`lower(btrim(${name}))`;
+
 export const COMPANY_SORTS = ["users", "votes", "total"] as const;
 
 export const listCompanies = defineOperation({
@@ -591,9 +597,9 @@ export const listCompanies = defineOperation({
           FROM (
             SELECT DISTINCT n.name, m."userId" FROM company_member m JOIN company c ON c.id = m."companyId"
               JOIN (
-                SELECT DISTINCT ON (lower(btrim(name))) lower(btrim(name)) AS key, name FROM company WHERE "projectId" = ${projectId}
-                ORDER BY lower(btrim(name)), "createdAt", id
-              ) n ON n.key = lower(btrim(c.name))
+                SELECT DISTINCT ON (${companyKey(Prisma.sql`name`)}) ${companyKey(Prisma.sql`name`)} AS key, name FROM company WHERE "projectId" = ${projectId}
+                ORDER BY ${companyKey(Prisma.sql`name`)}, "createdAt", id
+              ) n ON n.key = ${companyKey(Prisma.sql`c.name`)}
             WHERE c."projectId" = ${projectId}
           ) m
             JOIN "user" u ON u.id = m."userId" AND u."deletedAt" IS NULL

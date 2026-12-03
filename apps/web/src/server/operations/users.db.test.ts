@@ -441,6 +441,7 @@ test("from the records, companies whose names differ only in case are one row, n
     { id: "a", name: "Ada" },
     { id: "b", name: "Bea" },
     { id: "c", name: "Cy" },
+    { id: "d", name: "Dee" },
   ]);
   await moveCompanies(true);
   const { id: older } = await call(upsertCompany, team(), { externalId: "acme-1", name: "Acme" });
@@ -451,6 +452,11 @@ test("from the records, companies whose names differ only in case are one row, n
   expect(companies).toEqual([{ name: "Acme", users: 3, votes: 0, total: null }]);
   const { users, total } = await list({ company: companies[0]!.name });
   expect([users.map((user) => user.id), total]).toEqual([["a", "b", "c"], 3]);
+  // A record named with spaces around it (no writer makes one; compared as the rest): in the same row, and listed.
+  const spaced = await prisma.company.create({ data: { projectId: project.id, externalId: "acme-3", name: " Acme " } });
+  await call(setCompanyMembers, team(), { company: spaced.id, users: ["d"] });
+  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", users: 4, votes: 0, total: null }]);
+  expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(["a", "b", "c", "d"]);
 });
 
 test.each(paths)("from $from, a company's votes count each once, though two of its users are the same person (one address, verified)", async ({ moved }) => {
