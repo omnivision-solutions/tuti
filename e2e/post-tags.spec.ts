@@ -1,0 +1,71 @@
+import { randomUUID } from "node:crypto";
+
+import { checkpoints } from "./checkpoint";
+import { APP_URL } from "./env";
+import { expect, test } from "./fixtures";
+import { apiFor, createProject, signUp, trpcRequest } from "./helpers";
+
+test("the team tags a post from its sidebar: picks one, creates one, takes one off by its chip", async ({ browser }, testInfo) => {
+  test.setTimeout(60_000);
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Tess Team");
+  await createProject(team, "Acme", slug);
+  const api = await apiFor(team, slug);
+  const { number } = await api("/posts", { board: "feature-requests", title: "Dark mode", body: "Easier on the eyes at night." });
+  await api("/tags", { name: "Billing" });
+  await api("/tags", { name: "Mobile" });
+
+  await team.setViewportSize({ width: 1280, height: 800 });
+  await team.goto(`/app/${slug}/p/${number}`);
+  const properties = team.getByRole("complementary", { name: "Properties" });
+  const tags = properties.getByRole("list", { name: "Tags" });
+  // None yet: the row is its button alone.
+  await expect(tags).toHaveCount(0);
+  await checkpoint(team, "no-tags");
+
+  // Picks one, then makes one from what's typed; the picker stays open for more.
+  await properties.getByRole("button", { name: "Add tag" }).click();
+  const box = team.getByRole("combobox", { name: "Find or create a tag" });
+  const picker = team.getByRole("listbox", { name: "Tags" });
+  await expect(picker.getByRole("option")).toHaveText(["Billing", "Mobile"]);
+  let saved = trpcRequest(team, "posts.setTags");
+  await picker.getByRole("option", { name: "Billing" }).click();
+  await saved;
+  await expect(picker.getByRole("option", { name: "Billing" })).toHaveAttribute("aria-selected", "true");
+  await box.fill("enter");
+  // Filtered as it's typed, with nothing named that: "Create".
+  await expect(picker.getByRole("option")).toHaveText(["Create “enter”"]);
+  await box.fill("Enterprise");
+  saved = trpcRequest(team, "posts.setTags");
+  await box.press("Enter");
+  await saved;
+  await expect(tags.getByRole("listitem")).toHaveText(["Billing", "Enterprise"]);
+  await checkpoint(team, "picker", { fullPage: false });
+  await team.keyboard.press("Escape");
+
+  // Takes one off by its chip's ×.
+  saved = trpcRequest(team, "posts.setTags");
+  await tags.getByRole("button", { name: "Remove tag “Billing”" }).click();
+  await saved;
+  await expect(tags.getByRole("listitem")).toHaveText(["Enterprise"]);
+
+  // Saved: still there once the page is loaded again, and Enterprise is among the project's tags.
+  await team.reload();
+  await expect(tags.getByRole("listitem")).toHaveText(["Enterprise"]);
+  await properties.getByRole("button", { name: "Add tag" }).click();
+  await expect(picker.getByRole("option")).toHaveText(["Billing", "Enterprise", "Mobile"]);
+  await expect(picker.getByRole("option", { name: "Enterprise" })).toHaveAttribute("aria-selected", "true");
+  await team.keyboard.press("Escape");
+  await checkpoint(team, "tagged-light");
+  await team.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(team, "tagged-dark");
+
+  // On a phone, in the properties' folded card.
+  await team.setViewportSize({ width: 390, height: 844 });
+  await team.getByRole("button", { name: "Show properties" }).click();
+  await expect(tags.getByRole("listitem")).toHaveText(["Enterprise"]);
+  await checkpoint(team, "phone-dark", { toasts: false });
+  await team.emulateMedia({ colorScheme: "light" });
+  await checkpoint(team, "phone-light", { toasts: false });
+});

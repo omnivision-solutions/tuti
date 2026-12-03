@@ -784,7 +784,8 @@ Use these instead of hand-rolling layout:
 - **A post's page** (the team's): its header and text in one column (up to 48rem, the page the whole width), its
   sidebar beside it from the top with a line on its left (a landmark named "Properties"): icon + label rows with no
   heading over them, each naming itself, whose values are quiet selects (`QUIET_TRIGGER`: no border until hover, the
-  chevron on hover), then Voters (their faces, three by name, "N more"; their count for screen readers only, since the
+  chevron on hover; Tags its tags as neutral chips, each with its ×, and "Add tag": the project's tags ticked in a
+  popover, filtered as it's typed, "Create “…”" for a new name), then Voters (their faces, three by name, "N more"; their count for screen readers only, since the
   meta line shows it), what shipped it, its changelog entries (Draft/Published badges), posts like it. The meta line under the
   title: number · author · age · "▲ N votes". No description shows nothing in its place, and a post with nothing on it yet shows the
   reply box alone. Its status changes read as sentences ("Olive Owner moved it to [In
