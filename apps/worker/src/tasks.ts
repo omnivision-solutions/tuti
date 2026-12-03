@@ -134,6 +134,8 @@ export function taskOptions(key: JobKey) {
     }),
     // No read starts after 8 minutes (SYNC_BUDGET_MS), and each has 15 seconds.
     ...(key === "syncApiReferences" && { executionTimeout: "10m" as const }),
+    // A big project's people, a batch at a time: past Hatchet's default 60 seconds.
+    ...(key === "moveTextCompanies" && { executionTimeout: "10m" as const }),
     ...(key === "apiReferenceChanged" && { executionTimeout: API_REFERENCE_INDEX_TIMEOUT }),
     ...(key === "screenshotSignInScan" && {
       scheduleTimeout: SIGN_IN_SCAN_QUEUE,

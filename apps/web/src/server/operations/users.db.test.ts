@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { Prisma, prisma } from "@tuti/db";
+import { moveProjectTextCompanies } from "@tuti/jobs";
 import { SignJWT } from "jose";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { z } from "zod";
@@ -318,7 +319,22 @@ test("project.update writes the formats and its other fields together: a failure
   expect([after.name, after.propertyFormats]).toEqual([project.name, {}]);
 });
 
-test("companies: the users at each (their company property), their votes on others' posts and Who's asking's total; a company lists its users", async () => {
+/**
+ * companies.list reads the text until the project's text companies are brought across (CO1b), then the records: the
+ * same data gives the same companies either way. Moved, the memberships an older release never made are made by the job.
+ */
+const paths = [
+  { from: "the text", moved: false },
+  { from: "the records", moved: true },
+];
+async function moveCompanies(moved: boolean) {
+  if (moved) {
+    await prisma.companyMember.deleteMany({ where: { company: { projectId: project.id } } });
+    await moveProjectTextCompanies(project.id);
+  }
+}
+
+test.each(paths)("companies, from $from: the users at each, their votes on others' posts and Who's asking's total; a company lists its users", async ({ moved }) => {
   await sync([
     { id: "a", name: "Ada", properties: { company: "Acme", mrr: 1200 } },
     { id: "b", name: "Bea", properties: { company: "Acme", mrr: 300 } },
@@ -327,6 +343,7 @@ test("companies: the users at each (their company property), their votes on othe
     { id: "d", name: "Dee" },
     { id: "e", name: "Eve", properties: { company: 42 } },
   ]);
+  await moveCompanies(moved);
   const userOf = async (id: string) => (await prisma.ssoIdentity.findUniqueOrThrow({ where: { projectId_externalId: { projectId: project.id, externalId: id } } })).userId;
   const post = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: 1, title: "SSO" } });
   for (const id of ["a", "b"]) {
@@ -368,20 +385,41 @@ test("companies: the users at each (their company property), their votes on othe
   }
   expect(await order("votes")).toEqual(["Globex", "Acme", "Huge", "Zeta"]);
   expect(await order("total")).toEqual(["Huge", "Zeta", "Acme", "Globex"]);
-  // A company's users: its name as it is, text only.
+  // A company's users, by the name companies.list gives.
   expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(["a", "b"]);
   expect((await list({ company: "42" })).users).toEqual([]);
+  // The text as it is; the records match it trimmed.
   await sync([{ id: "f", name: "Fay", properties: { company: "Acme " } }]);
-  expect((await list({ company: "Acme " })).users.map((user) => user.id)).toEqual(["f"]);
+  expect((await list({ company: "Acme " })).users.map((user) => user.id)).toEqual(moved ? [] : ["f"]);
+  expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(moved ? ["a", "b", "f"] : ["a", "b"]);
 });
 
-test("a company's votes count each once, though two of its users are the same person (one address, verified)", async () => {
+test("from the records, a company lists its people whatever their text's case, and neither it nor its count has a deleted user", async () => {
   await sync([
-    { id: "sam", name: "Sam", email: "e2e-sam@example.com", properties: { company: "Acme" } },
-    { id: "sam-legacy", name: "Sam (old)", email: "e2e-sam@example.com", properties: { company: "Acme" } },
+    { id: "a", name: "Ada", properties: { company: "Acme" } },
+    { id: "b", name: "Bea", properties: { company: "ACME" } },
+    { id: "c", name: "Cy", properties: { company: "acme" } },
   ]);
+  await moveCompanies(true);
+  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", users: 3, votes: 0, total: null }]);
+  expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(["a", "b", "c"]);
+  // One a release before CO1 deleted kept their membership.
+  const { userId } = await prisma.ssoIdentity.findUniqueOrThrow({ where: { projectId_externalId: { projectId: project.id, externalId: "c" } } });
+  await prisma.user.update({ where: { id: userId }, data: { deletedAt: new Date() } });
+  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", users: 2, votes: 0, total: null }]);
+  expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(["a", "b"]);
+});
+
+test.each(paths)("from $from, a company's votes count each once, though two of its users are the same person (one address, verified)", async ({ moved }) => {
+  // One address per run: the portal account below is made in both.
+  const email = `e2e-sam-${moved ? "records" : "text"}@example.com`;
+  await sync([
+    { id: "sam", name: "Sam", email, properties: { company: "Acme" } },
+    { id: "sam-legacy", name: "Sam (old)", email, properties: { company: "Acme" } },
+  ]);
+  await moveCompanies(moved);
   // Sam on the portal, with the address verified: both users' account.
-  const portal = await prisma.user.create({ data: { id: randomUUID(), name: "Sam", email: "e2e-sam@example.com", emailVerified: true } });
+  const portal = await prisma.user.create({ data: { id: randomUUID(), name: "Sam", email, emailVerified: true } });
   for (const number of [1, 2, 3]) {
     const post = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number, title: `Idea ${number}` } });
     await prisma.vote.create({ data: { postId: post.id, userId: portal.id, projectId: project.id } });

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
-import { companyWithId, saveCompany, syncUsersIn } from "@tuti/jobs";
+import { companyWithId, moveProjectTextCompanies, saveCompany, syncUsersIn } from "@tuti/jobs";
 import { SignJWT } from "jose";
 import { beforeEach, expect, test } from "vitest";
 import type { z } from "zod";
@@ -204,6 +204,48 @@ test("a deleted user leaves their companies; the companies stay", async () => {
   const bea = await prisma.ssoIdentity.findFirstOrThrow({ where: { projectId: project.id, externalId: "bea" } });
   await prisma.user.update({ where: { id: bea.userId }, data: { deletedAt: new Date() } });
   expect((await call(getCompany, team(), { company: acme.id })).users).toBe(0);
+});
+
+/** Sets someone's text `company` alone, as a release before CO1 wrote it (no membership). */
+async function writeTextAlone(id: string, company: string | undefined, projectId = project.id) {
+  const identity = await prisma.ssoIdentity.findUniqueOrThrow({ where: { projectId_externalId: { projectId, externalId: id } } });
+  await prisma.ssoIdentity.update({ where: { id: identity.id }, data: { properties: company === undefined ? {} : { company } } });
+}
+
+test("the job sets each person's text membership from their company now, skipping anyone SSO, identify or the API set; again, it changes nothing", async () => {
+  await sync([
+    { id: "ada", properties: { company: "Acme" } },
+    { id: "bea", properties: { company: "Acme" } },
+    { id: "cy", properties: { company: "Globex" } },
+    { id: "eve", properties: { company: "Acme" } },
+    { id: "fay", properties: { company: "Acme" } },
+  ]);
+  await signIn("dee", { company: { name: "Hooli" } });
+  await signIn("gus", { company: { id: "umbrella", name: "Umbrella" } }, "IDENTIFY");
+  await setMembers((await upsert({ externalId: "pied", name: "Pied" })).id, ["fay"]);
+  // What an older release left: a changed text, a cleared one, one with no membership, and texts beside other sources'.
+  await writeTextAlone("ada", "Initech");
+  await writeTextAlone("bea", undefined);
+  await prisma.companyMember.deleteMany({ where: { user: { ssoIdentity: { externalId: "eve" } }, company: { projectId: project.id } } });
+  await writeTextAlone("eve", "acme");
+  for (const id of ["dee", "fay", "gus"]) {
+    await writeTextAlone(id, "Acme");
+  }
+  // Another project's person, left by an older release too.
+  const other = await createProject(owner);
+  await call(syncUsersOperation, team(other.id), { users: [{ id: "ada", properties: { company: "Acme" } }] });
+  await prisma.companyMember.deleteMany({ where: { company: { projectId: other.id } } });
+
+  // Two at a time: seven people in four batches.
+  expect(await moveProjectTextCompanies(project.id, 2)).toBe(4);
+  const moved = ["ada → Initech by TEXT", "cy → Globex by TEXT", "dee → Hooli by SSO", "eve → Acme by TEXT", "fay → pied by API", "gus → umbrella by IDENTIFY"];
+  expect(await memberships()).toEqual(moved);
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).textCompaniesMovedAt).not.toBeNull();
+  expect(await prisma.companyMember.count({ where: { company: { projectId: other.id } } })).toBe(0);
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: other.id } })).textCompaniesMovedAt).toBeNull();
+  const before = await prisma.companyMember.findMany({ where: { company: { projectId: project.id } }, orderBy: [{ userId: "asc" }, { source: "asc" }] });
+  expect(await moveProjectTextCompanies(project.id, 2)).toBe(0);
+  expect(await prisma.companyMember.findMany({ where: { company: { projectId: project.id } }, orderBy: [{ userId: "asc" }, { source: "asc" }] })).toEqual(before);
 });
 
 /** Holds a transaction open after `work` (its locks held) until the returned `release` is called. */
