@@ -125,10 +125,15 @@ export function isOpen(hours: OfficeHours | null, now: Date): boolean {
 
 /** When the team is next in: `now` while open (and without hours: always open), else the next range's start. */
 export function nextOpen(hours: OfficeHours | null, now: Date): Date {
-  if (!hours || isOpen(hours, now)) {
+  if (!hours) {
     return now;
   }
-  const starts = openRanges(hours, now).map(([start]) => start).filter((start) => start > now.getTime());
+  const t = now.getTime();
+  const ranges = openRanges(hours, now);
+  if (ranges.some(([start, end]) => start <= t && t < end)) {
+    return now;
+  }
+  const starts = ranges.map(([start]) => start).filter((start) => start > t);
   // Never empty: the schema asks for at least one open day, and the ranges reach two weeks on.
   return starts.length > 0 ? new Date(Math.min(...starts)) : now;
 }

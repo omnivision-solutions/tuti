@@ -303,7 +303,7 @@ test("the AI handing over outside office hours tells the user, in their language
   expect(await handedByAi({ meanwhile: () => workflow("Thanks", [{ kind: "reply_text", text: "Thanks, we got it." }]) })).toEqual({ handledBy: "TEAM", replies: ["Thanks, we got it."] });
   // Past the automated replies' cap: nothing more (the set reply is the conversation's start's).
   const capped = (id: string) =>
-    prisma.conversationMessage.createMany({ data: Array.from({ length: AUTOMATED_REPLIES_PER_HOUR }, () => ({ projectId, conversationId: id, author: "AI" as const, channel: "API" as const, body: "An answer" })) });
+    prisma.conversationMessage.createMany({ data: Array.from({ length: AUTOMATED_REPLIES_PER_HOUR }, () => ({ projectId, conversationId: id, author: "AI" as const, channel: "API" as const, body: "An answer", createdAt: new Date() })) });
   expect((await handedByAi({ meanwhile: capped })).replies.filter((reply) => reply !== "An answer")).toEqual(["Thanks, we got it."]);
   // Kept with the AI by Don't hand over (after Thanks, which decides nothing): nobody's away from it.
   const kept = await handedByAi({ meanwhile: () => workflow("Keep", [{ kind: "dont_hand_over" }]) });

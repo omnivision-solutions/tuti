@@ -1,5 +1,5 @@
 import { Prisma, type PostStatus, prisma } from "@tuti/db";
-import { isOpen, nextOpen, storedOfficeHours } from "@tuti/shared";
+import { nextOpen, storedOfficeHours } from "@tuti/shared";
 
 import { postPath } from "@/lib/post-urls";
 import type { Reader } from "@/lib/read-access";
@@ -64,8 +64,9 @@ export const usualReplyMs = perProject(medianFirstReplyMs);
  */
 export async function backAt(projectId: string, now = new Date()): Promise<string | null> {
   const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { officeHours: true } });
-  const hours = storedOfficeHours(project.officeHours);
-  return isOpen(hours, now) ? null : nextOpen(hours, now).toISOString();
+  // nextOpen is `now` while open (one pass over the hours).
+  const back = nextOpen(storedOfficeHours(project.officeHours), now);
+  return back.getTime() === now.getTime() ? null : back.toISOString();
 }
 
 // Conversations by project_id (with spam, its index's start); each one's messages by conversation and time, its index.
