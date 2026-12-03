@@ -389,9 +389,9 @@ test.each(paths)("companies, from $from: the users at each, their votes on other
   // A company's users, by the name companies.list gives.
   expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(["a", "b"]);
   expect((await list({ company: "42" })).users).toEqual([]);
-  // The text as it is; the records match it trimmed.
+  // The text as it is; the records as a text company is matched: trimmed, lowercase.
   await sync([{ id: "f", name: "Fay", properties: { company: "Acme " } }]);
-  expect((await list({ company: "Acme " })).users.map((user) => user.id)).toEqual(moved ? [] : ["f"]);
+  expect((await list({ company: "Acme " })).users.map((user) => user.id)).toEqual(moved ? ["a", "b", "f"] : ["f"]);
   expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(moved ? ["a", "b", "f"] : ["a", "b"]);
 });
 
@@ -404,6 +404,8 @@ test("from the records, a company lists its people whatever their text's case, a
   await moveCompanies(true);
   expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", users: 3, votes: 0, total: null }]);
   expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(["a", "b", "c"]);
+  // By the text a caller holds for one of them, too.
+  expect((await list({ company: "ACME" })).users.map((user) => user.id)).toEqual(["a", "b", "c"]);
   // One a release before CO1 deleted kept their membership.
   const { userId } = await prisma.ssoIdentity.findUniqueOrThrow({ where: { projectId_externalId: { projectId: project.id, externalId: "c" } } });
   await prisma.user.update({ where: { id: userId }, data: { deletedAt: new Date() } });

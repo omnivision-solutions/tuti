@@ -293,6 +293,34 @@ test("the job moves the projects with the fewest people first, so a big one hold
   expect(await movedAt(big.id)).not.toBeNull();
 });
 
+test("the job's batch, aborted for a deadlock with a sync making the same company, is run again", async () => {
+  await sync([{ id: "ada" }]);
+  await writeTextAlone("ada", "Zed");
+  // Another writer makes Zed (uncommitted), the job waits on it while holding Ada, then the writer wants Ada.
+  let made!: () => void;
+  const making = new Promise<void>((resolve) => (made = resolve));
+  const writer = prisma
+    .$transaction(
+      async (tx) => {
+        await tx.$executeRaw`INSERT INTO company (id, "projectId", name, "updatedAt") VALUES (${randomUUID()}, ${project.id}, 'Zed', now())`;
+        made();
+        await untilWaitingOnLock();
+        await tx.$queryRaw`SELECT id FROM sso_identity WHERE "projectId" = ${project.id} AND "externalId" = 'ada' FOR UPDATE`;
+      },
+      { timeout: 20_000 },
+    )
+    .catch(() => {});
+  await making;
+  await moveProjectTextCompanies(project.id);
+  await writer;
+  expect(await memberships()).toEqual(["ada → Zed by TEXT"]);
+});
+
+test("a second call while the job runs joins that run", async () => {
+  const [first, second] = await Promise.all([handlers.moveTextCompanies({}, { info: () => {}, warn: () => {} }), handlers.moveTextCompanies({}, { info: () => {}, warn: () => {} })]);
+  expect(second).toBe(first);
+});
+
 test("two first sign-ins at once naming the same company make one company with both people", async () => {
   const first = await heldOpen((tx) => syncUsersIn(tx, project.id, [{ externalId: "ada", companies: { source: "SSO", companies: [{ name: "Acme" }] } }]));
   const second = signIn("bea", { company: { name: "acme" } });

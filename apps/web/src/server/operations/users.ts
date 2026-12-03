@@ -219,13 +219,14 @@ export const listUsers = defineOperation({
       filters.push(Prisma.sql`(s."externalId" = ${input.q} OR s.email ILIKE ${like} OR u.name ILIKE ${like})`);
     }
     if (input.company) {
-      // As companies.list has them: its records' members once the project's text companies are brought across (CO1b),
-      // else the text.
+      // As companies.list has them: once the project's text companies are brought across (CO1b), the members of its
+      // records of that name, compared as a text company is matched (trimmed, lowercase), so the text a caller holds for
+      // someone still finds them; else the text.
       const { textCompaniesMovedAt } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { textCompaniesMovedAt: true } });
       filters.push(
         textCompaniesMovedAt
           ? Prisma.sql`EXISTS (SELECT 1 FROM company_member m JOIN company c ON c.id = m."companyId"
-              WHERE m."userId" = s."userId" AND c."projectId" = ${projectId} AND c.name = ${input.company}) AND u."deletedAt" IS NULL`
+              WHERE m."userId" = s."userId" AND c."projectId" = ${projectId} AND lower(c.name) = lower(btrim(${input.company}))) AND u."deletedAt" IS NULL`
           : Prisma.sql`jsonb_typeof(s.attributes -> 'company') = 'string' AND s.attributes ->> 'company' = ${input.company}`,
       );
     }

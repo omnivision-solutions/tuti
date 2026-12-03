@@ -200,19 +200,26 @@ async function moveBatch(tx: Prisma.TransactionClient, projectId: string, after:
   return { rows, changed };
 }
 
+/** A run of moveTextCompanies still going in this process, which another call (the inline timer's next) joins. */
+let moving: Promise<{ projects: number; changed: number }> | null = null;
+
 /**
  * The job (move-text-companies): moves every project not moved yet (moveProjectTextCompanies), one at a time, those
- * with the fewest people first, so a huge one holds up no other.
+ * with the fewest people first, so a huge one holds up no other. A call while a run is going joins it (on Hatchet, the
+ * task's concurrency keeps to one run).
  * ponytail: a project starts again from its first person on each run until it's marked; keep a cursor per project if
  * one ever takes past the task's hour (millions of people).
  */
-export async function moveTextCompanies(): Promise<{ projects: number; changed: number }> {
-  const due = await prisma.$queryRaw<{ id: string }[]>`
-    SELECT p.id FROM project p WHERE p."textCompaniesMovedAt" IS NULL
-    ORDER BY (SELECT count(*) FROM sso_identity s WHERE s."projectId" = p.id), p.id`;
-  let changed = 0;
-  for (const { id } of due) {
-    changed += await moveProjectTextCompanies(id);
-  }
-  return { projects: due.length, changed };
+export function moveTextCompanies(): Promise<{ projects: number; changed: number }> {
+  moving ??= (async () => {
+    const due = await prisma.$queryRaw<{ id: string }[]>`
+      SELECT p.id FROM project p WHERE p."textCompaniesMovedAt" IS NULL
+      ORDER BY (SELECT count(*) FROM sso_identity s WHERE s."projectId" = p.id), p.id`;
+    let changed = 0;
+    for (const { id } of due) {
+      changed += await moveProjectTextCompanies(id);
+    }
+    return { projects: due.length, changed };
+  })().finally(() => (moving = null));
+  return moving;
 }
