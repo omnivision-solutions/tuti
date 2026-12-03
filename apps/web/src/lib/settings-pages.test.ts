@@ -17,7 +17,7 @@ test("Settings' menu: a setting under the product it changes, the shared groups 
     ["Users and access", "Access", "Single sign-on", "User properties", "Groups"],
     ["Portal and widget", "Branding", "Navigation", "Widget", "Domain", "SEO", "Languages", "Custom code"],
     ["Inbox", "Inbox and email", "AI replies", "Workflows", "Spam"],
-    ["Feedback and changelog", "Who's asking", "Changelog"],
+    ["Feedback and changelog", "Feedback", "Changelog"],
     ["Docs", "Docs home", "Content actions", "AI answers"],
     ["AI", "Autopilot", "Screenshots"],
     ["Developers", "Integrations", "API keys and webhooks"],
@@ -35,5 +35,5 @@ test("without AI on the server, AI replies and Autopilot leave the menu; AI answ
   expect(groups.AI).toEqual(["Screenshots"]);
   expect(groups.Docs).toContain("AI answers");
   // Its covers need no AI.
-  expect(groups["Feedback and changelog"]).toEqual(["Who's asking", "Changelog"]);
+  expect(groups["Feedback and changelog"]).toEqual(["Feedback", "Changelog"]);
 });

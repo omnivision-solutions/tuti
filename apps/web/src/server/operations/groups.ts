@@ -135,25 +135,26 @@ export async function numberPropertyNames(projectId: string): Promise<string[]> 
 }
 
 /**
- * Settings → Feedback and changelog → Who's asking, page-shaped (internal): the property Feedback totals over each post's voters (null:
- * none), the users' number properties to pick from, and how the team shows each property.
+ * Settings → Feedback and changelog → Feedback's "Value of a post", page-shaped (internal): the property Feedback totals over each post's voters (null:
+ * none), the users' number properties to pick from, how the team shows each property, and how many boards the project has
+ * (every one, a board turned off too: the page's way to Feedback → Boards says so).
  */
 export const getAskingSettings = defineOperation({
   name: "settings.asking",
   title: "Get Who's asking",
-  summary: "Settings → Who's asking: the property totalled over each post's voters, the users' number properties, and their formats.",
+  summary: "Settings → Feedback's Value of a post: the property totalled over each post's voters, the users' number properties, and their formats.",
   method: "GET",
   internal: true,
   scope: "read",
   access: "admin",
   input: z.object({}),
-  output: z.object({ property: z.string().nullable(), properties: z.array(z.string()), formats: z.record(z.string(), propertyFormat) }),
+  output: z.object({ property: z.string().nullable(), properties: z.array(z.string()), formats: z.record(z.string(), propertyFormat), boards: z.number() }),
   run: async ({ projectId }) => {
     const [project, properties] = await Promise.all([
-      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { askingProperty: true, propertyFormats: true } }),
+      prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { askingProperty: true, propertyFormats: true, _count: { select: { boards: true } } } }),
       numberPropertyNames(projectId),
     ]);
-    return { property: project.askingProperty, properties, formats: storedPropertyFormats(project.propertyFormats) };
+    return { property: project.askingProperty, properties, formats: storedPropertyFormats(project.propertyFormats), boards: project._count.boards };
   },
 });
 

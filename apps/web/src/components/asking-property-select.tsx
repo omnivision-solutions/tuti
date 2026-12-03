@@ -14,7 +14,7 @@ const NONE = "none";
 const valueOf = (name: string) => `property:${name}`;
 
 /**
- * Settings → Feedback and changelog → Who's asking: the property Feedback totals over each post's voters, saved as it's picked. While
+ * Settings → Feedback and changelog → Feedback's "Value of a post": the property Feedback totals over each post's voters, saved as it's picked. While
  * it's None, the first of the users' amounts (a number or money as the team set it, else not an id or a time:
  * suggestedAsking) is the first property in the list, marked Suggested; it's the team's to pick, so it isn't set.
  */

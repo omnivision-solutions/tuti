@@ -1,4 +1,4 @@
-import { BoxesIcon, CameraIcon, CodeXmlIcon, CreditCardIcon, DownloadIcon, GitPullRequestArrowIcon, GlobeIcon, HandCoinsIcon, InboxIcon, KeyRoundIcon, LanguagesIcon, MessagesSquareIcon, PenLineIcon, PlugIcon, Settings2Icon, ShieldBanIcon, ShieldIcon, SparklesIcon, TablePropertiesIcon, UsersIcon, WorkflowIcon } from "lucide-react";
+import { BoxesIcon, CameraIcon, CodeXmlIcon, CreditCardIcon, DownloadIcon, GitPullRequestArrowIcon, GlobeIcon, InboxIcon, KeyRoundIcon, LanguagesIcon, LightbulbIcon, MessagesSquareIcon, PenLineIcon, PlugIcon, Settings2Icon, ShieldBanIcon, ShieldIcon, SparklesIcon, TablePropertiesIcon, UsersIcon, WorkflowIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { aiEnabled, codeChangesEnabled } from "@tuti/shared";
 
@@ -62,7 +62,7 @@ export function settingsGroups(slug: string, admin: boolean): SettingsGroup[] {
     {
       title: "Feedback and changelog",
       pages: [
-        { title: "Who's asking", href: at("asking"), icon: <HandCoinsIcon aria-hidden /> },
+        { title: "Feedback", href: at("feedback"), icon: <LightbulbIcon aria-hidden /> },
         { title: "Changelog", href: at("changelog"), icon: <PenLineIcon aria-hidden /> },
       ],
     },
