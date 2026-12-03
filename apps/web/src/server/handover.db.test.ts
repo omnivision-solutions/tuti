@@ -272,10 +272,10 @@ test("the AI handing over outside office hours tells the user, in their language
   const allDay = [{ start: "00:00", end: "24:00" }];
   const away = { timeZone: "UTC", days: { [WEEKDAYS[(new Date().getUTCDay() + 3) % 7]!]: allDay } };
   /** A conversation the AI has, with a new message from the user it hands over. */
-  const handedByAi = async ({ language = null, pageLanguage, user = "free-1", meanwhile }: { language?: string | null; pageLanguage?: string; user?: string; meanwhile?: () => Promise<unknown> } = {}) => {
+  const handedByAi = async ({ language = null, pageLanguage, user = "free-1", meanwhile }: { language?: string | null; pageLanguage?: string; user?: string; meanwhile?: (id: string) => Promise<unknown> } = {}) => {
     const number = await start(user);
-    await meanwhile?.();
     const { id } = await conversation(number);
+    await meanwhile?.(id);
     await prisma.conversation.update({ where: { id }, data: { handledBy: "AI", language } });
     const message = await addMessage(id, projectId, { author: "USER", authorId: null, channel: "API", body: "Can someone help?", pageLanguage });
     await handOver(projectId, id, message.id, "user_asked", { onlyFromAi: true });
@@ -294,6 +294,10 @@ test("the AI handing over outside office hours tells the user, in their language
   await prisma.project.update({ where: { id: projectId }, data: { officeHours: away } });
   // A workflow made after the conversation started, so its set reply is this handover's.
   expect(await handedByAi({ meanwhile: () => workflow("Thanks", [{ kind: "reply_text", text: "Thanks, we got it." }]) })).toEqual({ handledBy: "TEAM", replies: ["Thanks, we got it."] });
+  // Past the automated replies' cap: nothing more (the set reply is the conversation's start's).
+  const capped = (id: string) =>
+    prisma.conversationMessage.createMany({ data: Array.from({ length: AUTOMATED_REPLIES_PER_HOUR }, () => ({ projectId, conversationId: id, author: "AI" as const, channel: "API" as const, body: "An answer" })) });
+  expect((await handedByAi({ meanwhile: capped })).replies.filter((reply) => reply !== "An answer")).toEqual(["Thanks, we got it."]);
 });
 
 test("a handover that fails gives the conversation to the team, so its user's message is told", async () => {
