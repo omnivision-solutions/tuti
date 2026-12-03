@@ -4,9 +4,9 @@ import { PortalSettingsPane } from "@/components/portal-settings-pane";
 import { ContentActionsSettings } from "@/components/docs-look-settings";
 import { serverCaller } from "@/server/trpc/server";
 
-export const metadata: Metadata = { title: "Content actions · Settings" };
+export const metadata: Metadata = { title: "Article page · Settings" };
 
-/** Settings → Docs → Content actions: what readers can do with an article, beside one of the docs' articles. */
+/** Settings → Docs → Article page: what readers can do with an article, beside one of the docs' articles. */
 export default async function ContentActionsPage(props: PageProps<"/app/[project]/settings/content-actions">) {
   const { project: slug } = await props.params;
   const trpc = await serverCaller();
