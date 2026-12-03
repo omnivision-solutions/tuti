@@ -324,7 +324,7 @@ test("a sign-in taking a company over while another sign-in joins it, each then 
   const m = await heldOpen((tx) => saveCompany(tx, project.id, { id: "m", name: "M", properties: { plan: "pro" } }));
   const first = signIn("ada", { companies: [{ id: "acme", name: "Acme" }, { id: "b", name: "B" }, { id: "m", name: "M" }] });
   await untilWaitingOnLock();
-  const second = signIn("bea", { companies: [{ id: "b", name: "B" }, { name: "Acme" }] });
+  const second = signIn("bea", { companies: [{ name: "B", domain: "b.com" }, { name: "Acme" }] });
   await untilWaitingOnLock(2);
   m.release();
   await m.transaction;
