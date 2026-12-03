@@ -156,8 +156,10 @@ export const pinComment = defineOperation({
     // Its comment deleted meanwhile by a writer that doesn't lock the post (its author's account): "There's no such comment".
     return orNoSuchComment(input.comment ?? "", () => prisma.$transaction(async (tx) => {
       // Locked as a merge locks it: a pin during a merge waits for it, then finds the post merged (its comments moved).
+      // A pinned comment held for approval is shown as no pin, so it's none here too: `from: null` replaces it.
       const [locked] = await tx.$queryRaw<{ duplicateOfId: string | null; pinnedCommentId: string | null }[]>`
-        SELECT "duplicateOfId", "pinnedCommentId" FROM post WHERE id = ${post.id} FOR NO KEY UPDATE`;
+        SELECT p."duplicateOfId", CASE WHEN c."heldAt" IS NULL THEN p."pinnedCommentId" END AS "pinnedCommentId"
+        FROM post p LEFT JOIN comment c ON c.id = p."pinnedCommentId" WHERE p.id = ${post.id} FOR NO KEY UPDATE OF p`;
       if (locked?.duplicateOfId) {
         throw new OperationError(409, "merged", "This post was merged into another one; pin a comment there instead");
       }

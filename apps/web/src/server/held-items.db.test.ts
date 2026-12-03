@@ -269,6 +269,8 @@ test("a held comment is never pinned, liked or replied to by anyone else", async
   expect((await call(getTeamPost, f.as(f.owner), { number: 1 })).post.comments.find((c) => c.body === "Held remark")).toMatchObject({ pinned: false });
   actAs(f.bob);
   expect((await call(getPortalPost, f.as(f.bob), { number: 1 })).comments.find((c) => c.body === "Held remark")).toMatchObject({ pinned: false });
+  // Shown as no pin: the team pins another from there.
+  expect(await call(pinComment, f.key, { number: 1, comment: f.reply.id, from: null })).toEqual({ comment: f.reply.id });
   await expect(call(likeComment, f.as(f.carol), { number: 1, id: f.remark.id, liked: true })).rejects.toMatchObject({ status: 404 });
   await expect(call(createComment, f.as(f.carol), { number: 1, body: "Agreed", replyTo: f.remark.id })).rejects.toMatchObject({ status: 404 });
 });
