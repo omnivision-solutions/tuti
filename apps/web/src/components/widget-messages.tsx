@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useWidgetSignIn } from "@/components/widget-feedback";
 import { FAILED, ListStatus, LOADING } from "@/components/widget-list-status";
-import { backAtParts, replyTimeUnit, subjectFrom, timeAgo } from "@/lib/format";
+import { backAtParts, replyTimeUnit, replyWhere, subjectFrom, timeAgo } from "@/lib/format";
 import { useLocale, useTranslations } from "next-intl";
 import { keepFocus } from "@/lib/keep-focus";
 import { askedBy, loadOrder } from "@/lib/load-order";
@@ -676,21 +676,6 @@ function Composer({
   );
 }
 
-/**
- * "We'll reply here, usually in a few minutes. If you've left by then, we'll email you at …": where the team's reply comes,
- * and when; away (office hours), "We'll reply here. Back tomorrow at 9:00 AM." in the reader's zone.
- */
-function replyWhere(email: string | null, ms: number | null, back: Date | null, t: ReturnType<typeof useTranslations<"widget">>, language: string) {
-  const now = new Date();
-  const away = back !== null && back > now;
-  const here = away
-    ? t("replyHereBack", { back: t("backAt", backAtParts(back, now, language)) })
-    : ms === null
-      ? t("replyHere")
-      : t("replyHereIn", { when: t("replyWhen", replyTimeUnit(ms)) });
-  return email ? `${here} ${away || ms !== null ? t("emailIfLeftByThen", { email }) : t("emailIfLeft", { email })}` : here;
-}
-
 function BackButton({ onBack }: { onBack: () => void }) {
   const t = useTranslations("widget");
   return (
@@ -930,7 +915,7 @@ function Conversation({
         {opened?.answering
           ? t("answering")
           : opened?.awaitingReply && !opened.withAi && opened.messages.findLast((m) => !m.ai)?.fromTeam === false
-            ? replyWhere(opened.emailedTo, opened.replyMs, opened.backAt === null ? null : new Date(opened.backAt), t, language)
+            ? replyWhere(opened.emailedTo, opened.replyMs, opened.backAt === null ? null : new Date(opened.backAt), new Date(), language, t)
             : ""}
       </p>
       {opened && (

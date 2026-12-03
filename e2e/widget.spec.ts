@@ -3315,12 +3315,13 @@ test("the widget's Home: help first with suggested articles, a message to the te
   const weekday = new Intl.DateTimeFormat("en", { timeZone: "UTC", weekday: "long" }).format(backDay);
   const day = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][backDay.getUTCDay()]!;
   await api("/office-hours", { hours: { timeZone: "UTC", days: { [day]: [{ start: "00:00", end: "00:01" }] } } }, "PATCH");
-  const reopenMessages = async () => {
+  // Home's "Send us a message" says so too.
+  const reopenMessages = async (line: string) => {
     await tabs.getByRole("link", { name: "Home" }).click();
-    await expect(message).toBeVisible();
+    await expect(message).toContainText(line);
     await tabs.getByRole("link", { name: "Messages" }).click();
   };
-  await reopenMessages();
+  await reopenMessages(`Back ${weekday} at 12:00 AM`);
   await expect(theTeam).toContainText(`Back ${weekday} at 12:00 AM`);
   await expect(theTeam).not.toContainText("Usually replies");
   await expect(widget.locator('[data-slot="skeleton"]')).toHaveCount(0);
@@ -3330,7 +3331,7 @@ test("the widget's Home: help first with suggested articles, a message to the te
   await visitor.emulateMedia({ colorScheme: "light" });
   // Always open again: the usual reply time on the next read.
   await api("/office-hours", { hours: null }, "PATCH");
-  await reopenMessages();
+  await reopenMessages("Usually replies in under an hour");
   await expect(theTeam).toContainText("Usually replies in under an hour");
 
   // Someone the page signs in posts an idea; the team plans it.

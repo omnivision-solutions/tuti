@@ -1,6 +1,9 @@
 import { dateLocale } from "@tuti/shared/dates";
+import type { useTranslations } from "next-intl";
 
 import { formatOf, formatProperty, propertyLabel, type PropertyFormats } from "./property-formats";
+
+type WidgetT = ReturnType<typeof useTranslations<"widget">>;
 
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
@@ -204,6 +207,20 @@ export function backAtParts(back: Date, now: Date, language: string, timeZone?: 
   const day = new Intl.DateTimeFormat(language, { timeZone, ...(days > 6 ? { day: "numeric", month: "short" } : { weekday: "long" }) }).format(back);
   const time = new Intl.DateTimeFormat(language, { timeZone, hour: "numeric", minute: "2-digit" }).format(back);
   return { when: days <= 0 ? "today" : days === 1 ? "tomorrow" : days > 6 ? "date" : "weekday", day, time };
+}
+
+/**
+ * "We'll reply here, usually in a few minutes. If you've left by then, we'll email you at …": where the team's reply comes,
+ * and when; away (office hours, `back` still to come), "We'll reply here. Back tomorrow at 9:00 AM." in the reader's zone.
+ */
+export function replyWhere(email: string | null, ms: number | null, back: Date | null, now: Date, language: string, t: WidgetT): string {
+  const away = back !== null && back > now;
+  const here = away
+    ? t("replyHereBack", { back: t("backAt", backAtParts(back, now, language)) })
+    : ms === null
+      ? t("replyHere")
+      : t("replyHereIn", { when: t("replyWhen", replyTimeUnit(ms)) });
+  return email ? `${here} ${away || ms !== null ? t("emailIfLeftByThen", { email }) : t("emailIfLeft", { email })}` : here;
 }
 
 /** replyTime's steps as message values (`widget.usuallyReplies`), for the widget's words in its reader's language. */

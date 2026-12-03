@@ -46,7 +46,7 @@ import { DEFAULT_LANGUAGE } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "@/components/ui/avatar";
 import { boardTexts } from "@/lib/board-texts";
-import { formatDate, replyTimeUnit, timeAgo } from "@/lib/format";
+import { formatDate, timeAgo } from "@/lib/format";
 import { RichText } from "@tuti/content/react";
 
 export const metadata: Metadata = { robots: { index: false } };
@@ -268,7 +268,7 @@ async function Home({
   messages,
   docs,
   feedback,
-  team: { faces, replyMs },
+  team: { faces, replyMs, backAt },
 }: {
   home: Awaited<ReturnType<Awaited<ReturnType<typeof serverCaller>>["widget"]["home"]>>;
   messages: boolean;
@@ -333,7 +333,7 @@ async function Home({
             )}
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="font-medium">{t("sendMessage")}</span>
-              {replyMs !== null && <span className="text-sm text-muted-foreground">{t("usuallyReplies", replyTimeUnit(replyMs))}</span>}
+              <TeamReplyLine replyMs={replyMs} backAt={backAt} />
             </span>
             <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           </Link>
