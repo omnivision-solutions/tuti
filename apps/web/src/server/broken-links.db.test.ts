@@ -293,3 +293,9 @@ test("a run with more links than Postgres takes bind parameters keeps those it d
   await check();
   expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(1);
 });
+
+test("a docs link with a query is looked up without it, and reported as written", async () => {
+  await article("guide", [portal("/docs/nowhere?utm_source=email"), portal("/docs/guide?utm_source=email#top")]);
+  await check();
+  expect(await listed()).toEqual([{ url: portal("/docs/nowhere?utm_source=email"), kind: "internal", status: 404, article: "guide" }]);
+});

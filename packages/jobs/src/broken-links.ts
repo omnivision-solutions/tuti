@@ -168,8 +168,9 @@ async function check(projectId: string): Promise<JobResult> {
   const links: Link[] = [];
   for (const article of articles) {
     for (const url of article.content ? docLinks(article.content as Doc) : []) {
-      const docs = portalDocsLink(url, addresses);
       const parsed = URL.parse(url);
+      // Looked up without its query (?utm_source=…) and #heading, which the portal's page ignores; reported as written.
+      const docs = parsed && portalDocsLink(`${parsed.origin}${parsed.pathname}`, addresses);
       if (docs) {
         links.push({ articleId: article.id, url, kind: "INTERNAL", slug: docs.slug });
       } else if (parsed && (parsed.protocol === "https:" || parsed.protocol === "http:") && !onPortal(parsed)) {
@@ -213,7 +214,12 @@ async function check(projectId: string): Promise<JobResult> {
     const id = rows.get(key);
     if (id) {
       const group = `${link.kind} ${status}`;
-      again.set(group, { kind: link.kind, status, ids: [...(again.get(group)?.ids ?? []), id] });
+      const ids = again.get(group)?.ids;
+      if (ids) {
+        ids.push(id);
+      } else {
+        again.set(group, { kind: link.kind, status, ids: [id] });
+      }
     } else {
       const urlHash = createHash("md5").update(link.url).digest("hex");
       added.push({ projectId, articleId: link.articleId, url: link.url, urlHash, kind: link.kind, status, firstSeenAt: now, lastSeenAt: now });
