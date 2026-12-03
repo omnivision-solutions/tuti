@@ -12,26 +12,18 @@ import { PROJECT_USE_KEYS, PROJECT_USES, type ProjectUse } from "@/lib/project-u
 /**
  * Settings → General's "What you use" row (project.update's `uses`, the first run's picks), saved by the page's "Save
  * changes". None saved means all four, as everywhere it's read, and none is never saved from here: the last one
- * ticked can't be unticked.
+ * ticked can't be unticked. The boxes start from what's saved: the page gives it a new key when that changes (a save
+ * here or in another tab), and they wait while a save runs, so no tick is made on top of one.
  */
 export function ProjectUsesForm({ projectSlug, uses }: { projectSlug: string; uses: string[] }) {
   const trpc = useTRPCClient();
   const router = useRouter();
   const saved = uses.length > 0 ? PROJECT_USE_KEYS.filter((key) => uses.includes(key)) : PROJECT_USE_KEYS;
   const [ticked, setTicked] = useState<ProjectUse[]>(saved);
-  // Saved elsewhere meanwhile (another tab), the boxes follow where they aren't changed here; after this tab's own
-  // save, what's ticked since stays.
-  const [was, setWas] = useState(saved.join());
-  if (was !== saved.join()) {
-    setWas(saved.join());
-    if (ticked.join() === was) {
-      setTicked(saved);
-    }
-  }
   // The form's one field: a disabled box (the last one ticked) is left out of a form's data.
   const field = useRef<HTMLInputElement>(null);
   useFieldChanged(field, ticked.join());
-  const { form } = useCustomizeForm({
+  const { form, pending } = useCustomizeForm({
     saved: [["uses", saved.join()]],
     save: async (_prev, formData) => {
       try {
@@ -47,7 +39,7 @@ export function ProjectUsesForm({ projectSlug, uses }: { projectSlug: string; us
     },
   });
   return (
-    <SettingRow label="What you use" description="Home shows the steps and numbers for these.">
+    <SettingRow label="What you use" description="Home shows the steps and numbers for these." info="At least one stays ticked.">
       <form {...form}>
         <input ref={field} type="hidden" name="uses" value={ticked.join()} />
         <fieldset>
@@ -58,7 +50,7 @@ export function ProjectUsesForm({ projectSlug, uses }: { projectSlug: string; us
                 <input
                   type="checkbox"
                   checked={ticked.includes(key)}
-                  disabled={ticked.length === 1 && ticked[0] === key}
+                  disabled={pending || (ticked.length === 1 && ticked[0] === key)}
                   onChange={(event) => setTicked(PROJECT_USE_KEYS.filter((use) => (use === key ? event.target.checked : ticked.includes(use))))}
                   className="size-4 accent-primary"
                 />

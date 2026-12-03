@@ -33,7 +33,8 @@ export default async function GeneralSettingsPage(props: PageProps<"/app/[projec
             Change
           </Link>
         </SettingRow>
-        <ProjectUsesForm projectSlug={slug} uses={uses} />
+        {/* Keyed by what's saved: saved again (here or in another tab), its boxes start from that. */}
+        <ProjectUsesForm key={uses.join()} projectSlug={slug} uses={uses} />
       </SettingsCard>
     </SettingsPane>
   );

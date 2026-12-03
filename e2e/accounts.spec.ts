@@ -510,6 +510,20 @@ test("an owner unticks a part in Settings → General's What you use, and Home's
   await expect(use(olive, "Changelog")).toBeDisabled();
   await use(olive, "Docs").check();
   await expect(use(olive, "Changelog")).toBeEnabled();
+  // While a save runs the boxes wait: nothing is ticked on top of it.
+  let releaseSave = () => {};
+  const saveHeld = new Promise<void>((resolve) => (releaseSave = resolve));
+  await olive.route((url) => url.pathname.endsWith("/api/trpc/project.update"), async (route) => {
+    await saveHeld;
+    await route.continue();
+  });
+  await save(olive).click();
+  await expect(olive.getByRole("button", { name: "Saving…" })).toBeVisible();
+  await expect(use(olive, "Docs")).toBeDisabled();
+  releaseSave();
+  await expect(save(olive)).toBeDisabled();
+  await expect(use(olive, "Docs")).toBeEnabled();
+  await expect(use(olive, "Feedback")).not.toBeChecked();
 });
 
 test("someone signs up from a portal, signs out and signs back in there; their password is typed on the app", async ({ browser }, testInfo) => {
