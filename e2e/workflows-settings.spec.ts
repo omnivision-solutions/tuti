@@ -184,7 +184,7 @@ test("an owner sees the path in Settings → Workflows, reorders a trigger's wor
   await checkpoint(owner, "workflows-phone");
 });
 
-test("an owner turns AI answers first off and on for the widget and email, names its emails, and sees what keeps it off", async ({ browser }, testInfo) => {
+test("an owner turns AI answers first off and on for the widget and email on Settings → AI replies, names its emails, saves it with the drafts' instructions at once, and sees what keeps it off", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
@@ -194,52 +194,68 @@ test("an owner turns AI answers first off and on for the widget and email, names
   const api = await apiFor(owner, slug);
   const main = owner.getByRole("main");
   const row = main.getByRole("listitem").filter({ hasText: "AI answers first" });
+  const pane = main.getByRole("region", { name: "AI replies" });
+  const save = owner.getByRole("button", { name: "Save changes" });
 
-  // Nothing published: off for now, said on the row and on its page.
+  // Nothing published: off for now, said on the row and on Settings → AI replies, which the row's chevron opens.
   await owner.goto(`/app/${slug}/settings/workflows`);
   await expect(row).toContainText("Off for now: No published articles");
   await row.getByRole("link", { name: "AI answers first settings" }).click();
-  await owner.waitForURL(`**/app/${slug}/settings/workflows/ai-first`);
-  await expect(owner).toHaveTitle(/AI answers first · Workflows · Settings · Acme/);
-  await expect(main.getByRole("status")).toHaveText(/Off for nowNo published articles/);
+  await owner.waitForURL(`**/app/${slug}/settings/inbox-ai`);
+  await expect(owner).toHaveTitle(/AI replies · Settings · Acme/);
+  await expect(pane.getByRole("heading", { level: 2 })).toHaveText(["AI answers first", "Drafts"]);
+  // Under the card's own heading: it's AI answers first that's off, not the page's drafts.
+  await expect(main.getByRole("status")).toHaveText("Off for now: No published articles");
+  await expect(main.getByRole("status").locator("xpath=ancestor::section[1]").getByRole("heading")).toHaveText("AI answers first");
   const widget = main.getByRole("switch", { name: "Widget" });
   const email = main.getByRole("switch", { name: "Email" });
   const name = main.getByRole("textbox", { name: "Name on emails" });
+  const instructions = main.getByRole("textbox", { name: "Instructions for drafts" });
   await expect(widget).toBeChecked();
   await expect(email).not.toBeChecked();
   await expect(name).toHaveValue("");
   await expect(name).toHaveAttribute("placeholder", "Acme");
+  // Its replies follow Settings → AI answers: the card's last row goes there.
+  const how = pane.getByRole("link", { name: "How it answers" });
+  await expect(how).toHaveText("How it answersLength, instructions and off-limits topics, shared with your docs.");
+  await expect(how).toHaveAttribute("href", `/app/${slug}/settings/ai-answers`);
 
-  // Widget off, email on, a name: saved, as the API reads it.
+  // Widget off, email on, a name, and the drafts' instructions: one Save saves both cards.
   await widget.click();
   await email.click();
   await name.fill("Ada");
-  await owner.getByRole("button", { name: "Save changes" }).click();
+  await instructions.fill("End by asking whether that helped.");
+  await save.click();
   await expect(owner.getByText("AI answers first saved")).toBeVisible();
+  await expect(owner.getByText("Instructions saved")).toBeVisible();
+  await expect(save).toBeDisabled();
   await expect.poll(async () => api("/ai-first", undefined, "GET")).toMatchObject({ widget: false, email: true, name: "Ada", offFor: ["no_articles"] });
 
-  // An article published: on, for email alone.
+  // An article published: on, for email alone. Both cards as saved.
   const article = await api("/articles", { title: "Exporting", body: "Settings → Export downloads everything as CSV." });
   await api(`/articles/${article.slug}/publish`, {});
   await owner.reload();
   await expect(main.getByRole("status")).toHaveCount(0);
+  await expect(widget).not.toBeChecked();
   await expect(email).toBeChecked();
   await expect(name).toHaveValue("Ada");
+  await expect(instructions).toHaveValue("End by asking whether that helped.");
   await checkpoint(owner, "ai-first");
-  await main.getByRole("region", { name: "AI answers first" }).getByRole("link", { name: "Workflows" }).click();
+  await owner.locator(`a[href="/app/${slug}/settings/workflows"]`).click();
   await owner.waitForURL(`**/app/${slug}/settings/workflows`);
   await expect(row.getByText("On for email", { exact: true })).toBeVisible();
+  await checkpoint(owner, "ai-first-step");
 
   // Out of credits: off for now, for that.
   await spendCredits(slug);
   await owner.reload();
   await expect(row).toContainText("Off for now: Out of credits");
 
-  // Both off, then the widget on again from its page; the name cleared.
-  await row.getByRole("link", { name: "AI answers first settings" }).click();
+  // Both off, from the menu's AI replies; then the widget on again, and the name cleared.
+  await owner.getByRole("link", { name: "AI replies", exact: true }).click();
   await expect(main.getByRole("status")).toHaveText(/Out of credits/);
   await email.click();
-  await owner.getByRole("button", { name: "Save changes" }).click();
+  await save.click();
   await expect(owner.getByText("AI answers first saved")).toBeVisible();
   await owner.goto(`/app/${slug}/settings/workflows`);
   // Off by its switches: no reason given, whatever would keep it off.
@@ -247,13 +263,15 @@ test("an owner turns AI answers first off and on for the widget and email, names
   await row.getByRole("link", { name: "AI answers first settings" }).click();
   await widget.click();
   await name.fill("");
-  await owner.getByRole("button", { name: "Save changes" }).click();
+  await save.click();
   await expect(owner.getByText("AI answers first saved")).toBeVisible();
   await expect.poll(async () => api("/ai-first", undefined, "GET")).toMatchObject({ widget: true, email: false, name: null });
 
-  // On a phone.
+  // On a phone, by the address its own page had.
   await owner.setViewportSize({ width: 390, height: 844 });
-  await owner.reload();
+  await owner.goto(`/app/${slug}/settings/workflows/ai-first`);
+  await owner.waitForURL(`**/app/${slug}/settings/inbox-ai`);
   await expect(widget).toBeVisible();
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await checkpoint(owner, "ai-first-phone");
 });

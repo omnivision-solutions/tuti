@@ -3,7 +3,7 @@ import { log } from "@tuti/shared";
 import { startModelFake } from "@tuti/testkit";
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
-import AiFirstPage from "@/app/app/(workspace)/[project]/settings/(admin)/workflows/ai-first/page";
+import AiRepliesPage from "@/app/app/(workspace)/[project]/settings/(admin)/inbox-ai/page";
 import { appUrl } from "@/lib/hosts";
 import { SLOW_MS } from "@/server/trpc/init";
 import { actAs, addMember, createProject, onPortal, signUp, type TestUser } from "@/test/helpers";
@@ -174,7 +174,7 @@ async function rendered(page: Promise<unknown>) {
 // Pages read in process through serverCaller(): no same-site check, so a page opened from a bookmark or an email's link
 // loads as it always has.
 test("a page reads through serverCaller() opened from a bookmark or another site; anyone not allowed gets a 404, nobody the sign-in page", async () => {
-  // A server with AI answers (the page is a 404 without): the local fake, asked nothing.
+  // A server with AI (the page is a 404 without): the local fake, asked nothing.
   const model = await startModelFake();
   onTestFinished(async () => {
     await Promise.all([model.embeddings.close(), model.close()]);
@@ -182,7 +182,7 @@ test("a page reads through serverCaller() opened from a bookmark or another site
   for (const [name, value] of Object.entries(model.env)) {
     vi.stubEnv(name, value);
   }
-  const page = () => rendered(AiFirstPage({ params: Promise.resolve({ project: project.slug }) } as Parameters<typeof AiFirstPage>[0]));
+  const page = () => rendered(AiRepliesPage({ params: Promise.resolve({ project: project.slug }) } as Parameters<typeof AiRepliesPage>[0]));
   actAs(owner);
   for (const site of ["none", "cross-site"]) {
     browser.headers = { "sec-fetch-site": site };

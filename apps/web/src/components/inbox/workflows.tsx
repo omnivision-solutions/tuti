@@ -56,7 +56,7 @@ function aiFirstLine(aiFirst: AiFirstSettings | null) {
  * Settings → Workflows (docs/plan.md, Inbox automation, W9): the path a user's message takes, top to bottom, as a rail
  * of stops: the built-in ones grey and fixed (their settings behind a chevron), each trigger's green with its workflows
  * under it and its Add, the team at the end. Each stop's ⓘ says what it does. `aiFirst`: AI answers first's settings
- * (W14, its own page), null where the server has no AI answers.
+ * (W14, on Settings → AI replies), null where the server has no AI answers.
  */
 export function Workflows({ projectSlug, workflows, groupNames, aiFirst }: { projectSlug: string; workflows: WorkflowRow[]; groupNames: Record<string, string>; aiFirst: AiFirstSettings | null }) {
   const settings = (page: string) => `/app/${projectSlug}/settings/${page}`;
@@ -72,7 +72,7 @@ export function Workflows({ projectSlug, workflows, groupNames, aiFirst }: { pro
               name="AI answers first"
               info="The AI replies first and hands your team what it can't answer."
               status={aiFirstLine(aiFirst)}
-              action={aiFirst && <StopSettings href={settings("workflows/ai-first")} name="AI answers first" />}
+              action={aiFirst && <StopSettings href={settings("inbox-ai")} name="AI answers first" />}
             />
           )}
           <Group projectSlug={projectSlug} trigger={trigger} workflows={workflows.filter((workflow) => workflow.trigger === trigger)} groupNames={groupNames} />
