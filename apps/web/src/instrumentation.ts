@@ -41,6 +41,7 @@ export async function register() {
     // or whose sending failed): every 10 minutes, as its cron runs on Hatchet.
     setInterval(() => void handlers.resubmitChangelogEmails({}, log).catch((error) => log.error("Resubmitting changelog emails failed", { error })), 10 * 60_000).unref();
     setInterval(() => void handlers.failStaleImports({}, log).catch((error) => log.error("Failing stale imports failed", { error })), 60 * 60_000).unref();
+    setInterval(() => void handlers.linkChecksDue({}, log).catch((error) => log.error("Starting link checks failed", { error })), 60 * 60_000).unref();
     const { fillSourceHashes } = await import("@tuti/jobs");
     setInterval(() => void fillSourceHashes(log).catch((error) => log.error("Storing articles' hashes failed", { error })), 60 * 60_000).unref();
   }

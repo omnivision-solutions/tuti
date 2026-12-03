@@ -405,7 +405,8 @@ export const jobs = {
   /** Checks a project's published articles' links (docs/plan.md, Broken links in the help center); started holding its check (startLinkCheck). */
   checkLinks: {
     name: "check-links",
-    input: z.object({ projectId: z.string() }),
+    /** `claimedAt`: when its check was taken, so it lets go only its own claim. */
+    input: z.object({ projectId: z.string(), claimedAt: z.string() }),
     retries: 0,
     concurrencyKey: "input.projectId",
   },

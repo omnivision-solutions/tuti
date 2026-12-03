@@ -40,27 +40,41 @@ export const linkCheck = { timeoutMs: 10_000, paceMs: 1_000, maxUrls: 500, budge
 /** Served on the portal: published, not deleted, with a page (not hidden or AI only). */
 const served = { publishedAt: { not: null }, deletedAt: null, listing: { in: ["EVERYWHERE", "UNLISTED"] } } satisfies Prisma.ArticleWhereInput;
 
+const holding = { articles: { some: served } } satisfies Prisma.CollectionWhereInput;
+/**
+ * A collection the portal has a page for: a served article in it or under it. ponytail: two levels of collections down;
+ * deeper ones' articles alone don't count it.
+ */
+const filled = { OR: [holding, { children: { some: { OR: [holding, { children: { some: holding } }] } } }] } satisfies Prisma.CollectionWhereInput;
+/** A tab with such a collection, or a served article as its page. ponytail: a first tab holding only uncollected articles isn't counted. */
+const filledTab = { OR: [{ collections: { some: filled } }, { landingArticle: served }] } satisfies Prisma.DocsTabWhereInput;
+
 const publicOnly = new Agent({ connect: { lookup: publicOnlyLookup } });
 
-/** Takes the project's check, unless a run holds it: whether it was taken. */
-async function claimLinkCheck(projectId: string): Promise<boolean> {
-  const claimed = await prisma.$queryRaw<unknown[]>`
+/** Takes the project's check, unless a run holds it: when it was taken, or null. */
+async function claimLinkCheck(projectId: string): Promise<Date | null> {
+  const claimed = await prisma.$queryRaw<{ runningSince: Date }[]>`
     INSERT INTO link_check ("projectId", "runningSince") VALUES (${projectId}, now())
     ON CONFLICT ("projectId") DO UPDATE SET "runningSince" = now()
     WHERE link_check."runningSince" IS NULL OR link_check."runningSince" < now() - ${CHECK_STALE_MS} * interval '1 millisecond'
-    RETURNING 1`;
-  return claimed.length > 0;
+    RETURNING "runningSince"`;
+  return claimed[0]?.runningSince ?? null;
 }
+
+/** Lets the check go, if it's still the claim taken at `claimedAt` (one an hour old may have been taken again since). */
+const releaseLinkCheck = (projectId: string, claimedAt: Date, data: { checkedAt?: Date } = {}) =>
+  prisma.linkCheck.updateMany({ where: { projectId, runningSince: claimedAt }, data: { runningSince: null, ...data } });
 
 /** Starts a check of the project's links: false when one is running already. */
 export async function startLinkCheck(projectId: string): Promise<boolean> {
-  if (!(await claimLinkCheck(projectId))) {
+  const claimedAt = await claimLinkCheck(projectId);
+  if (!claimedAt) {
     return false;
   }
   try {
-    await enqueue("checkLinks", { projectId });
+    await enqueue("checkLinks", { projectId, claimedAt: claimedAt.toISOString() });
   } catch (error) {
-    await prisma.linkCheck.update({ where: { projectId }, data: { runningSince: null } });
+    await releaseLinkCheck(projectId, claimedAt);
     throw error;
   }
   return true;
@@ -84,11 +98,11 @@ export async function linkChecksDue(): Promise<JobResult> {
 }
 
 /** The check, for the run that took it (startLinkCheck): records what's broken now, and lets the check go. */
-export async function checkLinks({ projectId }: JobInput<"checkLinks">): Promise<JobResult> {
+export async function checkLinks({ projectId, claimedAt }: JobInput<"checkLinks">): Promise<JobResult> {
   try {
     return await check(projectId);
   } finally {
-    await prisma.linkCheck.update({ where: { projectId }, data: { runningSince: null, checkedAt: new Date() } });
+    await releaseLinkCheck(projectId, new Date(claimedAt), { checkedAt: new Date() });
   }
 }
 
@@ -142,8 +156,9 @@ async function check(projectId: string): Promise<JobResult> {
 
 /**
  * Which of `slugs` are a docs page on the portal (/docs/<slug>) for someone: a served article's slug, current, old or in
- * another language; a redirect to one, or to a collection or tab; a collection's, a tab's or an API reference's slug; or
- * an address one of the portal's redirects (Settings → Redirects, or an import's) sends on, wherever it goes.
+ * another language; a collection's or a tab's with something to read, or a published API reference's showing operations;
+ * a redirect to one of those; or an address one of the portal's redirects (Settings → Redirects, or an import's) sends on,
+ * wherever it goes.
  */
 async function docsPages(projectId: string, slugs: string[]): Promise<Set<string>> {
   if (slugs.length === 0) {
@@ -157,12 +172,12 @@ async function docsPages(projectId: string, slugs: string[]): Promise<Set<string
     prisma.portalRedirect.findMany({ where: rules, select: { from: true } }).then(redirected),
     prisma.importedRedirect.findMany({ where: rules, select: { from: true } }).then(redirected),
     prisma.article.findMany({ where: { ...where, ...served }, select: { slug: true } }),
-    prisma.docsRedirect.findMany({ where: { ...where, OR: [{ article: served }, { collectionId: { not: null } }, { tabId: { not: null } }] }, select: { slug: true } }),
+    prisma.docsRedirect.findMany({ where: { ...where, OR: [{ article: served }, { collection: filled }, { tab: filledTab }] }, select: { slug: true } }),
     prisma.articleTranslation.findMany({ where: { ...where, article: served }, select: { slug: true } }),
     prisma.articleOldSlug.findMany({ where: { ...where, article: served }, select: { slug: true } }),
-    prisma.collection.findMany({ where, select: { slug: true } }),
-    prisma.docsTab.findMany({ where, select: { slug: true } }),
-    prisma.apiReference.findMany({ where, select: { slug: true } }),
+    prisma.collection.findMany({ where: { ...where, ...filled }, select: { slug: true } }),
+    prisma.docsTab.findMany({ where: { ...where, ...filledTab }, select: { slug: true } }),
+    prisma.apiReference.findMany({ where: { ...where, publishedAt: { not: null }, shownCount: { gt: 0 } }, select: { slug: true } }),
   ]);
   return new Set(lists.flat().flatMap((row) => (row.slug ? [row.slug] : [])));
 }
