@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
 import { expect, test } from "./fixtures";
-import { apiFor, createProject, signUp, trpcRequest } from "./helpers";
+import { apiFor, createProject, holdActions, signUp, trpcRequest } from "./helpers";
 
 test("an owner adds a tag in Settings → Tags, renames it and deletes it; a name there already in another case is that tag", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
@@ -24,31 +24,37 @@ test("an owner adds a tag in Settings → Tags, renames it and deletes it; a nam
   const tags = owner.getByRole("list", { name: "Tags" });
   await expect(tags.getByRole("listitem")).toHaveText(["Billing1 post"]);
 
-  // Added: saved through tRPC, in the list by name.
+  // Added in its dialog: saved through tRPC, in the list by name.
+  const adding = owner.getByRole("dialog", { name: "Add tag" });
   await owner.getByRole("button", { name: "Add tag" }).click();
-  await owner.getByRole("textbox", { name: "New tag" }).fill("Mobile");
+  await adding.getByRole("textbox", { name: "Name" }).fill("Mobile");
+  await checkpoint(owner, "tags-add", { fullPage: false });
   const created = trpcRequest(owner, "tags.create");
-  await owner.getByRole("textbox", { name: "New tag" }).press("Enter");
+  await adding.getByRole("textbox", { name: "Name" }).press("Enter");
   await created;
   await expect(owner.getByText("Mobile added")).toBeVisible();
-  await expect(owner.getByRole("textbox", { name: "New tag" })).toBeHidden();
+  await expect(adding).toBeHidden();
   await expect(tags.getByRole("listitem")).toHaveText(["Billing1 post", "Mobile0 posts"]);
-  // Focus goes back to what opened the form (it went with it).
-  await expect(owner.getByRole("button", { name: "Add tag" })).toBeFocused();
 
   // One there already, in another case: that tag, no second one.
   await owner.getByRole("button", { name: "Add tag" }).click();
-  await owner.getByRole("textbox", { name: "New tag" }).fill("billing");
-  await owner.getByRole("button", { name: "Save" }).click();
+  await adding.getByRole("textbox", { name: "Name" }).fill("billing");
+  await adding.getByRole("button", { name: "Save" }).click();
   await expect(owner.getByText("Billing is a tag already")).toBeVisible();
-  await expect(owner.getByRole("textbox", { name: "New tag" })).toBeHidden();
+  await expect(adding).toBeHidden();
   await expect(tags.getByRole("listitem")).toHaveCount(2);
 
   // A name another tag has, in any case, is refused: the form keeps what was typed.
   await owner.getByRole("button", { name: "Actions for Mobile" }).click();
   await owner.getByRole("menuitem", { name: "Rename" }).click();
   await owner.getByRole("textbox", { name: "Rename Mobile" }).fill("BILLING");
+  // Escape while it saves leaves the form open: a refusal still finds what was typed.
+  const release = await holdActions(owner);
   await owner.getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByRole("button", { name: "Saving…" })).toBeVisible();
+  await owner.getByRole("textbox", { name: "Rename Mobile" }).press("Escape");
+  await expect(owner.getByRole("textbox", { name: "Rename Mobile" })).toBeVisible();
+  await release();
   await expect(owner.getByText("There's a tag with that name already")).toBeVisible();
   await expect(owner.getByRole("textbox", { name: "Rename Mobile" })).toHaveValue("BILLING");
   await owner.getByRole("textbox", { name: "Rename Mobile" }).press("Escape");

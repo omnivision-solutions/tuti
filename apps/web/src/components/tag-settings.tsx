@@ -19,7 +19,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { count } from "@/lib/usage-format";
 
@@ -47,10 +49,6 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
       focusNext.current = null;
     }
   });
-  const closeAdd = () => {
-    focusNext.current = ADD_ID;
-    setAdding(false);
-  };
   const closeRename = (tag: Tag) => {
     focusNext.current = actionsId(tag);
     setRenaming(null);
@@ -76,20 +74,27 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
       const tag = await trpc.tags.create.mutate({ project: projectSlug, name });
       // A name there already (whatever its case) comes back as that tag.
       return tags.some((other) => other.id === tag.id) ? `${tag.name} is a tag already` : `${tag.name} added`;
-    }, closeAdd);
+    }, () => setAdding(false));
 
   return (
     <SettingsPane
       title="Tags"
       actions={
-        <Button id={ADD_ID} variant="outline" size="sm" disabled={adding} focusableWhenDisabled onClick={() => setAdding(true)}>
+        <Button
+          id={ADD_ID}
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setRenaming(null);
+            setAdding(true);
+          }}
+        >
           <PlusIcon aria-hidden /> Add tag
         </Button>
       }
     >
       <SettingsCard>
-        {adding && <NameForm label="New tag" pending={pending} onSave={add} onCancel={closeAdd} />}
-        {tags.length === 0 && !adding ? (
+        {tags.length === 0 ? (
           <p className="px-4 py-3.5 text-sm text-muted-foreground @min-[34rem]/settings:px-5">No tags yet</p>
         ) : (
           <ul aria-label="Tags" className="flex flex-col divide-y">
@@ -135,6 +140,9 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
           </ul>
         )}
       </SettingsCard>
+      <Dialog open={adding} onOpenChange={(open) => !pending && setAdding(open)}>
+        <DialogContent>{adding && <AddForm pending={pending} onSave={add} onCancel={() => setAdding(false)} />}</DialogContent>
+      </Dialog>
       <AlertDialog open={!!deleting?.open} onOpenChange={(open) => !open && !pending && setDeleting((was) => was && { ...was, open: false })}>
         {/* Deleted, its row and ⋯ are gone: focus goes to Add tag. */}
         <AlertDialogContent closeDisabled={pending} finalFocus={() => (deleted.current ? document.getElementById(ADD_ID) : true)}>
@@ -167,8 +175,38 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
   );
 }
 
-/** A tag's name being written, in its row: Enter or Save saves, Escape or Cancel leaves it. */
-function NameForm({ label, initial = "", pending, onSave, onCancel }: { label: string; initial?: string; pending: boolean; onSave: (name: string) => void; onCancel: () => void }) {
+/** "Add tag"'s dialog: the new tag's name. */
+function AddForm({ pending, onSave, onCancel }: { pending: boolean; onSave: (name: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState("");
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (name.trim() && !pending) onSave(name.trim());
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>Add tag</DialogTitle>
+      </DialogHeader>
+      <Field>
+        <FieldLabel htmlFor="tag-name">Name</FieldLabel>
+        <Input id="tag-name" value={name} maxLength={40} placeholder="Billing" autoFocus readOnly={pending} onChange={(event) => setName(event.target.value)} />
+      </Field>
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending || !name.trim()} focusableWhenDisabled>
+          {pending ? "Saving…" : "Save"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** A tag renamed, in its row: Enter or Save saves, Escape or Cancel leaves it. */
+function NameForm({ label, initial, pending, onSave, onCancel }: { label: string; initial: string; pending: boolean; onSave: (name: string) => void; onCancel: () => void }) {
   const [name, setName] = useState(initial);
   return (
     <form
