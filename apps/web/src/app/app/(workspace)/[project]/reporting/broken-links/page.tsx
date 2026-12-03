@@ -6,7 +6,7 @@ import { Pane, PaneBody, PaneHeader } from "@/components/pane";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { timeAgo } from "@/lib/format";
-import { redirectLink } from "@/lib/redirect-link";
+import { missingPagePath, redirectLink } from "@/lib/redirect-link";
 import { isAdminRole } from "@/lib/roles";
 import { serverCaller } from "@/server/trpc/server";
 
@@ -62,10 +62,8 @@ export default async function ReportingBrokenLinksPage(props: PageProps<"/app/[p
                           >
                             Edit article
                           </Link>
-                          {/* The old address as the portal sees it: a missing docs page is always <portal address>/docs/<slug>
-                              (on a team's site too, under its path), so its last segment is the slug. */}
                           {admin && link.kind === "internal" && (
-                            <Link href={redirectLink(slug, `/docs/${new URL(link.url).pathname.split("/").pop()}`)} aria-label={`Add redirect for ${link.url}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                            <Link href={redirectLink(slug, missingPagePath(link.url))} aria-label={`Add redirect for ${link.url}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
                               Add redirect
                             </Link>
                           )}
