@@ -50,11 +50,15 @@ describe("isOpen and nextOpen", () => {
     expect(isOpen(weekdays, new Date("2026-03-30T06:59:00Z"))).toBe(false);
   });
 
-  test("on the day the clocks change, an opening after the change, and one in the hour that comes twice", () => {
+  test("on the days the clocks change: an opening after the change, one before it, and one in the hour that comes twice", () => {
     // New York at 05:00 on 2026-03-08, already UTC-4.
     expect(nextOpen({ timeZone: "America/New_York", days: { sun: [{ start: "05:00", end: "12:00" }] } }, new Date("2026-03-08T08:00:00Z"))).toEqual(new Date("2026-03-08T09:00:00Z"));
-    // Berlin's 01:30 on 2026-10-25 comes before the change (UTC+2): the 24th at 23:30 UTC.
+    // Berlin goes back from 03:00 to 02:00 on 2026-10-25: 01:30 is still UTC+2 (the 24th at 23:30 UTC); 02:30 comes
+    // twice, and opens at the first.
     expect(nextOpen({ timeZone: "Europe/Berlin", days: { sun: [{ start: "01:30", end: "12:00" }] } }, new Date("2026-10-24T20:00:00Z"))).toEqual(new Date("2026-10-24T23:30:00Z"));
+    const twice: OfficeHours = { timeZone: "Europe/Berlin", days: { sun: [{ start: "02:30", end: "12:00" }] } };
+    expect(nextOpen(twice, new Date("2026-10-25T00:20:00Z"))).toEqual(new Date("2026-10-25T00:30:00Z"));
+    expect(isOpen(twice, new Date("2026-10-25T00:30:00Z"))).toBe(true);
   });
 
   test("an opening the clocks skip is at the time it moves to", () => {

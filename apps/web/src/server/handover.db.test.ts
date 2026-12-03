@@ -292,12 +292,20 @@ test("the AI handing over outside office hours tells the user, in their language
   await prisma.project.update({ where: { id: projectId }, data: { officeHours: { timeZone: "UTC", days: Object.fromEntries(WEEKDAYS.map((d) => [d, allDay])) } } });
   expect(await handedByAi()).toEqual({ handledBy: "TEAM", replies: [] });
   await prisma.project.update({ where: { id: projectId }, data: { officeHours: away } });
+  // One the team has already gets nothing: the line is the AI's, as it hands over.
+  const team = await conversation(await start("free-1"));
+  const message = await addMessage(team.id, projectId, { author: "USER", authorId: null, channel: "API", body: "Can someone help?" });
+  await handOver(projectId, team.id, message.id, "user_asked");
+  expect(await state(team.number)).toEqual({ handledBy: "TEAM", replies: [] });
   // A workflow made after the conversation started, so its set reply is this handover's.
   expect(await handedByAi({ meanwhile: () => workflow("Thanks", [{ kind: "reply_text", text: "Thanks, we got it." }]) })).toEqual({ handledBy: "TEAM", replies: ["Thanks, we got it."] });
   // Past the automated replies' cap: nothing more (the set reply is the conversation's start's).
   const capped = (id: string) =>
     prisma.conversationMessage.createMany({ data: Array.from({ length: AUTOMATED_REPLIES_PER_HOUR }, () => ({ projectId, conversationId: id, author: "AI" as const, channel: "API" as const, body: "An answer" })) });
   expect((await handedByAi({ meanwhile: capped })).replies.filter((reply) => reply !== "An answer")).toEqual(["Thanks, we got it."]);
+  // Kept with the AI by Don't hand over (after Thanks, which decides nothing): nobody's away from it.
+  const kept = await handedByAi({ meanwhile: () => workflow("Keep", [{ kind: "dont_hand_over" }]) });
+  expect(kept).toEqual({ handledBy: "AI", replies: ["Thanks, we got it."] });
 });
 
 test("a handover that fails gives the conversation to the team, so its user's message is told", async () => {

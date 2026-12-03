@@ -76,20 +76,19 @@ function wallClock(timeZone: string, at: Date) {
 }
 
 /**
- * The instant the wall clock in `timeZone` reads `minute` on that date (one of the two in the hour that comes twice);
- * a time the clocks skip, moved on by the gap (02:30 reads 03:30).
+ * The instant the wall clock in `timeZone` reads `minute` on that date: the first, in the hour that comes twice; a time
+ * the clocks skip, moved on by the gap (02:30 reads 03:30).
  */
 function instantOf(timeZone: string, date: { y: number; m: number; d: number }, minute: number): Date {
   const local = Date.UTC(date.y, date.m - 1, date.d, 0, minute);
-  // The local time less each offset either side of it: one of them is right, or neither where the time doesn't exist.
-  const first = local - wallClock(timeZone, new Date(local)).offset;
-  const second = local - wallClock(timeZone, new Date(first)).offset;
-  const reads = (at: number) => {
+  // The local time less the offsets half a day either side: no zone changes twice in a day, so one is right, both in the
+  // hour that comes twice, neither in a skipped one.
+  const candidates = [local - 12 * 3_600_000, local + 12 * 3_600_000].map((at) => local - wallClock(timeZone, new Date(at)).offset);
+  const right = candidates.filter((at) => {
     const wall = wallClock(timeZone, new Date(at));
     return wall.minute === minute && wall.date.d === date.d;
-  };
-  const right = [first, second].filter(reads);
-  return new Date(right.length > 0 ? Math.min(...right) : Math.max(first, second));
+  });
+  return new Date(right.length > 0 ? Math.min(...right) : Math.max(...candidates));
 }
 
 /** Whether the team is in at `now`. */
