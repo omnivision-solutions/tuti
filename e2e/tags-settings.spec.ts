@@ -54,6 +54,10 @@ test("an owner adds a tag in Settings → Tags, renames it and deletes it; a nam
   await expect(owner.getByRole("button", { name: "Saving…" })).toBeVisible();
   await owner.getByRole("textbox", { name: "Rename Mobile" }).press("Escape");
   await expect(owner.getByRole("textbox", { name: "Rename Mobile" })).toBeVisible();
+  // Add tag is off meanwhile: pressed anyway, the rename stays open.
+  await owner.getByRole("button", { name: "Add tag" }).click({ force: true });
+  await expect(owner.getByRole("dialog", { name: "Add tag" })).toBeHidden();
+  await expect(owner.getByRole("textbox", { name: "Rename Mobile" })).toBeVisible();
   await release();
   await expect(owner.getByText("There's a tag with that name already")).toBeVisible();
   await expect(owner.getByRole("textbox", { name: "Rename Mobile" })).toHaveValue("BILLING");

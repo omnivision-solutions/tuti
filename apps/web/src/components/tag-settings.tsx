@@ -84,6 +84,9 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
           id={ADD_ID}
           variant="outline"
           size="sm"
+          // Off while a save runs: opening it closes a rename, which a refusal would leave without its text.
+          disabled={pending}
+          focusableWhenDisabled
           onClick={() => {
             setRenaming(null);
             setAdding(true);
@@ -155,6 +158,7 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
             <AlertDialogAction
               variant="destructive"
               disabled={pending}
+              focusableWhenDisabled
               onClick={() =>
                 deleting &&
                 save(async () => {
