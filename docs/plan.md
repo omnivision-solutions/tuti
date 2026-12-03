@@ -1385,7 +1385,7 @@ Teams sort feedback by theme, area or customer segment ("Billing", "Mobile", "En
 
 - **Model:** `PostTag` (project, name unique per project, created). No colours: tags are neutral chips, as changelog tags are, so none reads as a status and `PostTagging` (post, tag). The team's alone: readers never see tags (they're often internal words), so the portal and widget don't show them.
 - **Operations:** `tags.list` and `tags.create` (the team, so the post's picker can make one), `tags.update` and `tags.delete` (owners and admins), `posts.setTags` (the team), and an optional `tags` filter on the Feedback list's and the API's post listing. REST and MCP through the router, as every operation.
-- [ ] TG1. The model, the operations and the filter input (server only), with their rows in both matrices
+- [x] TG1. The model, the operations and the filter input (server only), with their rows in both matrices Done (2026-12-03): a name is the project's once whatever its case (a unique index on lower(name)), and `tags.create` with a name there already returns that tag, so a picker never fails on it. `posts.setTags` takes `add` and `remove`, not the whole set, so two people's changes both stay; calls on one post take turns on its row. Merging a post moves its tags to the post it's merged into, as its votes. The filter takes tag ids (`posts.list`: comma-separated), and refuses anyone off the team
 - [ ] TG2. Settings → Tags (owners and admins): the list with rename and delete, "+ Add tag"
 - [ ] TG3. A post's sidebar: its tags as chips, picked from the project's tags, with "Create …" in the picker
 - [ ] TG4. Feedback's list: filter by tags beside the status pills (`?tags=`), and each row's tags in its meta line

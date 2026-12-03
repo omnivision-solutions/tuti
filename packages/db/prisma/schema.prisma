@@ -462,6 +462,7 @@ model Project {
   placeholders             User[]                   @relation("Placeholders")
   boards                   Board[]
   posts                    Post[]
+  postTags                 PostTag[]
   conversations            Conversation[]
   conversationMessages     ConversationMessage[]
   conversationAttachments  ConversationAttachment[]
@@ -1148,6 +1149,7 @@ model Post {
 
   links             PostLink[]
   codeChangeActions CodeChangeAction[]
+  taggings          PostTagging[]
 
   @@unique([projectId, number])
   /// Trigram index for "similar posts" suggestions (pg_trgm).
@@ -1160,6 +1162,34 @@ model Post {
   @@index([authorId])
   @@index([ownerId])
   @@map("post")
+}
+
+/// A tag the team sorts posts by ("Billing", "Mobile"): the team's alone, never shown to readers (the portal, the widget,
+/// webhooks). Its name is unique in the project whatever its case (a migration's unique index on lower(name), which
+/// Prisma can't describe).
+model PostTag {
+  id        String   @id @default(cuid())
+  projectId String
+  name      String
+  createdAt DateTime @default(now())
+
+  project  Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  taggings PostTagging[]
+
+  @@map("post_tag")
+}
+
+/// A post's tag.
+model PostTagging {
+  postId String
+  tagId  String
+
+  post Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag  PostTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, tagId])
+  @@index([tagId])
+  @@map("post_tagging")
 }
 
 /// A change of a post's status, for its activity (the team's post page; the portal's status history):

@@ -383,6 +383,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // Internal (tRPC only): through the caller, below.
   "posts.pane": () => ({ number: 1 }),
   "posts.pinComment": () => ({ number: 1, comment: null }),
+  "posts.setTags": (f) => ({ number: 1, add: [f.tagId] }),
   // Internal (tRPC only): through the caller, below.
   "posts.similar": () => ({ title: "Dark mode please" }),
   "posts.team": () => ({ number: 1 }),
@@ -481,6 +482,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "tabs.reorder": () => ({ slug: "docs", position: 0 }),
   "tabs.update": () => ({ slug: "docs", name: "Documentation" }),
   "tabs.updateTranslation": () => ({ slug: "docs", language: "de", keepUpToDate: false, name: "Dokumentation" }),
+  "tags.create": () => ({ name: `Mobile ${randomUUID().slice(0, 8)}` }),
+  "tags.delete": (f) => ({ id: f.tagId }),
+  "tags.list": () => ({}),
+  "tags.update": (f) => ({ id: f.tagId, name: `Payments ${randomUUID().slice(0, 8)}` }),
   "team.changeRole": (f) => ({ memberId: f.teammateMemberId, role: "ADMIN" }),
   "team.leave": () => ({}),
   "team.list": () => ({}),
@@ -854,6 +859,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
   });
   // An empty board beside the first, for boards.delete (a project keeps one).
   const emptyBoard = await prisma.board.create({ data: { projectId: project.id, name: "Empty", slug: `empty-${randomUUID().slice(0, 8)}` } });
+  const tag = await prisma.postTag.create({ data: { projectId: project.id, name: `Billing ${randomUUID().slice(0, 8)}` } });
   // A webhook (webhooks.test, webhooks.delete) and a key to revoke (apiKeys.revoke), made afresh each time.
   await Promise.all([prisma.webhook.deleteMany({ where: { projectId: project.id } }), prisma.apiKey.deleteMany({ where: { projectId: project.id, name: { in: ["Spare", "Zapier"] } } })]);
   const webhook = await prisma.webhook.create({ data: { projectId: project.id, url: receiver.url, secret: "whsec_matrix", events: ["post.created"], createdById: owner.id } });
@@ -870,6 +876,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     planLicenseClaim: claimToken("appsumo", unclaimed.externalKey),
     boardId: board.id,
     emptyBoardId: emptyBoard.id,
+    tagId: tag.id,
     // What articles.saveTranslation's `version` is for the German version as it is (articles.getTranslation's).
     // What changelog.getTranslation gives for entry #1's German, which has no version yet.
     changelogVersion: contentHash(JSON.stringify([null, translationSource({ title: "Matrix entry", body: "", content: null }).hash])),

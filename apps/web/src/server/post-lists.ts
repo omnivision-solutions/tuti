@@ -48,9 +48,9 @@ const teamPostSelect = {
 
 /**
  * What Feedback's list narrows to besides the status: a board, words in the title or description,
- * possible duplicates only, posts a reader group voted for (its rule).
+ * possible duplicates only, posts a reader group voted for (its rule), posts with any of some tags (their ids).
  */
-export type TeamPostScope = { board?: string; q?: string; duplicatesOnly?: boolean; group?: GroupRule };
+export type TeamPostScope = { board?: string; q?: string; duplicatesOnly?: boolean; group?: GroupRule; tags?: string[] };
 
 /**
  * A voter (`v`, a vote; `u`, its user) as the project's users (`s`): the one its SSO signed in as, or,
@@ -69,13 +69,14 @@ const possibleDuplicate = Prisma.sql`EXISTS (SELECT 1 FROM duplicate_suggestion 
   WHERE d."postId" = p.id AND d.status = 'PENDING' AND o."duplicateOfId" IS NULL)`;
 
 /** The posts (`p`) `scope` takes, every status (a portal board's too). */
-function teamPostFilter(projectId: string, { board, q, duplicatesOnly, group }: TeamPostScope): Prisma.Sql {
+function teamPostFilter(projectId: string, { board, q, duplicatesOnly, group, tags }: TeamPostScope): Prisma.Sql {
   // Each word in the title or the description, ILIKE's wildcards (and its escape) typed as themselves.
   const words = (q?.trim().split(/\s+/) ?? []).filter(Boolean).map((word) => `%${word.replace(/[\\%_]/g, "\\$&")}%`);
   return Prisma.sql`p."projectId" = ${projectId} AND p."duplicateOfId" IS NULL
     ${board ? Prisma.sql`AND p."boardId" = (SELECT id FROM board WHERE "projectId" = ${projectId} AND slug = ${board})` : Prisma.empty}
     ${words.length > 0 ? Prisma.sql`AND ${Prisma.join(words.map((word) => Prisma.sql`(p.title ILIKE ${word} OR p.body ILIKE ${word})`), " AND ")}` : Prisma.empty}
     ${duplicatesOnly ? Prisma.sql`AND ${possibleDuplicate}` : Prisma.empty}
+    ${tags?.length ? Prisma.sql`AND EXISTS (SELECT 1 FROM post_tagging t WHERE t."postId" = p.id AND t."tagId" IN (${Prisma.join(tags)}))` : Prisma.empty}
     ${
       group
         ? Prisma.sql`AND EXISTS (SELECT 1 FROM vote v ${voterIdentities(projectId)} WHERE v."postId" = p.id AND ${inGroupSql(group, Prisma.sql`s`)})`
