@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { Prisma, prisma } from "@tuti/db";
-import { isUniqueViolation, lockProject, placeholderEmail } from "@tuti/jobs";
+import { prisma } from "@tuti/db";
+import { lockProject, placeholderEmail } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { headers } from "next/headers";
 
@@ -60,56 +60,68 @@ export async function guestUser(context: { actor: Actor; projectId: string }, ki
   }
   const key = actor.guest;
   const typed = { ...(details.name && { name: details.name }), ...(details.email && { guestEmail: details.email }) };
-  const upsert = () =>
-    prisma.user.upsert({
+  const client = await clientHash(await headers());
+  const since = new Date(Date.now() - 60 * 60 * 1000);
+  const guest = await prisma.$transaction(async (tx) => {
+    // One at a time per project, so actions at once can't overrun the limits together (nor make the guest twice).
+    await lockProject(tx, projectId);
+    const [byGuest, byAddress] = await Promise.all([
+      tx.guestAction.count({ where: { guest: { guestProjectId: projectId, guestKey: key }, kind, createdAt: { gt: since } } }),
+      client ? tx.guestAction.count({ where: { projectId, clientHash: client, kind, createdAt: { gt: since } } }) : 0,
+    ]);
+    // Refused before they're made: made-up cookies past the address's limit leave nothing behind.
+    if (byGuest >= GUEST_LIMITS[kind].perGuest || byAddress >= GUEST_LIMITS[kind].perAddress) {
+      return null;
+    }
+    const made = await tx.user.upsert({
       where: { guestProjectId_guestKey: { guestProjectId: projectId, guestKey: key } },
       create: { id: randomUUID(), name: "Guest", email: placeholderEmail(projectId, key, "guest"), guestProjectId: projectId, guestKey: key, ...typed },
       update: typed,
       select: { id: true },
     });
-  // Two first actions at once: one makes them, the other finds them.
-  const guest = await upsert().catch((error: unknown) => (isUniqueViolation(error) ? upsert() : Promise.reject(error)));
-  const client = await clientHash(await headers());
-  const since = new Date(Date.now() - 60 * 60 * 1000);
-  const limited = await prisma.$transaction(async (tx) => {
-    // One at a time per project, so actions at once can't overrun the limits together.
-    await lockProject(tx, projectId);
-    const [byGuest, byAddress] = await Promise.all([
-      tx.guestAction.count({ where: { guestId: guest.id, kind, createdAt: { gt: since } } }),
-      client ? tx.guestAction.count({ where: { projectId, clientHash: client, kind, createdAt: { gt: since } } }) : 0,
-    ]);
-    if (byGuest >= GUEST_LIMITS[kind].perGuest || byAddress >= GUEST_LIMITS[kind].perAddress) {
-      return true;
-    }
-    await tx.guestAction.create({ data: { projectId, guestId: guest.id, kind, clientHash: client } });
-    return false;
+    await tx.guestAction.create({ data: { projectId, guestId: made.id, kind, clientHash: client } });
+    return made;
   });
+  const limited = !guest;
   if (limited) {
     throw new OperationError(429, "rate_limited", LIMITED[kind]);
   }
   // Older rows count for nothing now.
   await prisma.guestAction.deleteMany({ where: { createdAt: { lt: since } } }).catch((error: unknown) => log.warn("Clearing old guest actions failed", { error }));
-  return guest.id;
+  return guest!.id;
 }
 
 /**
- * Hands the guests found by `key` (in every project: the reader's cookie is the browser's, whichever portal set it) to
- * `userId`, who just signed in from the same browser: their posts, votes, comments and uploads become the account's,
- * then the guest goes. Only where the account may act in the project. Never by an address a guest typed: only the same
- * browser's cookie or visitor token moves anything.
+ * Marks the guests `key` finds (in every project: the reader's cookie is the browser's, whichever portal set it) for
+ * `userId`, who just signed up from that browser, for when its verification link is opened there (handOverGuests).
  */
-export async function handOverGuests(key: string | undefined, userId: string, projectId?: string): Promise<void> {
+export async function claimGuests(key: string | undefined, userId: string): Promise<void> {
+  if (key) {
+    await prisma.user.updateMany({ where: { guestKey: key, guestProjectId: { not: null } }, data: { guestHandOverTo: userId } });
+  }
+}
+
+/**
+ * Hands the guests the browser was (`key`: the reader's cookie, or in `projectId` the widget's visitor token) to
+ * `userId`, who just signed in there: their posts, votes, comments and uploads become the account's, then the guest
+ * goes. `claimed`: only those the account's sign-up from this browser claimed (claimGuests), for a sign-in by its
+ * verification link. Only where the account may act in the project. Never by an address a guest typed: only the same
+ * browser moves anything. A failure is logged, never failing the sign-in: the guest stays a guest.
+ */
+export async function handOverGuests(key: string | undefined, userId: string, { projectId, claimed = false }: { projectId?: string; claimed?: boolean } = {}): Promise<void> {
   if (!key) {
     return;
   }
-  // Never failing the sign-in it follows: the guest stays theirs, as if they'd signed in elsewhere.
   try {
-    const guests = await prisma.user.findMany({ where: { guestKey: key, guestProjectId: projectId ?? { not: null } }, select: { id: true, guestProjectId: true } });
+    const guests = await prisma.user.findMany({
+      where: { guestKey: key, guestProjectId: projectId ?? { not: null }, ...(claimed && { guestHandOverTo: userId }) },
+      select: { id: true, guestProjectId: true },
+    });
     // Imported here: membership.ts reaches the operations, which import this file.
     const { canActIn } = await import("./membership");
     for (const guest of guests) {
       if (guest.id !== userId && (await canActIn(userId, guest.guestProjectId!))) {
-        await prisma.$transaction((tx) => handOverGuest(tx, guest.id, userId), { timeout: 60_000 });
+        await handOverGuest(guest.id, userId);
       }
     }
   } catch (error) {
@@ -117,25 +129,41 @@ export async function handOverGuests(key: string | undefined, userId: string, pr
   }
 }
 
-async function handOverGuest(tx: Prisma.TransactionClient, from: string, userId: string) {
-  // The guest locked first: an action of theirs under way finishes first, and one after finds them gone.
-  if ((await tx.$queryRaw<unknown[]>`SELECT 1 FROM "user" WHERE id = ${from} FOR UPDATE`).length === 0) {
-    return;
+async function handOverGuest(from: string, userId: string) {
+  // A vote of theirs on a post not locked yet: once more, with it.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const done = await prisma.$transaction(
+      async (tx) => {
+        // The posts they voted for first, then the guest, in the order every writer of a post's votes and comments
+        // takes them (votes.set, comments.create, a merge: the post, then the author's row by its foreign key).
+        const locked = (
+          await tx.$queryRaw<{ id: string }[]>`
+            SELECT id FROM post WHERE id IN (SELECT "postId" FROM vote WHERE "userId" = ${from}) ORDER BY id FOR NO KEY UPDATE`
+        ).map((post) => post.id);
+        if ((await tx.$queryRaw<unknown[]>`SELECT 1 FROM "user" WHERE id = ${from} FOR UPDATE`).length === 0) {
+          return true;
+        }
+        const voted = (await tx.vote.findMany({ where: { userId: from }, select: { postId: true } })).map((vote) => vote.postId);
+        if (voted.some((id) => !locked.includes(id))) {
+          return false;
+        }
+        await tx.post.updateMany({ where: { authorId: from }, data: { authorId: userId } });
+        // A post they both voted for keeps the account's vote, and its count drops by the duplicate.
+        await tx.$executeRaw`UPDATE vote SET "userId" = ${userId} WHERE "userId" = ${from} AND NOT EXISTS (SELECT 1 FROM vote mine WHERE mine."postId" = vote."postId" AND mine."userId" = ${userId})`;
+        await tx.vote.deleteMany({ where: { userId: from } });
+        await tx.$executeRaw`UPDATE post SET "voteCount" = (SELECT count(*) FROM vote WHERE "postId" = post.id) WHERE id = ANY(${voted}::text[])`;
+        await tx.comment.updateMany({ where: { authorId: from }, data: { authorId: userId } });
+        await tx.media.updateMany({ where: { uploaderId: from }, data: { uploaderId: userId } });
+        // What's left of theirs (likes, follows) goes with them.
+        await tx.user.delete({ where: { id: from } });
+        return true;
+      },
+      { timeout: 60_000 },
+    );
+    if (done) {
+      return;
+    }
   }
-  // Then the posts they voted for, as every writer of a post's votes locks it first (votes.set, a merge), in one order.
-  const voted = (
-    await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM post WHERE id IN (SELECT "postId" FROM vote WHERE "userId" = ${from}) ORDER BY id FOR NO KEY UPDATE`
-  ).map((post) => post.id);
-  await tx.post.updateMany({ where: { authorId: from }, data: { authorId: userId } });
-  // A post they both voted for keeps the account's vote, and its count drops by the duplicate.
-  await tx.$executeRaw`UPDATE vote SET "userId" = ${userId} WHERE "userId" = ${from} AND NOT EXISTS (SELECT 1 FROM vote mine WHERE mine."postId" = vote."postId" AND mine."userId" = ${userId})`;
-  await tx.vote.deleteMany({ where: { userId: from } });
-  await tx.$executeRaw`UPDATE post SET "voteCount" = (SELECT count(*) FROM vote WHERE "postId" = post.id) WHERE id = ANY(${voted}::text[])`;
-  await tx.comment.updateMany({ where: { authorId: from }, data: { authorId: userId } });
-  await tx.media.updateMany({ where: { uploaderId: from }, data: { uploaderId: userId } });
-  // What's left of theirs (likes, follows) goes with them.
-  await tx.user.delete({ where: { id: from } });
 }
 
 /** The guest an operation's caller already is (guestUser made them), for what follows an action (an upload's finish); 401 for none. */

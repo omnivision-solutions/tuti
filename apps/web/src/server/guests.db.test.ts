@@ -64,6 +64,19 @@ async function guest(by: { cookie: string } | { visitor: string }) {
   };
 }
 
+/** A browser's request to Better Auth on the app: a POST with `body`, or a GET of `link`, with the guest's reader cookie. */
+function authRequest(target: string | URL, { cookie, body }: { cookie: string; body?: object }) {
+  const url = typeof target === "string" ? new URL(`/api/auth/${target}`, appUrl()) : target;
+  const headers = { host: appUrl().host, origin: appUrl().origin, cookie: `tuti_reader=${cookie}`, ...(body && { "content-type": "application/json" }) };
+  return auth.handler(new Request(url, body ? { method: "POST", headers, body: JSON.stringify(body) } : { headers }));
+}
+
+/** The verification link in the latest email to `email`. */
+async function verificationLink(email: string) {
+  const message = await mailbox.latestTo(email);
+  return new URL(/https?:\/\/\S+\/api\/auth\/verify-email\?[^\s)"<]+/.exec(message.text)![0].replaceAll("&amp;", "&"));
+}
+
 const guestsIn = () => prisma.user.findMany({ where: { guestProjectId: project.id }, select: { id: true, name: true, email: true, guestEmail: true } });
 const as = (userId: string) => ({ actor: { kind: "user" as const, userId }, projectId: project.id });
 
@@ -132,6 +145,8 @@ describe("with guests on", () => {
     await expect(another.post("One more")).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
     // A third from that address, within their own limit, is refused by the address's.
     await expect((await guest({ cookie: randomUUID() })).post("First")).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    // And isn't made: made-up cookies past the limit leave nothing behind.
+    expect(await guestsIn()).toHaveLength(2);
     // An hour on, the guest may post again.
     await prisma.guestAction.updateMany({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 61 * 60_000) } });
     await expect(one.post("Next hour")).resolves.toMatchObject({ title: "Next hour" });
@@ -200,6 +215,56 @@ describe("with guests on", () => {
 
     expect(await guestsIn()).toEqual([]);
     expect(await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: own.number }, select: { authorId: true } })).toEqual({ authorId: signedIn.id });
+  });
+
+  test("signing up from the guest's browser hands them over when its verification link opens there", async () => {
+    const cookie = randomUUID();
+    const own = await (await guest({ cookie })).post("Dark mode");
+    const email = `e2e-${randomUUID()}@example.com`;
+    expect((await authRequest("sign-up/email", { cookie, body: { email, name: "Sam", password: "correct horse battery staple" } })).ok).toBe(true);
+    // Not yet: the address isn't verified.
+    expect(await guestsIn()).toHaveLength(1);
+
+    await authRequest(await verificationLink(email), { cookie });
+    const account = await prisma.user.findUniqueOrThrow({ where: { email }, select: { id: true } });
+    expect(await guestsIn()).toEqual([]);
+    expect(await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: own.number }, select: { authorId: true } })).toEqual({ authorId: account.id });
+  });
+
+  test("a link someone else made, opened in a guest's browser, hands over nothing: not theirs, not their sign-up's guest", async () => {
+    // Someone posts as a guest, signs up from that browser, and sends their verification link on.
+    const theirs = randomUUID();
+    await (await guest({ cookie: theirs })).post("Spam");
+    const email = `e2e-${randomUUID()}@example.com`;
+    await authRequest("sign-up/email", { cookie: theirs, body: { email, name: "Mallory", password: "correct horse battery staple" } });
+    const link = await verificationLink(email);
+    const mine = randomUUID();
+    await (await guest({ cookie: mine })).post("Dark mode");
+
+    const opened = await authRequest(link, { cookie: mine });
+    expect(opened.headers.getSetCookie().some((c) => c.includes("session_token"))).toBe(true);
+    const account = await prisma.user.findUniqueOrThrow({ where: { email }, select: { id: true } });
+    expect(await guestsIn()).toHaveLength(2);
+    expect(await prisma.post.count({ where: { authorId: account.id } })).toBe(0);
+  });
+
+  test("a hand-over that fails leaves the guest a guest and the sign-in signed in", async () => {
+    const cookie = randomUUID();
+    await (await guest({ cookie })).post("Dark mode");
+    const account = await signUp("Sam");
+    const findMany = vi.spyOn(prisma.user, "findMany").mockRejectedValueOnce(new Error("The database went away"));
+    try {
+      const { headers } = await auth.api.signInEmail({
+        body: { email: account.email, password: "correct horse battery staple" },
+        headers: new Headers({ host: appUrl().host, cookie: `tuti_reader=${cookie}` }),
+        returnHeaders: true,
+      });
+      expect(headers.getSetCookie().some((c) => c.includes("session_token"))).toBe(true);
+      expect(findMany).toHaveBeenCalled();
+    } finally {
+      findMany.mockRestore();
+    }
+    expect(await guestsIn()).toHaveLength(1);
   });
 
   test("an address a guest typed moves nothing: whoever signs up or in with it gets none of the guest's activity", async () => {

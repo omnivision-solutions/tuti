@@ -1,5 +1,6 @@
 -- AlterTable
 ALTER TABLE "user" ADD COLUMN "guestEmail" TEXT,
+ADD COLUMN "guestHandOverTo" TEXT,
 ADD COLUMN "guestKey" TEXT,
 ADD COLUMN "guestProjectId" TEXT;
 
@@ -26,6 +27,9 @@ CREATE INDEX "guest_action_createdAt_idx" ON "guest_action"("createdAt");
 
 -- CreateIndex
 CREATE INDEX "user_guestKey_idx" ON "user"("guestKey") WHERE ("guestKey" IS NOT NULL);
+
+-- CreateIndex
+CREATE INDEX "user_guestHandOverTo_idx" ON "user"("guestHandOverTo") WHERE ("guestHandOverTo" IS NOT NULL);
 
 -- CreateIndex
 CREATE UNIQUE INDEX "user_guestProjectId_guestKey_key" ON "user"("guestProjectId", "guestKey");

@@ -70,7 +70,7 @@ export const widgetSignIn = defineOperation({
     }
     // Signed in from the browser a guest was in (the widget's visitor token): what the guest did becomes theirs.
     if (actor.kind === "visitor" && actor.visitorHash) {
-      await handOverGuests(actor.visitorHash, verified.userId, project.id);
+      await handOverGuests(actor.visitorHash, verified.userId, { projectId: project.id });
     }
     const user = await prisma.user.findUniqueOrThrow({ where: { id: verified.userId }, select: { name: true, ssoIdentity: { select: { email: true } } } });
     const token = widgetToken(project.id, verified.userId);

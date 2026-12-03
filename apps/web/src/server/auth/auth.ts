@@ -165,15 +165,35 @@ async function withoutHandoffState(link: string, userId: string, signingUp: bool
 const unsentOnSignIn = new Map<string, number>();
 
 /** handOverOnVerified, never failing what verified the address (it's verified either way); a failure is logged. */
-/** A sign-in's hand-over of the guests the browser's reader cookie finds (server/guests.ts), never failing the sign-in. */
-async function handOverReaderGuests(headers: Headers | null, userId: string) {
-  const reader = headers?.get("cookie")?.split(/;\s*/).find((pair) => pair.startsWith(`${READER_COOKIE}=`))?.slice(READER_COOKIE.length + 1);
-  const key = readerGuestKey(reader);
-  if (!key) {
+/** The guest key of the browser's reader cookie on a request (server/guests.ts), if it has one. */
+const readerKeyOf = (headers: Headers | null | undefined) =>
+  readerGuestKey(headers?.get("cookie")?.split(/;\s*/).find((pair) => pair.startsWith(`${READER_COOKIE}=`))?.slice(READER_COOKIE.length + 1));
+
+/**
+ * Sign-ins the browser itself started, so its reader cookie is the guest who's signing in: a password sign-in or
+ * sign-up (a POST from the page's own site), the portal's hand-off and OAuth's callbacks (tied to the browser by their
+ * state cookie). Never a link that signs in whoever made it (a sign-in link, single sign-on's /sso/jwt): opened in a
+ * guest's browser, it would hand the guest to someone else. A verification link only hands over what its account's
+ * sign-up claimed from this same browser (claimGuests), so neither someone else's link nor someone else's sign-up does.
+ */
+const startedHere = (path: string | undefined) =>
+  !!path && (["/sign-in/email", "/sign-up/email", "/continue/callback"].includes(path) || path.startsWith("/callback/") || path.startsWith("/oauth2/callback/"));
+
+/** A new session's hand-over of guests (server/guests.ts), where the browser started it, or verified its own sign-up. */
+async function handOverGuestsOnSignIn(ctx: { path?: string; headers?: Headers } | null | undefined, userId: string) {
+  const verified = ctx?.path === "/verify-email";
+  if (!startedHere(ctx?.path) && !verified) {
     return;
   }
   // Imported here: guests.ts reaches this file (its limits' client hash). A failure is logged there, never failing the sign-in.
-  await (await import("@/server/guests")).handOverGuests(key, userId);
+  await (await import("@/server/guests")).handOverGuests(readerKeyOf(ctx?.headers), userId, { claimed: verified });
+}
+
+/** Signing up from a guest's browser: its guests become the account's when its verification link opens there (claimGuests). */
+async function claimGuestsOnSignUp(ctx: { path?: string; headers?: Headers } | null | undefined, userId: string) {
+  if (ctx?.path === "/sign-up/email") {
+    await (await import("@/server/guests")).claimGuests(readerKeyOf(ctx.headers), userId).catch((error: unknown) => log.error("Marking a guest for a sign-up failed", { error, userId }));
+  }
 }
 
 const handOverPlaceholdersLogged = (userId: string) =>
@@ -328,14 +348,14 @@ export const auth = betterAuth({
       create: {
         before: async (session, ctx) => ({ data: { ...session, boundTo: await sessionBinding(ctx?.headers?.get("host") ?? null) } }),
         // Signed in from the browser a guest was in (its reader cookie): what the guest did becomes theirs (server/guests.ts).
-        // Never support's sign-in as a customer (support-sign-in.ts): that browser was support's, not the customer's.
-        after: async (session, ctx) => void (ctx?.path !== "/support/sign-in" && (await handOverReaderGuests(ctx?.headers ?? null, session.userId))),
+        after: async (session, ctx) => void (await handOverGuestsOnSignIn(ctx, session.userId)),
       },
     },
     // However an address comes to be verified (its link, a sign-in link, an account from Google or GitHub), an import's
     // placeholders for it hand over, in the projects they're on (a password reset is a direct update: it calls it too).
     // No account comes of a sign-in the mobile app started: it has no sign-up (server/auth/app-sign-in.ts).
-    user: { create: { before: noAccountFromApp }, update: { after: async (user) => void (user.emailVerified && (await handOverPlaceholdersLogged(user.id))) } },
+    // A sign-up from a guest's browser claims the guest for the account (server/guests.ts: claimGuests).
+    user: { create: { before: noAccountFromApp, after: async (user, ctx) => void (await claimGuestsOnSignUp(ctx, user.id)) }, update: { after: async (user) => void (user.emailVerified && (await handOverPlaceholdersLogged(user.id))) } },
     account: {
       create: { before: async (account) => ({ data: { ...account, accessToken: null, refreshToken: null, idToken: null } }) },
       update: { before: async (account) => ({ data: { ...account, accessToken: null, refreshToken: null, idToken: null } }) },
