@@ -33,17 +33,11 @@ export default async function ReportingBrokenLinksPage(props: PageProps<"/app/[p
           <Card>
             <CardHeader>
               <CardTitle>{title}</CardTitle>
-              {/* In the page from the start (out of sight while empty), so a check starting and ending, and what it found, are read out. */}
-              <p role="status" className="text-sm text-muted-foreground empty:sr-only">
-                {checking ? (
-                  "Checking…"
-                ) : checkedAt ? (
-                  <>
-                    <span className="sr-only">{title}. </span>
-                    Checked {timeAgo(new Date(checkedAt))}
-                  </>
-                ) : null}
+              {/* In the page from the start, so a check starting ("Checking…") and ending (what it found) are read out; a refresh that changes neither says nothing. */}
+              <p role="status" className={checking ? "text-sm text-muted-foreground" : "sr-only"}>
+                {checking ? "Checking…" : checkedAt && title}
               </p>
+              {!checking && checkedAt && <p className="text-sm text-muted-foreground">Checked {timeAgo(new Date(checkedAt))}</p>}
             </CardHeader>
             {links.length > 0 && (
               <CardContent>

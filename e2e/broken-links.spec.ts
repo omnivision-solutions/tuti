@@ -28,21 +28,47 @@ test("Reporting's Broken links lists a link to a missing article, opens its fixe
       [slug, running],
     );
   await hold(true);
+  // The page's reads (its server components, RSC) pass through here, so the journey can wait for the one that shows a check
+  // ended (the save's own refresh, or one of the page's re-reads while a check runs) rather than for a timer.
+  let waiting: { found: string; done: () => void }[] = [];
+  await owner.route(
+    (url) => url.pathname.endsWith("/reporting/broken-links"),
+    async (route) => {
+      if (!("rsc" in route.request().headers())) {
+        return route.continue();
+      }
+      // One the page dropped (a newer read, the test ending) has nothing to wait for.
+      const fetched = await route.fetch().then(async (response) => ({ response, read: await response.text() })).catch(() => null);
+      if (!fetched) {
+        return route.abort().catch(() => {});
+      }
+      const { response, read } = fetched;
+      await route.fulfill({ response, body: read });
+      waiting = waiting.filter(({ found, done }) => (read.includes("Checking…") || !read.includes(found) ? true : (done(), false)));
+    },
+  );
+  /** The page's first read from now on with no check running and saying `found`: asserted after it, what it shows is on the page once it renders. */
+  const checkEnded = (found: string) => new Promise<void>((done) => waiting.push({ found, done }));
   // The project's live stream refreshes the page once as it opens: after that, only the page's own re-reads can show the check ended.
   const streamRefresh = owner.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/reporting/broken-links") && "rsc" in request.headers());
   await owner.goto(`/app/${slug}/reporting/broken-links`);
-  await streamRefresh;
+  await (await streamRefresh).response();
   await expect(owner.getByRole("status")).toHaveText("Checking…");
   await expect(owner.getByRole("button", { name: "Check now" })).toBeDisabled();
+  let ended = checkEnded("Not checked yet");
   await hold(false);
+  await ended;
   await expect(owner.getByRole("status")).toHaveText("");
   await expect(owner.getByRole("button", { name: "Check now" })).toBeEnabled();
+  ended = checkEnded("1 broken link");
   await owner.getByRole("button", { name: "Check now" }).click();
+  await ended;
   const row = owner.getByRole("list", { name: "Broken links" }).getByRole("listitem");
   await expect(row).toHaveCount(1);
   await expect(row).toContainText(missing);
   await expect(row).toContainText("Missing page · in “Billing guide”");
-  await expect(owner.getByRole("status").filter({ hasText: "Checked" })).toBeVisible();
+  await expect(owner.getByRole("status")).toHaveText("1 broken link");
+  await expect(owner.getByText(/^Checked /)).toBeVisible();
   for (const scheme of ["light", "dark"] as const) {
     await owner.emulateMedia({ colorScheme: scheme });
     await owner.setViewportSize({ width: 1280, height: 720 });
@@ -64,7 +90,10 @@ test("Reporting's Broken links lists a link to a missing article, opens its fixe
   await api(`/articles/${written}/publish`, {});
   expect(written).toBe("refund-policy");
   await owner.goto(`/app/${slug}/reporting/broken-links`);
+  ended = checkEnded("No broken links");
   await owner.getByRole("button", { name: "Check now" }).click();
-  await expect(owner.getByText("No broken links", { exact: true })).toBeVisible();
+  await ended;
+  await expect(owner.getByRole("status")).toHaveText("No broken links");
   await expect(row).toHaveCount(0);
+  await owner.unrouteAll({ behavior: "ignoreErrors" });
 });
