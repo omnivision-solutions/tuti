@@ -105,6 +105,7 @@ export const APP_ROUTES = [
   "[project]/settings/spam",
   "[project]/settings/sso",
   "[project]/settings/support",
+  "[project]/settings/tags",
   "[project]/settings/team",
   "[project]/settings/usage",
   "[project]/settings/widget",
