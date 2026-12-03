@@ -427,6 +427,8 @@ export const jobs = {
     name: "move-text-companies",
     input: z.object({}),
     cron: "*/10 * * * *",
+    // One run at a time: the next waits rather than moving the same project beside it.
+    concurrencyKey: "'move-text-companies'",
   },
 } as const satisfies Record<string, JobOptions>;
 

@@ -87,8 +87,13 @@ test("syncing API references from their URLs may take ten minutes", () => {
   expect(taskOptions("syncApiReferences")).toMatchObject({ name: "sync-api-references", executionTimeout: "10m", on: { cron: "41 * * * *" } });
 });
 
-test("bringing text companies across may take ten minutes", () => {
-  expect(taskOptions("moveTextCompanies")).toMatchObject({ name: "move-text-companies", executionTimeout: "10m", on: { cron: "*/10 * * * *" } });
+test("bringing text companies across may take an hour, one run at a time", () => {
+  expect(taskOptions("moveTextCompanies")).toMatchObject({
+    name: "move-text-companies",
+    executionTimeout: "1h",
+    on: { cron: "*/10 * * * *" },
+    concurrency: { expression: "'move-text-companies'", maxRuns: 1 },
+  });
 });
 
 test("a project's link check may take ten minutes, a few at once on the server, and waits its turn no longer than its hold lasts", () => {
