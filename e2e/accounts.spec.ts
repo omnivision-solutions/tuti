@@ -495,6 +495,9 @@ test("an owner unticks a part in Settings → General's What you use, and Home's
     await expect(use(other, "Support")).not.toBeChecked({ timeout: 1_000 });
   }).toPass();
   await expect(save(other)).toBeDisabled();
+  // A box of its own unticked there, not saved: the next save elsewhere comes on top of it (below).
+  await use(other, "Docs").uncheck();
+  await expect(save(other)).toBeEnabled();
 
   // Home follows: the inbox's step is gone, the others' stay.
   await olive.goto(`/app/${slug}`);
@@ -524,6 +527,17 @@ test("an owner unticks a part in Settings → General's What you use, and Home's
   await expect(save(olive)).toBeDisabled();
   await expect(use(olive, "Docs")).toBeEnabled();
   await expect(use(olive, "Feedback")).not.toBeChecked();
+
+  // The other tab hears of that save (Docs and Changelog) with its own untick not saved yet: the untick stays, still
+  // to save. A teammate's rename comes with it, to see the page has the news: the name's field, not edited there, follows.
+  await query(`UPDATE project SET name = 'Acme Two' WHERE id = $1`, [projectId]);
+  await expect(async () => {
+    await query(`SELECT pg_notify('tuti_inbox', $1)`, [JSON.stringify({ projectId, conversationId: "none", userId: null, visitorHash: null })]);
+    await expect(other.getByLabel("Project name")).toHaveValue("Acme Two", { timeout: 1_000 });
+  }).toPass();
+  await expect(use(other, "Docs")).not.toBeChecked();
+  await expect(use(other, "Feedback")).toBeChecked();
+  await expect(save(other)).toBeEnabled();
 });
 
 test("someone signs up from a portal, signs out and signs back in there; their password is typed on the app", async ({ browser }, testInfo) => {
