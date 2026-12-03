@@ -15,6 +15,10 @@ test("the team filters Feedback's list by tags: posts with any of them, kept in 
   const invoices = await api("/posts", { board: "feature-requests", title: "Invoices as PDF" });
   const offline = await api("/posts", { board: "feature-requests", title: "Offline mode" });
   await api("/posts", { board: "feature-requests", title: "Dark mode" });
+  // No tags yet: no Tags pill.
+  await owner.goto(`/app/${slug}/feedback`);
+  await expect(owner.getByRole("link", { name: "Dark mode" })).toBeVisible();
+  await expect(owner.getByRole("button", { name: "Tags", exact: true })).toHaveCount(0);
   const [billing, mobile] = [await api("/tags", { name: "Billing" }), await api("/tags", { name: "Mobile" })];
   await api(`/posts/${invoices.number}/tags`, { add: [billing.id] });
   await api(`/posts/${offline.number}/tags`, { add: [mobile.id] });
