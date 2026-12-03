@@ -8,6 +8,8 @@ import type { JobLogger, JobResult } from "./index";
 /** How long an upload may wait to be used in saved content. */
 export const UNUSED_UPLOAD_HOURS = 24;
 const BATCH = 500;
+/** The window guests' limits count their actions in (apps/web server/guests.ts: GUEST_LIMITS). */
+export const GUEST_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 
 /**
  * Deletes uploads that no saved content uses a day after they started (people
@@ -16,12 +18,14 @@ const BATCH = 500;
  * uploads used in the same transaction (server/content.ts `attachMedia`) and rolls
  * back if one is gone, so files are never deleted from under saved content.
  * ponytail: a file whose delete fails is logged and left behind (nothing points
- * at it); runs hourly in batches of 500.
+ * at it); runs hourly in batches of 500. Also clears guests' actions older than their limits' window.
  */
 export async function cleanupMedia(_input: JobInput<"cleanupMedia">, log: JobLogger): Promise<JobResult> {
+  // Guests' actions past their limits' hour count for nothing now (apps/web server/guests.ts), with media storage or without.
+  const { count: guestActions } = await prisma.guestAction.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - GUEST_LIMIT_WINDOW_MS) } } });
   const storage = mediaStorage();
   if (!storage) {
-    return { skipped: true };
+    return { skipped: true, guestActions };
   }
   const cutoff = new Date(Date.now() - UNUSED_UPLOAD_HOURS * 60 * 60 * 1000);
   const claimed = await prisma.$queryRaw<{ id: string; width: number | null }[]>`
@@ -60,7 +64,7 @@ export async function cleanupMedia(_input: JobInput<"cleanupMedia">, log: JobLog
     }
   }
   log.info(`deleted ${claimed.length} unused upload(s) and ${unsent.length} unsent attachment(s); ${failed} file(s) couldn't be deleted`);
-  return { deleted: claimed.length, unsentAttachments: unsent.length, failedFiles: failed };
+  return { deleted: claimed.length, unsentAttachments: unsent.length, failedFiles: failed, guestActions };
 }
 
 /** An upload stays attached for this long after the last save of content that uses it. */

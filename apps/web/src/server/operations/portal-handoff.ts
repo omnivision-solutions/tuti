@@ -1,10 +1,12 @@
 import { prisma } from "@tuti/db";
+import { headers } from "next/headers";
 import { z } from "zod";
 
 import { safeRedirectPath } from "@/lib/redirects";
 
 import { HANDOFF_TTL_SECONDS, hashSecret, isSecret, randomSecret } from "../auth/portal-handoff";
 import { portalAddress } from "../custom-domains";
+import { sessionFrom } from "../session";
 import { type Actor, defineOperation, OperationError } from "./define";
 
 /**
@@ -38,8 +40,19 @@ export const continueToPortal = defineOperation({
       throw new OperationError(404, "not_found", "Project not found.");
     }
     const code = randomSecret();
+    // Whether this browser itself started its app session (auth.ts: startedHere): the portal's session is as it was, so
+    // someone else's sign-in link opened here can't hand this browser's guest over on the portal.
+    const session = await sessionFrom(await headers(), { refresh: false });
+    const startedHere = session?.user.id === userId && (session.session as { startedHere?: boolean | null }).startedHere === true;
     await prisma.portalHandoff.create({
-      data: { codeHash: hashSecret(code), projectId: project.id, userId, stateHash: hashSecret(state), expiresAt: new Date(Date.now() + HANDOFF_TTL_SECONDS * 1000) },
+      data: {
+        codeHash: hashSecret(code),
+        projectId: project.id,
+        userId,
+        stateHash: hashSecret(state),
+        expiresAt: new Date(Date.now() + HANDOFF_TTL_SECONDS * 1000),
+        startedHere,
+      },
     });
     // After the address: it can have a path (a portal under its site's /portal).
     const callback = new URL(`${await portalAddress(project.slug)}/api/auth/continue/callback`);

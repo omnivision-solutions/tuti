@@ -14,6 +14,7 @@ const google = await vi.hoisted(async () => {
 
 import { GET as trpc } from "@/app/api/trpc/[trpc]/route";
 import { auth } from "@/server/auth/auth";
+import { readerGuestKey } from "@/server/auth/visitor-session";
 import { appUrl } from "@/lib/hosts";
 import { actAs, createProject, signUp, type TestUser, withoutEmail } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
@@ -104,14 +105,22 @@ const sessionsOf = (userId: string) => prisma.session.count({ where: { userId } 
 /** How many codes and links' challenges are kept: what a sign-in for the app leaves behind. */
 const keptForApp = () => prisma.verification.count({ where: { identifier: { startsWith: "app-sign-in-" } } });
 
-type Start = { fromThe?: "app" | "web"; challenge?: unknown; more?: Record<string, unknown>; before?: (state: string) => Promise<void>; throughProxy?: boolean };
+type Start = {
+  fromThe?: "app" | "web";
+  challenge?: unknown;
+  more?: Record<string, unknown>;
+  before?: (state: string) => Promise<void>;
+  throughProxy?: boolean;
+  /** Cookies the browser already had on the app's host (a guest's reader cookie), sent with Google's redirect back. */
+  had?: string;
+};
 
 /**
  * Continue with Google as `person`, back to `callbackURL`: the response of Google's redirect back to Tuti. From the app,
  * its own request starts it, with a challenge, and the device's browser goes through the proxy for the sign-in's state; a
  * page's browser starts it itself.
  */
-async function continueWithGoogle(person: { email: string; name: string }, callbackURL: string, { fromThe = "app", challenge, more, before, throughProxy = fromThe === "app" }: Start = {}) {
+async function continueWithGoogle(person: { email: string; name: string }, callbackURL: string, { fromThe = "app", challenge, more, before, throughProxy = fromThe === "app", had }: Start = {}) {
   const started = await fromApp("/sign-in/social", {
     body: { provider: "google", callbackURL, ...(challenge !== undefined && { additionalData: { challenge } }), ...more },
     origin: fromThe === "app" ? "tuti://" : null,
@@ -132,7 +141,7 @@ async function continueWithGoogle(person: { email: string; name: string }, callb
   await fetch(`${google.url}/_fake/next-sign-in`, { method: "POST", body: JSON.stringify({ forwardedFor: who, sub: randomUUID(), ...person }) });
   const consented = await fetch(url, { headers: { "x-forwarded-for": who }, redirect: "manual" });
   const back = new URL(consented.headers.get("location")!);
-  return fromApp(`${back.pathname.replace("/api/auth", "")}${back.search}`, { cookie: browser, origin: null });
+  return fromApp(`${back.pathname.replace("/api/auth", "")}${back.search}`, { cookie: [had, browser].filter(Boolean).join("; "), origin: null });
 }
 
 const BACK = `tuti://sign-in?state=${STATE}`;
@@ -529,4 +538,31 @@ test("a verification link never opens the app: anyone can have one sent, and it 
   const opened = await fromApp(`/verify-email${link.search}`, { origin: null });
   expect(opened.status).toBe(302);
   expect(opened.headers.get("location")).toBe("/app");
+});
+
+test("a guest in the browser goes to an account only on a Google sign-in that browser started, never one the app started", async () => {
+  /** A guest on the project's portal by `reader` (server/guests.ts), with post `number`: its author, as it stands. */
+  async function guestWithPost(reader: string, number: number) {
+    const guest = await prisma.user.create({
+      data: { id: randomUUID(), name: "Guest", email: `guest-${randomUUID()}@users.tuti.invalid`, guestProjectId: project.id, guestKey: readerGuestKey(reader) },
+    });
+    const board = await prisma.board.findFirstOrThrow({ where: { projectId: project.id } });
+    const { id } = await prisma.post.create({ data: { projectId: project.id, boardId: board.id, authorId: guest.id, number, title: "Dark mode" } });
+    return async () => (await prisma.post.findUniqueOrThrow({ where: { id }, select: { authorId: true } })).authorId;
+  }
+  // The app's sign-in, through the proxy in a browser that has a guest's reader cookie: the browser keeps no session.
+  const appReader = randomUUID();
+  const appAuthor = await guestWithPost(appReader, 1);
+  const guestId = await appAuthor();
+  const proof = newProof();
+  const back = await continueWithGoogle(olive(), BACK, { challenge: proof.challenge, had: `tuti_reader=${appReader}` });
+  expect(handedOver(back.headers.get("location")).code).toBeTruthy();
+  expect(await appAuthor()).toBe(guestId);
+
+  // The web's own Continue with Google, started in the browser: its guest is the account's.
+  const webReader = randomUUID();
+  const webAuthor = await guestWithPost(webReader, 2);
+  const signedIn = await continueWithGoogle(olive(), "/app", { fromThe: "web", had: `tuti_reader=${webReader}` });
+  expect(signedIn.headers.getSetCookie().some((c) => c.includes("session_token"))).toBe(true);
+  expect(await webAuthor()).toBe(owner.id);
 });

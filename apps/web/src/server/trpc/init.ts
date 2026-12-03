@@ -5,7 +5,7 @@ import type { TRPC_ERROR_CODE_KEY } from "@trpc/server/rpc";
 import superjson from "superjson";
 
 import { mayReadPortal } from "../auth/portal-readers";
-import { visitorHash } from "../auth/visitor-session";
+import { readerGuestKey, visitorHash } from "../auth/visitor-session";
 import { widgetTokenUser } from "../auth/widget-session";
 import { type Actor, type Operation, OperationError } from "../operations/define";
 import type { TrpcContext } from "./context";
@@ -78,7 +78,7 @@ const operationErrors = t.middleware(async ({ next }) => {
  * answer. The widget's tokens come in a header, which another site's page can't send here.
  */
 const sameSite = t.middleware(({ ctx, type, next }) => {
-  const cookies = (ctx.who?.kind === "session" && ctx.who.via === "cookie") || !!ctx.reader.preview || !!ctx.reader.widgetReader;
+  const cookies = (ctx.who?.kind === "session" && ctx.who.via === "cookie") || !!ctx.reader.preview || !!ctx.reader.widgetReader || !!ctx.guestCookie;
   if (type === "mutation" && cookies && !ctx.sameSite) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Refused: this change didn't come from this site's own page" });
   }
@@ -111,7 +111,7 @@ const notFound = () => new TRPCError({ code: "NOT_FOUND", message: "No such proj
  * in, or a signed-out visitor: a visitor acts only where readers may), and nobody only where readers may. The
  * operation's own access, scope and owner rule are checked next (define.ts: authorize).
  */
-export async function projectOf(ctx: TrpcContext, slug: string | undefined, access: Operation["access"]) {
+export async function projectOf(ctx: TrpcContext, slug: string | undefined, access: Operation["access"], guests = false) {
   const { who } = ctx;
   if (who?.kind === "apiKey") {
     if (slug !== undefined && !(await prisma.project.count({ where: { id: who.key.projectId, slug } }))) {
@@ -136,7 +136,7 @@ export async function projectOf(ctx: TrpcContext, slug: string | undefined, acce
       },
     ).then((answer) => answer !== "refused");
   if (who?.kind !== "session") {
-    if (!who && !readers) {
+    if (!who && !readers && !guests) {
       throw new TRPCError({ code: "UNAUTHORIZED", message: "Sign in to do this" });
     }
     const project = await prisma.project.findUnique({ where: { slug }, select: { id: true } });
@@ -148,7 +148,10 @@ export async function projectOf(ctx: TrpcContext, slug: string | undefined, acce
     if (who?.kind === "sso") {
       return { actor: { kind: "user", userId: who.userId, viaWidget: true } as Actor, projectId: project.id, role: null, mayRead: mayRead(project.id) };
     }
-    let actor: Actor = { kind: "visitor", visitorHash: who?.kind === "visitor" ? visitorHash(project.id, who.token) : null };
+    const hash = who?.kind === "visitor" ? visitorHash(project.id, who.token) : null;
+    // The guest they'd be (server/guests.ts): by the widget's visitor token, else the portal's reader cookie.
+    const guest = who?.kind === "visitor" ? (hash ?? undefined) : readerGuestKey(ctx.guestCookie);
+    let actor: Actor = { kind: "visitor", visitorHash: hash, ...(guest && { guest }) };
     if (who?.kind === "widget") {
       const userId = await widgetTokenUser(project.id, who.token);
       if (!userId && !readers) {

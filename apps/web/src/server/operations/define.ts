@@ -26,6 +26,11 @@ export type Actor =
       visitorHash: string | null;
       /** Sent as the widget's person with a token that didn't check out (expired, or not this project's): nobody, as signed out. */
       staleWidget?: true;
+      /**
+       * The guest they'd be (server/guests.ts): the hash of the widget's visitor token, or of the portal's reader cookie.
+       * Acting as one only where the operation takes guests and the project has them on (authorize).
+       */
+      guest?: string;
     };
 export type ApiKeyActor = Extract<Actor, { kind: "apiKey" }>;
 
@@ -100,6 +105,11 @@ type Fields<I extends z.ZodType> = {
    * feature that isn't set up on this server).
    */
   errors?: (402 | 404 | 409 | 429 | 502 | 503)[];
+  /**
+   * For `anyone` operations: a guest (someone not signed in, by the portal's cookie or the widget's visitor token:
+   * server/guests.ts) may run it too, where the project takes guests (guestsOn) and they may read its portal.
+   */
+  guests?: true;
   input: I;
   /**
    * What it returns, as JSON (dates as ISO strings): the spec's 200 response and MCP's `outputSchema`. Fields say what
@@ -214,7 +224,7 @@ const roleIn = async (projectId: string, userId: string) =>
  * with (with `ownerId` for owner operations).
  */
 export async function authorize<C extends Context>(
-  operation: Pick<Operation, "scope" | "access">,
+  operation: Pick<Operation, "scope" | "access" | "guests">,
   context: C,
   role?: TeamRole | null,
   mayRead?: () => Promise<boolean>,
@@ -238,7 +248,9 @@ export async function authorize<C extends Context>(
     return context;
   }
   if (actor.kind === "visitor") {
-    if (operation.access !== "reader" && operation.access !== "messages") {
+    // A guest, where the operation takes them and the project has them on (guests.ts: never before the hold, GM3).
+    const guest = !!operation.guests && !!actor.guest && (await (await import("../guests")).guestsOn(projectId));
+    if (operation.access !== "reader" && operation.access !== "messages" && !guest) {
       throw new OperationError(401, "unauthorized", "Sign in to do this");
     }
     if (!(await (mayRead ?? (() => canRead(null)))())) {

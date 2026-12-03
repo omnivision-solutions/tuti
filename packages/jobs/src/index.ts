@@ -9,6 +9,7 @@ import { changelogEmailed, resubmitChangelogEmails } from "./changelog-email";
 export { conditionsSql, inGroupSql } from "./group-conditions-sql";
 export { changelogReach, type ChangelogReach, emailedOf, optedOutOf, optedOutSql, reached, subscriberCount, subscribersLeft } from "./changelog-email";
 import { cleanupMedia, releaseMedia } from "./cleanup";
+export { GUEST_LIMIT_WINDOW_MS } from "./cleanup";
 import { pruneDocsSearches } from "./docs-searches";
 import { deleteOldHistory } from "./history";
 import { grantPlanLicenseCredits } from "./plan-licenses";

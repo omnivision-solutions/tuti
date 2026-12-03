@@ -1,12 +1,14 @@
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 import { prisma } from "@tuti/db";
 import { expect, test } from "vitest";
 
-import { signUp } from "@/test/helpers";
+import { createProject, signUp } from "@/test/helpers";
 
 import { auth } from "./auth";
+import { readerGuestKey } from "./visitor-session";
 
 const script = fileURLToPath(new URL("../../../../../scripts/sign-in-as.mjs", import.meta.url));
 
@@ -19,8 +21,8 @@ function mintLink(email: string) {
 }
 
 /** A browser opens `link` on `host`: where it's sent, and who it's then signed in as. */
-async function open(link: URL, host = link.host) {
-  const response = await auth.handler(new Request(`http://${host}${link.pathname}${link.search}`, { headers: { host } }));
+async function open(link: URL, host = link.host, browserCookie?: string) {
+  const response = await auth.handler(new Request(`http://${host}${link.pathname}${link.search}`, { headers: { host, ...(browserCookie && { cookie: browserCookie }) } }));
   const cookies = response.headers.getSetCookie();
   const cookie = cookies.map((c) => c.split(";")[0]).join("; ");
   const session = cookie ? await auth.api.getSession({ headers: new Headers({ cookie, host }) }) : null;
@@ -55,4 +57,18 @@ test("the link signs no one in on a portal's host, nor once it's expired or made
   const madeUp = new URL(expired);
   madeUp.searchParams.set("token", "a".repeat(43));
   expect(await open(madeUp)).toMatchObject({ location: "/app/auth/sign-in", userId: null });
+});
+
+test("a guest's activity in support's browser stays the guest's: it isn't handed to the customer support signs in as", async () => {
+  const ada = await signUp("Ada");
+  const project = await createProject(await signUp("Owner"));
+  const reader = randomUUID();
+  const guest = await prisma.user.create({
+    data: { id: randomUUID(), name: "Guest", email: `guest-${randomUUID()}@users.tuti.invalid`, guestProjectId: project.id, guestKey: readerGuestKey(reader) },
+  });
+  const board = await prisma.board.findFirstOrThrow({ where: { projectId: project.id } });
+  const post = await prisma.post.create({ data: { projectId: project.id, boardId: board.id, authorId: guest.id, number: 1, title: "Dark mode" } });
+
+  expect(await open(mintLink(ada.email), undefined, `tuti_reader=${reader}`)).toMatchObject({ location: "/app", userId: ada.id });
+  expect(await prisma.post.findUniqueOrThrow({ where: { id: post.id }, select: { authorId: true } })).toEqual({ authorId: guest.id });
 });

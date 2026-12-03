@@ -22,6 +22,7 @@ import { log } from "@tuti/shared";
 import { mediaLimit, mediaStorage, VIDEO_URL_SECONDS } from "@tuti/shared/storage";
 import { z } from "zod";
 
+import { guestUser, knownGuest } from "../guests";
 import { actorOnTeam } from "../session";
 import { type Actor, defineOperation, OperationError } from "./define";
 
@@ -52,8 +53,15 @@ const attachmentSchema = z.object({ type: z.string(), size });
 /** The file types an attachment may be, for errors. */
 const FILE_TYPES_TEXT = "PDF, text (TXT, CSV, Markdown), JSON, ZIP, Office or OpenDocument files, and MP4, WebM or MOV videos";
 
-/** The person uploading: never a key (uploads are a person's, counted per uploader). */
-function uploader(actor: Actor) {
+/**
+ * The person uploading: never a key (uploads are a person's, counted per uploader). A guest (where the project takes
+ * them: authorize) by their guest, counted against their limits as they start one (`start`).
+ */
+async function uploader(context: { actor: Actor; projectId: string }, start = false) {
+  const { actor } = context;
+  if (actor.kind === "visitor") {
+    return start ? guestUser(context, "upload") : knownGuest(context);
+  }
   if (actor.kind !== "user") {
     throw new OperationError(403, "people_only", "Only a signed-in person uploads");
   }
@@ -70,12 +78,13 @@ export const createUpload = defineOperation({
   internal: true,
   scope: "write",
   access: "anyone",
+  guests: true,
   input: z.object({ type: z.string().max(200), size: z.number(), name: z.string().max(10_000).optional() }),
   output: z.object({ mediaId: z.string(), uploadUrl: z.string(), contentType: z.string(), name: z.string().optional() }),
   // `name`: a file attachment (by its extension, from UPLOAD_FILE_TYPES), otherwise an image. `contentType`: the type
   // the upload is signed with, for the PUT; `name` back: the file's name as kept (made safe and shortened).
   run: async ({ actor, projectId }, file) => {
-    const userId = uploader(actor);
+    const userId = await uploader({ actor, projectId }, true);
     const attachment = file.name !== undefined;
     const filename = attachment ? attachmentName(String(file.name)).slice(-MAX_FILE_NAME_LENGTH) : null;
     const video = isVideoFile(filename);
@@ -145,10 +154,11 @@ export const finishUpload = defineOperation({
   internal: true,
   scope: "write",
   access: "anyone",
+  guests: true,
   input: z.object({ mediaId }),
   output: z.object({ src: z.string().optional() }),
   run: async ({ actor, projectId }, input) => {
-    const userId = uploader(actor);
+    const userId = await uploader({ actor, projectId });
     const storage = mediaStorage();
     const media =
       storage &&
@@ -300,6 +310,7 @@ export const getUploadStatus = defineOperation({
   internal: true,
   scope: "read",
   access: "anyone",
+  guests: true,
   input: z.object({ mediaId }),
   // READY with where to show it; else only the status.
   output: z.object({
@@ -311,7 +322,7 @@ export const getUploadStatus = defineOperation({
     download: z.string().optional(),
   }),
   run: async ({ actor, projectId }, input) => {
-    const userId = uploader(actor);
+    const userId = await uploader({ actor, projectId });
     const storage = mediaStorage();
     const media =
       storage &&

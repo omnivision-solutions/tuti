@@ -11,6 +11,7 @@ import { REACTIONS, type Reaction } from "@/lib/reactions";
 import { WIDGET_READER_COOKIE } from "../auth/portal-readers";
 import { verifySsoToken } from "../auth/sso";
 import { widgetToken } from "../auth/widget-session";
+import { handOverGuests } from "../guests";
 import { canActIn } from "../membership";
 import { boardPosts } from "../post-lists";
 import { postViewer } from "../post-visibility";
@@ -56,7 +57,7 @@ export const widgetSignIn = defineOperation({
   access: "public",
   input: z.object({ token: z.string().max(8192) }),
   output: z.object({ person: person.nullable(), refused: z.string().nullable() }),
-  run: async ({ projectId }, { token: ssoToken }) => {
+  run: async ({ actor, projectId }, { token: ssoToken }) => {
     const jar = await cookies();
     jar.set(WIDGET_READER_COOKIE, "", { ...readerCookie, maxAge: 0 });
     const project = projectId ? await prisma.project.findUnique({ where: { id: projectId }, select: { id: true, ssoSecret: true } }) : null;
@@ -66,6 +67,13 @@ export const widgetSignIn = defineOperation({
     const verified = await verifySsoToken({ id: project.id, ssoSecret: project.ssoSecret }, ssoToken, "IDENTIFY");
     if ("error" in verified) {
       return { person: null, refused: "Couldn't sign you in" };
+    }
+    // Signed in from the browser a guest was in (the widget's reader cookie, or its visitor token where it sent one):
+    // what the guest did becomes theirs. Only that browser's: the cookie and the token are its own.
+    if (actor.kind === "visitor") {
+      for (const key of new Set([actor.guest, actor.visitorHash ?? undefined])) {
+        await handOverGuests(key, verified.userId, { projectId: project.id });
+      }
     }
     const user = await prisma.user.findUniqueOrThrow({ where: { id: verified.userId }, select: { name: true, ssoIdentity: { select: { email: true } } } });
     const token = widgetToken(project.id, verified.userId);

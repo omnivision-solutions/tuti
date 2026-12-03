@@ -82,10 +82,10 @@ export async function actorOnTeam(actor: Actor, projectId: string): Promise<bool
 
 /**
  * Whether what an operation's caller writes is a reader's, never shown as the team's whoever wrote it: written by the
- * widget's person (Actor's viaWidget), or with a portal's session (signedInAsReader).
+ * widget's person (Actor's viaWidget), by a guest (a visitor: server/guests.ts), or with a portal's session (signedInAsReader).
  */
 export async function writesAsReader(actor: Actor, userId: string): Promise<boolean> {
-  return (actor.kind === "user" && !!actor.viaWidget) || (await signedInAsReader(userId));
+  return actor.kind === "visitor" || (actor.kind === "user" && !!actor.viaWidget) || (await signedInAsReader(userId));
 }
 
 /** Whether `userId` is on the project's team, as this request has them: never with a portal's session (signedInAsReader). Every check of the team by user id that portals reach comes here. */

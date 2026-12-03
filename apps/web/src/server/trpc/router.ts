@@ -2,6 +2,8 @@ import { prisma } from "@tuti/db";
 import { type TRPCMutationProcedure, type TRPCQueryProcedure, TRPCError } from "@trpc/server";
 import { headers } from "next/headers";
 
+import { readerGuestKey, visitorHash } from "../auth/visitor-session";
+
 import { checkedPageLanguage } from "./page-language";
 import { all, allOperations } from "../operations";
 import { portalOfRequest } from "../request-portal";
@@ -52,11 +54,11 @@ function procedure(operation: Operation) {
   }
   // Anyone who can read the portal, signed in or not, for `reader` operations (and whoever writes in the widget's
   // Messages, `messages`); someone signed in for the rest.
-  const built = (operation.access === "reader" || operation.access === "messages" ? baseProcedure : signedInProcedure)
+  const built = (operation.access === "reader" || operation.access === "messages" || operation.guests ? baseProcedure : signedInProcedure)
     .use(async ({ ctx, getRawInput, next }) => {
       // Who may, before the input is checked (as REST always answered): a typo in the slug or a refusal, then the input.
       const { project } = ((await getRawInput()) ?? {}) as { project?: unknown };
-      const { actor, projectId, role, mayRead } = await projectOf(ctx, typeof project === "string" ? project : undefined, operation.access);
+      const { actor, projectId, role, mayRead } = await projectOf(ctx, typeof project === "string" ? project : undefined, operation.access, operation.guests);
       // The page's language, checked for the project (a live one, or the team's preview of another): never as sent.
       const run = await allowed({ actor, projectId, pageLanguage: await checkedPageLanguage(ctx, projectId) }, role, mayRead);
       if (ctx.unreadable) {
@@ -108,7 +110,13 @@ function publicProcedure(operation: Operation, allowed: ReturnType<typeof proced
       }
       const { slug, onApp } = await portalOfRequest(await headers());
       const project = slug ? await prisma.project.findUnique({ where: { slug }, select: { id: true } }) : null;
-      const actor: Actor = who?.kind === "session" ? { kind: "user", userId: who.userId } : { kind: "visitor", visitorHash: null };
+      // Someone signed out, for the portal's project: by their widget visitor token, and the reader cookie the request
+      // came with (the widget's own, partitioned), each finding a guest a sign-in there hands over (server/guests.ts).
+      const readerGuest = readerGuestKey(ctx.guestCookie);
+      const actor: Actor =
+        who?.kind === "session"
+          ? { kind: "user", userId: who.userId }
+          : { kind: "visitor", visitorHash: who?.kind === "visitor" && project ? visitorHash(project.id, who.token) : null, ...(readerGuest && { guest: readerGuest }) };
       // The page's language, checked for the portal (a live one), as for every portal call: its email's and its link's.
       const run = await allowed({ actor, projectId: project?.id ?? "", onApp, pageLanguage: project ? await checkedPageLanguage(ctx, project.id) : undefined }, null);
       return next({ ctx: { run } });
