@@ -62,6 +62,8 @@ export function TagFilter({ tags, picked: given }: { tags: { id: string; name: s
             <DropdownMenuCheckboxItem
               key={tag.id}
               checked={picked.includes(tag.id)}
+              // As many as the list takes (feedback.list's 50).
+              disabled={!picked.includes(tag.id) && picked.length >= 50}
               onCheckedChange={(on) => go(on ? [...picked, tag.id] : picked.filter((id) => id !== tag.id))}
               closeOnClick={false}
             >

@@ -72,6 +72,11 @@ test("the team filters Feedback's list by tags: posts with any of them, kept in 
   await owner.goto(`/app/${slug}/feedback?tags=gone,${billing.id}`);
   await expect(titles).toHaveText(["Invoices as PDF"]);
   await expect(owner.getByRole("button", { name: "Billing (tag)" })).toBeVisible();
+  // Only such ids: no filter.
+  await owner.goto(`/app/${slug}/feedback?tags=gone`);
+  await expect(titles).toHaveCount(3);
+  await expect(owner.getByRole("button", { name: "Tags", exact: true })).toBeVisible();
+  await owner.goto(`/app/${slug}/feedback?tags=gone,${billing.id}`);
 
   // Cleared: every post again.
   await owner.getByRole("button", { name: "Billing (tag)" }).click();
@@ -81,4 +86,11 @@ test("the team filters Feedback's list by tags: posts with any of them, kept in 
   await owner.waitForURL((url) => !url.searchParams.has("tags"));
   await expect(titles).toHaveCount(3);
   await expect(owner.getByRole("button", { name: "Tags", exact: true })).toBeVisible();
+
+  // An address with more tags than the list takes: the first 50 by name, and ticking a 51st is off.
+  const more = await Promise.all(Array.from({ length: 49 }, (_, i) => api("/tags", { name: `Area ${String(i).padStart(2, "0")}` })));
+  await owner.goto(`/app/${slug}/feedback?tags=${[billing, mobile, ...more].map((tag) => tag.id).join(",")}`);
+  await expect(titles).toHaveText(["Invoices as PDF"]);
+  await owner.getByRole("button", { name: /^Tags 50 / }).click();
+  await expect(owner.getByRole("menuitemcheckbox", { name: "Mobile" })).toBeDisabled();
 });
