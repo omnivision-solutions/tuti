@@ -403,6 +403,8 @@ async function createFixture(own: "domain" | "site" = "domain") {
   const assignedPlanLicense = await prisma.planLicense.create({
     data: { source: "manual", externalKey: crypto.randomUUID(), plan: "pro", userId: users.outsider.id, projectId: outsiderProject.id },
   });
+  // A company, to read and set the users of.
+  const company = await prisma.company.create({ data: { projectId, name: "Matrix company" } });
   return {
     slug: project.slug,
     projectId,
@@ -441,6 +443,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     questionId: question.id,
     escalatableId: escalatable.id,
     revisionId: revision.id,
+    companyId: company.id,
   };
 }
 
@@ -1053,7 +1056,16 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "comments.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.comments.create({ project: slug, number: 1, body: "Me too" }) },
   "comments.like": { allowed: "signed in", refusesSsoUsers: true, takesIds: true, scope: "write", call: (caller, slug, f) => caller.comments.like({ project: slug, number: 1, id: f.commentId, liked: true }) },
   "comments.list": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.comments.list({ project: slug, number: 1 }) },
+  "companies.get": { allowed: "MEMBER", scope: "read", takesIds: true, call: (caller, slug, f) => caller.companies.get({ project: slug, company: f.companyId }) },
   "companies.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.companies.list({ project: slug }) },
+  "companies.setMembers": {
+    allowed: "ADMIN",
+    scope: "write",
+    takesIds: true,
+    seed: (f) => upsertProjectUser(f.projectId, "matrix-user", { name: "Matrix user" }),
+    call: (caller, slug, f) => caller.companies.setMembers({ project: slug, company: f.companyId, users: ["matrix-user"] }),
+  },
+  "companies.upsert": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.companies.upsert({ project: slug, externalId: "matrix", name: "Matrix company" }) },
   // Its details beside it (who it's with is inbox.conversation's `person`): its Activity, and its posts (Link a post's
   // search, Link and Unlink).
   "conversations.activity": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.conversations.activity({ project: slug, number: 1 }) },

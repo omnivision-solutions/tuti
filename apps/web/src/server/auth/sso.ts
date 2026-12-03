@@ -8,6 +8,7 @@ import { errors as joseErrors, jwtVerify } from "jose";
 import { z } from "zod";
 
 import { requestTarget } from "@/server/custom-domains";
+import { tokenCompanies } from "@/server/company-claims";
 import { upsertProjectUser } from "@/server/project-users";
 import { MAX_READER_GROUPS, readerGroup } from "@/lib/reader-groups";
 import { safeRedirectPath } from "@/lib/redirects";
@@ -48,6 +49,9 @@ const claimsSchema = z.object({
   properties: z.unknown().optional().transform(propertyChanges),
   /** `properties` by its old name; `properties` wins where both name one. */
   attributes: z.unknown().optional().transform(propertyChanges),
+  /** The company they're at ({ id, name, domain, properties }), or `companies`, a list of them, which wins; read by tokenCompanies. */
+  company: z.unknown().optional(),
+  companies: z.unknown().optional(),
 });
 
 const querySchema = z.object({
@@ -66,11 +70,12 @@ function isUniqueViolation(error: unknown): boolean {
 /**
  * Checks a sign-in token from a project's own app (HS256 with the project's SSO
  * secret, short-lived, used once) and finds or makes that person's user. Used by
- * the portal's SSO sign-in and by the widget.
+ * the portal's SSO sign-in (`source` SSO) and by the widget's `identify` (IDENTIFY): what set the companies the token names.
  */
 export async function verifySsoToken(
   project: { id: string; ssoSecret: string },
   token: string,
+  source: "SSO" | "IDENTIFY",
 ): Promise<{ userId: string; named: boolean } | { error: SsoErrorCode }> {
   let payload: unknown;
   try {
@@ -87,7 +92,7 @@ export async function verifySsoToken(
   if (!claims.success) {
     return { error: "invalid_claims" };
   }
-  const { sub, jti, iat, exp, email, name, avatar, groups, properties, attributes } = claims.data;
+  const { sub, jti, iat, exp, email, name, avatar, groups, properties, attributes, company, companies } = claims.data;
   if (exp - iat > MAX_TOKEN_LIFETIME_SECONDS || iat > Date.now() / 1000 + CLOCK_TOLERANCE_SECONDS) {
     return { error: "token_lifetime_too_long" };
   }
@@ -110,12 +115,15 @@ export async function verifySsoToken(
     throw error;
   }
 
+  const named = tokenCompanies(company, companies);
   const userId = await upsertProjectUser(project.id, sub, {
     name: name ?? email?.split("@")[0] ?? "Anonymous",
     image: avatar ?? null,
     email: email ?? null,
     // Only the ones it names: the API may have set others. `groups` is a property like the rest.
     properties: { ...attributes, ...properties, ...(groups && { groups: groups.length > 0 ? [...new Set(groups)] : null }) },
+    // Named: those this source set, and the text `company` property's, become these. Else that property, if given, sets theirs.
+    companies: named && { source, companies: named },
   });
   // Whether the token gave a name (else it's made up from the email, or "Anonymous").
   return { userId, named: name !== undefined };
@@ -145,7 +153,7 @@ export const jwtSso = () =>
             throw fail("sso_not_enabled");
           }
 
-          const verified = await verifySsoToken({ id: project.id, ssoSecret: project.ssoSecret }, token);
+          const verified = await verifySsoToken({ id: project.id, ssoSecret: project.ssoSecret }, token, "SSO");
           if ("error" in verified) {
             throw fail(verified.error);
           }

@@ -56,6 +56,7 @@ export { FEEDBACK_PAGE } from "./import-feedback";
 export { NOLT_PAGE } from "./import-sources/nolt";
 export { cutImportedQuotes } from "./import-inbox";
 export { isUniqueViolation, placeholderEmail, syncUsers, syncUsersIn, TooManyProperties, upsertProjectUser, type UserDetails } from "./project-users";
+export { companyWithId, type CompanyDetails, MAX_COMPANIES_PER_PERSON, saveCompany } from "./companies";
 export { lockConflict, withLockRetries } from "./lock-retries";
 export { signWebhook } from "./webhooks";
 export { sesTenantHeaders } from "./ses-tenant";

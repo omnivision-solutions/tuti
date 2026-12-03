@@ -506,6 +506,8 @@ export const deleteUser = defineOperation({
           await tx.portalHandoff.deleteMany({ where: { userId } });
           // What an import noted of them (a contact in the other tool is this user): a later import makes them anew.
           await tx.importedRecord.deleteMany({ where: { projectId, localId: userId } });
+          // The companies they were at (the companies stay, the team's record of them).
+          await tx.companyMember.deleteMany({ where: { userId } });
           // Signed out everywhere: the portal's sessions end, and the widget's tokens stop working (canActIn).
           await tx.session.deleteMany({ where: { userId } });
           await tx.account.deleteMany({ where: { userId } });

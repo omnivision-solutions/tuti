@@ -216,7 +216,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "comments.create": () => ({ number: 1, body: "From the matrix" }),
   "comments.like": (f) => ({ number: 1, id: f.commentId, liked: true }),
   "comments.list": () => ({ number: 1 }),
+  "companies.get": (f) => ({ company: f.companyId }),
   "companies.list": () => ({}),
+  "companies.setMembers": (f) => ({ company: f.companyId, users: ["matrix-user"] }),
+  "companies.upsert": () => ({ externalId: "acme", name: "Acme", domain: "acme.com", properties: { plan: "enterprise" } }),
   "conversations.activity": () => ({ number: 1 }),
   "conversations.articles": () => ({ number: 1, q: "matrix" }),
   "conversations.assignees": () => ({}),
@@ -663,6 +666,8 @@ async function createFixture(own: "domain" | "site" = "domain") {
   // One of the project's users, at a company (for companies.list), and none the sync would add.
   await prisma.ssoIdentity.deleteMany({ where: { projectId: project.id, externalId: "matrix-new" } });
   const matrixUser = await upsertProjectUser(project.id, "matrix-user", { name: "Matrix user", properties: { plan: "free", company: "Acme", seats: 5 } });
+  // Their company, as their `company` property made it (companies.get reads it, companies.setMembers sets its users).
+  const company = await prisma.company.findFirstOrThrow({ where: { projectId: project.id, name: "Acme" } });
   // The portal's own address, one or the other like a real project's: the portal on a site, waiting
   // for its check, which the site answers (for site.*); else a custom domain waiting for DNS, with
   // its TXT record there to verify it.
@@ -889,6 +894,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     uploadId: upload.id,
     linkId: link.id,
     commentId: comment.id,
+    companyId: company.id,
     entryCommentId: entryComment.id,
     suggestionId: suggestion.id,
     revisionId: revision.id,

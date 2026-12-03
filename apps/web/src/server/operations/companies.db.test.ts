@@ -1,0 +1,197 @@
+import { randomUUID } from "node:crypto";
+
+import { prisma } from "@tuti/db";
+import { companyWithId, syncUsersIn } from "@tuti/jobs";
+import { SignJWT } from "jose";
+import { beforeEach, expect, test } from "vitest";
+import type { z } from "zod";
+
+import { generateSsoSecret, verifySsoToken } from "@/server/auth/sso";
+import { call } from "@/test/call";
+import { createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
+
+import { getCompany, setCompanyMembers, upsertCompany } from "./companies";
+import { deleteUser, syncUsersOperation } from "./users";
+
+/** Companies as records (docs/plan.md, "Companies as records"): who sets them, and who's at them. */
+
+let owner: TestUser;
+let project: Awaited<ReturnType<typeof createProject>>;
+let secret: string;
+
+beforeEach(async () => {
+  owner = await signUp("Owner");
+  project = await createProject(owner);
+  secret = generateSsoSecret();
+  await prisma.project.update({ where: { id: project.id }, data: { ssoSecret: secret } });
+});
+
+const team = (projectId = project.id) => ({ actor: { kind: "user" as const, userId: owner.id }, projectId });
+const sync = (users: z.input<typeof syncUsersOperation.input>["users"]) => call(syncUsersOperation, team(), { users });
+const upsert = (input: z.input<typeof upsertCompany.input>) => call(upsertCompany, team(), input);
+const setMembers = (company: string, users: string[]) => call(setCompanyMembers, team(), { company, users });
+
+/** Signs in `sub` with a token carrying `claims`, through the portal's SSO or the widget's `identify`. */
+async function signIn(sub: string, claims: Record<string, unknown>, source: "SSO" | "IDENTIFY" = "SSO") {
+  const now = Math.floor(Date.now() / 1000);
+  const token = await new SignJWT({ sub, jti: randomUUID(), ...claims }).setProtectedHeader({ alg: "HS256" }).setIssuedAt(now).setExpirationTime(now + 60).sign(new TextEncoder().encode(secret));
+  const signedIn = await verifySsoToken({ id: project.id, ssoSecret: secret }, token, source);
+  expect(signedIn).not.toHaveProperty("error");
+}
+
+/** Who's at which company, and what put them there: "user → company (its id, or name alone) by source". */
+async function memberships() {
+  const rows = await prisma.companyMember.findMany({
+    where: { company: { projectId: project.id } },
+    select: { source: true, company: { select: { name: true, externalId: true } }, user: { select: { ssoIdentity: { select: { externalId: true } } } } },
+  });
+  return rows.map((row) => `${row.user.ssoIdentity?.externalId} → ${row.company.externalId ?? row.company.name} by ${row.source}`).sort();
+}
+
+const companies = () => prisma.company.findMany({ where: { projectId: project.id }, select: { externalId: true, name: true }, orderBy: { createdAt: "asc" } });
+
+test("the text `company` property sets the person's membership from it, matched lowercase, until it changes or goes", async () => {
+  await sync([{ id: "ada", properties: { company: "Acme" } }, { id: "bea", properties: { company: "ACME" } }]);
+  // A sign-in with only the text, as tokens before companies were records do.
+  await signIn("cy", { properties: { company: "acme" } });
+  expect(await companies()).toEqual([{ externalId: null, name: "Acme" }]);
+  expect(await memberships()).toEqual(["ada → Acme by TEXT", "bea → Acme by TEXT", "cy → Acme by TEXT"]);
+  await sync([{ id: "ada", properties: { company: "Globex" } }, { id: "bea", properties: { company: null } }]);
+  // A write that leaves the text alone leaves the membership.
+  await sync([{ id: "cy", properties: { plan: "pro" } }]);
+  expect(await memberships()).toEqual(["ada → Globex by TEXT", "cy → Acme by TEXT"]);
+});
+
+test("a name matches a company with an external id first, then the oldest", async () => {
+  await prisma.company.create({ data: { projectId: project.id, name: "Acme", createdAt: new Date("2026-01-01") } });
+  await prisma.company.create({ data: { projectId: project.id, externalId: "acme-2", name: "ACME", createdAt: new Date("2026-02-01") } });
+  await prisma.company.create({ data: { projectId: project.id, externalId: "acme-1", name: "acme", createdAt: new Date("2026-01-15") } });
+  await sync([{ id: "ada", properties: { company: "Acme" } }]);
+  expect(await memberships()).toEqual(["ada → acme-1 by TEXT"]);
+});
+
+test("companies.upsert by external id sets it, and by name finds the company as the text does", async () => {
+  const made = await upsert({ externalId: "acme", name: "Acme", domain: "Acme.com", properties: { plan: "pro", mrr: 400 } });
+  expect(made).toMatchObject({ externalId: "acme", name: "Acme", domain: "acme.com", properties: { plan: "pro", mrr: 400 }, users: 0 });
+  // Only what's given changes: a new name, a property removed.
+  expect(await upsert({ externalId: "acme", name: "Acme Inc", properties: { plan: null } })).toMatchObject({ id: made.id, name: "Acme Inc", domain: "acme.com", properties: { mrr: 400 } });
+  // By name, lowercase: the same company, its name as it was.
+  expect(await upsert({ name: "acme inc", domain: null })).toMatchObject({ id: made.id, name: "Acme Inc", domain: null });
+  expect(await upsert({ name: "Globex" })).toMatchObject({ externalId: null, name: "Globex" });
+  expect(await companies()).toHaveLength(2);
+  // A company's properties follow users': up to 50.
+  const many = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`p${i}`, i]));
+  await expect(upsert({ externalId: "acme", name: "Acme Inc", properties: many })).rejects.toMatchObject({ status: 400 });
+  expect((await call(getCompany, team(), { company: made.id })).properties).toEqual({ mrr: 400 });
+  // Another project's company isn't found by its id.
+  const other = await createProject(owner);
+  await expect(call(getCompany, team(other.id), { company: made.id })).rejects.toMatchObject({ status: 404 });
+});
+
+test("a text company upserted later by external id stays one company with all its people", async () => {
+  await sync([{ id: "ada", properties: { company: "Acme" } }, { id: "bea", properties: { company: "acme" } }]);
+  const acme = await upsert({ externalId: "acme", name: "ACME" });
+  expect(acme).toMatchObject({ name: "ACME", users: 2 });
+  expect(await companies()).toEqual([{ externalId: "acme", name: "ACME" }]);
+  // The text still finds it.
+  await sync([{ id: "cy", properties: { company: "Acme" } }]);
+  expect(await memberships()).toEqual(["ada → acme by TEXT", "bea → acme by TEXT", "cy → acme by TEXT"]);
+});
+
+test("a token's companies replace only those its own source set, and the text one; the API's stay", async () => {
+  await sync([{ id: "ada", properties: { company: "Text Co" } }]);
+  const api = await upsert({ externalId: "api-co", name: "API Co" });
+  await setMembers(api.id, ["ada"]);
+  await signIn("ada", { companies: [{ id: "acme", name: "Acme", domain: "acme.com", properties: { plan: "pro" } }, { name: "Globex" }] });
+  await signIn("ada", { company: { id: "initech", name: "Initech" } }, "IDENTIFY");
+  expect(await memberships()).toEqual(["ada → Globex by SSO", "ada → acme by SSO", "ada → api-co by API", "ada → initech by IDENTIFY"]);
+  expect(await prisma.company.findFirst({ where: { projectId: project.id, externalId: "acme" }, select: { domain: true, properties: true } })).toEqual({ domain: "acme.com", properties: { plan: "pro" } });
+  // A second sign-in moves those SSO set; identify's and the API's stay. An empty list leaves identify in none.
+  await signIn("ada", { company: { id: "umbrella", name: "Umbrella" } });
+  await signIn("ada", { companies: [] }, "IDENTIFY");
+  expect(await memberships()).toEqual(["ada → api-co by API", "ada → umbrella by SSO"]);
+  // A token naming none (or a company that doesn't read: no name) changes nothing, and signs them in all the same.
+  await signIn("ada", { company: { id: "nameless" } });
+  await signIn("ada", { company: "Text claim" });
+  expect(await memberships()).toEqual(["ada → api-co by API", "ada → umbrella by SSO"]);
+});
+
+test("a sign-in with both `companies` and a text `company` ends up in exactly the companies it names", async () => {
+  await signIn("ada", { companies: [{ id: "acme", name: "Acme" }], properties: { company: "Globex" } });
+  expect(await memberships()).toEqual(["ada → acme by SSO"]);
+  // The text stays a property.
+  expect((await prisma.ssoIdentity.findFirstOrThrow({ where: { projectId: project.id, externalId: "ada" } })).properties).toEqual({ company: "Globex" });
+});
+
+test("companies.setMembers replaces those the API put at the company, and the named people's text one", async () => {
+  await sync([{ id: "ada", properties: { company: "Text Co" } }, { id: "bea" }, { id: "cy", properties: { company: "Text Co" } }]);
+  const acme = await upsert({ externalId: "acme", name: "Acme" });
+  await signIn("cy", { company: { id: "acme", name: "Acme" } });
+  expect(await setMembers(acme.id, ["ada", "bea"])).toMatchObject({ users: 3 });
+  expect(await setMembers(acme.id, ["bea"])).toMatchObject({ users: 2 });
+  expect(await memberships()).toEqual(["bea → acme by API", "cy → acme by SSO"]);
+  await expect(setMembers(acme.id, ["bea", "nobody"])).rejects.toMatchObject({ status: 404 });
+  await expect(setMembers("no-such-company", [])).rejects.toMatchObject({ status: 404 });
+  expect(await memberships()).toEqual(["bea → acme by API", "cy → acme by SSO"]);
+});
+
+test("a deleted user leaves their companies; the companies stay", async () => {
+  await sync([{ id: "ada", properties: { company: "Acme" } }]);
+  await call(deleteUser, team(), { user: "ada" });
+  expect(await memberships()).toEqual([]);
+  expect(await companies()).toEqual([{ externalId: null, name: "Acme" }]);
+});
+
+/** Holds a transaction open after `work` (its locks held) until the returned `release` is called. */
+async function heldOpen(work: (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0]) => Promise<unknown>) {
+  let done!: () => void;
+  let release!: () => void;
+  const worked = new Promise<void>((resolve) => (done = resolve));
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const transaction = prisma.$transaction(
+    async (tx) => {
+      await work(tx);
+      done();
+      await released;
+    },
+    { timeout: 20_000 },
+  );
+  await worked;
+  return { release, transaction };
+}
+
+test("two first sign-ins at once naming the same company make one company with both people", async () => {
+  const first = await heldOpen((tx) => syncUsersIn(tx, project.id, [{ externalId: "ada", companies: { source: "SSO", companies: [{ name: "Acme" }] } }]));
+  const second = signIn("bea", { company: { name: "acme" } });
+  await untilWaitingOnLock();
+  first.release();
+  await Promise.all([first.transaction, second]);
+  expect(await companies()).toEqual([{ externalId: null, name: "Acme" }]);
+  expect(await memberships()).toEqual(["ada → Acme by SSO", "bea → Acme by SSO"]);
+});
+
+test("two upserts at once with the same external id end in one company, taking over the named one", async () => {
+  await sync([{ id: "ada", properties: { company: "Acme" } }]);
+  const first = await heldOpen((tx) => companyWithId(tx, project.id, "acme", "Acme"));
+  const second = upsert({ externalId: "acme", name: "Acme" });
+  await untilWaitingOnLock();
+  first.release();
+  await first.transaction;
+  expect(await second).toMatchObject({ externalId: "acme", users: 1 });
+  expect(await companies()).toEqual([{ externalId: "acme", name: "Acme" }]);
+});
+
+test("two upserts at once with different external ids: one takes over the named company, the other makes its own", async () => {
+  await sync([{ id: "ada", properties: { company: "Acme" } }]);
+  const first = await heldOpen((tx) => companyWithId(tx, project.id, "acme-1", "Acme"));
+  const second = upsert({ externalId: "acme-2", name: "Acme" });
+  await untilWaitingOnLock();
+  first.release();
+  await first.transaction;
+  expect(await second).toMatchObject({ externalId: "acme-2", users: 0 });
+  expect(await companies()).toEqual([
+    { externalId: "acme-1", name: "Acme" },
+    { externalId: "acme-2", name: "Acme" },
+  ]);
+  expect(await memberships()).toEqual(["ada → acme-1 by TEXT"]);
+});

@@ -1,0 +1,107 @@
+import { randomUUID } from "node:crypto";
+
+import type { Prisma } from "@tuti/db";
+
+import { mergeProperties, type PropertyChanges, storedProperties } from "@tuti/shared/user-properties";
+
+/**
+ * Companies as records (docs/plan.md, "Companies as records"): a project's companies and who's at them. Every writer
+ * (SSO tokens, the widget's `identify`, the API, users' text `company` property) finds companies here, so they agree.
+ */
+
+/** Up to this many companies a person's SSO token names; the rest are left out. */
+export const MAX_COMPANIES_PER_PERSON = 20;
+
+/** A company as a writer gives it: by its id in the project's app when there is one, else by its name. */
+export type CompanyDetails = { id?: string; name: string; domain?: string | null; properties?: PropertyChanges };
+
+/** The writers that set a person's companies as records; each replaces its own memberships and the person's TEXT ones. */
+export type CompanySource = "SSO" | "IDENTIFY" | "API";
+
+/**
+ * The project's company with this name, compared lowercase: one with an external id first, then the oldest. None: one
+ * is made without an external id, ON CONFLICT on the index keeping those names unique, so two writes at once make one.
+ * ponytail: a company with an external id and this name made between the lookup and the insert isn't seen, and an
+ * id-less one is made beside it; the next write by name still finds the one with the id first.
+ */
+export async function companyNamed(tx: Prisma.TransactionClient, projectId: string, name: string): Promise<string> {
+  const [found] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM company WHERE "projectId" = ${projectId} AND lower(name) = lower(${name})
+    ORDER BY ("externalId" IS NULL), "createdAt", id LIMIT 1`;
+  if (found) {
+    return found.id;
+  }
+  const [made] = await tx.$queryRaw<{ id: string }[]>`
+    INSERT INTO company (id, "projectId", name, "updatedAt") VALUES (${randomUUID()}, ${projectId}, ${name}, now())
+    ON CONFLICT ("projectId", lower(name)) WHERE "externalId" IS NULL DO UPDATE SET name = company.name
+    RETURNING id`;
+  return made!.id;
+}
+
+/**
+ * The project's company with this external id. None yet: it takes over the project's company of the same name without
+ * one (the oldest), setting its id only while it has none, in one conditional update, so of two upserts at once one
+ * takes it and the other (finding it taken) makes its own; else it's made, ON CONFLICT on the id, so two upserts with
+ * the same id (one having just taken the named company over, or made it) end with that one.
+ */
+export async function companyWithId(tx: Prisma.TransactionClient, projectId: string, externalId: string, name: string): Promise<string> {
+  const [found] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM company WHERE "projectId" = ${projectId} AND "externalId" = ${externalId}`;
+  if (found) {
+    return found.id;
+  }
+  const [taken] = await tx.$queryRaw<{ id: string }[]>`
+    UPDATE company SET "externalId" = ${externalId}, "updatedAt" = now()
+    WHERE id = (
+      SELECT id FROM company WHERE "projectId" = ${projectId} AND "externalId" IS NULL AND lower(name) = lower(${name})
+      ORDER BY "createdAt", id LIMIT 1
+    ) AND "externalId" IS NULL
+    RETURNING id`;
+  if (taken) {
+    return taken.id;
+  }
+  const [made] = await tx.$queryRaw<{ id: string }[]>`
+    INSERT INTO company (id, "projectId", "externalId", name, "updatedAt") VALUES (${randomUUID()}, ${projectId}, ${externalId}, ${name}, now())
+    ON CONFLICT ("projectId", "externalId") DO UPDATE SET "externalId" = company."externalId"
+    RETURNING id`;
+  return made!.id;
+}
+
+/**
+ * Finds or makes the company (by external id, else by name) and sets what's given: the name (by id only: a name match
+ * keeps the name it has), the domain, and properties as users' are merged (those past 50 `dropped`, left unsaved).
+ */
+export async function saveCompany(tx: Prisma.TransactionClient, projectId: string, details: CompanyDetails): Promise<{ id: string; dropped: string[] }> {
+  const id = details.id === undefined ? await companyNamed(tx, projectId, details.name) : await companyWithId(tx, projectId, details.id, details.name);
+  if (details.id === undefined && details.domain === undefined && details.properties === undefined) {
+    return { id, dropped: [] };
+  }
+  const [row] = await tx.$queryRaw<{ properties: unknown }[]>`SELECT properties FROM company WHERE id = ${id} FOR UPDATE`;
+  const { properties, dropped } = mergeProperties(storedProperties(row!.properties), details.properties ?? {});
+  await tx.company.update({
+    where: { id },
+    data: { ...(details.id !== undefined && { name: details.name }), domain: details.domain, ...(details.properties && { properties }) },
+  });
+  return { id, dropped };
+}
+
+/** A company's key for writing several in one order (two writers at once then lock them alike, never deadlocking). */
+const order = (company: CompanyDetails) => (company.id === undefined ? `name:${company.name.toLowerCase()}` : `id:${company.id}`);
+
+/** Replaces the person's memberships `source` set, and their TEXT ones, with these companies (found or made). */
+export async function setCompaniesOf(tx: Prisma.TransactionClient, projectId: string, userId: string, source: CompanySource, companies: CompanyDetails[]) {
+  const ids = new Set<string>();
+  for (const company of [...companies].sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0))) {
+    ids.add((await saveCompany(tx, projectId, company)).id);
+  }
+  await tx.companyMember.deleteMany({ where: { userId, source: { in: [source, "TEXT"] } } });
+  await tx.companyMember.createMany({ data: [...ids].map((companyId) => ({ companyId, userId, source })) });
+}
+
+/** The person's company from their text `company` property (a source of its own): replaces their TEXT one; no text, none. */
+export async function setTextCompany(tx: Prisma.TransactionClient, projectId: string, userId: string, text: unknown) {
+  const name = typeof text === "string" ? text.trim() : "";
+  await tx.companyMember.deleteMany({ where: { userId, source: "TEXT" } });
+  if (name) {
+    await tx.companyMember.create({ data: { companyId: await companyNamed(tx, projectId, name), userId, source: "TEXT" } });
+  }
+}

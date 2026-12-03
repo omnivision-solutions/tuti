@@ -64,6 +64,7 @@ model User {
   commentLikes       CommentLike[]
   changelogSeen      ChangelogSeen[]
   ssoIdentity        SsoIdentity?
+  companies          CompanyMember[]
 
   postEvents            PostEvent[]           @relation("PostEventActor")
   ownedPosts            Post[]                @relation("PostOwner")
@@ -482,6 +483,7 @@ model Project {
   votes                    Vote[]
   comments                 Comment[]
   ssoIdentities            SsoIdentity[]
+  companies                Company[]
   ssoTokenUses             SsoTokenUse[]
   portalHandoffs           PortalHandoff[]
   signInLinks              SignInLink[]
@@ -603,6 +605,54 @@ model SsoIdentity {
   @@unique([projectId, externalId])
   @@index([projectId, email])
   @@map("sso_identity")
+}
+
+/// A company the project's users are at (docs/plan.md, "Companies as records"): set by SSO tokens' `company` or
+/// `companies`, the widget's `identify`, the API (companies.upsert) and users' text `company` property.
+/// No two without an external id share a name, compared lowercase: a partial unique index on
+/// ("projectId", lower(name)) WHERE "externalId" IS NULL, written in its migration (Prisma can't describe it).
+model Company {
+  id         String   @id @default(cuid())
+  projectId  String
+  /// Its id in the project's app; null for one made from a name alone (the text `company`).
+  externalId String?
+  name       String
+  /// Lowercase, without a scheme or path.
+  domain     String?
+  /// As users' properties (@tuti/shared/user-properties): plan, MRR, size…
+  properties Json     @default("{}")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  project Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  members CompanyMember[]
+
+  @@unique([projectId, externalId])
+  @@map("company")
+}
+
+/// What set a membership: each writer replaces only its own (SSO and IDENTIFY also the person's TEXT ones).
+enum CompanySource {
+  SSO
+  IDENTIFY
+  API
+  /// From the person's text `company` property, replaced by the next write of their companies by any other.
+  TEXT
+}
+
+/// A project user at a company, once per source that put them there.
+model CompanyMember {
+  companyId String
+  userId    String
+  source    CompanySource
+  createdAt DateTime      @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, userId, source])
+  @@index([userId])
+  @@map("company_member")
 }
 
 /// Token ids (`jti`) already used, so a token can't be replayed. Rows are only
