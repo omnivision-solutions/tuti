@@ -44,6 +44,16 @@ test("an owner adds a tag in Settings → Tags, renames it and deletes it; a nam
   await expect(owner.getByRole("textbox", { name: "New tag" })).toBeHidden();
   await expect(tags.getByRole("listitem")).toHaveCount(2);
 
+  // A name another tag has, in any case, is refused: the form keeps what was typed.
+  await owner.getByRole("button", { name: "Actions for Mobile" }).click();
+  await owner.getByRole("menuitem", { name: "Rename" }).click();
+  await owner.getByRole("textbox", { name: "Rename Mobile" }).fill("BILLING");
+  await owner.getByRole("button", { name: "Save" }).click();
+  await expect(owner.getByText("There's a tag with that name already")).toBeVisible();
+  await expect(owner.getByRole("textbox", { name: "Rename Mobile" })).toHaveValue("BILLING");
+  await owner.getByRole("textbox", { name: "Rename Mobile" }).press("Escape");
+  await expect(owner.getByRole("button", { name: "Actions for Mobile" })).toBeFocused();
+
   // Renamed in its row.
   await owner.getByRole("button", { name: "Actions for Mobile" }).click();
   await owner.getByRole("menuitem", { name: "Rename" }).click();

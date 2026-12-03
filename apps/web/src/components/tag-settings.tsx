@@ -82,7 +82,7 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
     <SettingsPane
       title="Tags"
       actions={
-        <Button id={ADD_ID} variant="outline" size="sm" disabled={adding} onClick={() => setAdding(true)}>
+        <Button id={ADD_ID} variant="outline" size="sm" disabled={adding} focusableWhenDisabled onClick={() => setAdding(true)}>
           <PlusIcon aria-hidden /> Add tag
         </Button>
       }
@@ -139,7 +139,7 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
         {/* Deleted, its row and ⋯ are gone: focus goes to Add tag. */}
         <AlertDialogContent closeDisabled={pending} finalFocus={() => (deleted.current ? document.getElementById(ADD_ID) : true)}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="break-words">Delete {deleting?.tag.name}?</AlertDialogTitle>
+            <AlertDialogTitle className="wrap-anywhere">Delete {deleting?.tag.name}?</AlertDialogTitle>
             <AlertDialogDescription>It comes off its posts; they keep everything else.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
