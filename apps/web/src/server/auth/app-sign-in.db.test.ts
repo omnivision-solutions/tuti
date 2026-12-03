@@ -541,18 +541,18 @@ test("a verification link never opens the app: anyone can have one sent, and it 
 });
 
 test("a guest in the browser goes to an account only on a Google sign-in that browser started, never one the app started", async () => {
-  /** A guest on the project's portal by `reader` (server/guests.ts), with a post: its author, as it stands. */
-  async function guestWithPost(reader: string) {
+  /** A guest on the project's portal by `reader` (server/guests.ts), with post `number`: its author, as it stands. */
+  async function guestWithPost(reader: string, number: number) {
     const guest = await prisma.user.create({
       data: { id: randomUUID(), name: "Guest", email: `guest-${randomUUID()}@users.tuti.invalid`, guestProjectId: project.id, guestKey: readerGuestKey(reader) },
     });
     const board = await prisma.board.findFirstOrThrow({ where: { projectId: project.id } });
-    const { id } = await prisma.post.create({ data: { projectId: project.id, boardId: board.id, authorId: guest.id, number: Math.floor(Math.random() * 1e6) + 1, title: "Dark mode" } });
+    const { id } = await prisma.post.create({ data: { projectId: project.id, boardId: board.id, authorId: guest.id, number, title: "Dark mode" } });
     return async () => (await prisma.post.findUniqueOrThrow({ where: { id }, select: { authorId: true } })).authorId;
   }
   // The app's sign-in, through the proxy in a browser that has a guest's reader cookie: the browser keeps no session.
   const appReader = randomUUID();
-  const appAuthor = await guestWithPost(appReader);
+  const appAuthor = await guestWithPost(appReader, 1);
   const guestId = await appAuthor();
   const proof = newProof();
   const back = await continueWithGoogle(olive(), BACK, { challenge: proof.challenge, had: `tuti_reader=${appReader}` });
@@ -561,7 +561,7 @@ test("a guest in the browser goes to an account only on a Google sign-in that br
 
   // The web's own Continue with Google, started in the browser: its guest is the account's.
   const webReader = randomUUID();
-  const webAuthor = await guestWithPost(webReader);
+  const webAuthor = await guestWithPost(webReader, 2);
   const signedIn = await continueWithGoogle(olive(), "/app", { fromThe: "web", had: `tuti_reader=${webReader}` });
   expect(signedIn.headers.getSetCookie().some((c) => c.includes("session_token"))).toBe(true);
   expect(await webAuthor()).toBe(owner.id);
