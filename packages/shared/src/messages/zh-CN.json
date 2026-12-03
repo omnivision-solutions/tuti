@@ -243,6 +243,7 @@
     "copyFailed": "无法复制。你的浏览器可能不允许在此处复制。",
     "noComments": "还没有评论。",
     "team": "团队",
+    "pinned": "已置顶",
     "movedBy": "<who>{name}</who> 将其改为 <status></status>",
     "moved": "已改为 <status></status>",
     "emailed": "{count, plural, other {已邮件通知 # 人}}",

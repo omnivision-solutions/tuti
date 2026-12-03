@@ -1399,7 +1399,7 @@ A post with many comments buries the team's answer ("This shipped in 2.4, here's
 - **Model:** `Post.pinnedCommentId` (nullable, set null when the comment goes). One per post; pinning another replaces it. Only a comment on that same post, which its readers can see (not a note, not one held for approval), can be pinned; any other is refused.
 - **Operations:** `posts.pinComment` with a comment id or null (the team). The portal's and widget's reads put the pinned comment first, labelled "Pinned".
 - [x] PC1. The column, the operation, the reads' order, and Pin and Unpin in the comment's menu on the team's post page. Done (2026-12-03): top-level comments only (a reply first would be cut off from what it answers); a merge clears the merged post's pin; `from` refuses a pin changed since the page loaded
-- [ ] PC2. The portal's post page shows it first with "Pinned"
+- [x] PC2. The portal's post page shows it first with "Pinned". Done (2026-12-03): the label is translated; the widget has no post view (its ideas open on the portal), so PC3 is not folded in
 - [ ] PC3. The widget's post view shows it first with "Pinned" (folded into PC2 if the two share the component)
 - Tests: database tests for pin, replace, unpin, a comment from another post or project refused, a held comment refused, deleting the pinned comment, and the reads' order; the post journey pins a comment and sees it first on the portal
 

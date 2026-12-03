@@ -243,6 +243,7 @@
     "copyFailed": "Nie udało się skopiować. Twoja przeglądarka może na to tutaj nie pozwalać.",
     "noComments": "Nie ma jeszcze komentarzy.",
     "team": "Zespół",
+    "pinned": "Przypięty",
     "movedBy": "<who>{name}</who> zmienia status na <status></status>",
     "moved": "Status zmieniony na <status></status>",
     "emailed": "{count, plural, one {# osoba powiadomiona e-mailem} few {# osoby powiadomione e-mailem} many {# osób powiadomionych e-mailem} other {# osoby powiadomionej e-mailem}}",

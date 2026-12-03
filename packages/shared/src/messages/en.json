@@ -243,6 +243,7 @@
     "copyFailed": "Couldn't copy it. Your browser may not allow it here.",
     "noComments": "No comments yet.",
     "team": "Team",
+    "pinned": "Pinned",
     "movedBy": "<who>{name}</who> moved it to <status></status>",
     "moved": "Moved to <status></status>",
     "emailed": "{count, plural, one {# person emailed} other {# people emailed}}",

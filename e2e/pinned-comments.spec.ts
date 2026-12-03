@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
-import { APP_URL } from "./env";
-import { apiFor, createProject, holdActions, signUp } from "./helpers";
+import { APP_URL, portalUrl } from "./env";
+import { apiFor, createProject, holdActions, newPerson, signUp } from "./helpers";
 
-test("the team pins a comment on a post's page: it goes first, labelled Pinned; Unpin puts it back in its place", async ({ browser }, testInfo) => {
+test("the team pins a comment on a post's page: it goes first, labelled Pinned; Unpin puts it back in its place; readers on the portal see it first, labelled Pinned too", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const team = await signUp(browser, APP_URL, "Olive Owner");
@@ -58,4 +58,21 @@ test("the team pins a comment on a post's page: it goes first, labelled Pinned; 
   await expect(first).toContainText("This shipped in 2.4");
   await expect(first).toContainText("Pinned");
   await expect(otherMenu).toBeFocused();
+
+  // A reader on the portal: the pinned answer first (though it's the newer), labelled; no ⋯ to pin with.
+  const reader = await newPerson(browser, portalUrl(slug));
+  await reader.goto("/feedback/feature-requests/1");
+  const thread = reader.getByRole("region", { name: "Comments" });
+  await expect(thread.getByRole("listitem").first()).toContainText("This shipped in 2.4");
+  await expect(thread.getByRole("listitem").first()).toContainText("Pinned");
+  await expect(thread.getByRole("button", { name: /^Actions for/ })).toHaveCount(0);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await reader.emulateMedia({ colorScheme });
+    await reader.setViewportSize({ width: 1280, height: 900 });
+    await thread.scrollIntoViewIfNeeded();
+    await checkpoint(reader, `portal-pinned-desktop-${colorScheme}`, { fullPage: false });
+    await reader.setViewportSize({ width: 390, height: 844 });
+    await thread.scrollIntoViewIfNeeded();
+    await checkpoint(reader, `portal-pinned-phone-${colorScheme}`, { fullPage: false });
+  }
 });

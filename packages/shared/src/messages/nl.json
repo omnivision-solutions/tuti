@@ -243,6 +243,7 @@
     "copyFailed": "Kopiëren is niet gelukt. Je browser staat het hier misschien niet toe.",
     "noComments": "Nog geen reacties.",
     "team": "Team",
+    "pinned": "Vastgezet",
     "movedBy": "<who>{name}</who> heeft het naar <status></status> gezet",
     "moved": "Naar <status></status> gezet",
     "emailed": "{count, plural, one {# persoon gemaild} other {# mensen gemaild}}",
