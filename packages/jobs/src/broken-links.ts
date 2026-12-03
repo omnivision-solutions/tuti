@@ -1,0 +1,239 @@
+import { isIP } from "node:net";
+
+import { type Doc, docLinks, portalDocsLink } from "@tuti/content";
+import { type Prisma, prisma } from "@tuti/db";
+import type { JobInput } from "@tuti/shared";
+import { redirectKey } from "@tuti/shared/portal-redirects";
+import { isPrivate, publicOnlyLookup } from "@tuti/shared/webhook-url";
+import { Agent, fetch } from "undici";
+
+import { portalOrigin } from "./events";
+import { enqueue, type JobResult } from "./index";
+import { portalAddress } from "./portal-address";
+
+/**
+ * Broken links in the help center (docs/plan.md): every published article's links, checked weekly and on "Check now". A
+ * link to the portal's own docs page is looked up as the portal would (an article, a moved article's old slug, a redirect, a
+ * collection, a tab, an API reference), whoever's reading; another site's page is asked for (public addresses only, as
+ * webhooks', on every redirect too), and counts as broken on a 404, a 410 or no answer, from its second check in a row.
+ */
+
+/** How often a project's links are checked. */
+export const CHECK_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
+/** A run that held the check this long died: the next may start. */
+export const CHECK_STALE_MS = 60 * 60 * 1000;
+/** An outside page counts as broken from this many failed checks in a row. */
+export const BROKEN_AFTER = 2;
+/** Projects the hourly job starts at most (the rest the next hour). */
+const DUE_PER_RUN = 100;
+const HOSTS_AT_ONCE = 4;
+const MAX_REDIRECTS = 3;
+const USER_AGENT = "Tuti-Link-Check/1 (+https://tuti.so)";
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * Each request's time limit, the pause between two of a host's pages, the outside pages a run asks for at most (different
+ * addresses: the same one in several articles is asked once), and how long after it starts a run asks for its last (the
+ * job has 10 minutes). Changeable for tests, as is how it waits.
+ */
+export const linkCheck = { timeoutMs: 10_000, paceMs: 1_000, maxUrls: 500, budgetMs: 8 * 60_000, wait: pause as (ms: number) => Promise<unknown> };
+
+/** Served on the portal: published, not deleted, with a page (not hidden or AI only). */
+const served = { publishedAt: { not: null }, deletedAt: null, listing: { in: ["EVERYWHERE", "UNLISTED"] } } satisfies Prisma.ArticleWhereInput;
+
+const publicOnly = new Agent({ connect: { lookup: publicOnlyLookup } });
+
+/** Takes the project's check, unless a run holds it: whether it was taken. */
+async function claimLinkCheck(projectId: string): Promise<boolean> {
+  const claimed = await prisma.$queryRaw<unknown[]>`
+    INSERT INTO link_check ("projectId", "runningSince") VALUES (${projectId}, now())
+    ON CONFLICT ("projectId") DO UPDATE SET "runningSince" = now()
+    WHERE link_check."runningSince" IS NULL OR link_check."runningSince" < now() - ${CHECK_STALE_MS} * interval '1 millisecond'
+    RETURNING 1`;
+  return claimed.length > 0;
+}
+
+/** Starts a check of the project's links: false when one is running already. */
+export async function startLinkCheck(projectId: string): Promise<boolean> {
+  if (!(await claimLinkCheck(projectId))) {
+    return false;
+  }
+  try {
+    await enqueue("checkLinks", { projectId });
+  } catch (error) {
+    await prisma.linkCheck.update({ where: { projectId }, data: { runningSince: null } });
+    throw error;
+  }
+  return true;
+}
+
+/** Each hour: starts the check of projects with published articles whose last one is a week old (or that never had one). */
+export async function linkChecksDue(): Promise<JobResult> {
+  const due = await prisma.project.findMany({
+    where: {
+      articles: { some: served },
+      OR: [{ linkCheck: null }, { linkCheck: { checkedAt: null } }, { linkCheck: { checkedAt: { lt: new Date(Date.now() - CHECK_EVERY_MS) } } }],
+    },
+    select: { id: true },
+    take: DUE_PER_RUN,
+  });
+  let started = 0;
+  for (const { id } of due) {
+    started += Number(await startLinkCheck(id));
+  }
+  return { started };
+}
+
+/** The check, for the run that took it (startLinkCheck): records what's broken now, and lets the check go. */
+export async function checkLinks({ projectId }: JobInput<"checkLinks">): Promise<JobResult> {
+  try {
+    return await check(projectId);
+  } finally {
+    await prisma.linkCheck.update({ where: { projectId }, data: { runningSince: null, checkedAt: new Date() } });
+  }
+}
+
+type Link = { articleId: string; url: string } & ({ kind: "INTERNAL"; slug: string } | { kind: "EXTERNAL"; page: string });
+
+async function check(projectId: string): Promise<JobResult> {
+  const startedAt = new Date();
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true } });
+  const addresses = [...new Set([portalOrigin(project.slug), await portalAddress(project.slug)])];
+  const origins = new Set(addresses.map((address) => new URL(address).origin));
+  const articles = await prisma.article.findMany({ where: { projectId, ...served }, select: { id: true, content: true } });
+  const links: Link[] = [];
+  for (const article of articles) {
+    for (const url of article.content ? docLinks(article.content as Doc) : []) {
+      const docs = portalDocsLink(url, addresses);
+      const parsed = URL.parse(url);
+      if (docs) {
+        links.push({ articleId: article.id, url, kind: "INTERNAL", slug: docs.slug });
+      } else if (parsed && (parsed.protocol === "https:" || parsed.protocol === "http:") && !origins.has(parsed.origin)) {
+        // The page without its #heading: a page's headings aren't checked, and it's asked for once.
+        parsed.hash = "";
+        links.push({ articleId: article.id, url, kind: "EXTERNAL", page: parsed.href });
+      }
+      // ponytail: the portal's other pages (its roadmap, a language's docs) and mailto: links aren't checked.
+    }
+  }
+
+  const found = await docsPages(projectId, [...new Set(links.flatMap((link) => (link.kind === "INTERNAL" ? [link.slug] : [])))]);
+  const pages = [...new Set(links.flatMap((link) => (link.kind === "EXTERNAL" ? [link.page] : [])))];
+  const answers = await answersFor(pages.slice(0, linkCheck.maxUrls), startedAt.getTime() + linkCheck.budgetMs);
+
+  let broken = 0;
+  for (const link of links) {
+    const status = link.kind === "INTERNAL" ? (found.has(link.slug) ? 200 : 404) : answers.get(link.page);
+    if (!(status === null || status === 404 || status === 410)) {
+      continue;
+    }
+    broken++;
+    const now = new Date();
+    await prisma.brokenLink.upsert({
+      where: { articleId_url: { articleId: link.articleId, url: link.url } },
+      create: { projectId, articleId: link.articleId, url: link.url, kind: link.kind, status, firstSeenAt: now, lastSeenAt: now },
+      update: { kind: link.kind, status, lastSeenAt: now, failures: { increment: 1 } },
+    });
+  }
+  // What wasn't seen broken goes, but for pages the run had no time or room to ask for: they stay as the last check left them.
+  const unasked = links.filter((link) => link.kind === "EXTERNAL" && !answers.has(link.page)).map((link) => link.url);
+  await prisma.brokenLink.deleteMany({ where: { projectId, lastSeenAt: { lt: startedAt }, url: { notIn: unasked } } });
+  return { links: links.length, asked: answers.size, broken };
+}
+
+/**
+ * Which of `slugs` are a docs page on the portal (/docs/<slug>) for someone: a served article's slug, current, old or in
+ * another language; a redirect to one, or to a collection or tab; a collection's, a tab's or an API reference's slug; or
+ * an address one of the portal's redirects (Settings → Redirects, or an import's) sends on, wherever it goes.
+ */
+async function docsPages(projectId: string, slugs: string[]): Promise<Set<string>> {
+  if (slugs.length === 0) {
+    return new Set();
+  }
+  const where = { projectId, slug: { in: slugs } };
+  const paths = new Map(slugs.map((slug) => [redirectKey(`/docs/${slug}`), slug]));
+  const rules = { projectId, from: { in: [...paths.keys()] } };
+  const redirected = (rows: { from: string }[]) => rows.map((row) => ({ slug: paths.get(row.from) }));
+  const lists = await Promise.all([
+    prisma.portalRedirect.findMany({ where: rules, select: { from: true } }).then(redirected),
+    prisma.importedRedirect.findMany({ where: rules, select: { from: true } }).then(redirected),
+    prisma.article.findMany({ where: { ...where, ...served }, select: { slug: true } }),
+    prisma.docsRedirect.findMany({ where: { ...where, OR: [{ article: served }, { collectionId: { not: null } }, { tabId: { not: null } }] }, select: { slug: true } }),
+    prisma.articleTranslation.findMany({ where: { ...where, article: served }, select: { slug: true } }),
+    prisma.articleOldSlug.findMany({ where: { ...where, article: served }, select: { slug: true } }),
+    prisma.collection.findMany({ where, select: { slug: true } }),
+    prisma.docsTab.findMany({ where, select: { slug: true } }),
+    prisma.apiReference.findMany({ where, select: { slug: true } }),
+  ]);
+  return new Set(lists.flat().flatMap((row) => (row.slug ? [row.slug] : [])));
+}
+
+/**
+ * What each page answered (its status after redirects; null: no answer; undefined: not asked, as it's at a private
+ * address); none for a page not asked for by `deadline`. A few hosts at once, each host's pages one after another,
+ * `linkCheck.paceMs` apart.
+ */
+async function answersFor(pages: string[], deadline: number): Promise<Map<string, number | null | undefined>> {
+  const byHost = new Map<string, string[]>();
+  for (const page of pages) {
+    const host = new URL(page).host;
+    byHost.set(host, [...(byHost.get(host) ?? []), page]);
+  }
+  const hosts = [...byHost.values()];
+  const answers = new Map<string, number | null | undefined>();
+  await Promise.all(
+    Array.from({ length: HOSTS_AT_ONCE }, async () => {
+      for (let host = hosts.shift(); host; host = hosts.shift()) {
+        for (const [i, page] of host.entries()) {
+          if (i > 0) {
+            await linkCheck.wait(linkCheck.paceMs);
+          }
+          if (Date.now() >= deadline) {
+            return;
+          }
+          answers.set(page, await answer(page));
+        }
+      }
+    }),
+  );
+  return answers;
+}
+
+/** A page's answer to HEAD, or to GET where HEAD got an error (some sites refuse HEAD). */
+async function answer(page: string): Promise<number | null | undefined> {
+  const head = await ask(page, "HEAD");
+  return typeof head === "number" && head >= 400 ? ask(page, "GET") : head;
+}
+
+/** One request, following up to MAX_REDIRECTS redirects, each to a public address only (none followed into a private one: undefined). */
+async function ask(page: string, method: "HEAD" | "GET"): Promise<number | null | undefined> {
+  const open = process.env.WEBHOOK_ALLOW_PRIVATE_URLS === "true";
+  let at = new URL(page);
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    // A name is checked on the address connected to (publicOnlyLookup); an IP address looks nothing up, so here.
+    const host = at.hostname.replace(/^\[|\]$/g, "");
+    if ((at.protocol !== "https:" && at.protocol !== "http:") || at.username || at.password || (!open && isIP(host) && isPrivate(host))) {
+      return undefined;
+    }
+    let response;
+    try {
+      response = await fetch(at, {
+        method,
+        redirect: "manual",
+        signal: AbortSignal.timeout(linkCheck.timeoutMs),
+        headers: { "user-agent": USER_AGENT },
+        ...(!open && { dispatcher: publicOnly }),
+      });
+    } catch (error) {
+      return (error as { cause?: { code?: string } }).cause?.code === "EPRIVATE" ? undefined : null;
+    }
+    await response.body?.cancel().catch(() => {});
+    const location = response.headers.get("location");
+    const next = response.status >= 300 && response.status < 400 && location ? URL.parse(location, at) : null;
+    if (!next) {
+      return response.status;
+    }
+    at = next;
+  }
+  // Redirected on and on: not a dead end Tuti can tell.
+  return undefined;
+}

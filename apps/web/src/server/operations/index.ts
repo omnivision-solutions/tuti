@@ -225,7 +225,9 @@ import { askDocs } from "./docs-ask";
 import { escalateDocs } from "./docs-escalate";
 import {
   answerArticle,
+  checkDocsLinks,
   dismissDocsGap,
+  getBrokenLinks,
   getDocsInsights,
 } from "./docs-insights";
 import {
@@ -781,6 +783,8 @@ export const all = [
   getAssistantSettings,
   updateAssistantSettings,
   getDocsInsights,
+  getBrokenLinks,
+  checkDocsLinks,
   getDocsTree,
   getCollectionSettings,
   dismissDocsGap,

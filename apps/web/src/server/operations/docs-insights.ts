@@ -1,5 +1,5 @@
 import { type DocsNoAnswerCause, Prisma, prisma } from "@tuti/db";
-import { INSIGHTS_DAYS } from "@tuti/jobs";
+import { BROKEN_AFTER, CHECK_STALE_MS, INSIGHTS_DAYS, startLinkCheck } from "@tuti/jobs";
 import { z } from "zod";
 
 import type { Reader } from "@/lib/read-access";
@@ -345,4 +345,72 @@ export const getDocsInsights = defineOperation({
     await requirePlan(projectId, "reporting");
     return docsInsights(projectId);
   },
+});
+
+/**
+ * The help center's broken links (docs/plan.md, Broken links in the help center): those the latest check found, an outside
+ * page's only from its second failed check in a row; and when the last check ended, and whether one is running.
+ */
+export async function brokenLinks(projectId: string) {
+  const [check, links] = await Promise.all([
+    prisma.linkCheck.findUnique({ where: { projectId }, select: { runningSince: true, checkedAt: true } }),
+    prisma.brokenLink.findMany({
+      where: { projectId, article: { deletedAt: null }, OR: [{ kind: "INTERNAL" }, { failures: { gte: BROKEN_AFTER } }] },
+      orderBy: [{ article: { title: "asc" } }, { url: "asc" }],
+      select: { url: true, kind: true, status: true, firstSeenAt: true, lastSeenAt: true, article: { select: { slug: true, title: true } } },
+    }),
+  ]);
+  return {
+    checkedAt: check?.checkedAt?.toISOString() ?? null,
+    checking: Boolean(check?.runningSince && check.runningSince.getTime() > Date.now() - CHECK_STALE_MS),
+    links: links.map(({ kind, firstSeenAt, lastSeenAt, ...link }) => ({
+      ...link,
+      kind: kind === "INTERNAL" ? ("internal" as const) : ("external" as const),
+      firstSeen: firstSeenAt.toISOString(),
+      lastSeen: lastSeenAt.toISOString(),
+    })),
+  };
+}
+
+export const getBrokenLinks = defineOperation({
+  name: "docs.brokenLinks",
+  title: "List broken links",
+  summary: "List the links in published articles that lead nowhere, as the latest check found them",
+  method: "GET",
+  internal: true,
+  scope: "read",
+  access: "team",
+  input: z.object({}),
+  output: z
+    .object({
+      checkedAt: z.string().nullable().describe("When the last check ended (ISO 8601), or null before the first"),
+      checking: z.boolean().describe("Whether a check is running"),
+      links: z
+        .array(
+          z.object({
+            url: z.string().describe("The link, as the article has it"),
+            kind: z.enum(["internal", "external"]).describe("A docs page of the portal's own, or another site's page"),
+            status: z.number().int().nullable().describe("What came back: the HTTP status (404 for a docs page no reader finds), or null for no answer"),
+            article: z.object({ slug: z.string().describe("The article's slug"), title: z.string().describe("Its title") }).describe("The article it's in"),
+            firstSeen: z.string().describe("When a check first found it broken (ISO 8601)"),
+            lastSeen: z.string().describe("When the latest did (ISO 8601)"),
+          }),
+        )
+        .describe("Broken links, by article title"),
+    })
+    .describe("The help center's broken links"),
+  run: ({ projectId }) => brokenLinks(projectId),
+});
+
+export const checkDocsLinks = defineOperation({
+  name: "docs.checkLinks",
+  title: "Check links",
+  summary: "Start a check of the links in published articles (one at a time: while one runs, this starts none)",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "team",
+  input: z.object({}),
+  output: z.object({ started: z.boolean().describe("Whether this started a check: false when one was running") }).describe("Whether a check started"),
+  run: async ({ projectId }) => ({ started: await startLinkCheck(projectId) }),
 });

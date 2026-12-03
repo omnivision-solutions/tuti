@@ -1115,6 +1115,9 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "docs.articleVersion": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.articleVersion({ project: slug, slug: "matrix-article", language: "de" }) },
   // Ask AI for a key (the portal's is readerDocs.ask): nothing in the fixture is close to the question, so the model isn't asked.
   "docs.ask": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.docs.ask({ project: slug, q: "How do I invite my team?" }) },
+  // Docs → Insights' broken links, and "Check now".
+  "docs.brokenLinks": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.brokenLinks({ project: slug }) },
+  "docs.checkLinks": { allowed: "MEMBER", scope: "write", call: (caller, slug) => caller.docs.checkLinks({ project: slug }) },
   "docs.collection": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.collection({ project: slug, slug: "basics" }) },
   "docs.collectionSettings": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.docs.collectionSettings({ project: slug, slug: "basics" }) },
   // "Dismiss" on a question in Reporting's Unanswered questions and Searches.

@@ -1,0 +1,144 @@
+import { prisma } from "@tuti/db";
+import { handlers, linkCheck } from "@tuti/jobs";
+import { type SiteFake, startSiteFake } from "@tuti/testkit";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+
+import { call } from "@/test/call";
+import { createProject, signUp, type TestUser } from "@/test/helpers";
+
+import { checkDocsLinks, getBrokenLinks } from "./operations/docs-insights";
+import { createRedirect } from "./operations/redirects";
+
+/**
+ * Broken links in the help center (docs/plan.md, BL1): published articles' links checked on "Check now" and weekly. Outside
+ * pages come from a local site fake; the portal's own docs pages are looked up in the database.
+ */
+
+let site: SiteFake;
+let owner: TestUser;
+let project: Awaited<ReturnType<typeof createProject>>;
+const kept = { ...linkCheck };
+/** Requests the site holds unanswered (a page that never answers), let go after each test so the site can close. */
+let holds: (() => void)[] = [];
+
+beforeAll(async () => {
+  site = await startSiteFake();
+});
+afterAll(() => site.close());
+beforeEach(async () => {
+  // The site fake is on this machine, as private addresses are allowed in tests.
+  vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "true");
+  Object.assign(linkCheck, { paceMs: 0, wait: async () => {} });
+  owner = await signUp("Owner");
+  project = await createProject(owner);
+});
+afterEach(() => {
+  Object.assign(linkCheck, kept);
+  holds.forEach((release) => release());
+  holds = [];
+});
+
+const as = (projectId = project.id) => ({ actor: { kind: "user" as const, userId: owner.id }, projectId });
+const portal = (path: string) => `http://${project.slug}.localhost:3100${path}`;
+const check = (projectId = project.id) => call(checkDocsLinks, as(projectId), {});
+const listed = async () => (await call(getBrokenLinks, as(), {})).links.map(({ url, kind, status, article }) => ({ url, kind, status, article: article.slug }));
+/** The site's next request waits until the test ends: it gets no answer in the check's time. */
+const silent = () => site.during(() => new Promise<void>((resolve) => holds.push(resolve)));
+
+async function article(slug: string, links: string[], projectId = project.id) {
+  const content = { type: "doc", content: links.map((href) => ({ type: "paragraph", content: [{ type: "text", text: "a link", marks: [{ type: "link", attrs: { href } }] }] })) };
+  return prisma.article.create({ data: { projectId, slug, title: slug, content, publishedAt: new Date() } });
+}
+
+test("a docs page no reader finds is broken at once, another site's missing page from its second check, and one that works again goes", async () => {
+  site.answer("/fine", "Here");
+  await article("guide", [`${site.origin}/fine`, `${site.origin}/gone`, `${site.origin}/gone#part`, portal("/docs/nowhere"), portal("/docs/guide#top"), "mailto:help@example.com"]);
+  // A draft's links aren't readers': not checked.
+  await prisma.article.create({ data: { projectId: project.id, slug: "draft", title: "draft", content: { type: "doc", content: [] } } });
+
+  expect(await check()).toEqual({ started: true });
+  expect(await listed()).toEqual([{ url: portal("/docs/nowhere"), kind: "internal", status: 404, article: "guide" }]);
+
+  await check();
+  expect(await listed()).toEqual([
+    { url: `${site.origin}/gone`, kind: "external", status: 404, article: "guide" },
+    { url: `${site.origin}/gone#part`, kind: "external", status: 404, article: "guide" },
+    { url: portal("/docs/nowhere"), kind: "internal", status: 404, article: "guide" },
+  ]);
+
+  site.answer("/gone", "Back");
+  await check();
+  expect(await listed()).toEqual([{ url: portal("/docs/nowhere"), kind: "internal", status: 404, article: "guide" }]);
+  expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(1);
+});
+
+test("a page that doesn't answer counts only on its second check in a row", async () => {
+  linkCheck.timeoutMs = 50;
+  site.answer("/slow", "Eventually");
+  await article("guide", [`${site.origin}/slow`]);
+
+  silent();
+  await check();
+  expect(await listed()).toEqual([]);
+  // It answered the next time: the blip is forgotten, and a later one starts over.
+  await check();
+  silent();
+  await check();
+  expect(await listed()).toEqual([]);
+
+  silent();
+  await check();
+  expect(await listed()).toEqual([{ url: `${site.origin}/slow`, kind: "external", status: null, article: "guide" }]);
+});
+
+test("a moved article's old address still works, and a redirect added for a missing one fixes it", async () => {
+  const moved = await article("plans", []);
+  await prisma.docsRedirect.create({ data: { projectId: project.id, slug: "pricing", articleId: moved.id } });
+  await article("guide", [portal("/docs/pricing"), portal("/docs/refunds")]);
+
+  await check();
+  expect(await listed()).toEqual([{ url: portal("/docs/refunds"), kind: "internal", status: 404, article: "guide" }]);
+
+  await call(createRedirect, as(), { from: "/docs/refunds", to: "/docs/plans" });
+  await check();
+  expect(await listed()).toEqual([]);
+});
+
+test("one check at a time per project, unless the one holding it is an hour old", async () => {
+  await article("guide", [portal("/docs/nowhere")]);
+  await prisma.linkCheck.create({ data: { projectId: project.id, runningSince: new Date() } });
+  expect(await check()).toEqual({ started: false });
+  expect(await listed()).toEqual([]);
+
+  await prisma.linkCheck.update({ where: { projectId: project.id }, data: { runningSince: new Date(Date.now() - 61 * 60_000) } });
+  expect(await check()).toEqual({ started: true });
+  expect(await call(getBrokenLinks, as(), {})).toMatchObject({ checking: false, links: [{ url: portal("/docs/nowhere") }] });
+});
+
+test("each week, a project with published articles is checked again", async () => {
+  await article("guide", [portal("/docs/nowhere")]);
+  const recent = await createProject(owner);
+  await article("other", [], recent.id);
+  await check();
+  await check(recent.id);
+  const weekAgo = new Date(Date.now() - 8 * 24 * 60 * 60_000);
+  await prisma.linkCheck.update({ where: { projectId: project.id }, data: { checkedAt: weekAgo } });
+  const before = await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: recent.id } });
+
+  await handlers.linkChecksDue({}, { info() {}, warn() {} });
+
+  expect((await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: project.id } })).checkedAt!.getTime()).toBeGreaterThan(weekAgo.getTime());
+  expect(await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: recent.id } })).toEqual(before);
+});
+
+test("pages over a run's cap aren't asked for, and keep what the last check found", async () => {
+  await article("guide", [`${site.origin}/gone-a`, `${site.origin}/gone-b`]);
+  await check();
+  linkCheck.maxUrls = 1;
+  await check();
+  expect(await listed()).toEqual([{ url: `${site.origin}/gone-a`, kind: "external", status: 404, article: "guide" }]);
+
+  linkCheck.maxUrls = 2;
+  await check();
+  expect((await listed()).map((link) => link.url)).toEqual([`${site.origin}/gone-a`, `${site.origin}/gone-b`]);
+});
