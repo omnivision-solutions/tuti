@@ -61,10 +61,36 @@ describe("isOpen and nextOpen", () => {
     expect(isOpen(twice, new Date("2026-10-25T00:30:00Z"))).toBe(true);
   });
 
-  test("an opening the clocks skip is at the time it moves to", () => {
+  test("an opening the clocks skip is at the time it moves to, for isOpen as for nextOpen", () => {
     // New York's clocks go from 02:00 to 03:00 on Sunday 2026-03-08: 02:30 reads 03:30 (UTC-4).
     const hours: OfficeHours = { timeZone: "America/New_York", days: { sun: [{ start: "02:30", end: "12:00" }] } };
     expect(nextOpen(hours, new Date("2026-03-08T05:00:00Z"))).toEqual(new Date("2026-03-08T07:30:00Z"));
+    // At 03:00 it isn't open yet: back at 03:30, as nextOpen says.
+    expect(isOpen(hours, new Date("2026-03-08T07:00:00Z"))).toBe(false);
+    expect(nextOpen(hours, new Date("2026-03-08T07:00:00Z"))).toEqual(new Date("2026-03-08T07:30:00Z"));
+    expect(isOpen(hours, new Date("2026-03-08T07:30:00Z"))).toBe(true);
+  });
+
+  test("a range that opened in the hour that comes twice stays open through its second pass", () => {
+    // Berlin, 2026-10-25: 02:20 first comes at 00:20 UTC (UTC+2); at 01:10 UTC the clock reads 02:10 again (UTC+1).
+    const hours: OfficeHours = { timeZone: "Europe/Berlin", days: { sun: [{ start: "02:20", end: "12:00" }] } };
+    expect(nextOpen(hours, new Date("2026-10-25T00:10:00Z"))).toEqual(new Date("2026-10-25T00:20:00Z"));
+    expect(isOpen(hours, new Date("2026-10-25T01:10:00Z"))).toBe(true);
+    expect(nextOpen(hours, new Date("2026-10-25T01:10:00Z"))).toEqual(new Date("2026-10-25T01:10:00Z"));
+    expect(isOpen(hours, new Date("2026-10-25T11:00:00Z"))).toBe(false);
+  });
+
+  test("in a zone past UTC+12: Auckland's changes", () => {
+    const hours: OfficeHours = { timeZone: "Pacific/Auckland", days: { sun: [{ start: "02:30", end: "12:00" }] } };
+    // Clocks go from 02:00 (UTC+12) to 03:00 (UTC+13) on 2026-09-27: 02:30 reads 03:30, the 26th at 14:30 UTC.
+    expect(nextOpen(hours, new Date("2026-09-26T12:00:00Z"))).toEqual(new Date("2026-09-26T14:30:00Z"));
+    expect(isOpen(hours, new Date("2026-09-26T14:00:00Z"))).toBe(false);
+    // And back from 03:00 (UTC+13) to 02:00 (UTC+12) on 2026-04-05: 02:30 comes twice, and opens at the first.
+    expect(nextOpen(hours, new Date("2026-04-04T12:00:00Z"))).toEqual(new Date("2026-04-04T13:30:00Z"));
+    // 9:00 to 17:00 on an ordinary day: 20:00 to 04:00 UTC, from the day before (UTC+13 in December).
+    const office: OfficeHours = { timeZone: "Pacific/Auckland", days: { mon: nineToFive } };
+    expect(nextOpen(office, new Date("2026-12-06T12:00:00Z"))).toEqual(new Date("2026-12-06T20:00:00Z"));
+    expect([isOpen(office, new Date("2026-12-07T03:59:00Z")), isOpen(office, new Date("2026-12-07T04:00:00Z"))]).toEqual([true, false]);
   });
 });
 

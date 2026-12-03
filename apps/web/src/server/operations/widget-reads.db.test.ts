@@ -1,7 +1,6 @@
 import { prisma } from "@tuti/db";
-import { WEEKDAYS } from "@tuti/shared";
 import { isValidElement, type ReactNode } from "react";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import WidgetPage from "@/app/portal/[project]/widget/page";
 import { DocsSearchLog } from "@/components/docs-search-log";
@@ -182,17 +181,18 @@ test("the panel's frame works out the team's faces and reply time only where the
 });
 
 test("outside office hours the panel's frame says when the team is back, where it says the reply time; in them, and without hours, nothing", async () => {
+  // Thursday 2026-12-03, noon UTC.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-03T12:00:00Z") });
+  onTestFinished(() => void vi.useRealTimers());
   const { owner, project } = await widget();
   const as = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
   const backAt = async () => (await (await caller()).widget.frame({ project: project.slug, tab: "messages" })).team.backAt;
   expect(await backAt()).toBeNull();
-  // Open only three days from now (UTC), all day: closed now, back at that day's midnight.
-  const day = WEEKDAYS[(new Date().getUTCDay() + 3) % 7]!;
-  await call(updateOfficeHours, as, { hours: { timeZone: "UTC", days: { [day]: [{ start: "00:00", end: "24:00" }] } } });
-  const back = new Date((await backAt())!);
-  expect([WEEKDAYS[back.getUTCDay()], back.getUTCHours(), back > new Date()]).toEqual([day, 0, true]);
-  // Every day, all day: in.
-  await call(updateOfficeHours, as, { hours: { timeZone: "UTC", days: Object.fromEntries(WEEKDAYS.map((d) => [d, [{ start: "00:00", end: "24:00" }]])) } });
+  // Mondays only, 9:00 to 17:00 in New York: back Monday at 14:00 UTC.
+  await call(updateOfficeHours, as, { hours: { timeZone: "America/New_York", days: { mon: [{ start: "09:00", end: "17:00" }] } } });
+  expect(await backAt()).toBe("2026-12-07T14:00:00.000Z");
+  // Thursdays 9:00 to 17:00 UTC: in.
+  await call(updateOfficeHours, as, { hours: { timeZone: "UTC", days: { thu: [{ start: "09:00", end: "17:00" }] } } });
   expect(await backAt()).toBeNull();
 });
 

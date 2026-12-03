@@ -56,68 +56,60 @@ export function storedOfficeHours(value: unknown): OfficeHours | null {
   return parsed.success ? parsed.data : null;
 }
 
-/** The wall clock in `timeZone` at `at`: its weekday, minutes since midnight and the UTC offset in milliseconds. */
-function wallClock(timeZone: string, at: Date) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", weekday: "short", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" })
-      .formatToParts(at)
-      .map((p) => [p.type, p.value]),
-  );
-  const y = Number(parts.year);
-  const m = Number(parts.month);
-  const d = Number(parts.day);
-  const local = Date.UTC(y, m - 1, d, Number(parts.hour), Number(parts.minute), Number(parts.second));
-  return {
-    weekday: WEEKDAYS.indexOf(parts.weekday!.toLowerCase().slice(0, 3) as Weekday),
-    minute: Number(parts.hour) * 60 + Number(parts.minute),
-    date: { y, m, d },
-    offset: local - Math.floor(at.getTime() / 1000) * 1000,
-  };
+const HOUR_MS = 3_600_000;
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+/** The wall clock in `timeZone` at `at`: its date and its weekday, and its UTC offset in milliseconds. */
+function wallClock(timeZone: string, at: number) {
+  let format = formats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" });
+    formats.set(timeZone, format);
+  }
+  const parts = Object.fromEntries(format.formatToParts(at).map((p) => [p.type, Number(p.value)]));
+  const local = Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour, parts.minute, parts.second);
+  return { date: { y: parts.year!, m: parts.month!, d: parts.day! }, offset: local - Math.floor(at / 1000) * 1000 };
 }
 
 /**
- * The instant the wall clock in `timeZone` reads `minute` on that date: the first, in the hour that comes twice; a time
- * the clocks skip, moved on by the gap (02:30 reads 03:30).
+ * The instant the wall clock in `timeZone` reads `local` (a wall-clock time written as if it were UTC): in the hour that
+ * comes twice, the first (`first`) or the last; a time the clocks skip, moved on by the gap (02:30 reads 03:30).
  */
-function instantOf(timeZone: string, date: { y: number; m: number; d: number }, minute: number): Date {
-  const local = Date.UTC(date.y, date.m - 1, date.d, 0, minute);
-  // The local time less the offsets half a day either side: no zone changes twice in a day, so one is right, both in the
-  // hour that comes twice, neither in a skipped one.
-  const candidates = [local - 12 * 3_600_000, local + 12 * 3_600_000].map((at) => local - wallClock(timeZone, new Date(at)).offset);
-  const right = candidates.filter((at) => {
-    const wall = wallClock(timeZone, new Date(at));
-    return wall.minute === minute && wall.date.d === date.d;
-  });
-  return new Date(right.length > 0 ? Math.min(...right) : Math.max(...candidates));
+function instantOf(timeZone: string, local: number, first: boolean): number {
+  // The offsets a day and more either side, so any change near it falls between them, whatever the zone's offset
+  // (Pacific/Kiritimati is UTC+14); no zone changes twice in two days.
+  const candidates = [local - 26 * HOUR_MS, local + 26 * HOUR_MS].map((at) => local - wallClock(timeZone, at).offset);
+  const right = candidates.filter((at) => at + wallClock(timeZone, at).offset === local);
+  return right.length > 0 ? (first ? Math.min(...right) : Math.max(...right)) : Math.max(...candidates);
+}
+
+/**
+ * The open ranges, as instants, of the local days from the day before `now`'s to a week after it. One policy for isOpen
+ * and nextOpen: a range is open from its start's first instant to its end's last.
+ */
+function openRanges(hours: OfficeHours, now: Date): [number, number][] {
+  const { date } = wallClock(hours.timeZone, now.getTime());
+  const ranges: [number, number][] = [];
+  for (let ahead = -1; ahead <= 7; ahead++) {
+    const day = Date.UTC(date.y, date.m - 1, date.d + ahead);
+    for (const range of hours.days[WEEKDAYS[new Date(day).getUTCDay()]!] ?? []) {
+      ranges.push([instantOf(hours.timeZone, day + minutes(range.start) * 60_000, true), instantOf(hours.timeZone, day + minutes(range.end) * 60_000, false)]);
+    }
+  }
+  return ranges;
 }
 
 /** Whether the team is in at `now`. */
 export function isOpen(hours: OfficeHours | null, now: Date): boolean {
-  if (!hours) {
-    return true;
-  }
-  const { weekday, minute } = wallClock(hours.timeZone, now);
-  return (hours.days[WEEKDAYS[weekday]!] ?? []).some((r) => minutes(r.start) <= minute && minute < minutes(r.end));
+  return !hours || openRanges(hours, now).some(([start, end]) => start <= now.getTime() && now.getTime() < end);
 }
 
-/** When the team is next in: `now` while open, else the next range's start (null without hours: always open, so `now`). */
+/** When the team is next in: `now` while open (and without hours: always open), else the next range's start. */
 export function nextOpen(hours: OfficeHours | null, now: Date): Date {
   if (!hours || isOpen(hours, now)) {
     return now;
   }
-  const { date } = wallClock(hours.timeZone, now);
-  // Today and the next seven days, by the calendar (noon, so no zone's change moves the date).
-  for (let ahead = 0; ahead <= 7; ahead++) {
-    const noon = new Date(Date.UTC(date.y, date.m - 1, date.d + ahead, 12));
-    const day = { y: noon.getUTCFullYear(), m: noon.getUTCMonth() + 1, d: noon.getUTCDate() };
-    const starts = (hours.days[WEEKDAYS[noon.getUTCDay()]!] ?? []).map((r) => minutes(r.start)).toSorted((a, b) => a - b);
-    for (const start of starts) {
-      const at = instantOf(hours.timeZone, day, start);
-      if (at > now) {
-        return at;
-      }
-    }
-  }
-  // Unreachable: the schema asks for at least one open day.
-  return now;
+  const starts = openRanges(hours, now).map(([start]) => start).filter((start) => start > now.getTime());
+  // Never empty: the schema asks for at least one open day, and the ranges reach a week on.
+  return starts.length > 0 ? new Date(Math.min(...starts)) : now;
 }

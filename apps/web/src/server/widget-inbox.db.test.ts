@@ -1,6 +1,5 @@
 import { prisma } from "@tuti/db";
-import { WEEKDAYS } from "@tuti/shared";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { SIGN_IN_LINKS_PER_PORTAL_PER_HOUR } from "@/lib/sign-in-link";
 import { widgetToken } from "@/server/auth/widget-session";
@@ -338,14 +337,15 @@ test("a conversation says whether it waits for a reply (never that it's spam) an
 });
 
 test("an open conversation says when the team is back outside office hours, and nothing in them", async () => {
+  // Thursday 2026-12-03, noon UTC.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-03T12:00:00Z") });
+  onTestFinished(() => void vi.useRealTimers());
   const { project, auth } = await setup();
   await widgetStartConversation(project.slug, auth, "Where's my invoice?");
   expect(await widgetConversation(project.slug, auth, 1)).toMatchObject({ backAt: null });
-  // Open only three days from now (UTC): back at that day's midnight.
-  const day = WEEKDAYS[(new Date().getUTCDay() + 3) % 7]!;
-  await prisma.project.update({ where: { id: project.id }, data: { officeHours: { timeZone: "UTC", days: { [day]: [{ start: "00:00", end: "24:00" }] } } } });
-  const { backAt } = (await widgetConversation(project.slug, auth, 1)) as { backAt: string };
-  expect([WEEKDAYS[new Date(backAt).getUTCDay()], new Date(backAt).getUTCHours()]).toEqual([day, 0]);
+  // Mondays only, 9:00 to 17:00 UTC: back Monday at 9:00.
+  await prisma.project.update({ where: { id: project.id }, data: { officeHours: { timeZone: "UTC", days: { mon: [{ start: "09:00", end: "17:00" }] } } } });
+  expect(await widgetConversation(project.slug, auth, 1)).toMatchObject({ backAt: "2026-12-07T09:00:00.000Z" });
 });
 
 test("someone the page signs in also has the project's conversations from their address, verified: listed, counted, opened, seen and answered", async () => {
