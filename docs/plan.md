@@ -437,7 +437,7 @@ users come in over the API first (CSV import and editing by hand later).
 - [x] **5. Users in the app.** A Users page (in the sidebar, for the whole team): the project's users by name, 50 a page, searchable by name, email or id, filtered by group, each with their email, id, properties and groups; with none yet, how they get there (SSO, `users.sync`).
 - [x] **6. The group dialog beside who matches.** Conditions on the left (property and operator, the value under them, AND between them, property names suggested from the project's users), the users who match on the right as you type (the first 50, and how many), below the form on phones.
 - [ ] Drop the `reader_group.claim` and `sso_identity.groups` columns and the triggers that keep them in step with conditions and the `groups` property (kept by item 4 so a deploy's old instances keep working, and agree with new ones)
-- [ ] Later: CSV import; adding and editing users by hand; properties for feedback (votes by plan).
+- [ ] Later: adding and editing users by hand (CSV import: "Level with UserJot", CS1–CS2); properties for feedback (votes by plan).
 
 ## Deciding vs. writing: small models for decisions (cross-cutting, asked 2026-10-20)
 
@@ -1367,6 +1367,151 @@ Settings:
 - [x] C27. Autopilot and Advanced tuning: "Link posts"; "2 of its last 2 updates kept as written." (one: "The one update it can count was kept as written."); each tuning row's trade-off behind its ⓘ Done (2026-12-01): "Link posts"; How it's doing says "N of its last M updates kept as written." with what that means, and what isn't counted, behind the card's ⓘ; Advanced tuning's trade-offs behind each row's ⓘ
 - [x] C28. Screenshots: the lines that restate their labels go; Window's sizes and the proxy's cost go behind ⓘ; Test says "Takes a few minutes."
 - Tests: each PR updates the journeys and tests that name a text it changes, and adds one where behaviour changes (a fold, a dialog, a tab opened first)
+
+## Level with UserJot (asked 2026-12-03)
+
+Teams moving from UserJot (and comparing it with Tuti) find twelve things it does that Tuti doesn't: the AI turns a chat request into a vote, tags on posts, Slack, posting without an account, CSV import, screenshots from the widget, office hours, broken-link reports, a moderation queue, websites and files as AI knowledge, companies as records, and pinned comments. These come before a UserJot importer, so what it brings has somewhere to land; the importer itself comes after, once these are in use.
+
+Decided (2026-12-03):
+
+- **One topic per PR, one screen per UI PR**, the server part first where a feature has one. Migrations only add (tables, nullable or defaulted columns, enum values).
+- **No plan limits on any of these yet.** Each is on every plan; limits are a later call once they're in use. The AI's work (votes from chat, knowledge sources) spends credits as answers do.
+- **Every setting has one short line at most**; rules go behind an ⓘ or in the help center. Phones as well as desktops.
+- **Defaults:** guest posting off (see below), moderation holds guests' posts once guests are on, no office hours set (always open, as today), the AI's votes from chat on wherever the AI answers in the widget, broken links checked weekly.
+
+### Tags on feedback posts
+
+Teams sort feedback by theme, area or customer segment ("Billing", "Mobile", "Enterprise") across boards and statuses; today the only way is the board, and the Canny and Featurebase imports drop tags.
+
+- **Model:** `PostTag` (project, name unique per project, colour, created) and `PostTagging` (post, tag). The team's alone: readers never see tags (they're often internal words), so the portal and widget don't show them.
+- **Operations:** `tags.list`, `tags.create`, `tags.update`, `tags.delete` (owners and admins; members list them), `posts.setTags` (the team), and an optional `tags` filter on the Feedback list's and the API's post listing. REST and MCP through the router, as every operation.
+- [ ] TG1. The model, the operations and the filter input (server only), with their rows in both matrices
+- [ ] TG2. Settings → Tags (owners and admins): the list with rename, colour and delete, "+ Add tag"
+- [ ] TG3. A post's sidebar: its tags as chips, picked from the project's tags, with "Create …" in the picker
+- [ ] TG4. Feedback's list: filter by tags beside the status pills (`?tags=`), and each row's tags in its meta line
+- [ ] TG5. Bring tags across in the Canny and Featurebase imports (optional): tags by name, created as they're met; categories stay out
+- Tests: database tests for the operations (a tag deleted leaves its posts; two people tagging one post at once both stay; the filter with several tags matches any), the authorization and operations matrices; a journey that tags a post and filters by it
+
+### Pinned comments
+
+A post with many comments buries the team's answer ("This shipped in 2.4, here's how to turn it on"). The team pins one comment and readers see it first.
+
+- **Model:** `Post.pinnedCommentId` (nullable, set null when the comment goes). One per post; pinning another replaces it. Only a comment readers can see (not a note) can be pinned.
+- **Operations:** `posts.pinComment` with a comment id or null (the team). The portal's and widget's reads put the pinned comment first, labelled "Pinned".
+- [ ] PC1. The column, the operation, the reads' order, and Pin and Unpin in the comment's menu on the team's post page
+- [ ] PC2. The portal's post page shows it first with "Pinned" (and the widget's post view, where it shares the component; otherwise PC3)
+- Tests: database tests for pin, replace, unpin, deleting the pinned comment, and the reads' order; the post journey pins a comment and sees it first on the portal
+
+### Broken links in the help center
+
+Articles link to other articles, collections and outside pages; once one of those moves or goes, readers hit a dead end and nobody on the team knows.
+
+- **What's checked:** every published article's links (`docLinks`, as `article-link-targets.ts` reads them): links to the portal's own docs pages resolve as a reader's would (a moved article's old slug and `DocsRedirect` count as working); outside links are fetched (public addresses only, no following into private ones, 10 seconds, HEAD then GET) and count as broken on 404, 410 or no answer, two checks in a row so a blip isn't reported.
+- **Model:** `BrokenLink` (project, article, URL, kind internal or external, what came back, first and last seen). Rows not seen on the latest run go.
+- **When:** a weekly job per project with published articles, and "Check now" (one run at a time per project).
+- **Operations:** `docsInsights.brokenLinks` (the team), `docsInsights.checkLinks` (starts a run).
+- [ ] BL1. The check (the job, the model, the operations), server only
+- [ ] BL2. Docs → Insights: "Broken links" with each link, its article and what came back; "Edit article" opens it at the link, and for a missing article "Add redirect" (Settings → Redirects, prefilled)
+- Tests: database tests against a local site fake (a 404, a timeout counted only on its second run, a moved article that still works, a redirect that fixes one); a journey sees a broken link listed and fixes it
+
+### Office hours and away status
+
+A customer writing at 11pm reads "Usually replies in a few minutes" and waits for nothing. The widget should say when the team is back, and the AI should know nobody is there.
+
+- **Model:** `Project.officeHours` (JSON, null: always open): a time zone and, per weekday, a list of start and end times. A `isOpen(hours, now)` and `nextOpen(hours, now)` in `@tuti/shared`, unit tested across days and daylight-saving changes.
+- **Operations:** `support.officeHours` read and set (owners and admins); the widget's reads say open or away and when it's back.
+- **The widget:** away, "Back <weekday> at 9:00" in the visitor's own time and language, in place of "Usually replies in …". The AI first: a handover while away says the team will reply when it's back, and the AI keeps answering meanwhile.
+- [ ] OH1. The column, the time helpers, the operations, the widget's reads and the AI's handover line (server only)
+- [ ] OH2. Settings → Inbox's "Office hours": off by default; on, the time zone and a row per day with its hours
+- [ ] OH3. The widget's Messages shows away and when the team is back
+- Tests: unit tests for the hours (overnight, a day off, daylight saving); database tests for the reads and the handover's line; the widget journey sees "Back …" with hours that are closed now
+
+### Companies as records
+
+Most teams selling to businesses weigh feedback by account, not by person: "12 companies want this, $40k MRR among them". Today a company is a text property on a user, so nothing can be counted per company.
+
+- **Model:** `Company` (project, external id unique per project when given, name, domain, properties such as plan, MRR and size, as users' properties) and `CompanyMember` (company, user). A person can be in more than one.
+- **Set by:** single sign-on's token (a `company` claim, or `companies` for several: id, name, domain and properties), the widget's `identify`, and the API (`companies.upsert`, `companies.list`, `companies.get`, `companies.setMembers`). The first PR's migration job turns today's text `company` property into companies by name (no external id); the text property keeps working.
+- **Shown:** Users (a Companies tab and a company's page with its people, votes and conversations), a post (its voters' companies, counted, with the sum of a number property the team picks, as "Who's asking" does), the Inbox (the person's company in the side panel).
+- [ ] CO1. The model, the operations, SSO and `identify` setting them, the API, and the text property brought across (server only)
+- [ ] CO2. Users → Companies: the list (name, people, votes, the picked number property) and a company's page
+- [ ] CO3. A post's voters by company (count and the picked property's sum)
+- [ ] CO4. The Inbox's side panel: the person's company, linked to its page (`inbox-companies.ts` reads the records, the text property as before when there are none)
+- Tests: database tests for upsert by external id and by name, membership from SSO and `identify` (a second sign-in moves them), counting votes per company with someone in two, the text property's backfill; the Users journey opens a company
+
+### Guest posting and voting, with moderation
+
+Asking people to sign up before they can vote loses most of them; a team without its own sign-in (no SSO) loses nearly all. Some teams prefer that trade, so it's a setting. Holding new posts for approval is how a team takes guests without spam reaching the board, so the two are built together.
+
+- **Default off**, because guests are where spam comes from and a team should choose it knowing it holds their posts; Settings → Feedback turns it on, and the moderation setting beside it defaults to holding guests' posts.
+- **Guests:** someone not signed in posts, votes or comments on the portal or in the widget with a name and email, both optional. Each is a `User` with `guestProjectId` set (like an import's placeholder people: no account anyone signs in to, removed with the project), found again by a first-party cookie, as the widget's visitors are. A guest's email is shown to the team and never emailed until verified; when someone signs in with that address, verified, the guest's posts, votes and comments become theirs.
+- **Spam:** guests' posts and comments go through the spam rules and the spam model the Inbox uses; one judged spam is held, never published. Votes and posts are limited per visitor and per address an hour.
+- **Moderation:** `Project.moderation` (off, guests only, or everyone outside the team; default guests only) and an option to hold comments too. A held post or comment (`heldAt`, nullable) is seen only by its author and the team; nobody is emailed about it and it isn't counted. The team approves (it's published as if new: emails, webhooks, duplicates) or rejects (deleted). Feedback's list gets an "Awaiting approval" pill; Home's "Waiting on you" lists them. During a deploy, the previous release would show held posts to everyone: held posts are only written by the new one, and the hold reaches the portal with it.
+- **Operations:** `feedback.settings` gains guests and moderation; `posts.approve`, `posts.reject`, `comments.approve`, `comments.reject` (the team); the portal's create, vote and comment accept a guest (in `PORTAL_PROCEDURES`, refused unless guests are on).
+- [ ] GM1. Guests (server): the guest user and cookie, the portal's operations accepting them when on, the limits, and handing over to an account on a verified sign-in
+- [ ] GM2. Moderation (server): the hold, the spam check, approve and reject, held items left out of every read, count, email and webhook
+- [ ] GM3. Settings → Feedback: "Guests can post and vote" and "Hold for approval" (Off, Guests, Everyone outside the team; "Comments too")
+- [ ] GM4. The portal: posting, voting and commenting as a guest (name and email optional), and "Waiting for approval" on one's own held post
+- [ ] GM5. The widget: the same as the portal
+- [ ] GM6. Feedback's list: "Awaiting approval" with Approve and Reject, and the held kind in Home's "Waiting on you"
+- Tests: database tests for guests (off refuses, the cookie finds the same guest, limits, the handover on sign-in), the hold (unseen, unemailed and uncounted until approved; approve sends what a new post sends; spam held), both matrices; journeys for a guest voting on the portal and the team approving a held post
+
+### Screenshots on widget feedback
+
+"It's broken on this page" means little without the page. A screenshot from the widget, marked up, says it at once.
+
+- **Capture:** the browser's own screen capture of the current tab (`getDisplayMedia`, preferring the current tab; the widget's frame gets `allow="display-capture"` from the loader). Where it isn't available (phones), "Attach an image" picks a file instead. No capture library.
+- **Annotate:** on a canvas, a box, an arrow and a blur, with undo; then it's uploaded as an image (as the post editor uploads) and added to the end of the post.
+- **Who:** whoever may post from the widget, guests included when they're on (a held post's image shows with it).
+- [ ] WS1. The widget's post form: "Attach a screenshot" (capture or image), the annotation editor, the upload into the post; the loader's frame allowance (and the loader's version bump)
+- Tests: a unit test for the annotation's drawing (boxes, arrows and blur land where drawn at any scale); the widget journey attaches an image, marks it and sees it in the post
+
+### CSV import
+
+Teams leaving a tool without an API, or keeping feedback in a spreadsheet, have only a CSV. The API covers it for developers; nobody else.
+
+- **What comes:** up to three files: people (email, name, company and any other column as properties), posts (title, details, board, status, created, author email, votes as a count or a column of voter emails, tags once they exist), and comments (the post's title or id, author email, text, created). A new import source, `CSV`, in the existing import system (parts: contacts, feedback), with what came across recorded as other imports are (so running it again skips them).
+- **Mapping:** the decision model reads the header and three rows and maps each column to a field or leaves it out; the team sees the mapping as a table of choices and corrects it before starting. Only headers and those rows go to the model.
+- [ ] CS1. The source (server and job): parsing (quoted fields, commas and newlines in them, a byte-order mark), the AI's mapping and its operation, the import steps
+- [ ] CS2. Settings → Import: CSV as a tool, uploading the files, the mapping table, and starting it
+- Tests: unit tests for the parser and the mapping's checks; database tests importing people, posts with voter emails and comments, run twice without doubling; the import journey maps and imports a small CSV
+
+### The AI turns chat requests into votes
+
+People ask for features in chat ("can you add dark mode?"), the AI says it can't help or hands over, and the request is lost. The AI should find the post, ask "Add your vote?", and file it.
+
+- **In the AI's turn:** the decision model judges whether the message asks for a feature. If it does, the duplicate search (embeddings, then the decision model, as duplicates are found) picks the matching post, or none.
+- **Confirm in the widget:** the AI's reply carries a card: "Add your vote to <post>?" with "Add my vote", or with no match, "Post this as a request?" with its title and the board, and "Post it". Nothing happens until they press it. Then the vote or the post is theirs, the conversation is linked to the post (`ConversationPost`), and the AI says so. A new post gets the team's tags the decision model picks from the project's own (none when unsure).
+- **Who:** a person the widget knows (signed in, or a guest where guests are on); anyone else gets the card's sign-in. Email conversations don't get the card. On wherever the AI answers in the widget; Settings → AI answers can turn it off ("Turn feature requests into votes").
+- [ ] AV1. The turn's decision, the match, the card as a message kind, and the confirm operation (server)
+- [ ] AV2. The widget's card (both kinds, done and undone states)
+- [ ] AV3. The setting in Settings → AI answers, and the linked post in the Inbox's conversation
+- Tests: database tests with the model fake (a request that matches gets a vote card; no match a new-post card; confirming votes or posts once, linking the conversation; pressing twice does it once; a non-request gets none); the widget journey confirms a vote
+
+### Websites and files as AI knowledge
+
+Much of what customers ask is answered on the team's marketing site, pricing page or a PDF, not in the help center. The AI should read those too, and say where its answer came from.
+
+- **Model:** `KnowledgeSource` (project, a website's address or an uploaded file, name, state, error, last read, pages read) and `KnowledgeChunk` (source, its page's address and title, text, embedding), searched with the articles' chunks.
+- **Websites:** crawled with the website importer's crawler (`import-sources/website.ts`: sitemap, robots, pace), up to 200 pages a site and five sites a project, read again weekly. **Files:** text, Markdown, HTML, CSV and PDF, up to 10 MB each.
+- **Answers:** the AI answers from articles and sources together; a source cited links to its page (or names its file). Articles stay first when both answer.
+- [ ] KS1. The sources, crawling, file reading, chunks and the weekly job (server)
+- [ ] KS2. Answers drawing on sources and citing them (the help center's Ask, the widget and the Inbox's AI)
+- [ ] KS3. Settings → AI answers: "Sources", with "+ Add website", "+ Add file", each one's state, Read again and Remove
+- Tests: database tests against the site fake (crawled within its limits, read again weekly, a removed source's chunks gone, a source's answer cited); the AI answers settings journey adds a website
+
+### Slack
+
+Feedback is spoken in Slack first. Turning a message into a post should be one action, and the people in that thread should hear when it moves.
+
+- **Install:** Settings → Integrations' Slack card, "Add to Slack" (OAuth, the bot's token kept encrypted as other secrets are). Shown only where the server has a Slack app (`SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`), as GitHub is.
+- **A message to a post:** the message action "Send to Tuti" opens a form (title from the message, the board, details), and the post is made with the message's author (a project user by their Slack email, or a placeholder) and a link to the message (`SlackThread`: post, channel, thread).
+- **Status changes:** each change of a linked post's status (Planned, In progress, Completed) is posted in its thread.
+- **Requests from Slack** are checked against the signing secret and their time. A local Slack fake in `@tuti/testkit` answers the OAuth exchange, `views.open`, `chat.postMessage` and `users.info`.
+- [ ] SL1. Installing and removing Slack: the model, OAuth, the card on Settings → Integrations, the fake
+- [ ] SL2. The message action and its form, the post made from it
+- [ ] SL3. Status changes posted in the thread
+- Tests: database tests with the fake (a request with a bad signature or an old time refused; a message becomes a post on the picked board, once; a status change posts in its thread; removing stops both); the integrations journey connects Slack against the fake
 
 ## Later
 
