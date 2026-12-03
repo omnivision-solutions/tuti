@@ -2,7 +2,7 @@
 
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { SettingsCard } from "@/components/settings-card";
@@ -26,6 +26,8 @@ import { count } from "@/lib/usage-format";
 type Tag = { id: string; name: string; posts: number };
 
 const ROW = "flex items-center gap-3 px-4 py-3 @min-[34rem]/settings:px-5";
+const ADD_ID = "add-tag";
+const actionsId = (tag: Tag) => `tag-${tag.id}-actions`;
 
 /** Settings → Tags (docs/plan.md, Tags on feedback posts, TG2): the project's tags with their posts, "Add tag", and each one's Rename (in its row) and Delete. */
 export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: Tag[] }) {
@@ -33,8 +35,26 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<Tag | null>(null);
+  // The tag the dialog is for, kept while it closes (its title stays whole).
+  const [deleting, setDeleting] = useState<{ tag: Tag; open: boolean } | null>(null);
+  const deleted = useRef(false);
   const [pending, startTransition] = useTransition();
+  // A form closed takes its focused field with it: focus goes back to what opened it.
+  const focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusNext.current) {
+      document.getElementById(focusNext.current)?.focus();
+      focusNext.current = null;
+    }
+  });
+  const closeAdd = () => {
+    focusNext.current = ADD_ID;
+    setAdding(false);
+  };
+  const closeRename = (tag: Tag) => {
+    focusNext.current = actionsId(tag);
+    setRenaming(null);
+  };
 
   /** Runs a save, then closes what it came from with the refresh (one commit: never the old list after the form goes). */
   const save = (run: () => Promise<string>, done: () => void) =>
@@ -56,19 +76,19 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
       const tag = await trpc.tags.create.mutate({ project: projectSlug, name });
       // A name there already (whatever its case) comes back as that tag.
       return tags.some((other) => other.id === tag.id) ? `${tag.name} is a tag already` : `${tag.name} added`;
-    }, () => setAdding(false));
+    }, closeAdd);
 
   return (
     <SettingsPane
       title="Tags"
       actions={
-        <Button variant="outline" size="sm" disabled={adding} onClick={() => setAdding(true)}>
+        <Button id={ADD_ID} variant="outline" size="sm" disabled={adding} onClick={() => setAdding(true)}>
           <PlusIcon aria-hidden /> Add tag
         </Button>
       }
     >
       <SettingsCard>
-        {adding && <NameForm label="New tag" pending={pending} onSave={add} onCancel={() => setAdding(false)} />}
+        {adding && <NameForm label="New tag" pending={pending} onSave={add} onCancel={closeAdd} />}
         {tags.length === 0 && !adding ? (
           <p className="px-4 py-3.5 text-sm text-muted-foreground @min-[34rem]/settings:px-5">No tags yet</p>
         ) : (
@@ -80,12 +100,12 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
                     label={`Rename ${tag.name}`}
                     initial={tag.name}
                     pending={pending}
-                    onCancel={() => setRenaming(null)}
+                    onCancel={() => closeRename(tag)}
                     onSave={(name) =>
                       save(async () => {
                         await trpc.tags.update.mutate({ project: projectSlug, id: tag.id, name });
                         return "Tag renamed";
-                      }, () => setRenaming(null))
+                      }, () => closeRename(tag))
                     }
                   />
                 </li>
@@ -96,12 +116,15 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
                     <span className="text-sm text-muted-foreground">{`${count(tag.posts)} ${tag.posts === 1 ? "post" : "posts"}`}</span>
                   </div>
                   <DropdownMenu>
-                    <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={pending} focusableWhenDisabled aria-label={`Actions for ${tag.name}`} />}>
+                    <DropdownMenuTrigger render={<Button id={actionsId(tag)} variant="ghost" size="icon-sm" disabled={pending} focusableWhenDisabled aria-label={`Actions for ${tag.name}`} />}>
                       <MoreHorizontalIcon />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-auto min-w-32">
                       <DropdownMenuItem onClick={() => setRenaming(tag.id)}>Rename</DropdownMenuItem>
-                      <DropdownMenuItem variant="destructive" onClick={() => setDeleting(tag)}>
+                      <DropdownMenuItem variant="destructive" onClick={() => {
+                          deleted.current = false;
+                          setDeleting({ tag, open: true });
+                        }}>
                         Delete
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -112,10 +135,11 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
           </ul>
         )}
       </SettingsCard>
-      <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && !pending && setDeleting(null)}>
-        <AlertDialogContent closeDisabled={pending}>
+      <AlertDialog open={!!deleting?.open} onOpenChange={(open) => !open && !pending && setDeleting((was) => was && { ...was, open: false })}>
+        {/* Deleted, its row and ⋯ are gone: focus goes to Add tag. */}
+        <AlertDialogContent closeDisabled={pending} finalFocus={() => (deleted.current ? document.getElementById(ADD_ID) : true)}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="break-words">Delete {deleting?.name}?</AlertDialogTitle>
+            <AlertDialogTitle className="break-words">Delete {deleting?.tag.name}?</AlertDialogTitle>
             <AlertDialogDescription>It comes off its posts; they keep everything else.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -126,9 +150,12 @@ export function TagSettings({ projectSlug, tags }: { projectSlug: string; tags: 
               onClick={() =>
                 deleting &&
                 save(async () => {
-                  await trpc.tags.delete.mutate({ project: projectSlug, id: deleting.id });
-                  return `${deleting.name} deleted`;
-                }, () => setDeleting(null))
+                  await trpc.tags.delete.mutate({ project: projectSlug, id: deleting.tag.id });
+                  return `${deleting.tag.name} deleted`;
+                }, () => {
+                  deleted.current = true;
+                  setDeleting({ ...deleting, open: false });
+                })
               }
             >
               Delete
@@ -160,7 +187,7 @@ function NameForm({ label, initial = "", pending, onSave, onCancel }: { label: s
         readOnly={pending}
         className="min-w-40 flex-1"
         onChange={(event) => setName(event.target.value)}
-        onKeyDown={(event) => event.key === "Escape" && onCancel()}
+        onKeyDown={(event) => event.key === "Escape" && !pending && onCancel()}
       />
       <div className="flex gap-2">
         <Button type="button" variant="outline" size="sm" disabled={pending} onClick={onCancel}>

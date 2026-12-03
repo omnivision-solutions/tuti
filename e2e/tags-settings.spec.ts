@@ -33,6 +33,8 @@ test("an owner adds a tag in Settings → Tags, renames it and deletes it; a nam
   await expect(owner.getByText("Mobile added")).toBeVisible();
   await expect(owner.getByRole("textbox", { name: "New tag" })).toBeHidden();
   await expect(tags.getByRole("listitem")).toHaveText(["Billing1 post", "Mobile0 posts"]);
+  // Focus goes back to what opened the form (it went with it).
+  await expect(owner.getByRole("button", { name: "Add tag" })).toBeFocused();
 
   // One there already, in another case: that tag, no second one.
   await owner.getByRole("button", { name: "Add tag" }).click();
@@ -50,6 +52,7 @@ test("an owner adds a tag in Settings → Tags, renames it and deletes it; a nam
   await owner.getByRole("button", { name: "Save" }).click();
   await expect(owner.getByText("Tag renamed")).toBeVisible();
   await expect(tags.getByRole("listitem")).toHaveText(["Billing1 post", "iOS0 posts"]);
+  await expect(owner.getByRole("button", { name: "Actions for iOS" })).toBeFocused();
 
   for (const colorScheme of ["light", "dark"] as const) {
     await owner.emulateMedia({ colorScheme });
@@ -71,6 +74,7 @@ test("an owner adds a tag in Settings → Tags, renames it and deletes it; a nam
   await dialog.getByRole("button", { name: "Delete" }).click();
   await expect(owner.getByText("Billing deleted")).toBeVisible();
   await expect(dialog).toBeHidden();
+  await expect(owner.getByRole("button", { name: "Add tag" })).toBeFocused();
   await expect(tags.getByRole("listitem")).toHaveText(["iOS0 posts"]);
   await owner.getByRole("button", { name: "Actions for iOS" }).click();
   await owner.getByRole("menuitem", { name: "Delete" }).click();
