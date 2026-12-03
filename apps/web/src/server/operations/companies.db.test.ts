@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
-import { companyWithId, moveProjectTextCompanies, saveCompany, syncUsersIn } from "@tuti/jobs";
+import { companyWithId, handlers, moveProjectTextCompanies, saveCompany, syncUsersIn } from "@tuti/jobs";
 import { SignJWT } from "jose";
 import { beforeEach, expect, test } from "vitest";
 import type { z } from "zod";
@@ -246,6 +246,14 @@ test("the job sets each person's text membership from their company now, skippin
   const before = await prisma.companyMember.findMany({ where: { company: { projectId: project.id } }, orderBy: [{ userId: "asc" }, { source: "asc" }] });
   expect(await moveProjectTextCompanies(project.id, 2)).toBe(0);
   expect(await prisma.companyMember.findMany({ where: { company: { projectId: project.id } }, orderBy: [{ userId: "asc" }, { source: "asc" }] })).toEqual(before);
+  // The job moves the projects not moved yet, and leaves a moved one be.
+  await writeTextAlone("ada", "Zeta");
+  await handlers.moveTextCompanies({}, { info: () => {}, warn: () => {} });
+  expect(await memberships()).toEqual(moved);
+  expect(await prisma.companyMember.findMany({ where: { company: { projectId: other.id } }, select: { source: true, company: { select: { name: true } } } })).toEqual([
+    { source: "TEXT", company: { name: "Acme" } },
+  ]);
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: other.id } })).textCompaniesMovedAt).not.toBeNull();
 });
 
 /** Holds a transaction open after `work` (its locks held) until the returned `release` is called. */

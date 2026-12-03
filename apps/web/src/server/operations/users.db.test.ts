@@ -20,6 +20,7 @@ import { createComment, createPost } from "./create";
 import { createGroup } from "./groups";
 import { updatePost } from "./manage";
 import { likeComment, setSubscription, setVote, updateProject } from "./more";
+import { setCompanyMembers, upsertCompany } from "./companies";
 import { deleteUser, getUser, listCompanies, listUsers, MAX_USERS_PER_SYNC, syncUsersOperation } from "./users";
 
 /** The project's users (users.*): what the team's app sends, and what reader groups match. */
@@ -407,6 +408,29 @@ test("from the records, a company lists its people whatever their text's case, a
   const { userId } = await prisma.ssoIdentity.findUniqueOrThrow({ where: { projectId_externalId: { projectId: project.id, externalId: "c" } } });
   await prisma.user.update({ where: { id: userId }, data: { deletedAt: new Date() } });
   expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", users: 2, votes: 0, total: null }]);
+  expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(["a", "b"]);
+});
+
+test("from the records, someone at a company by several sources, or at two companies of one name, counts once in one row", async () => {
+  await sync([
+    { id: "a", name: "Ada", properties: { company: "Acme", mrr: 100 } },
+    { id: "b", name: "Bea", properties: { mrr: 10 } },
+  ]);
+  await moveCompanies(true);
+  await call(updateProject, team(), { askingProperty: "mrr" });
+  // Two companies named Acme (the first taking over Ada's text one); Ada at the first by the API and her text, and at both.
+  const { id: acme } = await call(upsertCompany, team(), { externalId: "acme-1", name: "Acme" });
+  const { id: other } = await call(upsertCompany, team(), { externalId: "acme-2", name: "Acme" });
+  await call(setCompanyMembers, team(), { company: other, users: ["a", "b"] });
+  await call(setCompanyMembers, team(), { company: acme, users: ["a"] });
+  const ada = (await prisma.ssoIdentity.findFirstOrThrow({ where: { externalId: "a", projectId: project.id } })).userId;
+  await prisma.companyMember.create({ data: { companyId: acme, userId: ada, source: "TEXT" } });
+  const post = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: 1, title: "SSO" } });
+  for (const id of ["a", "b"]) {
+    const { userId } = await prisma.ssoIdentity.findFirstOrThrow({ where: { externalId: id, projectId: project.id } });
+    await prisma.vote.create({ data: { postId: post.id, userId, projectId: project.id } });
+  }
+  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", users: 2, votes: 2, total: 110 }]);
   expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(["a", "b"]);
 });
 
