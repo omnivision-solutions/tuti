@@ -78,7 +78,7 @@ export function PostTags({ projectSlug, number, tags, all }: { projectSlug: stri
       {shown.length > 0 && (
         <ul aria-label="Tags" className="contents">
           {shown.map((tag) => (
-            <li key={tag.id}>
+            <li key={tag.id} className="min-w-0 max-w-full">
               <Badge variant="secondary" className="h-6 max-w-full gap-0.5 pr-0.5 text-sm font-normal">
                 <span className="truncate">{tag.name}</span>
                 <button

@@ -98,4 +98,23 @@ test("the team tags a post from its sidebar: picks one, creates one, takes one o
   await box.press("Enter");
   await saved;
   await expect(tags.getByRole("listitem")).toHaveText(["Enterprise", "Zone 10"]);
+  await team.keyboard.press("Escape");
+
+  // A long name is cut short in its chip: nothing scrolls sideways, and its × stays in the sidebar.
+  const long = await api("/tags", { name: "Enterprise customers in EMEA and APAC" });
+  await api(`/posts/${number}/tags`, { add: [long.id] });
+  await team.reload();
+  const remove = tags.getByRole("button", { name: "Remove tag “Enterprise customers in EMEA and APAC”" });
+  for (const width of [1280, 390]) {
+    await team.setViewportSize({ width, height: 844 });
+    if (width === 390) {
+      await team.getByRole("button", { name: "Show properties" }).click();
+    }
+    await expect(remove).toBeVisible();
+    const fits = await properties.evaluate((aside) => aside.scrollWidth <= aside.clientWidth && document.documentElement.scrollWidth <= window.innerWidth);
+    expect(fits).toBe(true);
+    const [box, side] = [(await remove.boundingBox())!, (await properties.boundingBox())!];
+    expect(box.x + box.width).toBeLessThanOrEqual(side.x + side.width);
+  }
+  await checkpoint(team, "long-tag-phone", { toasts: false });
 });
