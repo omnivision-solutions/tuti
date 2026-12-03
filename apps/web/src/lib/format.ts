@@ -193,6 +193,19 @@ export function shortReplyTime(ms: number): string {
   return unit === "minutes" ? "< 5 min" : unit === "underHour" ? "< 1 h" : `${count} ${unit === "hours" ? "h" : "d"}`;
 }
 
+/**
+ * When an away team is back (`widget.backAt`'s values), in the reader's language and zone (the browser's unless given):
+ * "today" or "tomorrow" by the reader's calendar, else the weekday within 6 days, else a short date; the time in the
+ * language's own clock ("9:00 AM", "9:00").
+ */
+export function backAtParts(back: Date, now: Date, language: string, timeZone?: string): { when: "today" | "tomorrow" | "weekday" | "date"; day: string; time: string } {
+  const date = (at: Date) => Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at));
+  const days = Math.round((date(back) - date(now)) / 86_400_000);
+  const day = new Intl.DateTimeFormat(language, { timeZone, ...(days > 6 ? { day: "numeric", month: "short" } : { weekday: "long" }) }).format(back);
+  const time = new Intl.DateTimeFormat(language, { timeZone, hour: "numeric", minute: "2-digit" }).format(back);
+  return { when: days <= 0 ? "today" : days === 1 ? "tomorrow" : days > 6 ? "date" : "weekday", day, time };
+}
+
 /** replyTime's steps as message values (`widget.usuallyReplies`), for the widget's words in its reader's language. */
 export function replyTimeUnit(ms: number): { unit: "minutes" | "underHour" | "hours" | "days"; count: number } {
   const minutes = ms / 60_000;

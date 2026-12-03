@@ -27,7 +27,7 @@ import { WidgetGreeting, WidgetHomeVisitor, WidgetIdeaNews } from "@/components/
 import { WidgetDocs } from "@/components/widget-docs";
 import { WidgetLocked } from "@/components/widget-locked";
 import { WidgetBodyFonts, WidgetLookProvider, WidgetPart, WidgetQuickLinks, WidgetTitle } from "@/components/widget-look";
-import { WidgetMessages } from "@/components/widget-messages";
+import { TeamReplyLine, WidgetMessages } from "@/components/widget-messages";
 import { UnreadCount, UnreadDot, WidgetUnread } from "@/components/widget-whats-new";
 import { appUrl } from "@/lib/hosts";
 import { withBase } from "@/lib/portal-base";
@@ -392,7 +392,7 @@ async function Home({
 }
 
 /** Who's on the team (widget.frame): up to three faces, and how soon they usually reply. */
-type Team = { faces: { initial: string; image: string | null }[]; replyMs: number | null };
+type Team = { faces: { initial: string; image: string | null }[]; replyMs: number | null; backAt: string | null };
 
 /** Up to three of the team's faces (teamFaces): on Home's "Send us a message", and atop Messages. */
 function TeamFaces({ faces }: { faces: Team["faces"] }) {
@@ -459,7 +459,7 @@ async function Messages({
   projectName,
   slug,
   aiFirst,
-  team: { faces, replyMs },
+  team: { faces, replyMs, backAt },
   portalSignedIn,
 }: {
   projectName: string;
@@ -475,7 +475,7 @@ async function Messages({
       <TeamFaces faces={faces} />
       <span className="flex max-w-full flex-col">
         <span className="font-medium break-words">{t("teamOf", { name: projectName })}</span>
-        {replyMs !== null && <span className="text-sm text-muted-foreground">{t("usuallyReplies", replyTimeUnit(replyMs))}</span>}
+        <TeamReplyLine replyMs={replyMs} backAt={backAt} />
       </span>
     </section>
   );

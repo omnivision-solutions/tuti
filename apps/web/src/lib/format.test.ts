@@ -2,7 +2,7 @@ import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
 import { expect, test } from "vitest";
 
-import { asking, askingTotal, conversationDay, emailVotersLabel, etaOnPortal, etaToast, firstLine, formatDate, formatDay, formatMonth, formatShortDate, shortDate, initial, longDuration, replyTime, replyTimeUnit, rowBy, rowLine, shortDuration, shortReplyTime, subjectFrom, timeAgo } from "./format";
+import { asking, askingTotal, backAtParts, conversationDay, emailVotersLabel, etaOnPortal, etaToast, firstLine, formatDate, formatDay, formatMonth, formatShortDate, shortDate, initial, longDuration, replyTime, replyTimeUnit, rowBy, rowLine, shortDuration, shortReplyTime, subjectFrom, timeAgo } from "./format";
 
 test.each([
   ["2026-11-10T00:01:00Z", "2026-11-10T23:59:00Z", "Today · 10 November"],
@@ -179,4 +179,21 @@ test("the changelog timeline's dates: English months in three letters (Sep, not 
   expect(shortDate(new Date("2026-11-19T00:00:00Z"), "en")).toBe("19 Nov 2026");
   expect(shortDate(september, "de")).toBe("7. Sept. 2026");
   expect(shortDate(september, "fr")).toBe("7 sept. 2026");
+});
+
+test("an away team's return in the widget's words, by the reader's own calendar and clock: today, tomorrow, a weekday within 6 days, else a date", () => {
+  // Thursday 3 December 2026, 22:00 UTC: 17:00 Thursday in New York, 07:00 Friday in Tokyo.
+  const now = new Date("2026-12-03T22:00:00Z");
+  const back = (language: keyof typeof MESSAGES, at: string, zone: string) =>
+    createTranslator({ locale: language, messages: MESSAGES[language], namespace: "widget" })("backAt", backAtParts(new Date(at), now, language, zone));
+  // A team in Berlin opening at 9:00 Friday (08:00 UTC): tomorrow in New York, at its own hour; still today in Tokyo.
+  expect(back("en", "2026-12-04T08:00:00Z", "America/New_York")).toBe("Back tomorrow at 3:00 AM");
+  expect(back("ja", "2026-12-04T08:00:00Z", "Asia/Tokyo")).toBe("17:00に戻ります");
+  expect(back("de", "2026-12-04T08:00:00Z", "Europe/Berlin")).toBe("Zurück morgen um 9:00");
+  expect(back("en", "2026-12-03T23:30:00Z", "America/New_York")).toBe("Back at 6:30 PM");
+  expect(back("fr", "2026-12-07T08:00:00Z", "Europe/Paris")).toBe("De retour lundi à 9:00");
+  expect(back("en", "2026-12-09T08:00:00Z", "America/New_York")).toBe("Back Wednesday at 3:00 AM");
+  // 7 days on, a weekday name would read as this week's: a date.
+  expect(back("en", "2026-12-10T08:00:00Z", "America/New_York")).toBe("Back Dec 10 at 3:00 AM");
+  expect(back("de", "2026-12-14T08:00:00Z", "Europe/Berlin")).toBe("Zurück am 14. Dez. um 9:00");
 });

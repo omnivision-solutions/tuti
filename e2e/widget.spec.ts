@@ -3266,8 +3266,9 @@ test("the widget's Home: help first with suggested articles, a message to the te
     await db.end();
   }
 
-  // A visitor the page doesn't sign in: help first, the most read three suggested, then writing to the team.
-  const visitor = await (await browser.newContext()).newPage();
+  // A visitor the page doesn't sign in: help first, the most read three suggested, then writing to the team. In UTC, as
+  // the office hours below, so their day reads the same.
+  const visitor = await (await browser.newContext({ timezoneId: "UTC" })).newPage();
   await visitor.goto(sitePage("customer.localhost", slug));
   const launcher = visitor.getByRole("button", { name: "Feedback" });
   await launcher.click();
@@ -3305,6 +3306,32 @@ test("the widget's Home: help first with suggested articles, a message to the te
   // And "Send us a message" opens Messages.
   await message.click();
   await expect(tabs.getByRole("link", { name: "Messages" })).toHaveAttribute("aria-current", "page");
+  const theTeam = widget.getByRole("region", { name: "The team" });
+  await expect(theTeam).toContainText("Usually replies in under an hour");
+  // Away: office hours open only for a minute at midnight three days on (UTC), so closed now whatever the clock says;
+  // Messages says when they're back, in the visitor's day and clock, in place of the usual reply time.
+  const today = new Date();
+  const backDay = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + 3));
+  const weekday = new Intl.DateTimeFormat("en", { timeZone: "UTC", weekday: "long" }).format(backDay);
+  const day = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][backDay.getUTCDay()]!;
+  await api("/office-hours", { hours: { timeZone: "UTC", days: { [day]: [{ start: "00:00", end: "00:01" }] } } }, "PATCH");
+  const reopenMessages = async () => {
+    await tabs.getByRole("link", { name: "Home" }).click();
+    await expect(message).toBeVisible();
+    await tabs.getByRole("link", { name: "Messages" }).click();
+  };
+  await reopenMessages();
+  await expect(theTeam).toContainText(`Back ${weekday} at 12:00 AM`);
+  await expect(theTeam).not.toContainText("Usually replies");
+  await expect(widget.locator('[data-slot="skeleton"]')).toHaveCount(0);
+  await checkpoint(visitor, "widget-messages-away");
+  await visitor.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(visitor, "widget-messages-away-dark");
+  await visitor.emulateMedia({ colorScheme: "light" });
+  // Always open again: the usual reply time on the next read.
+  await api("/office-hours", { hours: null }, "PATCH");
+  await reopenMessages();
+  await expect(theTeam).toContainText("Usually replies in under an hour");
 
   // Someone the page signs in posts an idea; the team plans it.
   await owner.goto(`/app/${slug}/settings/sso`);
