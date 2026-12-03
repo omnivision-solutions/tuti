@@ -1,5 +1,5 @@
 import { type DocsNoAnswerCause, Prisma, prisma } from "@tuti/db";
-import { BROKEN_AFTER, CHECK_STALE_MS, INSIGHTS_DAYS, startLinkCheck } from "@tuti/jobs";
+import { BROKEN_AFTER, CHECK_STALE_MS, checkedArticle, INSIGHTS_DAYS, startLinkCheck } from "@tuti/jobs";
 import { z } from "zod";
 
 import type { Reader } from "@/lib/read-access";
@@ -355,7 +355,8 @@ export async function brokenLinks(projectId: string) {
   const [check, links] = await Promise.all([
     prisma.linkCheck.findUnique({ where: { projectId }, select: { runningSince: true, checkedAt: true } }),
     prisma.brokenLink.findMany({
-      where: { projectId, article: { deletedAt: null }, OR: [{ kind: "INTERNAL" }, { failures: { gte: BROKEN_AFTER } }] },
+      // Only articles the check still reads: one unpublished, hidden or AI only since isn't readers' any more.
+      where: { projectId, article: checkedArticle, OR: [{ kind: "INTERNAL" }, { failures: { gte: BROKEN_AFTER } }] },
       orderBy: [{ article: { title: "asc" } }, { url: "asc" }],
       select: { url: true, kind: true, status: true, firstSeenAt: true, lastSeenAt: true, article: { select: { slug: true, title: true } } },
     }),

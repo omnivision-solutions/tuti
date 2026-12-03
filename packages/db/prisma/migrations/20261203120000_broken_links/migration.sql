@@ -8,6 +8,7 @@ CREATE TABLE "broken_link" (
     "projectId" TEXT NOT NULL,
     "articleId" TEXT NOT NULL,
     "url" TEXT NOT NULL,
+    "urlHash" TEXT NOT NULL,
     "kind" "BrokenLinkKind" NOT NULL,
     "status" INTEGER,
     "failures" INTEGER NOT NULL DEFAULT 1,
@@ -31,7 +32,7 @@ CREATE TABLE "link_check" (
 CREATE INDEX "broken_link_projectId_idx" ON "broken_link"("projectId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "broken_link_articleId_url_key" ON "broken_link"("articleId", "url");
+CREATE UNIQUE INDEX "broken_link_articleId_urlHash_key" ON "broken_link"("articleId", "urlHash");
 
 -- AddForeignKey
 ALTER TABLE "broken_link" ADD CONSTRAINT "broken_link_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "project"("id") ON DELETE CASCADE ON UPDATE CASCADE;

@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { prisma } from "@tuti/db";
 import { handlers, linkCheck } from "@tuti/jobs";
 import { type SiteFake, startSiteFake } from "@tuti/testkit";
@@ -48,6 +50,7 @@ afterEach(() => {
   holds = [];
 });
 
+const log = { info() {}, warn() {} };
 const as = (projectId = project.id) => ({ actor: { kind: "user" as const, userId: owner.id }, projectId });
 const portal = (path: string) => `http://${project.slug}.localhost:3100${path}`;
 const check = (projectId = project.id) => call(checkDocsLinks, as(projectId), {});
@@ -129,8 +132,11 @@ test("one check at a time per project, unless the one holding it is an hour old"
   // A run that ends after its claim went stale and was taken again leaves the newer claim alone.
   const newer = new Date();
   await prisma.linkCheck.update({ where: { projectId: project.id }, data: { runningSince: newer } });
-  await handlers.checkLinks({ projectId: project.id, claimedAt: new Date(newer.getTime() - 61 * 60_000).toISOString() }, { info() {}, warn() {} });
+  // It checks nothing either: the newer run will.
+  await prisma.brokenLink.deleteMany({ where: { projectId: project.id } });
+  expect(await handlers.checkLinks({ projectId: project.id, claimedAt: new Date(newer.getTime() - 61 * 60_000).toISOString() }, log)).toEqual({ skipped: true });
   expect(await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ runningSince: newer });
+  expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(0);
 });
 
 test("a check that fails isn't counted as done, so the next hour's job runs it again", async () => {
@@ -139,7 +145,7 @@ test("a check that fails isn't counted as done, so the next hour's job runs it a
   await expect(check()).rejects.toThrow("connection reset");
   expect(await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ runningSince: null, checkedAt: null, offset: 0 });
 
-  await handlers.linkChecksDue({}, { info() {}, warn() {} });
+  await handlers.linkChecksDue({}, log);
   expect(await listed()).toEqual([{ url: portal("/docs/nowhere"), kind: "internal", status: 404, article: "guide" }]);
 });
 
@@ -175,7 +181,7 @@ test("each week, a project with published articles is checked again", async () =
   await prisma.linkCheck.update({ where: { projectId: project.id }, data: { checkedAt: weekAgo } });
   const before = await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: recent.id } });
 
-  await handlers.linkChecksDue({}, { info() {}, warn() {} });
+  await handlers.linkChecksDue({}, log);
 
   expect((await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: project.id } })).checkedAt!.getTime()).toBeGreaterThan(weekAgo.getTime());
   expect(await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: recent.id } })).toEqual(before);
@@ -214,4 +220,65 @@ test("on a portal under a path of the team's site, the rest of that site is anot
     { url: `${site.origin}/help/docs/nowhere`, kind: "internal", status: 404, article: "guide" },
     { url: `${site.origin}/old-pricing`, kind: "external", status: 404, article: "guide" },
   ]);
+});
+
+test("a link longer than an index entry may be is kept", async () => {
+  // Random, so the index can't compress it under its limit.
+  const long = portal(`/docs/${randomBytes(6000).toString("hex")}`);
+  await article("guide", [long]);
+  await check();
+  expect((await listed()).map((link) => link.url)).toEqual([long]);
+});
+
+test("a link stops being listed once its article is unpublished, hidden or sample content, before the next check", async () => {
+  const guide = await article("guide", [portal("/docs/nowhere")]);
+  await check();
+  expect(await listed()).toHaveLength(1);
+  for (const data of [{ publishedAt: null }, { listing: "AI_ONLY" as const }, { sample: true }]) {
+    await prisma.article.update({ where: { id: guide.id }, data });
+    expect(await listed()).toEqual([]);
+    await prisma.article.update({ where: { id: guide.id }, data: { publishedAt: new Date(), listing: "EVERYWHERE", sample: false } });
+  }
+});
+
+test("sample content isn't checked, nor a project with only that", async () => {
+  await prisma.article.update({ where: { id: (await article("sample", [portal("/docs/nowhere")])).id }, data: { sample: true } });
+  await handlers.linkChecksDue({}, log);
+  expect(await prisma.linkCheck.findUnique({ where: { projectId: project.id } })).toBeNull();
+  await check();
+  expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(0);
+});
+
+test("the hourly job starts the longest unchecked first, skips projects a run holds, and goes on past one that fails to start", async () => {
+  const held = project;
+  await article("guide", [], held.id);
+  await prisma.linkCheck.create({ data: { projectId: held.id, runningSince: new Date() } });
+  // Made in this order, so by id the old one would come first.
+  const old = await createProject(owner);
+  const never = await createProject(owner);
+  await article("guide", [], never.id);
+  await article("guide", [], old.id);
+  await prisma.linkCheck.create({ data: { projectId: old.id, checkedAt: new Date(Date.now() - 8 * 24 * 60 * 60_000) } });
+
+  // One a run: not the held one (never checked, so first by its date), but the next.
+  linkCheck.duePerRun = 1;
+  expect(await handlers.linkChecksDue({}, log)).toEqual({ started: 1, failed: 0 });
+  expect(await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: never.id } })).toMatchObject({ checkedAt: expect.any(Date) });
+
+  // The first's start fails (its claim): the next still starts.
+  await prisma.linkCheck.delete({ where: { projectId: never.id } });
+  linkCheck.duePerRun = kept.duePerRun;
+  vi.spyOn(prisma, "$queryRaw").mockRejectedValueOnce(new Error("connection reset"));
+  expect(await handlers.linkChecksDue({}, log)).toEqual({ started: 1, failed: 1 });
+  expect(await prisma.linkCheck.findUnique({ where: { projectId: never.id } })).toBeNull();
+  expect((await prisma.linkCheck.findUniqueOrThrow({ where: { projectId: old.id } })).checkedAt!.getTime()).toBeGreaterThan(Date.now() - 60_000);
+});
+
+test("a run with more links than Postgres takes bind parameters keeps those it didn't ask for", async () => {
+  const pages = Array.from({ length: 17_000 }, (_, i) => `${site.origin}/page-${i}`);
+  const guide = await article("guide", pages);
+  await prisma.brokenLink.create({ data: { projectId: project.id, articleId: guide.id, url: pages[0]!, urlHash: "seen-before", kind: "EXTERNAL", status: 404, lastSeenAt: new Date(0) } });
+  linkCheck.budgetMs = 0;
+  await check();
+  expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(1);
 });
