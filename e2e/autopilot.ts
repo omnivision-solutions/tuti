@@ -236,14 +236,14 @@ export async function setPostUpdate(slug: string, title: string, status: "PENDIN
   }
 }
 
-/** Adds an account (by email) to a project's team as an admin, without an invite. */
-export async function joinTeam(slug: string, email: string) {
+/** Adds an account (by email) to a project's team (as an admin, unless `role` says otherwise), without an invite. */
+export async function joinTeam(slug: string, email: string, role: "ADMIN" | "MEMBER" = "ADMIN") {
   const client = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
   await client.connect();
   try {
     const { rowCount } = await client.query(
-      `INSERT INTO team_member (id, "projectId", "userId", role) SELECT $1, p.id, u.id, 'ADMIN' FROM project p, "user" u WHERE p.slug = $2 AND u.email = $3`,
-      [randomUUID(), slug, email],
+      `INSERT INTO team_member (id, "projectId", "userId", role) SELECT $1, p.id, u.id, $4::"TeamRole" FROM project p, "user" u WHERE p.slug = $2 AND u.email = $3`,
+      [randomUUID(), slug, email, role],
     );
     expect(rowCount).toBe(1);
   } finally {

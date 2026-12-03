@@ -279,7 +279,7 @@ test("Tuti's emails to teams open with a line in green saying what it's about, t
   // Autopilot: one pull request is its title; several, what they need.
   const change = { title: "Add CSV export", pullRequest: "acme/app#1", summary: "", reviewUrl: url, goesOut: [], wentOut: [], done: [], needsYou: [{ kind: "Out of date", title: "Export", fact: "Publishes this edit" }] };
   const autopilot = (changes: (typeof change)[], digest = false) =>
-    heads(autopilotEmail({ projectName: "Acme", changes, digest, totals: { needsYou: changes.length, goesOut: 0, wentOut: 0, first: "" }, more: 0, autopilotUrl: url, accountUrl: url }));
+    heads(autopilotEmail({ projectName: "Acme", changes, digest, totals: { needsYou: changes.length, goesOut: 0, wentOut: 0, first: "" }, more: 0, autopilotUrl: url, emailsUrl: url }));
   expect(await autopilot([change])).toMatchObject({ eyebrow: "Acme · acme/app#1", title: "Add CSV export" });
   expect(await autopilot([change, { ...change, pullRequest: "acme/app#2" }])).toMatchObject({ eyebrow: "Acme · 2 merged pull requests", title: "2 need you" });
   expect(await autopilot([change, { ...change, pullRequest: "acme/app#2" }], true)).toMatchObject({ title: "2 still need you" });

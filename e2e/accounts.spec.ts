@@ -146,16 +146,15 @@ test("a team member switches projects, edits their account, signs out and back i
   await other.close();
   expect(elsewhere).toBeTruthy();
   expect(elsewhere).not.toBe(mediaId(saved));
-  await olive.getByText("Daily digest", { exact: true }).click();
-  await expect(olive.getByText("Saved", { exact: true })).toBeVisible();
+  // A first save of the name refreshes this tab (the sidebar shows the name once it has); the next one is the save after a refresh.
   await olive.getByLabel("Name").fill("Olive Q. Owner");
   await save.click();
   await expect(olive.getByRole("button", { name: /Olive Q\. Owner/ })).toBeVisible();
-  await olive.reload();
-  await expect(olive.getByRole("img", { name: "Photo preview" })).toHaveAttribute("src", new RegExp(`/${elsewhere}/`));
   await olive.getByLabel("Name").fill("Olive Owner");
   await save.click();
   await expect(olive.getByRole("button", { name: /Olive Owner/ })).toBeVisible();
+  await olive.reload();
+  await expect(olive.getByRole("img", { name: "Photo preview" })).toHaveAttribute("src", new RegExp(`/${elsewhere}/`));
   await olive.getByRole("button", { name: "Remove photo" }).click();
   await expect(photo.locator('[data-slot="avatar-fallback"]')).toHaveText("OO");
   await save.click();

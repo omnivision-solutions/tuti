@@ -48,8 +48,8 @@ type AutopilotProps = {
   /** Updates past the first five, left out: "+N more in Tuti". */
   more: number;
   autopilotUrl: string;
-  /** Where they choose Autopilot's email (their account). */
-  accountUrl: string;
+  /** Where they choose Autopilot's emails: the project's Autopilot, its options' dialog open. */
+  emailsUrl: string;
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -177,7 +177,7 @@ function overview(totals: AutopilotProps["totals"], digest = false): { n: number
  * To the people told about a project's Autopilot (owners, and those the project adds): what its
  * merged pull requests change, what needs them, what goes out by itself and when, and what's done.
  */
-export function AutopilotEmail({ projectName, changes, totals, digest, more, autopilotUrl, accountUrl }: AutopilotProps) {
+export function AutopilotEmail({ projectName, changes, totals, digest, more, autopilotUrl, emailsUrl }: AutopilotProps) {
   const merged = totals.pullRequests ?? changes.length;
   const one = merged === 1 ? changes[0] : undefined;
   return (
@@ -186,7 +186,7 @@ export function AutopilotEmail({ projectName, changes, totals, digest, more, aut
       label="Autopilot"
       footer={
         <>
-          You&apos;re told about {projectName}&apos;s Autopilot. <FooterLink href={accountUrl}>Choose when you hear from it</FooterLink> (owners
+          You&apos;re told about {projectName}&apos;s Autopilot. <FooterLink href={emailsUrl}>Choose when you hear from it</FooterLink> (owners
           always hear what goes out by itself).
         </>
       }
