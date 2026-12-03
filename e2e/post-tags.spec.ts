@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
 import { expect, test } from "./fixtures";
-import { apiFor, createProject, signUp, trpcRequest } from "./helpers";
+import { apiFor, createProject, holdActions, signUp, trpcRequest } from "./helpers";
 
 test("the team tags a post from its sidebar: picks one, creates one, takes one off by its chip", async ({ browser }, testInfo) => {
   test.setTimeout(60_000);
@@ -33,14 +33,21 @@ test("the team tags a post from its sidebar: picks one, creates one, takes one o
   await picker.getByRole("option", { name: "Billing" }).click();
   await saved;
   await expect(picker.getByRole("option", { name: "Billing" })).toHaveAttribute("aria-selected", "true");
+  // A name there already, in another case: no "Create".
+  await box.fill("billing");
+  await expect(picker.getByRole("option")).toHaveText(["Billing"]);
   await box.fill("enter");
   // Filtered as it's typed, with nothing named that: "Create".
   await expect(picker.getByRole("option")).toHaveText(["Create “enter”"]);
   await box.fill("Enterprise");
-  saved = trpcRequest(team, "posts.setTags");
+  // Shown at once; its × waits until it's saved (until then it has no id to take off).
+  const release = await holdActions(team);
   await box.press("Enter");
-  await saved;
   await expect(tags.getByRole("listitem")).toHaveText(["Billing", "Enterprise"]);
+  const removeNew = tags.getByRole("button", { name: "Remove tag “Enterprise”" });
+  await expect(removeNew).toBeDisabled();
+  await release();
+  await expect(removeNew).toBeEnabled();
   await checkpoint(team, "picker", { fullPage: false });
   await team.keyboard.press("Escape");
 
