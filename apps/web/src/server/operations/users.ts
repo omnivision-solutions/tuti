@@ -580,14 +580,22 @@ export const listCompanies = defineOperation({
       ? Prisma.sql`sum(CASE WHEN jsonb_typeof(attributes -> ${askingProperty}::text) = 'number' THEN (attributes ->> ${askingProperty}::text)::numeric END)`
       : Prisma.sql`NULL::numeric`;
     // Each person at each company once, with their properties and accounts. From the records once the project's text
-    // companies are brought across (CO1b: moveTextCompanies): by the company's name, as users.list's `company` finds them,
-    // each person once though several sources (or two companies of that name) put them there, and no deleted user (a
+    // companies are brought across (CO1b: moveTextCompanies): by the company's name trimmed and lowercase, as users.list's
+    // `company` finds them, shown as the oldest such company names itself; each person once though several sources (or
+    // several companies of that name) put them there, and no deleted user (a
     // release before CO1's users.delete left their memberships). Until then, by the text.
     const person = Prisma.sql`person AS (${
       textCompaniesMovedAt
         ? Prisma.sql`
           SELECT m.name, s.attributes, who.ids
-          FROM (SELECT DISTINCT c.name, m."userId" FROM company_member m JOIN company c ON c.id = m."companyId" WHERE c."projectId" = ${projectId}) m
+          FROM (
+            SELECT DISTINCT n.name, m."userId" FROM company_member m JOIN company c ON c.id = m."companyId"
+              JOIN (
+                SELECT DISTINCT ON (lower(btrim(name))) lower(btrim(name)) AS key, name FROM company WHERE "projectId" = ${projectId}
+                ORDER BY lower(btrim(name)), "createdAt", id
+              ) n ON n.key = lower(btrim(c.name))
+            WHERE c."projectId" = ${projectId}
+          ) m
             JOIN "user" u ON u.id = m."userId" AND u."deletedAt" IS NULL
             JOIN sso_identity s ON s."userId" = m."userId" AND s."projectId" = ${projectId} ${accountsOf}`
         : Prisma.sql`

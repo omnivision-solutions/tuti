@@ -436,6 +436,23 @@ test("from the records, someone at a company by several sources, or at two compa
   expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(["a", "b"]);
 });
 
+test("from the records, companies whose names differ only in case are one row, named as the oldest, counting what its users list has", async () => {
+  await sync([
+    { id: "a", name: "Ada" },
+    { id: "b", name: "Bea" },
+    { id: "c", name: "Cy" },
+  ]);
+  await moveCompanies(true);
+  const { id: older } = await call(upsertCompany, team(), { externalId: "acme-1", name: "Acme" });
+  const { id: newer } = await call(upsertCompany, team(), { externalId: "acme-2", name: "ACME" });
+  await call(setCompanyMembers, team(), { company: older, users: ["a", "b"] });
+  await call(setCompanyMembers, team(), { company: newer, users: ["b", "c"] });
+  const { companies } = await call(listCompanies, team(), {});
+  expect(companies).toEqual([{ name: "Acme", users: 3, votes: 0, total: null }]);
+  const { users, total } = await list({ company: companies[0]!.name });
+  expect([users.map((user) => user.id), total]).toEqual([["a", "b", "c"], 3]);
+});
+
 test.each(paths)("from $from, a company's votes count each once, though two of its users are the same person (one address, verified)", async ({ moved }) => {
   // One address per run: the portal account below is made in both.
   const email = `e2e-sam-${moved ? "records" : "text"}@example.com`;
