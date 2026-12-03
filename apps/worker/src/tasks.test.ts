@@ -87,6 +87,15 @@ test("syncing API references from their URLs may take ten minutes", () => {
   expect(taskOptions("syncApiReferences")).toMatchObject({ name: "sync-api-references", executionTimeout: "10m", on: { cron: "41 * * * *" } });
 });
 
+test("a project's link check may take ten minutes, a few at once on the server, and waits its turn no longer than its hold lasts", () => {
+  expect(taskOptions("checkLinks")).toMatchObject({
+    name: "check-links",
+    executionTimeout: "10m",
+    scheduleTimeout: "1h",
+    concurrency: [{ expression: "input.projectId", maxRuns: 1 }, { expression: "'check-links'", maxRuns: 4 }],
+  });
+});
+
 test("an import's run is told to stop going from page to page once the worker is asked to stop, or Hatchet has given up on the run", async () => {
   const signals = new EventEmitter();
   const stopping = stopSignal(signals as never);

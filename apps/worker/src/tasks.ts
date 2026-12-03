@@ -30,6 +30,9 @@ const MESSAGE_TRANSLATION_RUNS = 6;
  */
 const NOTICE_QUEUE = { conversationMessage: "1h", conversationPush: "15m" } as const;
 
+/** Projects' link checks at once on the whole server: each may hold a worker slot for its 10 minutes. */
+const LINK_CHECK_RUNS = 4;
+
 /** How long a queued code change may wait for its turn before Hatchet gives up on it (its default is 5 minutes). */
 const CODE_CHANGE_QUEUE = "24h" as const;
 
@@ -121,6 +124,13 @@ export function taskOptions(key: JobKey) {
       executionTimeout: "15m" as const,
       scheduleTimeout: "24h" as const,
       concurrency: [...(own ? [own] : []), { expression: "'translate-message'", maxRuns: MESSAGE_TRANSLATION_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
+    }),
+    // No page is asked for after 8 minutes (@tuti/jobs linkCheck.budgetMs), and each has 10 seconds for HEAD and 10 for GET. A few
+    // at once on the whole server; one still queued once its project's check could be taken again (CHECK_STALE_MS, an hour) is dropped.
+    ...(key === "checkLinks" && {
+      executionTimeout: "10m" as const,
+      scheduleTimeout: "1h" as const,
+      concurrency: [...(own ? [own] : []), { expression: "'check-links'", maxRuns: LINK_CHECK_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
     }),
     // No read starts after 8 minutes (SYNC_BUDGET_MS), and each has 15 seconds.
     ...(key === "syncApiReferences" && { executionTimeout: "10m" as const }),

@@ -402,6 +402,20 @@ export const jobs = {
     input: z.object({}),
     cron: "7 * * * *",
   },
+  /** Checks a project's published articles' links (docs/plan.md, Broken links in the help center); started holding its check (startLinkCheck). */
+  checkLinks: {
+    name: "check-links",
+    /** `claimedAt`: when its check was taken, so it lets go only its own claim. */
+    input: z.object({ projectId: z.string(), claimedAt: z.string() }),
+    retries: 0,
+    concurrencyKey: "input.projectId",
+  },
+  /** Starts the weekly link check of each project with published articles that's due. */
+  linkChecksDue: {
+    name: "link-checks-due",
+    input: z.object({}),
+    cron: "19 * * * *",
+  },
   /** Reads each API reference from a URL again 6 hours after its last try (docs/plan.md, API reference in Docs, A10). */
   syncApiReferences: {
     name: "sync-api-references",

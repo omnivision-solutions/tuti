@@ -3,6 +3,8 @@ import { getHatchet } from "@tuti/shared/hatchet";
 
 import { apiReferenceChanged } from "./api-references";
 import { articleChanged, purgeArticles } from "./articles";
+import { checkLinks, linkChecksDue } from "./broken-links";
+export { BROKEN_AFTER, CHECK_STALE_MS, checkedArticle, linkCheck, linkChecksDue, linkChecksSettled, startLinkCheck } from "./broken-links";
 import { changelogEmailed, resubmitChangelogEmails } from "./changelog-email";
 export { conditionsSql, inGroupSql } from "./group-conditions-sql";
 export { changelogReach, type ChangelogReach, emailedOf, optedOutOf, optedOutSql, reached, subscriberCount, subscribersLeft } from "./changelog-email";
@@ -162,6 +164,8 @@ export const handlers: { [K in JobKey]: (input: JobInput<K>, log: JobLogger) => 
   autopilotDue: () => autopilotDue(),
   inboxDue: () => inboxDue(),
   syncApiReferences,
+  checkLinks,
+  linkChecksDue: (_, log) => linkChecksDue(log),
 };
 
 /**

@@ -251,6 +251,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "docs.article": () => ({ slug: "matrix-article", verify: true, history: true }),
   "docs.articleVersion": () => ({ slug: "matrix-article", language: "de" }),
   "docs.ask": () => ({ q: "How do I invite my team?" }),
+  "docs.brokenLinks": () => ({}),
+  "docs.checkLinks": () => ({}),
   // Internal (tRPC only): the Docs pages' reads.
   "docs.collection": () => ({ slug: "basics" }),
   "docs.collectionSettings": () => ({ slug: "basics" }),

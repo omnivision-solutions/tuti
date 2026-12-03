@@ -524,6 +524,8 @@ model Project {
   portalRedirects          PortalRedirect[]
   importedRedirects        ImportedRedirect[]
   docsSearchDays           DocsSearchDay[]
+  brokenLinks              BrokenLink[]
+  linkCheck                LinkCheck?
   docsFailedSearchDays     DocsFailedSearchDay[]
   docsQuestions            DocsQuestion[]
   docsGapDismissals        DocsGapDismissal[]
@@ -2736,6 +2738,7 @@ model Article {
   redirects         DocsRedirect[]
   translations      ArticleTranslation[]
   oldSlugs          ArticleOldSlug[]
+  brokenLinks       BrokenLink[]
   /// With `access` GROUPS: the groups whose readers may read it (none: only the team).
   groups            ArticleGroup[]
   /// Tabs that show it at their path.
@@ -3028,6 +3031,53 @@ model DocsSearchDay {
 
   @@id([projectId, day])
   @@map("docs_search_day")
+}
+
+/// Where a link in a published article goes (docs/plan.md, Broken links in the help center).
+enum BrokenLinkKind {
+  /// One of the portal's own docs pages.
+  INTERNAL
+  /// Another site's page.
+  EXTERNAL
+}
+
+/// A link in a published article that led nowhere on the latest check (the check-links job): a docs page of the portal's
+/// own that no reader finds, or another site's page that answered 404 or 410, or nothing. Rows not seen on a check go.
+model BrokenLink {
+  id          String         @id @default(cuid())
+  projectId   String
+  articleId   String
+  /// The link, as the article has it.
+  url         String
+  /// The link's MD5 (hex), what it's unique by in its article: a link can be longer than an index entry may be.
+  urlHash     String
+  kind        BrokenLinkKind
+  /// What came back: the HTTP status (404 for a docs page no reader finds), or null for no answer.
+  status      Int?
+  /// Checks in a row it failed: another site's page counts as broken from the second, so a blip isn't reported.
+  failures    Int            @default(1)
+  firstSeenAt DateTime       @default(now())
+  lastSeenAt  DateTime       @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, urlHash])
+  @@index([projectId])
+  @@map("broken_link")
+}
+
+/// A project's link checks: one at a time (a run holds it while `runningSince` is set, until it's an hour old), and when the last ended.
+model LinkCheck {
+  projectId    String    @id
+  runningSince DateTime?
+  checkedAt    DateTime?
+  /// Where the next run starts in the project's outside pages (sorted): runs go on from where the last stopped.
+  offset       Int       @default(0)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("link_check")
 }
 
 /// What readers searched for that found nothing, normalized, with how often on a day
