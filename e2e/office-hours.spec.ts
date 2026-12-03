@@ -1,0 +1,87 @@
+import { randomUUID } from "node:crypto";
+
+import { checkpoints } from "./checkpoint";
+import { APP_URL } from "./env";
+import { expect, test } from "./fixtures";
+import { createProject, signUp } from "./helpers";
+
+test.use({ viewport: { width: 1440, height: 900 }, timezoneId: "America/New_York" });
+
+test("an owner sets office hours on Settings → Inbox and email, sees them after a reload, and turns them off", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await owner.goto(`/app/${slug}/settings/support`);
+
+  // Off by default: always open, nothing to save.
+  const officeHours = owner.getByRole("switch", { name: "Office hours" });
+  const save = owner.getByRole("button", { name: "Save changes" });
+  await expect(officeHours).not.toBeChecked();
+  await expect(owner.getByText("Always open")).toBeVisible();
+  await expect(save).toBeDisabled();
+
+  // On: the browser's zone, weekdays 9:00–17:00, the weekend closed.
+  await officeHours.click();
+  const zone = owner.getByRole("combobox", { name: "Time zone" });
+  await expect(zone).toContainText("America/New York");
+  const day = (name: string) => owner.getByRole("group", { name });
+  await expect(day("Monday").getByLabel("From")).toHaveValue("09:00");
+  await expect(day("Saturday").getByRole("switch", { name: "Saturday" })).not.toBeChecked();
+  await expect(day("Saturday")).toContainText("Closed");
+  await expect(save).toBeEnabled();
+
+  // Another zone; Monday split in two (until 12:00, then 13:00 to midnight); Friday off.
+  await zone.click();
+  await owner.getByRole("option", { name: "Asia/Tokyo" }).click();
+  await expect(zone).toContainText("Asia/Tokyo");
+  const monday = day("Monday");
+  await monday.getByLabel("Until").fill("12:00");
+  await monday.getByRole("button", { name: "Add hours" }).click();
+  await expect(monday.getByLabel("From")).toHaveCount(2);
+  // A start after its end says so beside it, and doesn't save.
+  await monday.getByLabel("From").nth(1).fill("13:00");
+  await monday.getByLabel("Until").nth(1).fill("11:00");
+  await expect(monday.getByText("Ends before it starts")).toBeVisible();
+  await monday.getByLabel("Until").nth(1).fill("00:00");
+  await expect(monday.getByText("Ends before it starts")).toHaveCount(0);
+  await day("Friday").getByRole("switch", { name: "Friday" }).click();
+  await expect(day("Friday")).toContainText("Closed");
+  await checkpoint(owner, "office-hours-on-light");
+  await owner.emulateMedia({ colorScheme: "dark" });
+  await checkpoint(owner, "office-hours-on-dark");
+  // On a phone each day's hours go under its name, and nothing is wider than the window.
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await expect(monday.getByLabel("From").first()).toBeVisible();
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const paneBody = owner.locator('[data-slot="pane-body"]').last();
+  expect(await paneBody.evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
+  await checkpoint(owner, "office-hours-on-phone-dark");
+  await owner.emulateMedia({ colorScheme: "light" });
+  await checkpoint(owner, "office-hours-on-phone-light");
+  await owner.setViewportSize({ width: 1440, height: 900 });
+
+  await save.click();
+  await expect(owner.getByText("Office hours saved")).toBeVisible();
+  await expect(save).toBeDisabled();
+
+  // After a reload: as saved.
+  await owner.reload();
+  await expect(officeHours).toBeChecked();
+  await expect(zone).toContainText("Asia/Tokyo");
+  await expect(monday.getByLabel("From").first()).toHaveValue("09:00");
+  await expect(monday.getByLabel("Until").first()).toHaveValue("12:00");
+  await expect(monday.getByLabel("From").nth(1)).toHaveValue("13:00");
+  await expect(monday.getByLabel("Until").nth(1)).toHaveValue("00:00");
+  await expect(day("Friday").getByRole("switch", { name: "Friday" })).not.toBeChecked();
+  await expect(day("Tuesday").getByLabel("Until")).toHaveValue("17:00");
+
+  // Off: always open again, after a reload too.
+  await officeHours.click();
+  await expect(owner.getByText("Always open")).toBeVisible();
+  await save.click();
+  await expect(owner.getByText("Office hours off")).toBeVisible();
+  await owner.reload();
+  await expect(officeHours).not.toBeChecked();
+  await expect(owner.getByText("Always open")).toBeVisible();
+});

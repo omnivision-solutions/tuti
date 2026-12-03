@@ -5,6 +5,7 @@ import { aiEnabled, creditsEnabled } from "@tuti/shared";
 import { AiModelSetting } from "@/components/ai-model-setting";
 import { CopyValue } from "@/components/dns-setup";
 import { EmailDomainSettings } from "@/components/inbox/email-domain";
+import { OfficeHoursSettings } from "@/components/inbox/office-hours-settings";
 import { GetSupportAddressButton, SupportInboxSwitch, TranslationSettings } from "@/components/inbox/support-settings";
 import { SettingBlock, SettingRow, SettingsCard, SettingsPane } from "@/components/settings-card";
 import { timeAgo } from "@/lib/format";
@@ -15,17 +16,18 @@ export const metadata: Metadata = { title: "Inbox and email · Settings" };
 
 /**
  * Settings → Inbox and email: the support inbox (docs/plan.md, Support inbox), translating its conversations (L22) and,
- * where the server has AI, the model that translates them, and its email address where the server receives email.
+ * where the server has AI, the model that translates them, its office hours (OH2), and its email address where the server receives email.
  */
 export default async function SupportSettingsPage(props: PageProps<"/app/[project]/settings/support">) {
   const { project: slug } = await props.params;
   const trpc = await serverCaller();
   // Owners and admins only (settings.access): anyone else gets a 404.
-  const [, settings, translation] = await Promise.all([
+  const [, settings, translation, officeHours] = await Promise.all([
     trpc.settings.access({ project: slug }),
     trpc.support.get({ project: slug }),
     // Translate conversations' role: its model is picked under its switch. Nothing to pick without AI on the server.
     aiEnabled() ? trpc.aiModels.setting({ project: slug, group: "translation" }) : null,
+    trpc.officeHours.get({ project: slug }),
   ]);
   // While the own address waits: its DKIM records added by its DNS provider in one click, and who receives its email
   // (for how to forward it). Not awaited: each shows once its lookup is in.
@@ -39,6 +41,7 @@ export default async function SupportSettingsPage(props: PageProps<"/app/[projec
         <TranslationSettings projectSlug={slug} translate={settings.translate} teamLanguage={settings.teamLanguage} ai={aiEnabled()} credits={creditsEnabled()} />
         {translation && <AiModelSetting {...translation} label="Translation model" />}
       </SettingsCard>
+      <OfficeHoursSettings projectSlug={slug} hours={officeHours.hours} />
       {settings.email && (
         <SettingsCard title="Email">
           {settings.email.address ? (

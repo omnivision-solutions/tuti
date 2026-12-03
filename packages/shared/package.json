@@ -26,6 +26,7 @@
     "./colors": "./src/colors.ts",
     "./status-emails": "./src/status-emails.ts",
     "./dates": "./src/dates.ts",
+    "./office-hours": "./src/office-hours.ts",
     "./license": "./src/license.ts",
     "./license-key": "./src/license-key.ts",
     "./api-reference": "./src/api-reference/index.ts"
