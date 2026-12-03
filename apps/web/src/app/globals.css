@@ -13,3 +13,11 @@ html[data-selection-bar] [data-sonner-toaster][data-y-position="top"] {
 html[data-selection-bar]:has([aria-label="Selected posts"] [aria-expanded="true"]) [data-sonner-toaster][data-y-position="top"] {
   z-index: 40 !important;
 }
+
+/* While a select's list is open (closed, it can stay in the page), toasts go under it too: the list opens over its
+   field, so near a pane's top it reaches where the toasts are, and a toast over an option takes its click (and stays for
+   as long as the pointer is on it). Not with a dialog or popover open, whose toasts stay on top: under its backdrop
+   they'd be dimmed. */
+html:has([data-slot="select-content"][data-open]):not(:has([role="dialog"][data-open], [role="alertdialog"][data-open])) [data-sonner-toaster] {
+  z-index: 40 !important;
+}
