@@ -172,12 +172,8 @@ async function handOverReaderGuests(headers: Headers | null, userId: string) {
   if (!key) {
     return;
   }
-  try {
-    // Imported here: guests.ts reaches this file (its limits' client hash).
-    await (await import("@/server/guests")).handOverGuests(key, userId);
-  } catch (error) {
-    log.error("Handing a guest's posts and votes over on sign-in failed", { error, userId });
-  }
+  // Imported here: guests.ts reaches this file (its limits' client hash). A failure is logged there, never failing the sign-in.
+  await (await import("@/server/guests")).handOverGuests(key, userId);
 }
 
 const handOverPlaceholdersLogged = (userId: string) =>
@@ -332,7 +328,8 @@ export const auth = betterAuth({
       create: {
         before: async (session, ctx) => ({ data: { ...session, boundTo: await sessionBinding(ctx?.headers?.get("host") ?? null) } }),
         // Signed in from the browser a guest was in (its reader cookie): what the guest did becomes theirs (server/guests.ts).
-        after: async (session, ctx) => void (await handOverReaderGuests(ctx?.headers ?? null, session.userId)),
+        // Never support's sign-in as a customer (support-sign-in.ts): that browser was support's, not the customer's.
+        after: async (session, ctx) => void (ctx?.path !== "/support/sign-in" && (await handOverReaderGuests(ctx?.headers ?? null, session.userId))),
       },
     },
     // However an address comes to be verified (its link, a sign-in link, an account from Google or GitHub), an import's

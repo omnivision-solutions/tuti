@@ -115,6 +115,8 @@ model User {
   @@index([sampleProjectId], where: raw("\"sampleProjectId\" IS NOT NULL"))
   @@index([placeholderProjectId], where: raw("\"placeholderProjectId\" IS NOT NULL"))
   @@unique([guestProjectId, guestKey])
+  /// Partial: a sign-in finds the browser's guests in every project by their key alone (server/guests.ts: handOverGuests).
+  @@index([guestKey], where: raw("\"guestKey\" IS NOT NULL"))
   @@index([imageId])
   @@map("user")
 }

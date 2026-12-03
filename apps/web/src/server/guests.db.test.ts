@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@tuti/db";
 import { handlers } from "@tuti/jobs";
 import { SignJWT } from "jose";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { startS3Fake } from "@tuti/testkit";
+import sharp from "sharp";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { auth } from "@/server/auth/auth";
 import { newVisitor } from "@/server/auth/visitor-session";
@@ -23,6 +25,9 @@ import { appUrl } from "@/lib/hosts";
  */
 const guests = vi.hoisted(() => ({ on: false }));
 vi.mock("@/server/guests", async (original) => ({ ...(await original<typeof import("@/server/guests")>()), guestsOn: async () => guests.on }));
+
+const s3 = await startS3Fake();
+afterAll(() => s3.close());
 
 let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;
@@ -53,7 +58,9 @@ async function guest(by: { cookie: string } | { visitor: string }) {
     post: (title: string, details?: { name?: string; email?: string }) => caller.posts.create({ project: slug, board: "feature-requests", title, guest: details }),
     vote: (number: number, voted = true) => caller.votes.set({ project: slug, number, voted }),
     comment: (number: number, body: string) => caller.comments.create({ project: slug, number, body }),
-    upload: () => caller.uploads.create({ project: slug, type: "image/png", size: 1000 }),
+    upload: (size = 1000) => caller.uploads.create({ project: slug, type: "image/png", size }),
+    finish: (mediaId: string) => caller.uploads.finish({ project: slug, mediaId }),
+    status: (mediaId: string) => caller.uploads.status({ project: slug, mediaId }),
   };
 }
 
@@ -76,6 +83,9 @@ test("no release before the hold takes a guest: posting, voting, commenting and 
 describe("with guests on", () => {
   beforeEach(() => {
     guests.on = true;
+    for (const [name, value] of Object.entries(s3.env)) {
+      vi.stubEnv(name, value);
+    }
   });
 
   test("the portal's cookie and the widget's visitor token each find the same guest again, with what they typed kept apart from their account email", async () => {
@@ -120,9 +130,30 @@ describe("with guests on", () => {
       await another.post(`Other idea ${n}`);
     }
     await expect(another.post("One more")).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    // A third from that address, within their own limit, is refused by the address's.
+    await expect((await guest({ cookie: randomUUID() })).post("First")).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
     // An hour on, the guest may post again.
     await prisma.guestAction.updateMany({ where: { projectId: project.id }, data: { createdAt: new Date(Date.now() - 61 * 60_000) } });
     await expect(one.post("Next hour")).resolves.toMatchObject({ title: "Next hour" });
+  });
+
+  test("a guest uploads an image as themselves, found again to finish it, up to their limit an hour", async () => {
+    const cookie = randomUUID();
+    const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#3a7" } }).png().toBuffer();
+    const started = await (await guest({ cookie })).upload(png.length);
+    const put = await fetch(started.uploadUrl, { method: "PUT", body: new Uint8Array(png), headers: { "content-type": started.contentType } });
+    expect(put.ok).toBe(true);
+    await (await guest({ cookie })).finish(started.mediaId);
+    expect(await (await guest({ cookie })).status(started.mediaId)).toMatchObject({ src: expect.any(String) });
+    const [one] = await guestsIn();
+    expect(await prisma.media.findUniqueOrThrow({ where: { id: started.mediaId }, select: { uploaderId: true } })).toEqual({ uploaderId: one!.id });
+    // Another browser's guest can't finish it.
+    await expect((await guest({ cookie: randomUUID() })).finish(started.mediaId)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+
+    for (let n = 1; n < 10; n++) {
+      await (await guest({ cookie })).upload();
+    }
+    await expect((await guest({ cookie })).upload()).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
   });
 
   test("signing in from the guest's browser hands their posts, votes and comments to the account", async () => {
@@ -133,6 +164,7 @@ describe("with guests on", () => {
     const own = await before.post("Dark mode");
     await before.vote(theirs.number);
     await before.comment(theirs.number, "Please!");
+    const { mediaId } = await before.upload();
     const account = await signUp("Sam");
     // The account voted for the post already: one vote stays.
     await call(setVote, as(account.id), { number: theirs.number, voted: true });
@@ -148,6 +180,7 @@ describe("with guests on", () => {
     expect(voted.voteCount).toBe(2);
     expect(new Set(voted.votes.map((v) => v.userId))).toEqual(new Set([author.id, account.id]));
     expect(voted.comments).toEqual([{ authorId: account.id }]);
+    expect(await prisma.media.findUniqueOrThrow({ where: { id: mediaId }, select: { uploaderId: true } })).toEqual({ uploaderId: account.id });
   });
 
   test("signing in to the widget from the guest's browser hands over what they did there", async () => {

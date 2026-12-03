@@ -25,6 +25,9 @@ CREATE INDEX "guest_action_projectId_clientHash_kind_createdAt_idx" ON "guest_ac
 CREATE INDEX "guest_action_createdAt_idx" ON "guest_action"("createdAt");
 
 -- CreateIndex
+CREATE INDEX "user_guestKey_idx" ON "user"("guestKey") WHERE ("guestKey" IS NOT NULL);
+
+-- CreateIndex
 CREATE UNIQUE INDEX "user_guestProjectId_guestKey_key" ON "user"("guestProjectId", "guestKey");
 
 -- AddForeignKey

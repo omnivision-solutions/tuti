@@ -102,30 +102,39 @@ export async function handOverGuests(key: string | undefined, userId: string, pr
   if (!key) {
     return;
   }
-  const guests = await prisma.user.findMany({ where: { guestKey: key, guestProjectId: projectId ?? { not: null } }, select: { id: true, guestProjectId: true } });
-  // Imported here: membership.ts reaches the operations, which import this file.
-  const { canActIn } = await import("./membership");
-  for (const guest of guests) {
-    if (guest.id === userId || !(await canActIn(userId, guest.guestProjectId!))) {
-      continue;
+  // Never failing the sign-in it follows: the guest stays theirs, as if they'd signed in elsewhere.
+  try {
+    const guests = await prisma.user.findMany({ where: { guestKey: key, guestProjectId: projectId ?? { not: null } }, select: { id: true, guestProjectId: true } });
+    // Imported here: membership.ts reaches the operations, which import this file.
+    const { canActIn } = await import("./membership");
+    for (const guest of guests) {
+      if (guest.id !== userId && (await canActIn(userId, guest.guestProjectId!))) {
+        await prisma.$transaction((tx) => handOverGuest(tx, guest.id, userId), { timeout: 60_000 });
+      }
     }
-    await prisma.$transaction((tx) => handOverGuest(tx, guest.id, userId), { timeout: 60_000 });
+  } catch (error) {
+    log.error("Handing a guest's posts and votes over on sign-in failed", { error, userId });
   }
 }
 
 async function handOverGuest(tx: Prisma.TransactionClient, from: string, userId: string) {
-  // The guest locked first: an action of theirs meanwhile waits, then finds them gone.
+  // The guest locked first: an action of theirs under way finishes first, and one after finds them gone.
   if ((await tx.$queryRaw<unknown[]>`SELECT 1 FROM "user" WHERE id = ${from} FOR UPDATE`).length === 0) {
     return;
   }
+  // Then the posts they voted for, as every writer of a post's votes locks it first (votes.set, a merge), in one order.
+  const voted = (
+    await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM post WHERE id IN (SELECT "postId" FROM vote WHERE "userId" = ${from}) ORDER BY id FOR NO KEY UPDATE`
+  ).map((post) => post.id);
   await tx.post.updateMany({ where: { authorId: from }, data: { authorId: userId } });
   // A post they both voted for keeps the account's vote, and its count drops by the duplicate.
-  const voted = (await tx.vote.findMany({ where: { userId: from }, select: { postId: true } })).map((vote) => vote.postId);
   await tx.$executeRaw`UPDATE vote SET "userId" = ${userId} WHERE "userId" = ${from} AND NOT EXISTS (SELECT 1 FROM vote mine WHERE mine."postId" = vote."postId" AND mine."userId" = ${userId})`;
-  await tx.$executeRaw`UPDATE post SET "voteCount" = (SELECT count(*) FROM vote WHERE "postId" = post.id AND "userId" <> ${from}) WHERE id = ANY(${voted}::text[])`;
+  await tx.vote.deleteMany({ where: { userId: from } });
+  await tx.$executeRaw`UPDATE post SET "voteCount" = (SELECT count(*) FROM vote WHERE "postId" = post.id) WHERE id = ANY(${voted}::text[])`;
   await tx.comment.updateMany({ where: { authorId: from }, data: { authorId: userId } });
   await tx.media.updateMany({ where: { uploaderId: from }, data: { uploaderId: userId } });
-  // What's left of theirs (a duplicate vote, likes, follows) goes with them.
+  // What's left of theirs (likes, follows) goes with them.
   await tx.user.delete({ where: { id: from } });
 }
 
