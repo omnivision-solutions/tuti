@@ -9,7 +9,7 @@ export const PORTAL_PAGES: { slug: string; title: string; icon: LucideIcon }[] =
   { slug: "branding", title: "Branding", icon: PaletteIcon },
   { slug: "navigation", title: "Navigation", icon: NavigationIcon },
   { slug: "docs-home", title: "Docs home", icon: BookOpenIcon },
-  { slug: "content-actions", title: "Content actions", icon: ListIcon },
+  { slug: "content-actions", title: "Article page", icon: ListIcon },
   { slug: "widget", title: "Widget", icon: MessageSquareIcon },
   { slug: "seo", title: "SEO", icon: SearchIcon },
   { slug: "custom-code", title: "Custom code", icon: CodeIcon },

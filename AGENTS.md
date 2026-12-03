@@ -51,7 +51,7 @@ CI runs all of them on every PR, except that a PR changing only Markdown files r
 
 Tuti is open source: everything tracked, and every commit message, PR, issue and comment, is public. No secrets, `.env` files, real user data, or anything that identifies a person, machine or account: local paths, usernames, private hostnames, account emails, signing identities, legal entity names, or account, project, key, issuer or tenant ids. Use placeholders. No business metrics either (analytics, traffic, click-through, conversion, signup, revenue or star-growth numbers): give the product reason in words, even when data motivated the change.
 
-CI runs pull requests from forks, so it must never need secrets, and workflows never check out or run a pull request's code under `pull_request_target` (it has write access and secrets).
+CI runs pull requests from forks, so it must never need secrets, and workflows never check out or run a pull request's code under `pull_request_target` (it has write access and secrets). GitHub blocks `pull_request_target` on public repositories unless an Actions policy allows it: this repository's policy (Settings → Actions → Policies) lists the workflow files that use it, each with every event it runs on, so a new one, or a new trigger on a listed one, is added there or fails at startup.
 
 <!-- BEGIN:turborepo-agent-rules -->
 
