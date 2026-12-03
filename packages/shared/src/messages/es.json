@@ -243,6 +243,7 @@
     "copyFailed": "No se pudo copiar. Puede que tu navegador no lo permita aquí.",
     "noComments": "Aún no hay comentarios.",
     "team": "Equipo",
+    "pinned": "Fijado",
     "movedBy": "<who>{name}</who> la pasó a <status></status>",
     "moved": "Pasada a <status></status>",
     "emailed": "{count, plural, one {# persona avisada por correo} other {# personas avisadas por correo}}",

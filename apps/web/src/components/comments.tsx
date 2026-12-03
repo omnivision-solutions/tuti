@@ -46,8 +46,8 @@ export type StatusChangeView = { id: string; from: PostStatus; to: PostStatus; b
  * replies under it, indented, oldest first. Comments by the project's team stand out: tinted, with a "Team" badge (on the portal, the accent's soft tint and rule).
  * `mediaUrls`: their images' links (server/media-urls.ts), read by the page. `ability`: Reply and Like under each comment
  * (never a note: only the team sees those). `editable`: what shows a comment's text, given it (a changelog entry's comments
- * add Edit and Delete there). `pins`: the pinned comment first, labelled "Pinned", and Pin or Unpin in each top-level
- * comment's ⋯ menu (the team's post page).
+ * add Edit and Delete there). The pinned comment comes first, labelled "Pinned", for everyone; `pins`: Pin or Unpin in each
+ * top-level comment's ⋯ menu (the team's post page).
  */
 export function CommentList({
   comments,
@@ -90,7 +90,7 @@ export function CommentList({
   }
   const pinnedId = comments.find((comment) => comment.pinned)?.id ?? null;
   const items = threads<{ id: string; createdAt: Date; parentId?: string | null; comment?: CommentView; event?: StatusChangeView }>(
-    [...comments.map((comment) => ({ id: comment.id, createdAt: comment.createdAt, parentId: comment.parentId, pinned: !!pins && comment.pinned, comment })), ...events.map((event) => ({ id: event.id, createdAt: event.createdAt, event }))],
+    [...comments.map((comment) => ({ id: comment.id, createdAt: comment.createdAt, parentId: comment.parentId, pinned: comment.pinned, comment })), ...events.map((event) => ({ id: event.id, createdAt: event.createdAt, event }))],
     sort,
   );
 
@@ -126,10 +126,10 @@ export function CommentList({
           {/* A note is always the team's: its own badge says enough. */}
           {byTeam(comment) && !comment.internal && <Badge className={cn(portal && "rounded-full bg-card")}>{t("team")}</Badge>}
           {comment.internal && <Badge variant="highlight">Internal note</Badge>}
-          {pins && comment.pinned && (
-            <Badge variant="outline">
+          {comment.pinned && (
+            <Badge variant="outline" className={cn(portal && "rounded-full")}>
               <PinIcon aria-hidden />
-              Pinned
+              {t("pinned")}
             </Badge>
           )}
           <time dateTime={comment.createdAt.toISOString()} className={cn("text-muted-foreground", portal ? "text-sm" : "text-xs")}>

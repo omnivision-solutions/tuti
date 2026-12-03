@@ -243,6 +243,7 @@
     "copyFailed": "복사하지 못했습니다. 이 페이지에서는 브라우저가 허용하지 않을 수 있습니다.",
     "noComments": "아직 댓글이 없습니다.",
     "team": "팀",
+    "pinned": "고정됨",
     "movedBy": "<who>{name}</who> 님이 <status></status>(으)로 변경",
     "moved": "<status></status>(으)로 변경됨",
     "emailed": "{count, plural, other {#명에게 이메일 발송}}",

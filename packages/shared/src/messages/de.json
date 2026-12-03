@@ -243,6 +243,7 @@
     "copyFailed": "Kopieren nicht möglich. Dein Browser erlaubt es hier vielleicht nicht.",
     "noComments": "Noch keine Kommentare.",
     "team": "Team",
+    "pinned": "Angepinnt",
     "movedBy": "<who>{name}</who> hat sie auf <status></status> gesetzt",
     "moved": "Auf <status></status> gesetzt",
     "emailed": "{count, plural, one {# Person per E-Mail benachrichtigt} other {# Personen per E-Mail benachrichtigt}}",

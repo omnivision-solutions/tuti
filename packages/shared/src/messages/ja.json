@@ -243,6 +243,7 @@
     "copyFailed": "コピーできませんでした。このページではブラウザが許可していない可能性があります。",
     "noComments": "まだコメントはありません。",
     "team": "チーム",
+    "pinned": "固定",
     "movedBy": "<who>{name}</who>が<status></status>に変更",
     "moved": "<status></status>に変更",
     "emailed": "{count, plural, other {#人にメールで通知}}",
