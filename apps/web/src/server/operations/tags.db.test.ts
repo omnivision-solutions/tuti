@@ -74,10 +74,12 @@ test("a merged post's tags don't change: the post it's merged into has them", as
 test("Feedback's list and the API's posts, filtered by several tags, have the posts with any of them (the list's rows with their tags)", async () => {
   const { project, team, billing, mobile } = await setUp();
   await team.posts.setTags({ project: project.slug, number: 1, add: [billing.id] });
-  await team.posts.setTags({ project: project.slug, number: 2, add: [mobile.id] });
+  // Made last, named first: a row's tags by name.
+  const android = await team.tags.create({ project: project.slug, name: "Android" });
+  await team.posts.setTags({ project: project.slug, number: 2, add: [mobile.id, android.id] });
   const list = await team.feedback.list({ project: project.slug, tags: [billing.id, mobile.id] });
   expect(list.posts.map((post) => [post.number, post.tags])).toEqual([
-    [2, [mobile]],
+    [2, [android, mobile]],
     [1, [billing]],
   ]);
   expect(list.counts.all).toBe(2);

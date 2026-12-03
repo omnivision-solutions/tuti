@@ -76,6 +76,12 @@ test("the team filters Feedback's list by tags: posts with any of them, kept in 
   await owner.goto(`/app/${slug}/feedback?tags=gone`);
   await expect(titles).toHaveCount(3);
   await expect(owner.getByRole("button", { name: "Tags", exact: true })).toBeVisible();
+
+  // A tag on no posts: none match, and the menu's counts stay the project's.
+  const unused = await api("/tags", { name: "Unused" });
+  await owner.goto(`/app/${slug}/feedback?tags=${unused.id}`);
+  await expect(owner.getByText("No posts match")).toBeVisible();
+  await expect(owner.getByRole("link", { name: /^All posts/ })).toContainText("3");
   await owner.goto(`/app/${slug}/feedback?tags=gone,${billing.id}`);
 
   // Cleared: every post again.
@@ -87,10 +93,11 @@ test("the team filters Feedback's list by tags: posts with any of them, kept in 
   await expect(titles).toHaveCount(3);
   await expect(owner.getByRole("button", { name: "Tags", exact: true })).toBeVisible();
 
-  // An address with more tags than the list takes: the first 50 by name, and ticking a 51st is off.
-  const more = await Promise.all(Array.from({ length: 49 }, (_, i) => api("/tags", { name: `Area ${String(i).padStart(2, "0")}` })));
-  await owner.goto(`/app/${slug}/feedback?tags=${[billing, mobile, ...more].map((tag) => tag.id).join(",")}`);
-  await expect(titles).toHaveText(["Invoices as PDF"]);
+  // An address with more tags than the list takes (51 with Unused): the first 50 by name, and ticking a 51st is off.
+  const more = await Promise.all(Array.from({ length: 48 }, (_, i) => api("/tags", { name: `Area ${String(i).padStart(2, "0")}` })));
+  await owner.goto(`/app/${slug}/feedback?tags=${[billing, mobile, unused, ...more].map((tag) => tag.id).join(",")}`);
+  await expect(titles).toHaveText(["Offline mode", "Invoices as PDF"]);
   await owner.getByRole("button", { name: /^Tags 50 / }).click();
-  await expect(owner.getByRole("menuitemcheckbox", { name: "Mobile" })).toBeDisabled();
+  await expect(owner.getByRole("menuitemcheckbox", { name: "Unused" })).not.toBeChecked();
+  await expect(owner.getByRole("menuitemcheckbox", { name: "Unused" })).toBeDisabled();
 });

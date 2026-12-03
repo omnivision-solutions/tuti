@@ -264,7 +264,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                     q
                       ? undefined
                       : board || group || tags.length > 0
-                        ? "Try another filter or tab."
+                        ? "Try another board or tab."
                         : tab === "duplicates"
                         ? "Posts that may repeat an older one show here."
                         : "Posts show here when they have this status."
