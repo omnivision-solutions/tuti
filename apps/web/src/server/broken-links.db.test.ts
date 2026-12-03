@@ -3,10 +3,13 @@ import { randomBytes } from "node:crypto";
 import { prisma } from "@tuti/db";
 import { handlers, linkCheck, linkChecksSettled } from "@tuti/jobs";
 import { type SiteFake, startSiteFake } from "@tuti/testkit";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import ReportingBrokenLinksPage from "@/app/app/(workspace)/[project]/reporting/broken-links/page";
+
 import { call } from "@/test/call";
-import { createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, addMember, createProject, signUp, type TestUser } from "@/test/helpers";
 
 import { checkDocsLinks, getBrokenLinks } from "./operations/docs-insights";
 import { createRedirect } from "./operations/redirects";
@@ -355,4 +358,17 @@ test("a run's results are written all or nothing: one that fails partway leaves 
   Object.assign(linkCheck, { paceMs: 1, wait: () => prisma.linkCheck.deleteMany({ where: { projectId: project.id } }) });
   await check();
   expect(await prisma.brokenLink.count({ where: { projectId: project.id } })).toBe(0);
+});
+
+test("Reporting's Broken links offers a missing page's redirect to owners and admins only: Settings → Domain refuses the rest", async () => {
+  await article("guide", [portal("/docs/nowhere")]);
+  await check();
+  const page = async () =>
+    renderToStaticMarkup(await ReportingBrokenLinksPage({ params: Promise.resolve({ project: project.slug }) } as never)).replace(/<[^>]+>/g, "|");
+  actAs(owner);
+  expect(await page()).toMatch(/Edit article.*Add redirect/);
+  actAs(await addMember(project.id, "MEMBER"));
+  const member = await page();
+  expect(member).toContain("Edit article");
+  expect(member).not.toContain("Add redirect");
 });

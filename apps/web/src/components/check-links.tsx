@@ -24,6 +24,8 @@ export function CheckLinksButton({ projectSlug, checking }: { projectSlug: strin
       variant="outline"
       size="sm"
       disabled={checking || pending}
+      // Keeps focus where it was while the check runs.
+      focusableWhenDisabled
       onClick={() =>
         startTransition(async () => {
           const { error } = await save(() => client.docs.checkLinks.mutate({ project: projectSlug }));
@@ -33,7 +35,7 @@ export function CheckLinksButton({ projectSlug, checking }: { projectSlug: strin
         })
       }
     >
-      {checking || pending ? "Checking…" : "Check now"}
+      Check now
     </Button>
   );
 }

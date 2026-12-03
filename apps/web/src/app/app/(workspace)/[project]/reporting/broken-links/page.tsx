@@ -32,7 +32,10 @@ export default async function ReportingBrokenLinksPage(props: PageProps<"/app/[p
           <Card>
             <CardHeader>
               <CardTitle>{links.length === 0 ? "No broken links" : `${links.length} broken ${links.length === 1 ? "link" : "links"}`}</CardTitle>
-              {checkedAt && <p className="text-sm text-muted-foreground">Checked {timeAgo(new Date(checkedAt))}</p>}
+              {/* Read out as a check starts and ends. */}
+              <p role="status" className="text-sm text-muted-foreground empty:hidden">
+                {checking ? "Checking…" : checkedAt && `Checked ${timeAgo(new Date(checkedAt))}`}
+              </p>
             </CardHeader>
             {links.length > 0 && (
               <CardContent>
@@ -41,11 +44,7 @@ export default async function ReportingBrokenLinksPage(props: PageProps<"/app/[p
                     <ItemRow
                       key={`${link.article.slug} ${link.url}`}
                       wideActions
-                      title={
-                        <span title={link.url} className="block truncate">
-                          {link.url}
-                        </span>
-                      }
+                      title={<span className="break-all">{link.url}</span>}
                       meta={`${outcome(link)} · in “${link.article.title}”`}
                       actions={
                         <>
