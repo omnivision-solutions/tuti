@@ -748,7 +748,17 @@
     "uploading": "Przesyłanie…",
     "removeFile": "Usuń {name}",
     "overTenMB": "Ponad 10 MB",
-    "teamAway": "Nasz zespół jest teraz niedostępny. Odpowie tutaj, gdy tylko wróci."
+    "teamAway": "Nasz zespół jest teraz niedostępny. Odpowie tutaj, gdy tylko wróci.",
+    "attachScreenshot": "Dołącz zrzut ekranu",
+    "attachImage": "Dołącz obraz",
+    "screenshot": "Zrzut ekranu",
+    "shownWithPost": "Widoczny z Twoim wpisem",
+    "blur": "Rozmyj",
+    "box": "Ramka",
+    "arrow": "Strzałka",
+    "undo": "Cofnij",
+    "addScreenshot": "Dodaj",
+    "couldntOpenImage": "Nie udało się otworzyć obrazu"
   },
   "editor": {
     "formatting": "Formatowanie",

@@ -442,6 +442,7 @@ async function Feedback({
       boardSlug={board.slug}
       portalSignedIn={portalSignedIn}
       mediaUrls={uploads}
+      screenshots={!!mediaStorage()}
       // Its person is told on the page (useWidgetSignIn): as the page is read, only the portal's session, if any.
       ideas={(await unlessForbidden((caller) => caller.widgetIdeas.list({ project: slug })))?.ideas ?? []}
       defaultTitle={title}

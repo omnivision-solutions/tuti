@@ -556,6 +556,61 @@ test("a customer's site signs its users in to the widget with SSO, and they post
   await expect(widget.getByText("Posting as Sam from Acme")).toHaveCount(0);
 });
 
+test("someone a customer's site signs in attaches an image to a post from the widget, blurs and boxes it, and it shows in the post", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.getByRole("switch", { name: "Single sign-on" }).click();
+  ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
+
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(sitePage("customer.localhost", slug));
+  await visitor.getByRole("button", { name: "Feedback" }).click();
+  const widget = visitor.frameLocator('iframe[title="Feedback"]');
+  await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
+  await expect(widget.getByText("Posting as Sam from Acme")).toBeVisible();
+  await widget.getByLabel("Title").fill("The chart is cut off");
+  // Capture can't be driven here: the image picker's file, as phones attach one.
+  const picker = widget.locator('input[type="file"][aria-label="Attach an image"]');
+  const image = { name: "page.png", mimeType: "image/png", buffer: png(800, 400) };
+  await picker.setInputFiles(image);
+  const editor = widget.getByRole("group", { name: "Screenshot" });
+  await expect(editor.getByText("Shown with your post")).toBeVisible();
+  // Escape leaves the editor, not the panel.
+  await visitor.keyboard.press("Escape");
+  await expect(editor).toBeHidden();
+  await expect(widget.getByLabel("Title")).toBeVisible();
+  await picker.setInputFiles(image);
+  // It opens on the blur.
+  await expect(editor.getByRole("button", { name: "Blur" })).toHaveAttribute("aria-pressed", "true");
+  const drag = async (from: [number, number], to: [number, number]) => {
+    const box = (await editor.locator("canvas").boundingBox())!;
+    await visitor.mouse.move(box.x + box.width * from[0], box.y + box.height * from[1]);
+    await visitor.mouse.down();
+    await visitor.mouse.move(box.x + box.width * to[0], box.y + box.height * to[1], { steps: 4 });
+    await visitor.mouse.up();
+  };
+  await drag([0.1, 0.1], [0.4, 0.3]);
+  await editor.getByRole("button", { name: "Box" }).click();
+  await drag([0.5, 0.5], [0.9, 0.8]);
+  await expect(editor.getByRole("button", { name: "Undo" })).toBeEnabled();
+  await checkpoint(visitor, "widget-screenshot-editor");
+  await editor.getByRole("button", { name: "Add" }).click();
+  await expect(widget.getByRole("img", { name: "Screenshot" })).toBeVisible();
+  await widget.getByRole("button", { name: "Submit post" }).click();
+  await expect(widget.getByText("Feedback posted")).toBeVisible();
+  await expect(widget.getByRole("img", { name: "Screenshot" })).toHaveCount(0);
+
+  // On the portal, the post shows it.
+  await owner.goto(`${portalUrl(slug)}/feedback/feature-requests`);
+  await owner.getByRole("link", { name: "The chart is cut off" }).click();
+  const shown = owner.getByRole("main").locator("figure.rich-image img");
+  await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await checkpoint(owner, "portal-post-with-screenshot");
+});
+
 test("a private portal's widget asks visitors to sign in; people the customer's site signs in see it", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;

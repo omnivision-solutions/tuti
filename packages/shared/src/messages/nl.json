@@ -748,7 +748,17 @@
     "uploading": "Uploaden…",
     "removeFile": "{name} verwijderen",
     "overTenMB": "Meer dan 10 MB",
-    "teamAway": "Ons team is er nu niet. Ze reageren hier zodra ze terug zijn."
+    "teamAway": "Ons team is er nu niet. Ze reageren hier zodra ze terug zijn.",
+    "attachScreenshot": "Screenshot toevoegen",
+    "attachImage": "Afbeelding toevoegen",
+    "screenshot": "Screenshot",
+    "shownWithPost": "Wordt getoond bij je bericht",
+    "blur": "Vervagen",
+    "box": "Kader",
+    "arrow": "Pijl",
+    "undo": "Ongedaan maken",
+    "addScreenshot": "Toevoegen",
+    "couldntOpenImage": "Die afbeelding kon niet worden geopend"
   },
   "editor": {
     "formatting": "Opmaak",

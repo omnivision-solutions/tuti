@@ -1471,7 +1471,7 @@ Asking people to sign up before they can vote loses most of them; a team without
 - **Capture:** the browser's own screen capture of the current tab (`getDisplayMedia`, preferring the current tab; the widget's frame gets `allow="display-capture"` from the loader). Where it isn't available (phones), "Attach an image" picks a file instead. No capture library.
 - **Annotate:** on a canvas, a box, an arrow and a blur, with undo; then it's uploaded as an image (as the post editor uploads) and added to the end of the post.
 - **Who:** whoever may post from the widget, guests included when they're on (a held post's image shows with it). The widget's uploads take its session or a guest's visitor token, within the guests' limits and size cap. The capture step says "Shown with your post" and opens on the blur, since the page may hold the customer's own details and posts are public unless their board says otherwise.
-- [ ] WS1. The widget's post form: "Attach a screenshot" (capture or image), the annotation editor, the upload into the post; the loader's frame allowance (and the loader's version bump)
+- [x] WS1. The widget's post form: "Attach a screenshot" (capture or image), the annotation editor, the upload into the post; the loader's frame allowance (and the loader's version bump). Done: the widget's signed-in person (token or the portal's session) only; guests wait for guests. Capture shows the panel too, over the page
 - Tests: a unit test for the annotation's drawing (boxes, arrows and blur land where drawn at any scale); the widget journey attaches an image, marks it and sees it in the post
 
 ### CSV import

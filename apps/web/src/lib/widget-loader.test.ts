@@ -1268,6 +1268,7 @@ test("inline: each data-tuti-inline element gets its own panel, at the tab it na
   ]);
   for (const frame of page.inlineFrames) {
     expect(frame).toMatchObject({ tagName: "iframe", name: "tuti-inline", title: "Feedback" });
+    expect(frame.getAttribute("allow")).toBe("display-capture");
     expect(frame.style).toMatchObject({ width: "100%", height: "100%", minHeight: "500px", border: "0" });
   }
   // The floating panel is still there for Tuti.open().

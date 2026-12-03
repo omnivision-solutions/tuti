@@ -748,7 +748,17 @@
     "uploading": "アップロード中…",
     "removeFile": "{name} を削除",
     "overTenMB": "10 MB を超えています",
-    "teamAway": "ただいまチームは不在です。戻り次第、こちらで返信いたします。"
+    "teamAway": "ただいまチームは不在です。戻り次第、こちらで返信いたします。",
+    "attachScreenshot": "スクリーンショットを添付",
+    "attachImage": "画像を添付",
+    "screenshot": "スクリーンショット",
+    "shownWithPost": "投稿と一緒に表示されます",
+    "blur": "ぼかし",
+    "box": "枠",
+    "arrow": "矢印",
+    "undo": "元に戻す",
+    "addScreenshot": "追加",
+    "couldntOpenImage": "画像を開けませんでした"
   },
   "editor": {
     "formatting": "書式",

@@ -189,6 +189,7 @@ export function WidgetFeedback({
   boardSlug,
   portalSignedIn,
   mediaUrls,
+  screenshots,
   ideas: initialIdeas,
   defaultTitle,
   ...texts
@@ -198,6 +199,8 @@ export function WidgetFeedback({
   portalSignedIn: boolean;
   /** For image uploads, which need the portal's sign-in. */
   mediaUrls: MediaUrls | null;
+  /** "Attach a screenshot" to a post: where the server takes uploads. */
+  screenshots: boolean;
   /** The trending ideas, as whoever's here on the portal's own site (or nobody) sees them. */
   ideas: WidgetIdea[];
   defaultTitle?: string;
@@ -304,6 +307,7 @@ export function WidgetFeedback({
           onPosted={() => setPosted((n) => n + 1)}
           similarVote={(post) => voteFor({ ...post, board: { slug: post.boardSlug } })}
           widgetToken={token}
+          screenshots={screenshots}
           onSimilar={(posts, sent) => answered(identity, posts, sent)}
           defaultTitle={defaultTitle}
           {...texts}

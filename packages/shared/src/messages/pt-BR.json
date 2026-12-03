@@ -748,7 +748,17 @@
     "uploading": "Enviando…",
     "removeFile": "Remover {name}",
     "overTenMB": "Mais de 10 MB",
-    "teamAway": "Nossa equipe está ausente no momento. Ela vai responder aqui assim que voltar."
+    "teamAway": "Nossa equipe está ausente no momento. Ela vai responder aqui assim que voltar.",
+    "attachScreenshot": "Anexar uma captura de tela",
+    "attachImage": "Anexar uma imagem",
+    "screenshot": "Captura de tela",
+    "shownWithPost": "Aparece com sua publicação",
+    "blur": "Desfocar",
+    "box": "Caixa",
+    "arrow": "Seta",
+    "undo": "Desfazer",
+    "addScreenshot": "Adicionar",
+    "couldntOpenImage": "Não foi possível abrir a imagem"
   },
   "editor": {
     "formatting": "Formatação",

@@ -25,13 +25,14 @@ async function said<T>(call: Promise<T>): Promise<T | { error: string }> {
  */
 export type UploadFailure = { error: string; reason?: "failed" | "unusable" | "tooLong" };
 
-/** Uploads straight to media storage, then waits until the image is processed. */
+/** Uploads straight to media storage, then waits until the image is processed. `as`: the call's options (widgetCall: as the widget's person). */
 export async function uploadImage(
   trpc: Uploader,
   projectSlug: string,
   file: File,
+  as?: { context: Record<string, unknown> },
 ): Promise<{ mediaId: string; src: string; urls: MediaUrls; w: number; h: number } | UploadFailure> {
-  const created = await said(trpc.uploads.create.mutate({ project: projectSlug, type: file.type, size: file.size }));
+  const created = await said(trpc.uploads.create.mutate({ project: projectSlug, type: file.type, size: file.size }, as));
   if ("error" in created) {
     return created;
   }
@@ -41,12 +42,12 @@ export async function uploadImage(
   if (!put?.ok) {
     return { error: "The upload failed. Try again.", reason: "failed" };
   }
-  const finished = await said(trpc.uploads.finish.mutate({ project: projectSlug, mediaId: created.mediaId }));
+  const finished = await said(trpc.uploads.finish.mutate({ project: projectSlug, mediaId: created.mediaId }, as));
   if ("error" in finished) {
     return finished;
   }
   for (let attempt = 0; attempt < 60; attempt++) {
-    const status = await said(trpc.uploads.status.query({ project: projectSlug, mediaId: created.mediaId }));
+    const status = await said(trpc.uploads.status.query({ project: projectSlug, mediaId: created.mediaId }, as));
     if ("error" in status) {
       return status;
     }

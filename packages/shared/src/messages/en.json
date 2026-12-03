@@ -748,7 +748,17 @@
     "uploading": "Uploading…",
     "removeFile": "Remove {name}",
     "overTenMB": "Over 10 MB",
-    "teamAway": "Our team is away right now. They'll reply here when they're back."
+    "teamAway": "Our team is away right now. They'll reply here when they're back.",
+    "attachScreenshot": "Attach a screenshot",
+    "attachImage": "Attach an image",
+    "screenshot": "Screenshot",
+    "shownWithPost": "Shown with your post",
+    "blur": "Blur",
+    "box": "Box",
+    "arrow": "Arrow",
+    "undo": "Undo",
+    "addScreenshot": "Add",
+    "couldntOpenImage": "Couldn't open that image"
   },
   "editor": {
     "formatting": "Formatting",

@@ -69,12 +69,13 @@ test("calls that never reached the server reject, so each caller says it in its 
   await expect(uploadImage("acme", image())).rejects.toThrow("Failed to fetch");
 });
 
-test("each call names the project it uploads to", async () => {
+test("each call names the project it uploads to, as whoever the caller says (the widget's person)", async () => {
   uploadStatus.mockResolvedValue({ status: "READY", src: "s", urls: {}, width: 1, height: 1, download: "d" });
-  await uploadImage("acme", image());
-  expect(createUpload).toHaveBeenCalledWith({ project: "acme", type: "image/png", size: 1 });
-  expect(finishUpload).toHaveBeenCalledWith({ project: "acme", mediaId: "m1" });
-  expect(uploadStatus).toHaveBeenCalledWith({ project: "acme", mediaId: "m1" });
+  const as = { context: { authorization: "Widget t1" } };
+  await uploadImageWith(trpc, "acme", image(), as);
+  expect(createUpload).toHaveBeenCalledWith({ project: "acme", type: "image/png", size: 1 }, as);
+  expect(finishUpload).toHaveBeenCalledWith({ project: "acme", mediaId: "m1" }, as);
+  expect(uploadStatus).toHaveBeenCalledWith({ project: "acme", mediaId: "m1" }, as);
 });
 
 test("the server failing unexpectedly rejects too, so the caller's own words show, not the server's", async () => {
