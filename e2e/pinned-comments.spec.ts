@@ -14,7 +14,7 @@ test("the team pins a comment on a post's page: it goes first, labelled Pinned; 
   const api = await apiFor(team, slug);
   await api("/posts", { board: "feature-requests", title: "Export reports to CSV" });
   await api("/posts/1/comments", { body: "Any news on this?" });
-  await api("/posts/1/comments", { body: "This shipped in 2.4: turn it on under Reports." });
+  const { id: answerId } = await api("/posts/1/comments", { body: "This shipped in 2.4: turn it on under Reports." });
 
   await team.goto(`/app/${slug}/p/1`);
   const comments = team.getByRole("region", { name: "Comments" });
@@ -37,4 +37,13 @@ test("the team pins a comment on a post's page: it goes first, labelled Pinned; 
   await expect(team.getByText("Comment unpinned")).toBeVisible();
   await expect(first).toContainText("Any news on this?");
   await expect(comments.getByText("Pinned", { exact: true })).toHaveCount(0);
+
+  // A teammate pins it meanwhile (here through the API): Pin on another from this page, not yet refreshed, is refused,
+  // and the page then shows their pin.
+  await api("/posts/1/pinned-comment", { comment: answerId });
+  await first.getByRole("button", { name: "Actions for Olive Owner's comment" }).click();
+  await team.getByRole("menuitem", { name: "Pin" }).click();
+  await expect(team.getByText("The pinned comment changed since: look at it again")).toBeVisible();
+  await expect(first).toContainText("This shipped in 2.4");
+  await expect(first).toContainText("Pinned");
 });

@@ -216,6 +216,8 @@ export function CommentPinMenu({
                 await inOrder(() => client.posts.pinComment.mutate({ project, number, comment: pinned ? null : commentId, from: current }));
               } catch (error) {
                 toast.error(errorMessage(error));
+                // Refused (a teammate's pin since): the page as it is now, so the next try starts from it.
+                startTransition(() => router.refresh());
                 return;
               }
               startTransition(() => router.refresh());
