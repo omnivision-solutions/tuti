@@ -459,30 +459,42 @@ test("a teammate renames the project in another tab: once this tab hears of it, 
   await expect(save(olive)).toBeDisabled();
 });
 
-test("an owner unticks a part in Settings → General's What you use, and Home's Get set up drops its step; the last one ticked can't be unticked", async ({ browser }, testInfo) => {
+test("an owner unticks a part in Settings → General's What you use, and Home's Get set up drops its step; another tab's boxes follow, and the last one ticked can't be unticked", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const olive = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(olive, "Acme", slug);
+  const [{ id: projectId }] = await query(`SELECT id FROM project WHERE slug = $1`, [slug]);
   // Setup skipped, nothing is picked: Home has every step, the inbox's among them.
   const setup = olive.getByRole("region", { name: "Get set up" });
   await expect(setup.getByRole("button", { name: /^Set up the inbox/ })).toBeVisible();
 
   // Nothing picked is all four, and nothing to save.
+  const use = (page: Page, part: string) => page.getByRole("group", { name: "What you use" }).getByRole("checkbox", { name: part, exact: true });
+  const save = (page: Page) => page.getByRole("button", { name: "Save changes" });
+  const other = await olive.context().newPage();
+  await other.goto(`/app/${slug}/settings/general`);
   await olive.goto(`/app/${slug}/settings/general`);
-  const use = (part: string) => olive.getByRole("group", { name: "What you use" }).getByRole("checkbox", { name: part, exact: true });
   for (const part of ["Feedback", "Docs", "Changelog", "Support"]) {
-    await expect(use(part)).toBeChecked();
+    await expect(use(olive, part)).toBeChecked();
   }
-  const save = olive.getByRole("button", { name: "Save changes" });
-  await expect(save).toBeDisabled();
-  await use("Support").uncheck();
-  await save.click();
-  await expect(save).toBeDisabled();
+  await expect(save(olive)).toBeDisabled();
+  await use(olive, "Support").uncheck();
+  await save(olive).click();
+  await expect(olive.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(save(olive)).toBeDisabled();
   await checkpoint(olive, "settings-general-what-you-use");
   await olive.setViewportSize({ width: 390, height: 844 });
   await checkpoint(olive, "settings-general-what-you-use-phone");
   await olive.setViewportSize({ width: 1280, height: 720 });
+
+  // The other tab, its boxes not touched: once it hears of the save (a change in the support inbox refreshes the
+  // project's pages; told again till it shows, a stream not open yet misses it), they follow, with nothing to save.
+  await expect(async () => {
+    await query(`SELECT pg_notify('tuti_inbox', $1)`, [JSON.stringify({ projectId, conversationId: "none", userId: null, visitorHash: null })]);
+    await expect(use(other, "Support")).not.toBeChecked({ timeout: 1_000 });
+  }).toPass();
+  await expect(save(other)).toBeDisabled();
 
   // Home follows: the inbox's step is gone, the others' stay.
   await olive.goto(`/app/${slug}`);
@@ -491,13 +503,13 @@ test("an owner unticks a part in Settings → General's What you use, and Home's
 
   // Still unticked on a fresh page. The last one ticked can't be unticked (none saved would mean all four), till another is.
   await olive.goto(`/app/${slug}/settings/general`);
-  await expect(use("Support")).not.toBeChecked();
-  await use("Feedback").uncheck();
-  await use("Docs").uncheck();
-  await expect(use("Changelog")).toBeChecked();
-  await expect(use("Changelog")).toBeDisabled();
-  await use("Docs").check();
-  await expect(use("Changelog")).toBeEnabled();
+  await expect(use(olive, "Support")).not.toBeChecked();
+  await use(olive, "Feedback").uncheck();
+  await use(olive, "Docs").uncheck();
+  await expect(use(olive, "Changelog")).toBeChecked();
+  await expect(use(olive, "Changelog")).toBeDisabled();
+  await use(olive, "Docs").check();
+  await expect(use(olive, "Changelog")).toBeEnabled();
 });
 
 test("someone signs up from a portal, signs out and signs back in there; their password is typed on the app", async ({ browser }, testInfo) => {

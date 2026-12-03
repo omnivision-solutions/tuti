@@ -19,6 +19,15 @@ export function ProjectUsesForm({ projectSlug, uses }: { projectSlug: string; us
   const router = useRouter();
   const saved = uses.length > 0 ? PROJECT_USE_KEYS.filter((key) => uses.includes(key)) : PROJECT_USE_KEYS;
   const [ticked, setTicked] = useState<ProjectUse[]>(saved);
+  // Saved elsewhere meanwhile (another tab), the boxes follow where they aren't changed here; after this tab's own
+  // save, what's ticked since stays.
+  const [was, setWas] = useState(saved.join());
+  if (was !== saved.join()) {
+    setWas(saved.join());
+    if (ticked.join() === was) {
+      setTicked(saved);
+    }
+  }
   // The form's one field: a disabled box (the last one ticked) is left out of a form's data.
   const field = useRef<HTMLInputElement>(null);
   useFieldChanged(field, ticked.join());
@@ -31,6 +40,7 @@ export function ProjectUsesForm({ projectSlug, uses }: { projectSlug: string; us
         toast.error(errorMessage(error));
         return { error: errorMessage(error) };
       }
+      toast.success("Saved");
       // Home follows them.
       router.refresh();
       return {};
