@@ -161,6 +161,38 @@ test("an owner finds Advanced tuning on Settings → Autopilot, where it opens t
   await checkpoint(owner, "team-settings-ai-tuning-phone");
   await owner.setViewportSize({ width: 1280, height: 720 });
 
+  // Back on a plan without tuning, the values are kept and not used. The row opens the upgrade prompt again, so a link
+  // under it leads to the values: shown, not changed.
+  await query(`UPDATE project SET "planKey" = NULL WHERE slug = $1`, [slug]);
+  await owner.goto(`/app/${slug}/settings/autopilot`);
+  await expect(locked).toHaveAccessibleDescription("Advanced tuning needs the Business plan.");
+  await checkpoint(owner, "team-settings-autopilot-tuning-kept");
+  await owner.getByRole("link", { name: "See saved tuning values" }).click();
+  await owner.waitForURL(`**/app/${slug}/settings/autopilot/tuning`);
+  await expect(owner.getByText("This project's values are kept but not used; on a plan with Advanced tuning, they're used again.")).toBeVisible();
+  await expect(fix).toHaveValue("30");
+  await expect(fix).toBeDisabled();
+});
+
+// A journey of its own, so each fits a journey's time. A server without plans: every project's tuning applies.
+test("an owner resets Advanced tuning's values one by one and all at once; a save leaves what it didn't change as stored, and a number typed with a leading zero is saved as the number", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await owner.goto(`/app/${slug}/settings/autopilot/tuning`);
+  const fix = owner.getByRole("spinbutton", { name: "To fix an article" });
+  const deciding = owner.getByRole("spinbutton", { name: "Lookups before deciding" });
+  const writing = owner.getByRole("spinbutton", { name: "Lookups before writing" });
+  const thinking = owner.getByRole("radiogroup", { name: "Thinking" });
+  const save = owner.getByRole("button", { name: "Save changes" });
+  const resetAll = owner.getByRole("button", { name: "Reset to defaults" });
+  // "To fix an article" saved at 30%, off the server's 50%.
+  await fix.fill("30");
+  await save.click();
+  await expect(owner.getByText("Changed from 50%")).toBeVisible();
+  await expect(save).toBeDisabled();
+
   // Reset, then the saved value typed back in: it's the owner's again ("Changed from" back), with nothing to save.
   await owner.getByRole("button", { name: "Reset To fix an article" }).click();
   await expect(owner.getByText("Changed from 50%")).toHaveCount(0);
@@ -313,18 +345,6 @@ test("an owner finds Advanced tuning on Settings → Autopilot, where it opens t
   await save.click();
   await second.answer;
   expect(await changedAt(slug)).toBe(before);
-
-  // Back on a plan without tuning, the values are kept and not used. The row opens the upgrade prompt again, so a link
-  // under it leads to the values: shown, not changed.
-  await query(`UPDATE project SET "planKey" = NULL WHERE slug = $1`, [slug]);
-  await owner.goto(`/app/${slug}/settings/autopilot`);
-  await expect(locked).toHaveAccessibleDescription("Advanced tuning needs the Business plan.");
-  await checkpoint(owner, "team-settings-autopilot-tuning-kept");
-  await owner.getByRole("link", { name: "See saved tuning values" }).click();
-  await owner.waitForURL(`**/app/${slug}/settings/autopilot/tuning`);
-  await expect(owner.getByText("This project's values are kept but not used; on a plan with Advanced tuning, they're used again.")).toBeVisible();
-  await expect(deciding).toHaveValue("8");
-  await expect(deciding).toBeDisabled();
 });
 
 // A server without plans: every project's tuning applies.
