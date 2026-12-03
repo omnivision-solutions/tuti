@@ -68,6 +68,7 @@ export const APP_ROUTES = [
   "[project]/reporting",
   "[project]/reporting/ai-conversations",
   "[project]/reporting/articles",
+  "[project]/reporting/broken-links",
   "[project]/reporting/feedback",
   "[project]/reporting/inbox",
   "[project]/reporting/searches",
