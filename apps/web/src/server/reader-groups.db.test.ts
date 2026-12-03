@@ -69,7 +69,7 @@ async function signIn(claims: Record<string, unknown>, sub = `user-${randomUUID(
     .setIssuedAt(now)
     .setExpirationTime(now + 300)
     .sign(new TextEncoder().encode(secret));
-  const result = await verifySsoToken({ id: project.id, ssoSecret: secret }, token);
+  const result = await verifySsoToken({ id: project.id, ssoSecret: secret }, token, "SSO");
   if ("error" in result) {
     throw new Error(result.error);
   }

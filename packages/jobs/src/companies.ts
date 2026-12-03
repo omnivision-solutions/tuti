@@ -1,0 +1,144 @@
+import { randomUUID } from "node:crypto";
+
+import type { Prisma } from "@tuti/db";
+
+import { mergeProperties, type PropertyChanges, storedProperties } from "@tuti/shared/user-properties";
+
+/**
+ * Companies as records (docs/plan.md, "Companies as records"): a project's companies and who's at them. Every writer
+ * (SSO tokens, the widget's `identify`, the API, users' text `company` property) finds companies here, so they agree.
+ */
+
+/** Up to this many companies a person's SSO token names; the rest are left out. */
+export const MAX_COMPANIES_PER_PERSON = 20;
+
+/** A company as a writer gives it: by its id in the project's app when there is one, else by its name. */
+export type CompanyDetails = { id?: string; name: string; domain?: string | null; properties?: PropertyChanges };
+
+/** The writers that set a person's companies as records; each replaces its own memberships and the person's TEXT ones. */
+export type CompanySource = "SSO" | "IDENTIFY" | "API";
+
+/**
+ * The project's company with this name, compared lowercase: one with an external id first, then the oldest. None: one
+ * is made without an external id, ON CONFLICT on the index keeping those names unique, so two writes at once make one.
+ * ponytail: a company with an external id and this name made between the lookup and the insert isn't seen, and an
+ * id-less one is made beside it; the next write by name still finds the one with the id first.
+ */
+export async function companyNamed(tx: Prisma.TransactionClient, projectId: string, name: string): Promise<string> {
+  const [found] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM company WHERE "projectId" = ${projectId} AND lower(name) = lower(${name})
+    ORDER BY ("externalId" IS NULL), "createdAt", id LIMIT 1`;
+  if (found) {
+    return found.id;
+  }
+  const [made] = await tx.$queryRaw<{ id: string }[]>`
+    INSERT INTO company (id, "projectId", name, "updatedAt") VALUES (${randomUUID()}, ${projectId}, ${name}, now())
+    ON CONFLICT ("projectId", lower(name)) WHERE "externalId" IS NULL DO UPDATE SET name = company.name
+    RETURNING id`;
+  return made!.id;
+}
+
+/**
+ * The project's company with this external id. None yet: it takes over the project's company of the same name without
+ * one (the oldest), setting its id only while it has none, in one conditional update, so of two upserts at once one
+ * takes it and the other (finding it taken) makes its own; else it's made, ON CONFLICT on the id, so two upserts with
+ * the same id (one having just taken the named company over, or made it) end with that one.
+ */
+export async function companyWithId(tx: Prisma.TransactionClient, projectId: string, externalId: string, name: string): Promise<string> {
+  // One at a time per external id, until the transaction ends: two upserts of one id naming different id-less companies
+  // would otherwise each take one over, the second failing on the id's unique index.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`company:${projectId}:${externalId}`}, 0))`;
+  const [found] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM company WHERE "projectId" = ${projectId} AND "externalId" = ${externalId}`;
+  if (found) {
+    return found.id;
+  }
+  const [taken] = await tx.$queryRaw<{ id: string }[]>`
+    UPDATE company SET "externalId" = ${externalId}, "updatedAt" = now()
+    WHERE id = (
+      SELECT id FROM company WHERE "projectId" = ${projectId} AND "externalId" IS NULL AND lower(name) = lower(${name})
+      ORDER BY "createdAt", id LIMIT 1
+    ) AND "externalId" IS NULL
+    RETURNING id`;
+  if (taken) {
+    return taken.id;
+  }
+  const [made] = await tx.$queryRaw<{ id: string }[]>`
+    INSERT INTO company (id, "projectId", "externalId", name, "updatedAt") VALUES (${randomUUID()}, ${projectId}, ${externalId}, ${name}, now())
+    ON CONFLICT ("projectId", "externalId") DO UPDATE SET "externalId" = company."externalId"
+    RETURNING id`;
+  return made!.id;
+}
+
+/** The company a writer names, found or made: by its external id, else by its name. */
+const companyOf = (tx: Prisma.TransactionClient, projectId: string, details: CompanyDetails) =>
+  details.id === undefined ? companyNamed(tx, projectId, details.name) : companyWithId(tx, projectId, details.id, details.name);
+
+/**
+ * Sets what's given on the company: the name (by id only: a name match keeps the name it has), the domain, and properties
+ * as users' are merged (those past 50 `dropped`, left unsaved).
+ */
+async function updateCompany(tx: Prisma.TransactionClient, id: string, details: CompanyDetails): Promise<string[]> {
+  if (details.id === undefined && details.domain === undefined && details.properties === undefined) {
+    return [];
+  }
+  // FOR NO KEY UPDATE: two merges wait for each other, while someone joining it (a membership's key share) never waits.
+  const [row] = await tx.$queryRaw<{ properties: unknown }[]>`SELECT properties FROM company WHERE id = ${id} FOR NO KEY UPDATE`;
+  const { properties, dropped } = mergeProperties(storedProperties(row!.properties), details.properties ?? {});
+  await tx.company.update({
+    where: { id },
+    data: { ...(details.id !== undefined && { name: details.name }), domain: details.domain, ...(details.properties && { properties }) },
+  });
+  return dropped;
+}
+
+/** Finds or makes the company (by external id, else by name) and sets what's given (updateCompany). */
+export async function saveCompany(tx: Prisma.TransactionClient, projectId: string, details: CompanyDetails): Promise<{ id: string; dropped: string[] }> {
+  const id = await companyOf(tx, projectId, details);
+  return { id, dropped: await updateCompany(tx, id, details) };
+}
+
+/** Writing several in one order (two writers at once then lock them alike, never deadlocking). */
+const byKey = <T>(key: (item: T) => string) => (a: T, b: T) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+
+/**
+ * Replaces the person's memberships `source` set, and their TEXT ones, with these companies: found or made first (by how
+ * the token names them), then each updated in the order of Tuti's ids for them, which two tokens naming one company
+ * differently (its id, its name) still agree on.
+ */
+export async function setCompaniesOf(tx: Prisma.TransactionClient, projectId: string, userId: string, source: CompanySource, companies: CompanyDetails[]) {
+  const found: { id: string; details: CompanyDetails }[] = [];
+  for (const details of [...companies].sort(byKey((company) => (company.id === undefined ? `name:${company.name.toLowerCase()}` : `id:${company.id}`)))) {
+    found.push({ id: await companyOf(tx, projectId, details), details });
+  }
+  for (const { id, details } of found.sort(byKey((company) => company.id))) {
+    await updateCompany(tx, id, details);
+  }
+  // This project's only: an account may be someone in another project too.
+  await tx.companyMember.deleteMany({ where: { userId, source: { in: [source, "TEXT"] }, company: { projectId } } });
+  await tx.companyMember.createMany({ data: [...new Set(found.map((company) => company.id))].map((companyId) => ({ companyId, userId, source })) });
+}
+
+/** The company name a text `company` property gives: the text, trimmed; none from anything else. */
+export const textCompanyName = (text: unknown) => (typeof text === "string" && text.trim()) || null;
+
+/**
+ * The companies these names (text `company` properties) match, found or made in one order (by lowercase name), so two
+ * writes at once making the same new ones never deadlock on the index keeping their names unique. By lowercase name.
+ */
+export async function companiesNamed(tx: Prisma.TransactionClient, projectId: string, names: string[]): Promise<Map<string, string>> {
+  // The first spelling of each, as one at a time would make it.
+  const byKey = new Map([...names].reverse().map((name) => [name.toLowerCase(), name]));
+  const ids = new Map<string, string>();
+  for (const key of [...byKey.keys()].sort()) {
+    ids.set(key, await companyNamed(tx, projectId, byKey.get(key)!));
+  }
+  return ids;
+}
+
+/** The person's company from their text `company` property (a source of its own): replaces their TEXT one; null, none. */
+export async function setTextCompany(tx: Prisma.TransactionClient, projectId: string, userId: string, companyId: string | null) {
+  await tx.companyMember.deleteMany({ where: { userId, source: "TEXT", company: { projectId } } });
+  if (companyId) {
+    await tx.companyMember.create({ data: { companyId, userId, source: "TEXT" } });
+  }
+}

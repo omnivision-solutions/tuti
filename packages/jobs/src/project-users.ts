@@ -4,6 +4,9 @@ import { Prisma, prisma } from "@tuti/db";
 
 import { mergeProperties, type PropertyChanges, type PropertyValue, storedProperties } from "@tuti/shared/user-properties";
 
+import { companiesNamed, type CompanyDetails, type CompanySource, setCompaniesOf, setTextCompany, textCompanyName } from "./companies";
+import { withLockRetries } from "./lock-retries";
+
 /**
  * A project's users: the people its app tells Tuti about, by SSO sign-ins (and the widget's), `author`
  * on API calls, and users.sync. Each is an SsoIdentity (their id in the app, their email and properties)
@@ -18,6 +21,11 @@ export type UserDetails = {
   image?: string | null;
   email?: string | null;
   properties?: PropertyChanges;
+  /**
+   * The companies they're at, as SSO's token or the widget's `identify` names them: replacing those that source set and
+   * their text-sourced one. Without it, a `company` in `properties` sets their text-sourced membership.
+   */
+  companies?: { source: Exclude<CompanySource, "API">; companies: CompanyDetails[] };
 };
 
 /** The `groups` property as a list (a list's items, or the one value), none when it's not set. */
@@ -47,7 +55,9 @@ export const isUniqueViolation = (error: unknown) => error instanceof Prisma.Pri
  * with `strict` (the API) refused. Returns each one's User id, and how many were new.
  */
 export async function syncUsers(projectId: string, users: UserDetails[], { strict = false } = {}) {
-  const run = () => prisma.$transaction((tx) => syncUsersIn(tx, projectId, users, { strict }), { timeout: 60_000 });
+  // Again when Postgres aborts it for its locks: taking a company over locks it fully (its id is in a unique index), which
+  // someone joining it waits on, so a sign-in or sync naming companies in another order can deadlock with it.
+  const run = () => withLockRetries(() => prisma.$transaction((tx) => syncUsersIn(tx, projectId, users, { strict }), { timeout: 60_000 }));
   try {
     return await run();
   } catch (error) {
@@ -72,6 +82,8 @@ export async function syncUsersIn(tx: Prisma.TransactionClient, projectId: strin
   const userIds = new Map<string, string>();
   const created: Prisma.SsoIdentityCreateManyInput[] = [];
   const accounts: Prisma.UserCreateManyInput[] = [];
+  // Whose companies change, set once their users exist.
+  const companies: { user: UserDetails; text: PropertyValue | undefined }[] = [];
   // In one order too, so two syncs adding the same new users can't deadlock on their inserts.
   for (const user of [...users].sort((a, b) => (a.externalId < b.externalId ? -1 : a.externalId > b.externalId ? 1 : 0))) {
     // Lowercase, so a reader signing in by email finds them (portal-access.ts readerOf).
@@ -83,6 +95,9 @@ export async function syncUsersIn(tx: Prisma.TransactionClient, projectId: strin
     }
     // Their `groups` property in its old column too, for instances from before it (see SsoIdentity.legacyGroups).
     const legacyGroups = user.properties && "groups" in user.properties ? groupsOf(properties.groups) : undefined;
+    if (user.companies || (user.properties && "company" in user.properties)) {
+      companies.push({ user, text: properties.company });
+    }
     if (row) {
       userIds.set(user.externalId, row.userId);
       if (user.name !== undefined || user.image !== undefined) {
@@ -113,6 +128,15 @@ export async function syncUsersIn(tx: Prisma.TransactionClient, projectId: strin
   }
   await tx.user.createMany({ data: accounts });
   await tx.ssoIdentity.createMany({ data: created });
+  // The text ones all first, in one order (companiesNamed), so two syncs making the same new ones can't deadlock.
+  const texts = companies.filter(({ user }) => !user.companies).map(({ text }) => textCompanyName(text));
+  const named = await companiesNamed(tx, projectId, texts.filter((name) => name !== null));
+  for (const { user, text } of companies) {
+    const userId = userIds.get(user.externalId)!;
+    await (user.companies
+      ? setCompaniesOf(tx, projectId, userId, user.companies.source, user.companies.companies)
+      : setTextCompany(tx, projectId, userId, named.get(textCompanyName(text)?.toLowerCase() ?? "") ?? null));
+  }
   return { userIds, created: created.length };
 }
 

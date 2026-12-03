@@ -141,6 +141,11 @@ import {
   updateCodeChangesTuning,
 } from "./code-changes-tuning";
 import { searchApp } from "./command-menu";
+import {
+  getCompany,
+  setCompanyMembers,
+  upsertCompany,
+} from "./companies";
 import { getConversationActivity } from "./conversation-activity";
 import { getConversationPerson } from "./conversation-person";
 import {
@@ -863,6 +868,9 @@ export const all = [
   suggestGroupValues,
   listUsers,
   listCompanies,
+  getCompany,
+  upsertCompany,
+  setCompanyMembers,
   getUsersPage,
   getUserPage,
   getUser,

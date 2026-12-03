@@ -199,6 +199,6 @@ export async function ssoContext(slug: string, token: string): Promise<TrpcConte
   if (!project?.ssoSecret) {
     return null;
   }
-  const verified = await verifySsoToken({ id: project.id, ssoSecret: project.ssoSecret }, token);
+  const verified = await verifySsoToken({ id: project.id, ssoSecret: project.ssoSecret }, token, "IDENTIFY");
   return "error" in verified ? null : { who: { kind: "sso", userId: verified.userId, projectId: project.id }, reader: {}, sameSite: true, memberships: new Map() };
 }

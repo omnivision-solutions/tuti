@@ -63,7 +63,7 @@ export const widgetSignIn = defineOperation({
     if (!project?.ssoSecret) {
       return { person: null, refused: "Single sign-on isn't set up for this project" };
     }
-    const verified = await verifySsoToken({ id: project.id, ssoSecret: project.ssoSecret }, ssoToken);
+    const verified = await verifySsoToken({ id: project.id, ssoSecret: project.ssoSecret }, ssoToken, "IDENTIFY");
     if ("error" in verified) {
       return { person: null, refused: "Couldn't sign you in" };
     }
