@@ -76,6 +76,8 @@ test("an owner adds block rules of a few kinds in Settings → Spam, tries a mes
   expect(await drawn.jsonValue()).toEqual({ optionOnTop: true });
   await owner.keyboard.press("Escape");
   await add("*giveaway*", "Sender name", "matches pattern", "Strangers only");
+  // With the lists closed again, that rule's toast is on top, where toasts are (sonner's own layer).
+  await expect(owner.locator("[data-sonner-toaster]")).toHaveCSS("z-index", "999999999");
   await expect(rules.getByRole("listitem")).toHaveText([
     "Sender name · matches pattern · *giveaway* · strangers only",
     "Subject or body · contains · Facebook Admin",
