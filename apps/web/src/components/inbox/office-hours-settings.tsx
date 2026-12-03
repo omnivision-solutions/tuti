@@ -52,10 +52,11 @@ export function OfficeHoursSettings({ projectSlug, hours }: { projectSlug: strin
   }, [timeZone]);
 
   const { state, pending, form } = useCustomizeForm({
-    saved: [["hours", JSON.stringify(hours && toHours(hours.timeZone, toRows(hours)))]],
+    // No `saved`: the card keeps what it shows through a refresh (another card's save), so it's only changed once edited here.
     save: async (_prev, formData) => {
       const sent = JSON.parse(String(formData.get("hours"))) as OfficeHours | null;
       if (sent && Object.keys(hoursErrors(sent)).length > 0) {
+        toast.error(CHECK);
         return { error: CHECK };
       }
       try {

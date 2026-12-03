@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { checkpoints } from "./checkpoint";
 import { APP_URL } from "./env";
 import { expect, test } from "./fixtures";
-import { createProject, signUp } from "./helpers";
+import { apiFor, createProject, signUp } from "./helpers";
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: "America/New_York" });
 
@@ -12,6 +12,7 @@ test("an owner sets office hours on Settings → Inbox and email, sees them afte
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
   await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
   await owner.goto(`/app/${slug}/settings/support`);
 
   // Off by default: always open, nothing to save.
@@ -91,4 +92,15 @@ test("an owner sets office hours on Settings → Inbox and email, sees them afte
   await owner.reload();
   await expect(officeHours).not.toBeChecked();
   await expect(owner.getByText("Always open")).toBeVisible();
+
+  // A teammate's hours saved meanwhile, then another card's save refreshing the page: this card still shows what it
+  // did, with nothing to save (Save changes would put it back).
+  // Their support address too, which the refresh shows: once it's there, the refresh has landed.
+  await api("/office-hours", { hours: { timeZone: "Europe/Berlin", days: { mon: [{ start: "09:00", end: "17:00" }] } } }, "PATCH");
+  await api("/support", { email: true }, "PATCH");
+  await owner.getByRole("switch", { name: "Translate conversations" }).click();
+  await expect(owner.getByText("Translation off")).toBeVisible();
+  await expect(owner.getByRole("button", { name: "Get a support address" })).toHaveCount(0);
+  await expect(owner.getByText("Always open")).toBeVisible();
+  await expect(save).toBeDisabled();
 });
