@@ -1384,7 +1384,7 @@ Decided (2026-12-03):
 Teams sort feedback by theme, area or customer segment ("Billing", "Mobile", "Enterprise") across boards and statuses; today the only way is the board, and the Canny and Featurebase imports drop tags.
 
 - **Model:** `PostTag` (project, name unique per project, created). No colours: tags are neutral chips, as changelog tags are, so none reads as a status and `PostTagging` (post, tag). The team's alone: readers never see tags (they're often internal words), so the portal and widget don't show them.
-- **Operations:** `tags.list`, `tags.create`, `tags.update`, `tags.delete` (owners and admins; members list them), `posts.setTags` (the team), and an optional `tags` filter on the Feedback list's and the API's post listing. REST and MCP through the router, as every operation.
+- **Operations:** `tags.list` and `tags.create` (the team, so the post's picker can make one), `tags.update` and `tags.delete` (owners and admins), `posts.setTags` (the team), and an optional `tags` filter on the Feedback list's and the API's post listing. REST and MCP through the router, as every operation.
 - [ ] TG1. The model, the operations and the filter input (server only), with their rows in both matrices
 - [ ] TG2. Settings → Tags (owners and admins): the list with rename and delete, "+ Add tag"
 - [ ] TG3. A post's sidebar: its tags as chips, picked from the project's tags, with "Create …" in the picker
@@ -1396,12 +1396,12 @@ Teams sort feedback by theme, area or customer segment ("Billing", "Mobile", "En
 
 A post with many comments buries the team's answer ("This shipped in 2.4, here's how to turn it on"). The team pins one comment and readers see it first.
 
-- **Model:** `Post.pinnedCommentId` (nullable, set null when the comment goes). One per post; pinning another replaces it. Only a comment on that same post, which its readers can see (not a note), can be pinned; any other is refused.
+- **Model:** `Post.pinnedCommentId` (nullable, set null when the comment goes). One per post; pinning another replaces it. Only a comment on that same post, which its readers can see (not a note, not one held for approval), can be pinned; any other is refused.
 - **Operations:** `posts.pinComment` with a comment id or null (the team). The portal's and widget's reads put the pinned comment first, labelled "Pinned".
 - [ ] PC1. The column, the operation, the reads' order, and Pin and Unpin in the comment's menu on the team's post page
 - [ ] PC2. The portal's post page shows it first with "Pinned"
 - [ ] PC3. The widget's post view shows it first with "Pinned" (folded into PC2 if the two share the component)
-- Tests: database tests for pin, replace, unpin, a comment from another post or project refused, deleting the pinned comment, and the reads' order; the post journey pins a comment and sees it first on the portal
+- Tests: database tests for pin, replace, unpin, a comment from another post or project refused, a held comment refused, deleting the pinned comment, and the reads' order; the post journey pins a comment and sees it first on the portal
 
 ### Broken links in the help center
 
@@ -1432,7 +1432,7 @@ A customer writing at 11pm reads "Usually replies in a few minutes" and waits fo
 
 Most teams selling to businesses weigh feedback by account, not by person: "12 companies want this, $40k MRR among them". Today a company is a text property on a user, so nothing can be counted per company.
 
-- **Model:** `Company` (project, external id unique per project when given, name, domain, properties such as plan, MRR and size, as users' properties) and `CompanyMember` (company, user). A person can be in more than one.
+- **Model:** `Company` (project, external id unique per project when given, name, domain, properties such as plan, MRR and size, as users' properties) and `CompanyMember` (company, user, and what set it: SSO, `identify` or the API). A person can be in more than one; SSO and `identify` replace only the memberships they set, so one the API set stays through a sign-in.
 - **Set by:** single sign-on's token (a `company` claim, or `companies` for several: id, name, domain and properties), the widget's `identify`, and the API (`companies.upsert`, `companies.list`, `companies.get`, `companies.setMembers`). Today's text `company` property keeps working: every write of it (SSO, `identify`, the API, the previous release's code while a deploy overlaps) joins or makes a company by that name, and the first PR's job does the same once for everyone who has one.
 - **Shown:** Users (a Companies tab and a company's page with its people, votes and conversations), a post (its voters' companies, counted, with the sum of a number property the team picks, as "Who's asking" does), the Inbox (the person's company in the side panel).
 - [ ] CO1. The model, the operations, SSO and `identify` setting them, the API, and the text property brought across (server only)
@@ -1440,16 +1440,16 @@ Most teams selling to businesses weigh feedback by account, not by person: "12 c
 - [ ] CO3. A company's page: its people, votes and conversations
 - [ ] CO4. A post's voters by company (count and the picked property's sum)
 - [ ] CO5. The Inbox's side panel: the person's company, linked to its page (`inbox-companies.ts` reads the records, the text property as before when there are none)
-- Tests: database tests for upsert by external id and by name, membership from SSO and `identify` (a second sign-in moves them), counting votes per company with someone in two, the text property's backfill, and someone signing in with a text `company` after it; the Users journey opens a company
+- Tests: database tests for upsert by external id and by name, membership from SSO and `identify` (a second sign-in moves those they set, and one the API set stays), counting votes per company with someone in two, the text property's backfill, and someone signing in with a text `company` after it; the Users journey opens a company
 
 ### Guest posting and voting, with moderation
 
 Asking people to sign up before they can vote loses most of them; a team without its own sign-in (no SSO) loses nearly all. Some teams prefer that trade, so it's a setting. Holding new posts for approval is how a team takes guests without spam reaching the board, so the two are built together.
 
 - **Default off**, because guests are where spam comes from and a team should choose it knowing it holds their posts; Settings → Feedback turns it on, and the moderation setting beside it defaults to holding guests' posts.
-- **Guests:** someone not signed in posts, votes or comments on the portal or in the widget with a name and email, both optional. Each is a `User` with `guestProjectId` set (like an import's placeholder people: no account anyone signs in to, removed with the project), found again by a first-party cookie, as the widget's visitors are. A guest's email is shown to the team marked unverified and never emailed. When a guest signs up or in from the same browser (the same cookie), their posts, votes and comments become the account's; an email typed by a guest never moves anything on its own, so nobody can post as someone else and have it land on their account.
+- **Guests:** someone not signed in posts, votes or comments on the portal or in the widget with a name and email, both optional. Each is a `User` with `guestProjectId` set (like an import's placeholder people: no account anyone signs in to, removed with the project), found again by a first-party cookie, as the widget's visitors are. A guest's email is shown to the team marked unverified and never emailed: every email to a project's people leaves guests out. Guests are refused on a private portal, and the setting is off there. When a guest signs up or in from the same browser (the same cookie), their posts, votes and comments become the account's; an email typed by a guest never moves anything on its own, so nobody can post as someone else and have it land on their account.
 - **Spam:** guests' posts and comments go through the spam rules and the spam model the Inbox uses; one judged spam is held, never published. Votes, posts, comments and image uploads are limited per visitor and per address an hour; a guest's uploads are capped in size, and those never used in a post go with the `release-media` cleanup, as any unused upload does.
-- **Moderation:** `Project.moderation` (off, guests only, or everyone outside the team; default guests only) and an option to hold comments too. A held post or comment (`heldAt`, nullable) is seen only by its author and the team; nobody is emailed about it and it isn't counted. The team approves (it's published as if new: emails, webhooks, duplicates) or rejects (deleted). Feedback's list gets an "Awaiting approval" pill; Home's "Waiting on you" lists them. So the previous release never shows a held post while a deploy overlaps the two, it takes two releases: first every read, count, email, digest and webhook leaves out held items while nothing holds any yet (GM2), then the hold itself (GM3).
+- **Moderation:** `Project.moderation` (off, guests only, or everyone outside the team; default guests only) and an option to hold comments too. A held post or comment (`heldAt`, nullable) is seen only by its author and the team; nobody is emailed about it and it isn't counted. The team approves (it's published as if new: emails, webhooks, duplicates) or rejects (deleted). Feedback's list gets an "Awaiting approval" pill; Home's "Waiting on you" lists them. So the previous release never shows a held post while a deploy overlaps the two, it takes two releases: first every read (the pinned comment's included), count, email, digest and webhook leaves out held items while nothing holds any yet (GM2), then the hold itself (GM3).
 - **Operations:** `feedback.settings` gains guests and moderation; `posts.approve`, `posts.reject`, `comments.approve`, `comments.reject` (the team); the portal's create, vote and comment accept a guest (in `PORTAL_PROCEDURES`, refused unless guests are on).
 - [ ] GM1. Guests (server): the guest user and cookie, the portal's operations accepting them when on, the limits, and handing over to an account on a verified sign-in
 - [ ] GM2. Held items left out (server): the `heldAt` columns, and every read, count, email, digest and webhook leaving held posts and comments out; nothing holds any yet
@@ -1461,7 +1461,7 @@ Asking people to sign up before they can vote loses most of them; a team without
 - [ ] GM8. The widget's post view: the same as GM6
 - [ ] GM9. Feedback's list: "Awaiting approval" with Approve and Reject
 - [ ] GM10. Home's "Waiting on you": held posts and comments as a kind of their own
-- Tests: database tests for guests (off refuses, the cookie finds the same guest, limits, the handover on sign-in from the same browser and none from a typed email), the hold (unseen, unemailed and uncounted until approved; approve sends what a new post sends; spam held), both matrices; journeys for a guest voting on the portal and the team approving a held post
+- Tests: database tests for guests (off refuses, a private portal refuses, nothing is emailed to a guest's typed address when their post is completed or commented on, the cookie finds the same guest, limits, the handover on sign-in from the same browser and none from a typed email), the hold (unseen, unemailed and uncounted until approved; approve sends what a new post sends; spam held), both matrices; journeys for a guest voting on the portal and the team approving a held post
 
 ### Screenshots on widget feedback
 
@@ -1477,7 +1477,7 @@ Asking people to sign up before they can vote loses most of them; a team without
 
 Teams leaving a tool without an API, or keeping feedback in a spreadsheet, have only a CSV. The API covers it for developers; nobody else.
 
-- **What comes:** up to three files: people (email, name, company and any other column as properties), posts (title, details, board, status, created, author email, votes as a count or a column of voter emails, tags once they exist), and comments (the post's title or id, author email, text, created). A new import source, `CSV`, in the existing import system (parts: contacts, feedback), with what came across recorded as other imports are (so running it again skips them).
+- **What comes:** up to three files: people (email, name, company and any other column as properties), posts (title, details, board, status, created, author email, votes as a column of voter emails (a count alone can't be kept: a post's votes are its voters, and imports recount them), tags once they exist), and comments (the post's title or id, author email, text, created). A new import source, `CSV`, in the existing import system (parts: contacts, feedback), with what came across recorded as other imports are (so running it again skips them).
 - **Mapping:** the decision model reads the header and three rows and maps each column to a field or leaves it out; the team sees the mapping as a table of choices and corrects it before starting. Only headers and those rows go to the model. Where the model isn't available (no key, decisions not served), columns are matched by their names instead, and the table is the same.
 - [ ] CS1. The source (server and job): parsing (quoted fields, commas and newlines in them, a byte-order mark), the AI's mapping and its operation, the import steps
 - [ ] CS2. Settings → Import: CSV as a tool, uploading the files, the mapping table, and starting it
@@ -1488,13 +1488,13 @@ Teams leaving a tool without an API, or keeping feedback in a spreadsheet, have 
 People ask for features in chat ("can you add dark mode?"), the AI says it can't help or hands over, and the request is lost. The AI should find the post, ask "Add your vote?", and file it.
 
 - **In the AI's turn:** the decision model judges whether the message asks for a feature. If it does, the duplicate search (embeddings, then the decision model, as duplicates are found) picks the matching post, or none.
-- **Confirm in the widget:** the AI's reply carries a card: "Add your vote to <post>?" with "Add my vote", or with no match, "Add this to <board>?" with its title, and "Post it". Nothing happens until they press it. Then the vote or the post is theirs, made through the same path as the portal's (limits, the spam check and the hold apply), the conversation is linked to the post (`ConversationPost`), and the AI says so. A new post gets the team's tags the decision model picks from the project's own (none when unsure).
+- **Confirm in the widget:** the AI's reply carries a card: "Add your vote to <post>?" with "Add my vote", or with no match, "Add this to <board>?" with its title, and "Post it". Nothing happens until they press it, and only the conversation's own person can press it. Then the vote or the post is theirs, made through the same path as the portal's (limits, the spam check and the hold apply), the conversation is linked to the post (`ConversationPost`), and the AI says so. A new post gets the team's tags the decision model picks from the project's own (none when unsure).
 - **Who:** a person the widget knows (signed in, or a guest where guests are on); anyone else gets the card's sign-in. Email conversations don't get the card. On wherever the AI answers in the widget and decisions are available (otherwise the turn is as today, and the setting says it needs them); Settings → AI answers can turn it off ("Add votes from chat").
 - [ ] AV1. The turn's decision, the match, the card as a message kind, and the confirm operation (server)
 - [ ] AV2. The widget's card (both kinds, done and undone states)
 - [ ] AV3. Settings → AI answers: the setting
 - [ ] AV4. The Inbox's conversation: the post the AI linked, with "Voted" or "Posted" by it
-- Tests: database tests with the model fake (a request that matches gets a vote card; no match a new-post card; confirming votes or posts once, linking the conversation; pressing twice does it once; a non-request gets none; a guest's post from chat held where guests' posts are); the widget journey confirms a vote
+- Tests: database tests with the model fake (a request that matches gets a vote card; no match a new-post card; confirming votes or posts once, linking the conversation; pressing twice does it once; another widget user's confirm refused; a non-request gets none; a guest's post from chat held where guests' posts are); the widget journey confirms a vote
 
 ### Websites and files as AI knowledge
 
