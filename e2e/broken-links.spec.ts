@@ -89,7 +89,10 @@ test("Reporting's Broken links lists a link to a missing article, opens its fixe
   await owner.emulateMedia({ colorScheme: "light" });
 
   await row.getByRole("link", { name: "Add redirect for" }).click();
-  await owner.waitForURL(`**/app/${slug}/settings/domain`);
+  // Settings → Domain's Redirects, its old address filled in (the portal's path) and focus on the new one.
+  await owner.waitForURL(`**/app/${slug}/settings/domain?redirect=%2Fdocs%2Frefund-policy#redirects`);
+  await expect(owner.getByLabel("Old address")).toHaveValue("/docs/refund-policy");
+  await expect(owner.getByLabel("New address")).toBeFocused();
   await owner.goBack();
   await row.getByRole("link", { name: "Edit article “Billing guide”" }).click();
   await owner.waitForURL(`**/app/${slug}/docs/${guide}`);
