@@ -20,7 +20,10 @@ test("the team filters Feedback's list by tags: posts with any of them, kept in 
   await expect(owner.getByRole("link", { name: "Dark mode" })).toBeVisible();
   await expect(owner.getByRole("button", { name: "Tags", exact: true })).toHaveCount(0);
   const [billing, mobile] = [await api("/tags", { name: "Billing" }), await api("/tags", { name: "Mobile" })];
-  await api(`/posts/${invoices.number}/tags`, { add: [billing.id] });
+  // A long name, too: it wraps inside its chip, never cut short.
+  const LONG = "Enterprise customers on the annual plan";
+  const enterprise = await api("/tags", { name: LONG });
+  await api(`/posts/${invoices.number}/tags`, { add: [billing.id, enterprise.id] });
   await api(`/posts/${offline.number}/tags`, { add: [mobile.id] });
 
   await owner.goto(`/app/${slug}/feedback`);
@@ -31,11 +34,15 @@ test("the team filters Feedback's list by tags: posts with any of them, kept in 
   await expect(rows.filter({ hasText: "Invoices as PDF" })).toContainText("Tags:Billing");
   await expect(rows.filter({ hasText: "Offline mode" })).toContainText("Tags:Mobile");
   await expect(rows.filter({ hasText: "Dark mode" })).not.toContainText("Tags:");
-  // A chip cut short still has its whole name on hover.
-  await expect(rows.filter({ hasText: "Invoices as PDF" }).getByTitle("Billing")).toBeVisible();
+  const longChip = rows.filter({ hasText: "Invoices as PDF" }).getByText(LONG, { exact: true });
   // The post opened beside the list shows its tags, read-only.
   await owner.getByRole("link", { name: "Invoices as PDF" }).click();
   await expect(owner.getByRole("region", { name: `Post #${invoices.number}` })).toContainText("TagsTags:Billing");
+  await checkpoint(owner, "feedback-tags-pane");
+  await owner.setViewportSize({ width: 390, height: 844 });
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await checkpoint(owner, "feedback-tags-pane-phone");
+  await owner.setViewportSize({ width: 1280, height: 720 });
   await owner.goto(`/app/${slug}/feedback`);
 
   // One tag: its post alone, and the address says it.
@@ -64,6 +71,9 @@ test("the team filters Feedback's list by tags: posts with any of them, kept in 
     await owner.setViewportSize({ width: 390, height: 844 });
     expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(filter).toBeInViewport();
+    // The long tag's whole name shows, wrapped inside its chip.
+    await expect(longChip).toBeVisible();
+    expect(await longChip.evaluate((chip) => chip.scrollWidth <= chip.clientWidth && chip.clientHeight > 24)).toBe(true);
     await checkpoint(owner, `feedback-tags-phone-${colorScheme}`);
   }
   await owner.emulateMedia({ colorScheme: "light" });
@@ -103,11 +113,11 @@ test("the team filters Feedback's list by tags: posts with any of them, kept in 
   await expect(titles).toHaveCount(3);
   await expect(owner.getByRole("button", { name: "Tags", exact: true })).toBeVisible();
 
-  // An address with more tags than the list takes (51 with Unused): the first 50 by name, and ticking a 51st is off.
+  // An address with more tags than the list takes (52 with Enterprise… and Unused): the first 50 by name, and ticking a 51st is off.
   const more = await Promise.all(Array.from({ length: 48 }, (_, i) => api("/tags", { name: `Area ${String(i).padStart(2, "0")}` })));
-  await owner.goto(`/app/${slug}/feedback?tags=${[billing, mobile, unused, ...more].map((tag) => tag.id).join(",")}`);
-  await expect(titles).toHaveText(["Offline mode", "Invoices as PDF"]);
+  await owner.goto(`/app/${slug}/feedback?tags=${[billing, enterprise, mobile, unused, ...more].map((tag) => tag.id).join(",")}`);
+  await expect(titles).toHaveText(["Invoices as PDF"]);
   await owner.getByRole("button", { name: /^Tags 50 / }).click();
-  await expect(owner.getByRole("menuitemcheckbox", { name: "Unused" })).not.toBeChecked();
-  await expect(owner.getByRole("menuitemcheckbox", { name: "Unused" })).toBeDisabled();
+  await expect(owner.getByRole("menuitemcheckbox", { name: "Mobile" })).not.toBeChecked();
+  await expect(owner.getByRole("menuitemcheckbox", { name: "Mobile" })).toBeDisabled();
 });

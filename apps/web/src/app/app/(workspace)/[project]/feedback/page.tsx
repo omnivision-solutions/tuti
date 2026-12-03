@@ -60,18 +60,17 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
   const q = first(searchParams.q)?.trim().slice(0, 255) || undefined;
   const caller = await serverCaller();
   // The project's tags; the address's (`?tags=<id>,<id>`) that are among them, as many as the list takes: posts with any.
-  // Read beside the portal's address; the list waits for it alone, so an id the project no longer has can't narrow the
-  // list behind a Tags pill that shows none picked.
-  const projectRead = caller.project.get({ project: slug });
-  const { tags: projectTags } = await caller.tags.list({ project: slug });
+  // The list waits for them alone (so an id the project no longer has can't narrow it behind a Tags pill that shows none
+  // picked); the portal's address is read meanwhile, in the one Promise.all, so either failing is the page's error.
   const asked = new Set(first(searchParams.tags)?.split(","));
-  const tags = projectTags
-    .filter((tag) => asked.has(tag.id))
-    .map((tag) => tag.id)
-    .slice(0, 50);
-  // The team's (others get a 404): the posts, the tabs' counts, the filters' boards and groups; the portal's address.
-  const [list, { portalUrl: portal }] = await Promise.all([
-    caller.feedback.list({
+  const readList = async () => {
+    const { tags: projectTags } = await caller.tags.list({ project: slug });
+    const tags = projectTags
+      .filter((tag) => asked.has(tag.id))
+      .map((tag) => tag.id)
+      .slice(0, 50);
+    // The team's (others get a 404): the posts, the tabs' counts, the filters' boards and groups.
+    const list = await caller.feedback.list({
       project: slug,
       status: filters.status,
       duplicates: duplicatesOnly || undefined,
@@ -82,9 +81,10 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
       tags: tags.length > 0 ? tags : undefined,
       sort: filters.sort,
       page: filters.page,
-    }),
-    projectRead,
-  ]);
+    });
+    return { projectTags, tags, list };
+  };
+  const [{ projectTags, tags, list }, { portalUrl: portal }] = await Promise.all([readList(), caller.project.get({ project: slug })]);
   const { posts, more } = list;
   const board = list.board ?? undefined;
   // Who's asking: the posts a reader group voted for.
