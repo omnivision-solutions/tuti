@@ -4,6 +4,8 @@ import { type Prisma, prisma } from "@tuti/db";
 
 import { mergeProperties, type PropertyChanges, storedProperties } from "@tuti/shared/user-properties";
 
+import { withLockRetries } from "./lock-retries";
+
 /**
  * Companies as records (docs/plan.md, "Companies as records"): a project's companies and who's at them. Every writer
  * (SSO tokens, the widget's `identify`, the API, users' text `company` property) finds companies here, so they agree.
@@ -155,50 +157,48 @@ const MOVE_BATCH = 500;
 export async function moveProjectTextCompanies(projectId: string, batch = MOVE_BATCH) {
   let [after, changed] = ["", 0];
   for (;;) {
-    const rows = await prisma.$transaction(
-      async (tx) => {
-        const rows = await tx.$queryRaw<{ userId: string; externalId: string; text: unknown }[]>`
-          SELECT "userId", "externalId", attributes -> 'company' AS text FROM sso_identity
-          WHERE "projectId" = ${projectId} AND "externalId" > ${after} ORDER BY "externalId" LIMIT ${batch} FOR UPDATE`;
-        const names = rows.map((row) => textCompanyName(row.text));
-        const named = await companiesNamed(tx, projectId, names.filter((name) => name !== null));
-        const companyIds = names.map((name) => (name === null ? null : named.get(name.toLowerCase())!));
-        const [result] = await tx.$queryRaw<[{ changed: number }]>`
-          WITH wanted AS (
-            SELECT * FROM unnest(${rows.map((row) => row.userId)}::text[], ${companyIds}::text[]) AS w("userId", "companyId")
-            WHERE NOT EXISTS (
-              SELECT 1 FROM company_member m JOIN company c ON c.id = m."companyId"
-              WHERE m."userId" = w."userId" AND c."projectId" = ${projectId} AND m.source <> 'TEXT'
-            )
-          ),
-          gone AS (
-            DELETE FROM company_member m USING company c, wanted w
-            WHERE c.id = m."companyId" AND c."projectId" = ${projectId} AND m."userId" = w."userId" AND m.source = 'TEXT'
-              AND m."companyId" IS DISTINCT FROM w."companyId"
-            RETURNING 1
-          ),
-          added AS (
-            INSERT INTO company_member ("companyId", "userId", source)
-            SELECT "companyId", "userId", 'TEXT' FROM wanted WHERE "companyId" IS NOT NULL
-            ON CONFLICT DO NOTHING RETURNING 1
-          )
-          SELECT ((SELECT count(*) FROM gone) + (SELECT count(*) FROM added))::int AS changed`;
-        changed += result.changed;
-        return rows;
-      },
-      { timeout: 60_000 },
-    );
-    if (rows.length < batch) {
+    // Again when Postgres aborts it for its locks (as syncUsers): a batch run twice comes out the same.
+    const moved = await withLockRetries(() => prisma.$transaction((tx) => moveBatch(tx, projectId, after, batch), { timeout: 60_000 }));
+    changed += moved.changed;
+    if (moved.rows.length < batch) {
       break;
     }
-    after = rows.at(-1)!.externalId;
+    after = moved.rows.at(-1)!.externalId;
   }
   await prisma.project.update({ where: { id: projectId }, data: { textCompaniesMovedAt: new Date() } });
   return changed;
 }
 
-/** A run of moveTextCompanies still going in this process, which a second (the inline timer's next) joins. */
-let moving: Promise<{ projects: number; changed: number }> | null = null;
+/** One batch of moveProjectTextCompanies: the project's next people after `after` (their id in the app). */
+async function moveBatch(tx: Prisma.TransactionClient, projectId: string, after: string, batch: number) {
+  const rows = await tx.$queryRaw<{ userId: string; externalId: string; text: unknown }[]>`
+    SELECT "userId", "externalId", attributes -> 'company' AS text FROM sso_identity
+    WHERE "projectId" = ${projectId} AND "externalId" > ${after} ORDER BY "externalId" LIMIT ${batch} FOR UPDATE`;
+  const names = rows.map((row) => textCompanyName(row.text));
+  const named = await companiesNamed(tx, projectId, names.filter((name) => name !== null));
+  const companyIds = names.map((name) => (name === null ? null : named.get(name.toLowerCase())!));
+  const [{ changed }] = await tx.$queryRaw<[{ changed: number }]>`
+    WITH wanted AS (
+      SELECT * FROM unnest(${rows.map((row) => row.userId)}::text[], ${companyIds}::text[]) AS w("userId", "companyId")
+      WHERE NOT EXISTS (
+        SELECT 1 FROM company_member m JOIN company c ON c.id = m."companyId"
+        WHERE m."userId" = w."userId" AND c."projectId" = ${projectId} AND m.source <> 'TEXT'
+      )
+    ),
+    gone AS (
+      DELETE FROM company_member m USING company c, wanted w
+      WHERE c.id = m."companyId" AND c."projectId" = ${projectId} AND m."userId" = w."userId" AND m.source = 'TEXT'
+        AND m."companyId" IS DISTINCT FROM w."companyId"
+      RETURNING 1
+    ),
+    added AS (
+      INSERT INTO company_member ("companyId", "userId", source)
+      SELECT "companyId", "userId", 'TEXT' FROM wanted WHERE "companyId" IS NOT NULL
+      ON CONFLICT DO NOTHING RETURNING 1
+    )
+    SELECT ((SELECT count(*) FROM gone) + (SELECT count(*) FROM added))::int AS changed`;
+  return { rows, changed };
+}
 
 /**
  * The job (move-text-companies): moves every project not moved yet (moveProjectTextCompanies), one at a time, those
@@ -206,16 +206,13 @@ let moving: Promise<{ projects: number; changed: number }> | null = null;
  * ponytail: a project starts again from its first person on each run until it's marked; keep a cursor per project if
  * one ever takes past the task's hour (millions of people).
  */
-export function moveTextCompanies(): Promise<{ projects: number; changed: number }> {
-  moving ??= (async () => {
-    const due = await prisma.$queryRaw<{ id: string }[]>`
-      SELECT p.id FROM project p WHERE p."textCompaniesMovedAt" IS NULL
-      ORDER BY (SELECT count(*) FROM sso_identity s WHERE s."projectId" = p.id), p.id`;
-    let changed = 0;
-    for (const { id } of due) {
-      changed += await moveProjectTextCompanies(id);
-    }
-    return { projects: due.length, changed };
-  })().finally(() => (moving = null));
-  return moving;
+export async function moveTextCompanies(): Promise<{ projects: number; changed: number }> {
+  const due = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT p.id FROM project p WHERE p."textCompaniesMovedAt" IS NULL
+    ORDER BY (SELECT count(*) FROM sso_identity s WHERE s."projectId" = p.id), p.id`;
+  let changed = 0;
+  for (const { id } of due) {
+    changed += await moveProjectTextCompanies(id);
+  }
+  return { projects: due.length, changed };
 }

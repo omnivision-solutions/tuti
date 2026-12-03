@@ -274,6 +274,25 @@ async function heldOpen(work: (tx: Parameters<Parameters<typeof prisma.$transact
   return { release, transaction };
 }
 
+test("the job moves the projects with the fewest people first, so a big one holds up no other", async () => {
+  const big = await createProject(owner);
+  await call(syncUsersOperation, team(big.id), { users: [{ id: "ada", properties: { company: "Acme" } }, { id: "bea", properties: { company: "Acme" } }] });
+  const small = await createProject(owner);
+  await call(syncUsersOperation, team(small.id), { users: [{ id: "cy", properties: { company: "Acme" } }] });
+  // Every other project in this file moved, so these two are the job's.
+  await prisma.project.updateMany({ where: { id: { notIn: [big.id, small.id] } }, data: { textCompaniesMovedAt: new Date() } });
+  const held = await heldOpen((tx) => tx.$queryRaw`SELECT id FROM sso_identity WHERE "projectId" = ${big.id} FOR UPDATE`);
+  const run = handlers.moveTextCompanies({}, { info: () => {}, warn: () => {} });
+  await untilWaitingOnLock();
+  const movedAt = async (id: string) => (await prisma.project.findUniqueOrThrow({ where: { id } })).textCompaniesMovedAt;
+  expect(await movedAt(small.id)).not.toBeNull();
+  expect(await movedAt(big.id)).toBeNull();
+  held.release();
+  await held.transaction;
+  expect(await run).toEqual({ projects: 2, changed: 0 });
+  expect(await movedAt(big.id)).not.toBeNull();
+});
+
 test("two first sign-ins at once naming the same company make one company with both people", async () => {
   const first = await heldOpen((tx) => syncUsersIn(tx, project.id, [{ externalId: "ada", companies: { source: "SSO", companies: [{ name: "Acme" }] } }]));
   const second = signIn("bea", { company: { name: "acme" } });
