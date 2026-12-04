@@ -16,6 +16,7 @@ import { widgetConfirmCard, widgetConversation, widgetSendMessage, widgetStartCo
 import { runAiTurn, userWaits } from "./ai-turn";
 import { mailSubdomain } from "./inbound";
 import { createPostAlong } from "./operations/create";
+import { ASKS_PER_ASKER_PER_HOUR } from "./operations/docs-ask";
 import { createArticle, publishArticle } from "./operations/docs";
 import { AUTOMATED_REPLIES_PER_HOUR } from "@/lib/workflows";
 
@@ -490,6 +491,32 @@ test("a message sent before confirming still gets its turn: the AI's Done line, 
   expect((await thread()).map((m) => m.body)).toEqual([REQUEST, offer!.body, question, "Done: “Dark mode” is on Feature requests.", "There's only the light theme for now."]);
   // Asked their message alone: the Done line isn't taken for a reply to it.
   expect(model.decisions.at(-1)!.state).toMatchObject({ message: question });
+});
+
+/** The reasons the conversations of `projectId` were handed over for. */
+const handovers = async (projectId: string) =>
+  (await prisma.conversationEvent.findMany({ where: { conversation: { projectId }, kind: "handed_over" }, select: { details: true } })).map((row) => (row.details as { reason: string }).reason);
+
+test("a feature request on a topic the team put off-limits gets no card: it's handed over, as any off-limits question", async () => {
+  const { project, ask, thread } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { assistantOffLimits: ["dark mode"] } });
+  reads(0.9);
+  // The team's note, summarizing it.
+  model.reply("They want a dark mode.", undefined, REQUEST);
+  expect((await ask()).turn).toBe("handed_over");
+  expect(await handovers(project.id)).toEqual(["off_limits"]);
+  expect((await thread()).every((m) => m.card === null)).toBe(true);
+});
+
+test("past the hourly limits on questions, a feature request gets no card", async () => {
+  const { project, userId, ask, thread } = await setup();
+  await prisma.docsQuestion.createMany({
+    data: Array.from({ length: ASKS_PER_ASKER_PER_HOUR }, (_, k) => ({ projectId: project.id, askerId: userId, question: `Question ${k}`, source: "INBOX" as const })),
+  });
+  reads(0.9);
+  model.reply("They want a dark mode.", undefined, REQUEST);
+  expect((await ask()).turn).toBe("handed_over");
+  expect((await thread()).every((m) => m.card === null)).toBe(true);
 });
 
 test("where a model fails on the card, the turn answers from the docs as it would have", async () => {

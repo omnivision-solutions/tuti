@@ -9,7 +9,8 @@ import { type AiCard, chatCard, FEATURE, FEATURE_AT } from "./chat-votes";
 import { readerToSend } from "./docs-search";
 import { handOverAndTell } from "./inbox-path";
 import { notifyInbox } from "./live";
-import { answerTurn, type DocsAnswer, MAX_EARLIER_TURNS, type Turn } from "./operations/docs-ask";
+import { assistantSettings, offLimitsTopic } from "./operations/assistant";
+import { answerTurn, askLimit, type DocsAnswer, MAX_EARLIER_TURNS, type Turn } from "./operations/docs-ask";
 import { summarize, SUMMARY_TIMEOUT_MS } from "./operations/docs-escalate";
 
 /**
@@ -388,7 +389,13 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
       await settle(conversationId, latest.id);
       return "nothing";
     }
-    if (read?.feature) {
+    // As answerTurn would: a topic the team put off-limits goes on to its handover, and past the hourly limits (which
+    // count cards as questions) there's no card either.
+    const offering =
+      read?.feature &&
+      !offLimitsTopic(question, (await assistantSettings(projectId)).offLimits) &&
+      (await askLimit(prisma, projectId, conversation.userId ?? conversationId)) === null;
+    if (offering) {
       const offer = await chatCard(projectId, question, read.ai, [conversation.language, latest.pageLanguage]).catch((error: unknown) => {
         log.warn("Offering a vote for a feature request failed: the AI answers from the docs", { projectId, conversationId, error });
         return null;
