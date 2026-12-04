@@ -111,6 +111,12 @@ test("with guests on, a board and the overview vote as a guest, and a guest's he
   // The overview's top ideas too.
   expect(await render(FeedbackOverview, {}, sam)).toContain("Waiting for approval");
   expect(await render(FeedbackOverview, {}, someoneElse)).not.toContain("Guest idea");
+  // A guest who has only uploaded an image (guestUser's "upload") is still asked their name and email.
+  const uploader = randomUUID();
+  const uploaderKey = readerGuestKey(uploader)!;
+  await prisma.user.create({ data: { id: randomUUID(), name: "Guest", email: placeholderEmail(project.id, uploaderKey, "guest"), guestProjectId: project.id, guestKey: uploaderKey } });
+  const asUploader = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${uploader}` })));
+  await expect(asUploader.feedback.portalBoard({ project: project.slug, board: "feature-requests" })).resolves.toMatchObject({ guests: true, guest: false });
   // Theirs to take their vote back from, and to open.
   await expect(asSam.votes.set({ project: project.slug, number: posted.number, voted: false })).resolves.toMatchObject({ votes: 0 });
   expect(await render(PostPage, { board: "feature-requests", post: `guest-idea-${posted.number}` }, sam)).toContain("Guest idea");
@@ -160,6 +166,12 @@ test("with guests on, a post's page votes and comments as a guest, asking a name
   expect(own).toContain("Waiting for approval");
   // Known now: not asked again.
   expect(own).not.toContain("Name (optional)");
+  // A name given, then the vote taken back: known still, not asked again.
+  const riley = randomUUID();
+  const asRiley = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${riley}` })));
+  await asRiley.votes.set({ project: project.slug, number: post.number, voted: true, guest: { name: "Riley" } });
+  await asRiley.votes.set({ project: project.slug, number: post.number, voted: false });
+  expect(await page(riley)).not.toContain("Name (optional)");
   const others = await page(someoneElse);
   expect(others).not.toContain("Me too, please");
   expect(others).not.toContain("Waiting for approval");
