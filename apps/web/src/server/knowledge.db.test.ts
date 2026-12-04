@@ -1,12 +1,12 @@
 import { fileKey } from "@tuti/content";
-import { prisma } from "@tuti/db";
+import { type Prisma, prisma } from "@tuti/db";
 import { crawlPace, handlers, knowledgeRead, knowledgeReadsSettled } from "@tuti/jobs";
 import { FAKE_OPENAI_KEY, type HelpCenterFake, type OpenAIFake, type S3Fake, startHelpCenterFake, startOpenAIFake, startS3Fake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { addKnowledgeFile, addKnowledgeWebsite, KNOWLEDGE_READS_PER_DAY, listKnowledge, READ_AGAIN_AFTER_MS, readKnowledgeAgain, removeKnowledge } from "@/server/operations/knowledge";
 import { call } from "@/test/call";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 
 // The machine's resolver is never asked: one name that doesn't exist, the rest as they are (these tests' addresses are IPs).
 vi.mock("node:dns/promises", async (original) => {
@@ -312,6 +312,60 @@ test("the reads the team starts are limited a day: removing and adding a file ag
   await expect(call(addKnowledgeWebsite, asOwner(), { url: site.url })).rejects.toMatchObject({ status: 429 });
   expect(await prisma.knowledgeSource.count({ where: { projectId: project.id } })).toBe(0);
   expect(openai.received).toBe(embedded);
+});
+
+test("Read again counts against the day's reads: past them, a failed website isn't read", async () => {
+  const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "failed", url: site.url, state: "FAILED", error: "Earlier", readAt: new Date() } });
+  await prisma.knowledgeReadStart.createMany({ data: Array.from({ length: KNOWLEDGE_READS_PER_DAY }, () => ({ projectId: project.id })) });
+  const embedded = openai.received;
+
+  await expect(call(readKnowledgeAgain, asOwner(), { id: source.id })).rejects.toMatchObject({ status: 429, message: "This project has read a lot of sources today. Try again tomorrow." });
+  await knowledgeReadsSettled();
+  expect(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id: source.id } })).toMatchObject({ state: "FAILED", error: "Earlier", readingSince: null });
+  expect(site.requests).toEqual([]);
+  expect(openai.received).toBe(embedded);
+});
+
+/** Holds a lock in a transaction of its own (`lock` takes it) until the returned function lets it go. */
+async function hold(lock: (tx: Prisma.TransactionClient) => Promise<unknown>) {
+  let locked!: () => void;
+  let release!: () => void;
+  const holding = new Promise<void>((resolve) => (locked = resolve));
+  const done = prisma.$transaction(
+    async (tx) => {
+      await lock(tx);
+      locked();
+      await new Promise<void>((resolve) => (release = resolve));
+    },
+    { timeout: 30_000 },
+  );
+  await holding;
+  return () => {
+    release();
+    return done;
+  };
+}
+
+test("two Read agains at once start one read, counted once", async () => {
+  const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "failed", url: site.url, state: "FAILED" } });
+  // The project's lock until both calls wait on it; the source's row until both wait again, so neither's claim lands
+  // before the other has checked, unless the claim is made under the project's lock.
+  const releaseProject = await hold((tx) => tx.$executeRaw`SELECT 1 FROM project WHERE id = ${project.id} FOR UPDATE`);
+  const releaseSource = await hold((tx) => tx.$executeRaw`SELECT 1 FROM knowledge_source WHERE id = ${source.id} FOR UPDATE`);
+  const calls = [call(readKnowledgeAgain, asOwner(), { id: source.id }), call(readKnowledgeAgain, asOwner(), { id: source.id })];
+  await untilWaitingOnLock(2);
+  await releaseProject();
+  // The first claiming (waiting on the source's row), the second on the project's lock behind it.
+  await untilWaitingOnLock(2);
+  await releaseSource();
+  const results = await Promise.all(calls);
+  await knowledgeReadsSettled();
+
+  expect(results.map((r) => r.source.id)).toEqual([source.id, source.id]);
+  expect(await prisma.knowledgeReadStart.count({ where: { projectId: project.id } })).toBe(1);
+  // One read: the start page asked for twice (to find the site, then to read it), not four times.
+  expect(site.requests.filter((path) => path === "/docs").length).toBe(2);
+  expect(await sourceOf(source.id)).toMatchObject({ state: "READY", pages: 6 });
 });
 
 test("a site's failures are told in a source's words: not answering, out of time, not a public address", async () => {

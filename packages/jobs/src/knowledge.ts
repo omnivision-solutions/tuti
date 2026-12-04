@@ -42,9 +42,13 @@ const BATCH = 100;
 /** A read that failed for a reason the team is told. */
 class ReadError extends Error {}
 
-/** Takes the source's hold for a read, unless one holds it: when it was taken, or null. Shown as reading meanwhile. */
-async function claimRead(sourceId: string): Promise<Date | null> {
-  const claimed = await prisma.$queryRaw<{ readingSince: Date }[]>`
+/**
+ * Takes the source's hold for a read, unless one holds it: when it was taken, or null. Shown as reading meanwhile. In the
+ * caller's transaction, if given (knowledge.readAgain claims under the project's lock, beside counting the read), then
+ * queued once it commits (queueKnowledgeRead).
+ */
+export async function claimKnowledgeRead(sourceId: string, db: Pick<Prisma.TransactionClient, "$queryRaw"> = prisma): Promise<Date | null> {
+  const claimed = await db.$queryRaw<{ readingSince: Date }[]>`
     UPDATE knowledge_source SET "readingSince" = now() AT TIME ZONE 'UTC', state = 'READING', error = NULL
     WHERE id = ${sourceId}
       AND ("readingSince" IS NULL OR "readingSince" < now() AT TIME ZONE 'UTC' - ${READ_STALE_MS} * interval '1 millisecond')
@@ -71,14 +75,20 @@ export async function knowledgeReadsSettled(): Promise<void> {
 
 /** Starts a read of the source: false when one holds it already. */
 export async function startKnowledgeRead(sourceId: string): Promise<boolean> {
-  const claimedAt = await claimRead(sourceId);
+  const claimedAt = await claimKnowledgeRead(sourceId);
   if (!claimedAt) {
     return false;
   }
+  await queueKnowledgeRead(sourceId, claimedAt);
+  return true;
+}
+
+/** Queues the read of a source claimed at `claimedAt` (claimKnowledgeRead); one that can't be is failed, for Read again, and thrown. */
+export async function queueKnowledgeRead(sourceId: string, claimedAt: Date): Promise<void> {
   const input = { sourceId, claimedAt: claimedAt.toISOString() };
   if (process.env.JOBS_DRIVER === "inline") {
     inlineReads = inlineReads.then(() => enqueue("readKnowledgeSource", input)).catch((error: unknown) => serverLog.error("A knowledge source's read failed", { error, sourceId }));
-    return true;
+    return;
   }
   try {
     await enqueue("readKnowledgeSource", input);
@@ -86,7 +96,6 @@ export async function startKnowledgeRead(sourceId: string): Promise<boolean> {
     await releaseRead(sourceId, claimedAt, { state: "FAILED", error: "Tuti couldn't start reading it. Try again." });
     throw error;
   }
-  return true;
 }
 
 /**

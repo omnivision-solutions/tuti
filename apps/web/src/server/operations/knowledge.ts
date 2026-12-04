@@ -1,6 +1,6 @@
 import { fileExtension } from "@tuti/content";
 import { type Prisma, prisma } from "@tuti/db";
-import { KNOWLEDGE_FILE_TYPES, MAX_KNOWLEDGE_FILE_BYTES, MAX_KNOWLEDGE_PAGES, MAX_KNOWLEDGE_SOURCES, startKnowledgeRead } from "@tuti/jobs";
+import { claimKnowledgeRead, KNOWLEDGE_FILE_TYPES, MAX_KNOWLEDGE_FILE_BYTES, MAX_KNOWLEDGE_PAGES, MAX_KNOWLEDGE_SOURCES, queueKnowledgeRead } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { checkWebhookUrl, HOST_NOT_FOUND } from "@tuti/shared/webhook-url";
 import { z } from "zod";
@@ -51,12 +51,17 @@ async function addSource(projectId: string, data: { kind: "WEBSITE" | "FILE"; na
       }
     }
     // Last, so a refusal above counts nothing (the transaction commits whatever it returns).
-    return (await countRead(tx, projectId)) ?? tx.knowledgeSource.create({ data: { projectId, ...data }, select: { id: true } });
+    const over = await countRead(tx, projectId);
+    if (over) {
+      return over;
+    }
+    const { id } = await tx.knowledgeSource.create({ data: { projectId, ...data }, select: { id: true } });
+    return { id, claimedAt: await claimKnowledgeRead(id, tx) };
   });
   if (created instanceof OperationError) {
     throw created;
   }
-  return startRead(created.id);
+  return startRead(created.id, created.claimedAt);
 }
 
 /** Reads the team may start a day in a project (adding a source, Read again): each is up to 200 pages fetched, and their text embedded. */
@@ -76,12 +81,17 @@ async function countRead(tx: Prisma.TransactionClient, projectId: string): Promi
   return null;
 }
 
-/** Starts the source's read and returns it. One that couldn't be queued is marked failed (startKnowledgeRead), for Read again. */
-async function startRead(id: string) {
-  try {
-    await startKnowledgeRead(id);
-  } catch (error) {
-    log.error("Starting a knowledge source's read failed", { sourceId: id, error });
+/**
+ * Queues the read of a source its caller claimed (in the transaction that counted it) and returns the source. One that
+ * couldn't be queued is marked failed (queueKnowledgeRead), for Read again.
+ */
+async function startRead(id: string, claimedAt: Date | null) {
+  if (claimedAt) {
+    try {
+      await queueKnowledgeRead(id, claimedAt);
+    } catch (error) {
+      log.error("Starting a knowledge source's read failed", { sourceId: id, error });
+    }
   }
   return { source: toOutput(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: sourceSelect })) };
 }
@@ -195,15 +205,16 @@ export const readKnowledgeAgain = defineOperation({
   input: z.object({ id: sourceId }),
   output: sourceResult,
   run: async ({ projectId }, { id }) => {
-    const refused = await prisma.$transaction(async (tx) => {
+    // Checked, counted and claimed under the project's lock, so two at once start one read, counted once.
+    const outcome = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM project WHERE id = ${projectId} FOR UPDATE`;
       const source = await tx.knowledgeSource.findFirst({ where: { id, projectId }, select: { kind: true, state: true, readAt: true } });
       if (!source) {
         return new OperationError(404, "not_found", "There's no such source");
       }
-      // Being read: that read carries on, and nothing is counted.
+      // Being read: that read carries on; nothing is started or counted.
       if (source.state === "READING") {
-        return null;
+        return { claimedAt: null };
       }
       if (source.kind === "FILE" && source.state === "READY") {
         return new OperationError(409, "conflict", "This file is read already");
@@ -212,11 +223,11 @@ export const readKnowledgeAgain = defineOperation({
       if (source.state === "READY" && source.readAt && source.readAt.getTime() > Date.now() - READ_AGAIN_AFTER_MS) {
         return new OperationError(429, "rate_limited", "It was just read. Try again in a few minutes.");
       }
-      return countRead(tx, projectId);
+      return (await countRead(tx, projectId)) ?? { claimedAt: await claimKnowledgeRead(id, tx) };
     });
-    if (refused) {
-      throw refused;
+    if (outcome instanceof OperationError) {
+      throw outcome;
     }
-    return startRead(id);
+    return startRead(id, outcome.claimedAt);
   },
 });
