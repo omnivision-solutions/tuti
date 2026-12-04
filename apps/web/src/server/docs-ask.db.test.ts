@@ -297,6 +297,23 @@ describe("a knowledge source (a website's pages, a file)", () => {
     expect(await ask()).toMatchObject({ status: "no_answer", answer: null, sources: [] });
   });
 
+  test("a page gone from its source's latest read while the model writes is never cited, though the source stays", async () => {
+    const source = await addSource("WEBSITE", [{ page: "https://acme.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.8 }]);
+    // Read again meanwhile (as readKnowledgeSource swaps a source's sections): the page is gone, another one is there.
+    model.reply(reply("Invite colleagues from Team.", ["s1"]), () =>
+      prisma.$transaction([
+        prisma.knowledgeChunk.deleteMany({ where: { sourceId: source } }),
+        prisma.$executeRaw`
+          INSERT INTO knowledge_chunk (id, "sourceId", "projectId", page, title, position, heading, text, model, embedding)
+          SELECT gen_random_uuid()::text, ${source}, ${project.id}, 'https://acme.example/pricing', 'Pricing', 0, '', 'Plans.', 'fake', embedding
+          FROM (SELECT ${`[${[1, ...Array<number>(1535).fill(0)].join(",")}]`}::vector AS embedding) v`,
+      ]),
+    );
+
+    expect(await ask()).toMatchObject({ status: "no_answer", answer: null, sources: [] });
+    expect(await prisma.knowledgeSource.count({ where: { id: source } })).toBe(1);
+  });
+
   test("another project's source is never used", async () => {
     const other = await createProject(owner);
     await addSource("WEBSITE", [{ page: "https://other.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.95 }], other.id);
