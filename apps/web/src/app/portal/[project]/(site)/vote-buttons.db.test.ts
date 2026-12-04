@@ -106,6 +106,9 @@ test("with guests on, a board and the overview vote as a guest, and a guest's he
   const others = await board(someoneElse);
   expect(others).not.toContain("Guest idea");
   expect(others).not.toContain("Waiting for approval");
+  // The overview's top ideas too.
+  expect(await render(FeedbackOverview, {}, sam)).toContain("Waiting for approval");
+  expect(await render(FeedbackOverview, {}, someoneElse)).not.toContain("Guest idea");
   // Theirs to take their vote back from, and to open.
   await expect(asSam.votes.set({ project: project.slug, number: posted.number, voted: false })).resolves.toMatchObject({ votes: 0 });
   expect(await render(PostPage, { board: "feature-requests", post: `guest-idea-${posted.number}` }, sam)).toContain("Guest idea");

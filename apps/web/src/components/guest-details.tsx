@@ -32,7 +32,8 @@ export function GuestFields({ stacked = false }: { stacked?: boolean }) {
       </Field>
       <Field>
         <FieldLabel htmlFor={`${id}-email`}>{t("guestEmail")}</FieldLabel>
-        <Input id={`${id}-email`} name="guestEmail" type="email" maxLength={320} autoComplete="email" />
+        {/* A dot in its domain, as the server's check asks: refused there, the vote's dialog would be gone with what was typed. */}
+        <Input id={`${id}-email`} name="guestEmail" type="email" pattern="[^@\s]+@[^@\s]+\.[^@\s]+" maxLength={320} autoComplete="email" />
       </Field>
     </div>
   );
