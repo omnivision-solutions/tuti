@@ -338,7 +338,7 @@ test("a team-only article on a plan without reader groups comes as a draft, as o
   expect((await helpArticles()).find((a) => a.title === "Internal runbook")).toMatchObject({ publishedAt: null, access: "INHERIT" });
 });
 
-test("a German version's link to another German article comes to that version here; another site's page of the same slug stays as written", async () => {
+test("a German version's link to another German article comes to that version here, one saved on a later page through its old address's redirect; another site's page of the same slug stays as written", async () => {
   // Setup's German version, on a later page than Welcome's; a plan with every language (an earlier test's stays stubbed).
   vi.stubEnv("BILLING_CONFIG", undefined);
   fake.pageSize = 1;
@@ -349,9 +349,29 @@ test("a German version's link to another German article comes to that version he
     title: "Einrichtung",
     slug: "einrichtung",
     body: `Zuerst [willkommen](https://example.userjot.com/de/help/articles/willkommen), oder [anderswo](${other}).`,
+    url: "https://example.userjot.com/de/help/articles/einrichtung",
   };
+  // Welcome's German version, saved first, links forward to Setup's.
+  fake.fixtures.articleTexts["art_welcome:de:published"]!.body = "Dann [Einrichtung](https://example.userjot.com/de/help/articles/einrichtung).";
   await importParts(["docs"]);
+  const portal = await portalAddress(project.slug);
   const german = (await helpArticles()).find((a) => a.title === "Setup")!.translations.find((t) => t.language === "de")!;
   const content = await prisma.articleTranslation.findFirstOrThrow({ where: { language: "de", slug: german.slug }, select: { content: true } });
-  expect(linksIn(content.content)).toEqual([`${await portalAddress(project.slug)}/de/docs/willkommen`, other]);
+  expect(linksIn(content.content)).toEqual([`${portal}/de/docs/willkommen`, other]);
+  const welcome = await prisma.articleTranslation.findFirstOrThrow({ where: { projectId: project.id, language: "de", slug: "willkommen" }, select: { content: true } });
+  expect(linksIn(welcome.content)).toEqual([`${portal}/de/help/articles/einrichtung`]);
+  expect(await prisma.importedRedirect.findFirst({ where: { projectId: project.id, from: "/de/help/articles/einrichtung" }, select: { to: true } })).toEqual({ to: `/de/docs/${german.slug}` });
+});
+
+test("two versions in one language here (es, es-MX) with one slug: the first comes, and the import finishes", async () => {
+  vi.stubEnv("BILLING_CONFIG", undefined);
+  const setup = fake.fixtures.articles.find((a) => a.id === "art_setup")!;
+  const live = { status: "published", version: 1, published_version: 1, published_at: setup.created_at };
+  setup.locales = [...(setup.locales as object[]), { locale: "es", ...live }, { locale: "es-MX", ...live }];
+  fake.fixtures.articleTexts["art_setup:es:published"] = { title: "Configuración", slug: "configuracion", body: "Primero." };
+  fake.fixtures.articleTexts["art_setup:es-MX:published"] = { title: "Configuración MX", slug: "configuracion", body: "Primero, MX." };
+  const done = await importParts(["docs"]);
+  expect(done).toMatchObject({ state: "done", error: null });
+  const spanish = (await helpArticles()).find((a) => a.title === "Setup")!.translations.filter((t) => t.language === "es");
+  expect(spanish).toMatchObject([{ title: "Configuración", slug: "configuracion" }]);
 });

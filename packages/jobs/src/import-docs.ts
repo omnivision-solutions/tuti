@@ -453,7 +453,9 @@ async function linksTo(job: ImportJob, portal: string, html: string[]): Promise<
     return new Map([...byId, ...byRef]);
   };
   // A translation's link, by its language and slug there (translationRef), to that version here: one saved by an earlier
-  // page. ponytail: one saved later stays as written (its old address redirects); link it in a pass after the content if teams need it.
+  // page. One not saved yet (or not brought) to the same path on the portal (/de/help/articles/<slug>), where its version's
+  // imported redirect (keepImportedAddresses, by that path) sends it on. ponytail: a link spelt unlike its version's address
+  // (a trailing slash, `.md`) misses that redirect; link translations in a pass after the content if teams need it.
   const translationKey = (link: { kind?: string; ref: string; language?: string } | null) => {
     const code = link?.language && link.kind !== "collection" ? offeredLanguage(link.language) : null;
     return code && translationRef(code, link!.ref);
@@ -475,6 +477,9 @@ async function linksTo(job: ImportJob, portal: string, html: string[]): Promise<
     const version = key && translations.get(key);
     if (version) {
       return `${portal}/${version.language.toLowerCase()}/docs/${version.slug ?? version.article.slug}`;
+    }
+    if (key) {
+      return `${portal}${new URL(href, "https://source.invalid").pathname}`;
     }
     const page = link && ((link.kind !== "collection" && articles.get(link.ref)) || (link.kind !== "article" && collections.get(link.ref)));
     return page && !page.deleted ? `${portal}/docs/${page.slug}` : null;
@@ -566,8 +571,14 @@ async function saveVersions(
   const addresses: { address: string; to: string }[] = [];
   const keep = (version: ArticleVersion, to: string) => version.url && addresses.push({ address: version.url, to });
   // Each version here by its slug in the source (translationRef), so links to it come to it.
-  const refs: { externalId: string; localId: string }[] = [];
-  const ref = (version: ArticleVersion, code: Language, localId: string) => version.slug && refs.push({ externalId: translationRef(code, version.slug), localId });
+  // Once a key: two locales can be one language here (es, es-MX) with one slug; the first's stays.
+  const refs = new Map<string, string>();
+  const ref = (version: ArticleVersion, code: Language, localId: string) => {
+    const key = version.slug && translationRef(code, version.slug);
+    if (key && !refs.has(key)) {
+      refs.set(key, localId);
+    }
+  };
   if (versions.length === 0) {
     return { published, leftOut, addresses, refs };
   }
@@ -889,8 +900,8 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
         }
         const versions = await saveVersions(tx, { id: job.projectId, plan, language }, { id: local.id, externalId: article.id, slug: local.slug, published: publish, at }, text.versions, count);
         publishedVersions.push(...versions.published);
-        if (versions.refs.length > 0) {
-          await remember(tx, job, "translation-ref", versions.refs);
+        if (versions.refs.size > 0) {
+          await remember(tx, job, "translation-ref", [...versions.refs].map(([externalId, localId]) => ({ externalId, localId })));
         }
         // Its old addresses, in each language, where an API import's article was (a crawled one's: keepOldAddress).
         if (IMPORT_SOURCES[job.source].credential === "key") {
