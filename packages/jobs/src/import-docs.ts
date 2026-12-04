@@ -453,7 +453,7 @@ async function linksTo(job: ImportJob, portal: string, html: string[]): Promise<
     return new Map([...byId, ...byRef]);
   };
   // A translation's link, by its language and slug there (translationRef), to that version here: one saved by an earlier
-  // page. One not saved yet (or not brought) to the same path on the portal (/de/help/articles/<slug>), where its version's
+  // page. One not saved yet (or not brought) to the article of that slug in the project's language, else to the same path on the portal (/de/help/articles/<slug>), where its version's
   // imported redirect (keepImportedAddresses, by that path) sends it on. ponytail: a link spelt unlike its version's address
   // (a trailing slash, `.md`) misses that redirect; link translations in a pass after the content if teams need it.
   // One in the project's own language is its article's, found as any other (it has no translation of that language).
@@ -480,11 +480,16 @@ async function linksTo(job: ImportJob, portal: string, html: string[]): Promise<
     if (version) {
       return `${portal}/${version.language.toLowerCase()}/docs/${version.slug ?? version.article.slug}`;
     }
-    if (key) {
-      return `${portal}${new URL(href, "https://source.invalid").pathname}`;
-    }
     const page = link && ((link.kind !== "collection" && articles.get(link.ref)) || (link.kind !== "article" && collections.get(link.ref)));
-    return page && !page.deleted ? `${portal}/docs/${page.slug}` : null;
+    if (page && !page.deleted) {
+      return `${portal}/docs/${page.slug}`;
+    }
+    // A version not here yet, whose slug isn't an article's: its old path on the portal, as it was written.
+    if (key) {
+      const url = new URL(href, "https://source.invalid");
+      return `${portal}${url.pathname}${url.search}${url.hash}`;
+    }
+    return null;
   };
 }
 

@@ -365,6 +365,21 @@ test("a German version's link to another German article comes to that version he
   expect(await prisma.importedRedirect.findFirst({ where: { projectId: project.id, from: "/de/help/articles/einrichtung" }, select: { to: true } })).toEqual({ to: `/de/docs/${german.slug}` });
 });
 
+test("a link to a later article's draft German version of the same slug goes to that article; one to a version not here keeps its query and anchor", async () => {
+  vi.stubEnv("BILLING_CONFIG", undefined);
+  fake.pageSize = 1;
+  const setup = fake.fixtures.articles.find((a) => a.id === "art_setup")!;
+  setup.locales = [...(setup.locales as object[]), { locale: "de", status: "draft", version: 1, published_version: null, published_at: null }];
+  fake.fixtures.articleTexts["art_setup:de:draft"] = { title: "Einrichtung", slug: "setup", body: "Zuerst." };
+  fake.fixtures.articleTexts["art_welcome:de:published"]!.body =
+    "Dann [Einrichtung](https://example.userjot.com/de/help/articles/setup), [fehlt](https://example.userjot.com/de/help/articles/fehlt?x=1#teil).";
+  await importParts(["docs"]);
+  const portal = await portalAddress(project.slug);
+  const setupHere = (await helpArticles()).find((a) => a.title === "Setup")!;
+  const welcome = await prisma.articleTranslation.findFirstOrThrow({ where: { projectId: project.id, language: "de", slug: "willkommen" }, select: { content: true } });
+  expect(linksIn(welcome.content)).toEqual([`${portal}/docs/${setupHere.slug}`, `${portal}/de/help/articles/fehlt?x=1#teil`]);
+});
+
 test("two versions in one language here (es, es-MX) with one slug: the first comes, and the import finishes", async () => {
   vi.stubEnv("BILLING_CONFIG", undefined);
   const setup = fake.fixtures.articles.find((a) => a.id === "art_setup")!;
