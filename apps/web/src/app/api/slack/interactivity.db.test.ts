@@ -154,10 +154,10 @@ describe("Send to Tuti", () => {
   });
 
   test("a reply is linked to its thread, and the form shows the message as people read it", async () => {
-    const reply = { ts: "1733300000.000300", thread_ts: "1733300000.000100", user: "U-OLIVE", text: "Q&amp;A page &lt; 2s, see <https://example.com/qa|the page> cc <@UDANA|dana> <@USAM> <#C1|general> by <!date^1733300000^{date_short}|Dec 4> <!here|here> in <#C2|> and <#C3>" };
+    const reply = { ts: "1733300000.000300", thread_ts: "1733300000.000100", user: "U-OLIVE", text: "Q&amp;A page &lt; 2s, see <https://example.com/qa|the page> cc <@UDANA|dana> <@USAM> <#C1|general> by <!date^1733300000^{date_short}|Dec 4> <!here|here> in <#C2|> and <#C3> ping <!subteam^S1> <!subteam^S2|@design>" };
     await send(shortcut("U-OLIVE", { team }, reply));
     const form = lastForm();
-    expect(form.blocks.find((b) => b.block_id === "details")!.element.initial_value).toBe("Q&A page < 2s, see the page cc @dana @someone #general by Dec 4 @here in #channel and #channel");
+    expect(form.blocks.find((b) => b.block_id === "details")!.element.initial_value).toBe("Q&A page < 2s, see the page cc @dana @someone #general by Dec 4 @here in #channel and #channel ping @team @design");
     await send(submission(form.private_metadata, { title: "Faster Q&A", board: "feature-requests" }));
     expect(await prisma.slackThread.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ messageTs: reply.ts, threadTs: reply.thread_ts });
   });

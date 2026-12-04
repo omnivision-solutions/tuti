@@ -232,6 +232,7 @@ function readable(text: string) {
     .replace(/<@[A-Z0-9]{1,30}(?:\|([^<>|]{0,200}))?>/g, (_, label?: string) => `@${label || "someone"}`)
     // A channel's label reads as #name; a date's or a group's (<!date^…|Dec 4>, <!subteam^…|@team>) as Slack labels it.
     .replace(/<#[^<>|]{1,200}(?:\|([^<>|]{0,200}))?>/g, (_, label?: string) => (label?.startsWith("#") ? label : `#${label || "channel"}`))
+    .replace(/<!subteam\^[^<>|]{1,200}(?:\|([^<>|]{0,200}))?>/g, (_, label?: string) => (label?.startsWith("@") ? label : `@${label || "team"}`))
     .replace(/<!(here|channel|everyone)(?:\|[^<>|]{0,200})?>/g, "@$1")
     .replace(/<![^<>|]{0,200}\|([^<>|]{0,200})>/g, "$1")
     .replace(/<([^<>|]{1,2000})\|([^<>|]{1,500})>/g, "$2")
@@ -349,7 +350,11 @@ async function post(slack: SlackConfig, install: Install, payload: Payload, orig
   } catch (error) {
     // Made already (Slack sent it again, or it was submitted twice): nothing more is made, and the form links to it.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return said(`Already on Tuti: ${(await postFrom(projectId, origin.channel, origin.ts)) ?? ""}`);
+      // Only this message's own post: any other clash is a real failure, not "already there".
+      const made = await postFrom(projectId, origin.channel, origin.ts);
+      if (made) {
+        return said(`Already on Tuti: ${made}`);
+      }
     }
     if (error instanceof OperationError) {
       return fieldErrors(error.status === 404 ? { board: error.message } : { details: error.message });
