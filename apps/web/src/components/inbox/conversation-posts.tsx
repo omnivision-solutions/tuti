@@ -50,12 +50,15 @@ function useLink(projectSlug: string, number: number) {
 export function ConversationPosts({
   projectSlug,
   number,
+  personName,
   posts,
   related,
 }: {
   projectSlug: string;
   number: number;
-  posts: { number: number; title: string; status: PostStatus }[];
+  /** Who the conversation is with: a post they voted for or posted through the AI's card (`byAi`) says so. */
+  personName: string;
+  posts: { number: number; title: string; status: PostStatus; byAi?: "vote" | "post" }[];
   related: { number: number; title: string; status: PostStatus }[];
 }) {
   const { pending, link: save } = useLink(projectSlug, number);
@@ -124,6 +127,14 @@ export function ConversationPosts({
                   <span className="flex items-center gap-2 text-xs text-muted-foreground">
                     <PostStatusBadge status={post.status} />#{post.number}
                   </span>
+                  {post.byAi && (
+                    <span className="flex items-start gap-1 text-xs text-muted-foreground [&>svg]:mt-0.5 [&>svg]:size-3 [&>svg]:shrink-0">
+                      <SparklesIcon aria-hidden />
+                      <span className="min-w-0 break-words">
+                        {post.byAi === "vote" ? "Voted" : "Posted"} by {personName} via the AI
+                      </span>
+                    </span>
+                  )}
                 </div>
                 <Button
                   variant="ghost"
