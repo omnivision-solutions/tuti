@@ -8,7 +8,7 @@ import { generateSsoSecret } from "@/server/auth/sso";
 import { widgetToken } from "@/server/auth/widget-session";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
-import { actAs, callerAs, createProject, findSimilarPosts, onPortal, signUp, type TestUser } from "@/test/helpers";
+import { actAs, callerAs, createProject, findSimilarPosts, onPortal, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 import { widgetCreatePost } from "@/test/posting";
 
@@ -387,26 +387,30 @@ test("a teammate the customer's site signs in is a reader in the widget: their c
   }
 });
 
-/** The widget's visitor nobody signed in, by the panel's own reader cookie (server/guests.ts): a guest where the project takes them. */
-test("with guests on, the widget's list says a visitor may act as a guest, and once they have, their votes and their held post, saying so, to them alone", async () => {
+/** The widget's visitor nobody signed in, by the visitor token widgetSession.guest gives (server/guests.ts): a guest where the project takes them. */
+test("with guests on, the widget makes a visitor a guest's token, and its list then shows their votes and their held post, saying so, to them alone", async () => {
   await post("Dark mode", { voteCount: 0 });
-  const as = async (reader: string) =>
-    createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${reader}` })));
-  const [sam, someoneElse] = [randomUUID(), randomUUID()];
-  const list = async (reader: string, mine = false) => (await as(reader)).widgetIdeas.list({ project: project.slug, mine });
+  // On the portal the panel is: widgetSession.* take the project from the request's host.
+  onPortalHost(project.slug);
+  const as = async (headers: Record<string, string> = {}) =>
+    createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", ...headers })));
+  const visitor = (token: string) => as({ authorization: `Visitor ${token}` });
+  const guestToken = async () => (await (await as()).widgetSession.guest({})).token;
+  const list = async (token: string, mine = false) => (await visitor(token)).widgetIdeas.list({ project: project.slug, mine });
 
-  // Off, as a project starts: as today.
-  expect(await list(sam)).toMatchObject({ guests: false, guest: false });
+  // Off, as a project starts: no token, and the list says so.
+  expect(await guestToken()).toBeNull();
+  expect(await (await as()).widgetIdeas.list({ project: project.slug })).toMatchObject({ guests: false, guest: false });
 
   await prisma.project.update({ where: { id: project.id }, data: { guestsOn: true, moderation: "GUESTS" } });
+  const [sam, someoneElse] = [(await guestToken())!, (await guestToken())!];
+  expect(sam).not.toEqual(someoneElse);
   expect(await list(sam)).toMatchObject({ guests: true, guest: false });
   // Signed in by the customer's page: not a guest.
-  const signedIn = createCaller(
-    await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", authorization: `Widget ${widgetToken(project.id, (await signUp("Fan")).id)}` })),
-  );
+  const signedIn = await as({ authorization: `Widget ${widgetToken(project.id, (await signUp("Fan")).id)}` });
   expect(await signedIn.widgetIdeas.list({ project: project.slug })).toMatchObject({ guests: false, guest: false });
 
-  const asSam = await as(sam);
+  const asSam = await visitor(sam);
   await asSam.votes.set({ project: project.slug, number: posts, voted: true, guest: { name: "Sam" } });
   const posted = await asSam.posts.create({ project: project.slug, board: "feature-requests", title: "Guest idea" });
   expect(posted.held).toBe(true);
@@ -425,4 +429,9 @@ test("with guests on, the widget's list says a visitor may act as a guest, and o
   expect(others).toMatchObject({ guests: true, guest: false });
   expect(others.ideas.map((idea) => [idea.title, idea.voted])).toEqual([["Dark mode", false]]);
   expect((await list(someoneElse, true)).ideas).toEqual([]);
+
+  // Signing in on the widget with the guest's token: what they did is the account's.
+  const signIn = await visitor(sam);
+  const { person } = await signIn.widgetSession.signIn({ token: await ssoToken() });
+  expect(await prisma.post.findFirstOrThrow({ where: { projectId: project.id, title: "Guest idea" }, select: { authorId: true } })).toEqual({ authorId: person!.id });
 });

@@ -593,6 +593,7 @@ import {
   getWidgetIdeaNews,
   listWidgetIdeas,
   myChangelogReactions,
+  widgetGuest,
   widgetSignIn,
   widgetSignOut,
 } from "./widget-panel";
@@ -693,6 +694,7 @@ export const all = [
   sendWidgetMessage,
   askWidgetPerson,
   confirmWidgetCard,
+  widgetGuest,
   widgetSignIn,
   widgetSignOut,
   listWidgetIdeas,

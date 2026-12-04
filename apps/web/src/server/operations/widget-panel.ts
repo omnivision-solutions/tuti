@@ -10,6 +10,7 @@ import { REACTIONS, type Reaction } from "@/lib/reactions";
 
 import { WIDGET_READER_COOKIE } from "../auth/portal-readers";
 import { verifySsoToken } from "../auth/sso";
+import { newVisitor } from "../auth/visitor-session";
 import { widgetToken } from "../auth/widget-session";
 import { existingGuest, guestsOn, handOverGuests } from "../guests";
 import { canActIn } from "../membership";
@@ -101,6 +102,24 @@ export const widgetSignOut = defineOperation({
     (await cookies()).set(WIDGET_READER_COOKIE, "", { ...readerCookie, maxAge: 0 });
     return {};
   },
+});
+
+/**
+ * A guest's key in the widget (server/guests.ts): a new visitor token, which the panel keeps in its own storage and sends
+ * with what it does as a guest (a cookie in its frame is third-party, blocked or partitioned). None where the project
+ * doesn't take guests. It's only who they'd be: nothing exists until they act, within the guests' limits.
+ */
+export const widgetGuest = defineOperation({
+  name: "widgetSession.guest",
+  title: "Start as a guest in the widget",
+  summary: "A visitor token for someone acting as a guest in the widget, on the portal the request came to, where it takes guests.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "public",
+  input: z.object({}),
+  output: z.object({ token: z.string().nullable() }),
+  run: async ({ projectId }) => ({ token: projectId && (await guestsOn(projectId)) ? newVisitor(projectId).token : null }),
 });
 
 /**

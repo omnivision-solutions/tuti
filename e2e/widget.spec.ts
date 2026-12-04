@@ -353,7 +353,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(widget.getByText("Feedback posted")).toBeVisible();
   await checkpoint(ada, "widget-posted");
   // Mine: what she posted and voted for.
-  await widget.getByRole("button", { name: "Mine" }).click();
+  await widget.getByRole("button", { name: "Mine", exact: true }).click();
   await expect(ideas.getByRole("link")).toHaveText(["Export to CSV", "Dark mode"]);
   // Each with where it stands.
   await expect(ideas.getByRole("listitem").first()).toContainText("Open");
@@ -455,7 +455,7 @@ test("a customer's site signs its users in to the widget with SSO, and they post
     }
     await route.continue();
   });
-  await widget.getByRole("button", { name: "Mine" }).click();
+  await widget.getByRole("button", { name: "Mine", exact: true }).click();
   await expect(ideas).toHaveAttribute("aria-busy", "true");
   await expect(ideas.getByRole("link")).toHaveCount(0);
   await checkpoint(visitor, "widget-feedback-mine-loading");
@@ -493,7 +493,7 @@ test("a customer's site signs its users in to the widget with SSO, and they post
   // A list that can't load says so, rather than looking empty.
   const failing = PANEL_CALLS;
   await visitor.route(failing, (route) => (callsTrpc(route.request(), "widgetIdeas.list") ? route.abort() : route.continue()));
-  await widget.getByRole("button", { name: "Mine" }).click();
+  await widget.getByRole("button", { name: "Mine", exact: true }).click();
   await expect(ideas.getByText("Couldn't load the ideas")).toBeVisible();
   await visitor.unroute(failing);
 
@@ -3840,19 +3840,36 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   const darkMode = ideas.getByRole("listitem").filter({ hasText: "Dark mode" });
   await darkMode.getByRole("button", { name: "Upvote (1 vote)" }).click();
   const asking = panel.getByRole("dialog", { name: "Vote as a guest" });
+  // Signing in instead is on the portal, in a new tab: the panel signs in only by the customer's page.
+  await expect(asking.getByRole("link", { name: "Sign in" })).toHaveAttribute("target", "_blank");
   await asking.getByLabel("Name (optional)").fill("Sam Guest");
   await checkpoint(visitor, "widget-vote-as-guest", { fullPage: false });
+  // The count shows at once; the vote's answer makes them a known guest.
+  const voted = visitor.waitForResponse((response) => callsTrpc(response.request(), "votes.set"));
   await asking.getByRole("button", { name: "Upvote" }).click();
   await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+  expect((await voted).ok()).toBe(true);
 
   // Known now: posting asks nothing more. Their post is held, and says so to them.
-  await panel.getByLabel("Title").fill("Offline mode");
-  await expect(panel.getByLabel("Name (optional)")).toBeHidden();
+  const suggest = panel.getByRole("region", { name: "Suggest an idea" });
+  await suggest.getByLabel("Title").fill("Offline mode");
+  await expect(suggest.getByLabel("Name (optional)")).toBeHidden();
   await panel.getByRole("button", { name: "Submit post" }).click();
   await expect(panel.getByText("Sent for approval")).toBeVisible();
   const offline = ideas.getByRole("listitem").filter({ hasText: "Offline mode" });
   await expect(offline.getByText("Waiting for approval")).toBeVisible();
   await checkpoint(visitor, "widget-held-post", { toasts: false });
+  // Mine: what they posted and voted for.
+  await panel.getByRole("button", { name: "Mine", exact: true }).click();
+  await expect(offline).toBeVisible();
+  await expect(darkMode).toBeVisible();
+
+  // Still theirs after a reload: the panel keeps the guest's token.
+  await visitor.reload();
+  await visitor.getByRole("button", { name: "Feedback" }).click();
+  await panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
+  await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+  await expect(offline.getByText("Waiting for approval")).toBeVisible();
 
   // Another visitor, on a phone, doesn't see it, and their first post asks for a name and email in the form.
   const other = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();

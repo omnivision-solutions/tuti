@@ -27,11 +27,11 @@ import { GuestFields, guestDetailsOf } from "@/components/guest-details";
 const SUGGEST_DELAY_MS = 300;
 
 /**
- * The posts like `title` (posts.similar), as the widget's person where it has one (widgetCall), else whoever's reading
- * the portal. None when the call fails or is refused (a title too long to search, a reader no longer let in), as before.
+ * The posts like `title` (posts.similar), as the widget's person where it has one (widgetCall), else its guest (their
+ * visitor token), else whoever's reading the portal. None when the call fails or is refused (a title too long to search, a reader no longer let in), as before.
  */
-const similarTo = (client: ReturnType<typeof useTRPCClient>, project: string, title: string, widgetToken: string | null | undefined): Promise<SimilarPost[]> =>
-  client.posts.similar.mutate({ project, title }, widgetCall(widgetToken)).then(
+const similarTo = (client: ReturnType<typeof useTRPCClient>, project: string, title: string, widgetToken: string | null | undefined, guestToken: string | null): Promise<SimilarPost[]> =>
+  client.posts.similar.mutate({ project, title }, widgetCall(widgetToken, guestToken)).then(
     ({ posts }) => posts,
     () => [],
   );
@@ -74,6 +74,8 @@ export function NewPostForm({
   onSimilar,
   screenshots = false,
   guest,
+  widgetGuest,
+  widgetGuestToken,
 }: Placeholders & {
   projectSlug: string;
   boardSlug: string;
@@ -105,6 +107,10 @@ export function NewPostForm({
    * their name and email (both optional); `known`: as the guest they are.
    */
   guest?: "ask" | "known";
+  /** In the widget, as a guest: their visitor token (server/guests.ts), made on first use; posted and uploaded with it. */
+  widgetGuest?: () => Promise<string | null>;
+  /** That token, once they have one: similar posts say whether the guest voted for them. */
+  widgetGuestToken?: string | null;
 }) {
   const at = usePortalHref();
   // In the page's language: signing in comes back to it.
@@ -128,6 +134,7 @@ export function NewPostForm({
   const latestQuery = useRef(0);
   // The title last looked for (prefilled, or typed).
   const searched = useRef(defaultTitle ?? "");
+  const guestToken = widgetToken ? null : (widgetGuestToken ?? null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // Back to this page after signing in, its filters kept and the title in the box (read when it's sent,
@@ -155,13 +162,15 @@ export function NewPostForm({
       const field = formData.get(name);
       return typeof field === "string" ? field : undefined;
     };
+    // As the widget's guest (their visitor token), else its person's token or the page's session.
+    const as = guest && widgetGuest && !widgetToken ? widgetCall(null, await widgetGuest()) : widgetCall(widgetToken);
     let content = value("content") || undefined;
     if (shot) {
       const file = new File([shot.blob], `screenshot.${shot.blob.type.split("/")[1]}`, { type: shot.blob.type });
       const uploaded =
         uploadedShot.current?.shot === shot
           ? uploadedShot.current
-          : await uploadImage(client, projectSlug, file, widgetCall(widgetToken)).catch(() => ({ error: "", reason: "failed" as const }));
+          : await uploadImage(client, projectSlug, file, as).catch(() => ({ error: "", reason: "failed" as const }));
       if ("error" in uploaded) {
         // The server's refusal (a limit) in its words; anything else, ours.
         return { error: uploaded.reason ? widget("couldntUpload") : uploaded.error };
@@ -175,7 +184,7 @@ export function NewPostForm({
     const result: FormState & { held?: boolean } = await client.posts.create
       .mutate(
         { project: projectSlug, board: boardSlug, title: value("title") ?? "", content, body: value("body"), ...(guest && { guest: guestDetailsOf(formData) }) },
-        widgetCall(widgetToken),
+        as,
       )
       .then(
         ({ held }) => ({ held }),
@@ -221,12 +230,12 @@ export function NewPostForm({
     clearTimeout(timer.current);
     const query = ++latestQuery.current;
     const sent = performance.now();
-    void similarTo(client, projectSlug, title, widgetToken).then((posts) => {
+    void similarTo(client, projectSlug, title, widgetToken, guestToken).then((posts) => {
       if (query === latestQuery.current) {
         found(posts, sent);
       }
     });
-  }, [client, projectSlug, widgetToken]);
+  }, [client, projectSlug, widgetToken, guestToken]);
 
   // Look for similar posts once typing pauses; ignore replies to older queries.
   const suggest = (title: string) => {
@@ -239,7 +248,7 @@ export function NewPostForm({
     }
     timer.current = setTimeout(async () => {
       const sent = performance.now();
-      const posts = await similarTo(client, projectSlug, title, widgetToken);
+      const posts = await similarTo(client, projectSlug, title, widgetToken, guestToken);
       if (query === latestQuery.current) {
         setSimilar(posts);
         onSimilar?.(posts, sent);

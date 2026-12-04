@@ -2028,6 +2028,8 @@ const PUBLIC_PROCEDURES = {
   "signInLinks.send": (caller: Caller) => caller.signInLinks.send({ email: `e2e-${crypto.randomUUID()}@example.com`, next: "/" }),
   // A dead token: back to the sign-in page (the emailed token is the permission; see sign-in-link.db.test.ts).
   "signInLinks.confirm": (caller: Caller) => caller.signInLinks.confirm({ token: "not-a-token", next: "/" }),
+  // A visitor token for a guest only where the project takes guests (none here); it's who they'd be, nothing more (see widget.db.test.ts).
+  "widgetSession.guest": (caller: Caller) => caller.widgetSession.guest({}),
   // A dead token signs nobody in (see widget.db.test.ts); signing out only clears the caller's own cookie.
   "widgetSession.signIn": (caller: Caller) => caller.widgetSession.signIn({ token: "not-a-jwt" }),
   "widgetSession.signOut": (caller: Caller) => caller.widgetSession.signOut({}),

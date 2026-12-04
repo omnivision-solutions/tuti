@@ -1,7 +1,7 @@
 "use client";
 
 import type { MediaUrls } from "@tuti/content";
-import { startTransition, useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 
 import { EmptyState } from "@/components/empty-state";
@@ -27,6 +27,38 @@ type SignedIn = { id: string; token: string; name: string; named: boolean; email
 
 type SignInResult = { signedIn: SignedIn } | { error: string } | { signedOut: true } | { pending: true } | { signingOut: true };
 
+
+/**
+ * A guest's visitor token (widgetSession.guest), in the panel's own storage (partitioned per embedding site; the
+ * customer's page can't read it), and in memory too where storage is blocked. Its own, not Messages' visitor's: that one
+ * comes with an email. Forgotten a day before the token expires (30 days): they're a new guest then.
+ */
+const guestTokens = {
+  key: (projectSlug: string) => `tuti:guest:${projectSlug}`,
+  memory: new Map<string, string>(),
+  read(projectSlug: string): string | null {
+    const key = guestTokens.key(projectSlug);
+    let raw: string | null = null;
+    try {
+      raw = window.localStorage.getItem(key);
+    } catch {}
+    try {
+      const { token, at } = JSON.parse(raw ?? guestTokens.memory.get(key) ?? "null") ?? {};
+      return typeof token === "string" && Date.now() - at < 29 * 86_400_000 ? token : null;
+    } catch {
+      return null;
+    }
+  },
+  write(projectSlug: string, token: string) {
+    const key = guestTokens.key(projectSlug);
+    const raw = JSON.stringify({ token, at: Date.now() });
+    guestTokens.memory.set(key, raw);
+    try {
+      window.localStorage.setItem(key, raw);
+    } catch {}
+  },
+};
+const unchanging = () => () => {};
 
 /** A sign-in exchange that failed (the network, the server): said in the panel's language where it's shown. */
 const SIGN_IN_FAILED = "sign-in-failed";
@@ -74,7 +106,8 @@ function onIdentify(event: MessageEvent) {
   exchange(
     // A failed exchange (the network, the server) signs nobody in, not whoever was before.
     () =>
-      client.widgetSession.signIn.mutate({ token }, alone).then(
+      // With their guest's token, if they've been one here: what the guest did becomes theirs (server/guests.ts).
+      client.widgetSession.signIn.mutate({ token }, { context: { ...widgetCall(null, guestTokens.read(first.projectSlug)).context, alone: true } }).then(
         ({ person, refused }) => person ?? { error: refused ?? SIGN_IN_FAILED },
         () => ({ error: SIGN_IN_FAILED }),
       ),
@@ -227,6 +260,23 @@ export function WidgetFeedback({
   const viewer = portalSignedIn || !!signedIn;
   // As the list last answered; known once they've voted as one.
   const [guests, setGuests] = useState(initialGuests);
+  // Their guest's visitor token: kept from before (none as the page is read), or made on their first vote or post.
+  const storedGuest = useSyncExternalStore(unchanging, () => guestTokens.read(projectSlug), () => null);
+  const [madeGuest, setMadeGuest] = useState<string | null>(null);
+  const guestToken = madeGuest ?? storedGuest;
+  const making = useRef<Promise<string | null> | null>(null);
+  const widgetGuest = () =>
+    guestToken
+      ? Promise.resolve(guestToken)
+      : (making.current ??= client.widgetSession.guest.mutate({}, alone).then(({ token: made }) => {
+          if (made) {
+            guestTokens.write(projectSlug, made);
+            setMadeGuest(made);
+          }
+          return made;
+        }));
+  // Each call as the page's person (their token), else as their guest's token where they have one.
+  const as = (guestNow = guestToken) => widgetCall(token, token ? null : guestNow);
   // Nobody's signed in (as far as the page said, or didn't within its time), and guests are welcome: they act as one.
   const guest = known && !viewer ? guests : undefined;
   // Who votes here: what's known of their votes is theirs only.
@@ -248,11 +298,11 @@ export function WidgetFeedback({
   // Bumped after each post, to list it.
   const [posted, setPosted] = useState(0);
   const latest = useRef(0);
-  const listed = useRef(`${null}:${false}:0`);
+  const listed = useRef(`${null}:${null}:${false}:0`);
 
   // Again for whoever the page signs in (their votes), for Mine, and after posting; replies to older asks are ignored.
   useEffect(() => {
-    const key = `${token}:${mine}:${posted}`;
+    const key = `${token}:${guestToken}:${mine}:${posted}`;
     if (key === listed.current) {
       return;
     }
@@ -260,18 +310,19 @@ export function WidgetFeedback({
     const ask = ++latest.current;
     const at = identity;
     const sent = performance.now();
-    client.widgetIdeas.list.query({ project: projectSlug, mine }, widgetCall(token)).then(
+    client.widgetIdeas.list.query({ project: projectSlug, mine }, as()).then(
       ({ ideas: found, guests: on, guest: been }) => {
         if (ask === latest.current) {
           setList({ for: `${token}:${mine}`, ideas: found });
-          setGuests(on ? (been ? "known" : "ask") : undefined);
+          // Known stays known: an answer read before their first vote came back doesn't ask again.
+          setGuests((before) => (on ? (been || before === "known" ? "known" : "ask") : undefined));
           answered(at, found, sent);
         }
       },
       () => ask === latest.current && setList({ for: `${token}:${mine}`, ideas: [], failed: true }),
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `identity` changes with `token`; `answered` only sets state.
-  }, [projectSlug, token, mine, posted]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `identity` changes with `token`; `answered` only sets state; `as` with the tokens.
+  }, [projectSlug, token, guestToken, mine, posted]);
   // Until the list asked for comes, or while someone's being signed in, nobody's list (or votes) shows.
   const loading = pending || list.for !== `${token}:${mine}`;
 
@@ -289,7 +340,7 @@ export function WidgetFeedback({
         vote={async (voted, details) => {
           const at = identity;
           // As the widget's person: their token, or (on the portal's own site) its signed-in session; else as a guest.
-          return client.votes.set.mutate({ project: projectSlug, number: post.number, voted, ...(details && { guest: details }) }, widgetCall(token)).then(
+          return client.votes.set.mutate({ project: projectSlug, number: post.number, voted, ...(details && { guest: details }) }, as(guest ? await widgetGuest() : null)).then(
             (result) => {
               answered(at, [{ id: post.id, voteCount: result.votes, voted }], performance.now());
               if (guest) {
@@ -322,6 +373,8 @@ export function WidgetFeedback({
           collapsible
           signedOut={!viewer && !guest}
           guest={guest}
+          widgetGuest={widgetGuest}
+          widgetGuestToken={guestToken}
           onPosted={() => setPosted((n) => n + 1)}
           similarVote={(post) => voteFor({ ...post, board: { slug: post.boardSlug } })}
           widgetToken={token}
