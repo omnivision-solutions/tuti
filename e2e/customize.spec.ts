@@ -619,3 +619,33 @@ test("on a laptop a Portal settings page fits the window, and each side scrolls 
   await owner.getByRole("figure", { name: "Widget preview" }).scrollIntoViewIfNeeded();
   await checkpoint(owner, "customize-widget-phone-preview", { fullPage: false });
 });
+
+test("a broken link's \"Add redirect\" opens Redirects with its old address filled in", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  const article = await api("/articles", { title: "Billing", body: "Billing." });
+  await api(`/articles/${article.slug}/publish`, {});
+
+  // The link's shape (redirectLink): the old address, and the Redirects card.
+  await owner.goto(`/app/${slug}/settings/domain?redirect=/docs/old-article#redirects`);
+  await expect(owner.getByLabel("Old address")).toHaveValue("/docs/old-article");
+  await expect(owner.getByLabel("New address")).toBeFocused();
+  await owner.keyboard.type(`/docs/${article.slug}`);
+  await checkpoint(owner, "redirect-prefilled");
+  await owner.keyboard.press("Enter");
+  await expect(owner.getByText("Redirect added")).toBeVisible();
+  await expect(owner.getByRole("list", { name: "Redirects" })).toContainText("/docs/old-article");
+  // Saved, the form is empty again: what the link filled in doesn't come back.
+  await expect(owner.getByLabel("Old address")).toHaveValue("");
+  // On a phone too.
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await owner.goto(`/app/${slug}/settings/domain?redirect=/docs/another-one#redirects`);
+  await expect(owner.getByLabel("Old address")).toHaveValue("/docs/another-one");
+  await expect(owner.getByLabel("New address")).toBeFocused();
+  await expect(owner.getByLabel("New address")).toBeInViewport();
+  await checkpoint(owner, "redirect-prefilled-phone");
+  // That the portal then sends visitors on is the journey above's.
+});

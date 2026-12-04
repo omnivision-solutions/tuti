@@ -6,6 +6,7 @@ import { Pane, PaneBody, PaneHeader } from "@/components/pane";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { timeAgo } from "@/lib/format";
+import { missingPagePath, redirectLink } from "@/lib/redirect-link";
 import { isAdminRole } from "@/lib/roles";
 import { serverCaller } from "@/server/trpc/server";
 
@@ -61,9 +62,8 @@ export default async function ReportingBrokenLinksPage(props: PageProps<"/app/[p
                           >
                             Edit article
                           </Link>
-                          {/* BL3 fills the redirect's old address in from here. */}
                           {admin && link.kind === "internal" && (
-                            <Link href={`/app/${slug}/settings/domain`} aria-label={`Add redirect for ${link.url}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                            <Link href={redirectLink(slug, missingPagePath(link.url))} aria-label={`Add redirect for ${link.url}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
                               Add redirect
                             </Link>
                           )}

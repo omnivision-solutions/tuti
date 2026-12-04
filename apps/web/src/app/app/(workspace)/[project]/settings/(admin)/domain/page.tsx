@@ -8,6 +8,7 @@ import { SettingsPane } from "@/components/settings-card";
 import { customDomainTarget } from "@/lib/custom-domains";
 import { portalUrl } from "@/lib/hosts";
 import { MAX_REDIRECTS } from "@/lib/portal-redirects";
+import { redirectPrefill } from "@/lib/redirect-link";
 import { upgradePrompt } from "@/lib/upgrade-prompt";
 import { serverCaller } from "@/server/trpc/server";
 
@@ -19,6 +20,8 @@ export const metadata: Metadata = { title: "Domain · Settings" };
  */
 export default async function DomainSettingsPage(props: PageProps<"/app/[project]/settings/domain">) {
   const { project: slug } = await props.params;
+  // From Broken links' "Add redirect" (redirectLink): the new redirect's old address.
+  const prefill = redirectPrefill((await props.searchParams).redirect);
   const trpc = await serverCaller();
   // Owners and admins only (settings.domain): anyone else gets a 404.
   const [{ domain }, { site }, plan, { redirects, imported }] = await Promise.all([
@@ -61,7 +64,7 @@ export default async function DomainSettingsPage(props: PageProps<"/app/[project
         protocol={portal.protocol}
         oneClick={oneClick}
       />
-      <RedirectsSettings projectSlug={slug} redirects={redirects} max={MAX_REDIRECTS} imported={imported} />
+      <RedirectsSettings projectSlug={slug} redirects={redirects} max={MAX_REDIRECTS} imported={imported} prefill={prefill} />
     </SettingsPane>
   );
 }

@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
  * at the title's right (`action`). `info`: what the card's rule is, behind an ⓘ beside its title.
  */
 export function SettingsCard({
+  id,
   title,
   count,
   description,
@@ -19,6 +20,7 @@ export function SettingsCard({
   children,
   className,
 }: {
+  id?: string;
   title?: ReactNode;
   count?: number;
   description?: ReactNode;
@@ -28,7 +30,7 @@ export function SettingsCard({
   className?: string;
 }) {
   return (
-    <section className={cn("flex flex-col gap-2", className)}>
+    <section id={id} className={cn("flex flex-col gap-2", className)}>
       {title && (
         <div className="flex items-end justify-between gap-3">
           <div className="flex min-w-0 flex-col">

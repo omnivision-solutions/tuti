@@ -27,9 +27,25 @@ import type { FormState } from "@/server/form-state";
 type Redirect = { id: string; from: string; to: string };
 
 const OLD_ADDRESS = "redirect-from";
+const NEW_ADDRESS = "redirect-to";
 
-/** Settings → Domain → Redirects (see the redirects.* operations): old addresses on the portal, and where they now go. */
-export function RedirectsSettings({ projectSlug, redirects, max, imported }: { projectSlug: string; redirects: Redirect[]; max: number; imported: number }) {
+/**
+ * Settings → Domain → Redirects (see the redirects.* operations): old addresses on the portal, and where they now go.
+ * `prefill`: an old address to fill in (redirectLink's), with focus on the new one.
+ */
+export function RedirectsSettings({
+  projectSlug,
+  redirects,
+  max,
+  imported,
+  prefill,
+}: {
+  projectSlug: string;
+  redirects: Redirect[];
+  max: number;
+  imported: number;
+  prefill?: string | null;
+}) {
   const preview = usePreview();
   const trpc = useTRPCClient();
   const form = useRef<HTMLFormElement>(null);
@@ -54,8 +70,17 @@ export function RedirectsSettings({ projectSlug, redirects, max, imported }: { p
     }
     count.current = { own: redirects.length, imported };
   }, [redirects.length, imported]);
+  // Set, not a defaultValue: the form's reset after saving it empties the field.
+  useEffect(() => {
+    const from = form.current?.elements.namedItem("from");
+    if (prefill && from instanceof HTMLInputElement) {
+      from.value = prefill;
+      document.getElementById(NEW_ADDRESS)?.focus();
+    }
+  }, [prefill]);
   return (
     <SettingsCard
+      id="redirects"
       title={
         <>
           Redirects{" "}
@@ -94,11 +119,11 @@ export function RedirectsSettings({ projectSlug, redirects, max, imported }: { p
             className="min-w-0 @min-[34rem]/settings:flex-1"
           />
           <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground @max-[34rem]/settings:hidden" />
-          <label htmlFor="redirect-to" className="text-sm font-medium @min-[34rem]/settings:sr-only">
+          <label htmlFor={NEW_ADDRESS} className="text-sm font-medium @min-[34rem]/settings:sr-only">
             New address
           </label>
           <Input
-            id="redirect-to"
+            id={NEW_ADDRESS}
             name="to"
             required
             maxLength={2000}
