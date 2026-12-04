@@ -120,4 +120,6 @@ test("a changelog's video link alone in its paragraph becomes an embed; one in a
   expect(html.match(/<iframe /g)).toHaveLength(1);
   expect(html).toContain(`<code class="language-md">${link}`);
   expect(html).toContain('See <a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ">Video</a> here.');
+  // Indented four spaces: a code block too.
+  expect(userjotMarkdown(`Code:\n\n    ${link}\n`)).toBe(`<p>Code:</p>\n<pre><code>${link}\n</code></pre>\n`);
 });
