@@ -1,9 +1,11 @@
 import { Prisma, prisma } from "@tuti/db";
+import { portalPostUrl } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 
 import { openSlackToken, type SlackConfig, slackApi, slackConfig, verifySlackRequest } from "@/lib/slack";
 import { createPostAlong, MAX_POST_TITLE } from "@/server/operations/create";
 import { OperationError } from "@/server/operations/define";
+import { projectPortal } from "@/server/operations/read";
 import { upsertProjectUser } from "@/server/project-users";
 
 /**
@@ -124,7 +126,8 @@ async function authorOf(slack: SlackConfig, install: Install, slackUserId: strin
   if (!user) {
     throw new Error("Slack didn't answer users.info for a message's author");
   }
-  const email = user.profile?.email?.trim().toLowerCase() || null;
+  // Someone from a shared channel's other organisation: their address is their organisation's word, not this workspace's.
+  const email = (!user.is_stranger && user.profile?.email?.trim().toLowerCase()) || null;
   if (email) {
     const member = await memberByEmail(install.projectId, email);
     if (member) {
@@ -158,6 +161,43 @@ async function replyPrivately(payload: Payload, text: string) {
 
 const plain = (text: string) => ({ type: "plain_text", text });
 
+/** Text in Slack's mrkdwn, as Slack escapes it. */
+const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+/** The post made from a message already, as a mrkdwn link, or null. */
+async function postFrom(projectId: string, channel: string, ts: string) {
+  const thread = await prisma.slackThread.findUnique({
+    where: { projectId_channelId_messageTs: { projectId, channelId: channel, messageTs: ts } },
+    select: { post: { select: { title: true, number: true, board: { select: { slug: true } } } } },
+  });
+  return thread ? `<${portalPostUrl(await projectPortal(projectId), thread.post)}|${escape(thread.post.title)}>` : null;
+}
+
+/**
+ * A message's text as people read it: Slack's escapes undone, links as their label (or address), and mentions as the
+ * names Slack gives (a channel's or a group's, its name; anyone Slack doesn't name, "someone").
+ */
+async function readable(slack: SlackConfig, install: Install, text: string) {
+  const ids = [...new Set([...text.matchAll(/<@([A-Z0-9]+)(?:\|[^>]*)?>/g)].map((match) => match[1]!))].slice(0, 10);
+  const names = new Map(
+    await Promise.all(
+      ids.map(async (id) => {
+        const user = await userInfo(slack, install, id).catch(() => null);
+        return [id, user?.real_name || user?.profile?.real_name || "someone"] as const;
+      }),
+    ),
+  );
+  return text
+    .replace(/<@([A-Z0-9]+)(?:\|[^>]*)?>/g, (_, id: string) => `@${names.get(id) ?? "someone"}`)
+    .replace(/<[#!][^>|]*\|([^>]*)>/g, (_, label: string) => (label.startsWith("@") || label.startsWith("#") ? label : `#${label}`))
+    .replace(/<!(here|channel|everyone)>/g, "@$1")
+    .replace(/<([^>|]+)\|([^>]+)>/g, "$2")
+    .replace(/<([^>]+)>/g, "$1")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&");
+}
+
 /** "Send to Tuti" on a message: the form, for a teammate; anyone else is told they can't. */
 async function openForm(slack: SlackConfig, install: Install, payload: Payload) {
   const { message, channel, trigger_id: trigger } = payload;
@@ -168,9 +208,14 @@ async function openForm(slack: SlackConfig, install: Install, payload: Payload) 
     await replyPrivately(payload, REFUSED);
     return new Response(null, { status: 200 });
   }
+  const made = await postFrom(install.projectId, channel.id, message.ts);
+  if (made) {
+    await replyPrivately(payload, `Already on Tuti: ${made}`);
+    return new Response(null, { status: 200 });
+  }
   const boards = await prisma.board.findMany({ where: { projectId: install.projectId }, orderBy: { createdAt: "asc" }, select: { slug: true, name: true }, take: 100 });
   const options = boards.map((board) => ({ text: plain(board.name.slice(0, 75)), value: board.slug }));
-  const text = message.text ?? "";
+  const text = await readable(slack, install, message.text ?? "");
   const title = text.split("\n").find((line) => line.trim())?.trim().slice(0, MAX_POST_TITLE);
   const origin: Origin = { channel: channel.id, ts: message.ts, thread: message.thread_ts ?? message.ts, author: message.user ?? null };
   const view = {
@@ -224,20 +269,18 @@ async function submit(slack: SlackConfig, install: Install, payload: Payload) {
       await tx.slackThread.create({ data: { projectId, postId, teamId: install.teamId, channelId: origin.channel, messageTs: origin.ts, threadTs: origin.thread } });
     }));
   } catch (error) {
-    // Made already (Slack sent it again, or it was submitted twice): the form closes, and nothing more is made.
+    // Made already (Slack sent it again, or it was submitted twice): nothing more is made, and the form links to it.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return new Response(null, { status: 200 });
+      return posted(`Already on Tuti: ${(await postFrom(projectId, origin.channel, origin.ts)) ?? ""}`);
     }
     if (error instanceof OperationError) {
       return fieldErrors(error.status === 404 ? { board: error.message } : { details: error.message });
     }
     throw error;
   }
-  return Response.json({
-    response_action: "update",
-    view: { type: "modal", title: plain("Send to Tuti"), close: plain("Done"), blocks: [{ type: "section", text: { type: "mrkdwn", text: `Posted: <${url}|${escape(title)}>` } }] },
-  });
+  return posted(`Posted: <${url}|${escape(title)}>`);
 }
 
-/** Text in Slack's mrkdwn, as Slack escapes it. */
-const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+/** The form, once its post is made: where it is. */
+const posted = (text: string) =>
+  Response.json({ response_action: "update", view: { type: "modal", title: plain("Send to Tuti"), close: plain("Done"), blocks: [{ type: "section", text: { type: "mrkdwn", text } }] } });

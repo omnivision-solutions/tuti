@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
+import { upsertProjectUser } from "@tuti/jobs";
 import { type FakeSlackInstall, type SlackFake, signSlackRequest, startSlackFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -51,10 +52,11 @@ async function send(payload: object, { secret = slack.env.SLACK_SIGNING_SECRET, 
   return interactivity(new Request("http://tuti.localhost:3100/api/slack/interactivity", { method: "POST", body, headers }));
 }
 
-const MESSAGE = { ts: "1733300000.000100", user: "U-CUSTOMER", text: "Dark mode please\nThe dashboard is too bright at night." };
+type Message = { ts: string; thread_ts?: string; user?: string; text?: string };
+const MESSAGE: Message = { ts: "1733300000.000100", user: "U-CUSTOMER", text: "Dark mode please\nThe dashboard is too bright at night." };
 
-/** "Send to Tuti" on MESSAGE, run by `user` from workspace `from` (an organisation's id too, for an org-wide install). */
-const shortcut = (user = "U-OLIVE", from: { team?: string; enterprise?: string } = { team }) => ({
+/** "Send to Tuti" on `message`, run by `user` from workspace `from` (an organisation's id too, for an org-wide install). */
+const shortcut = (user = "U-OLIVE", from: { team?: string; enterprise?: string } = { team }, message = MESSAGE) => ({
   type: "message_action",
   callback_id: "send_to_tuti",
   trigger_id: `trigger-${randomUUID()}`,
@@ -63,7 +65,7 @@ const shortcut = (user = "U-OLIVE", from: { team?: string; enterprise?: string }
   enterprise: from.enterprise ? { id: from.enterprise } : null,
   user: { id: user },
   channel: { id: "C-FEEDBACK" },
-  message: MESSAGE,
+  message,
 });
 
 const viewsOpened = () => slack.calls.filter((c) => c.method === "views.open");
@@ -91,6 +93,8 @@ const submission = (metadata: string, fields: { title: string; board: string; de
 
 describe("Send to Tuti", () => {
   test("a message becomes a post on the picked board, as its author, linked to the message, once", async () => {
+    // Held for approval from anyone outside the team, but a teammate sent it.
+    await prisma.project.update({ where: { id: project.id }, data: { moderation: "EVERYONE_OUTSIDE_TEAM" } });
     await prisma.board.create({ data: { projectId: project.id, slug: "bugs", name: "Bugs" } });
     slack.users.set("U-CUSTOMER", { email: "e2e-casey@example.com", name: "Casey Customer" });
     expect((await send(shortcut())).status).toBe(200);
@@ -99,10 +103,18 @@ describe("Send to Tuti", () => {
     expect(form.blocks.find((b) => b.block_id === "details")!.element.initial_value).toBe(MESSAGE.text);
 
     const submit = () => send(submission(form.private_metadata, { title: "Dark mode", board: "bugs", details: "Too bright at night" }));
-    const answer = (await (await submit()).json()) as { response_action: string };
-    expect(answer.response_action).toBe("update");
-    // Sent again (Slack retrying, or submitted twice): nothing more is made.
-    expect((await submit()).status).toBe(200);
+    const shown = async (response: Response) => {
+      const answer = (await response.json()) as { response_action: string; view: { blocks: { text: { text: string } }[] } };
+      expect(answer.response_action).toBe("update");
+      return answer.view.blocks[0]!.text.text;
+    };
+    expect(await shown(await submit())).toMatch(/^Posted: <https?:\/\/[^|]+\/feedback\/bugs\/dark-mode-1\|Dark mode>$/);
+    // Sent again (Slack retrying, or submitted twice): nothing more is made, and the form says where it is.
+    expect(await shown(await submit())).toMatch(/^Already on Tuti: <[^|]+\|Dark mode>$/);
+    // Sent to Tuti again later: no form, just where it is.
+    await send(shortcut());
+    expect(viewsOpened()).toHaveLength(1);
+    expect(slack.responses.at(-1)).toMatchObject({ response_type: "ephemeral", text: expect.stringMatching(/^Already on Tuti: <[^|]+\|Dark mode>$/) });
 
     const posts = await prisma.post.findMany({ where: { projectId: project.id }, include: { board: true, author: true, slackThread: true } });
     expect(posts).toHaveLength(1);
@@ -111,11 +123,38 @@ describe("Send to Tuti", () => {
     expect(await prisma.ssoIdentity.findFirst({ where: { projectId: project.id, userId: posts[0]!.authorId } })).toMatchObject({ externalId: "slack:U-CUSTOMER", email: "e2e-casey@example.com" });
   });
 
-  test("a message's author already known by their Slack email (a teammate, or the project's user) is them", async () => {
-    slack.users.set("U-CUSTOMER", { email: owner.email, name: "Someone" });
-    await send(shortcut());
-    await send(submission(lastForm().private_metadata, { title: "Dark mode", board: "feature-requests" }));
-    expect(await prisma.post.findFirstOrThrow({ where: { projectId: project.id }, select: { authorId: true } })).toEqual({ authorId: owner.id });
+  test("the message's author: a teammate or the project's user by their Slack email (never an imported lead's), a bot's message the teammate's", async () => {
+    const userWith = (externalId: string, email: string) => upsertProjectUser(project.id, externalId, { email });
+    const customer = await userWith("app-casey", "e2e-casey@example.com");
+    const lead = await userWith("lead-lee", "e2e-lee@example.com");
+    await prisma.importedRecord.create({ data: { projectId: project.id, source: "FEATUREBASE", kind: "lead", externalId: "lee", localId: lead } });
+    slack.users.set("U-TEAMMATE", { email: owner.email });
+    slack.users.set("U-CASEY", { email: "e2e-casey@example.com" });
+    slack.users.set("U-LEE", { email: "e2e-lee@example.com", name: "Lee" });
+    // From a shared channel's other organisation, with the customer's address: not taken for them.
+    slack.users.set("U-OUTSIDE", { email: "e2e-casey@example.com", name: "Otto", external: true });
+    const authorOf = async (n: number, user?: string) => {
+      await send(shortcut("U-OLIVE", { team }, { ts: `1733300000.00020${n}`, user, text: `Message ${n}` }));
+      await send(submission(lastForm().private_metadata, { title: `Message ${n}`, board: "feature-requests" }));
+      return (await prisma.post.findFirstOrThrow({ where: { projectId: project.id, title: `Message ${n}` }, select: { authorId: true } })).authorId;
+    };
+    expect(await authorOf(1, "U-TEAMMATE")).toBe(owner.id);
+    expect(await authorOf(2, "U-CASEY")).toBe(customer);
+    const notLead = await authorOf(3, "U-LEE");
+    expect(notLead).not.toBe(lead);
+    expect(await prisma.ssoIdentity.findFirst({ where: { userId: notLead } })).toMatchObject({ externalId: "slack:U-LEE" });
+    expect(await authorOf(4, "U-OUTSIDE")).not.toBe(customer);
+    expect(await authorOf(5)).toBe(owner.id);
+  });
+
+  test("a reply is linked to its thread, and the form shows the message as people read it", async () => {
+    slack.users.set("UDANA", { name: "Dana" });
+    const reply = { ts: "1733300000.000300", thread_ts: "1733300000.000100", user: "U-OLIVE", text: "Q&amp;A page &lt; 2s, see <https://example.com/qa|the page> cc <@UDANA> <#C1|general>" };
+    await send(shortcut("U-OLIVE", { team }, reply));
+    const form = lastForm();
+    expect(form.blocks.find((b) => b.block_id === "details")!.element.initial_value).toBe("Q&A page < 2s, see the page cc @Dana #general");
+    await send(submission(form.private_metadata, { title: "Faster Q&A", board: "feature-requests" }));
+    expect(await prisma.slackThread.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ messageTs: reply.ts, threadTs: reply.thread_ts });
   });
 
   test("a Slack user not on the team, or a guest with a teammate's address, is told they can't, and no form opens", async () => {
