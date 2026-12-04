@@ -166,13 +166,16 @@ async function pickTags(projectId: string, request: string, ai: Ai): Promise<str
   return tags.filter((_, k) => (answers[`tag_${k}`] as { noul: number }).noul >= TAG_AT).map((tag) => tag.id);
 }
 
-/** What the widget shows of a card: its kind, the post's title, the board, and whether it's done. */
+/**
+ * What the widget shows of a card: its kind, the post's title, the board, and whether it's done: finished (`told`), not
+ * just voted or posted, so one whose finish failed still offers its button, and the next press finishes it.
+ */
 export function shownCard(stored: unknown): { kind: "vote" | "post"; title: string; board: string; done: boolean } | null {
   if (!stored) {
     return null;
   }
   const card = stored as StoredCard;
-  return { kind: card.kind, title: card.title, board: card.board, done: !!card.done };
+  return { kind: card.kind, title: card.title, board: card.board, done: !!card.told };
 }
 
 /** How long a confirm holds a card: one that crashed before its vote or post may be pressed again after it. */
@@ -241,8 +244,16 @@ async function finish(context: Context, conversationId: string, messageId: strin
       SELECT "number", "userId", "visitorHash", "email" FROM "conversation" WHERE "id" = ${conversationId} FOR NO KEY UPDATE`;
     const [message] = await tx.$queryRaw<{ aiCard: StoredCard }[]>`SELECT "aiCard" FROM conversation_message WHERE id = ${messageId} FOR UPDATE`;
     const card = message!.aiCard;
-    // Deleted meanwhile, the post has nothing to link or say.
-    const post = card.done?.postId ? await tx.post.findUnique({ where: { id: card.done.postId }, select: { id: true, number: true, title: true, heldAt: true } }) : null;
+    // The post, held till this commits (a merge waits for it, as for conversations.linkPost); merged meanwhile, the post
+    // it went into, as a merge moves the links and tags it had. Deleted meanwhile, nothing to link or say.
+    let post: { id: string; number: number; title: string; heldAt: Date | null } | null = null;
+    let next = card.done?.postId ?? null;
+    for (let hops = 0; next && hops < 10; hops++) {
+      const [row] = await tx.$queryRaw<{ id: string; number: number; title: string; heldAt: Date | null; duplicateOfId: string | null }[]>`
+        SELECT id, number, title, "heldAt", "duplicateOfId" FROM post WHERE id = ${next} FOR SHARE`;
+      next = row?.duplicateOfId ?? null;
+      post = row && !next ? row : null;
+    }
     if (card.told || !locked || !post) {
       return { postNumber: post?.number ?? 0 };
     }

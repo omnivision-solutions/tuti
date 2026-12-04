@@ -17,6 +17,7 @@ import { runAiTurn } from "./ai-turn";
 import { mailSubdomain } from "./inbound";
 import { createPostAlong } from "./operations/create";
 import { createArticle, publishArticle } from "./operations/docs";
+import { mergePost } from "./operations/manage";
 import { upsertProjectUser } from "./project-users";
 
 /**
@@ -89,6 +90,20 @@ async function setup() {
 }
 
 const answer = JSON.stringify({ answer: "There's only the light theme for now.", sources: ["s1"] });
+
+/** `run` while the database refuses linking the conversation `id` to a post (as a lost connection would), then not. */
+async function linksRefused(id: string, run: () => Promise<unknown>) {
+  await prisma.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION refuse_link() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`);
+  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS refuse_link ON conversation_post`);
+  await prisma.$executeRawUnsafe(`CREATE TRIGGER refuse_link BEFORE INSERT ON conversation_post FOR EACH ROW WHEN (NEW."conversationId" = '${id}') EXECUTE FUNCTION refuse_link()`);
+  try {
+    await run();
+  } finally {
+    // Gone whatever happened, so no later test in the file meets it.
+    await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS refuse_link ON conversation_post`);
+    await prisma.$executeRawUnsafe(`DROP FUNCTION IF EXISTS refuse_link()`);
+  }
+}
 
 /** The decision on the request: no person, needs a reply, and a feature request this sure. */
 const reads = (feature: number) => model.decide({ person: 0.05, reply: 0.9, feature }, REQUEST);
@@ -231,18 +246,10 @@ test("a confirm whose finish fails after the post is made is finished by the nex
   await ask();
   const [, offer] = await thread();
   // The finish fails once the post is made: the database refuses the conversation's link (as a lost connection would).
-  const { id } = await conversation();
-  await prisma.$executeRawUnsafe(`CREATE OR REPLACE FUNCTION refuse_link() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`);
-  await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS refuse_link ON conversation_post`);
-  await prisma.$executeRawUnsafe(`CREATE TRIGGER refuse_link BEFORE INSERT ON conversation_post FOR EACH ROW WHEN (NEW."conversationId" = '${id}') EXECUTE FUNCTION refuse_link()`);
-  try {
-    expect(await confirm(offer!.id)).toHaveProperty("error");
-  } finally {
-    // Gone whatever happened, so no later test in the file meets it.
-    await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS refuse_link ON conversation_post`);
-    await prisma.$executeRawUnsafe(`DROP FUNCTION IF EXISTS refuse_link()`);
-  }
+  await linksRefused((await conversation()).id, async () => expect(await confirm(offer!.id)).toHaveProperty("error"));
   expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(1);
+  // Not finished: the card still offers its button.
+  expect((await thread())[1]!.card).toMatchObject({ done: false });
 
   // Pressed again once a claim it may have left has run out.
   await prisma.$executeRaw`UPDATE conversation_message SET "aiCard" = jsonb_set("aiCard", '{claimedAt}', to_jsonb(now() - interval '1 hour')) WHERE id = ${offer!.id}`;
@@ -255,6 +262,34 @@ test("a confirm whose finish fails after the post is made is finished by the nex
     [offer!.body, true],
     ["Done: “Dark mode” is on Feature requests.", null],
   ]);
+});
+
+test("a card's post merged between the vote and its finish: the conversation linked to the post it went into, which the AI names", async () => {
+  const { project, owner, userId, ask, thread, confirm, linked, conversation } = await setup();
+  const board = project.boards[0]!;
+  const [duplicate, original] = await Promise.all(
+    [
+      [1, "Dark mode"],
+      [2, "Night theme"],
+    ].map(([number, title]) => prisma.post.create({ data: { projectId: project.id, boardId: board.id, authorId: owner.id, number: number as number, title: title as string, body: "" } })),
+  );
+  await prisma.project.update({ where: { id: project.id }, data: { postCount: 2 } });
+  model.embeddings.setVector("Dark mode", along(0.9));
+  await embedPosts([duplicate!]);
+  reads(0.9);
+  model.decide({ duplicate_0: { duplicate: 0.9, related: 0.05, different: 0.05 } }, REQUEST);
+  await ask();
+  const [, offer] = await thread();
+  expect(offer!.card).toMatchObject({ kind: "vote", title: "Dark mode" });
+
+  // Voted, then the finish fails; meanwhile the team merges the post into another.
+  await linksRefused((await conversation()).id, async () => expect(await confirm(offer!.id)).toHaveProperty("error"));
+  await call(mergePost, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { number: 1, into: 2 });
+
+  expect(await confirm(offer!.id)).toEqual({ postNumber: 2 });
+  expect(await linked()).toEqual([2]);
+  expect(await prisma.vote.count({ where: { postId: original!.id, userId } })).toBe(1);
+  expect((await thread()).at(-1)!.body).toBe("Done: your vote is on “Night theme”.");
 });
 
 test("the vote card never offers a post the person can't see: private, held, merged, on a board turned off or Team only", async () => {
