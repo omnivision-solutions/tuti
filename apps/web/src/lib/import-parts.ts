@@ -218,8 +218,8 @@ export const IMPORT_SOURCES = {
   },
   userjot: {
     name: "UserJot",
-    description: "Bring your team, users, companies, feedback, changelog and help center across with an API token.",
-    parts: ["team", "contacts", "feedback", "changelog", "docs", "avatars"],
+    description: "Bring your team, users, companies, feedback, changelog, help center and inbox across with an API token.",
+    parts: ["team", "contacts", "feedback", "changelog", "docs", "inbox", "avatars"],
     // Its companies are records of their own, with their members; it holds posts and comments for approval, and has
     // guests; its entries have authors; its help center has languages and articles for the team.
     partDescriptions: {
@@ -228,8 +228,9 @@ export const IMPORT_SOURCES = {
         "Your boards, posts, votes and comments, with their dates, tags and images; internal comments as notes, merged posts as duplicates. Private boards come turned off, and posts and comments waiting for approval come held for you to approve, as far back as UserJot's activity list reaches.",
       changelog: "Your entries, published at their dates (drafts and scheduled ones as drafts), with their covers, images and videos, by their first author; tags like New, Improved and Fixed become Tuti's, and each is linked to the posts it shipped (a published one only to those already completed) when Feedback comes in with it or before. Nothing is emailed.",
       docs: "Collections and articles, with their images, the links between them and their translations in as many languages as your plan includes. Drafts stay drafts, and articles for your team stay for your team.",
+      inbox: "Your conversations with their messages, notes and files, your AI agent's replies as the AI's, who each is assigned to and snoozes; spam stays out. Nothing is emailed.",
     },
-    partBrings: { contacts: "Your users and their companies", feedback: "Your boards, posts, votes and comments", changelog: "Your entries, with their covers and images", docs: "Collections and articles, with their images" },
+    partBrings: { contacts: "Your users and their companies", feedback: "Your boards, posts, votes and comments", changelog: "Your entries, with their covers and images", docs: "Collections and articles, with their images", inbox: "Your conversations, with their notes and files" },
     credential: {
       kind: "key",
       // UserJot's help article on its API says where tokens are made.

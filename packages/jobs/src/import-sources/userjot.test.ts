@@ -323,3 +323,49 @@ test("the final check finds an article by the list, one in no default-language v
   expect(await read.articleExists!("art_fr_only")).toBe(true);
   expect(await read.articleExists!("art_trashed")).toBe(false);
 });
+
+test("a guest on a conversation is someone without a member, a lead by their identity, never a contact by their member", async () => {
+  const [hello] = fake.fixtures.conversations;
+  const guest = { id: "ident_gale", type: "customer", name: "Gale", email: "e2e-userjot-guest@example.com", avatar_url: null, member: { id: "mem_guest", external_id: null, type: "guest" } };
+  hello!.participants = [guest];
+  fake.fixtures.timeline.conv_hello = [
+    { id: "tl_g", conversation_id: "conv_hello", sequence: 1, type: "message", visibility: "public", actor: guest, created_at: "2025-04-01T10:00:00.000Z", body: "Hi.", attachments: [], edited_at: null },
+  ];
+  const read = readers();
+  const conversation = await read.conversation!("conv_hello");
+  expect(conversation!.participants).toEqual([{ id: "identity:ident_gale", type: "customer" }]);
+  expect(await read.contact!("identity:ident_gale")).toMatchObject({ type: "lead", email: "e2e-userjot-guest@example.com" });
+  expect(await read.contact!("mem_guest")).toBeNull();
+});
+
+test("a conversation's timeline: a lapsed snooze is open, the automation's message the AI's, a teammate without a member by their identity, an internal message a note, other entries left out; someone who wrote without being on it is read as their member", async () => {
+  const [hello] = fake.fixtures.conversations;
+  hello!.snoozed_until = "2025-04-02T00:00:00.000Z";
+  const timeline = fake.fixtures.timeline.conv_hello!;
+  const at = "2025-04-01T11:00:00.000Z";
+  const actor = (type: string, id: string, member: Record<string, unknown> | null) => ({ id, type, name: "Someone", email: null, avatar_url: null, member });
+  timeline.push(
+    { id: "tl_20", conversation_id: "conv_hello", type: "message", visibility: "public", actor: actor("system", "ident_system", null), created_at: at, body: "We'll be back soon.", attachments: [] },
+    { id: "tl_21", conversation_id: "conv_hello", type: "message", visibility: "public", actor: actor("team", "ident_gone", null), created_at: at, body: "From a teammate since deleted.", attachments: [] },
+    { id: "tl_22", conversation_id: "conv_hello", type: "message", visibility: "public", actor: actor("customer", "ident_tobias", { id: "mem_tobias", external_id: null, type: "user" }), created_at: at, body: "Me too.", attachments: [] },
+    // An internal message is a note: never shown to the customer.
+    { id: "tl_23", conversation_id: "conv_hello", type: "message", visibility: "internal", actor: actor("team", "ident_gone", null), created_at: at, body: "Between us.", attachments: [] },
+  );
+  const { read } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+  const conversation = await read.conversation!("conv_hello");
+  expect(conversation).toMatchObject({ state: "open", spam: false, adminAssigneeId: "mem_admin", participants: [{ id: "mem_mira", type: "customer" }], source: { channel: "widget" } });
+  expect(conversation!.conversationParts!.map((part) => [part.partType, part.author])).toEqual([
+    ["user_msg", { id: "mem_mira", type: "customer", name: "Mira Fenwick", email: "e2e-userjot-mira@example.com" }],
+    ["bot_msg", { type: "bot" }],
+    ["admin_note", { id: "mem_owner", type: "admin", name: "Olive Owner", email: "e2e-userjot-olive@example.com" }],
+    ["admin_msg", { id: "mem_admin", type: "admin", name: "Arlo Admin", email: "e2e-userjot-arlo@example.com" }],
+    ["bot_msg", { type: "bot" }],
+    ["admin_msg", { id: "ident_gone", type: "admin", name: "Someone", email: null }],
+    ["user_msg", { id: "mem_tobias", type: "customer", name: "Someone", email: null }],
+    ["admin_note", { id: "ident_gone", type: "admin", name: "Someone", email: null }],
+  ]);
+  expect(await read.contact!("mem_tobias")).toMatchObject({ id: "mem_tobias", type: "lead", name: "Tobias Quill", email: "e2e-userjot-tobias@example.com" });
+  expect(fake.requests).toContain("GET /v1/members/mem_tobias");
+  // Gone from UserJot: null.
+  expect(await read.conversation!("conv_gone")).toBeNull();
+});

@@ -345,8 +345,12 @@ export type FeaturebaseConversation = {
   id: string;
   title?: string | null;
   state: "open" | "closed" | "snoozed";
+  /** Marked as spam there: left out, counted. */
+  spam?: boolean;
   snoozedUntil?: string | null;
   adminAssigneeId?: string | null;
+  /** The assignee's name and address, for a source whose assignee may be no teammate there now (a placeholder named so). */
+  adminAssignee?: { name?: string | null; email?: string | null } | null;
   participants?: { id: string; type: string }[] | null;
   source?: { channel?: string | null; subject?: string | null; bodyHtml?: string | null; author?: FeaturebasePartAuthor | null } | null;
   createdAt: string;

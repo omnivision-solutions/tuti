@@ -661,3 +661,14 @@ test("a page that has read for a while saves what it read and reads its list pag
   expect(fake.requests.filter((r) => r.startsWith("GET /v2/conversations?")).length).toBe(3);
   expect((await conversations()).map((c) => c.number)).toEqual([1, 2, 3]);
 });
+
+test("a closed conversation that crosses the history cutoff while its page is read is counted once, as imported", async () => {
+  // Within what Tuti keeps by 30 seconds as the page starts; a minute passes once it's read. The clock stands still
+  // otherwise, so a slow run moves nothing.
+  const base = Date.now();
+  const closed = fake.fixtures.conversations.find((c) => c.id === "1002")!;
+  closed.updatedAt = closed.lastActivityAt = new Date(base - 365 * 86_400_000 + 30_000).toISOString();
+  vi.spyOn(Date, "now").mockImplementation(() => base + (fake.requests.some((r) => r.startsWith("GET /v2/conversations/1002")) ? 60_000 : 0));
+  const done = await importInbox();
+  expect(done.counts).toMatchObject({ conversations: { imported: 3, leftOut: { "closed more than 365 days ago, past what Tuti keeps": 1 } } });
+});

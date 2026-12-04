@@ -102,15 +102,22 @@ export async function conversationsPage(job: ImportJob, cursor: string | null): 
   let cut = false;
   // Closed ones older than Tuti keeps would be deleted by the daily history job: counted, not imported.
   const days = historyKeptDays();
-  const tooOld = (c: FeaturebaseConversation) => c.state === "closed" && days !== null && lastActive(c).getTime() < Date.now() - days * DAY_MS;
-  const kept = items.filter((c) => !tooOld(c));
+  // Classified once, as the page starts: one crossing the cutoff while files are copied isn't counted both ways.
+  const tooOld = new Set(items.filter((c) => c.state === "closed" && days !== null && lastActive(c).getTime() < started - days * DAY_MS).map((c) => c.id));
+  const kept = items.filter((c) => !tooOld.has(c.id) && !c.spam);
   const known = await recorded(prisma, job, kept.map((c) => c.id));
+  // Listed as spam, but brought by an earlier import: already here, as it was brought, not counted as spam.
+  const listedSpam = items.filter((c) => c.spam);
+  const spamHere = await recorded(prisma, job, listedSpam.map((c) => c.id));
   const here = await broughtBefore(prisma, job, [...known.keys()]);
   const changed = (c: FeaturebaseConversation) => {
     const before = here.get(c.id);
     return before !== undefined && lastActive(c) > before.seen;
   };
   const read: Read[] = [];
+  // Marked as spam since it was listed: left out, counted as spam once an import (a record of it, `countedIn` this
+  // import, so a re-read of the page doesn't count it again).
+  const spamSince: string[] = [];
   for (const listed of kept.filter((c) => !known.has(c.id) || changed(c))) {
     if (read.length > 0 && Date.now() - started > READ_FOR_MS) {
       cut = true;
@@ -118,7 +125,12 @@ export async function conversationsPage(job: ImportJob, cursor: string | null): 
     }
     // Read and its files copied at once: their signed addresses expire within the hour. One deleted since is skipped.
     const conversation = await job.read.conversation!(listed.id);
-    if (conversation) {
+    if (conversation?.spam) {
+      // One brought before is counted already here; it stays as it was brought.
+      if (!known.has(listed.id)) {
+        spamSince.push(listed.id);
+      }
+    } else if (conversation) {
       read.push(await readConversation(job, conversation, started + COPY_FOR_MS, here.get(listed.id)?.since));
     }
   }
@@ -143,11 +155,27 @@ export async function conversationsPage(job: ImportJob, cursor: string | null): 
       }
       tally(job.counts, "conversations", null, fresh.length);
       // Read again, the list page was counted the first time: only what it reads now counts.
-      const already = (again ? 0 : known.size) + read.filter((r) => !known.has(r.conversation.id)).length - fresh.length;
+      const already = (again ? 0 : known.size + spamHere.size) + read.filter((r) => !known.has(r.conversation.id)).length - fresh.length;
       if (already > 0) {
         tally(job.counts, "conversations", ALREADY_HERE, already);
       }
-      const old = items.length - kept.length;
+      const counted = await tx.importedRecord.findMany({
+        where: { projectId: job.projectId, source: job.source, kind: "conversation-spam", externalId: { in: spamSince }, countedIn: job.id },
+        select: { externalId: true },
+      });
+      const newlySpam = spamSince.filter((id) => !counted.some((row) => row.externalId === id));
+      for (const externalId of newlySpam) {
+        await tx.importedRecord.upsert({
+          where: { projectId_source_kind_externalId: { projectId: job.projectId, source: job.source, kind: "conversation-spam", externalId } },
+          create: { projectId: job.projectId, source: job.source, kind: "conversation-spam", externalId, localId: "", countedIn: job.id },
+          update: { countedIn: job.id },
+        });
+      }
+      const spam = (again ? 0 : items.filter((c) => c.spam).length - spamHere.size) + newlySpam.length;
+      if (spam > 0) {
+        tally(job.counts, "conversations", "marked as spam", spam);
+      }
+      const old = items.filter((c) => !c.spam && tooOld.has(c.id)).length;
       if (old > 0 && !again) {
         tally(job.counts, "conversations", `closed more than ${days} days ago, past what Tuti keeps`, old);
       }
@@ -205,10 +233,10 @@ function kindOf(part: FeaturebasePart): { author: MessageAuthor; note: boolean }
  */
 async function readConversation(job: ImportJob, conversation: FeaturebaseConversation, copyUntil: number, since?: Date): Promise<Read> {
   const parts = [...(conversation.conversationParts ?? [])].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-  // The first part repeats the conversation's source. Featurebase sends the newest 500: only when that cut off the start
+  // The first part repeats the conversation's source. Featurebase sends the newest 500 (other sources every one): only when that cut off the start
   // (its oldest part well after the conversation began) is the source needed, and the conversation counted as cut.
   const source = conversation.source;
-  const cutShort = !since && parts.length >= MAX_PARTS && Date.parse(parts[0]!.createdAt) - Date.parse(conversation.createdAt) > OPENING_MS;
+  const cutShort = job.source === "FEATUREBASE" && !since && parts.length >= MAX_PARTS && Date.parse(parts[0]!.createdAt) - Date.parse(conversation.createdAt) > OPENING_MS;
   if (cutShort && source?.bodyHtml) {
     parts.unshift({ id: "source", partType: source.author?.type === "bot" ? "bot_msg" : "user_msg", createdAt: conversation.createdAt, bodyHtml: source.bodyHtml, channel: source.channel, author: source.author });
   }
@@ -369,7 +397,10 @@ async function saveConversation(tx: Tx, job: ImportJob, read: Read, users: Map<s
   const { conversation: c, messages } = read;
   const userId = (read.contactId && users.get(read.contactId)) || null;
   // Held by a teammate there: assigned when they're on the team, else held by their placeholder (handed over when they join).
-  const held = c.adminAssigneeId ? await adminMember(tx, job, c.adminAssigneeId) : null;
+  // Their name and address as their own messages give them, else as the source names its assignee, so a placeholder is
+  // named as they are there (and handed over when they join with that address).
+  const seen = c.conversationParts?.find((part) => part.author?.id === c.adminAssigneeId)?.author ?? c.adminAssignee ?? {};
+  const held = c.adminAssigneeId ? await adminMember(tx, job, c.adminAssigneeId, seen) : null;
   const spoken = messages.filter((m) => !m.note);
   const { conversationCount: number } = await tx.project.update({ where: { id: job.projectId }, data: { conversationCount: { increment: 1 } }, select: { conversationCount: true } });
   // From what the user can see (the subject shows in the widget and their emails): never a note.

@@ -189,7 +189,48 @@ const collection = (id: string, slug: string, name: string, rest: Row = {}): Row
 });
 const locales = (...rows: [string, string, number, number | null][]) =>
   rows.map(([locale, status, version, published_version]) => ({ locale, status, version, published_version, published_at: published_version ? CREATED : null }));
-const actor = (type: string, who: Row | null, name: string) => ({ id: who ? String(who.id) : `${type}_actor`, type, name, email: who?.email ?? null, avatar_url: null, member: who && { id: who.id, external_id: who.external_id, type: who.type } });
+
+const actor = (type: string, who: Row | null, name: string, email: string | null = null) => ({
+  id: who ? `ident_${String(who.id)}` : `ident_${name.toLowerCase()}`,
+  type,
+  name,
+  email: who?.email ?? email,
+  avatar_url: null,
+  member: who && { id: who.id, external_id: who.external_id, type: who.type },
+});
+/** A conversation's customer: with their whole member, or none (an email's sender). */
+const participant = (who: Row | null, email: string | null = null, name = "") => ({ ...actor("customer", who, name || [who?.first_name, who?.last_name].filter(Boolean).join(" "), email), member: who && brief(who) });
+const SAM = participant(null, "e2e-userjot-sam@example.com", "Sam Sender");
+const SAM_ACTOR = actor("customer", null, "Sam Sender", "e2e-userjot-sam@example.com");
+const conversation = (id: string, source: string, status: string, subject: string, participants: Row[], created_at: string, rest: Row = {}): Row => ({
+  id,
+  identifier: id.replace("conv_", "CHAT-"),
+  status,
+  inbox_state: status === "open" ? "needs_team" : null,
+  source,
+  subject,
+  preview: null,
+  participants,
+  assignee: null,
+  snoozed_until: null,
+  resolved_at: null,
+  last_customer_message_at: created_at,
+  last_reply_at: null,
+  created_at,
+  updated_at: created_at,
+  version: 1,
+  ...rest,
+});
+const entry = (id: string, conversationId: string, type: string, by: Row, created_at: string, body?: string, attachments: Row[] = []): Row => ({
+  id,
+  conversation_id: conversationId,
+  sequence: Number(id.replace("tl_", "")),
+  visibility: type === "note" ? "internal" : "public",
+  actor: by,
+  created_at,
+  type,
+  ...(body !== undefined && { body, attachments, edited_at: null }),
+});
 
 /**
  * Made-up UserJot data: an owner and an admin (the team), three users (one with an id in the team's app, traits and an
@@ -198,7 +239,8 @@ const actor = (type: string, who: Row | null, name: string) => ({ id: who ? Stri
  * with votes and comments, all approved (`held`: none); changelog entries linked to a request, one scheduled and a
  * draft; a help center (two collections, one inside the other, with a name in German; a published article with
  * UserJot's blocks, an image, keywords, unpublished changes, a German version and a French draft; an unlisted one kept
- * from search engines that links to the others; one for the team; a draft); a conversation with its timeline.
+ * from search engines that links to the others; one for the team; a draft); conversations (widget, email, the team's
+ * and spam) with their timelines.
  */
 export function userjotFixtures(): UserjotFixtures {
   return {
@@ -329,42 +371,38 @@ export function userjotFixtures(): UserjotFixtures {
       "art_welcome:de:published": { title: "Willkommen", slug: "willkommen", description: "Wo man anfängt.", body: "Fang hier an.", url: "https://example.userjot.com/de/help/articles/willkommen" },
     },
     conversations: [
-      {
-        id: "conv_hello",
-        identifier: "C-1",
-        status: "open",
-        inbox_state: "needs_team",
-        source: "widget",
-        subject: "Hello",
-        preview: "Can I export?",
-        participants: [{ type: "customer", name: "Mira Fenwick", email: MIRA.email, avatar_url: null, member: brief(MIRA) }],
-        assignee: null,
-        snoozed_until: null,
-        resolved_at: null,
-        last_customer_message_at: "2025-04-01T10:00:00.000Z",
-        last_reply_at: null,
-        created_at: "2025-04-01T10:00:00.000Z",
-        version: 1,
-      },
+      // Open, snoozed, assigned to the admin.
+      conversation("conv_hello", "widget", "open", "Exporting", [participant(MIRA)], "2025-04-01T10:00:00.000Z", { assignee: actor("team", ADMIN, "Arlo Admin"), snoozed_until: "2099-01-01T09:00:00.000Z" }),
+      // By email from someone without a member there, resolved.
+      conversation("conv_email", "email", "resolved", "Invoice", [SAM], "2025-04-02T10:00:00.000Z"),
+      // Started by the team, archived.
+      conversation("conv_team", "team", "archived", "Your trial", [participant(TOBIAS)], "2025-04-03T10:00:00.000Z"),
+      conversation("conv_spam", "email", "spam", "Cheap watches", [participant(null, "e2e-userjot-spam@example.com", "Spammer")], "2025-04-04T10:00:00.000Z"),
     ],
     held: [],
     approvedAt: {},
     activityFrom: null,
     timeline: {
       conv_hello: [
-        {
-          id: "tl_1",
-          conversation_id: "conv_hello",
-          sequence: 1,
-          visibility: "public",
-          actor: actor("customer", MIRA, "Mira Fenwick"),
-          created_at: "2025-04-01T10:00:00.000Z",
-          type: "message",
-          body: "Can I export?",
-          attachments: [],
-          edited_at: null,
-        },
+        entry("tl_1", "conv_hello", "message", actor("customer", MIRA, "Mira Fenwick"), "2025-04-01T10:00:00.000Z", "Can I **export**?", [
+          { id: "att_1", name: "screenshot.png", content_type: "image/png", size_bytes: 120, url: `${FILES}screenshot.png`, url_expires_at: "2099-01-01T00:00:00.000Z" },
+        ]),
+        entry("tl_2", "conv_hello", "message", actor("ai", null, "Juno"), "2025-04-01T10:00:05.000Z", "Yes: Settings → Export."),
+        { ...entry("tl_3", "conv_hello", "ai_handoff", actor("ai", null, "Juno"), "2025-04-01T10:01:00.000Z"), handoff_reason: "user_requested_human", handoff_trigger: "customer_button" },
+        entry("tl_4", "conv_hello", "note", actor("team", OWNER, "Olive Owner"), "2025-04-01T10:02:00.000Z", "Mira is on the Pro plan."),
+        { ...entry("tl_5", "conv_hello", "assigned", actor("team", OWNER, "Olive Owner"), "2025-04-01T10:02:30.000Z"), assignee: actor("team", ADMIN, "Arlo Admin"), previous_assignee: null },
+        entry("tl_6", "conv_hello", "message", actor("team", ADMIN, "Arlo Admin"), "2025-04-01T10:03:00.000Z", "It's under Settings → Export, as CSV."),
       ],
+      conv_email: [
+        // Its file's signed address has expired: it can't be copied.
+        entry("tl_7", "conv_email", "message", SAM_ACTOR, "2025-04-02T10:00:00.000Z", "Could you resend my invoice?", [
+          { id: "att_2", name: "invoice.pdf", content_type: "application/pdf", size_bytes: 120, url: `${FILES}expired.pdf`, url_expires_at: "2025-04-02T11:00:00.000Z" },
+        ]),
+        entry("tl_8", "conv_email", "message", actor("team", OWNER, "Olive Owner"), "2025-04-02T11:00:00.000Z", "Here it is."),
+        { ...entry("tl_9", "conv_email", "resolved", actor("team", OWNER, "Olive Owner"), "2025-04-02T11:00:01.000Z"), resolution_reason: "manual" },
+      ],
+      conv_team: [entry("tl_10", "conv_team", "message", actor("team", OWNER, "Olive Owner"), "2025-04-03T10:00:00.000Z", "How is your trial going?")],
+      conv_spam: [entry("tl_11", "conv_spam", "message", actor("customer", null, "Spammer"), "2025-04-04T10:00:00.000Z", "Buy now")],
     },
   };
 }
@@ -472,7 +510,8 @@ const ROUTES: Route[] = [
       send(200, { article: { ...row, ...f.articleTexts[`${id}:${locale}:${state}`], locale, state } });
     },
   ],
-  [/^\/conversations$/, (_, __, f, ___, paged) => paged("conversations", f.conversations)],
+  // Spam only when asked for (its default leaves it out).
+  [/^\/conversations$/, (_, q, f, __, paged) => paged("conversations", f.conversations.filter((row) => (q.getAll("statuses").length > 0 ? q.getAll("statuses") : ["open", "resolved", "archived"]).includes(String(row.status))))],
   [/^\/conversations\/([^/]+)$/, ([id], _, f, send) => (byId(f.conversations, id) ? send(200, { conversation: byId(f.conversations, id) }) : notFound(send, "Conversation"))],
   [/^\/conversations\/([^/]+)\/timeline$/, ([id], _, f, send, paged) => (byId(f.conversations, id) ? paged("entries", f.timeline[id!] ?? []) : notFound(send, "Conversation"))],
 ];
@@ -483,6 +522,7 @@ export async function startUserjotFake(): Promise<UserjotFake> {
     ["mira.png", PNG],
     ["dark.png", PNG],
     ["cover.png", PNG],
+    ["screenshot.png", PNG],
     ["guide.png", PNG],
   ]);
   let failing: { status: number; times: number; headers: Record<string, string> } | undefined;

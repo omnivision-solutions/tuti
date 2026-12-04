@@ -33,6 +33,7 @@ afterEach(() => {
   Object.assign(FEEDBACK_PAGE, limits.feedback);
   vi.useRealTimers();
   fake.onRequest = undefined;
+  vi.restoreAllMocks();
 });
 beforeEach(async () => {
   for (const [name, value] of Object.entries({ ...fake.env, ...s3.env, WEBHOOK_ALLOW_PRIVATE_URLS: "true" })) {
@@ -69,7 +70,6 @@ const companiesOf = () =>
 
 test("a token UserJot refuses is refused, nothing started", async () => {
   expect(await refusal(start(["contacts"], "uj_live_wrong"))).toMatchObject({ status: 400, code: "bad_key" });
-  expect(await refusal(start(["contacts", "inbox"]))).toMatchObject({ status: 400, code: "invalid_input", message: "UserJot has no Inbox to bring" });
   expect(await prisma.dataImport.count({ where: { projectId: project.id } })).toBe(0);
 });
 
@@ -730,4 +730,189 @@ test("two versions in one language here (es, es-MX) with one slug: the first com
   expect(done).toMatchObject({ state: "done", error: null });
   const spanish = (await helpArticles()).find((a) => a.title === "Setup")!.translations.filter((t) => t.language === "es");
   expect(spanish).toMatchObject([{ title: "Configuración", slug: "configuracion" }]);
+});
+
+const conversationsOf = () =>
+  prisma.conversation.findMany({
+    where: { projectId: project.id },
+    orderBy: { number: "asc" },
+    select: {
+      subject: true,
+      status: true,
+      origin: true,
+      snoozedUntil: true,
+      email: true,
+      user: { select: { name: true, ssoIdentity: { select: { email: true } } } },
+      assignee: { select: { name: true } },
+      heldBy: { select: { name: true } },
+      messages: {
+        orderBy: { createdAt: "asc" },
+        select: { author: true, note: true, channel: true, body: true, authorUser: { select: { name: true } }, attachments: { select: { filename: true, contentType: true } }, attachmentsDropped: true },
+      },
+    },
+  });
+
+test("inbox: conversations with their messages, notes and files, the AI agent's as the AI's, status, snooze and assignee; spam left out; nothing emailed; importing twice adds nothing", async () => {
+  const emailed = mailbox.emails.length;
+  // The admin is on the team here (by their verified address); the owner isn't.
+  // (One database a file: the changelog's test may have signed them up.)
+  const arlo = (await prisma.user.findUnique({ where: { email: "e2e-userjot-arlo@example.com" } })) ?? (await signUp("Arlo Here", "e2e-userjot-arlo@example.com"));
+  await prisma.teamMember.create({ data: { projectId: project.id, userId: arlo.id, role: "MEMBER" } });
+  const done = await importParts(["contacts", "inbox"]);
+  expect(done).toMatchObject({
+    state: "done",
+    error: null,
+    counts: {
+      // Sam, who wrote by email without a member there, came with their conversation.
+      contacts: { imported: 4 },
+      conversations: { imported: 3, leftOut: { "marked as spam": 1 } },
+      // The expired one couldn't be copied.
+      attachments: { imported: 1, leftOut: { "that couldn't be fetched": 1 } },
+    },
+  });
+  const conversations = await conversationsOf();
+  expect(conversations).toEqual([
+    {
+      subject: "Exporting",
+      // The team replied last.
+      status: "WAITING",
+      origin: "WIDGET",
+      snoozedUntil: new Date("2099-01-01T09:00:00.000Z"),
+      email: null,
+      user: { name: "Mira Fenwick", ssoIdentity: { email: "e2e-userjot-mira@example.com" } },
+      assignee: { name: "Arlo Here" },
+      heldBy: null,
+      // The handoff and the assignment aren't messages.
+      messages: [
+        { author: "USER", note: false, channel: "WIDGET", body: "Can I export?", authorUser: { name: "Mira Fenwick" }, attachments: [{ filename: "screenshot.png", contentType: "image/png" }], attachmentsDropped: 0 },
+        { author: "AI", note: false, channel: "WIDGET", body: "Yes: Settings → Export.", authorUser: null, attachments: [], attachmentsDropped: 0 },
+        { author: "TEAM", note: true, channel: "WIDGET", body: "Mira is on the Pro plan.", authorUser: { name: "Olive Owner" }, attachments: [], attachmentsDropped: 0 },
+        { author: "TEAM", note: false, channel: "WIDGET", body: "It's under Settings → Export, as CSV.", authorUser: { name: "Arlo Here" }, attachments: [], attachmentsDropped: 0 },
+      ],
+    },
+    {
+      subject: "Invoice",
+      status: "CLOSED",
+      origin: "EMAIL",
+      snoozedUntil: null,
+      email: null,
+      user: { name: "Sam Sender", ssoIdentity: { email: "e2e-userjot-sam@example.com" } },
+      assignee: null,
+      heldBy: null,
+      messages: [
+        { author: "USER", note: false, channel: "EMAIL", body: "Could you resend my invoice?", authorUser: { name: "Sam Sender" }, attachments: [], attachmentsDropped: 1 },
+        { author: "TEAM", note: false, channel: "EMAIL", body: "Here it is.", authorUser: { name: "Olive Owner" }, attachments: [], attachmentsDropped: 0 },
+      ],
+    },
+    {
+      subject: "Your trial",
+      status: "CLOSED",
+      origin: "EMAIL",
+      snoozedUntil: null,
+      email: null,
+      user: { name: "Tobias Quill", ssoIdentity: { email: "e2e-userjot-tobias@example.com" } },
+      assignee: null,
+      heldBy: null,
+      messages: [{ author: "TEAM", note: false, channel: "EMAIL", body: "How is your trial going?", authorUser: { name: "Olive Owner" }, attachments: [], attachmentsDropped: 0 }],
+    },
+  ]);
+  // Sam's address proves nothing: a lead, never matched to anyone by it.
+  expect(await prisma.importedRecord.count({ where: { projectId: project.id, kind: "lead", externalId: "identity:ident_sam sender" } })).toBe(1);
+  expect(mailbox.emails.length).toBe(emailed);
+
+  const again = await importParts(["contacts", "inbox"]);
+  expect(again.counts.conversations).toEqual({ imported: 0, leftOut: { "already brought across earlier": 3, "marked as spam": 1 } });
+  expect(again.counts.messages).toBeUndefined();
+  expect(await conversationsOf()).toEqual(conversations);
+});
+
+test("inbox: a conversation with more than 500 messages comes whole, none said to be missing (UserJot's timeline has them all)", async () => {
+  fake.pageSize = 100;
+  const [hello] = fake.fixtures.conversations;
+  // Its first message well after it began, as Featurebase's cut-off conversations look.
+  fake.fixtures.timeline.conv_hello = Array.from({ length: 520 }, (_, i) => ({
+    id: `tl_long_${i}`,
+    conversation_id: "conv_hello",
+    sequence: i,
+    visibility: "public",
+    actor: fake.fixtures.timeline.conv_hello![0]!.actor,
+    created_at: new Date(Date.parse(String(hello!.created_at)) + 120_000 + i * 1000).toISOString(),
+    type: "message",
+    body: `Message ${i}`,
+    attachments: [],
+    edited_at: null,
+  }));
+  const done = await importParts(["contacts", "inbox"]);
+  expect(done.counts.conversations).toEqual({ imported: 3, leftOut: { "marked as spam": 1 } });
+  expect(await prisma.conversationMessage.count({ where: { conversation: { projectId: project.id, subject: "Exporting" } } })).toBe(520);
+});
+
+test("inbox: a conversation marked as spam after it was listed is left out when it's read, counted as spam", async () => {
+  fake.onRequest = (request) => {
+    if (request.startsWith("GET /v1/conversations/conv_email")) {
+      fake.fixtures.conversations.find((c) => c.id === "conv_email")!.status = "spam";
+    }
+  };
+  const done = await importParts(["contacts", "inbox"]);
+  expect(done.counts.conversations).toEqual({ imported: 2, leftOut: { "marked as spam": 2 } });
+  expect((await conversationsOf()).map((c) => c.subject)).toEqual(["Exporting", "Your trial"]);
+});
+
+test("inbox: one marked as spam when it's read is counted once, however often its page is read again", async () => {
+  // The page's reading runs out of time after Invoice, so the page (all four on one) is read again from its start.
+  fake.pageSize = 100;
+  const now = Date.now.bind(Date);
+  let ahead = 0;
+  vi.spyOn(Date, "now").mockImplementation(() => now() + ahead);
+  // Spam when it's read, not yet when it's listed, each time.
+  const hello = fake.fixtures.conversations.find((c) => c.id === "conv_hello")!;
+  fake.onRequest = (request) => {
+    hello.status = request.startsWith("GET /v1/conversations/conv_hello") ? "spam" : "open";
+    if (request.startsWith("GET /v1/conversations/conv_email/timeline")) {
+      ahead = 95_000;
+    }
+  };
+  const done = await importParts(["contacts", "inbox"]);
+  expect(done.counts.conversations).toEqual({ imported: 2, leftOut: { "marked as spam": 2 } });
+});
+
+test("inbox: one assigned to a teammate UserJot no longer has is held by the placeholder their replies are under, named as there", async () => {
+  const hello = fake.fixtures.conversations.find((c) => c.id === "conv_hello")!;
+  const dana = { id: "ident_dana", type: "team", name: "Dana Gone", email: null, avatar_url: null, member: null };
+  hello.assignee = dana;
+  fake.fixtures.timeline.conv_hello!.push({ id: "tl_dana", conversation_id: "conv_hello", sequence: 99, type: "message", visibility: "public", actor: dana, created_at: "2025-04-01T12:00:00.000Z", body: "On it.", attachments: [], edited_at: null });
+  await importParts(["contacts", "inbox"]);
+  const conversation = await prisma.conversation.findFirstOrThrow({
+    where: { projectId: project.id, subject: "Exporting" },
+    select: { assigneeId: true, heldBy: { select: { id: true, name: true } }, messages: { where: { body: { contains: "On it." } }, select: { authorId: true } } },
+  });
+  expect(conversation).toMatchObject({ assigneeId: null, heldBy: { name: "Dana Gone" } });
+  expect(conversation.messages[0]!.authorId).toBe(conversation.heldBy!.id);
+});
+
+test("inbox: one assigned to a teammate UserJot no longer has who never wrote in it is held by a placeholder named as there, for their address", async () => {
+  fake.fixtures.conversations.find((c) => c.id === "conv_hello")!.assignee = { id: "ident_dana", type: "team", name: "Dana Gone", email: "e2e-userjot-dana@example.com", avatar_url: null, member: null };
+  await importParts(["contacts", "inbox"]);
+  const conversation = await prisma.conversation.findFirstOrThrow({ where: { projectId: project.id, subject: "Exporting" }, select: { heldBy: { select: { name: true, placeholderFor: true } } } });
+  expect(conversation.heldBy).toEqual({ name: "Dana Gone", placeholderFor: "e2e-userjot-dana@example.com" });
+});
+
+test("inbox: one brought before and listed as spam since is left as it was, counted as already here", async () => {
+  await importParts(["contacts", "inbox"]);
+  fake.fixtures.conversations.find((c) => c.id === "conv_hello")!.status = "spam";
+  const again = await importParts(["contacts", "inbox"]);
+  expect(again.counts.conversations).toEqual({ imported: 0, leftOut: { "already brought across earlier": 3, "marked as spam": 1 } });
+});
+
+test("inbox: one brought before and marked as spam since is left as it was, counted as already here", async () => {
+  await importParts(["contacts", "inbox"]);
+  const hello = fake.fixtures.conversations.find((c) => c.id === "conv_hello")!;
+  hello.updated_at = new Date().toISOString();
+  fake.onRequest = (request) => {
+    if (request.startsWith("GET /v1/conversations/conv_hello")) {
+      hello.status = "spam";
+    }
+  };
+  const again = await importParts(["contacts", "inbox"]);
+  expect(again.counts.conversations).toEqual({ imported: 0, leftOut: { "already brought across earlier": 3, "marked as spam": 1 } });
 });
