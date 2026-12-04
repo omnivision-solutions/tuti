@@ -585,8 +585,9 @@ async function contactsPage(job: ImportJob, cursor: string | null): Promise<Step
  * properties), and its members the contacts step brought put at it as the API puts them (source API); members it
  * didn't bring (the team, people not in the contacts' list) are left out. A company is remembered (ImportedRecord
  * "company"): one an earlier import (or page) brought isn't written again, so what the team changed since stays; one
- * deleted here since is made again. So is each membership ("companyMember", by company and member, at the company
- * here): only those not brought before are added, so one the team removed since isn't put back.
+ * deleted here since is made again. So is each membership ("companyMember", by the company here and the member there,
+ * at the user here): only those not brought before are added, so one the team removed since isn't put back, and one
+ * whose user was deleted here since is made again with them.
  */
 async function importCompanies(tx: Tx, job: ImportJob, companies: ImportCompany[]) {
   for (const company of companies) {
@@ -625,20 +626,23 @@ async function importCompanies(tx: Tx, job: ImportJob, companies: ImportCompany[
       }
     }
     const users = await recordedUsers(tx, job, "contact", company.memberIds);
-    const memberships = new Map([...users].map(([member, user]) => [`${company.id}/${member}`, user]));
+    // By the company here and the member there, at the user here: a company or user deleted here since and made again is
+    // a new key or user, so their membership is made again; one the team removed isn't.
+    const memberships = new Map([...users].map(([member, user]) => [`${id}/${member}`, user]));
     const brought = await tx.importedRecord.findMany({
-      where: { projectId: job.projectId, source: job.source, kind: "companyMember", externalId: { in: [...memberships.keys()] }, localId: id },
-      select: { externalId: true },
+      where: { projectId: job.projectId, source: job.source, kind: "companyMember", externalId: { in: [...memberships.keys()] } },
+      select: { externalId: true, localId: true },
     });
-    for (const { externalId } of brought) {
-      memberships.delete(externalId);
+    for (const { externalId, localId } of brought) {
+      if (memberships.get(externalId) === localId) {
+        memberships.delete(externalId);
+      }
     }
     if (memberships.size > 0) {
       await addCompanyMembers(tx, job.projectId, id, [...new Set(memberships.values())], "API");
-      // One brought to a company deleted here since and made again: remembered at the new one.
       const keys = [...memberships.keys()];
       await tx.importedRecord.deleteMany({ where: { projectId: job.projectId, source: job.source, kind: "companyMember", externalId: { in: keys } } });
-      await tx.importedRecord.createMany({ data: keys.map((externalId) => ({ projectId: job.projectId, source: job.source, kind: "companyMember", externalId, localId: id })) });
+      await tx.importedRecord.createMany({ data: [...memberships].map(([externalId, user]) => ({ projectId: job.projectId, source: job.source, kind: "companyMember", externalId, localId: user })) });
     }
   }
 }

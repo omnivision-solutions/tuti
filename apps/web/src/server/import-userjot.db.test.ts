@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { setCompanyMembers, upsertCompany } from "@/server/operations/companies";
 import { getImport, startImport } from "@/server/operations/imports";
-import { syncUsersOperation } from "@/server/operations/users";
+import { deleteUser, syncUsersOperation } from "@/server/operations/users";
 import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
@@ -147,6 +147,14 @@ test("importing again leaves a company's members as the team set them: one remov
     ["Globex", [["Juno", "API"]]],
     ["Initech", [["Mira Fenwick", "TEXT"]]],
   ]);
+});
+
+test("a user deleted here and imported again is back at their company", async () => {
+  await importParts(["contacts"]);
+  await call(deleteUser, asOwner(), { user: "userjot:mem_tobias" });
+
+  await importParts(["contacts"]);
+  expect((await companiesOf()).find((company) => company.name === "Acme")!.members.map((member) => member.user.name).sort()).toEqual(["Mira Fenwick", "Tobias Quill"]);
 });
 
 test("a company without a name is left out, counted once however many pages of members it has; a domain that isn't one is left off", async () => {
