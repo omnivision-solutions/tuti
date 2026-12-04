@@ -93,7 +93,7 @@ test("the team approves a held comment from Home's Waiting on you, and approves 
   for (const text of ["Please add it to the mobile app too", "Offline too, please", "Cheap watches here"]) {
     await ada.getByRole("textbox", { name: "Comment" }).fill(text);
     await ada.getByRole("button", { name: "Comment", exact: true }).click();
-    await expect.poll(async () => (await query(`SELECT 1 FROM comment WHERE body = $1 AND "heldAt" IS NOT NULL`, [text])).length).toBe(1);
+    await expect.poll(async () => (await query(`SELECT 1 FROM comment JOIN project ON project.id = comment."projectId" WHERE project.slug = $1 AND comment.body = $2 AND comment."heldAt" IS NOT NULL`, [slug, text])).length).toBe(1);
   }
 
   await team.goto(`/app/${slug}`);
@@ -139,7 +139,7 @@ test("the team approves a held comment from Home's Waiting on you, and approves 
   // its pills, and focus goes to the section's heading.
   await ada.getByRole("textbox", { name: "Comment" }).fill("One more thing");
   await ada.getByRole("button", { name: "Comment", exact: true }).click();
-  await expect.poll(async () => (await query(`SELECT 1 FROM comment WHERE body = 'One more thing' AND "heldAt" IS NOT NULL`)).length).toBe(1);
+  await expect.poll(async () => (await query(`SELECT 1 FROM comment JOIN project ON project.id = comment."projectId" WHERE project.slug = $1 AND comment.body = 'One more thing' AND comment."heldAt" IS NOT NULL`, [slug])).length).toBe(1);
   await query(`UPDATE post SET status = 'PLANNED' WHERE "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
   await team.goto(`/app/${slug}`);
   await waiting.getByRole("button", { name: "Approve comment “One more thing”" }).click();
