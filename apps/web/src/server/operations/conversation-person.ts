@@ -134,9 +134,11 @@ async function personDetails(projectId: string, person: Person, { besides, all =
   const shownEmail = sso ? sso.email : user?.deletedAt ? null : (user?.email ?? email);
   const verified = sso ? true : user ? user.emailVerified : person.emailVerified;
   // They marked an email from the project as spam (SES's complaint): replies aren't emailed to that address any more.
-  const blocked = shownEmail
-    ? await prisma.emailBlock.findUnique({ where: { projectId_email: { projectId, email: shownEmail.toLowerCase() } }, select: { email: true } })
-    : null;
+  const [blocked, companies] = await Promise.all([
+    shownEmail ? prisma.emailBlock.findUnique({ where: { projectId_email: { projectId, email: shownEmail.toLowerCase() } }, select: { email: true } }) : null,
+    // The companies they're at, as the Inbox list says (conversationCompanyRecords).
+    conversationCompanyRecords(projectId, [{ id: "", userId, email, emailVerified: person.emailVerified, user }]),
+  ]);
   return {
     user,
     name: user?.name ?? person.name ?? null,
@@ -147,6 +149,7 @@ async function personDetails(projectId: string, person: Person, { besides, all =
     shownEmail,
     verified,
     blocked: !!blocked,
+    companies: companies.get("") ?? [],
     lookalike,
     others,
     otherCount,
@@ -209,6 +212,16 @@ export const getConversationPerson = defineOperation({
           }),
         )
         .describe("What your app tells Tuti about them, in the order it's stored; empty without SSO"),
+      companies: z
+        .array(
+          z.object({
+            name: z.string().describe("Its name, as your app gave it").meta({ examples: ["Acme"] }),
+            domain: z.string().nullable().describe("Its domain, when your app gave one").meta({ examples: ["acme.com"] }),
+          }),
+        )
+        .describe(
+          "The companies they're at, as your app says (their companies, in the order they joined, or their `company` property until those are records; for someone known by a verified address, those of your user with it); empty when it says none",
+        ),
       groups: z
         .array(
           z.object({
@@ -248,6 +261,7 @@ export const getConversationPerson = defineOperation({
       blocked: details.blocked,
       maybe: details.lookalike,
       properties: Object.entries(view?.properties ?? {}).map(([key, value]) => ({ key, label: headings.get(key)!, value, text: formatProperty(formats, key, value) })),
+      companies: details.companies,
       groups: (view?.groups ?? []).map((key) => ({ key, name: details.groupNames.get(key) ?? key })),
       posts: details.posts.map((p) => ({ ...p, status: toPostStatus(p.status) })),
       postCount: details.postCount,
@@ -278,10 +292,7 @@ export async function personPanel(
 ) {
   const details = await personDetails(projectId, person, { besides, all });
   const { user, view, formats, headings } = details;
-  const [inView, companies] = await Promise.all([
-    inbox ? inInboxView(projectId, inbox.userId, inbox.view, details.others.map((c) => c.id), inbox.q) : new Set<number>(),
-    conversationCompanyRecords(projectId, [{ id: "", userId: person.userId, email: person.email, emailVerified: person.emailVerified, user }]),
-  ]);
+  const inView = inbox ? await inInboxView(projectId, inbox.userId, inbox.view, details.others.map((c) => c.id), inbox.q) : new Set<number>();
   return {
     account: !!user,
     id: view?.id ?? null,
@@ -292,8 +303,7 @@ export async function personPanel(
     maybe: details.lookalike,
     properties: Object.entries(view?.properties ?? {}).map(([key, value]) => ({ key, label: headings.get(key)!, text: formatProperty(formats, key, value) })),
     groups: (view?.groups ?? []).map((key) => ({ key, name: details.groupNames.get(key) ?? key })),
-    /** The companies they're at, as the Inbox list says (conversationCompanyRecords). */
-    companies: companies.get("") ?? [],
+    companies: details.companies,
     posts: details.posts,
     postCount: details.postCount,
     votes: details.votes,
