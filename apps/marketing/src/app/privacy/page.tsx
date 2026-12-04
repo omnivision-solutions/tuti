@@ -7,7 +7,7 @@ export const metadata = pageMetadata("/privacy", "Privacy Policy", "What persona
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="12 November 2026">
+    <LegalPage title="Privacy Policy" updated="4 December 2026">
       <p>
         This policy explains what personal data Tuti&apos;s hosted service at tuti.so (the &quot;Service&quot;) handles,
         why, and your choices. It sits alongside our{" "}
@@ -69,9 +69,10 @@ export default function PrivacyPage() {
         <li><strong>Cloudflare</strong> for DNS, network protection and customers&apos; own domains;</li>
         <li><strong>Amazon Web Services</strong> (Amazon SES) to send and receive email;</li>
         <li><strong>OpenRouter</strong> and the AI model providers it routes to, for AI features, only when they&apos;re used;</li>
+        <li><strong>Firecrawl</strong> to read the public websites a team adds as AI knowledge;</li>
         <li><strong>Stripe</strong> for payments;</li>
         <li><strong>PostHog</strong> (in the EU) to count page visits on tuti.so and in the app, never on portals;</li>
-        <li><strong>Google</strong> and <strong>GitHub</strong> if you choose to sign in or connect with them.</li>
+        <li><strong>Google</strong>, <strong>GitHub</strong> and <strong>Slack</strong> if you choose to sign in or connect with them.</li>
       </ul>
       <p>We may also disclose data when the law requires it, or to a buyer if Tuti is sold, who must keep this policy.</p>
 
