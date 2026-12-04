@@ -32,6 +32,8 @@ const NOTICE_QUEUE = { conversationMessage: "1h", conversationPush: "15m" } as c
 
 /** Projects' link checks at once on the whole server: each may hold a worker slot for its 10 minutes. */
 const LINK_CHECK_RUNS = 4;
+/** Knowledge sources read at once on the whole server: each may hold a worker slot for its 20 minutes of pages and its embedding. */
+const KNOWLEDGE_READ_RUNS = 3;
 
 /** How long a queued code change may wait for its turn before Hatchet gives up on it (its default is 5 minutes). */
 const CODE_CHANGE_QUEUE = "24h" as const;
@@ -131,6 +133,13 @@ export function taskOptions(key: JobKey) {
       executionTimeout: "10m" as const,
       scheduleTimeout: "1h" as const,
       concurrency: [...(own ? [own] : []), { expression: "'check-links'", maxRuns: LINK_CHECK_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
+    }),
+    // No page is asked for after 20 minutes (@tuti/jobs knowledgeRead.budgetMs); then its sections are embedded. One still
+    // queued after an hour is dropped (its source's hold lasts two, its wait and its run).
+    ...(key === "readKnowledgeSource" && {
+      executionTimeout: "30m" as const,
+      scheduleTimeout: "1h" as const,
+      concurrency: [...(own ? [own] : []), { expression: "'read-knowledge-source'", maxRuns: KNOWLEDGE_READ_RUNS, limitStrategy: ConcurrencyLimitStrategy.GROUP_ROUND_ROBIN }],
     }),
     // No read starts after 8 minutes (SYNC_BUDGET_MS), and each has 15 seconds.
     ...(key === "syncApiReferences" && { executionTimeout: "10m" as const }),

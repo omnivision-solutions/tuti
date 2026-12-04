@@ -221,8 +221,8 @@ type SiteList = {
 /** What `find` keeps on the import: the link crawl so far (its pages in the order found, how many of them it fetched, those gone), then the list. */
 type CrawlState = { crawl?: { found: string[]; fetched: number; gone: string[] }; list?: SiteList };
 
-/** One site's reader for one job: fetches one at a time, `crawlPace` apart, none past `deadline`. */
-function site(start: string, deadline: number, kept: unknown) {
+/** One site's reader for one job: fetches one at a time, `crawlPace` apart, none past `deadline`; finds `maxPages` pages at most. */
+export function site(start: string, deadline: number, kept: unknown, maxPages = MAX_PAGES) {
   let state = (typeof kept === "object" && kept !== null ? kept : {}) as CrawlState;
   const robots = new Map<string, Promise<ReturnType<typeof robotsRules>>>();
   // This reader's own Crawl-delay: robots.txt is read once a reader, and the site's shared pace may be forgotten meanwhile.
@@ -497,7 +497,7 @@ function site(start: string, deadline: number, kept: unknown) {
       const listed = new Set<string>();
       for (const map of maps) {
         for (const id of await sitemap(map.url, origin, readable, false, 0, map.guessed)) {
-          if (listed.size < MAX_PAGES) {
+          if (listed.size < maxPages) {
             listed.add(id);
           }
         }
@@ -509,7 +509,7 @@ function site(start: string, deadline: number, kept: unknown) {
     const crawl = state.crawl;
     if (crawl) {
       const found = new Set(crawl.found);
-      for (let fetches = 0; crawl.fetched < crawl.found.length && crawl.fetched < MAX_LINK_PAGES && found.size < MAX_PAGES; crawl.fetched++, fetches++) {
+      for (let fetches = 0; crawl.fetched < crawl.found.length && crawl.fetched < MAX_LINK_PAGES && found.size < maxPages; crawl.fetched++, fetches++) {
         // Time left to save where it got to: the next step goes on from there.
         const notYet = { state, done: false, progress: String(crawl.fetched) };
         if (Date.now() > deadline - 30_000 || fetches >= crawlBudget.fetches) {
@@ -541,7 +541,7 @@ function site(start: string, deadline: number, kept: unknown) {
           crawl.gone.push(id);
         }
         for (const { href } of next ? links(next.text, next.url) : []) {
-          if (readable(href) && !found.has(href) && found.size < MAX_PAGES) {
+          if (readable(href) && !found.has(href) && found.size < maxPages) {
             found.add(href);
             crawl.found.push(href);
           }

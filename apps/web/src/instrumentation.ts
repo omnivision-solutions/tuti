@@ -44,6 +44,8 @@ export async function register() {
     // Each project's text companies brought across, once (CO1b): every 10 minutes, as its cron runs on Hatchet.
     setInterval(() => void handlers.moveTextCompanies({}, log).catch((error) => log.error("Moving text companies failed", { error })), 10 * 60_000).unref();
     setInterval(() => void handlers.linkChecksDue({}, log).catch((error) => log.error("Starting link checks failed", { error })), 60 * 60_000).unref();
+    // Websites the AI answers from read again weekly, and reads a restart cut short failed (knowledge-reads-due): hourly.
+    setInterval(() => void handlers.knowledgeReadsDue({}, log).catch((error) => log.error("Starting knowledge sources' reads failed", { error })), 60 * 60_000).unref();
     const { fillSourceHashes } = await import("@tuti/jobs");
     setInterval(() => void fillSourceHashes(log).catch((error) => log.error("Storing articles' hashes failed", { error })), 60 * 60_000).unref();
   }

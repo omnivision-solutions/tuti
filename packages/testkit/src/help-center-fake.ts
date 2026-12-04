@@ -9,7 +9,8 @@ import { FAKE_PNG } from "./featurebase-fake";
  * to a cloud's metadata address (which an import must never follow). `sitemap: false`: no sitemap, so an import goes by
  * the start page's links. `failing`: paths answered with an error (their status). `forbidRobots`: robots.txt answered with a 403.
  * `POST /_fake/hold` holds the start page's answers until `POST /_fake/release` (journeys, which run in other processes,
- * look at a check while it runs). `requests`: every path asked for, in order.
+ * look at a check while it runs). `requests`: every path asked for, in order. `extraPages`: that many more articles
+ * (`/docs/more/page-<n>`), in the sitemap after the rest.
  */
 export type HelpCenterFake = {
   url: string;
@@ -24,6 +25,7 @@ export type HelpCenterFake = {
   /** Where the start page redirects to (none: it's served). */
   redirectStartTo: string | null;
   requests: string[];
+  extraPages: number;
   close: () => Promise<void>;
 };
 
@@ -60,7 +62,7 @@ const UNLISTED: Record<string, string> = {
 export async function startHelpCenterFake(): Promise<HelpCenterFake> {
   const fake = { sitemap: true, failing: new Map<string, number>(),
     failingOnce: new Set<string>(),
-    retryAfter: null, forbidRobots: false, redirectStartTo: null, requests: [] as string[] } as HelpCenterFake;
+    retryAfter: null, forbidRobots: false, redirectStartTo: null, requests: [] as string[], extraPages: 0 } as HelpCenterFake;
   let held: { promise: Promise<void>; release: () => void } | null = null;
   const server = createServer(async (req, res) => {
     const path = new URL(req.url!, "http://fake").pathname;
@@ -91,12 +93,15 @@ export async function startHelpCenterFake(): Promise<HelpCenterFake> {
     } else if (path === "/robots.txt") {
       res.writeHead(200, { "content-type": "text/plain" }).end(`User-agent: *\nDisallow: /docs/private\n${fake.sitemap ? `Sitemap: ${fake.origin}/sitemap.xml\n` : ""}`);
     } else if (path === "/sitemap.xml" && fake.sitemap) {
-      const urls = [...Object.keys(PAGES), "/docs/moved"].map((p) => `<url><loc>${fake.origin}${p}</loc></url>`).join("");
+      const more = Array.from({ length: fake.extraPages }, (_, n) => `/docs/more/page-${n}`);
+      const urls = [...Object.keys(PAGES), "/docs/moved", ...more].map((p) => `<url><loc>${fake.origin}${p}</loc></url>`).join("");
       res.writeHead(200, { "content-type": "application/xml" }).end(`<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`);
     } else if (path === "/docs/moved") {
       res.writeHead(302, { location: "http://169.254.169.254/latest/meta-data/" }).end();
     } else if (path === "/images/installer.png") {
       res.writeHead(200, { "content-type": "image/png" }).end(FAKE_PNG);
+    } else if (/^\/docs\/more\/page-\d+$/.test(path) && Number(path.split("-").at(-1)) < fake.extraPages) {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(page(`More ${path.split("-").at(-1)}`, `<p>More text.</p>`));
     } else if (PAGES[path] ?? UNLISTED[path]) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(PAGES[path] ?? UNLISTED[path]);
     } else {
