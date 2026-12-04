@@ -11,7 +11,7 @@ import { SettingBlock, SettingsCard, SettingsPane } from "@/components/settings-
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { SlackRemoveButton } from "@/components/slack-remove";
+import { SlackAction } from "@/components/slack-connection";
 import { ACCOUNTS_COOKIE, githubConfig } from "@/lib/github";
 import { slackConfig } from "@/lib/slack";
 import { serverCaller } from "@/server/trpc/server";
@@ -56,7 +56,7 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
   });
   // Shown only where the server has a Slack app, as GitHub's Connect.
   const slack = slackConfig() && (await trpc.slack.status({ project: slug }));
-  const slackNotice = slack && ((typeof slackResult === "string" ? SLACK_RESULTS[slackResult] : undefined) || (slack.disconnected && "Slack was disconnected: a Slack admin added it to another project."));
+  const slackNotice = slack && typeof slackResult === "string" ? SLACK_RESULTS[slackResult] : undefined;
 
   // As GitHub's own page: Autopilot reads pull requests only while the project has it on.
   const githubFor = codeChangesEnabled() && analyseCodeChanges ? "Pull requests for the changelog and Autopilot" : "Pull requests for the changelog";
@@ -69,7 +69,7 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
         </Alert>
       )}
       {slackNotice && (
-        <Alert variant={slackResult ? "destructive" : "default"}>
+        <Alert variant="destructive">
           <AlertDescription>{slackNotice}</AlertDescription>
         </Alert>
       )}
@@ -130,15 +130,10 @@ export default async function IntegrationsSettingsPage(props: PageProps<"/app/[p
             <HashIcon aria-hidden className="size-6 shrink-0" />
             <div className="flex min-w-0 flex-1 flex-col">
               <h2 className="font-medium wrap-anywhere">{slack.workspace ? `Slack · ${slack.workspace}` : "Slack"}</h2>
-              <p className="text-sm text-muted-foreground">Turn messages into posts</p>
+              {/* Moved by a Slack admin: said here, in place of what it's for, until Slack is added again. */}
+              <p className="text-sm text-muted-foreground">{slack.disconnected ? "Slack was disconnected: a Slack admin added it to another project" : "Turn messages into posts"}</p>
             </div>
-            {slack.workspace ? (
-              <SlackRemoveButton projectSlug={slug} workspace={slack.workspace} />
-            ) : (
-              <a href={`/api/slack/install?${new URLSearchParams({ project: slug })}`} className={buttonVariants({ variant: "outline", size: "sm", className: "shrink-0" })}>
-                Add to Slack
-              </a>
-            )}
+            <SlackAction projectSlug={slug} workspace={slack.workspace} />
           </div>
         </SettingsCard>
       )}

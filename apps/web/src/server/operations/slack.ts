@@ -70,7 +70,7 @@ const RESULTS = ["connected", "taken", "unconfirmed", "expired"] as const;
 /**
  * The OAuth callback's work (/api/slack/oauth): exchanges Slack's `code` for the bot's token and keeps it, sealed.
  * "expired": a state that isn't ours, is out of date, or isn't this project's or this person's; "unconfirmed": Slack
- * didn't give a token; "taken": the workspace is another project's and the installer isn't its admin or owner (that
+ * didn't give a token, or didn't answer whether the installer administers the workspace; "taken": the workspace is another project's and the installer isn't its admin or owner (that
  * project isn't named). A takeover leaves the other project only a note that Slack was disconnected.
  */
 export const finishSlack = defineOperation({
@@ -105,8 +105,18 @@ export const finishSlack = defineOperation({
     const token = access.access_token;
     const holder = await prisma.slackInstallation.findUnique({ where: { teamId: workspace.id }, select: { projectId: true } });
     const takeover = holder !== null && holder.projectId !== projectId;
-    if (takeover && !(await installerAdministers(slack, token, access.authed_user.id, organisation).catch(() => false))) {
-      return answer("taken");
+    if (takeover) {
+      // Slack not answering isn't a "no": they can try again.
+      const administers = await installerAdministers(slack, token, access.authed_user.id, organisation).catch((error: unknown) => {
+        log.warn("Slack's users.info failed", { error: String(error) });
+        return null;
+      });
+      if (administers === null) {
+        return answer("unconfirmed");
+      }
+      if (!administers) {
+        return answer("taken");
+      }
     }
     const data = {
       teamId: workspace.id,

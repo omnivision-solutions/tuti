@@ -38,6 +38,7 @@ test("an admin adds Slack to a project from Settings → Integrations, and remov
   await expect(dialog.getByText("Acme Corp stops reaching this project, and another project can add it.")).toBeVisible();
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(owner.getByText("Slack removed")).toBeVisible();
-  await expect(owner.getByRole("link", { name: "Add to Slack" })).toBeVisible();
+  // Focus moves to Add to Slack, which took Remove's place.
+  await expect(owner.getByRole("link", { name: "Add to Slack" })).toBeFocused();
   await expect(owner.getByRole("heading", { name: "Slack · Acme Corp" })).toHaveCount(0);
 });

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
 import { type FakeSlackInstall, type SlackFake, startSlackFake } from "@tuti/testkit";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { openSlackToken } from "@/lib/slack";
 import { getSlackStatus, removeSlack } from "@/server/operations/slack";
@@ -112,6 +112,11 @@ describe("Add to Slack", () => {
     expect(slack.calls.at(-1)).toMatchObject({ method: "users.info", body: { user: "U-OTHER" }, token: expect.stringMatching(/^xoxb-fake-/) });
     expect(await prisma.slackInstallation.findUnique({ where: { teamId: ACME.team!.id }, select: { projectId: true } })).toEqual({ projectId: project.id });
     expect(await prisma.slackInstallation.count({ where: { projectId: other.id } })).toBe(0);
+    // Slack not answering the admin check isn't a "no": the admin is told to try again, and nothing moves.
+    slack.failing.add("users.info");
+    onTestFinished(() => slack.failing.clear());
+    expect(await addSlack(other.slug, { ...ACME, user: { id: "U-ADMIN", admin: true } })).toBe(integrations(other.slug, "unconfirmed"));
+    expect(await prisma.slackInstallation.findUnique({ where: { teamId: ACME.team!.id }, select: { projectId: true } })).toEqual({ projectId: project.id });
   });
 
   test("the workspace's admin or owner moves it to their project: the old project's token is deleted, and it says Slack was disconnected", async () => {

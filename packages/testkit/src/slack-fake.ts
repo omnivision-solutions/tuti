@@ -21,6 +21,8 @@ export type SlackFake = {
   // other processes: its next visit to the authorize page comes back to `redirect_uri` with a code for that install.
   /** Every Web API method called, in order, with its bot token (null for oauth.v2.access). */
   calls: { method: string; token: string | null; body: Record<string, string> }[];
+  /** Web API methods Slack answers with a 500 (an outage), until taken out. */
+  failing: Set<string>;
   close(): Promise<void>;
 };
 
@@ -46,6 +48,7 @@ export async function startSlackFake(): Promise<SlackFake> {
     return value;
   };
   const calls: SlackFake["calls"] = [];
+  const failing = new Set<string>();
 
   const server = createServer((req, res) => {
     let raw = "";
@@ -73,6 +76,9 @@ export async function startSlackFake(): Promise<SlackFake> {
       const body = { ...Object.fromEntries(url.searchParams), ...Object.fromEntries(new URLSearchParams(raw)) };
       const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? null;
       calls.push({ method, token, body });
+      if (failing.has(method)) {
+        return send(500, { ok: false, error: "fatal_error" });
+      }
       if (method === "oauth.v2.access") {
         const install = codes.get(body.code ?? "");
         if (body.client_id !== env.SLACK_CLIENT_ID || body.client_secret !== env.SLACK_CLIENT_SECRET) {
@@ -126,5 +132,5 @@ export async function startSlackFake(): Promise<SlackFake> {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   env.SLACK_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { env, code, calls, close: () => new Promise((resolve) => server.close(() => resolve())) };
+  return { env, code, calls, failing, close: () => new Promise((resolve) => server.close(() => resolve())) };
 }

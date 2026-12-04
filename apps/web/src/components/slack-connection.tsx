@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { startTransition, useState, useTransition } from "react";
+import { startTransition, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { errorMessage, useTRPCClient } from "@/components/trpc";
@@ -14,14 +14,34 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 
-/** Settings → Integrations' Slack Remove, which asks first: the token is deleted, and the workspace is free for another project. */
-export function SlackRemoveButton({ projectSlug, workspace }: { projectSlug: string; workspace: string }) {
+/**
+ * Settings → Integrations' Slack card's action: "Add to Slack" (/api/slack/install), or once connected (`workspace`)
+ * Remove, which asks first: the token is deleted, and the workspace is free for another project.
+ */
+export function SlackAction({ projectSlug, workspace }: { projectSlug: string; workspace: string | null }) {
   const trpc = useTRPCClient();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startRemoving] = useTransition();
+  const removed = useRef(false);
+  const add = useRef<HTMLAnchorElement>(null);
+  // Removed: focus on Add to Slack, which took Remove's place. Queued: the confirm leaving in the same render has queued
+  // handing focus back to Remove, gone by then, which would otherwise come after this and drop it to the page.
+  useEffect(() => {
+    if (!workspace && removed.current) {
+      removed.current = false;
+      queueMicrotask(() => add.current?.focus());
+    }
+  }, [workspace]);
+  if (!workspace) {
+    return (
+      <a ref={add} href={`/api/slack/install?${new URLSearchParams({ project: projectSlug })}`} className={buttonVariants({ variant: "outline", size: "sm", className: "shrink-0" })}>
+        Add to Slack
+      </a>
+    );
+  }
   return (
     <>
       <Button variant="outline" size="sm" className="shrink-0" onClick={() => setOpen(true)}>
@@ -46,6 +66,7 @@ export function SlackRemoveButton({ projectSlug, workspace }: { projectSlug: str
                     toast.error(errorMessage(error));
                     return;
                   }
+                  removed.current = true;
                   startTransition(() => setOpen(false));
                   toast.success("Slack removed");
                   router.refresh();
