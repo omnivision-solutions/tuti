@@ -748,7 +748,17 @@
     "uploading": "Envoi en cours…",
     "removeFile": "Retirer {name}",
     "overTenMB": "Plus de 10 Mo",
-    "teamAway": "Notre équipe est absente pour le moment. Elle vous répondra ici dès son retour."
+    "teamAway": "Notre équipe est absente pour le moment. Elle vous répondra ici dès son retour.",
+    "attachScreenshot": "Joindre une capture d'écran",
+    "attachImage": "Joindre une image",
+    "screenshot": "Capture d'écran",
+    "shownWithPost": "Visible avec votre publication",
+    "blur": "Flouter",
+    "box": "Cadre",
+    "arrow": "Flèche",
+    "undo": "Défaire",
+    "addScreenshot": "Ajouter",
+    "couldntOpenImage": "Impossible d'ouvrir cette image"
   },
   "editor": {
     "formatting": "Mise en forme",

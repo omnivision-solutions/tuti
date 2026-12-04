@@ -748,7 +748,17 @@
     "uploading": "Caricamento…",
     "removeFile": "Rimuovi {name}",
     "overTenMB": "Oltre 10 MB",
-    "teamAway": "Il nostro team al momento non è disponibile. Ti risponderà qui appena torna."
+    "teamAway": "Il nostro team al momento non è disponibile. Ti risponderà qui appena torna.",
+    "attachScreenshot": "Allega uno screenshot",
+    "attachImage": "Allega un'immagine",
+    "screenshot": "Screenshot",
+    "shownWithPost": "Mostrato con il tuo post",
+    "blur": "Sfoca",
+    "box": "Riquadro",
+    "arrow": "Freccia",
+    "undo": "Indietro",
+    "addScreenshot": "Aggiungi",
+    "couldntOpenImage": "Impossibile aprire l'immagine"
   },
   "editor": {
     "formatting": "Formattazione",

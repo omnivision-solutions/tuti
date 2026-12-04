@@ -20,6 +20,8 @@ import type { SimilarPost } from "@/server/operations/similar-posts";
 import { usePortalHere, usePortalHref } from "@/components/portal-base";
 import { errorMessage, useTRPCClient, widgetCall } from "@/components/trpc";
 import { Card } from "@/components/ui/card";
+import { ScreenshotAttach, type Shot } from "@/components/screenshot-attach";
+import { uploadImage } from "@/lib/upload-image";
 
 const SUGGEST_DELAY_MS = 300;
 
@@ -69,6 +71,7 @@ export function NewPostForm({
   similarVote,
   widgetToken,
   onSimilar,
+  screenshots = false,
 }: Placeholders & {
   projectSlug: string;
   boardSlug: string;
@@ -93,6 +96,8 @@ export function NewPostForm({
   /** Each answer of similar posts (the widget keeps their votes with its lists'). */
   /** `sent`: when its search was sent (performance.now()), for a caller that keeps the newest of overlapping answers. */
   onSimilar?: (posts: SimilarPost[], sent: number) => void;
+  /** "Attach a screenshot" (the widget's, where uploads are set up): uploaded as the widget's person, at the end of the post. */
+  screenshots?: boolean;
 }) {
   const at = usePortalHref();
   // In the page's language: signing in comes back to it.
@@ -106,6 +111,13 @@ export function NewPostForm({
   // Bumped after each post, to start the next one with an empty editor.
   const [submitted, setSubmitted] = useState(0);
   const [similar, setSimilar] = useState<SimilarPost[]>([]);
+  const [shot, setShot] = useState<Shot | null>(null);
+  const [editingShot, setEditingShot] = useState(false);
+  // The shot's upload, kept for a retry after a post that didn't go (one upload per screenshot, within the hourly limit).
+  const uploadedShot = useRef<{ shot: Shot; mediaId: string } | null>(null);
+  // Each preview's address goes once it's replaced or removed (kept while the form is, whatever it shows meanwhile).
+  useEffect(() => () => void (shot && URL.revokeObjectURL(shot.url)), [shot]);
+  const widget = useTranslations("widget");
   const latestQuery = useRef(0);
   // The title last looked for (prefilled, or typed).
   const searched = useRef(defaultTitle ?? "");
@@ -128,13 +140,34 @@ export function NewPostForm({
   // Posted through /api/trpc (posts.create): as the widget's person where the panel has their token, else whoever's
   // signed in here (the page's cookie).
   const [state, action, pending] = useActionState<FormState, FormData>(async (_prev, formData) => {
+    // Enter in the title while a screenshot's being taken or marked up: it waits (Submit post says so, disabled).
+    if (editingShot) {
+      return _prev;
+    }
     const value = (name: string) => {
       const field = formData.get(name);
       return typeof field === "string" ? field : undefined;
     };
+    let content = value("content") || undefined;
+    if (shot) {
+      const file = new File([shot.blob], `screenshot.${shot.blob.type.split("/")[1]}`, { type: shot.blob.type });
+      const uploaded =
+        uploadedShot.current?.shot === shot
+          ? uploadedShot.current
+          : await uploadImage(client, projectSlug, file, widgetCall(widgetToken)).catch(() => ({ error: "", reason: "failed" as const }));
+      if ("error" in uploaded) {
+        // The server's refusal (a limit) in its words; anything else, ours.
+        return { error: uploaded.reason ? widget("couldntUpload") : uploaded.error };
+      }
+      uploadedShot.current = { shot, mediaId: uploaded.mediaId };
+      // At the end of the post: after its details, or the post's only content.
+      const doc = content ? (JSON.parse(content) as { type: string; content?: unknown[] }) : { type: "doc", content: [] };
+      doc.content = [...(doc.content ?? []), { type: "image", attrs: { mediaId: uploaded.mediaId, alt: widget("screenshot") } }];
+      content = JSON.stringify(doc);
+    }
     const result: FormState = await client.posts.create
       .mutate(
-        { project: projectSlug, board: boardSlug, title: value("title") ?? "", content: value("content") || undefined, body: value("body") },
+        { project: projectSlug, board: boardSlug, title: value("title") ?? "", content, body: value("body") },
         widgetCall(widgetToken),
       )
       .then(
@@ -149,6 +182,7 @@ export function NewPostForm({
       startTransition(() => {
         setSubmitted((n) => n + 1);
         setSimilar([]);
+        setShot(null);
         onPosted?.();
         router.refresh();
       });
@@ -318,7 +352,8 @@ export function NewPostForm({
                 uploads={mediaUrls ? { projectSlug, mediaUrls } : undefined}
               />
             )}
-            <Button type="submit" disabled={pending} className={cn(!oneLine && "self-end")}>
+            {expanded && screenshots && <ScreenshotAttach shot={shot} onShot={setShot} onEditing={setEditingShot} busy={pending} />}
+            <Button type="submit" disabled={pending || editingShot} focusableWhenDisabled className={cn(!oneLine && "self-end")}>
               {pending ? t("posting") : (postButton ?? t("submitPost"))}
             </Button>
           </>
