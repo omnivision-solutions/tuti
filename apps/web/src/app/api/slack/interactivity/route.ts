@@ -158,11 +158,17 @@ async function authorOf(slack: SlackConfig, install: Install, slackUserId: strin
   return upsertProjectUser(install.projectId, `slack:${slackUserId}`, { name, ...(email && { email }) });
 }
 
-/** Where Slack's response URLs live (or, in tests, the fake's): anywhere else gets nothing from us. */
+/**
+ * Where Slack's response URLs live (or, in tests, the fake's): anywhere else gets nothing from us. The address is built
+ * on our own origin, taking only the path from the request, so the request can never choose where it goes.
+ */
 function slackResponseUrl(slack: SlackConfig, url: string | undefined) {
   const parsed = URL.canParse(url ?? "") ? new URL(url!) : null;
-  const ours = parsed && ((parsed.protocol === "https:" && parsed.host === "hooks.slack.com") || parsed.origin === new URL(slack.url).origin);
-  return ours ? parsed.href : null;
+  if (!parsed) {
+    return null;
+  }
+  const origin = parsed.protocol === "https:" && parsed.host === "hooks.slack.com" ? "https://hooks.slack.com" : parsed.origin === new URL(slack.url).origin ? new URL(slack.url).origin : null;
+  return origin ? `${origin}${parsed.pathname}${parsed.search}` : null;
 }
 
 /** Tells the person who ran the action, and only them, in Slack. */
