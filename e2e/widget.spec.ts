@@ -669,8 +669,19 @@ test("someone a customer's site signs in attaches an image to a post from the wi
     await visitor.mouse.move(box.x + box.width * to[0], box.y + box.height * to[1], { steps: 4 });
     await visitor.mouse.up();
   };
-  // Escape after drawing (the focus no longer in the editor) leaves the editor, not the panel.
+  // An Escape another control handles is its own: closing the details' / menu keeps the editor and its marks.
   await drag([0.1, 0.1], [0.4, 0.3]);
+  const details = widget.getByRole("textbox", { name: "Details" });
+  await details.click();
+  await details.pressSequentially("/");
+  const blocks = widget.getByRole("listbox", { name: "Blocks" });
+  await expect(blocks).toBeVisible();
+  await visitor.keyboard.press("Escape");
+  await expect(blocks).toBeHidden();
+  await expect(editor).toBeVisible();
+  await expect(editor.getByRole("button", { name: "Undo" })).toBeEnabled();
+  // Escape after drawing (the focus no longer in the editor) leaves the editor, not the panel.
+  await drag([0.5, 0.5], [0.6, 0.6]);
   await visitor.keyboard.press("Escape");
   await expect(editor).toBeHidden();
   await expect(widget.getByLabel("Title")).toBeVisible();

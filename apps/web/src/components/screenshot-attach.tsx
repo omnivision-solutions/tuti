@@ -207,6 +207,7 @@ function ScreenshotEditor({ source, onCancel, onDone }: { source: Source; onCanc
   const [marks, setMarks] = useState<Mark[]>([]);
   const [draft, setDraft] = useState<Mark | null>(null);
   const first = useRef<HTMLButtonElement>(null);
+  const group = useRef<HTMLDivElement>(null);
 
   useEffect(() => first.current?.focus(), []);
   // Escape cancels wherever the focus is while it's open (drawing leaves it on the page), never closing the panel too:
@@ -227,12 +228,16 @@ function ScreenshotEditor({ source, onCancel, onDone }: { source: Source; onCanc
     cancelled.current = cancelEditor;
   });
   useEffect(() => {
+    // Only its own Escape: on the page (where drawing leaves the focus) or within it. One another control has handled
+    // (the details' / menu closing), or meant for another (a field), leaves the marks be.
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        cancelled.current();
+      const target = event.target as Node | null;
+      if (event.key !== "Escape" || event.defaultPrevented || !(target === document.body || group.current?.contains(target))) {
+        return;
       }
+      event.preventDefault();
+      event.stopPropagation();
+      cancelled.current();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -250,6 +255,7 @@ function ScreenshotEditor({ source, onCancel, onDone }: { source: Source; onCanc
 
   return (
     <div
+      ref={group}
       role="group"
       aria-label={t("screenshot")}
       className="flex flex-col gap-2"
@@ -273,7 +279,11 @@ function ScreenshotEditor({ source, onCancel, onDone }: { source: Source; onCanc
         aria-label={t("screenshot")}
         // Within the panel's height too (keeping its shape), so Add stays in reach on a phone: touches on it draw, never scroll.
         className="h-auto max-h-[60dvh] w-auto max-w-full cursor-crosshair touch-none self-center rounded-md border"
+        // Focused as it's drawn on (out of the tab order: the tools come first), so the focus stays in the editor and
+        // its Escape is the editor's.
+        tabIndex={-1}
         onPointerDown={(event) => {
+          event.currentTarget.focus();
           event.currentTarget.setPointerCapture(event.pointerId);
           const point = at(event);
           setDraft({ tool, from: point, to: point });
