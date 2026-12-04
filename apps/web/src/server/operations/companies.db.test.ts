@@ -284,7 +284,7 @@ test("the job leaves people at a text company the API took over and renamed", as
   await moveProjectTextCompanies(project.id);
   expect(await memberships()).toEqual(["ada → acme-1 by TEXT", "bea → acme-1 by TEXT"]);
   expect(await companies()).toEqual([{ externalId: "acme-1", name: "Acme Corporation" }]);
-  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme Corporation", users: 2, votes: 0, total: null }]);
+  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme Corporation", domain: null, users: 2, votes: 0, total: null }]);
 });
 
 test("the job moves the projects with the fewest people first, so a big one holds up no other", async () => {
