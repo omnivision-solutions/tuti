@@ -11,6 +11,7 @@ import { runDueWriting } from "@/server/moderation";
 import { feedbackSettings } from "@/server/operations/boards";
 import { createComment, createPost } from "@/server/operations/create";
 import { approveComment, approvePost, mergePost, rejectComment, rejectPost } from "@/server/operations/manage";
+import { updatePortal } from "@/server/operations/portal";
 import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
@@ -314,12 +315,29 @@ test("rejecting deletes a held post or comment", async () => {
   expect(await prisma.comment.count({ where: { id: published.id } })).toBe(1);
 });
 
-test("this release refuses turning guests on, or holding everyone outside the team: the previous one would publish what they hold", async () => {
-  for (const input of [{ guests: true }, { moderation: "everyone_outside_team" as const }]) {
-    await expect(call(feedbackSettings, team(), input)).rejects.toMatchObject({ status: 409, code: "not_yet" });
-  }
+test("feedback.settings saves guests and every hold, and leaves out what it isn't given", async () => {
   expect(await call(feedbackSettings, team(), {})).toEqual({ guests: false, moderation: "guests", holdComments: false });
-  expect(await call(feedbackSettings, team(), { moderation: "off", holdComments: true })).toEqual({ guests: false, moderation: "off", holdComments: true });
+  expect(await call(feedbackSettings, team(), { guests: true, moderation: "everyone_outside_team", holdComments: true })).toEqual({
+    guests: true,
+    moderation: "everyone_outside_team",
+    holdComments: true,
+  });
+  expect(await call(feedbackSettings, team(), { moderation: "off" })).toEqual({ guests: true, moderation: "off", holdComments: true });
+  expect(await call(feedbackSettings, team(), { guests: false, moderation: "guests" })).toEqual({ guests: false, moderation: "guests", holdComments: true });
+});
+
+test("guests aren't turned on for a private portal", async () => {
+  await prisma.project.update({ where: { id: project.id }, data: { portalAccess: "PRIVATE" } });
+  await expect(call(feedbackSettings, team(), { guests: true })).rejects.toMatchObject({ status: 409, code: "private_portal" });
+  expect(await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { guestsOn: true } })).toEqual({ guestsOn: false });
+  expect(await call(feedbackSettings, team(), { guests: false, moderation: "everyone_outside_team" })).toMatchObject({ guests: false, moderation: "everyone_outside_team" });
+});
+
+test("making the portal private turns guests off, so making it public again doesn't bring them back", async () => {
+  await call(feedbackSettings, team(), { guests: true });
+  await call(updatePortal, team(), { access: "private" });
+  await call(updatePortal, team(), { access: "public" });
+  expect(await call(feedbackSettings, team(), {})).toMatchObject({ guests: false });
 });
 
 test("the team's API key is never held: its own posts, or those it writes for someone from the app", async () => {
