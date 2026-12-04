@@ -1,7 +1,8 @@
 import { parseVideoUrl, videoEmbedUrl } from "@tuti/content";
 import { Marked, type Tokens } from "marked";
 
-import type { FeaturebaseAdmin, FeaturebaseChangelog, FeaturebaseContact, Page } from "../featurebase";
+import type { FeaturebaseAdmin, FeaturebaseAuthor, FeaturebaseBoard, FeaturebaseChangelog, FeaturebaseComment, FeaturebaseContact, FeaturebasePost, FeaturebaseVoter, Page } from "../featurebase";
+import { textHtml } from "./canny";
 import type { ImportCompany, ImportSourceDefinition } from "./index";
 import { retryAfterMs } from "./website";
 
@@ -32,7 +33,8 @@ const PAGE = 100;
 /** Companies a page: each with a read of its members, so a page's reads fit its time (imports.ts PAGE_READ_MS). */
 const COMPANIES_PAGE = 25;
 
-type Query = Record<string, string | number | null | undefined>;
+/** A list's values go as the parameter repeated (`types=a&types=b`). */
+type Query = Record<string, string | number | string[] | null | undefined>;
 
 /**
  * A client for one API token. What fails for a while (429, 5xx, no answer) is tried again, after Retry-After or 0.5s
@@ -44,8 +46,8 @@ export function userjot(token: string, deadline: number, wait = (ms: number) => 
   return async function get<T>(path: string, query: Query = {}): Promise<T> {
     const url = new URL(`${base}/${path}`);
     for (const [name, value] of Object.entries(query)) {
-      if (value !== null && value !== undefined) {
-        url.searchParams.set(name, String(value));
+      for (const one of value === null || value === undefined ? [] : Array.isArray(value) ? value : [value]) {
+        url.searchParams.append(name, String(one));
       }
     }
     let last: UserjotError | null = null;
@@ -161,6 +163,97 @@ const entryOf = (entry: UserjotChangelog, requestIds: string[]): FeaturebaseChan
   };
 };
 
+/** Owners and admins are the team; users contacts (as userjotContact); guests and anonymous people Tuti's guests. */
+function authorOf(member: UserjotMember | null | undefined): FeaturebaseAuthor {
+  if (!member) {
+    return null;
+  }
+  const who = { id: member.id, name: nameOf(member), email: member.email };
+  if (member.type === "owner" || member.type === "admin") {
+    return { ...who, type: "admin" };
+  }
+  return member.type === "user" ? { ...who, type: userjotContact(member).type as "customer" | "lead" } : { ...who, type: "guest", guest: true };
+}
+
+type Attachment = { id: string; url: string };
+type UserjotRequest = {
+  id: string;
+  title: string;
+  /** Markdown. */
+  body: string;
+  status: "pending" | "review" | "planned" | "in_progress" | "completed" | "closed";
+  board: { id: string };
+  visibility: "public" | "private";
+  author: UserjotMember | null;
+  tags: { name: string }[];
+  attachments: Attachment[];
+  created_at: string;
+  status_updated_at: string;
+  merged_into: { id: string } | null;
+  merged_request_count: number;
+};
+type UserjotComment = {
+  id: string;
+  body: string;
+  parent_id: string | null;
+  visibility: "public" | "internal";
+  pinned: boolean;
+  author: UserjotMember | null;
+  attachments: Attachment[];
+  created_at: string;
+  /** The request merged into this one that it was made on. */
+  merged_from_request_id: string | null;
+};
+type Threads = { comments: (UserjotComment & { replies: UserjotComment[] })[]; next_cursor: string | null };
+type Activity = { type: string; data: { request?: { id: string }; comment?: { id: string } } };
+
+/** Its Markdown as HTML (userjotMarkdown), its attachments as images after it. */
+const markdownHtml = (markdown: string, attachments: Attachment[]) => userjotMarkdown(markdown ?? "") + textHtml("", attachments.map((file) => file.url));
+
+/** Its statuses by Tuti's names (postStatus reads them). */
+const STATUS: Record<UserjotRequest["status"], string> = { pending: "open", review: "under review", planned: "planned", in_progress: "in progress", completed: "completed", closed: "closed" };
+
+export const userjotPost = (request: UserjotRequest): FeaturebasePost => ({
+  id: request.id,
+  title: request.title,
+  content: markdownHtml(request.body, request.attachments),
+  boardId: request.board.id,
+  status: { name: STATUS[request.status] ?? "open" } as FeaturebasePost["status"],
+  author: authorOf(request.author),
+  createdAt: request.created_at,
+  updatedAt: request.status_updated_at ?? request.created_at,
+  eta: null,
+  inReview: false,
+  portalHidden: false,
+  // Only its author and the team see a private one: Private (one without an author, for nobody else, stays out).
+  access: request.visibility === "private" ? { userIds: [request.author?.id ?? ""] } : null,
+  tags: request.tags,
+  duplicateOf: request.merged_into?.id ?? null,
+  hasDuplicates: request.merged_request_count > 0,
+});
+
+/** `postId`: the request it's listed on (one merged into it lists what it moved, `merged_from_request_id`). */
+export const userjotComment = (comment: UserjotComment, postId: string): FeaturebaseComment => ({
+  id: comment.id,
+  content: markdownHtml(comment.body, comment.attachments),
+  postId,
+  author: authorOf(comment.author),
+  createdAt: comment.created_at,
+  // Internal ones are the team's notes.
+  isPrivate: comment.visibility === "internal",
+  inReview: false,
+  isSpam: false,
+  isDeleted: false,
+  parentId: comment.parent_id,
+  // One a merge moved was pinned on the request merged, not this one.
+  pinned: comment.pinned && !comment.merged_from_request_id,
+});
+
+/** Only these events: a request's or public comment's, listed once it's approved. */
+const APPROVALS = ["request.created", "request.comment.created"];
+/** A comments page reads at most this many requests' comments. */
+export const USERJOT_PAGE = { commentRequests: 20 };
+
 const adminOf = (member: UserjotMember): FeaturebaseAdmin => ({ id: member.id, name: nameOf(member), email: member.email, profilePicture: member.avatar_url });
 
 export const userjotSource: ImportSourceDefinition = {
@@ -197,6 +290,8 @@ export const userjotSource: ImportSourceDefinition = {
       checkCredential: () => get("workspace"),
       checks: {
         team: () => get("members", { type: "admin", limit: 1 }),
+        // Its approvals list too: a token that can't read it would bring what's waiting for approval as published.
+        feedback: () => Promise.all([get("requests", { limit: 1 }), get("activity", { types: APPROVALS, limit: 1 })]),
         // Its companies too: they're the part's last pages.
         contacts: () => Promise.all([get("members", { type: "user", limit: 1 }), get("companies", { limit: 1 })]),
         changelog: () => get("changelogs", { limit: 1 }),
@@ -208,6 +303,92 @@ export const userjotSource: ImportSourceDefinition = {
           (admins ??= Promise.all([all<"members", UserjotMember>("members", "members", { type: "owner" }), all<"members", UserjotMember>("members", "members", { type: "admin" })]).then(
             (lists) => lists.flat().map(adminOf),
           )),
+        contact: async (id) => {
+          const body = await get<{ member: UserjotMember }>(`members/${encodeURIComponent(id)}`).catch((error: unknown) => {
+            if (error instanceof UserjotError && error.status === 404) {
+              return null;
+            }
+            throw error;
+          });
+          return body && body.member.type === "user" ? userjotContact(body.member) : null;
+        },
+        // A private board (only some people see it there) comes turned off: the team's until they turn it on.
+        boards: async () =>
+          (await get<{ boards: { id: string; name: string; type: string }[] }>("boards")).boards.map((board): FeaturebaseBoard => ({ id: board.id, name: board.name, off: board.type === "private" })),
+        // From `since` (none: its oldest request's date), or on from `cursor`, which keeps its read's period.
+        approvals: async (cursor, since) => {
+          let from = since;
+          if (!cursor && !from) {
+            const { requests } = await get<{ requests: UserjotRequest[] }>("requests", { sort: "oldest", include_merged: "true", limit: 1 });
+            from = requests[0]?.created_at ?? new Date().toISOString();
+          }
+          const body = await get<{ window: { since: string; until: string }; events: Activity[]; next_cursor: string | null }>("activity", {
+            types: APPROVALS,
+            limit: PAGE,
+            ...(cursor ? { cursor } : { since: from }),
+          });
+          const ids = body.events.flatMap((event) => (event.type === "request.comment.created" ? [event.data.comment?.id] : event.type === "request.created" ? [event.data.request?.id] : []).filter((id): id is string => Boolean(id)));
+          return { ids, next: body.next_cursor && body.next_cursor !== cursor ? body.next_cursor : null, window: body.window };
+        },
+        posts: async (cursor) => {
+          const body = await get<{ requests: UserjotRequest[]; next_cursor: string | null }>("requests", { sort: "oldest", include_merged: "true", limit: PAGE, cursor });
+          return { items: body.requests.map(userjotPost), next: body.requests.length > 0 && body.next_cursor !== cursor ? body.next_cursor : null };
+        },
+        voters: async (postId, cursor) => {
+          const body = await get<{ votes: { voter: UserjotMember | null; created_at: string }[]; next_cursor: string | null }>(`requests/${encodeURIComponent(postId)}/votes`, { limit: PAGE, cursor }).catch(
+            (error: unknown) => {
+              if (error instanceof UserjotError && error.status === 404) {
+                return null;
+              }
+              throw error;
+            },
+          );
+          if (!body) {
+            return null;
+          }
+          // Dated when they were cast.
+          const items = body.votes.flatMap((vote): FeaturebaseVoter[] => {
+            const author = authorOf(vote.voter);
+            return vote.voter && author ? [{ ...userjotContact(vote.voter), type: author.type, guest: author.guest, createdAt: vote.created_at }] : [];
+          });
+          return { items, next: body.votes.length > 0 && body.next_cursor !== cursor ? body.next_cursor : null };
+        },
+        /**
+         * The comments, with their replies, of the requests (oldest first) from the cursor's on, USERJOT_PAGE.commentRequests
+         * of them a page; the cursor, as JSON, is the requests' page and where in it (never `{…`, which the comments step
+         * reads as its own). One merged into another is skipped: its comments are listed on that one.
+         */
+        comments: async (cursor): Promise<Page<FeaturebaseComment>> => {
+          const [page, from] = (cursor ? JSON.parse(cursor) : [null, 0]) as [string | null, number];
+          const body = await get<{ requests: UserjotRequest[]; next_cursor: string | null }>("requests", { sort: "oldest", include_merged: "true", limit: PAGE, cursor: page });
+          const items: FeaturebaseComment[] = [];
+          for (const request of body.requests.slice(from, from + USERJOT_PAGE.commentRequests)) {
+            if (request.merged_into) {
+              continue;
+            }
+            for (let at: string | null = null; ; ) {
+              // Deleted in UserJot since: none.
+              const threads: Threads = await get<Threads>(`requests/${encodeURIComponent(request.id)}/comments`, {
+                limit: PAGE,
+                cursor: at,
+              }).catch((error: unknown) => {
+                if (error instanceof UserjotError && error.status === 404) {
+                  return { comments: [], next_cursor: null };
+                }
+                throw error;
+              });
+              items.push(...threads.comments.flatMap((thread) => [thread, ...thread.replies].map((comment) => userjotComment(comment, request.id))));
+              if (threads.comments.length === 0 || !threads.next_cursor || threads.next_cursor === at) {
+                break;
+              }
+              at = threads.next_cursor;
+            }
+          }
+          items.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+          const following = body.requests.length > 0 && body.next_cursor && body.next_cursor !== page ? body.next_cursor : null;
+          const next = from + USERJOT_PAGE.commentRequests < body.requests.length ? [page, from + USERJOT_PAGE.commentRequests] : following ? [following, 0] : null;
+          return { items, next: next && JSON.stringify(next) };
+        },
         contacts: async (cursor) => {
           const body = await get<{ members: UserjotMember[]; next_cursor: string | null }>("members", { type: "user", limit: PAGE, cursor });
           return { items: body.members.map(userjotContact), next: body.members.length > 0 && body.next_cursor !== cursor ? body.next_cursor : null };

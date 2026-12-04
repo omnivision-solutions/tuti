@@ -41,6 +41,9 @@ export class TooManyProperties extends Error {
 /** The name of someone their app gave none: their address's first part, or "Anonymous" without one. */
 const madeUpName = (email: string | null | undefined) => email?.split("@")[0] ?? "Anonymous";
 
+/** A guest's name till they type one (apps/web server/guests.ts; an import's guests the source names none). */
+export const GUEST_NAME = "Guest";
+
 /** User.email must be unique, so a project's users get a stable placeholder (`sso-…`; `imported-…` for an import's placeholder people); the email it gives them lives on SsoIdentity. */
 export function placeholderEmail(projectId: string, externalId: string, prefix = "sso"): string {
   const hash = createHash("sha256").update(`${projectId}:${externalId}`).digest("hex").slice(0, 32);

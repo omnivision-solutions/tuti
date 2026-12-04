@@ -107,11 +107,51 @@ test("a company deleted in UserJot after the list was read and before its member
   expect(page.next).toBeNull();
 });
 
-test("each part's check reads its lists once: Contacts its users and its companies", async () => {
+test("each part's check reads its lists once: Contacts its users and its companies, Feedback its requests and its activity", async () => {
   const { checks } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
   await checks.team!();
   await checks.contacts!();
-  expect(fake.requests.sort()).toEqual(["GET /v1/companies?limit=1", "GET /v1/members?type=admin&limit=1", "GET /v1/members?type=user&limit=1"]);
+  await checks.feedback!();
+  expect(fake.requests.sort()).toEqual([
+    "GET /v1/activity?types=request.created&types=request.comment.created&limit=1",
+    "GET /v1/companies?limit=1",
+    "GET /v1/members?type=admin&limit=1",
+    "GET /v1/members?type=user&limit=1",
+    "GET /v1/requests?limit=1",
+  ]);
+});
+
+test("requests: statuses by Tuti's names, a private one its author's, merges both ways, Markdown and attachments as HTML; guests and anonymous people as guests", async () => {
+  const { items } = await readers().posts!(null);
+  expect(items.map((post) => [post.id, post.status.name, post.access, post.duplicateOf, post.hasDuplicates, post.author?.type, post.author?.guest])).toEqual([
+    ["req_dark", "planned", null, null, true, "customer", undefined],
+    ["req_crash", "in progress", { userIds: ["mem_tobias"] }, null, false, "lead", undefined],
+    ["req_guest", "under review", null, null, false, "guest", true],
+    ["req_dupe", "open", null, "req_dark", false, "lead", undefined],
+  ]);
+  expect(items[0]!.content).toMatch(/^<p>Night owls need <strong>it<\/strong>.<\/p>\s*<p><img src="http:\/\/127\.0\.0\.1:\d+\/files\/dark\.png"><\/p>$/);
+  expect((await readers().boards!()).map((board) => [board.name, board.off])).toEqual([
+    ["Features", false],
+    ["Bugs", true],
+  ]);
+});
+
+test("comments: a merged request's are read on the one it was merged into, replies with their parent, a pin moved by a merge not a pin", async () => {
+  const { items } = await readers().comments!(null);
+  expect(items.map((comment) => [comment.id, comment.postId, comment.parentId, comment.isPrivate, comment.pinned, comment.author?.type])).toEqual([
+    ["cmt_dupe", "req_dark", null, false, false, "lead"],
+    ["cmt_plan", "req_dark", null, false, true, "admin"],
+    ["cmt_note", "req_dark", null, true, false, "admin"],
+    ["cmt_reply", "req_dark", "cmt_plan", false, false, "customer"],
+    ["cmt_anon", "req_guest", null, false, false, "guest"],
+  ]);
+  expect(fake.requests.some((request) => request.startsWith("GET /v1/requests/req_dupe/comments"))).toBe(false);
+});
+
+test("a private request without an author is seen by nobody it names: it stays out, never public", async () => {
+  fake.fixtures.requests[1]!.author = null;
+  const { items } = await readers().posts!(null);
+  expect(items[1]).toMatchObject({ id: "req_crash", access: { userIds: [""] } });
 });
 
 test("a changelog's video link alone in its paragraph becomes an embed; one in a code block stays as written", () => {

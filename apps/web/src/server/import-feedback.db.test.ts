@@ -602,7 +602,7 @@ test("profile pictures come last, after the duplicate check; an import from befo
   };
   try {
     const started = await importFeedback();
-    expect([...new Set(pages)]).toEqual(["contacts", "posts", "votes", "comments", "embeddings", "avatars"]);
+    expect([...new Set(pages)]).toEqual(["contacts", "approvals", "posts", "votes", "comments", "embeddings", "avatars"]);
 
     // One from before: at Feedback's avatars (they came before its duplicate check), its parts without them.
     const pictured = { imageId: { not: null }, ssoIdentity: { is: { projectId: project.id } } };

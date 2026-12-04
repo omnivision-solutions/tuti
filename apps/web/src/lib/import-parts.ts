@@ -218,14 +218,17 @@ export const IMPORT_SOURCES = {
   },
   userjot: {
     name: "UserJot",
-    description: "Bring your team, users, their companies and changelog across with an API token.",
-    parts: ["team", "contacts", "changelog", "avatars"],
-    // Its companies are records of their own, with their members; its entries have authors.
+    description: "Bring your team, users, companies, feedback and changelog across with an API token.",
+    parts: ["team", "contacts", "feedback", "changelog", "avatars"],
+    // Its companies are records of their own, with their members; it holds posts and comments for approval, and has
+    // guests; its entries have authors.
     partDescriptions: {
       contacts: "Your users, with their traits, and their companies, as Users and Companies.",
+      feedback:
+        "Your boards, posts, votes and comments, with their dates, tags and images; internal comments as notes, merged posts as duplicates. Private boards come turned off, and posts and comments waiting for approval come held for you to approve.",
       changelog: "Your entries, published at their dates (drafts and scheduled ones as drafts), with their covers, images and videos, by their first author; tags like New, Improved and Fixed become Tuti's. Nothing is emailed.",
     },
-    partBrings: { contacts: "Your users and their companies", changelog: "Your entries, with their covers and images" },
+    partBrings: { contacts: "Your users and their companies", feedback: "Your boards, posts, votes and comments", changelog: "Your entries, with their covers and images" },
     credential: {
       kind: "key",
       // UserJot's help article on its API says where tokens are made.
@@ -434,7 +437,8 @@ export function importSummary(run: ImportView) {
 export function importProgress(run: ImportView) {
   const picked = (Object.keys(IMPORT_PARTS) as ImportPart[]).filter((part) => run.parts.includes(part));
   // One that stopped at Feedback's avatars, from before they were a part of their own: Feedback's, before its last step.
-  const step = run.step === "avatars" && !picked.includes("avatars") ? "embeddings" : run.step;
+  // Feedback's read of which posts are approved (a source with an approvals list) is part of its posts.
+  const step = run.step === "avatars" && !picked.includes("avatars") ? "embeddings" : run.step === "approvals" ? "posts" : run.step;
   const at = step ? picked.findIndex((part) => step in IMPORT_PARTS[part].steps) : -1;
   return picked.map((part, i) => {
     const state =
