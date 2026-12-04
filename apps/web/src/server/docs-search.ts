@@ -349,6 +349,11 @@ export type AnswerSection = {
   operation?: true;
   /** A translation's section (docs/plan.md L10): the language it's in (its slug and title are its own there). */
   language?: string;
+  /**
+   * A knowledge source's section (a website's page or a file, docs/plan.md KS2): its source, `articleId` its source and page
+   * (one citation a page), `slug` the page's address or the file's name.
+   */
+  knowledge?: { sourceId: string; kind: "WEBSITE" | "FILE" };
 };
 
 /**
@@ -393,15 +398,41 @@ export async function answerSections(
       AND c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY}
     ORDER BY c.embedding <=> ${vector}::vector, a.title, c.position
     LIMIT ${limit}`;
-  const [articles, operations] = await Promise.all([sections, operationsByMeaning(projectId, vector, ANSWER_MIN_SIMILARITY, limit, reader)]);
+  const [articles, operations, knowledge] = await Promise.all([
+    sections,
+    operationsByMeaning(projectId, vector, ANSWER_MIN_SIMILARITY, limit, reader),
+    knowledgeSections(projectId, vector, limit),
+  ]);
+  // The closest, then the articles' (and operations') before the sources': where both answer, the articles come first.
   return [
     ...articles.map(({ distance, ...section }) => ({ distance, section })),
     ...translated.map(({ distance, ...section }) => ({ distance, section })),
     ...operations.map((entry) => ({ distance: entry.distance, section: operationSection(entry) })),
+    ...knowledge,
   ]
     .sort((a, b) => a.distance - b.distance)
     .slice(0, limit)
-    .map(({ section }) => section);
+    .map(({ section }) => section)
+    .sort((a, b) => Number(!!a.knowledge) - Number(!!b.knowledge));
+}
+
+/**
+ * The project's knowledge sources' sections (websites' pages and files) closest to the question's `vector`, as answerSections's.
+ * Every reader's: the team added them for the AI to answer from. ponytail: scans all of the project's chunks, like meaningMatches.
+ */
+async function knowledgeSections(projectId: string, vector: string, limit: number): Promise<{ distance: number; section: AnswerSection }[]> {
+  const rows = await prisma.$queryRaw<{ sourceId: string; kind: "WEBSITE" | "FILE"; page: string; title: string; heading: string; text: string; distance: number }[]>`
+    SELECT c."sourceId", s.kind, c.page, c.title, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance
+    FROM knowledge_chunk c
+    JOIN knowledge_source s ON s.id = c."sourceId"
+    WHERE c."projectId" = ${projectId} AND s."projectId" = ${projectId}
+      AND c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY}
+    ORDER BY c.embedding <=> ${vector}::vector, c.title, c.position
+    LIMIT ${limit}`;
+  return rows.map(({ sourceId, kind, page, title, heading, text, distance }) => ({
+    distance,
+    section: { articleId: `${sourceId} ${page}`, slug: page, title, listing: "EVERYWHERE", heading, text, knowledge: { sourceId, kind } },
+  }));
 }
 
 /**

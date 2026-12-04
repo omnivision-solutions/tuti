@@ -2349,7 +2349,7 @@
           ]
         },
         "draft": {
-          "description": "The reply, then each article it used, with a link to its page (an AI-only article: its title only); null unless suggested",
+          "description": "The reply, then each article or website page it used, with a link to its page (an AI-only article or a file: its title only); null unless suggested",
           "examples": [
             "Use Export on the reports page.\n\n- Exporting reports: https://acme.example.com/docs/exporting-reports"
           ],

@@ -230,6 +230,84 @@ paths:
   });
 });
 
+describe("a knowledge source (a website's pages, a file)", () => {
+  /** A source, read: each of its pages one section, this similar to QUESTION (as readKnowledgeSource stores them; KS1's tests read them). */
+  async function addSource(kind: "WEBSITE" | "FILE", pages: { page: string; title: string; text: string; similarity: number }[], projectId = project.id) {
+    const source = await prisma.knowledgeSource.create({
+      data: { projectId, kind, name: pages[0]!.page, url: kind === "WEBSITE" ? pages[0]!.page : null, state: "READY", pages: pages.length },
+      select: { id: true },
+    });
+    for (const [position, { page, title, text, similarity }] of pages.entries()) {
+      const vector = `[${[...along(similarity), ...Array<number>(1534).fill(0)].join(",")}]`;
+      await prisma.$executeRaw`
+        INSERT INTO knowledge_chunk (id, "sourceId", "projectId", page, title, position, heading, text, model, embedding)
+        VALUES (gen_random_uuid()::text, ${source.id}, ${projectId}, ${page}, ${title}, ${position}, '', ${text}, 'fake', ${vector}::vector)`;
+    }
+    return source.id;
+  }
+
+  test("answers cite a website's page by its address and a file by its name; the log's articleIds keep articles only", async () => {
+    await addSource("WEBSITE", [{ page: "https://acme.example/pricing", title: "Pricing", text: "Teams invite colleagues on any plan.", similarity: 0.8 }]);
+    await addSource("FILE", [{ page: "handbook.pdf", title: "handbook.pdf", text: "Invite a colleague from Settings.", similarity: 0.7 }]);
+    model.reply(reply("Invite them from Settings, on any plan.", ["s1", "s2"]));
+
+    const answer = await ask();
+    expect(answer).toMatchObject({ status: "answered", answer: "Invite them from Settings, on any plan." });
+    expect(answer.sources).toEqual([
+      { slug: "https://acme.example/pricing", title: "Pricing", url: "https://acme.example/pricing", kind: "website" },
+      { slug: "handbook.pdf", title: "handbook.pdf", url: null, kind: "file" },
+    ]);
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: unknown[] };
+    expect(sent.sections).toEqual([
+      { id: "s1", webPage: "Pricing", heading: "", text: "Teams invite colleagues on any plan." },
+      { id: "s2", file: "handbook.pdf", heading: "", text: "Invite a colleague from Settings." },
+    ]);
+    expect((await logged())[0]!.articleIds).toEqual([]);
+  });
+
+  test("where an article answers too, the article comes first, even when a source's page is closer", async () => {
+    await addSource("WEBSITE", [{ page: "https://acme.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.9 }]);
+    const inviting = await write("Inviting your team", "Owners invite people from the Team page.", 0.6);
+    model.reply(reply("Owners invite people from the Team page.", ["s1", "s2"]));
+
+    const answer = await ask();
+    expect(answer.sources.map((source) => source.slug)).toEqual([inviting, "https://acme.example/team"]);
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { id: string }[] };
+    expect(sent.sections[0]).toMatchObject({ id: "s1", article: "Inviting your team" });
+    expect(model.requests[0]!.system).toContain("Where an article and a website page or file both answer, answer from the article.");
+  });
+
+  test("a source removed, before or while the model writes, is never cited", async () => {
+    const removed = await addSource("WEBSITE", [{ page: "https://acme.example/old", title: "Old", text: "Invite colleagues.", similarity: 0.8 }]);
+    await prisma.knowledgeSource.delete({ where: { id: removed } });
+    // Nothing close enough left: the model isn't asked.
+    expect(await ask()).toMatchObject({ status: "no_answer", sources: [] });
+
+    const source = await addSource("WEBSITE", [{ page: "https://acme.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.8 }]);
+    model.reply(reply("Invite colleagues from Team.", ["s1"]), () => prisma.knowledgeSource.delete({ where: { id: source } }));
+    expect(await ask()).toMatchObject({ status: "no_answer", answer: null, sources: [] });
+  });
+
+  test("another project's source is never used", async () => {
+    const other = await createProject(owner);
+    await addSource("WEBSITE", [{ page: "https://other.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.95 }], other.id);
+
+    expect(await ask()).toMatchObject({ status: "no_answer", sources: [] });
+    expect(model.requests).toEqual([]);
+  });
+
+  test("a support reply drafted from a source links a website's page and names a file", async () => {
+    vi.stubEnv("TUTI_CONFIG", "");
+    await addSource("WEBSITE", [{ page: "https://acme.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.8 }]);
+    await addSource("FILE", [{ page: "handbook.pdf", title: "handbook.pdf", text: "Invite a colleague from Settings.", similarity: 0.7 }]);
+    await call(createConversation, as(), { email: "e2e-sam@example.com", body: QUESTION });
+    model.reply(reply("Invite them from Team.", ["s1", "s2"]));
+
+    const suggested = await call(suggestReply, as(), { number: 1 });
+    expect(suggested.draft).toBe("Invite them from Team.\n\n- Team: https://acme.example/team\n- handbook.pdf");
+  });
+});
+
 describe("follow-ups", () => {
   const FOLLOW_UP = "And on mobile?";
   /** The docs are searched with the earlier question and the follow-up: that text is close to QUESTION's sections; the follow-up alone isn't. */
