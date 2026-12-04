@@ -113,6 +113,7 @@ export function PickedRow({
   owner,
   status,
   selected = false,
+  held = false,
 }: {
   postId: string;
   select: ReactNode;
@@ -126,6 +127,8 @@ export function PickedRow({
   owner: ReactNode;
   status: ReactNode;
   selected?: boolean;
+  /** Held for approval: its Approve and Reject in `status`, never faded. */
+  held?: boolean;
 }) {
   const { picked } = useSelection();
   const on = picked.some((p) => p.id === postId);
@@ -151,7 +154,7 @@ export function PickedRow({
         <div className={cn("mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground", (selected || on) && "text-foreground/70")}>{meta}</div>
       </div>
       <div className="flex w-7 shrink-0 justify-center self-center max-sm:hidden">{owner}</div>
-      <div className="flex shrink-0 justify-end self-center sm:min-w-8 sm:opacity-60 sm:transition-opacity sm:group-hover/row:opacity-100 sm:focus-within:opacity-100">{status}</div>
+      <div className={cn("flex shrink-0 justify-end self-center sm:min-w-8", !held && "sm:opacity-60 sm:transition-opacity sm:group-hover/row:opacity-100 sm:focus-within:opacity-100")}>{status}</div>
     </li>
   );
 }

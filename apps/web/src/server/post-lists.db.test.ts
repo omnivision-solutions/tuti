@@ -142,6 +142,30 @@ test("Feedback and a portal board: a tab's posts, words found in titles and desc
   expect(await listed({}, { q: "s", statuses: ["PLANNED"] })).toEqual(["SSO"]);
 });
 
+test("Feedback's Awaiting approval: only held posts, marked held, counted apart from the tabs (and on the same board)", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  const ideas = project.boards[0]!;
+  const bugs = await prisma.board.create({ data: { projectId: project.id, slug: "bugs", name: "Bugs" } });
+  const post = (number: number, title: string, data: { heldAt?: Date; boardId?: string } = {}) =>
+    prisma.post.create({ data: { projectId: project.id, boardId: ideas.id, authorId: owner.id, number, title, ...data } });
+  await post(1, "Dark mode");
+  await post(2, "Spam", { heldAt: new Date() });
+  await post(3, "Crash", { heldAt: new Date(), boardId: bugs.id });
+  actAs(owner);
+  const caller = await callerNow();
+  const list = (input: { held?: boolean; board?: string } = {}) => caller.feedback.list({ project: project.slug, ...input });
+
+  expect((await list({ held: true })).posts.map((p) => [p.title, p.held])).toEqual([
+    ["Crash", true],
+    ["Spam", true],
+  ]);
+  expect((await list({ held: true, board: ideas.slug })).posts.map((p) => p.title)).toEqual(["Spam"]);
+  const { counts } = await list();
+  expect([counts.all, counts.statuses.OPEN, counts.held]).toEqual([1, 1, 2]);
+  expect((await list({ board: bugs.slug })).counts.held).toBe(1);
+});
+
 test("a portal board's sidebar counts each board's ideas not done yet, and Mine lists only what they posted or voted for", async () => {
   const owner = await signUp("Owner");
   const project = await createProject(owner);

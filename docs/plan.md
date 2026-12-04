@@ -1460,7 +1460,7 @@ Asking people to sign up before they can vote loses most of them; a team without
 - [ ] GM6. The portal's post page: voting and commenting as a guest, and a held comment's "Waiting for approval"
 - [ ] GM7. The widget's feedback list and post form: the same as GM5
 - [ ] GM8. The widget's post view: the same as GM6
-- [ ] GM9. Feedback's list: "Awaiting approval" with Approve and Reject
+- [x] GM9. Feedback's list: "Awaiting approval" with Approve and Reject. Done (2026-12-04): the pill (`?show=held`, every status) shows first while any post is held; held rows stay in the other tabs too, marked "Awaiting approval", with Approve and Reject (asking first) in place of the status menu. Held comments are on the post, not this list: GM10 and the post's pane
 - [ ] GM10. Home's "Waiting on you": held posts and comments as a kind of their own
 - Tests: database tests for guests (off refuses, a private portal refuses, nothing is emailed to a guest's typed address when their post is completed or commented on, the cookie finds the same guest, limits, the handover on sign-in from the same browser and none from a typed email, someone signing up with an address a guest typed earlier getting a fresh account with none of the guest's activity), the hold (unseen, unemailed and uncounted until approved; approve sends what a new post sends; spam held), both matrices; journeys for a guest voting on the portal, a guest voting in the widget and still having the vote after a reload, and the team approving a held post
 
