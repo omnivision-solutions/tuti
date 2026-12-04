@@ -10,7 +10,7 @@ import { currentPostViewer } from "../portal-access";
 import { boardNames } from "../portal-labels";
 import { boardPosts, boardStatusCounts, boardsWithCounts, emailReach, recentlyShipped } from "../post-lists";
 import { seesBoard } from "../post-visibility";
-import { existingGuest, guestsOn } from "../guests";
+import { guestKnown, guestsOn } from "../guests";
 import { getSession } from "../session";
 import { type Context, defineOperation } from "./define";
 
@@ -105,7 +105,7 @@ async function reader(context: Context) {
     // Its status only: never the address or unsubscribe token an emailed one carries.
     reach: reach ? { status: reach.status } : null,
     guests,
-    guest: guests && !!(await existingGuest(context)),
+    guest: guests && (await guestKnown(context)),
   };
 }
 

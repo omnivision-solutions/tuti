@@ -42,6 +42,9 @@ const LIMITED: Record<GuestActionKind, string> = {
   upload: "You've uploaded a lot of images in the last hour. Try again later.",
 };
 
+/** A guest's name till they type one. */
+const GUEST_NAME = "Guest";
+
 /** The name and email a guest typed, both optional. */
 export type GuestDetails = { name?: string; email?: string };
 
@@ -72,7 +75,7 @@ export async function guestUser(context: { actor: Actor; projectId: string }, ki
     }
     const made = await tx.user.upsert({
       where: { guestProjectId_guestKey: { guestProjectId: projectId, guestKey: key } },
-      create: { id: randomUUID(), name: "Guest", email: placeholderEmail(projectId, key, "guest"), guestProjectId: projectId, guestKey: key, ...typed },
+      create: { id: randomUUID(), name: GUEST_NAME, email: placeholderEmail(projectId, key, "guest"), guestProjectId: projectId, guestKey: key, ...typed },
       update: typed,
       select: { id: true },
     });
@@ -173,4 +176,28 @@ export async function knownGuest(context: { actor: Actor; projectId: string }): 
     throw new OperationError(401, "unauthorized", "Sign in to do this");
   }
   return guest;
+}
+
+/**
+ * Whether the caller has been a guest here already, so isn't asked their name and email again: they gave either, or
+ * voted, posted or commented. An upload alone doesn't count (it makes the guest before the post or comment that asks).
+ */
+export async function guestKnown({ actor, projectId }: { actor: Actor; projectId: string }): Promise<boolean> {
+  if (actor.kind !== "visitor" || !actor.guest) {
+    return false;
+  }
+  const acted = await prisma.user.count({
+    where: {
+      guestProjectId: projectId,
+      guestKey: actor.guest,
+      OR: [
+        { guestEmail: { not: null } },
+        { name: { not: GUEST_NAME } },
+        { votes: { some: {} } },
+        { posts: { some: {} } },
+        { comments: { some: {} } },
+      ],
+    },
+  });
+  return acted > 0;
 }

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useId, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
+import { GuestFields, guestDetailsOf, guestEmailTaken } from "@/components/guest-details";
 import { emailVotersLabel } from "@/lib/format";
 import { keepingFields } from "@/lib/forms";
 import { type EditorUploads, RichEditor } from "@/components/rich-editor";
@@ -49,6 +50,9 @@ const drafts = {
  *
  * `replyTo`: a reply to that comment (its box opened by Reply, focused, `onDone` once posted, with Cancel: `onCancel`).
  *
+ * `guest`: signed out on a portal that takes guests (server/guests.ts), commented as a guest. `ask`: their first time here,
+ * so with their name and email (both optional, under the box); `known`: as the guest they are.
+ *
  * `post`: the post it comments on (comments.create through /api/trpc), the page refreshed once it's saved; `entry`, a
  * changelog entry's (changelogComments.create). `action`: where it's sent instead (the widget's); `postId` then only keys
  * the kept draft.
@@ -68,6 +72,7 @@ export function CommentForm({
   entry,
   action: sendTo,
   waiting = false,
+  guest,
 }: {
   postId: string;
   post?: { project: string; number: number };
@@ -85,15 +90,18 @@ export function CommentForm({
   voters?: number | "paused";
   signedIn?: boolean;
   uploads?: EditorUploads;
+  guest?: "ask" | "known";
 }) {
   const portal = signedIn !== undefined;
   const client = useTRPCClient();
   const router = useRouter();
+  // The portal's words in the page's language (the app's own, notes and emailing voters, stay English).
+  const t = useTranslations("feedback");
   // A post's comment, as the team's or the portal's form says it (an internal note, a reply emailed to the voters: the
   // operation refuses anyone else them).
   const send =
     sendTo ??
-    (async (_prev: FormState, formData: FormData): Promise<FormState> => {
+    (async (_prev: FormState, formData: FormData): Promise<FormState & { held?: boolean }> => {
       const value = (name: string) => {
         const field = formData.get(name);
         return typeof field === "string" ? field : undefined;
@@ -104,6 +112,7 @@ export function CommentForm({
           (error: unknown) => ({ error: errorMessage(error) }),
         );
       }
+      const details = guest === "ask" ? guestDetailsOf(formData) : undefined;
       return client.comments.create
         .mutate({
           project: post!.project,
@@ -113,14 +122,13 @@ export function CommentForm({
           ...(value("internal") === "on" && { internal: true }),
           ...(value("emailVoters") === "on" && { emailVoters: true }),
           replyTo: value("replyTo") || undefined,
+          ...(details && { guest: details }),
         })
         .then(
-          () => (router.refresh(), {}),
+          (created) => (router.refresh(), { held: "held" in created && created.held }),
           (error: unknown) => ({ error: errorMessage(error) }),
         );
     });
-  // The portal's words in the page's language (the app's own, notes and emailing voters, stay English).
-  const t = useTranslations("feedback");
   const draftKey = `tuti:comment-draft:${postId}${replyTo ? `:${replyTo}` : ""}`;
   // The draft in storage couldn't be read here (onCreate below): it isn't saved over while this page is open.
   // A stored draft this page can't read: kept as it is until a new comment is written here (then that's the draft).
@@ -146,14 +154,15 @@ export function CommentForm({
     setEmailVoters(false);
   }
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const result = await send(prev, formData);
+    const result: FormState & { held?: boolean } = await send(prev, formData);
     if (!result.error) {
       setSent(true);
       if (portal) {
         drafts.save(draftKey, null);
         // The box is above the thread: a new comment may land out of view, so say it's posted (a reply's is under its box).
         if (!replyTo) {
-          toast.success(t("commentPosted"));
+          // Held for approval: it's not public yet.
+          toast.success(t(result.held ? "postHeld" : "commentPosted"));
         }
       }
       // Emptied (and a reply's box closed) with the refresh the save started, in one commit: the comment is never gone from
@@ -172,9 +181,24 @@ export function CommentForm({
   // or the switch ticks and then unticks), as the comments' Reply and Like, so an early click waits for them; and while
   // a comment is sent, as its box is, since the reset after it would undo a pick made meanwhile.
   const locked = !hydrated || pending || sent;
+  const kept = keepingFields(action);
 
   return (
-    <form {...keepingFields(action)} className="flex flex-col gap-2">
+    <form
+      {...kept}
+      onSubmit={(event) => {
+        // A guest's email by the server's own check first, on the field: refused there, it would only say so under the box.
+        if (guest === "ask" && !guestEmailTaken(guestDetailsOf(new FormData(event.currentTarget)))) {
+          event.preventDefault();
+          const email = event.currentTarget.elements.namedItem("guestEmail") as HTMLInputElement;
+          email.setCustomValidity(t("guestEmailInvalid"));
+          email.reportValidity();
+          return;
+        }
+        kept.onSubmit(event);
+      }}
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="postId" value={postId} />
       {replyTo && <input type="hidden" name="replyTo" value={replyTo} />}
       {/* The team's form: a reply (to everyone who sees the post) or an internal note, picked above the box. */}
@@ -247,6 +271,7 @@ export function CommentForm({
           </p>
         )}
       </Field>
+      {guest === "ask" && <GuestFields />}
       <div className="flex flex-wrap items-center justify-end gap-3">
         {notes &&
           (internal ? (

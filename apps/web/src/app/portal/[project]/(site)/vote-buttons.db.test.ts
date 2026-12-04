@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
+import { placeholderEmail } from "@tuti/jobs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
+import { readerGuestKey } from "@/server/auth/visitor-session";
 import { createPost } from "@/server/operations/create";
 import { call } from "@/test/call";
 import { requestContext } from "@/server/trpc/context";
@@ -109,9 +111,92 @@ test("with guests on, a board and the overview vote as a guest, and a guest's he
   // The overview's top ideas too.
   expect(await render(FeedbackOverview, {}, sam)).toContain("Waiting for approval");
   expect(await render(FeedbackOverview, {}, someoneElse)).not.toContain("Guest idea");
+  // A guest who has only uploaded an image (guestUser's "upload") is still asked their name and email.
+  const uploader = randomUUID();
+  const uploaderKey = readerGuestKey(uploader)!;
+  await prisma.user.create({ data: { id: randomUUID(), name: "Guest", email: placeholderEmail(project.id, uploaderKey, "guest"), guestProjectId: project.id, guestKey: uploaderKey } });
+  const asUploader = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${uploader}` })));
+  await expect(asUploader.feedback.portalBoard({ project: project.slug, board: "feature-requests" })).resolves.toMatchObject({ guests: true, guest: false });
   // Theirs to take their vote back from, and to open.
   await expect(asSam.votes.set({ project: project.slug, number: posted.number, voted: false })).resolves.toMatchObject({ votes: 0 });
   expect(await render(PostPage, { board: "feature-requests", post: `guest-idea-${posted.number}` }, sam)).toContain("Guest idea");
+});
+
+/** A guest on a post's page: they vote and comment as one, asked their name and email the first time, and see their own held comment. */
+test("with guests on, a post's page votes and comments as a guest, asking a name and email once, and a held comment says it's waiting to its author alone", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  const post = await call(createPost, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { board: "feature-requests", title: "Dark mode" });
+  const page = async (cookie?: string) => {
+    request.cookie = cookie ? `tuti_reader=${cookie}` : "";
+    return renderToStaticMarkup(
+      await PostPage({ params: Promise.resolve({ project: project.slug, board: "feature-requests", post: `dark-mode-${post.number}` }), searchParams: Promise.resolve({}) } as never),
+    );
+  };
+  const [sam, someoneElse] = [randomUUID(), randomUUID()];
+  actAs(null);
+
+  // Off, as a project starts: signing in to vote and to comment.
+  const off = await page(sam);
+  expect(off).toMatch(/<a aria-label="Upvote \(1 vote\), sign in to vote"/);
+  expect(off).toContain("Sign in to comment and vote.");
+  expect(off).not.toContain("Name (optional)");
+
+  await prisma.project.update({ where: { id: project.id }, data: { guestsOn: true, moderation: "GUESTS", moderateComments: true } });
+  // A first visit: Upvote votes, and the comment box asks their name and email (both optional).
+  const first = await page();
+  expect(first.match(/<button[^>]*aria-label="Upvote \(1 vote\)"[^>]*>/)![0]).not.toContain(' disabled=""');
+  expect(first).not.toContain("Sign in to comment and vote.");
+  expect(first).toContain("Name (optional)");
+  expect(first).toContain("Email (optional)");
+
+  // An image pasted first makes the guest (guestUser's "upload"), with nothing typed yet: still asked.
+  const key = readerGuestKey(sam)!;
+  await prisma.user.create({ data: { id: randomUUID(), name: "Guest", email: placeholderEmail(project.id, key, "guest"), guestProjectId: project.id, guestKey: key } });
+  expect(await page(sam)).toContain("Name (optional)");
+
+  // Sam votes and comments: the vote is theirs on the page, the comment is held and says so to them alone.
+  const asSam = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${sam}` })));
+  await asSam.votes.set({ project: project.slug, number: post.number, voted: true, guest: { name: "Sam" } });
+  const commented = await asSam.comments.create({ project: project.slug, number: post.number, body: "Me too, please" });
+  expect(commented).toMatchObject({ held: true });
+  const own = await page(sam);
+  expect(own).toMatch(/<button[^>]*aria-label="Upvoted \(2 votes\)"/);
+  expect(own).toContain("Me too, please");
+  expect(own).toContain("Waiting for approval");
+  // Known now: not asked again.
+  expect(own).not.toContain("Name (optional)");
+  // A name given, then the vote taken back: known still, not asked again.
+  const riley = randomUUID();
+  const asRiley = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${riley}` })));
+  await asRiley.votes.set({ project: project.slug, number: post.number, voted: true, guest: { name: "Riley" } });
+  await asRiley.votes.set({ project: project.slug, number: post.number, voted: false });
+  expect(await page(riley)).not.toContain("Name (optional)");
+  // An email alone given, then the vote taken back: known too.
+  const sky = randomUUID();
+  const asSky = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${sky}` })));
+  await asSky.votes.set({ project: project.slug, number: post.number, voted: true, guest: { email: "e2e-sky@example.com" } });
+  await asSky.votes.set({ project: project.slug, number: post.number, voted: false });
+  expect(await page(sky)).not.toContain("Name (optional)");
+  // Neither given, a vote kept: known by what they did.
+  const quinn = randomUUID();
+  const asQuinn = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${quinn}` })));
+  await asQuinn.votes.set({ project: project.slug, number: post.number, voted: true, guest: {} });
+  expect(await page(quinn)).not.toContain("Name (optional)");
+  // Neither given, only a comment, or only a post: known by what they did too.
+  const pat = randomUUID();
+  const asPat = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${pat}` })));
+  await asPat.comments.create({ project: project.slug, number: post.number, body: "Same here" });
+  expect(await page(pat)).not.toContain("Name (optional)");
+  const kim = randomUUID();
+  const asKim = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${kim}` })));
+  // Posting votes for it too: taken back, so only the post is left.
+  const offline = await asKim.posts.create({ project: project.slug, board: "feature-requests", title: "Offline mode", guest: {} });
+  await asKim.votes.set({ project: project.slug, number: offline.number, voted: false });
+  expect(await page(kim)).not.toContain("Name (optional)");
+  const others = await page(someoneElse);
+  expect(others).not.toContain("Me too, please");
+  expect(others).not.toContain("Waiting for approval");
 });
 
 /** The roadmap's cards, as the board's: with guests on, a guest's vote button, and their own votes shown as theirs. */

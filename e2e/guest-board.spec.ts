@@ -60,6 +60,56 @@ test("a guest votes and posts on the portal's board, asked for a name and email 
   await expect(exported).toContainText("Riley");
 });
 
+test("a guest comments and votes on a post's page, asked for a name and email once, and sees their held comment waiting for approval", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await (await apiFor(owner, slug))("/posts", { board: "feature-requests", title: "Dark mode" });
+  // Guests' comments held too (Settings → Feedback's "Comments too").
+  await query(`UPDATE project SET "guestsOn" = true, "moderateComments" = true WHERE slug = $1`, [slug]);
+
+  // The first comment asks for a name and email, both optional, under the box.
+  const guest = await newPerson(browser, portalUrl(slug));
+  await guest.goto("/feedback/feature-requests/dark-mode-1");
+  await guest.getByRole("textbox", { name: "Comment" }).fill("Me too, please");
+  // Images too, as anyone signed in.
+  await expect(guest.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Image" })).toBeVisible();
+  await guest.getByLabel("Name (optional)").fill("Sam Guest");
+  // An address the server would refuse is refused on the field, before sending.
+  const email = guest.getByLabel("Email (optional)");
+  await email.fill("e2e-sam@localhost");
+  await guest.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(email).toHaveJSProperty("validationMessage", "Enter a valid email");
+  await email.fill("e2e-sam@example.com");
+  await checkpoint(guest, "comment-as-guest");
+  await guest.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(guest.getByText("Sent for approval")).toBeVisible();
+  const comment = guest.getByRole("listitem").filter({ hasText: "Me too, please" });
+  await expect(comment.getByText("Waiting for approval")).toBeVisible();
+  await expect(comment).toContainText("Sam Guest");
+  // Known now: neither the box nor the vote asks again.
+  await expect(guest.getByLabel("Name (optional)")).toBeHidden();
+  const voted = trpcRequest(guest, "votes.set");
+  await guest.getByRole("button", { name: "Upvote (1 vote)" }).click();
+  await voted;
+  // Enabled again once the page's refresh lands.
+  await expect(guest.getByRole("button", { name: "Upvoted (2 votes)" })).toBeEnabled();
+  await expect(guest.getByRole("dialog")).toBeHidden();
+  await checkpoint(guest, "held-comment", { toasts: false });
+  await guest.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(guest, "held-comment-phone", { toasts: false });
+
+  // Nobody else sees it; a new guest on a phone gets the box with the two fields.
+  const other = await newPerson(browser, portalUrl(slug));
+  await other.setViewportSize({ width: 390, height: 844 });
+  await other.goto("/feedback/feature-requests/dark-mode-1");
+  await expect(other.getByRole("button", { name: "Upvote (2 votes)" })).toBeVisible();
+  await expect(other.getByText("Me too, please")).toBeHidden();
+  await expect(other.getByLabel("Name (optional)")).toBeVisible();
+  await checkpoint(other, "comment-box-phone");
+});
+
 test("a guest votes on the portal's roadmap, asked for a name and email once", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;

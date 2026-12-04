@@ -9,6 +9,7 @@ import { createTranslator } from "next-intl";
 import { type CommentAbility, CommentActions, CommentPinMenu, ReplyBox, ReplyThread } from "@/components/comment-actions";
 import { HeldPostActions } from "@/components/held-post-actions";
 import { PortalAvatar } from "@/components/portal-avatar";
+import { HeldBadge } from "@/components/sample-badge";
 import { PostStatusBadge, StatusDot, StatusIcon, StatusPill } from "@/components/post-status-badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -37,7 +38,7 @@ export type CommentView = {
   liked?: boolean;
   /** The one the team pinned (posts.pinComment). */
   pinned?: boolean;
-  /** Held for approval: the team's view marks it, with Approve and Reject where `pins` is given. */
+  /** Held for approval: the team's view marks it, with Approve and Reject where `pins` is given; the portal's, to its author. */
   held?: boolean;
 };
 
@@ -139,7 +140,7 @@ export function CommentList({
           <time dateTime={comment.createdAt.toISOString()} className={cn("text-muted-foreground", portal ? "text-sm" : "text-xs")}>
             {timeAgo(comment.createdAt, undefined, language)}
           </time>
-          {comment.held && <Badge variant="outline">Awaiting approval</Badge>}
+          {comment.held && (portal ? <HeldBadge /> : <Badge variant="outline">Awaiting approval</Badge>)}
           {pins && !comment.internal && !comment.parentId && !comment.held && (
             <CommentPinMenu project={pins.project} number={pins.number} commentId={comment.id} author={comment.author.name} current={pinnedId} />
           )}
