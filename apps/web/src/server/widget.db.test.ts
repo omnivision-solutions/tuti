@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
 import { SignJWT } from "jose";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
+import { WIDGET_PANEL } from "@/lib/portal-base";
 import { generateSsoSecret } from "@/server/auth/sso";
 import { widgetToken } from "@/server/auth/widget-session";
 import { requestContext } from "@/server/trpc/context";
 import { createCaller } from "@/server/trpc/server";
-import { actAs, callerAs, createProject, findSimilarPosts, onPortal, signUp, type TestUser } from "@/test/helpers";
+import { actAs, callerAs, createProject, findSimilarPosts, onPortal, onPortalHost, signUp, type TestUser } from "@/test/helpers";
 import { request } from "@/test/next-headers";
 import { widgetCreatePost } from "@/test/posting";
 
@@ -385,4 +386,100 @@ test("a teammate the customer's site signs in is a reader in the widget: their c
     request.cookie = "";
     request.host = "";
   }
+});
+
+/** The widget's visitor nobody signed in, by the visitor token widgetSession.guest gives (server/guests.ts): a guest where the project takes them. */
+test("with guests on, the widget makes a visitor a guest's token, and its list then shows their votes and their held post, saying so, to them alone", async () => {
+  // Similar ideas by their words only: never the embeddings' service.
+  vi.stubEnv("OPENAI_API_KEY", "");
+  await post("Dark mode", { voteCount: 0 });
+  // On the portal the panel is: widgetSession.* take the project from the request's host.
+  onPortalHost(project.slug);
+  const as = async (headers: Record<string, string> = {}) =>
+    createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", ...headers })));
+  const visitor = (token: string) => as({ authorization: `Visitor ${token}` });
+  const guestToken = async () => (await (await as()).widgetSession.guest({})).token;
+  const list = async (token: string, mine = false) => (await visitor(token)).widgetIdeas.list({ project: project.slug, mine });
+
+  // Off, as a project starts: no token, and the list says so.
+  expect(await guestToken()).toBeNull();
+  expect(await (await as()).widgetIdeas.list({ project: project.slug })).toMatchObject({ guests: false, guest: false });
+
+  await prisma.project.update({ where: { id: project.id }, data: { guestsOn: true, moderation: "GUESTS" } });
+  const [sam, someoneElse] = [(await guestToken())!, (await guestToken())!];
+  expect(sam).not.toEqual(someoneElse);
+  expect(await list(sam)).toMatchObject({ guests: true, guest: false });
+  // Signed in by the customer's page: not a guest.
+  const signedIn = await as({ authorization: `Widget ${widgetToken(project.id, (await signUp("Fan")).id)}` });
+  expect(await signedIn.widgetIdeas.list({ project: project.slug })).toMatchObject({ guests: false, guest: false });
+
+  const asSam = await visitor(sam);
+  await asSam.votes.set({ project: project.slug, number: posts, voted: true, guest: { name: "Sam" } });
+  const posted = await asSam.posts.create({ project: project.slug, board: "feature-requests", title: "Guest idea" });
+  expect(posted.held).toBe(true);
+
+  const own = await list(sam);
+  expect(own).toMatchObject({ guests: true, guest: true });
+  expect(own.ideas.map((idea) => [idea.title, idea.voted, idea.held])).toEqual(
+    expect.arrayContaining([
+      ["Dark mode", true, false],
+      ["Guest idea", true, true],
+    ]),
+  );
+  // The similar ideas as they type say so too.
+  expect((await asSam.posts.similar({ project: project.slug, title: "Dark mode" })).posts).toContainEqual(expect.objectContaining({ title: "Dark mode", voted: true }));
+  // Mine is theirs too.
+  expect((await list(sam, true)).ideas.map((idea) => idea.title).sort()).toEqual(["Dark mode", "Guest idea"]);
+  const others = await list(someoneElse);
+  expect(others).toMatchObject({ guests: true, guest: false });
+  expect(others.ideas.map((idea) => [idea.title, idea.voted])).toEqual([["Dark mode", false]]);
+  expect((await list(someoneElse, true)).ideas).toEqual([]);
+
+  // The portal's cookie guest: on the portal, theirs; from the widget's panel (on the portal's own site it sends the cookie
+  // too, and says it's the panel), never who it reads as, list or similar ideas: it acts by its token.
+  const cookie = `tuti_reader=${randomUUID()}`;
+  const darkMode = { title: "Dark mode" };
+  const portalGuest = await as({ cookie });
+  await portalGuest.votes.set({ project: project.slug, number: posts, voted: true });
+  expect((await portalGuest.posts.similar({ project: project.slug, ...darkMode })).posts).toContainEqual(expect.objectContaining({ ...darkMode, voted: true }));
+  const panel = await as({ cookie, [WIDGET_PANEL.header]: WIDGET_PANEL.value });
+  expect(await panel.widgetIdeas.list({ project: project.slug })).toMatchObject({ guest: false, ideas: [expect.objectContaining({ ...darkMode, voted: false })] });
+  expect((await panel.posts.similar({ project: project.slug, ...darkMode })).posts).toContainEqual(expect.objectContaining({ ...darkMode, voted: false }));
+
+  // Only ever a guest's key: never a visitor in Messages (whose tokens come with an email and its limits).
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
+  await expect(asSam.widgetMessages.upload({ project: project.slug, filename: "a.png", contentType: "image/png", size: 1000 })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+
+  // Signing in on the widget with the guest's token, and the browser's cookie: what both guests did is the account's.
+  const signIn = await as({ authorization: `Visitor ${sam}`, cookie });
+  const { person } = await signIn.widgetSession.signIn({ token: await ssoToken() });
+  expect(await prisma.post.findFirstOrThrow({ where: { projectId: project.id, title: "Guest idea" }, select: { authorId: true } })).toEqual({ authorId: person!.id });
+  // Both voted for Dark mode: the account's one vote. Neither guest is left.
+  expect(await prisma.vote.count({ where: { userId: person!.id } })).toBe(2);
+  expect(await prisma.user.count({ where: { guestProjectId: project.id } })).toBe(0);
+});
+
+/** A widget guest's token lasts as the portal's reader cookie does (a year): an active guest stays the same guest. */
+test("a month after their guest token was made, a widget guest still lists their vote and their held post", async () => {
+  await post("Dark mode", { voteCount: 0 });
+  onPortalHost(project.slug);
+  await prisma.project.update({ where: { id: project.id }, data: { guestsOn: true, moderation: "GUESTS" } });
+  const as = async (headers: Record<string, string> = {}) =>
+    createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", ...headers })));
+  const { token } = await (await as()).widgetSession.guest({});
+  const guest = await as({ authorization: `Visitor ${token}` });
+  await guest.votes.set({ project: project.slug, number: posts, voted: true });
+  await guest.posts.create({ project: project.slug, board: "feature-requests", title: "Guest idea" });
+
+  // The clock only (the database's own times are its own): 31 days on.
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31 * 86_400_000 });
+  onTestFinished(() => void vi.useRealTimers());
+  const later = await (await as({ authorization: `Visitor ${token}` })).widgetIdeas.list({ project: project.slug });
+  expect(later.guest).toBe(true);
+  expect(later.ideas.map((idea) => [idea.title, idea.voted, idea.held])).toEqual(
+    expect.arrayContaining([
+      ["Dark mode", true, false],
+      ["Guest idea", true, true],
+    ]),
+  );
 });

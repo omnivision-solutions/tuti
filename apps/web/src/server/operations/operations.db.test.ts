@@ -560,6 +560,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "widgetMessages.send": () => ({ number: 3, text: "From the matrix" }),
   "widgetMessages.start": () => ({ text: "From the matrix" }),
   "widgetMessages.upload": () => ({ filename: "matrix.png", contentType: "image/png", size: 1000 }),
+  // Guests off in the fixture: no token.
+  "widgetSession.guest": () => ({}),
   // A token that isn't this project's signs nobody in; signing out clears the cookie.
   "widgetSession.signIn": () => ({ token: "not-a-jwt" }),
   "widgetSession.signOut": () => ({}),

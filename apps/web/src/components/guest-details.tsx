@@ -42,8 +42,21 @@ export function GuestFields({ stacked = false }: { stacked?: boolean }) {
   );
 }
 
-/** A guest's first vote: their name and email (both optional), or signing in instead. */
-export function GuestVoteDialog({ open, onOpenChange, onVote }: { open: boolean; onOpenChange: (open: boolean) => void; onVote: (details: GuestDetails) => void }) {
+/**
+ * A guest's first vote: their name and email (both optional), or signing in instead (not in the widget, `signIn` false:
+ * the portal's sign-in can't hand the widget's guest over, and the customer's page signs people in there).
+ */
+export function GuestVoteDialog({
+  open,
+  onOpenChange,
+  onVote,
+  signIn = true,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onVote: (details: GuestDetails) => void;
+  signIn?: boolean;
+}) {
   const t = useTranslations("feedback");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -70,9 +83,11 @@ export function GuestVoteDialog({ open, onOpenChange, onVote }: { open: boolean;
           <Button type="submit" className="font-semibold">
             {t("upvote")}
           </Button>
-          <p className="text-center text-sm text-muted-foreground">
-            {t.rich("guestSignIn", { link: (chunks) => <SignInLink className="font-medium text-foreground underline underline-offset-[3px]">{chunks}</SignInLink> })}
-          </p>
+          {signIn && (
+            <p className="text-center text-sm text-muted-foreground">
+              {t.rich("guestSignIn", { link: (chunks) => <SignInLink className="font-medium text-foreground underline underline-offset-[3px]">{chunks}</SignInLink> })}
+            </p>
+          )}
         </form>
       </DialogContent>
     </Dialog>

@@ -1,10 +1,11 @@
 "use client";
 
 import type { MediaUrls } from "@tuti/content";
-import { startTransition, useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 
 import { EmptyState } from "@/components/empty-state";
+import { HeldBadge } from "@/components/sample-badge";
 import { NewPostForm } from "@/components/new-post-form";
 import { usePortalHref } from "@/components/portal-base";
 import { StatusDot } from "@/components/post-status-badge";
@@ -14,6 +15,7 @@ import { alone, errorMessage, useTRPCClient, widgetCall } from "@/components/trp
 import { VoteButton } from "@/components/vote-button";
 import { heardSignOut } from "@/lib/heard-sign-out";
 import { latestOnly } from "@/lib/latest-only";
+import { guestTokenFor, guestTokenToSend, readGuestToken, subscribeGuestTokens } from "@/lib/widget-guest-token";
 import { type KnownVotes, withAnswer } from "@/lib/widget-votes";
 import { WIDGET_LABEL } from "@/lib/portal-look";
 import { postPath } from "@/lib/post-urls";
@@ -25,6 +27,7 @@ import { useTeamLanguage } from "@/components/portal-look";
 type SignedIn = { id: string; token: string; name: string; named: boolean; email: string | null };
 
 type SignInResult = { signedIn: SignedIn } | { error: string } | { signedOut: true } | { pending: true } | { signingOut: true };
+
 
 
 /** A sign-in exchange that failed (the network, the server): said in the panel's language where it's shown. */
@@ -73,7 +76,8 @@ function onIdentify(event: MessageEvent) {
   exchange(
     // A failed exchange (the network, the server) signs nobody in, not whoever was before.
     () =>
-      client.widgetSession.signIn.mutate({ token }, alone).then(
+      // With their guest's token, if they've been one here: what the guest did becomes theirs (server/guests.ts).
+      client.widgetSession.signIn.mutate({ token }, { context: { ...widgetCall(null, readGuestToken(first.projectSlug)).context, alone: true } }).then(
         ({ person, refused }) => person ?? { error: refused ?? SIGN_IN_FAILED },
         () => ({ error: SIGN_IN_FAILED }),
       ),
@@ -182,7 +186,8 @@ export const signInTo = (path: string) => `/sign-in?${new URLSearchParams({ next
  * then the trending ideas with their vote buttons, and Mine once someone's signed in. Reading needs no
  * one; voting and posting are the portal's signed-in user's (`portalSignedIn`, on the portal's own site)
  * or the person the customer's page signs in (useWidgetSignIn); otherwise they sign in on the portal in
- * a new tab, coming back to that idea, or to the board with the title they typed.
+ * a new tab, coming back to that idea, or to the board with the title they typed. Where the project takes guests
+ * (server/guests.ts), someone nobody signed in votes and posts as one instead, by the panel's own reader cookie.
  */
 export function WidgetFeedback({
   projectSlug,
@@ -192,6 +197,7 @@ export function WidgetFeedback({
   screenshots,
   ideas: initialIdeas,
   defaultTitle,
+  guests: initialGuests,
   ...texts
 }: {
   projectSlug: string;
@@ -204,6 +210,11 @@ export function WidgetFeedback({
   /** The trending ideas, as whoever's here on the portal's own site (or nobody) sees them. */
   ideas: WidgetIdea[];
   defaultTitle?: string;
+  /**
+   * Where the project takes guests, as whoever's here on the portal's own site (or nobody): `ask`, they haven't been one
+   * here yet, so their first vote or post asks for a name and email (both optional); `known`, they have.
+   */
+  guests?: "ask" | "known";
   postButton?: string;
   titlePlaceholder?: string;
   detailsPlaceholder?: string;
@@ -217,6 +228,30 @@ export function WidgetFeedback({
   const client = useTRPCClient();
   const token = signedIn?.token ?? null;
   const viewer = portalSignedIn || !!signedIn;
+  // As the list last answered; known once they've voted as one. Someone signed in or out: asked again until the list says
+  // (their guest may have become an account's).
+  const [guests, setGuests] = useState(initialGuests);
+  const [guestsFor, setGuestsFor] = useState(token);
+  if (token !== guestsFor) {
+    setGuestsFor(token);
+    setGuests((before) => (before === "known" ? "ask" : before));
+  }
+  // Their guest's token: kept from before (none as the page is read), here or in another tab, or made on their first vote
+  // or post (one at a time here; guestTokenFor keeps one another tab made meanwhile).
+  const guestToken = useSyncExternalStore(subscribeGuestTokens, () => readGuestToken(projectSlug), () => null);
+  const making = useRef<Promise<string | null> | null>(null);
+  const widgetGuest = () =>
+    (making.current ??= guestTokenFor(projectSlug, () => client.widgetSession.guest.mutate({}, alone).then(({ token: made }) => made))
+      // Failed (the network, the server): nothing's sent (see `vote`, and the form's); the next try asks again.
+      .catch(() => null)
+      .finally(() => {
+        making.current = null;
+      }));
+  // Each call as the page's person (their token), else as their guest's token where they have one.
+  const sentGuest = guestTokenToSend({ token, portalSignedIn, guestToken });
+  const as = (guestNow = sentGuest) => widgetCall(token, guestTokenToSend({ token, portalSignedIn, guestToken: guestNow }));
+  // Nobody's signed in (as far as the page said, or didn't within its time), and guests are welcome: they act as one.
+  const guest = known && !viewer ? guests : undefined;
   // Who votes here: what's known of their votes is theirs only.
   const identity = portalSignedIn ? "portal" : (signedIn?.id ?? null);
   const identityNow = useRef(identity);
@@ -224,7 +259,7 @@ export function WidgetFeedback({
     identityNow.current = identity;
   }, [identity]);
   const [mineAsked, setMineAsked] = useState(false);
-  const mine = viewer && mineAsked;
+  const mine = (viewer || guest === "known") && mineAsked;
   // The list shown and what it was asked for (whose, and whether Mine).
   const [list, setList] = useState<{ for: string; ideas: WidgetIdea[]; failed?: true }>({ for: `${null}:${false}`, ideas: initialIdeas });
   // Each idea's votes, and whether they voted, as the server last answered (a list, similar ideas, or a vote): every
@@ -236,11 +271,11 @@ export function WidgetFeedback({
   // Bumped after each post, to list it.
   const [posted, setPosted] = useState(0);
   const latest = useRef(0);
-  const listed = useRef(`${null}:${false}:0`);
+  const listed = useRef(`${null}:${null}:${false}:0`);
 
   // Again for whoever the page signs in (their votes), for Mine, and after posting; replies to older asks are ignored.
   useEffect(() => {
-    const key = `${token}:${mine}:${posted}`;
+    const key = `${token}:${sentGuest}:${mine}:${posted}`;
     if (key === listed.current) {
       return;
     }
@@ -248,17 +283,19 @@ export function WidgetFeedback({
     const ask = ++latest.current;
     const at = identity;
     const sent = performance.now();
-    client.widgetIdeas.list.query({ project: projectSlug, mine }, widgetCall(token)).then(
-      ({ ideas: found }) => {
+    client.widgetIdeas.list.query({ project: projectSlug, mine }, as()).then(
+      ({ ideas: found, guests: on, guest: been }) => {
         if (ask === latest.current) {
           setList({ for: `${token}:${mine}`, ideas: found });
+          // Known stays known: an answer read before their first vote came back doesn't ask again.
+          setGuests((before) => (on ? (been || before === "known" ? "known" : "ask") : undefined));
           answered(at, found, sent);
         }
       },
       () => ask === latest.current && setList({ for: `${token}:${mine}`, ideas: [], failed: true }),
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `identity` changes with `token`; `answered` only sets state.
-  }, [projectSlug, token, mine, posted]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `identity` changes with `token`; `answered` only sets state; `as` with the tokens.
+  }, [projectSlug, token, sentGuest, mine, posted]);
   // Until the list asked for comes, or while someone's being signed in, nobody's list (or votes) shows.
   const loading = pending || list.for !== `${token}:${mine}`;
 
@@ -272,12 +309,21 @@ export function WidgetFeedback({
         voted={shown.voted}
         shape="compact"
         disabled={!known || pending}
-        vote={async (voted) => {
+        guest={guest}
+        vote={async (voted, details) => {
           const at = identity;
-          // As the widget's person: their token, or (on the portal's own site) its signed-in session.
-          return client.votes.set.mutate({ project: projectSlug, number: post.number, voted }, widgetCall(token)).then(
+          // As the widget's person: their token, or (on the portal's own site) its signed-in session; else as a guest.
+          const guestNow = guest ? await widgetGuest() : null;
+          // No token (it couldn't be made): not sent, rather than as whoever the panel's cookie is.
+          if (guest && !guestNow) {
+            return { error: t("couldntSend") };
+          }
+          return client.votes.set.mutate({ project: projectSlug, number: post.number, voted, ...(details && { guest: details }) }, as(guestNow)).then(
             (result) => {
               answered(at, [{ id: post.id, voteCount: result.votes, voted }], performance.now());
+              if (guest) {
+                setGuests("known");
+              }
               return {};
             },
             (error: unknown) => ({ error: errorMessage(error) }),
@@ -303,7 +349,10 @@ export function WidgetFeedback({
           mediaUrls={portalSignedIn ? mediaUrls : null}
           linkTarget="_blank"
           collapsible
-          signedOut={!viewer}
+          signedOut={!viewer && !guest}
+          guest={guest}
+          widgetGuest={widgetGuest}
+          widgetGuestToken={sentGuest}
           onPosted={() => setPosted((n) => n + 1)}
           similarVote={(post) => voteFor({ ...post, board: { slug: post.boardSlug } })}
           widgetToken={token}
@@ -315,8 +364,8 @@ export function WidgetFeedback({
       </section>
 
       <section aria-label={t("ideas")} aria-busy={loading} className="flex flex-col gap-3">
-        {!viewer && <h2 className={WIDGET_LABEL}>{t("trending")}</h2>}
-        {viewer && (
+        {!viewer && guest !== "known" && <h2 className={WIDGET_LABEL}>{t("trending")}</h2>}
+        {(viewer || guest === "known") && (
           <div role="group" aria-label={t("show")} className="flex gap-1.5">
             {(
               [
@@ -345,10 +394,18 @@ export function WidgetFeedback({
               <li key={idea.id} className="flex items-center gap-3 py-3">
                 {voteFor(idea)}
                 <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-                  <a href={link(postPath(idea))} target="_blank" rel="noreferrer" lang={team} className="font-medium break-words hover:underline">
-                    {idea.title}
-                  </a>
+                  {/* Held: its page on the portal is only theirs where they're this guest, which a new tab isn't. */}
+                  {idea.held ? (
+                    <span lang={team} className="font-medium break-words">
+                      {idea.title}
+                    </span>
+                  ) : (
+                    <a href={link(postPath(idea))} target="_blank" rel="noreferrer" lang={team} className="font-medium break-words hover:underline">
+                      {idea.title}
+                    </a>
+                  )}
                   {/* Where it stands, once that says something: Trending's open ideas leave it out (most are). */}
+                  {idea.held && <HeldBadge />}
                   {(mine || idea.status !== "OPEN") && (
                     <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
                       <StatusDot status={idea.status} />

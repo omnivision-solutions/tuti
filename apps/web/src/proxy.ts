@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { appPortalMount } from "@/lib/app-portal";
 import { appUrl, portalUrl } from "@/lib/hosts";
-import { ASSET_PATH, BASE_HEADER, BASE_PATTERN, CUSTOMIZE, PREVIEW } from "@/lib/portal-base";
+import { ASSET_PATH, BASE_HEADER, BASE_PATTERN, CUSTOMIZE, PREVIEW, WIDGET_PANEL } from "@/lib/portal-base";
 import { LAST_PROJECT_COOKIE } from "@/lib/last-project";
 import { READER_COOKIE, READER_ID, readerCookieOptions } from "@/lib/reader-cookie";
 import { isUsableSlug, SLUG_PATTERN } from "@/lib/project-slugs";
@@ -364,6 +364,8 @@ async function servePortal(request: NextRequest, slug: string, origin: string, a
   forwarded.set(LANGUAGE.prefix, prefix);
   forwarded.set(LANGUAGE.default, languages?.default ?? "");
   forwarded.set(PREVIEW.header, request.nextUrl.searchParams.get(PREVIEW.param) === PREVIEW.value ? PREVIEW.value : "");
+  // The widget's panel: never as the reader cookie's guest (see WIDGET_PANEL).
+  forwarded.set(WIDGET_PANEL.header, pathname === "/widget" ? WIDGET_PANEL.value : "");
   // Customize's preview: its param (on the links it follows) or a framed page; always set here too.
   const customizing = request.nextUrl.searchParams.get(CUSTOMIZE.param) === CUSTOMIZE.value || request.headers.get("sec-fetch-dest") === "iframe";
   forwarded.set(CUSTOMIZE.header, customizing ? CUSTOMIZE.value : "");

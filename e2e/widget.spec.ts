@@ -6,6 +6,7 @@ import { expect, type Locator, type Page, type Route, test } from "./fixtures";
 import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
+import { query } from "./db";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
 import { apiFor, callsTrpc, createApiKey, createProject, openPersonDetails, newPerson, png, postFeedback, replaceText, signInWithPassword, signUp, trpcRequest } from "./helpers";
 import { rawEmail, receive } from "./inbound";
@@ -352,7 +353,7 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await expect(widget.getByText("Feedback posted")).toBeVisible();
   await checkpoint(ada, "widget-posted");
   // Mine: what she posted and voted for.
-  await widget.getByRole("button", { name: "Mine" }).click();
+  await widget.getByRole("button", { name: "Mine", exact: true }).click();
   await expect(ideas.getByRole("link")).toHaveText(["Export to CSV", "Dark mode"]);
   // Each with where it stands.
   await expect(ideas.getByRole("listitem").first()).toContainText("Open");
@@ -454,7 +455,7 @@ test("a customer's site signs its users in to the widget with SSO, and they post
     }
     await route.continue();
   });
-  await widget.getByRole("button", { name: "Mine" }).click();
+  await widget.getByRole("button", { name: "Mine", exact: true }).click();
   await expect(ideas).toHaveAttribute("aria-busy", "true");
   await expect(ideas.getByRole("link")).toHaveCount(0);
   await checkpoint(visitor, "widget-feedback-mine-loading");
@@ -492,7 +493,7 @@ test("a customer's site signs its users in to the widget with SSO, and they post
   // A list that can't load says so, rather than looking empty.
   const failing = PANEL_CALLS;
   await visitor.route(failing, (route) => (callsTrpc(route.request(), "widgetIdeas.list") ? route.abort() : route.continue()));
-  await widget.getByRole("button", { name: "Mine" }).click();
+  await widget.getByRole("button", { name: "Mine", exact: true }).click();
   await expect(ideas.getByText("Couldn't load the ideas")).toBeVisible();
   await visitor.unroute(failing);
 
@@ -3813,4 +3814,129 @@ test("on a public portal, an announcement for some reader groups lights the laun
   );
   expect(unseen).toBe(false);
   await expect(other.getByRole("button", { name: "Feedback" })).toHaveAttribute("aria-label", "Feedback");
+});
+
+test("with guests on, a visitor nobody signed in votes and posts from the widget as a guest, and sees their held post waiting", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await (await apiFor(owner, slug))("/posts", { board: "feature-requests", title: "Dark mode" });
+  // Settings → Feedback's switch is guest-settings.spec.ts's; guests' posts are held, as by default.
+  await query(`UPDATE project SET "guestsOn" = true WHERE slug = $1`, [slug]);
+
+  const openFeedback = async (page: Page) => {
+    await page.goto(sitePage("customer.localhost", slug));
+    await page.getByRole("button", { name: "Feedback" }).click();
+    const panel = page.frameLocator('iframe[title="Feedback"]');
+    await panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
+    return panel;
+  };
+
+  // The first vote asks for a name and email, both optional (signing in instead is in a new tab).
+  const visitor = await (await browser.newContext()).newPage();
+  const panel = await openFeedback(visitor);
+  const ideas = panel.getByRole("region", { name: "Ideas" });
+  const darkMode = ideas.getByRole("listitem").filter({ hasText: "Dark mode" });
+  await darkMode.getByRole("button", { name: "Upvote (1 vote)" }).click();
+  const asking = panel.getByRole("dialog", { name: "Vote as a guest" });
+  // No signing in instead: the customer's page signs people in to the widget (below).
+  await expect(asking.getByRole("link", { name: "Sign in" })).toHaveCount(0);
+  await asking.getByLabel("Name (optional)").fill("Sam Guest");
+  await checkpoint(visitor, "widget-vote-as-guest", { fullPage: false });
+  // The count shows at once; the vote's answer makes them a known guest.
+  const voted = visitor.waitForResponse((response) => callsTrpc(response.request(), "votes.set"));
+  await asking.getByRole("button", { name: "Upvote" }).click();
+  await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+  expect((await voted).ok()).toBe(true);
+
+  // Known now: posting asks nothing more. Their post is held, and says so to them.
+  const suggest = panel.getByRole("region", { name: "Suggest an idea" });
+  await suggest.getByLabel("Title").fill("Offline mode");
+  await expect(suggest.getByLabel("Name (optional)")).toBeHidden();
+  await panel.getByRole("button", { name: "Submit post" }).click();
+  await expect(panel.getByText("Sent for approval")).toBeVisible();
+  const offline = ideas.getByRole("listitem").filter({ hasText: "Offline mode" });
+  await expect(offline.getByText("Waiting for approval")).toBeVisible();
+  // Not a link: on the portal, in a new tab, they aren't this guest, so its page isn't theirs to open.
+  await expect(offline).toContainText("Offline mode");
+  await expect(offline.getByRole("link")).toHaveCount(0);
+  await checkpoint(visitor, "widget-held-post", { toasts: false });
+  // Mine: what they posted and voted for.
+  await panel.getByRole("button", { name: "Mine", exact: true }).click();
+  await expect(offline).toBeVisible();
+  await expect(darkMode).toBeVisible();
+
+  // Still theirs after a reload: the panel keeps the guest's token.
+  await visitor.reload();
+  await visitor.getByRole("button", { name: "Feedback" }).click();
+  await panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
+  await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+  await expect(offline.getByText("Waiting for approval")).toBeVisible();
+
+  // Another visitor, on a phone, doesn't see it, and their first post asks for a name and email in the form.
+  const other = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  const otherPanel = await openFeedback(other);
+  const otherIdeas = otherPanel.getByRole("region", { name: "Ideas" });
+  await expect(otherIdeas.getByRole("link", { name: "Dark mode" })).toBeVisible();
+  await expect(otherIdeas.getByRole("link", { name: "Offline mode" })).toBeHidden();
+  await otherPanel.getByLabel("Title").fill("Export to CSV");
+  await otherPanel.getByLabel("Name (optional)").fill("Riley");
+  await otherPanel.getByLabel("Email (optional)").fill("e2e-riley@example.com");
+  await checkpoint(other, "widget-post-as-guest-phone", { fullPage: false });
+  // Their guest's token can't be made (the network): nothing's sent, and it says so; the next try makes it.
+  await other.route("**/api/trpc/widgetSession.guest*", (route) => route.abort());
+  await otherPanel.getByRole("button", { name: "Submit post" }).click();
+  await expect(otherPanel.getByText("Couldn't send it. Check your connection and try again.")).toBeVisible();
+  await other.unroute("**/api/trpc/widgetSession.guest*");
+  await otherPanel.getByRole("button", { name: "Submit post" }).click();
+  const exported = otherIdeas.getByRole("listitem").filter({ hasText: "Export to CSV" });
+  await expect(exported.getByText("Waiting for approval")).toBeVisible();
+  await checkpoint(other, "widget-held-post-phone", { toasts: false });
+
+  // Last (every visitor of the site is then signed in): the customer's page signs Sam in (single sign-on) in the same browser: their vote and held post are the account's.
+  const secret = `tsso_${randomUUID()}`;
+  await query(`UPDATE project SET "ssoSecret" = $2 WHERE slug = $1`, [slug, secret]);
+  ssoSecrets.set(slug, secret);
+  await visitor.reload();
+  await visitor.getByRole("button", { name: "Feedback" }).click();
+  await panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
+  await expect(panel.getByText("Posting as Sam from Acme")).toBeVisible();
+  await panel.getByRole("button", { name: "Mine", exact: true }).click();
+  await expect(offline.getByText("Waiting for approval")).toBeVisible();
+  await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+  const [author] = await query(`SELECT u.name FROM post p JOIN "user" u ON u.id = p."authorId" WHERE p.title = 'Offline mode' AND p."projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  expect(author).toEqual({ name: "Sam from Acme" });
+
+  // The page signs Sam out: their guest is the account's now, so the next vote asks again.
+  await visitor.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => null): void } }).Tuti.identify(() => null));
+  await expect(panel.getByText("Posting as Sam from Acme")).toBeHidden();
+  await darkMode.getByRole("button", { name: "Upvote (2 votes)" }).click();
+  const askedAgain = panel.getByRole("dialog", { name: "Vote as a guest" });
+  await expect(askedAgain).toBeVisible();
+  const votedAgain = visitor.waitForResponse((response) => callsTrpc(response.request(), "votes.set"));
+  await askedAgain.getByRole("button", { name: "Upvote" }).click();
+  expect((await votedAgain).ok()).toBe(true);
+
+  // Signed in and straight out again, before the signed-in list comes (held here): asked again all the same.
+  let releaseLists!: () => void;
+  const listsReleased = new Promise<void>((resolve) => (releaseLists = resolve));
+  await visitor.route(PANEL_CALLS, async (route) => {
+    if (callsTrpc(route.request(), "widgetIdeas.list")) {
+      await listsReleased;
+    }
+    await route.fallback();
+  });
+  await visitor.evaluate((path) => (window as unknown as { Tuti: { identify(getToken: () => Promise<string>): void } }).Tuti.identify(() => fetch(path).then((r) => r.text())), `/token/${slug}`);
+  await expect(panel.getByText("Posting as Sam from Acme")).toBeVisible();
+  await visitor.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => null): void } }).Tuti.identify(() => null));
+  await expect(panel.getByText("Posting as Sam from Acme")).toBeHidden();
+  releaseLists();
+  await visitor.unroute(PANEL_CALLS);
+  // A new guest again: Trending, no Mine (theirs went to the account), and the vote asks.
+  const upvote = darkMode.getByRole("button", { name: /^Upvote/ });
+  await expect(upvote).toBeVisible();
+  await upvote.click();
+  await expect(askedAgain).toBeVisible();
+  await Promise.all([visitor.context().close(), other.context().close()]);
 });

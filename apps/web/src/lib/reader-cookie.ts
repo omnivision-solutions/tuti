@@ -10,11 +10,14 @@ export const READER_COOKIE = "tuti_reader";
 /** What a reader id looks like (a UUID): anything else in the cookie is no id. */
 export const READER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** How long the reader cookie lasts (a year), and the widget guest's token, its key where a cookie is third-party. */
+export const READER_LIFETIME_SECONDS = 60 * 60 * 24 * 365;
+
 /** The cookie's attributes: the widget's (`widget`), or the portal's, Secure where it's served over HTTPS (`https`). */
 export const readerCookieOptions = (widget: boolean, https: boolean) => ({
   httpOnly: true,
   // SameSite=None and Partitioned need Secure (browsers accept it from http://localhost too).
   ...(widget ? { sameSite: "none" as const, secure: true, partitioned: true } : { sameSite: "lax" as const, secure: https }),
-  maxAge: 60 * 60 * 24 * 365,
+  maxAge: READER_LIFETIME_SECONDS,
   path: "/",
 });

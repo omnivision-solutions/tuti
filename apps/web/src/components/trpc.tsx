@@ -7,7 +7,7 @@ import { createContext, useContext, useState } from "react";
 import superjson from "superjson";
 
 import { PAGE_LANGUAGE_HEADER, splitLanguage } from "@/lib/language-addresses";
-import { PREVIEW, withBase } from "@/lib/portal-base";
+import { PREVIEW, WIDGET_PANEL, withBase } from "@/lib/portal-base";
 import type { AppRouter } from "@/server/trpc/router";
 
 const { TRPCProvider: Provider, useTRPC } = createTRPCContext<AppRouter>();
@@ -65,7 +65,8 @@ export function TrpcProvider({ base = "", children }: { base?: string; children:
     const url = withBase(base, "/api/trpc");
     // The page's language, on a language's address only (/de/…, after the portal's base): every call says it
     // (PAGE_LANGUAGE_HEADER), since its own address isn't the page's; a save there keeps it as the reader's
-    // (rememberPageLanguage). Read from the address as each call goes, so it's the page's now.
+    // (rememberPageLanguage). Read from the address as each call goes, so it's the page's now. The widget's panel says so
+    // too (WIDGET_PANEL).
     // "Preview as a reader" (?preview=signed-out) too: every call from the page says so (PREVIEW.header, which proxy.ts sets
     // only on the page's own request), so its searches and answers are as people signed out see them. Trusted from the
     // browser: it can only ever show less.
@@ -73,7 +74,14 @@ export function TrpcProvider({ base = "", children }: { base?: string; children:
       const path = window.location.pathname;
       const language = path.startsWith(base) ? splitLanguage(path.slice(base.length) || "/")?.code : undefined;
       const preview = new URLSearchParams(window.location.search).get(PREVIEW.param) === PREVIEW.value;
-      return { ...(language && { [PAGE_LANGUAGE_HEADER]: language }), ...(preview && { [PREVIEW.header]: PREVIEW.value }) };
+      // The widget's panel (WIDGET_PANEL): never the reader cookie's guest.
+      const own = path.startsWith(base) ? path.slice(base.length) || "/" : "";
+      const panel = (splitLanguage(own)?.path ?? own) === "/widget";
+      return {
+        ...(language && { [PAGE_LANGUAGE_HEADER]: language }),
+        ...(preview && { [PREVIEW.header]: PREVIEW.value }),
+        ...(panel && { [WIDGET_PANEL.header]: WIDGET_PANEL.value }),
+      };
     };
     return createTRPCClient<AppRouter>({
       links: [

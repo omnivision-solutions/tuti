@@ -10,11 +10,12 @@ import { REACTIONS, type Reaction } from "@/lib/reactions";
 
 import { WIDGET_READER_COOKIE } from "../auth/portal-readers";
 import { verifySsoToken } from "../auth/sso";
+import { newGuestToken } from "../auth/visitor-session";
 import { widgetToken } from "../auth/widget-session";
-import { handOverGuests } from "../guests";
+import { guestKnown, guestsOn, handOverGuests } from "../guests";
 import { canActIn } from "../membership";
 import { boardPosts } from "../post-lists";
-import { postViewer } from "../post-visibility";
+import { actorPostViewer, postViewer } from "../post-visibility";
 import { ideaNews } from "../widget-home";
 import { type Actor, actingUserId, defineOperation } from "./define";
 
@@ -37,6 +38,8 @@ const idea = z.object({
   voteCount: z.number().int(),
   board: z.object({ slug: z.string() }),
   voted: z.boolean(),
+  /** Held for the team's approval: only its author (and the team) sees it. */
+  held: z.boolean(),
 });
 export type WidgetIdea = z.infer<typeof idea>;
 
@@ -68,10 +71,10 @@ export const widgetSignIn = defineOperation({
     if ("error" in verified) {
       return { person: null, refused: "Couldn't sign you in" };
     }
-    // Signed in from the browser a guest was in (the widget's reader cookie, or its visitor token where it sent one):
+    // Signed in from the browser a guest was in (its reader cookie, and the widget's guest or visitor token where it sent one):
     // what the guest did becomes theirs. Only that browser's: the cookie and the token are its own.
     if (actor.kind === "visitor") {
-      for (const key of new Set([actor.guest, actor.visitorHash ?? undefined])) {
+      for (const key of new Set([actor.guest, actor.cookieGuest, actor.visitorHash ?? undefined])) {
         await handOverGuests(key, verified.userId, { projectId: project.id });
       }
     }
@@ -102,6 +105,24 @@ export const widgetSignOut = defineOperation({
 });
 
 /**
+ * A guest's key in the widget (server/guests.ts): a new guest token (never a visitor's in Messages), which the panel keeps in its own storage and sends
+ * with what it does as a guest (a cookie in its frame is third-party, blocked or partitioned). None where the project
+ * doesn't take guests. It's only who they'd be: nothing exists until they act, within the guests' limits.
+ */
+export const widgetGuest = defineOperation({
+  name: "widgetSession.guest",
+  title: "Start as a guest in the widget",
+  summary: "A visitor token for someone acting as a guest in the widget, on the portal the request came to, where it takes guests.",
+  method: "POST",
+  internal: true,
+  scope: "write",
+  access: "public",
+  input: z.object({}),
+  output: z.object({ token: z.string().nullable() }),
+  run: async ({ projectId }) => ({ token: projectId && (await guestsOn(projectId)) ? newGuestToken(projectId) : null }),
+});
+
+/**
  * The widget's ideas, across the project's boards: the trending ones not done yet, or `mine`, those its caller posted or
  * voted for, every status, newest first; with whether they voted for each. Someone who may not act in the project (a
  * token outlives a reader's access to a private portal) reads as nobody.
@@ -115,18 +136,32 @@ export const listWidgetIdeas = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({ mine: z.boolean().default(false) }),
-  output: z.object({ ideas: z.array(idea) }),
-  run: async ({ actor, projectId }, { mine }) => ({ ideas: await ideasFor(actor, projectId, mine) }),
+  output: z.object({
+    ideas: z.array(idea),
+    /** Signed out where the project takes guests (server/guests.ts): they may vote and post as one. */
+    guests: z.boolean(),
+    /** They've been a guest here already: their name and email aren't asked for again. */
+    guest: z.boolean(),
+  }),
+  run: async (context, { mine }) => {
+    const { actor, projectId } = context;
+    // Not by their guest key: a first visit's panel has no token yet (widgetSession.guest makes it on their first action).
+    const guests = actor.kind === "visitor" && !actor.staleWidget && (await guestsOn(projectId));
+    // As the widget's guest token's guest only: the panel says it's the panel (WIDGET_PANEL), so never the cookie's.
+    return { ideas: await ideasFor(actor, projectId, mine), guests, guest: guests && (await guestKnown(context)) };
+  },
 });
 
 async function ideasFor(actor: Actor, projectId: string, mine: boolean): Promise<WidgetIdea[]> {
   const userId = actor.kind === "user" && (await canActIn(actor.userId, projectId)) ? actor.userId : null;
-  if (mine && !userId) {
+  // The widget's person: a reader whatever their role (Actor's viaWidget); a visitor as the guest they've been here, if
+  // any (by the widget's token: their own posts, held ones too, and their votes).
+  const viewer =
+    actor.kind === "visitor" ? await actorPostViewer(actor, projectId) : await postViewer(projectId, userId, actor.kind === "user" && !!actor.viaWidget);
+  if (mine && !viewer.userId) {
     return [];
   }
   const filters = parsePostFilters({}, TEAM_SORTS, mine ? "new" : "trending");
-  // The widget's person: a reader whatever their role (Actor's viaWidget).
-  const viewer = await postViewer(projectId, userId, actor.kind === "user" && !!actor.viaWidget);
   const { posts } = await boardPosts({ projectId }, filters, viewer, { statuses: mine ? undefined : ACTIVE_STATUSES, mine });
   return posts.map((post) => ({
     id: post.id,
@@ -136,6 +171,7 @@ async function ideasFor(actor: Actor, projectId: string, mine: boolean): Promise
     voteCount: post.voteCount,
     board: { slug: post.board.slug },
     voted: post.votes.length > 0,
+    held: !!post.heldAt,
   }));
 }
 

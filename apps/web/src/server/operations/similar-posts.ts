@@ -27,7 +27,7 @@ const MIN_EMBED_LENGTH = 10;
  * those it calls duplicates, likeliest first; without one, past the project's hourly checks, or when it fails or takes
  * over a second, the project is out of credits, or whoever's typing isn't signed in (it's charged to the project), they're
  * shown as found. With whether whoever's asking voted for each: the widget's person (by their token, as the router's
- * context reads it) or the portal's signed-in user.
+ * context reads it), the portal's signed-in user, or the guest they've been.
  */
 async function findSimilarPosts({ actor, projectId, pageLanguage }: Context, title: string): Promise<SimilarPost[]> {
   const query = querySchema.safeParse(title);
@@ -51,7 +51,9 @@ async function findSimilarPosts({ actor, projectId, pageLanguage }: Context, tit
   // Only for someone who can post here: the check is charged to the project, and anyone can type on a portal.
   const judged = userId && (await canActIn(userId, projectId)) ? await duplicatesOnly(projectId, query.data, ranked) : ranked;
   const shown = judged.slice(0, LIMIT);
-  const votes = userId && shown.length > 0 ? await prisma.vote.findMany({ where: { userId, postId: { in: shown.map((post) => post.id) } }, select: { postId: true } }) : [];
+  // Whose votes: theirs, or the guest's they've been here (the viewer's).
+  const voter = viewer.userId;
+  const votes = voter && shown.length > 0 ? await prisma.vote.findMany({ where: { userId: voter, postId: { in: shown.map((post) => post.id) } }, select: { postId: true } }) : [];
   // In the page's language (the client says it: Context's pageLanguage), else the project's.
   const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { language: true } });
   const named = await boardNames({ language: pageLanguage ?? project.language, defaultLanguage: project.language });
