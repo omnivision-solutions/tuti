@@ -352,14 +352,16 @@ test("a German version's link to another German article comes to that version he
     url: "https://example.userjot.com/de/help/articles/einrichtung",
   };
   // Welcome's German version, saved first, links forward to Setup's.
-  fake.fixtures.articleTexts["art_welcome:de:published"]!.body = "Dann [Einrichtung](https://example.userjot.com/de/help/articles/einrichtung).";
+  // …and to Setup in the help center's own language (en here), which is the article itself.
+  fake.fixtures.articleTexts["art_welcome:de:published"]!.body = "Dann [Einrichtung](https://example.userjot.com/de/help/articles/einrichtung), [Setup](https://example.userjot.com/en/help/articles/setup).";
   await importParts(["docs"]);
   const portal = await portalAddress(project.slug);
   const german = (await helpArticles()).find((a) => a.title === "Setup")!.translations.find((t) => t.language === "de")!;
   const content = await prisma.articleTranslation.findFirstOrThrow({ where: { language: "de", slug: german.slug }, select: { content: true } });
   expect(linksIn(content.content)).toEqual([`${portal}/de/docs/willkommen`, other]);
   const welcome = await prisma.articleTranslation.findFirstOrThrow({ where: { projectId: project.id, language: "de", slug: "willkommen" }, select: { content: true } });
-  expect(linksIn(welcome.content)).toEqual([`${portal}/de/help/articles/einrichtung`]);
+  const setupHere = (await helpArticles()).find((a) => a.title === "Setup")!;
+  expect(linksIn(welcome.content)).toEqual([`${portal}/de/help/articles/einrichtung`, `${portal}/docs/${setupHere.slug}`]);
   expect(await prisma.importedRedirect.findFirst({ where: { projectId: project.id, from: "/de/help/articles/einrichtung" }, select: { to: true } })).toEqual({ to: `/de/docs/${german.slug}` });
 });
 
