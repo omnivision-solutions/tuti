@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { byDate, columnDates, csvTable, csvText, mappingByName, mappingFromPicks, mappingProblem, parseCsv, rowsProblem, uniqueIds } from "./csv";
+import { byDate, columnDates, CSV_LIMITS, csvTable, csvText, mappingByName, mappingFromPicks, mappingProblem, parseCsv, rowsProblem, uniqueIds } from "./csv";
 
 test("RFC 4180: quoted fields hold commas, line breaks and doubled quotes; CRLF, LF and CR end rows; a byte-order mark is dropped", () => {
   expect(parseCsv('a,b\r\n1,2\r\n')).toEqual([["a", "b"], ["1", "2"]]);
@@ -104,4 +104,27 @@ test("an address is checked only within 400 characters, a name around it include
   const people = (value: string) => rowsProblem("people", { header: ["Email"], rows: [[value]], lines: [2] }, ["email"]);
   expect(people(cell(400))).toBeNull();
   expect(people(cell(401))).toBe("Row 2: “email” isn't an email address.");
+});
+test("people's properties within what Users keeps: 50 columns (the company among them), names of 1 to 64 characters, values of 200", () => {
+  const columns = (n: number) => Array.from({ length: n }, (_, i) => `P${i + 1}`);
+  expect(mappingProblem("people", ["Email", ...columns(50)], ["email", ...columns(50).map(() => "property")])).toBeNull();
+  expect(mappingProblem("people", ["Email", ...columns(51)], ["email", ...columns(51).map(() => "property")])).toBe("Up to 50 columns can be properties; 51 are. Leave some out.");
+  expect(mappingProblem("people", ["Email", "Company", ...columns(50)], ["email", "company", ...columns(50).map(() => "property")])).toBe(
+    "Up to 49 columns can be properties beside the company; 50 are. Leave some out.",
+  );
+  expect(mappingProblem("people", ["Email", "n".repeat(64), "N".repeat(65)], ["email", "property", "property"])).toBe(
+    `A property's column needs a name of 1 to 64 characters: rename “${"N".repeat(20)}…”, or leave it out.`,
+  );
+  // The spreadsheet's own row numbers, blank rows counted.
+  const table = csvTable(`Email,Plan\ne2e-a@example.com,${"x".repeat(200)}\n,\ne2e-b@example.com,${"x".repeat(201)}\n`);
+  expect(rowsProblem("people", table, ["email", "property"])).toBe("Row 4: a property is over 200 characters.");
+  expect(rowsProblem("people", table, ["email", null])).toBeNull();
+});
+
+test("the parser stops once a file is past the limits, before it's built whole: line breaks alone, or commas alone", () => {
+  expect(() => parseCsv("\n".repeat(1_000_000))).toThrow("The file has more than 20,000 rows: up to 20,000 come in at once. Split it.");
+  expect(() => parseCsv(",".repeat(1_000_000))).toThrow("The file has more than 100 columns: up to 100 come in.");
+  // At the limits it parses: 100 columns, and blank rows with room for as many again.
+  expect(parseCsv(",".repeat(CSV_LIMITS.columns - 1))[0]).toHaveLength(CSV_LIMITS.columns);
+  expect(parseCsv("a\n".repeat(CSV_LIMITS.rows * 2 + 1))).toHaveLength(CSV_LIMITS.rows * 2 + 1);
 });

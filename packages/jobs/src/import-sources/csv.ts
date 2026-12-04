@@ -4,6 +4,7 @@ import { fileKey } from "@tuti/content/media";
 import { prisma } from "@tuti/db";
 import { aiEnabled, decide, type DecisionQuestion, decisionsAvailable, log } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
+import { MAX_PROPERTIES, MAX_PROPERTY_NAME, MAX_PROPERTY_TEXT } from "@tuti/shared/user-properties";
 import { z } from "zod";
 
 import { importsMeter } from "../ai-usage";
@@ -31,6 +32,11 @@ export const CSV_LIMITS = { bytes: 10 * 1024 * 1024, rows: 20_000, columns: 100 
  * inside an unquoted field is kept as it is. A quoted field that never ends is refused.
  */
 export function parseCsv(text: string): string[][] {
+  // Stopped as soon as it's past the limits (blank rows counted, with room for some), never built whole: a file of
+  // nothing but commas or line breaks would otherwise be millions of fields.
+  const maxRecords = CSV_LIMITS.rows * 2 + 1;
+  const tooWide = () => fail(`The file has more than ${CSV_LIMITS.columns} columns: up to ${CSV_LIMITS.columns} come in.`);
+  const tooLong = () => fail(`The file has more than ${CSV_LIMITS.rows.toLocaleString("en")} rows: up to ${CSV_LIMITS.rows.toLocaleString("en")} come in at once. Split it.`);
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -50,7 +56,9 @@ export function parseCsv(text: string): string[][] {
     } else if (c === '"' && field === "" && !wasQuoted) {
       quoted = wasQuoted = true;
     } else if (c === ",") {
-      row.push(field);
+      if (row.push(field) >= CSV_LIMITS.columns) {
+        tooWide();
+      }
       field = "";
       wasQuoted = false;
     } else if (c === "\r" || c === "\n") {
@@ -58,7 +66,9 @@ export function parseCsv(text: string): string[][] {
         i++;
       }
       row.push(field);
-      rows.push(row);
+      if (rows.push(row) > maxRecords) {
+        tooLong();
+      }
       row = [];
       field = "";
       wasQuoted = false;
@@ -189,7 +199,18 @@ export function mappingProblem(kind: CsvKind, header: string[], fields: CsvMappi
     return `Only one column can be “${twice}”.`;
   }
   const missing = REQUIRED[kind].find((field) => !fields.includes(field));
-  return missing ? `Pick the column for “${missing}”.` : null;
+  if (missing) {
+    return `Pick the column for “${missing}”.`;
+  }
+  // A person's properties as Users keeps them (@tuti/shared/user-properties): at most MAX_PROPERTIES, the company among
+  // them, each named in 1 to MAX_PROPERTY_NAME characters.
+  const properties = header.filter((_, i) => fields[i] === "property");
+  const room = MAX_PROPERTIES - (fields.includes("company") ? 1 : 0);
+  if (properties.length > room) {
+    return `Up to ${room} columns can be properties${room < MAX_PROPERTIES ? " beside the company" : ""}; ${properties.length} are. Leave some out.`;
+  }
+  const badNames = properties.filter((name) => name.trim().length === 0 || name.trim().length > MAX_PROPERTY_NAME);
+  return badNames.length > 0 ? `A property's column needs a name of 1 to ${MAX_PROPERTY_NAME} characters: rename ${badNames.map((name) => `“${name.slice(0, 20)}${name.length > 20 ? "…" : ""}”`).join(", ")}, or leave it out.` : null;
 }
 
 /** Fields that hold addresses: one, or several in a cell (voters). */
@@ -197,8 +218,8 @@ const ADDRESSES: Record<string, "one" | "several"> = { email: "one", authorEmail
 
 /**
  * Why the file's rows can't come in by a usable mapping (null: they can), naming the rows, so none is dropped unsaid: a
- * row without a value its file needs (a person's address, a post's title, a comment's post and text), or with an address
- * that isn't one.
+ * row without a value its file needs (a person's address, a post's title, a comment's post and text), with a property
+ * longer than a property may be, or with an address that isn't one.
  */
 export function rowsProblem(kind: CsvKind, table: CsvTable, fields: CsvMapping): string | null {
   const column = (field: string) => fields.indexOf(field);
@@ -207,6 +228,11 @@ export function rowsProblem(kind: CsvKind, table: CsvTable, fields: CsvMapping):
     if (empty.length > 0) {
       return `${rowNumbers(empty)} ${empty.length === 1 ? "has" : "have"} no “${field}”.`;
     }
+  }
+  // A property's value as Users keeps one: up to MAX_PROPERTY_TEXT characters.
+  const long = table.rows.flatMap((row, i) => (row.some((cell, at) => fields[at] === "property" && cell.trim().length > MAX_PROPERTY_TEXT) ? [table.lines[i]!] : []));
+  if (long.length > 0) {
+    return `${rowNumbers(long)}: a property is over ${MAX_PROPERTY_TEXT} characters.`;
   }
   for (const [field, how] of Object.entries(ADDRESSES)) {
     const at = column(field);
