@@ -295,6 +295,7 @@ export const createComment = defineOperation({
         .describe("The id of the comment it went under; null for one that replies to none. Not on a note")
         .meta({ examples: [null] }),
       internal: z.literal(true).optional().describe("Only on an internal note, and `true`: only the team sees it").meta({ examples: [true] }),
+      held: z.boolean().optional().describe("Held for the team's approval: only its author and the team see it until it's approved. Not on a note").meta({ examples: [false] }),
     })
     .describe("The comment, or note, written"),
   example: { body: "Thanks! This is planned for next month." },
@@ -414,6 +415,7 @@ export const createComment = defineOperation({
     // The comment its foreign key names: the top-level one, for a reply to a reply.
     const comment = await saving(() => (target ? orNoSuchComment(() => target!, write) : write()));
     const team = !asReader && (await onTeam(projectId, userId));
+    // The webhook's comment too: `held` only in the answer (a webhook never tells of a held one).
     const created = {
       id: comment.id,
       author: { name: comment.author.name, team },
@@ -430,7 +432,7 @@ export const createComment = defineOperation({
       if (hold === "ask") {
         writingCheckAfter("comment", comment.id);
       }
-      return created;
+      return { ...created, held };
     }
     await emitEvent(projectId, "comment.created", { post: { number, title, url }, comment: created });
     if (input.emailVoters) {
@@ -441,6 +443,6 @@ export const createComment = defineOperation({
         log.warn("Couldn't queue a reply's emails to voters", { commentId: comment.id, error });
       }
     }
-    return created;
+    return { ...created, held };
   },
 });

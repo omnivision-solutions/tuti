@@ -113,3 +113,47 @@ test("with guests on, a board and the overview vote as a guest, and a guest's he
   await expect(asSam.votes.set({ project: project.slug, number: posted.number, voted: false })).resolves.toMatchObject({ votes: 0 });
   expect(await render(PostPage, { board: "feature-requests", post: `guest-idea-${posted.number}` }, sam)).toContain("Guest idea");
 });
+
+/** A guest on a post's page: they vote and comment as one, asked their name and email the first time, and see their own held comment. */
+test("with guests on, a post's page votes and comments as a guest, asking a name and email once, and a held comment says it's waiting to its author alone", async () => {
+  const owner = await signUp("Owner");
+  const project = await createProject(owner);
+  const post = await call(createPost, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { board: "feature-requests", title: "Dark mode" });
+  const page = async (cookie?: string) => {
+    request.cookie = cookie ? `tuti_reader=${cookie}` : "";
+    return renderToStaticMarkup(
+      await PostPage({ params: Promise.resolve({ project: project.slug, board: "feature-requests", post: `dark-mode-${post.number}` }), searchParams: Promise.resolve({}) } as never),
+    );
+  };
+  const [sam, someoneElse] = [randomUUID(), randomUUID()];
+  actAs(null);
+
+  // Off, as a project starts: signing in to vote and to comment.
+  const off = await page(sam);
+  expect(off).toMatch(/<a aria-label="Upvote \(1 vote\), sign in to vote"/);
+  expect(off).toContain("Sign in to comment and vote.");
+  expect(off).not.toContain("Name (optional)");
+
+  await prisma.project.update({ where: { id: project.id }, data: { guestsOn: true, moderation: "GUESTS", moderateComments: true } });
+  // A first visit: Upvote votes, and the comment box asks their name and email (both optional).
+  const first = await page();
+  expect(first.match(/<button[^>]*aria-label="Upvote \(1 vote\)"[^>]*>/)![0]).not.toContain(' disabled=""');
+  expect(first).not.toContain("Sign in to comment and vote.");
+  expect(first).toContain("Name (optional)");
+  expect(first).toContain("Email (optional)");
+
+  // Sam votes and comments: the vote is theirs on the page, the comment is held and says so to them alone.
+  const asSam = createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${sam}` })));
+  await asSam.votes.set({ project: project.slug, number: post.number, voted: true, guest: { name: "Sam" } });
+  const commented = await asSam.comments.create({ project: project.slug, number: post.number, body: "Me too, please" });
+  expect(commented).toMatchObject({ held: true });
+  const own = await page(sam);
+  expect(own).toMatch(/<button[^>]*aria-label="Upvoted \(2 votes\)"/);
+  expect(own).toContain("Me too, please");
+  expect(own).toContain("Waiting for approval");
+  // Known now: not asked again.
+  expect(own).not.toContain("Name (optional)");
+  const others = await page(someoneElse);
+  expect(others).not.toContain("Me too, please");
+  expect(others).not.toContain("Waiting for approval");
+});

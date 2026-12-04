@@ -74,7 +74,9 @@ export default async function PortalPostPage(props: PageProps<"/portal/[project]
   if (!read?.post || !read.standing) {
     notFound();
   }
-  const { post, comments, events, voters, similar, shippedIn, you, voter, standing, teamBoard, address, media } = read;
+  const { post, comments, events, voters, similar, shippedIn, you, voter, standing, teamBoard, address, media, guests, guest } = read;
+  // Signed out where the project takes guests: votes and comments as one, asked their name and email the first time.
+  const asGuest = guests ? (guest ? "known" : "ask") : undefined;
   const { t, language } = await pageTranslator("feedback");
   // Retitled or moved to another board since the link was made: send to the current URL.
   if (`/feedback/${boardParam}/${param}` !== postPath(post)) {
@@ -89,7 +91,7 @@ export default async function PortalPostPage(props: PageProps<"/portal/[project]
     <SubscribeButton project={projectSlug} number={post.number} status={post.status} subscribed={standing.subscribed} following={standing.following} signedIn={voter} />
   );
   const sort = commentSort((await props.searchParams).sort);
-  // Images only once signed in: uploads are someone's.
+  // Images only once signed in or as a guest: uploads are someone's.
   const uploads = read.uploads ? { projectSlug, mediaUrls: {} } : undefined;
   const voterFaces = post.voteCount > 0 && (
     // The faces, then how many more (the vote button has the count).
@@ -178,7 +180,7 @@ export default async function PortalPostPage(props: PageProps<"/portal/[project]
         aria-label={t("aboutIdea")}
         className="flex flex-wrap items-center gap-x-2 gap-y-4 text-sm lg:sticky lg:top-[calc(var(--portal-header-height,4rem)+1.5rem)] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-[2.375rem] lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-5 max-lg:[&>:first-child]:grow lg:[&>a]:w-full lg:[&>button]:w-full"
       >
-        <VoteButton shape="upvote" project={projectSlug} number={post.number} count={post.voteCount} voted={standing.voted} disabled={!voter} signedOut={!you} />
+        <VoteButton shape="upvote" project={projectSlug} number={post.number} count={post.voteCount} voted={standing.voted} disabled={!voter && !guests} signedOut={!you} guest={asGuest} />
         {subscribe}
         {voterFaces && (
           <div className="flex flex-col gap-2 max-lg:order-last max-lg:basis-full">
@@ -274,6 +276,10 @@ export default async function PortalPostPage(props: PageProps<"/portal/[project]
               <div className="min-w-0 flex-1">
                 <CommentForm postId={post.id} post={{ project: projectSlug, number: post.number }} signedIn uploads={uploads} />
               </div>
+            </div>
+          ) : asGuest ? (
+            <div className="border-b py-5">
+              <CommentForm postId={post.id} post={{ project: projectSlug, number: post.number }} signedIn uploads={uploads} guest={asGuest} />
             </div>
           ) : (
             <div className="my-4 flex flex-col gap-4 rounded-xl bg-muted p-5 sm:flex-row sm:items-center sm:gap-4 sm:py-4">

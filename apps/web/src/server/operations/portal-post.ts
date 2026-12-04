@@ -9,6 +9,7 @@ import { postPath } from "@/lib/post-urls";
 
 import { portalAddress } from "../custom-domains";
 import { mediaUrls } from "../media-urls";
+import { existingGuest, guestsOn } from "../guests";
 import { canActIn } from "../membership";
 import { currentPostViewer, currentReader } from "../portal-access";
 import { firstBoardPath } from "../portal-home";
@@ -74,6 +75,8 @@ export const getPortalPost = defineOperation({
         liked: z.boolean(),
         /** The one the team pinned (posts.pinComment): first in the list. */
         pinned: z.boolean(),
+        /** Held for the team's approval: only its author and the team see it. */
+        held: z.boolean(),
       }),
     ),
     events: z.array(z.object({ id: z.string(), from: z.enum(POST_STATUSES), to: z.enum(POST_STATUSES), createdAt: date })),
@@ -86,12 +89,18 @@ export const getPortalPost = defineOperation({
     teamBoard: z.object({ firstBoard: z.string().nullable() }).nullable(),
     address: z.string(),
     uploads: z.boolean(),
+    /** Signed out where the project takes guests (server/guests.ts): they may vote and comment as one. */
+    guests: z.boolean(),
+    /** They've been a guest here already: their name and email aren't asked for again. */
+    guest: z.boolean(),
     media: z.object({ post: mediaUrlsOut, comments: mediaUrlsOut }).nullable(),
   }),
-  run: async ({ projectId, pageLanguage }, { number }) => {
-    const session = await getSession();
-    const me = session?.user.id ?? "";
-    const [post, viewer, reader] = await Promise.all([
+  run: async (context, { number }) => {
+    const { projectId, pageLanguage } = context;
+    const [session, viewer] = await Promise.all([getSession(), currentPostViewer(projectId)]);
+    // Signed out, the guest they've been here (their votes and likes); nobody: none.
+    const me = session?.user.id ?? viewer.userId ?? "";
+    const [post, reader] = await Promise.all([
       prisma.post.findFirst({
         where: { number, projectId },
         include: {
@@ -122,10 +131,9 @@ export const getPortalPost = defineOperation({
           duplicateOf: { select: { number: true, title: true, visibility: true, authorId: true, heldAt: true, board: { select: { slug: true, off: true } } } },
         },
       }),
-      currentPostViewer(projectId),
       currentReader(projectId),
     ]);
-    const none = { post: null, merged: null, comments: [], events: [], voters: [], similar: [], shippedIn: null, you: null, voter: false, standing: null, teamBoard: null, address: "", uploads: false, media: null };
+    const none = { post: null, merged: null, comments: [], events: [], voters: [], similar: [], shippedIn: null, you: null, voter: false, standing: null, teamBoard: null, address: "", uploads: false, guests: false, guest: false, media: null };
     // A post they may not see (post-visibility.ts), with its comments and votes, is as good as missing; so is one merged into
     // a post they may not see. Merged into another: that's where its votes and comments are now.
     if (!post || !canSeePost(viewer, post) || (post.duplicateOf && !canSeePost(viewer, post.duplicateOf))) {
@@ -138,6 +146,8 @@ export const getPortalPost = defineOperation({
     const comments = post.comments.filter((comment) => viewer.team || !comment.heldAt || comment.author.id === viewer.userId);
     // As voting checks it: someone signed in through another project's single sign-on can't vote here.
     const voter = session && (await canActIn(session.user.id, projectId)) ? session.user.id : null;
+    // Not by their guest key: a first visit's page has none yet (proxy.ts sets the cookie as it answers), their first vote has.
+    const guests = !session && context.actor.kind === "visitor" && (await guestsOn(projectId));
     // Subscribe, while it may still ship, for people its shipped email can reach (postShipped's postAudience) and hasn't
     // already (it never emails anyone twice about a post); never on a sample post (it emails nobody).
     const subscribable = !post.sample && post.status !== "COMPLETED" && post.status !== "CLOSED" && post.shippedEmails.length === 0;
@@ -193,6 +203,7 @@ export const getPortalPost = defineOperation({
           liked: likes.length > 0,
           // A held comment is never shown pinned.
           pinned: comment.id === post.pinnedCommentId && !heldAt,
+          held: !!heldAt,
         }))
         .sort((a, b) => Number(b.pinned) - Number(a.pinned)),
       events,
@@ -212,8 +223,10 @@ export const getPortalPost = defineOperation({
       },
       teamBoard: post.board.postVisibility === "TEAM" && !viewer.team ? { firstBoard } : null,
       address: `${address}${postPath(post)}`,
-      // Images only once signed in: uploads are someone's.
-      uploads: !!session && !!mediaStorage(),
+      // Images only once signed in or as a guest: uploads are someone's.
+      uploads: (!!session || guests) && !!mediaStorage(),
+      guests,
+      guest: guests && !!(await existingGuest(context)),
       media: { post: media[0], comments: media[1] },
     };
   },
