@@ -108,18 +108,29 @@ test("a company deleted in UserJot after the list was read and before its member
   expect(page.next).toBeNull();
 });
 
-test("each part's check reads its lists once: Contacts its users and its companies, Feedback its requests and its activity", async () => {
-  const { checks } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
-  await checks.team!();
-  await checks.contacts!();
-  await checks.feedback!();
+test("starting an import with every part makes 3 requests, within a Free workspace's 10 a minute", async () => {
+  const connection = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+  await connection.checkCredential();
+  for (const check of Object.values(connection.checks)) {
+    await check!();
+  }
+  await connection.read.language!();
   expect(fake.requests.sort()).toEqual([
     "GET /v1/activity?types=request.created&types=request.comment.created&limit=1",
-    "GET /v1/companies?limit=1",
-    "GET /v1/members?type=admin&limit=1",
-    "GET /v1/members?type=user&limit=1",
-    "GET /v1/requests?limit=1",
+    "GET /v1/help/articles?limit=1",
+    "GET /v1/workspace",
   ]);
+});
+
+test("a part whose module the workspace turned off is refused at the start, from the workspace already read", async () => {
+  for (const [part, module] of [["feedback", "feedback"], ["changelog", "changelog"], ["inbox", "conversations"]] as const) {
+    fake.requests.length = 0;
+    fake.fixtures.workspace.modules = { [module]: false };
+    const connection = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+    await connection.checkCredential();
+    expect(await connection.checks[part]!().catch((e: unknown) => e)).toMatchObject({ status: 403 });
+    expect(fake.requests).toEqual(["GET /v1/workspace"]);
+  }
 });
 
 test("requests: statuses by Tuti's names, a private one its author's, merges both ways, Markdown and attachments as HTML; guests and anonymous people as guests", async () => {
