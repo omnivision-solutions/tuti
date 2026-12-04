@@ -284,6 +284,14 @@ describe("a knowledge source (a website's pages, a file)", () => {
     expect((await ask()).sources).toEqual([file1, file1]);
   });
 
+  test("when the model fails, the closest articles are offered, not the team's website pages or files", async () => {
+    await addSource("FILE", [{ page: "handbook.md", title: "handbook.md", text: "Invite a colleague from Settings.", similarity: 0.9 }]);
+    const inviting = await write("Inviting your team", "Owners invite people from the Team page.", 0.6);
+    model.fail(500);
+
+    expect(await ask()).toMatchObject({ status: "failed", answer: null, sources: [{ slug: inviting }] });
+  });
+
   test("where an article answers too, the article comes first, even when a source's page is closer", async () => {
     await addSource("WEBSITE", [{ page: "https://acme.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.9 }]);
     const inviting = await write("Inviting your team", "Owners invite people from the Team page.", 0.6);

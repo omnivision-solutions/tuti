@@ -182,6 +182,9 @@ export function asksForPerson(reply: string): boolean {
   }
 }
 
+/** The sections that are articles or API operations, not a team's website page or file. */
+const articlesOf = (sections: AnswerSection[]) => sections.filter((section) => !section.knowledge);
+
 /**
  * Each article (and source's page or file) once, in order; `portal`, the address its pages are under (the reader's language's
  * prefix too). A website's page links to its address; a file is named, unlinked.
@@ -392,7 +395,8 @@ export async function answerTurn(
   } catch (error) {
     // Out of credits: "unavailable". Anything else (the database, say): failed, like the model failing.
     // Either way the articles are read again first: each with its listing now, only what the asker may still read.
-    const fallback = await stillUsable(projectId, sections, reader);
+    // Articles only: a team's website page or file is listed when an answer cites it, never as "may help" on its own.
+    const fallback = await stillUsable(projectId, articlesOf(sections), reader);
     if (error instanceof OutOfCredits) {
       return finish("unavailable", { fallback });
     }
@@ -404,7 +408,7 @@ export async function answerTurn(
     reply = await complete({ ...answerPrompt(question, sections, settings, context, { askPerson }), timeoutMs, ...ai });
   } catch (error) {
     log.warn("AI docs answer failed", { projectId, error });
-    return finish("failed", { fallback: await stillUsable(projectId, sections, reader) });
+    return finish("failed", { fallback: await stillUsable(projectId, articlesOf(sections), reader) });
   }
   if (askPerson && asksForPerson(reply)) {
     return person();
