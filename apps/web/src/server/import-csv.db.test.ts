@@ -213,6 +213,16 @@ test("two spreadsheets numbering their posts alike stay apart, each with its own
   expect(await commentsOn()).toEqual(expected);
 });
 
+test("the same comment on two spreadsheets' post 1 is two comments, one on each", async () => {
+  const comments = async () => ({ mediaId: await upload("Post,Author,Comment,Date\n1,e2e-ann@example.com,+1,2024-01-11\n"), fields: ["post", "authorEmail", "text", "createdAt"] });
+  await startCsv({ posts: { mediaId: await upload("ID,Title\n1,Dark mode\n"), fields: ["id", "title"] }, comments: await comments() });
+  await startCsv({ posts: { mediaId: await upload("ID,Title\n1,Webhooks\n"), fields: ["id", "title"] }, comments: await comments() });
+  expect(await commentsOn()).toEqual([
+    { title: "Dark mode", voteCount: 1, comments: [{ body: "+1" }] },
+    { title: "Webhooks", voteCount: 1, comments: [{ body: "+1" }] },
+  ]);
+});
+
 test("people and comments come a page at a time, each page its own run: resumed mid-comments, each comes once", async () => {
   const was = { rows: CSV_PAGE.rows, ms: IMPORT_RUN.ms };
   CSV_PAGE.rows = 1;

@@ -586,12 +586,15 @@ async function readPosts(state: CsvImportState) {
 async function readComments(state: CsvImportState, projectId: string | undefined, cursor: string | null, byIdColumn: Map<string, string>) {
   const rows = (await rowsOf(state, "comments")).filter(({ values }) => values.post && values.text);
   const dateOf = columnDates(rows.map(({ values }) => values.createdAt));
-  const ids = uniqueIds(rows.map(({ values }) => hashId(values.post!, values.authorEmail ?? "", values.text!, values.createdAt ?? "")));
+  // A title as a post's is kept (at most 120 characters), matched case and spacing aside.
+  const keyOf = (ref: string) => titleKey(ref.slice(0, 120));
+  // Each comment by the post it's on as this file names it (its id-and-title key, else its title), so the same words on
+  // two spreadsheets' post 1 are two comments.
+  const postKey = (ref: string) => byIdColumn.get(ref) ?? `title:${keyOf(ref)}`;
+  const ids = uniqueIds(rows.map(({ values }) => hashId(postKey(values.post!.trim()), values.authorEmail ?? "", values.text!, values.createdAt ?? "")));
   const all = byDate(rows.map(({ values }, i) => ({ id: ids[i]!, values, ref: values.post!.trim(), createdAt: dateOf(values.createdAt) })));
   const { items, next } = pageOf(all, cursor);
   const refs = [...new Set(items.map(({ ref }) => ref))];
-  // As a post's title is kept: at most 120 characters.
-  const keyOf = (ref: string) => titleKey(ref.slice(0, 120));
   const found =
     projectId && refs.length > 0
       ? await prisma.$queryRaw<{ externalId: string; title: string }[]>`

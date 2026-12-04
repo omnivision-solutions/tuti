@@ -91,9 +91,9 @@ test("ids from repeated keys never meet one the file gives itself", () => {
   expect(uniqueIds(["id:a#2", "id:a", "id:a"])).toEqual(["id:a#2", "id:a", "id:a#3"]);
 });
 
-test("an address is checked within a length, whatever the cell holds", () => {
-  const long = `${"a".repeat(50_000)}@${"b.".repeat(50_000)}`;
-  const started = Date.now();
-  expect(rowsProblem("people", { header: ["Email"], rows: [[long]] }, ["email"])).toBe("Row 2: “email” isn't an email address.");
-  expect(Date.now() - started).toBeLessThan(1000);
+test("an address is checked only within 400 characters, a name around it included", () => {
+  const cell = (length: number) => `${"N".repeat(length - " <e2e-ann@example.com>".length)} <e2e-ann@example.com>`;
+  const people = (value: string) => rowsProblem("people", { header: ["Email"], rows: [[value]] }, ["email"]);
+  expect(people(cell(400))).toBeNull();
+  expect(people(cell(401))).toBe("Row 2: “email” isn't an email address.");
 });
