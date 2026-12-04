@@ -110,8 +110,10 @@ describe("the spam filter", () => {
     expect(await heldAt(spam.number)).toBeInstanceOf(Date);
     expect(told("post.created", "casino")).toBe(0);
     expect((await comment(carol, (await post(owner)).number, "Visit my casino")).heldAt).toBeInstanceOf(Date);
-    // The team's are its own.
-    expect(await heldAt((await post(teammate, "Casino night for the team")).number)).toBeNull();
+    // The team's are its own; a comment is judged by what it says, never by its post's title.
+    const teams = await post(teammate, "Casino night for the team");
+    expect(await heldAt(teams.number)).toBeNull();
+    expect((await comment(carol, teams.number, "Count me in")).heldAt).toBeNull();
   });
 
   test("its model holds what it judges spam, where the team gave it guidance; anything less is published", async () => {
@@ -124,6 +126,20 @@ describe("the spam filter", () => {
     model.decide({ spam: 0.1 });
     expect(await heldAt((await post(carol, "Calendar sync")).number)).toBeNull();
     expect(model.decisions.map((d) => JSON.stringify(d))).toEqual([expect.stringContaining("We will rank your site first"), expect.stringContaining("Calendar sync")]);
+  });
+
+  test("its model's checks of posts use half the day's cap at most: the rest is the Inbox's", async () => {
+    vi.stubEnv("OPENAI_API_KEY", model.env.OPENAI_API_KEY!);
+    vi.stubEnv("OPENAI_BASE_URL", model.env.OPENAI_BASE_URL!);
+    vi.stubEnv("TUTI_CONFIG", configFile({ spam: { decisions: { model: "acme/decider" }, requestsPerDay: 4 } }));
+    await prisma.project.update({ where: { id: project.id }, data: { spamGuidance: "SEO pitches are spam" } });
+    for (const title of ["One", "Two"]) {
+      model.decide({ spam: 0.98 });
+      expect(await heldAt((await post(carol, `We will rank your site first ${title}`)).number)).toBeInstanceOf(Date);
+    }
+    // Not asked: published, as when the model is down.
+    expect(await heldAt((await post(carol, "We will rank your site first Three")).number)).toBeNull();
+    expect(await prisma.aiUsage.count({ where: { projectId: project.id, feature: "spam" } })).toBe(2);
   });
 });
 
@@ -169,6 +185,11 @@ test("rejecting deletes a held post or comment", async () => {
   expect(await prisma.post.count({ where: { projectId: project.id, number: held.number } })).toBe(0);
   expect(await prisma.comment.count({ where: { id: remark.id } })).toBe(0);
   expect(told("post.created", "Calendar sync") + told("comment.created", "Me too")).toBe(0);
+  // Only a held one: a published comment stays, and one that isn't there is said so.
+  const published = await comment(owner, number, "Thanks!");
+  await expect(call(rejectComment, team(), { number, id: published.id })).rejects.toMatchObject({ status: 409, code: "not_held" });
+  await expect(call(rejectComment, team(), { number, id: remark.id })).rejects.toMatchObject({ status: 404 });
+  expect(await prisma.comment.count({ where: { id: published.id } })).toBe(1);
 });
 
 test("this release refuses turning guests on, or holding everyone outside the team: the previous one would publish what they hold", async () => {

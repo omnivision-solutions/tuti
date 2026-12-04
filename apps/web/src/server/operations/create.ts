@@ -313,7 +313,8 @@ export const createComment = defineOperation({
     const [portal, held] = await Promise.all([
       projectPortal(projectId),
       // Never a note, nor a reply emailed to voters: the team's own.
-      teamOnly ? false : holdsNew(context, userId, { kind: "comment", subject: post.title, text: text.text }),
+      // No subject of its own: its post's title would hold every comment on a post the rules match.
+      teamOnly ? false : holdsNew(context, userId, { kind: "comment", subject: "", text: text.text }),
     ]);
     if (input.internal) {
       // Whether its author is on the team now, as comments.list says it (a key's creator may have left): read

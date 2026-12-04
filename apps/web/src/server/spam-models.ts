@@ -192,6 +192,9 @@ async function markedExamples(projectId: string, except?: string): Promise<SpamI
   return { spam: spam.map(example), notSpam: notSpam.map(example) };
 }
 
+/** The part of the day's cap posts' and comments' checks may use: the rest is the Inbox's (reserveFor). */
+export const WRITING_SHARE = 0.5;
+
 /**
  * Check 6 on a post or comment someone outside the team writes (docs/plan.md, Guest posting and voting): asked while it's
  * written, as it's held then or never (server/moderation.ts), where spamVerdict left it to the models. Spam at SPAM_AT or
@@ -215,23 +218,25 @@ export async function judgeWriting(projectId: string, writing: { name: string | 
     guidance: project.spamGuidance,
     examples,
   };
-  return (await judgeSpam(input, model, reserveFor(projectId)))?.spam ?? false;
+  return (await judgeSpam(input, model, reserveFor(projectId, WRITING_SHARE)))?.spam ?? false;
 }
 
 /**
  * The day's cap (UTC), per project: a request is recorded (`spam`, never charged) before it's sent, under a lock of the
  * project's, only while today's are under `spam.requestsPerDay`, so a burst of mail can't all see room at once. Its
- * meter fills the row in once it's answered; one never answered is given back.
+ * meter fills the row in once it's answered; one never answered is given back. `share`: the part of the cap a caller may
+ * fill (posts' and comments' checks stop at half, so a burst of them never leaves the Inbox's mail unchecked).
+ * ponytail: one count for both, so the Inbox may still use it all; a cap of their own if posts' checks need the whole of it.
  */
 const reserveFor =
-  (projectId: string): Reserve =>
+  (projectId: string, share = 1): Reserve =>
   async (model) => {
     const now = new Date();
     const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const id = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(40, hashtext(${projectId}))`;
       const used = await tx.aiUsage.count({ where: { projectId, feature: "spam", createdAt: { gte: today } } });
-      if (used >= config().spam.requestsPerDay) {
+      if (used >= Math.floor(config().spam.requestsPerDay * share)) {
         return null;
       }
       const row = await tx.aiUsage.create({
