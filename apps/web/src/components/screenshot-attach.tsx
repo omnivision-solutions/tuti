@@ -85,19 +85,41 @@ export function ScreenshotAttach({ shot, onShot, onEditing, busy }: { shot: Shot
 
   // Marked as editing before the capture or the file is read (the post waits meanwhile), and given up if it fails.
   // Never while the post is going: what it sends is already settled.
+  // One read at a time (a second press while the first's capture or file is being read does nothing): one failing
+  // mustn't let the post go while the other's still coming, nor a late one replace an image being marked up.
+  const reading = useRef(false);
+  const [readingShown, setReadingShown] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
   const open = async (read: () => Promise<Source>, failed: () => void) => {
-    if (busy) {
+    if (busy || reading.current) {
       return;
     }
+    reading.current = true;
+    setReadingShown(true);
     setError(null);
     onEditing(true);
-    await read().then(
-      (opened) => edit(opened),
-      () => {
+    try {
+      const opened = await read().catch(() => null);
+      // Gone meanwhile (its cleanup already said it's not editing): nothing more to say.
+      if (!mounted.current) {
+        return;
+      }
+      if (opened) {
+        edit(opened);
+      } else {
         onEditing(false);
         failed();
-      },
-    );
+      }
+    } finally {
+      reading.current = false;
+      if (mounted.current) {
+        setReadingShown(false);
+      }
+    }
   };
 
   const remove = () => {
@@ -128,13 +150,13 @@ export function ScreenshotAttach({ shot, onShot, onEditing, busy }: { shot: Shot
         // The ghost buttons' icons in line with the text above.
         <div className="-ml-2.5 flex flex-wrap items-center gap-2">
           {capture && (
-            <Button type="button" variant="ghost" size="sm" disabled={busy} focusableWhenDisabled onClick={() => open(captureTab, () => setCaptureFailed(true))}>
+            <Button type="button" variant="ghost" size="sm" disabled={busy || readingShown} focusableWhenDisabled onClick={() => open(captureTab, () => setCaptureFailed(true))}>
               <CameraIcon aria-hidden />
               {t("attachScreenshot")}
             </Button>
           )}
           {(!capture || captureFailed) && (
-            <Button type="button" variant="ghost" size="sm" disabled={busy} focusableWhenDisabled onClick={() => !busy && picker.current?.click()}>
+            <Button type="button" variant="ghost" size="sm" disabled={busy || readingShown} focusableWhenDisabled onClick={() => !busy && !reading.current && picker.current?.click()}>
               <ImageIcon aria-hidden />
               {t("attachImage")}
             </Button>

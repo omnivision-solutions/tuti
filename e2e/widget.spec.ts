@@ -568,10 +568,12 @@ test("someone a customer's site signs in attaches an image to a post from the wi
 
   const visitor = await (await browser.newContext()).newPage();
   // The browser's capture, asked and then refused by the person (it can't be driven headless): held until refuseCapture().
-  type Capture = { refuseCapture?: () => void };
+  type Capture = { refuseCapture?: () => void; captureAsks?: number };
   await visitor.addInitScript(() => {
-    navigator.mediaDevices.getDisplayMedia = () =>
-      new Promise((_, reject) => ((window as Capture).refuseCapture = () => reject(new DOMException("Refused", "NotAllowedError"))));
+    navigator.mediaDevices.getDisplayMedia = () => {
+      (window as Capture).captureAsks = ((window as Capture).captureAsks ?? 0) + 1;
+      return new Promise((_, reject) => ((window as Capture).refuseCapture = () => reject(new DOMException("Refused", "NotAllowedError"))));
+    };
   });
   await visitor.goto(sitePage("customer.localhost", slug));
   await visitor.getByRole("button", { name: "Feedback" }).click();
@@ -581,16 +583,24 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   await widget.getByLabel("Title").fill("The chart is cut off");
   const submit = widget.getByRole("button", { name: "Submit post" });
   // The post waits from the moment a capture's asked for (not once it's come); refused, it goes on, and an image can be attached instead.
-  await widget.getByRole("button", { name: "Attach a screenshot" }).click();
+  const attachScreenshot = widget.getByRole("button", { name: "Attach a screenshot" });
+  await attachScreenshot.click();
   await expect(submit).toBeDisabled();
-  await visitor.frames().find((frame) => frame.url().includes("/widget"))!.evaluate(() => (window as Capture).refuseCapture!());
+  // Meanwhile another capture or an image does nothing: one at a time.
+  await expect(attachScreenshot).toBeDisabled();
+  await attachScreenshot.click({ force: true });
+  const picker = widget.locator('input[type="file"][aria-label="Attach an image"]');
+  const image = { name: "page.png", mimeType: "image/png", buffer: png(800, 400) };
+  await picker.setInputFiles(image);
+  const panel = visitor.frames().find((frame) => frame.url().includes("/widget"))!;
+  await panel.evaluate(() => (window as Capture).refuseCapture!());
   await expect(submit).toBeEnabled();
+  expect(await panel.evaluate(() => (window as Capture).captureAsks)).toBe(1);
+  await expect(widget.getByRole("group", { name: "Screenshot" })).toHaveCount(0);
   await expect(widget.getByRole("button", { name: "Attach an image" })).toBeVisible();
   // The image picker's file, as phones attach one. One that isn't an image says so.
-  const picker = widget.locator('input[type="file"][aria-label="Attach an image"]');
   await picker.setInputFiles({ name: "notes.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
   await expect(widget.getByRole("alert").filter({ hasText: "Couldn't open that image" })).toBeVisible();
-  const image = { name: "page.png", mimeType: "image/png", buffer: png(800, 400) };
   await picker.setInputFiles(image);
   const editor = widget.getByRole("group", { name: "Screenshot" });
   await expect(editor.getByText("Shown with your post")).toBeVisible();
