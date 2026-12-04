@@ -29,7 +29,7 @@ test("an owner opens Settings → AI answers: its AI model and settings; on Free
   await expect(owner.getByLabel("Instructions")).toHaveAttribute("maxlength", "2202");
   // Where answers come from is behind the ⓘ beside Instructions.
   await owner.getByText("Instructions", { exact: true }).locator("..").getByRole("button", { name: "More about this setting" }).click();
-  await expect(owner.getByText("Answers come only from your published articles and API reference.")).toBeVisible();
+  await expect(owner.getByText("Answers come only from your published articles, API reference, and the websites and files in Sources.")).toBeVisible();
   await owner.keyboard.press("Escape");
   await expect(owner.getByLabel("Off-limits topics")).toBeVisible();
   // Add votes from chat: on by default, with its one line (the journeys' AI has the Decisions API).
