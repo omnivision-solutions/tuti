@@ -121,9 +121,9 @@ describe("Add to Slack", () => {
     expect(await back("", await start(project.slug))).toBe(integrations(project.slug, "unconfirmed"));
     expect(await back("code=not-a-code", await start(project.slug))).toBe(integrations(project.slug, "unconfirmed"));
     const state = await start(project.slug);
-    vi.stubEnv("SLACK_URL", "http://127.0.0.1:1");
+    slack.failing.add("oauth.v2.access");
     expect(await finish(state, ACME)).toBe(integrations(project.slug, "unconfirmed"));
-    vi.stubEnv("SLACK_URL", slack.env.SLACK_URL);
+    slack.failing.clear();
     expect(await back("error=access_denied", await start(project.slug))).toBe(`${APP}/app/${project.slug}/settings/integrations`);
     expect(await prisma.slackInstallation.count({ where: { projectId: project.id } })).toBe(0);
   });
@@ -142,6 +142,13 @@ describe("Add to Slack", () => {
     slack.failing.add("users.info");
     onTestFinished(() => slack.failing.clear());
     expect(await addSlack(other.slug, { ...ACME, user: { id: "U-ADMIN", admin: true } })).toBe(integrations(other.slug, "unconfirmed"));
+    slack.failing.clear();
+    // Nor is Slack refusing it (HTTP 200, ok: false): only the person's roles say no.
+    for (const error of ["internal_error", "missing_scope"]) {
+      slack.refusing.set("users.info", error);
+      onTestFinished(() => slack.refusing.clear());
+      expect(await addSlack(other.slug, { ...ACME, user: { id: "U-ADMIN", admin: true } })).toBe(integrations(other.slug, "unconfirmed"));
+    }
     expect(await prisma.slackInstallation.findUnique({ where: { teamId: ACME.team!.id }, select: { projectId: true } })).toEqual({ projectId: project.id });
   });
 
@@ -151,7 +158,10 @@ describe("Add to Slack", () => {
       actAs(owner);
       await addSlack(project.slug, ACME);
       const { other, otherOwner } = await otherProject();
+      const calls = slack.calls.length;
       expect(await addSlack(other.slug, { ...ACME, user: { id: "U-ADMIN", ...roles } })).toBe(integrations(other.slug, "connected"));
+      // Not revoked: the new project may hold the same token.
+      expect(slack.calls.slice(calls).map((c) => c.method)).not.toContain("auth.revoke");
       expect(await prisma.slackInstallation.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ teamId: null, botToken: null, disconnectedAt: expect.any(Date) });
       expect(await status(project.id, owner)).toEqual({ workspace: null, disconnected: true });
       expect(await status(other.id, otherOwner)).toEqual({ workspace: "Acme", disconnected: false });
@@ -175,10 +185,12 @@ describe("Add to Slack", () => {
   });
 });
 
-test("Remove deletes the token, and the workspace is free for another project", async () => {
+test("Remove revokes the token with Slack and deletes it, and the workspace is free for another project", async () => {
   await addSlack(project.slug, ACME);
+  const token = openSlackToken((await prisma.slackInstallation.findUniqueOrThrow({ where: { projectId: project.id } })).botToken!);
   const actor = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
   expect(await call(removeSlack, actor, {})).toEqual({});
+  expect(slack.calls.at(-1)).toMatchObject({ method: "auth.revoke", token });
   expect(await prisma.slackInstallation.count({ where: { projectId: project.id } })).toBe(0);
   expect(await status(project.id, owner)).toEqual({ workspace: null, disconnected: false });
   await expect(call(removeSlack, actor, {})).rejects.toMatchObject({ status: 409 });
@@ -199,4 +211,19 @@ test("Settings → Integrations has Slack's card only where the server has a Sla
     expect(soon(without)).toBe(4);
     vi.stubEnv(name, slack.env[name as keyof SlackFake["env"]]);
   }
+});
+
+test("Slack failing to revoke the token still removes it here", async () => {
+  await addSlack(project.slug, ACME);
+  const actor = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  slack.refusing.set("auth.revoke", "internal_error");
+  onTestFinished(() => slack.refusing.clear());
+  expect(await call(removeSlack, actor, {})).toEqual({});
+  expect(await prisma.slackInstallation.count({ where: { projectId: project.id } })).toBe(0);
+  await addSlack(project.slug, ACME);
+  slack.refusing.clear();
+  slack.failing.add("auth.revoke");
+  onTestFinished(() => slack.failing.clear());
+  expect(await call(removeSlack, actor, {})).toEqual({});
+  expect(await prisma.slackInstallation.count({ where: { projectId: project.id } })).toBe(0);
 });

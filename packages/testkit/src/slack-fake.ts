@@ -23,6 +23,8 @@ export type SlackFake = {
   calls: { method: string; token: string | null; body: Record<string, string> }[];
   /** Web API methods Slack answers with a 500 (an outage), until taken out. */
   failing: Set<string>;
+  /** Web API methods Slack refuses, as it does: HTTP 200 with `ok: false` and this error (internal_error, missing_scope…), until taken out. */
+  refusing: Map<string, string>;
   close(): Promise<void>;
 };
 
@@ -34,7 +36,7 @@ export function signSlackRequest(secret: string, body: string, timestamp = Math.
 
 /**
  * A local stand-in for Slack: the OAuth authorize page (`/oauth/v2/authorize`, back to `redirect_uri` with a code and
- * the `state`), and the Web API's `oauth.v2.access`, `auth.test` and `users.info` (`/api/<method>`), answering as Slack
+ * the `state`), and the Web API's `oauth.v2.access`, `auth.revoke`, `auth.test` and `users.info` (`/api/<method>`), answering as Slack
  * does: HTTP 200 with `ok: false` and an `error` when it refuses.
  */
 export async function startSlackFake(): Promise<SlackFake> {
@@ -49,6 +51,7 @@ export async function startSlackFake(): Promise<SlackFake> {
   };
   const calls: SlackFake["calls"] = [];
   const failing = new Set<string>();
+  const refusing = new Map<string, string>();
 
   const server = createServer((req, res) => {
     let raw = "";
@@ -79,6 +82,9 @@ export async function startSlackFake(): Promise<SlackFake> {
       if (failing.has(method)) {
         return send(500, { ok: false, error: "fatal_error" });
       }
+      if (refusing.has(method)) {
+        return send(200, { ok: false, error: refusing.get(method) });
+      }
       if (method === "oauth.v2.access") {
         const install = codes.get(body.code ?? "");
         if (body.client_id !== env.SLACK_CLIENT_ID || body.client_secret !== env.SLACK_CLIENT_SECRET) {
@@ -107,6 +113,10 @@ export async function startSlackFake(): Promise<SlackFake> {
       if (!install) {
         return send(200, { ok: false, error: "invalid_auth" });
       }
+      if (method === "auth.revoke") {
+        tokens.delete(token!);
+        return send(200, { ok: true, revoked: true });
+      }
       if (method === "auth.test") {
         return send(200, { ok: true, team: install.team?.name, team_id: install.team?.id, enterprise_id: install.enterprise?.id, user_id: "UBOT", bot_id: "BFAKE" });
       }
@@ -132,5 +142,5 @@ export async function startSlackFake(): Promise<SlackFake> {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   env.SLACK_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { env, code, calls, failing, close: () => new Promise((resolve) => server.close(() => resolve())) };
+  return { env, code, calls, failing, refusing, close: () => new Promise((resolve) => server.close(() => resolve())) };
 }

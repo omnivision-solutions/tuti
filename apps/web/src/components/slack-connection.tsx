@@ -58,6 +58,7 @@ export function SlackAction({ projectSlug, workspace }: { projectSlug: string; w
             <Button
               variant="destructive"
               disabled={pending}
+              focusableWhenDisabled
               onClick={() =>
                 startRemoving(async () => {
                   try {

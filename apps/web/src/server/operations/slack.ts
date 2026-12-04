@@ -3,7 +3,7 @@ import { log } from "@tuti/shared";
 import { z } from "zod";
 
 import { appUrl } from "@/lib/hosts";
-import { SLACK_SCOPES, type SlackConfig, sealSlackToken, signSlackState, slackApi, slackConfig, verifySlackState } from "@/lib/slack";
+import { openSlackToken, SLACK_SCOPES, type SlackConfig, sealSlackToken, signSlackState, slackApi, slackConfig, verifySlackState } from "@/lib/slack";
 
 import { teamMemberId } from "./conversations";
 import { defineOperation, OperationError } from "./define";
@@ -60,9 +60,13 @@ type UsersInfo = { user?: { is_admin?: boolean; is_owner?: boolean; enterprise_u
 
 /** Whether Slack says the person who installed administers the workspace (or, for an organisation-wide install, the organisation), asked with the new install's token. */
 async function installerAdministers(slack: SlackConfig, token: string, userId: string, organisation: boolean) {
-  const { ok, user } = await slackApi<UsersInfo>(slack, "users.info", { user: userId }, token);
+  const { ok, error, user } = await slackApi<UsersInfo>(slack, "users.info", { user: userId }, token);
   const roles = organisation ? user?.enterprise_user : user;
-  return ok && Boolean(roles?.is_admin || roles?.is_owner);
+  // A "no" only once Slack gave the person's roles: a refusal (internal_error, missing_scope…) can't say.
+  if (!ok || !roles) {
+    throw new Error(`Slack answered users.info with ${error ?? "no roles"}`);
+  }
+  return Boolean(roles.is_admin || roles.is_owner);
 }
 
 const RESULTS = ["connected", "taken", "unconfirmed", "expired"] as const;
@@ -170,11 +174,14 @@ export const getSlackStatus = defineOperation({
   },
 });
 
-/** Settings → Integrations' Remove: the token is deleted (the app stays in the workspace until removed in Slack). */
+/**
+ * Settings → Integrations' Remove: the token is revoked with Slack (best effort: one Slack doesn't revoke is logged, and
+ * still deleted here), then deleted. An admin's move never revokes: the new project may hold the same token.
+ */
 export const removeSlack = defineOperation({
   name: "slack.remove",
   title: "Remove Slack",
-  summary: "Remove Slack from the project: its token is deleted, and the workspace is free for other projects.",
+  summary: "Remove Slack from the project: its token is revoked and deleted, and the workspace is free for other projects.",
   method: "POST",
   internal: true,
   scope: "write",
@@ -182,6 +189,18 @@ export const removeSlack = defineOperation({
   input: z.object({}),
   output: z.object({}),
   run: async ({ projectId }) => {
+    const installation = await prisma.slackInstallation.findUnique({ where: { projectId }, select: { botToken: true } });
+    const slack = slackConfig();
+    if (installation?.botToken && slack) {
+      try {
+        const { ok, error } = await slackApi(slack, "auth.revoke", {}, openSlackToken(installation.botToken));
+        if (!ok) {
+          log.warn("Slack didn't revoke a removed install's token", { projectId, error });
+        }
+      } catch (error) {
+        log.warn("Revoking a removed Slack install's token failed", { projectId, error: String(error) });
+      }
+    }
     const { count } = await prisma.slackInstallation.deleteMany({ where: { projectId, botToken: { not: null } } });
     if (count === 0) {
       throw new OperationError(409, "not_connected", "Slack isn't connected");
