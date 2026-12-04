@@ -160,7 +160,9 @@ test("conversations from the API land in the inbox, where the team replies, assi
   await expect(about).toContainText("e2e-sam@example.com");
   await expect(about).toContainText("id user-42");
   await expect(about).toContainText("Enterprise");
-  await expect(about.getByRole("definition")).toHaveText(["enterprise", "40", "Initech", "x"]);
+  // Their company on its own line, opening its page, rather than again among the properties.
+  await expect(about.getByRole("group", { name: "Company" }).getByRole("link")).toHaveText(["Initech"]);
+  await expect(about.getByRole("definition")).toHaveText(["enterprise", "40", "x"]);
   // Long names wrap inside the panel, never past it.
   const panel = (await about.boundingBox())!;
   const name = (await about.getByText("averyveryveryverylongpropertynamewithoutanyspacesatallinit").boundingBox())!;
