@@ -34,7 +34,7 @@ test("in Settings → Import from UserJot, a bad token is refused on its row, an
   await owner.getByRole("button", { name: "Start import" }).click();
   const status = owner.getByRole("status").filter({ hasText: "UserJot" });
   await expect(status).toContainText(
-    "Imported from UserJot. 2 invitations, 4 contacts, 2 companies, 2 boards, 4 posts, 6 votes, 4 comments, 1 note, 1 image, 3 changelog entries, 2 images in the changelog, 2 collections, 4 articles, 2 article translations, 3 conversations, 1 attachment, 1 profile picture brought across. Left out: 1 conversation marked as spam; 1 attachment that couldn't be fetched.",
+    "Imported from UserJot. 2 invitations, 4 contacts, 2 companies, 2 boards, 4 posts, 6 votes, 4 comments, 1 note, 1 image, 3 changelog entries, 2 images in the changelog, 2 collections, 4 articles, 2 article translations, 3 conversations, 1 attachment, 1 profile picture brought across; 5 old addresses redirected. Left out: 1 conversation marked as spam; 1 attachment that couldn't be fetched.",
     { timeout: 30_000 },
   );
   await checkpoint(owner, "settings-userjot-imported");
