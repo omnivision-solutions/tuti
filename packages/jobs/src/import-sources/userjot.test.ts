@@ -189,6 +189,14 @@ test("the help center's hosts are its workspace's address and its listed article
   expect(fake.requests.filter((request) => request.startsWith("GET /v1/workspace"))).toHaveLength(1);
 });
 
+test("a workspace read that failed is tried again on the next ask", async () => {
+  const { read } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+  // A 404 isn't retried: the ask fails at once.
+  fake.failNext(404);
+  await expect(read.docsHosts!()).rejects.toThrow();
+  expect([...(await read.docsHosts!())]).toContain("example.userjot.com");
+});
+
 test("an article unpublished between the list's read and its text's is read again, not taken for gone", async () => {
   const { read } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
   const [listed] = (await read.articles!(null)).items.filter((a) => a.id === "art_setup");

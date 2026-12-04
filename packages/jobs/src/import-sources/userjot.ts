@@ -354,7 +354,15 @@ export const userjotSource: ImportSourceDefinition = {
         // Its address (a verified custom domain, else its userjot.com subdomain) and those of the articles listed so far.
         // The workspace read once per connection.
         docsHosts: async () => {
-          addHost((await (workspaceUrl ??= get<{ workspace: { url: string | null } }>("workspace").then((body) => body.workspace.url))));
+          // Only a read that worked is kept: one that failed is tried again next time.
+          workspaceUrl ??= get<{ workspace: { url: string | null } }>("workspace").then(
+            (body) => body.workspace.url,
+            (error: unknown) => {
+              workspaceUrl = undefined;
+              throw error;
+            },
+          );
+          addHost(await workspaceUrl);
           return hosts;
         },
         // Every collection in one list, each with its name in the help center's other languages: those its articles are in.
