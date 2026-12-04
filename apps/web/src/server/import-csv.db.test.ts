@@ -97,6 +97,8 @@ test("the mapping without the decision model: by the columns' names", async () =
 });
 
 test("people, posts with their voters, tags and statuses, and comments; importing again brings nothing twice", async () => {
+  // A tag the project has already, whatever its case, is the one posts get.
+  await prisma.postTag.create({ data: { projectId: project.id, name: "ui" } });
   const first = await importAll();
   expect(first).toMatchObject({ state: "done", error: null });
   expect(first.counts).toMatchObject({
@@ -129,6 +131,7 @@ test("people, posts with their voters, tags and statuses, and comments; importin
       comments: { select: { body: true, author: { select: { ssoIdentity: { select: { email: true } } } } } },
     },
   });
+  expect(await prisma.postTag.count({ where: { projectId: project.id } })).toBe(2);
   expect(posts).toEqual([
     {
       title: "Dark mode",
@@ -138,7 +141,7 @@ test("people, posts with their voters, tags and statuses, and comments; importin
       voteCount: 3,
       board: { name: "Ideas" },
       author: { ssoIdentity: { email: "e2e-ann@example.com" } },
-      taggings: [{ tag: { name: "UI" } }, { tag: { name: "Mobile" } }],
+      taggings: [{ tag: { name: "ui" } }, { tag: { name: "Mobile" } }],
       comments: [{ body: "Yes please!", author: { ssoIdentity: { email: "e2e-bo@example.com" } } }],
     },
     {
@@ -219,5 +222,15 @@ test("a file that can't be read, or a mapping that can't be used, is refused, sa
   expect(await refusal(call(csvMapping, asOwner(), { mediaId: theirs.id, kind: "posts" }))).toMatchObject({ status: 404 });
   expect(await refusal(call(csvMapping, asOwner(), { mediaId: await upload("a\n1\n", "notes.txt"), kind: "posts" }))).toMatchObject({ status: 404 });
   expect(await start({})).toMatchObject({ status: 400, code: "invalid_input", message: "Upload a CSV file" });
+  expect(await start({ people: { mediaId: await upload(PEOPLE), fields: ["email", null, null, null] } })).toMatchObject({
+    status: 400,
+    code: "invalid_input",
+    message: "Feedback needs a posts or comments file",
+  });
+  expect(await refusal(call(startImport, asOwner(), { source: "nolt", key: "nolt-key", parts: ["contacts"], csv: { posts: { mediaId: good, fields: [] } } }))).toMatchObject({
+    status: 400,
+    code: "invalid_input",
+    message: "Nolt takes no CSV files",
+  });
   expect(await prisma.dataImport.count({ where: { projectId: project.id } })).toBe(0);
 });
