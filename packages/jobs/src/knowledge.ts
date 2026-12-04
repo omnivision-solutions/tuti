@@ -41,10 +41,11 @@ export const READ_STALE_MS = 2 * 60 * 60 * 1000;
 export const knowledgeRead = { budgetMs: 20 * 60_000, maxPages: MAX_KNOWLEDGE_PAGES, duePerRun: 50 };
 /**
  * A read through Firecrawl: how long one run waits for its crawl (then the next run, queued, reads on), how often it asks
- * meanwhile, and how long after its hold was taken it stops waiting and crawls the site itself (within READ_STALE_MS, with
- * the crawler's budget to spare). Changeable for tests.
+ * meanwhile, and how long after its hold was taken it stops waiting and crawls the site itself: READ_STALE_MS less the
+ * next run's hour in the queue and its 30 minutes (Firecrawl's wait, the crawler's budget, the embedding), so whichever
+ * run reads it ends within the hold. Changeable for tests.
  */
-export const firecrawlRead = { waitMs: 5 * 60_000, pollMs: 10_000, giveUpMs: 60 * 60_000 };
+export const firecrawlRead = { waitMs: 5 * 60_000, pollMs: 10_000, giveUpMs: READ_STALE_MS - 90 * 60_000 };
 /** Texts in one embeddings request, and sections in one INSERT. */
 const BATCH = 100;
 
@@ -125,13 +126,22 @@ export async function queueKnowledgeRead(sourceId: string, claimedAt: Date, fire
 
 /**
  * Each hour: a read that died holding its source (dropped from the queue, out of time, its worker stopped) is failed, so
- * the source says so; then starts the read of websites last read a week ago (or never), that no read holds, the longest
+ * the source says so, its Firecrawl crawl settled (settleLeftCrawl); then starts the read of websites last read a week ago (or never), that no read holds, the longest
  * unread first; files aren't read again. One that fails to start stops none of the others.
  */
 export async function knowledgeReadsDue(log: JobLogger): Promise<JobResult> {
   const now = Date.now();
+  const stale = new Date(now - READ_STALE_MS);
+  const key = process.env.FIRECRAWL_API_KEY?.trim();
+  const left = key ? await prisma.knowledgeSource.findMany({ where: { readingSince: { lt: stale }, firecrawlId: { not: null } }, select: { id: true, projectId: true, firecrawlId: true } }) : [];
+  for (const { id, projectId, firecrawlId } of left) {
+    // Its id cleared first: a crawl is settled once.
+    if ((await prisma.knowledgeSource.updateMany({ where: { id, firecrawlId }, data: { firecrawlId: null } })).count) {
+      await settleLeftCrawl(projectId, firecrawlId!, key!);
+    }
+  }
   const { count: died } = await prisma.knowledgeSource.updateMany({
-    where: { readingSince: { lt: new Date(now - READ_STALE_MS) } },
+    where: { readingSince: { lt: stale } },
     data: { state: "FAILED", error: "Tuti couldn't finish reading it. Try again.", readingSince: null },
   });
   const due = await prisma.knowledgeSource.findMany({
@@ -172,6 +182,8 @@ class FirecrawlError extends Error {}
 
 type FirecrawlCrawl = {
   status?: string;
+  /** Pages crawled so far (what Firecrawl bills). */
+  completed?: number;
   next?: string | null;
   data?: { markdown?: string; metadata?: { title?: string | string[]; url?: string; sourceURL?: string; statusCode?: number } }[];
 };
@@ -209,12 +221,43 @@ async function cancelCrawl(crawlId: string, key: string): Promise<void> {
 }
 
 /**
+ * A crawl a read that died left (its next run dropped from the queue, its worker stopped): the pages Firecrawl billed
+ * charged (chargeWebsitePages; a completed crawl's as readWithFirecrawl counts them, one still going what it reports
+ * crawled so far), and one still going cancelled. Never throws: asking for its status failing is logged, and it's
+ * cancelled.
+ */
+async function settleLeftCrawl(projectId: string, crawlId: string, key: string): Promise<void> {
+  let [pages, going] = [0, true];
+  try {
+    let crawl = await firecrawl(`/v2/crawl/${encodeURIComponent(crawlId)}`, key);
+    going = crawl.status === "scraping";
+    if (going) {
+      pages = crawl.completed ?? 0;
+    } else if (crawl.status === "completed") {
+      for (;;) {
+        pages += crawl.data?.length ?? 0;
+        if (!crawl.next) {
+          break;
+        }
+        crawl = await firecrawl(crawl.next, key);
+      }
+    }
+  } catch (error) {
+    serverLog.warn("Reading a Firecrawl crawl a read left failed", { reason: error instanceof FirecrawlError ? error.message : String(error) });
+  }
+  await chargeWebsitePages(projectId, pages);
+  if (going) {
+    await cancelCrawl(crawlId, key);
+  }
+}
+
+/**
  * A website through Firecrawl: its crawl of the start page and the pages under it (Firecrawl's default scope: the
  * address's own and deeper paths on its host, robots.txt kept), knowledgeRead.maxPages at most, each page's main content
  * as Markdown, read as files' Markdown is. The crawl runs at Firecrawl: started once a hold (its id kept on the source),
  * asking for `limit` pages at most, then waited for up to firecrawlRead.waitMs a run; its id when it's still going, for
- * the next run, until firecrawlRead.giveUpMs after the hold was taken: then it's cancelled, as it is when asking for its status
- * fails. Once it's done, the pages Firecrawl returned are charged (chargeWebsitePages), even when reading them fails.
+ * the next run, until firecrawlRead.giveUpMs after the hold was taken (while the hold has room for that run): then it's
+ * cancelled, as it is when asking for its status fails. Once it's done, the pages Firecrawl returned are charged (chargeWebsitePages), even when reading them fails.
  */
 async function readWithFirecrawl(source: Source, held: Date, address: string, key: string, crawlId: string | null, limit: number): Promise<Page[] | string> {
   const sourceId = source.id;

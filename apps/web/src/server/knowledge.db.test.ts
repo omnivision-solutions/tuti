@@ -51,6 +51,7 @@ let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;
 const log = { info: () => {}, warn: () => {} };
 const budgetMs = knowledgeRead.budgetMs;
+const firecrawlDefaults = { ...firecrawlRead };
 
 beforeAll(async () => {
   [site, openai, s3, firecrawl] = await Promise.all([startHelpCenterFake(), startOpenAIFake(), startS3Fake(), startFirecrawlFake()]);
@@ -65,7 +66,7 @@ afterEach(() => {
   site.retryAfter = null;
   site.redirectStartTo = null;
   Object.assign(firecrawl, { pages: [], scrapingFor: 0, failStart: null, failCrawls: false, next: null, perPart: 0, failParts: null, starts: [], requests: [] });
-  Object.assign(firecrawlRead, { waitMs: 5 * 60_000, giveUpMs: 60 * 60_000 });
+  Object.assign(firecrawlRead, firecrawlDefaults);
   hatchet.runs = null;
 });
 beforeEach(async () => {
@@ -180,16 +181,20 @@ test("Firecrawl failing (a 5xx, out of credits, a failed crawl) reads the site w
   }
 });
 
-test("a crawl still going an hour after the read began is cancelled, and Tuti's crawler reads the site", async () => {
+test("a crawl still going once the hold has no room for another run (its hour queued, its half hour) is cancelled, and Tuti's crawler reads the site", async () => {
   withFirecrawl();
-  // Past the give-up whatever the database's clock says against this one's.
-  Object.assign(firecrawlRead, { waitMs: 0, giveUpMs: -Infinity });
+  firecrawlRead.waitMs = 0;
   firecrawl.scrapingFor = 5;
-  const id = await addWebsite();
+  const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READY" } });
+  await claimKnowledgeRead(source.id);
+  // The hold taken 45 minutes ago by the database's clock: past the 30 that leave room, unless this one's is 15 off.
+  const [held] = await prisma.$queryRaw<{ readingSince: Date }[]>`
+    UPDATE knowledge_source SET "readingSince" = "readingSince" - interval '45 minutes' WHERE id = ${source.id} RETURNING "readingSince"`;
+  await handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: held!.readingSince.toISOString() }, log);
 
-  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
-  const [read, ...rest] = firecrawl.requests.filter((r) => !r.startsWith("POST"));
-  expect([read, ...rest]).toEqual([read, read!.replace(/^GET/, "DELETE")]);
+  expect(await sourceOf(source.id)).toMatchObject({ state: "READY", pages: 6 });
+  const [read] = firecrawl.requests.filter((r) => r.startsWith("GET /v2/crawl/"));
+  expect(firecrawl.requests).toEqual(["POST /v2/crawl", read, read!.replace(/^GET/, "DELETE")]);
 });
 
 test("a crawl's pages in two parts are all read and charged; a later part failing still charges those that came", async () => {
@@ -326,18 +331,42 @@ test("a crawl whose next run can't be queued is cancelled, and the source says t
   await prisma.knowledgeSource.delete({ where: { id: source.id } });
 });
 
-test("a read that died mid-crawl has its crawl cancelled: the next read starts its own", async () => {
+test("a read that died mid-crawl has its crawl charged what Firecrawl billed, once, and cancelled if still going, by the hourly job", async () => {
   withFirecrawl();
-  const id = await addWebsite();
-  await prisma.knowledgeSource.update({ where: { id }, data: { state: "READING", readingSince: new Date(Date.now() - 3 * 3_600_000), firecrawlId: "00000000-0000-4000-8000-000000000000" } });
-  await handlers.knowledgeReadsDue({}, log);
-  expect(await sourceOf(id)).toMatchObject({ state: "FAILED" });
-  await readAgain(id);
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2 }));
+  await grantCredits(project.id, "MANUAL", 100, {});
+  /** A source whose read died 3 hours ago, leaving a crawl going at Firecrawl (read lately: the hourly job starts no read of it). */
+  async function died() {
+    const started = await fetch(`${firecrawl.env.FIRECRAWL_URL}/v2/crawl`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${firecrawl.env.FIRECRAWL_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({ url: site.url }),
+    });
+    const { id: firecrawlId } = (await started.json()) as { id: string };
+    firecrawl.requests = [];
+    const { id } = await prisma.knowledgeSource.create({
+      data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READING", readAt: new Date(), readingSince: new Date(Date.now() - 3 * 3_600_000), firecrawlId },
+    });
+    return { id, status: `GET /v2/crawl/${firecrawlId}` };
+  }
 
-  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 2 });
-  expect(firecrawl.starts).toHaveLength(2);
-  expect(firecrawl.requests).not.toContain("GET /v2/crawl/00000000-0000-4000-8000-000000000000");
-  expect(firecrawl.requests).toContain("DELETE /v2/crawl/00000000-0000-4000-8000-000000000000");
+  // Its crawl completed: its two pages charged, nothing cancelled; the next hour reads it no more.
+  const done = await died();
+  await handlers.knowledgeReadsDue({}, log);
+  await handlers.knowledgeReadsDue({}, log);
+  expect(firecrawl.requests).toEqual([done.status]);
+  expect((await creditBalance(project.id)).balance).toBe(96);
+  expect(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id: done.id }, select: { state: true, firecrawlId: true } })).toEqual({ state: "FAILED", firecrawlId: null });
+
+  // Still going: the pages it reports crawled charged, and it's cancelled.
+  firecrawl.scrapingFor = 5;
+  const going = await died();
+  await handlers.knowledgeReadsDue({}, log);
+  expect(firecrawl.requests).toEqual([going.status, going.status.replace(/^GET/, "DELETE")]);
+  expect((await creditBalance(project.id)).balance).toBe(92);
+
+  // Never read: the hourly job would start them in a later test.
+  await prisma.knowledgeSource.deleteMany({ where: { id: { in: [done.id, going.id] } } });
 });
 
 test("a site with more pages than the limit stops at it: 50, here 20 (each page read is two HTML parses and an embedding)", async () => {
