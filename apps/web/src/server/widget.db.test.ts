@@ -386,3 +386,43 @@ test("a teammate the customer's site signs in is a reader in the widget: their c
     request.host = "";
   }
 });
+
+/** The widget's visitor nobody signed in, by the panel's own reader cookie (server/guests.ts): a guest where the project takes them. */
+test("with guests on, the widget's list says a visitor may act as a guest, and once they have, their votes and their held post, saying so, to them alone", async () => {
+  await post("Dark mode", { voteCount: 0 });
+  const as = async (reader: string) =>
+    createCaller(await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", cookie: `tuti_reader=${reader}` })));
+  const [sam, someoneElse] = [randomUUID(), randomUUID()];
+  const list = async (reader: string, mine = false) => (await as(reader)).widgetIdeas.list({ project: project.slug, mine });
+
+  // Off, as a project starts: as today.
+  expect(await list(sam)).toMatchObject({ guests: false, guest: false });
+
+  await prisma.project.update({ where: { id: project.id }, data: { guestsOn: true, moderation: "GUESTS" } });
+  expect(await list(sam)).toMatchObject({ guests: true, guest: false });
+  // Signed in by the customer's page: not a guest.
+  const signedIn = createCaller(
+    await requestContext(new Headers({ host: `${project.slug}.localhost:3100`, "sec-fetch-site": "same-origin", authorization: `Widget ${widgetToken(project.id, (await signUp("Fan")).id)}` })),
+  );
+  expect(await signedIn.widgetIdeas.list({ project: project.slug })).toMatchObject({ guests: false, guest: false });
+
+  const asSam = await as(sam);
+  await asSam.votes.set({ project: project.slug, number: posts, voted: true, guest: { name: "Sam" } });
+  const posted = await asSam.posts.create({ project: project.slug, board: "feature-requests", title: "Guest idea" });
+  expect(posted.held).toBe(true);
+
+  const own = await list(sam);
+  expect(own).toMatchObject({ guests: true, guest: true });
+  expect(own.ideas.map((idea) => [idea.title, idea.voted, idea.held])).toEqual(
+    expect.arrayContaining([
+      ["Dark mode", true, false],
+      ["Guest idea", true, true],
+    ]),
+  );
+  // Mine is theirs too.
+  expect((await list(sam, true)).ideas.map((idea) => idea.title).sort()).toEqual(["Dark mode", "Guest idea"]);
+  const others = await list(someoneElse);
+  expect(others).toMatchObject({ guests: true, guest: false });
+  expect(others.ideas.map((idea) => [idea.title, idea.voted])).toEqual([["Dark mode", false]]);
+  expect((await list(someoneElse, true)).ideas).toEqual([]);
+});

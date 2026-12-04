@@ -5,6 +5,7 @@ import { startTransition, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { EmptyState } from "@/components/empty-state";
+import { HeldBadge } from "@/components/sample-badge";
 import { NewPostForm } from "@/components/new-post-form";
 import { usePortalHref } from "@/components/portal-base";
 import { StatusDot } from "@/components/post-status-badge";
@@ -182,7 +183,8 @@ export const signInTo = (path: string) => `/sign-in?${new URLSearchParams({ next
  * then the trending ideas with their vote buttons, and Mine once someone's signed in. Reading needs no
  * one; voting and posting are the portal's signed-in user's (`portalSignedIn`, on the portal's own site)
  * or the person the customer's page signs in (useWidgetSignIn); otherwise they sign in on the portal in
- * a new tab, coming back to that idea, or to the board with the title they typed.
+ * a new tab, coming back to that idea, or to the board with the title they typed. Where the project takes guests
+ * (server/guests.ts), someone nobody signed in votes and posts as one instead, by the panel's own reader cookie.
  */
 export function WidgetFeedback({
   projectSlug,
@@ -192,6 +194,7 @@ export function WidgetFeedback({
   screenshots,
   ideas: initialIdeas,
   defaultTitle,
+  guests: initialGuests,
   ...texts
 }: {
   projectSlug: string;
@@ -204,6 +207,11 @@ export function WidgetFeedback({
   /** The trending ideas, as whoever's here on the portal's own site (or nobody) sees them. */
   ideas: WidgetIdea[];
   defaultTitle?: string;
+  /**
+   * Where the project takes guests, as whoever's here on the portal's own site (or nobody): `ask`, they haven't been one
+   * here yet, so their first vote or post asks for a name and email (both optional); `known`, they have.
+   */
+  guests?: "ask" | "known";
   postButton?: string;
   titlePlaceholder?: string;
   detailsPlaceholder?: string;
@@ -217,6 +225,10 @@ export function WidgetFeedback({
   const client = useTRPCClient();
   const token = signedIn?.token ?? null;
   const viewer = portalSignedIn || !!signedIn;
+  // As the list last answered; known once they've voted as one.
+  const [guests, setGuests] = useState(initialGuests);
+  // Nobody's signed in (as far as the page said, or didn't within its time), and guests are welcome: they act as one.
+  const guest = known && !viewer ? guests : undefined;
   // Who votes here: what's known of their votes is theirs only.
   const identity = portalSignedIn ? "portal" : (signedIn?.id ?? null);
   const identityNow = useRef(identity);
@@ -224,7 +236,7 @@ export function WidgetFeedback({
     identityNow.current = identity;
   }, [identity]);
   const [mineAsked, setMineAsked] = useState(false);
-  const mine = viewer && mineAsked;
+  const mine = (viewer || guest === "known") && mineAsked;
   // The list shown and what it was asked for (whose, and whether Mine).
   const [list, setList] = useState<{ for: string; ideas: WidgetIdea[]; failed?: true }>({ for: `${null}:${false}`, ideas: initialIdeas });
   // Each idea's votes, and whether they voted, as the server last answered (a list, similar ideas, or a vote): every
@@ -249,9 +261,10 @@ export function WidgetFeedback({
     const at = identity;
     const sent = performance.now();
     client.widgetIdeas.list.query({ project: projectSlug, mine }, widgetCall(token)).then(
-      ({ ideas: found }) => {
+      ({ ideas: found, guests: on, guest: been }) => {
         if (ask === latest.current) {
           setList({ for: `${token}:${mine}`, ideas: found });
+          setGuests(on ? (been ? "known" : "ask") : undefined);
           answered(at, found, sent);
         }
       },
@@ -272,12 +285,16 @@ export function WidgetFeedback({
         voted={shown.voted}
         shape="compact"
         disabled={!known || pending}
-        vote={async (voted) => {
+        guest={guest}
+        vote={async (voted, details) => {
           const at = identity;
-          // As the widget's person: their token, or (on the portal's own site) its signed-in session.
-          return client.votes.set.mutate({ project: projectSlug, number: post.number, voted }, widgetCall(token)).then(
+          // As the widget's person: their token, or (on the portal's own site) its signed-in session; else as a guest.
+          return client.votes.set.mutate({ project: projectSlug, number: post.number, voted, ...(details && { guest: details }) }, widgetCall(token)).then(
             (result) => {
               answered(at, [{ id: post.id, voteCount: result.votes, voted }], performance.now());
+              if (guest) {
+                setGuests("known");
+              }
               return {};
             },
             (error: unknown) => ({ error: errorMessage(error) }),
@@ -303,7 +320,8 @@ export function WidgetFeedback({
           mediaUrls={portalSignedIn ? mediaUrls : null}
           linkTarget="_blank"
           collapsible
-          signedOut={!viewer}
+          signedOut={!viewer && !guest}
+          guest={guest}
           onPosted={() => setPosted((n) => n + 1)}
           similarVote={(post) => voteFor({ ...post, board: { slug: post.boardSlug } })}
           widgetToken={token}
@@ -315,8 +333,8 @@ export function WidgetFeedback({
       </section>
 
       <section aria-label={t("ideas")} aria-busy={loading} className="flex flex-col gap-3">
-        {!viewer && <h2 className={WIDGET_LABEL}>{t("trending")}</h2>}
-        {viewer && (
+        {!viewer && guest !== "known" && <h2 className={WIDGET_LABEL}>{t("trending")}</h2>}
+        {(viewer || guest === "known") && (
           <div role="group" aria-label={t("show")} className="flex gap-1.5">
             {(
               [
@@ -349,6 +367,7 @@ export function WidgetFeedback({
                     {idea.title}
                   </a>
                   {/* Where it stands, once that says something: Trending's open ideas leave it out (most are). */}
+                  {idea.held && <HeldBadge />}
                   {(mine || idea.status !== "OPEN") && (
                     <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
                       <StatusDot status={idea.status} />

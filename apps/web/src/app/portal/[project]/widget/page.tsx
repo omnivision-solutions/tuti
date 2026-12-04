@@ -412,7 +412,7 @@ function TeamFaces({ faces }: { faces: Team["faces"] }) {
 
 /**
  * Suggesting an idea (starting with `title`, a question from Docs' "Post this as feedback") and the
- * trending ideas, for anyone; voting and posting once they're signed in (see WidgetFeedback).
+ * trending ideas, for anyone; voting and posting once they're signed in, or as a guest (see WidgetFeedback).
  */
 async function Feedback({
   slug,
@@ -436,6 +436,8 @@ async function Feedback({
   // there, the customer's page signs people in (Tuti.identify), or they sign in in a new tab.
   // The board's own words where the team set them, else the page's language's (as the portal's board page).
   const { t } = await pageTranslator("feedback");
+  // Its person is told on the page (useWidgetSignIn): as the page is read, only the portal's session, if any.
+  const read = await unlessForbidden((caller) => caller.widgetIdeas.list({ project: slug }));
   return (
     <WidgetFeedback
       projectSlug={slug}
@@ -443,8 +445,8 @@ async function Feedback({
       portalSignedIn={portalSignedIn}
       mediaUrls={uploads}
       screenshots={!!mediaStorage()}
-      // Its person is told on the page (useWidgetSignIn): as the page is read, only the portal's session, if any.
-      ideas={(await unlessForbidden((caller) => caller.widgetIdeas.list({ project: slug })))?.ideas ?? []}
+      ideas={read?.ideas ?? []}
+      guests={read?.guests ? (read.guest ? "known" : "ask") : undefined}
       defaultTitle={title}
       // The board's own words, as on the portal's box.
       {...boardTexts(board, { postButton: t("submitPost"), titlePlaceholder: t("titlePlaceholder"), detailsPlaceholder: t("detailsPlaceholder") })}

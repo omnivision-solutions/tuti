@@ -77,9 +77,12 @@ export function VoteButton({
   count: number;
   voted: boolean;
   disabled: boolean;
-  /** Votes (true) or takes it back instead of votes.set as the page's session (the widget's, which updates `count` and `voted` itself). */
-  vote?: (voted: boolean) => Promise<{ error?: string }>;
-  /** Signed out, a link to sign in (in a new tab: the widget's) instead of a disabled button. */
+  /**
+   * Votes (true) or takes it back instead of votes.set as the page's session (the widget's, which updates `count` and
+   * `voted` itself); a guest's first vote with the details they gave (`guest`).
+   */
+  vote?: (voted: boolean, guest?: GuestDetails) => Promise<{ error?: string }>;
+  /** Signed out, a link to sign in (in a new tab: the widget's) instead of a disabled button; with `guest`, the guest dialog's. */
   signInHref?: string;
   /** On a portal, signed out: a link to its sign-in page that comes back here (signed in but unable to vote, `disabled`). */
   signedOut?: boolean;
@@ -104,7 +107,7 @@ export function VoteButton({
     startTransition(async () => {
       setOptimistic((s) => ({ voted: next, count: s.count + (next ? 1 : -1) }));
       const result: { error?: string } = vote
-        ? await vote(next)
+        ? await vote(next, details)
         : await client.votes.set.mutate({ project, number, voted: next, ...(details && { guest: details }) }).then(
             // Saved: the page again (its count, who voted). After an await a transition has to be started again, so the
             // refresh is one too: the vote shown stays till the page's new count comes, without flickering back.
@@ -119,7 +122,7 @@ export function VoteButton({
   if (signedOut && !guest) {
     return <PortalSignInToVote count={optimistic.count} votes={votes} shape={shape} />;
   }
-  if (signInHref) {
+  if (signInHref && !guest) {
     return (
       <a
         href={signInHref}
@@ -155,6 +158,7 @@ export function VoteButton({
       <GuestVoteDialog
         open={asking}
         onOpenChange={setAsking}
+        signInHref={signInHref}
         onVote={(details) => {
           setAsking(false);
           send(true, details);

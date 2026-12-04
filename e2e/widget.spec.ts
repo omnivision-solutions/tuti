@@ -6,6 +6,7 @@ import { expect, type Locator, type Page, type Route, test } from "./fixtures";
 import pg from "pg";
 
 import { checkpoints } from "./checkpoint";
+import { query } from "./db";
 import { APP_URL, portalUrl, SUPPORT_EMAIL_DOMAIN } from "./env";
 import { apiFor, callsTrpc, createApiKey, createProject, openPersonDetails, newPerson, png, postFeedback, replaceText, signInWithPassword, signUp, trpcRequest } from "./helpers";
 import { rawEmail, receive } from "./inbound";
@@ -3813,4 +3814,59 @@ test("on a public portal, an announcement for some reader groups lights the laun
   );
   expect(unseen).toBe(false);
   await expect(other.getByRole("button", { name: "Feedback" })).toHaveAttribute("aria-label", "Feedback");
+});
+
+test("with guests on, a visitor nobody signed in votes and posts from the widget as a guest, and sees their held post waiting", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  await (await apiFor(owner, slug))("/posts", { board: "feature-requests", title: "Dark mode" });
+  // Settings → Feedback's switch is guest-settings.spec.ts's; guests' posts are held, as by default.
+  await query(`UPDATE project SET "guestsOn" = true WHERE slug = $1`, [slug]);
+
+  const openFeedback = async (page: Page) => {
+    await page.goto(sitePage("customer.localhost", slug));
+    await page.getByRole("button", { name: "Feedback" }).click();
+    const panel = page.frameLocator('iframe[title="Feedback"]');
+    await panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
+    return panel;
+  };
+
+  // The first vote asks for a name and email, both optional (signing in instead is in a new tab).
+  const visitor = await (await browser.newContext()).newPage();
+  const panel = await openFeedback(visitor);
+  const ideas = panel.getByRole("region", { name: "Ideas" });
+  const darkMode = ideas.getByRole("listitem").filter({ hasText: "Dark mode" });
+  await darkMode.getByRole("button", { name: "Upvote (1 vote)" }).click();
+  const asking = panel.getByRole("dialog", { name: "Vote as a guest" });
+  await asking.getByLabel("Name (optional)").fill("Sam Guest");
+  await checkpoint(visitor, "widget-vote-as-guest", { fullPage: false });
+  await asking.getByRole("button", { name: "Upvote" }).click();
+  await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+
+  // Known now: posting asks nothing more. Their post is held, and says so to them.
+  await panel.getByLabel("Title").fill("Offline mode");
+  await expect(panel.getByLabel("Name (optional)")).toBeHidden();
+  await panel.getByRole("button", { name: "Submit post" }).click();
+  await expect(panel.getByText("Sent for approval")).toBeVisible();
+  const offline = ideas.getByRole("listitem").filter({ hasText: "Offline mode" });
+  await expect(offline.getByText("Waiting for approval")).toBeVisible();
+  await checkpoint(visitor, "widget-held-post", { toasts: false });
+
+  // Another visitor, on a phone, doesn't see it, and their first post asks for a name and email in the form.
+  const other = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  const otherPanel = await openFeedback(other);
+  const otherIdeas = otherPanel.getByRole("region", { name: "Ideas" });
+  await expect(otherIdeas.getByRole("link", { name: "Dark mode" })).toBeVisible();
+  await expect(otherIdeas.getByRole("link", { name: "Offline mode" })).toBeHidden();
+  await otherPanel.getByLabel("Title").fill("Export to CSV");
+  await otherPanel.getByLabel("Name (optional)").fill("Riley");
+  await otherPanel.getByLabel("Email (optional)").fill("e2e-riley@example.com");
+  await checkpoint(other, "widget-post-as-guest-phone", { fullPage: false });
+  await otherPanel.getByRole("button", { name: "Submit post" }).click();
+  const exported = otherIdeas.getByRole("listitem").filter({ hasText: "Export to CSV" });
+  await expect(exported.getByText("Waiting for approval")).toBeVisible();
+  await checkpoint(other, "widget-held-post-phone", { toasts: false });
+  await Promise.all([visitor.context().close(), other.context().close()]);
 });

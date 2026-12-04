@@ -11,10 +11,10 @@ import { REACTIONS, type Reaction } from "@/lib/reactions";
 import { WIDGET_READER_COOKIE } from "../auth/portal-readers";
 import { verifySsoToken } from "../auth/sso";
 import { widgetToken } from "../auth/widget-session";
-import { handOverGuests } from "../guests";
+import { existingGuest, guestsOn, handOverGuests } from "../guests";
 import { canActIn } from "../membership";
 import { boardPosts } from "../post-lists";
-import { postViewer } from "../post-visibility";
+import { actorPostViewer, postViewer } from "../post-visibility";
 import { ideaNews } from "../widget-home";
 import { type Actor, actingUserId, defineOperation } from "./define";
 
@@ -37,6 +37,8 @@ const idea = z.object({
   voteCount: z.number().int(),
   board: z.object({ slug: z.string() }),
   voted: z.boolean(),
+  /** Held for the team's approval: only its author (and the team) sees it. */
+  held: z.boolean(),
 });
 export type WidgetIdea = z.infer<typeof idea>;
 
@@ -115,18 +117,31 @@ export const listWidgetIdeas = defineOperation({
   scope: "read",
   access: "reader",
   input: z.object({ mine: z.boolean().default(false) }),
-  output: z.object({ ideas: z.array(idea) }),
-  run: async ({ actor, projectId }, { mine }) => ({ ideas: await ideasFor(actor, projectId, mine) }),
+  output: z.object({
+    ideas: z.array(idea),
+    /** Signed out where the project takes guests (server/guests.ts): they may vote and post as one. */
+    guests: z.boolean(),
+    /** They've been a guest here already: their name and email aren't asked for again. */
+    guest: z.boolean(),
+  }),
+  run: async (context, { mine }) => {
+    const { actor, projectId } = context;
+    // Not by their guest key: as the portal's board (portal-feedback.ts), a first visit's panel may have no cookie yet.
+    const guests = actor.kind === "visitor" && !actor.staleWidget && (await guestsOn(projectId));
+    return { ideas: await ideasFor(actor, projectId, mine), guests, guest: guests && !!(await existingGuest(context)) };
+  },
 });
 
 async function ideasFor(actor: Actor, projectId: string, mine: boolean): Promise<WidgetIdea[]> {
   const userId = actor.kind === "user" && (await canActIn(actor.userId, projectId)) ? actor.userId : null;
-  if (mine && !userId) {
+  // The widget's person: a reader whatever their role (Actor's viaWidget); a visitor as the guest they've been here, if
+  // any (by the panel's reader cookie: their own posts, held ones too, and their votes).
+  const viewer =
+    actor.kind === "visitor" ? await actorPostViewer(actor, projectId) : await postViewer(projectId, userId, actor.kind === "user" && !!actor.viaWidget);
+  if (mine && !viewer.userId) {
     return [];
   }
   const filters = parsePostFilters({}, TEAM_SORTS, mine ? "new" : "trending");
-  // The widget's person: a reader whatever their role (Actor's viaWidget).
-  const viewer = await postViewer(projectId, userId, actor.kind === "user" && !!actor.viaWidget);
   const { posts } = await boardPosts({ projectId }, filters, viewer, { statuses: mine ? undefined : ACTIVE_STATUSES, mine });
   return posts.map((post) => ({
     id: post.id,
@@ -136,6 +151,7 @@ async function ideasFor(actor: Actor, projectId: string, mine: boolean): Promise
     voteCount: post.voteCount,
     board: { slug: post.board.slug },
     voted: post.votes.length > 0,
+    held: !!post.heldAt,
   }));
 }
 
