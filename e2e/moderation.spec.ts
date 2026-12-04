@@ -20,21 +20,32 @@ test("the team approves a post held for approval and rejects another from Feedba
   await ada.goto("/feedback/feature-requests");
   await postFeedback(ada, "Dark mode");
   await postFeedback(ada, "Buy cheap watches");
+  await postFeedback(ada, "Old news");
 
   // The pill counts them, first; they're listed there alone, with Approve and Reject in place of the status.
   await team.goto(`/app/${slug}/feedback`);
   // Needs triage lists none of them, and says nothing's to triage.
   await expect(team.getByText("Nothing to triage")).toBeVisible();
   const statuses = team.getByRole("navigation", { name: "Statuses" });
-  await expect(statuses.getByRole("link", { name: /^Awaiting approval/ })).toContainText("2");
+  await expect(statuses.getByRole("link", { name: /^Awaiting approval/ })).toContainText("3");
   await statuses.getByRole("link", { name: /^Awaiting approval/ }).click();
   await team.waitForURL(/show=held/);
   const posts = team.getByRole("list", { name: "Posts" });
-  await expect(posts.getByRole("listitem")).toHaveCount(2);
+  await expect(posts.getByRole("listitem")).toHaveCount(3);
+  // The menu marks no view: All posts doesn't hold them.
+  await expect(team.getByRole("link", { name: /^All posts/ })).not.toHaveAttribute("aria-current");
   await checkpoint(team, "awaiting-approval");
   await team.setViewportSize({ width: 390, height: 844 });
   await checkpoint(team, "awaiting-approval-phone");
   await team.setViewportSize({ width: 1280, height: 720 });
+
+  // Approved meanwhile (by a teammate, say): Reject is refused, and the list shows it gone.
+  await query(`UPDATE post SET "heldAt" = NULL WHERE title = 'Old news' AND "projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  await team.getByRole("button", { name: "Reject Old news" }).click();
+  await team.getByRole("alertdialog", { name: "Reject “Old news”?" }).getByRole("button", { name: "Reject post" }).click();
+  await expect(team.getByText("This post isn't waiting for approval")).toBeVisible();
+  await expect(team.getByRole("alertdialog")).toHaveCount(0);
+  await expect(posts.getByRole("link", { name: "Old news" })).toHaveCount(0);
 
   await team.getByRole("button", { name: "Approve Dark mode" }).click();
   await expect(team.getByText("Post approved")).toBeVisible();

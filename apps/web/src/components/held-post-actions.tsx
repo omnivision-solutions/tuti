@@ -34,8 +34,10 @@ export function HeldPostActions({ projectSlug, number, title }: { projectSlug: s
   const acted = () => {
     const row = ref.current?.closest("li");
     const near = row?.nextElementSibling ?? row?.previousElementSibling;
+    // The first still on the page (the next row may have gone too, approved meanwhile).
     handOff.current = () =>
-      near?.querySelector<HTMLElement>("[data-approve]") ?? near?.querySelector<HTMLElement>("a") ?? document.querySelector<HTMLElement>('nav[aria-label="Statuses"] [aria-current="page"]');
+      [near?.querySelector<HTMLElement>("[data-approve]"), near?.querySelector<HTMLElement>("a")].find((el) => el?.isConnected) ??
+      document.querySelector<HTMLElement>('nav[aria-label="Statuses"] [aria-current="page"]');
   };
   // Approved: unmounted with its row. Focus was on it, so it would be lost to the page.
   useEffect(
@@ -62,6 +64,8 @@ export function HeldPostActions({ projectSlug, number, title }: { projectSlug: s
       if (error) {
         handOff.current = null;
         toast.error(error);
+        // Refused as already approved or rejected by someone else, say: the list as it is now.
+        startApprove(() => router.refresh());
         return;
       }
       startApprove(() => router.refresh());
@@ -76,8 +80,12 @@ export function HeldPostActions({ projectSlug, number, title }: { projectSlug: s
         (failed: unknown) => errorMessage(failed),
       );
       if (error) {
-        handOff.current = null;
         toast.error(error);
+        // Refused as already approved or rejected by someone else, say: closed, with the list as it is now.
+        commit(() => {
+          setAsking(false);
+          router.refresh();
+        });
         return;
       }
       // Closed with the list read again, in one commit: the dialog never closes over the row still there.
@@ -99,8 +107,8 @@ export function HeldPostActions({ projectSlug, number, title }: { projectSlug: s
           <XIcon />
           <span className="max-sm:sr-only">Reject</span>
         </Button>
-        {/* Rejected, the row (and Reject) is gone: the dialog hands focus on instead. */}
-        <AlertDialogContent finalFocus={() => handOff.current?.() ?? true}>
+        {/* Rejected, the row (and Reject) is gone: the dialog hands focus on instead; else back to Reject. */}
+        <AlertDialogContent finalFocus={() => (ref.current?.isConnected ? true : (handOff.current?.() ?? true))}>
           <AlertDialogHeader>
             <AlertDialogTitle className="wrap-anywhere">Reject “{title}”?</AlertDialogTitle>
             <AlertDialogDescription>The post is deleted with its votes and comments.</AlertDialogDescription>
