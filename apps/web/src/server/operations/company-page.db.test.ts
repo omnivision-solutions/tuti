@@ -131,15 +131,20 @@ test("each part pages by its own offset, 25 at a time; a merged post's votes are
   const people = Array.from({ length: 26 }, (_, i) => ({ id: `p-${String(i).padStart(2, "0")}`, name: `Person ${String(i).padStart(2, "0")}`, properties: { company: "Hooli" } }));
   await (await callerAs(owner)).users.sync({ project: project.slug, users: people });
   const first = (await prisma.ssoIdentity.findUniqueOrThrow({ where: { projectId_externalId: { projectId: project.id, externalId: "p-00" } } })).userId;
-  const kept = await post(project, owner.id, "Kept");
+  // 26 posts they voted on and 26 conversations, the oldest first.
+  for (let day = 1; day <= 26; day++) {
+    await vote(project, (await post(project, owner.id, `Post ${day}`)).id, first, day);
+    await conversation(project, day, `Conversation ${day}`, { userId: first, day });
+  }
+  const kept = await prisma.post.findFirstOrThrow({ where: { projectId: project.id, title: "Post 26" } });
   const merged = await post(project, owner.id, "Merged");
   await prisma.post.update({ where: { id: merged.id }, data: { duplicateOfId: kept.id } });
-  await vote(project, kept.id, first, 1);
-  await vote(project, merged.id, first, 2);
-  await conversation(project, 1, "Hello", { userId: first, day: 1 });
+  await vote(project, merged.id, first, 27);
 
-  const { company } = await (await callerAs(owner)).companies.page({ project: project.slug, name: "hooli", people: 25 });
+  const { company } = await (await callerAs(owner)).companies.page({ project: project.slug, name: "hooli", people: 25, votes: 25, conversations: 25 });
   expect(company?.people).toEqual({ items: [expect.objectContaining({ id: "p-25" })], total: 26 });
-  expect(company?.votes).toEqual({ items: [expect.objectContaining({ title: "Kept", votes: 1 })], total: 1 });
-  expect(company?.conversations.items.map((c) => c.subject)).toEqual(["Hello"]);
+  expect(company?.votes).toEqual({ items: [expect.objectContaining({ title: "Post 1", votes: 1 })], total: 26 });
+  expect(company?.conversations).toEqual({ items: [expect.objectContaining({ subject: "Conversation 1" })], total: 26 });
+  const firstPage = (await (await callerAs(owner)).companies.page({ project: project.slug, name: "hooli" })).company;
+  expect(firstPage?.votes.items.map((p) => p.title)).toEqual(Array.from({ length: 25 }, (_, i) => `Post ${26 - i}`));
 });
