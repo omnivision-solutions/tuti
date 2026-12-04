@@ -1507,7 +1507,7 @@ Much of what customers ask is answered on the team's marketing site, pricing pag
 - [x] KS1. The sources, crawling, file reading, chunks and the weekly job (server). Done (2026-12-04): `KnowledgeSource` and `KnowledgeChunk`; `knowledge.list`, `addWebsite`, `addFile`, `readAgain`, `remove` (owners and admins); a website's start page and up to 200 pages under it read with the importer's crawler, a file's text (text, Markdown, CSV; HTML is read, but uploads don't take it yet; PDF waits for a PDF text library), embedded as articles are and swapped in one transaction; websites read again weekly (`knowledge-reads-due`), one read per source at a time. Embeddings record no AI usage, as articles' don't
 - [ ] KS2. Answers drawing on sources (server: every place the AI answers), each source cited with its address or file name in the answer's sources, which every place already shows
 - [ ] KS2b. Where a place shows a source's link differently from an article's (it opens outside the help center), that place's own PR
-- [ ] KS3. Settings → AI answers: "Sources", with "+ Add website", "+ Add file", each one's state, Read again and Remove
+- [x] KS3. Settings → AI answers: "Sources", with "+ Add website", "+ Add file", each one's state, Read again and Remove
 - Tests: database tests against the site fake (crawled within its limits, read again weekly, a removed source's chunks gone, a source's answer cited); the AI answers settings journey adds a website
 
 ### Slack
