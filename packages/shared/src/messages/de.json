@@ -765,7 +765,14 @@
     "chatPosted": "Erledigt: „{title}“ ist jetzt in {board}.",
     "chatPostHeld": "Erledigt: „{title}“ erscheint in {board}, sobald das Team es freigibt.",
     "chatVotedQuietly": "Erledigt: Deine Stimme ist gezählt.",
-    "chatPostedQuietly": "Erledigt: Das Team hat deinen Wunsch."
+    "chatPostedQuietly": "Erledigt: Das Team hat deinen Wunsch.",
+    "chatAddVote": "Meine Stimme abgeben",
+    "chatPostIt": "Posten",
+    "chatVotedCard": "Abgestimmt",
+    "chatPostedCard": "Gepostet",
+    "chatSignInToVote": "<link>Melde dich an</link>, um deine Stimme abzugeben.",
+    "chatSignInToPost": "<link>Melde dich an</link>, um es zu posten.",
+    "chatCardGone": "Dieser Beitrag ist nicht mehr verfügbar."
   },
   "editor": {
     "formatting": "Formatierung",

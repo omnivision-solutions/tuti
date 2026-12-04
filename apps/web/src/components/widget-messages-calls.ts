@@ -46,6 +46,9 @@ export function useMessages() {
       widgetSendMessage: (project: string, auth: WidgetAuth, number: number, text: string, attachments: string[] = []) =>
         client.widgetMessages.send.mutate({ project, number, text, attachments }, as(auth)).catch(refused),
       widgetAskPerson: (project: string, auth: WidgetAuth, number: number) => client.widgetMessages.askPerson.mutate({ project, number }, as(auth)).catch(refused),
+      /** `code` "unauthorized": someone the widget doesn't know (a visitor, where guests are off), who signs in to do it. */
+      widgetConfirmCard: (project: string, auth: WidgetAuth, number: number, message: string) =>
+        client.widgetMessages.confirm.mutate({ project, number, message }, as(auth)).catch(refused),
     };
   }, [client]);
 }

@@ -57,8 +57,8 @@ const along = (similarity: number) => [similarity, Math.sqrt(1 - similarity ** 2
 async function setup() {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
-  // On (off by default until the widget shows the card, AV2).
-  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true, chatVotes: true } });
+  // Votes from chat on, as by default.
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
   const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
   // A published article near the request, so the AI answers here (a message that isn't a feature request gets its answer).
   const text = "Settings → Appearance has the light theme.";
@@ -143,7 +143,8 @@ test("a request matching a post gets a vote card; confirming votes once, links t
   expect(offer).toMatchObject({
     ai: true,
     body: "Someone's asked for this already: “Dark mode” on Feature requests. Add your vote?",
-    card: { kind: "vote", title: "Dark mode", board: "Feature requests", done: false },
+    // Its sign-in leads to the post on the portal.
+    card: { kind: "vote", title: "Dark mode", board: "Feature requests", done: false, gone: false, path: "/feedback/feature-requests/dark-mode-1" },
   });
   // Nothing written until they confirm.
   expect(await prisma.vote.count({ where: { postId: post.id } })).toBe(1);
@@ -183,7 +184,8 @@ test("with no match, a new-post card with the tags the decision model picks; two
   const [, offer] = await thread();
   expect(offer).toMatchObject({
     body: "Nobody's asked for this yet. Add it to Feature requests as “Dark mode”?",
-    card: { kind: "post", title: "Dark mode", board: "Feature requests", done: false },
+    // Its sign-in leads to the board, with the title to post.
+    card: { kind: "post", title: "Dark mode", board: "Feature requests", done: false, gone: false, path: "/feedback/feature-requests?title=Dark+mode" },
   });
   expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(1);
 
@@ -319,6 +321,14 @@ const second = (setUp: Awaited<ReturnType<typeof setup>>, title: string, visibil
     prisma.project.update({ where: { id: setUp.project.id }, data: { postCount: 2 } }),
   ]);
 
+test("a vote card's sign-in names no post or board anyone reading the portal can't see: moved to a Team only board, none", async () => {
+  const { setUp, offer } = await voteCard();
+  expect(offer.card).toMatchObject({ path: "/feedback/feature-requests/dark-mode-1" });
+  const team = await prisma.board.create({ data: { projectId: setUp.project.id, name: "Secret launches", slug: "secret-launches", postVisibility: "TEAM" } });
+  await prisma.post.updateMany({ where: { projectId: setUp.project.id, number: 1 }, data: { boardId: team.id } });
+  expect((await setUp.thread())[1]!.card).toMatchObject({ path: null });
+});
+
 test("a vote card whose post was merged before it's pressed votes for the post it went into", async () => {
   const { setUp, offer, team } = await voteCard();
   const [night] = await second(setUp, "Night theme");
@@ -337,7 +347,8 @@ test("a vote card whose post was merged before it's pressed into one they can't 
   expect(await prisma.vote.count({ where: { postId: secret.id, userId: setUp.userId } })).toBe(0);
   expect(await setUp.linked()).toEqual([]);
   const shown = await setUp.thread();
-  expect(shown[1]!.card).toMatchObject({ done: true });
+  // Done, but with nothing voted for: the widget says it's gone, not "Voted".
+  expect(shown[1]!.card).toMatchObject({ done: true, gone: true });
   expect(JSON.stringify(shown)).not.toContain("Secret roadmap");
 });
 
@@ -401,7 +412,8 @@ test("its post deleted since, the card still finishes, once, naming nothing", as
   expect(pressed).toEqual({ postNumber: null });
   expect(await linked()).toEqual([]);
   expect(shown.at(-1)).toMatchObject({ body: "Done: your vote is in." });
-  expect(shown[1]!.card).toMatchObject({ done: true });
+  // Voted before it went: "Voted", and no post to sign in to.
+  expect(shown[1]!.card).toMatchObject({ done: true, gone: false, path: null });
   expect(await confirm(offer.id)).toEqual({ postNumber: null });
   expect(await thread()).toHaveLength(shown.length);
 });

@@ -765,7 +765,14 @@
     "chatPosted": "完了：「{title}」を{board}に追加しました。",
     "chatPostHeld": "完了：チームが承認すると「{title}」が{board}に表示されます。",
     "chatVotedQuietly": "完了：投票しました。",
-    "chatPostedQuietly": "完了：リクエストをチームに届けました。"
+    "chatPostedQuietly": "完了：リクエストをチームに届けました。",
+    "chatAddVote": "投票する",
+    "chatPostIt": "投稿する",
+    "chatVotedCard": "投票済み",
+    "chatPostedCard": "投稿済み",
+    "chatSignInToVote": "投票するには<link>ログイン</link>してください。",
+    "chatSignInToPost": "投稿するには<link>ログイン</link>してください。",
+    "chatCardGone": "この投稿はもう利用できません。"
   },
   "editor": {
     "formatting": "書式",

@@ -308,9 +308,9 @@ model Project {
   /// A new message in Messages goes to the docs' AI first, with "Ask a person" to pass it to the team.
   widgetAiFirst                  Boolean      @default(true)
   /// The AI turns a feature request in the widget's Messages into a vote or a new post, once the person confirms
-  /// (docs/plan.md, "The AI turns chat requests into votes"); its switch is AV3's, Settings → AI answers. Off until the
-  /// widget shows the card (AV2), whose release turns it on.
-  chatVotes                      Boolean      @default(false)
+  /// (docs/plan.md, "The AI turns chat requests into votes"); its switch is AV3's, Settings → AI answers. On since the
+  /// widget shows the card (AV2).
+  chatVotes                      Boolean      @default(true)
   /// A new email conversation starts with the AI, which answers it from the docs (docs/plan.md, Inbox automation, W12;
   /// its switch is W14's, Settings → AI replies): off until the team turns it on.
   emailAiFirst                   Boolean      @default(false)
