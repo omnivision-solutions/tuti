@@ -22,6 +22,10 @@ test("a file's text: UTF-8 (its byte-order mark dropped), UTF-16 by its mark, el
   expect(csvText(new Uint8Array([0x63, 0xe9]))).toBe("cé");
 });
 
+test("a table: rows of only empty cells, as spreadsheets end their exports, are blank too", () => {
+  expect(csvTable("Title,Status\nA,open\n,\n , \n")).toEqual({ header: ["Title", "Status"], rows: [["A", "open"]] });
+});
+
 test("a table: blank lines left out, ragged rows refused by their row numbers, an empty file or one without rows refused", () => {
   expect(csvTable(" Email ,Name\n\ne2e-a@example.com,Ann\n")).toEqual({ header: ["Email", "Name"], rows: [["e2e-a@example.com", "Ann"]] });
   expect(() => csvTable("a,b\n1,2\n1\n1,2,3\n")).toThrow("Rows 3 and 4 have a different number of columns from the header (2).");

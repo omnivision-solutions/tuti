@@ -105,7 +105,8 @@ const rowNumbers = (numbers: number[]) => {
  * the header (ragged) is refused, saying which, as is a file without a header or rows.
  */
 export function csvTable(text: string): CsvTable {
-  const [header, ...rest] = parseCsv(text).filter((row) => row.length > 1 || row[0]!.trim() !== "");
+  // Blank lines, and rows of only empty cells (`,,,` closes many spreadsheets' exports), left out.
+  const [header, ...rest] = parseCsv(text).filter((row) => row.some((cell) => cell.trim() !== ""));
   if (!header) {
     return fail("The file is empty.");
   }
@@ -562,39 +563,48 @@ async function readPosts(state: CsvImportState) {
       boards.set(titleKey(name), { id: titleKey(name), name });
     }
   }
-  // A comment's post by the id column's value: the first post with it.
+  // A comment's post by the id column's value, or by its title (as commentTitle keys it): the first post with it.
   const byIdColumn = new Map<string, string>();
+  const byTitle = new Map<string, string>();
   rows.forEach(({ values }, i) => {
     if (values.id && !byIdColumn.has(values.id)) {
       byIdColumn.set(values.id, ids[i]!);
     }
+    if (!byTitle.has(commentTitle(values.title!))) {
+      byTitle.set(commentTitle(values.title!), ids[i]!);
+    }
   });
   return {
     byIdColumn,
+    byTitle,
     boards: [...boards.values()],
     posts: byDate(posts.map(({ post }) => post)),
     voters: new Map(posts.map(({ post, voters }) => [post.id, voters.map((email): FeaturebaseVoter => ({ ...leadOf(email), type: "lead" }))])),
   };
 }
 
+/** A title as a post's is kept (at most 120 characters), matched case and spacing aside. */
+const commentTitle = (ref: string) => titleKey(ref.slice(0, 120));
+
 /**
- * A page of the comments file's comments (oldest first; `cursor`: the first row of it), each on the post it names: by
- * the id column of this import's posts file (an id means nothing outside its own file), else by title among the posts
- * this project's CSV imports brought (this one's or an earlier one's; case and spacing aside; the first of that title).
+ * A page of the comments file's comments (oldest first; `cursor`: the first row of it), each on the post it names, by
+ * this import's posts file first: its id column (an id means nothing outside its own file), then its titles; else by
+ * title among the posts this project's earlier CSV imports brought (case and spacing aside; the first of that title).
  * One on no such post is on a post left out.
  */
-async function readComments(state: CsvImportState, projectId: string | undefined, cursor: string | null, byIdColumn: Map<string, string>) {
+async function readComments(state: CsvImportState, projectId: string | undefined, cursor: string | null, file: { byIdColumn: Map<string, string>; byTitle: Map<string, string> }) {
   const rows = (await rowsOf(state, "comments")).filter(({ values }) => values.post && values.text);
   const dateOf = columnDates(rows.map(({ values }) => values.createdAt));
-  // A title as a post's is kept (at most 120 characters), matched case and spacing aside.
-  const keyOf = (ref: string) => titleKey(ref.slice(0, 120));
+  const keyOf = commentTitle;
+  const inFile = (ref: string) => file.byIdColumn.get(ref) ?? file.byTitle.get(keyOf(ref));
   // Each comment by the post it's on as this file names it (its id-and-title key, else its title), so the same words on
   // two spreadsheets' post 1 are two comments.
-  const postKey = (ref: string) => byIdColumn.get(ref) ?? `title:${keyOf(ref)}`;
+  const postKey = (ref: string) => inFile(ref) ?? `title:${keyOf(ref)}`;
   const ids = uniqueIds(rows.map(({ values }) => hashId(postKey(values.post!.trim()), values.authorEmail ?? "", values.text!, values.createdAt ?? "")));
   const all = byDate(rows.map(({ values }, i) => ({ id: ids[i]!, values, ref: values.post!.trim(), createdAt: dateOf(values.createdAt) })));
   const { items, next } = pageOf(all, cursor);
-  const refs = [...new Set(items.map(({ ref }) => ref))];
+  // The database only for posts the file doesn't have.
+  const refs = [...new Set(items.map(({ ref }) => ref).filter((ref) => !inFile(ref)))];
   const found =
     projectId && refs.length > 0
       ? await prisma.$queryRaw<{ externalId: string; title: string }[]>`
@@ -609,7 +619,7 @@ async function readComments(state: CsvImportState, projectId: string | undefined
       byTitle.set(row.title, row.externalId);
     }
   }
-  const postOf = (ref: string) => byIdColumn.get(ref) ?? byTitle.get(keyOf(ref)) ?? `missing:${ref}`;
+  const postOf = (ref: string) => inFile(ref) ?? byTitle.get(keyOf(ref)) ?? `missing:${ref}`;
   return {
     items: items.map(
       ({ id, values, ref, createdAt }): FeaturebaseComment => ({
@@ -660,7 +670,7 @@ export const csvSource: ImportSourceDefinition = {
           const voters = (await postsOnce()).voters.get(postId);
           return voters ? { items: voters, next: null } : null;
         },
-        comments: async (cursor) => readComments(stateOf(state), projectId, cursor, (await postsOnce()).byIdColumn),
+        comments: async (cursor) => readComments(stateOf(state), projectId, cursor, await postsOnce()),
       },
     };
   },
