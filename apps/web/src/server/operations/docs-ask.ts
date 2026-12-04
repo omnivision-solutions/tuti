@@ -191,7 +191,7 @@ export function sourcesOf(sections: AnswerSection[], portal: string): DocsAnswer
   return sections
     // A page two of the team's sources both read (a site and a page of it), once.
     .filter((section) => {
-      const key = section.knowledge ? `page ${section.slug}` : section.articleId;
+      const key = !section.knowledge ? section.articleId : section.knowledge.kind === "WEBSITE" ? `page ${section.slug}` : `file ${section.knowledge.sourceId}`;
       return !seen.has(key) && seen.add(key);
     })
     .map((section) =>

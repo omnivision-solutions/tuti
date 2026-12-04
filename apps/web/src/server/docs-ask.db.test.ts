@@ -274,6 +274,16 @@ describe("a knowledge source (a website's pages, a file)", () => {
     expect((await ask()).sources).toEqual([{ slug: page.page, title: "Team", url: page.page, kind: "website" }]);
   });
 
+  test("two files of the same name, both drawn on, are both cited", async () => {
+    const file = { page: "handbook.md", title: "handbook.md", text: "Invite colleagues from Team.", similarity: 0.8 };
+    await addSource("FILE", [file]);
+    await addSource("FILE", [{ ...file, similarity: 0.7 }]);
+    model.reply(reply("Invite colleagues from Team.", ["s1", "s2"]));
+
+    const file1 = { slug: "handbook.md", title: "handbook.md", url: null, kind: "file" };
+    expect((await ask()).sources).toEqual([file1, file1]);
+  });
+
   test("where an article answers too, the article comes first, even when a source's page is closer", async () => {
     await addSource("WEBSITE", [{ page: "https://acme.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.9 }]);
     const inviting = await write("Inviting your team", "Owners invite people from the Team page.", 0.6);
