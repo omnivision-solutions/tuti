@@ -107,9 +107,11 @@ test("the team approves a held comment from Home's Waiting on you and rejects an
   await team.setViewportSize({ width: 1280, height: 720 });
 
   // Approved right on Home: published, and gone from the list.
-  await waiting.getByRole("button", { name: "Approve comment on Dark mode" }).first().click();
+  await waiting.getByRole("button", { name: "Approve comment “Please add it to the mobile app too”" }).click();
   await expect(team.getByText("Comment approved")).toBeVisible();
   await expect(waiting.getByText("Comment on Dark mode")).toHaveCount(1);
+  // Focus goes on to the next one's Approve.
+  await expect(waiting.getByRole("button", { name: "Approve comment “Cheap watches here”" })).toBeFocused();
 
   // The other opens its post, marked there, with Approve and Reject.
   await waiting.getByRole("link", { name: "“Cheap watches here”" }).click();
@@ -117,9 +119,11 @@ test("the team approves a held comment from Home's Waiting on you and rejects an
   await expect(team.getByText("Please add it to the mobile app too")).toBeVisible();
   await expect(team.getByText("Awaiting approval")).toHaveCount(1);
   await checkpoint(team, "post-held-comment");
-  await team.getByRole("button", { name: "Reject comment by Ada" }).click();
+  await team.getByRole("button", { name: "Reject comment “Cheap watches here”" }).click();
   await team.getByRole("alertdialog", { name: "Reject this comment?" }).getByRole("button", { name: "Reject comment" }).click();
   await expect(team.getByText("Comment rejected")).toBeVisible();
   await expect(team.getByText("Cheap watches here")).toHaveCount(0);
   await expect(team.getByText("Awaiting approval")).toHaveCount(0);
+  // Focus stays in the comments, on the one left, not lost to the page.
+  await expect(team.locator("li:has([data-comment]) :focus")).toHaveCount(1);
 });

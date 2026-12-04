@@ -139,6 +139,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
                         <>
                           {overview.kinds.find((kind) => kind.key === item.kind)!.title}
                           {" · "}
+                          {item.about && `${item.about} · `}
                           {item.detail ?? <span title={formatDate(item.at)}>{timeAgo(item.at)}</span>}
                           {item.scheduled && (
                             <>
@@ -172,7 +173,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
               </ItemList>
               {/* One kind: the rest in its own list. All has no one list for them. */}
               {overview.kinds
-                .filter((kind) => kind.key === overview.show)
+                .filter((kind) => kind.key === overview.show && kind.href)
                 .map((kind) => (
                   <Link key={kind.key} href={kind.href} aria-label={`${kind.link ?? "See all"}: ${kind.title}`} className="self-end text-sm text-muted-foreground hover:text-foreground hover:underline">
                     {kind.link ?? "See all"}

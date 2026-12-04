@@ -12,7 +12,7 @@ import { PortalAvatar } from "@/components/portal-avatar";
 import { PostStatusBadge, StatusDot, StatusIcon, StatusPill } from "@/components/post-status-badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { timeAgo } from "@/lib/format";
+import { firstLine, timeAgo } from "@/lib/format";
 import { type CommentSort, threads } from "@/lib/comment-threads";
 import { cn } from "@/lib/utils";
 import { displayDoc } from "@/lib/display-doc";
@@ -102,6 +102,7 @@ export function CommentList({
   );
   const row = (comment: CommentView) => (
     <div
+      data-comment={comment.id}
       className={cn(
         // Every one inset by a line's room, so the team's and a note's line down the left (and light tint) keep the
         // avatars in one column: the team's green, a note the highlight's.
@@ -146,7 +147,7 @@ export function CommentList({
         {editable ? editable(comment, text(comment)) : text(comment)}
         {comment.held && pins && (
           <div className="mt-1">
-            <HeldPostActions projectSlug={pins.project} number={pins.number} commentId={comment.id} title={`comment by ${comment.author.name}`} />
+            <HeldPostActions projectSlug={pins.project} number={pins.number} commentId={comment.id} title={`comment “${firstLine(comment.body, 40) ?? ""}”`} />
           </div>
         )}
         {ability && !comment.internal && !comment.held && <CommentActions ability={ability} commentId={comment.id} author={comment.author.name} likes={comment.likes ?? 0} liked={comment.liked ?? false} />}

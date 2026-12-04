@@ -1,6 +1,7 @@
 import { Prisma, prisma } from "@tuti/db";
 import { answersEnabled } from "@tuti/shared";
 
+import { firstLine } from "@/lib/format";
 import { githubConfig } from "@/lib/github";
 import { SETUP_STEP_KEYS } from "@/lib/project-uses";
 import { progressWarning, treeOrder } from "@/lib/autopilot-words";
@@ -27,6 +28,8 @@ export type AttentionItem = {
   title: string;
   /** What its muted line says after its kind, instead of its age (a search's "26 searches"). */
   detail?: string;
+  /** What its muted line says after its kind, before its age (a held comment's post). */
+  about?: string;
   action: string;
   href: string;
   /** Autopilot's updates going out by themselves, with when the first goes (Publish now, Stop). */
@@ -189,19 +192,21 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
       key: "held",
       title: "Awaiting approval",
       total: heldPostCount + heldCommentCount,
-      // ponytail: comments past the first few aren't on that list; they're on their posts.
-      href: `${base}/feedback?show=held`,
+      // Feedback's list has the posts, not the comments: "See held posts", and only while there are some.
+      href: heldPostCount > 0 ? `${base}/feedback?show=held` : "",
+      link: "See held posts",
       items: [
         ...heldPosts.map((p): AttentionItem => ({ key: `h${p.number}`, kind: "held", at: p.heldAt!, title: p.title, action: "Open", href: `${base}/p/${p.number}`, held: { number: p.number, title: p.title } })),
         ...heldComments.map((c): AttentionItem => ({
           key: `hc${c.id}`,
           kind: "held",
           at: c.heldAt!,
-          title: `“${c.body.length > 120 ? `${c.body.slice(0, 120).trimEnd()}…` : c.body}”`,
-          detail: `Comment on ${c.post.title}`,
+          title: `“${firstLine(c.body) ?? ""}”`,
+          about: `Comment on ${c.post.title}`,
           action: "Open",
           href: `${base}/p/${c.post.number}`,
-          held: { number: c.post.number, title: `comment on ${c.post.title}`, commentId: c.id },
+          // Named by its words, as on the post page: two on one post apart.
+          held: { number: c.post.number, title: `comment “${firstLine(c.body, 40) ?? ""}”`, commentId: c.id },
         })),
       ]
         .sort((a, b) => (show ? a.at.getTime() - b.at.getTime() : b.at.getTime() - a.at.getTime()))

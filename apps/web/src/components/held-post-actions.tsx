@@ -38,9 +38,14 @@ export function HeldPostActions({ projectSlug, number, title, commentId }: { pro
     const row = ref.current?.closest("li");
     const near = row?.nextElementSibling ?? row?.previousElementSibling;
     // The first still on the page (the next row may have gone too, approved meanwhile).
+    // On the post page, an approved comment's own Reply first, and the team's reply box last.
     handOff.current = () =>
-      [near?.querySelector<HTMLElement>("[data-approve]"), near?.querySelector<HTMLElement>("a")].find((el) => el?.isConnected) ??
-      document.querySelector<HTMLElement>('nav:is([aria-label="Statuses"], [aria-label="Waiting on you"]) [aria-current="page"]');
+      [
+        commentId ? document.querySelector<HTMLElement>(`[data-comment="${CSS.escape(commentId)}"] button`) : null,
+        near?.querySelector<HTMLElement>("[data-approve]"),
+        near?.querySelector<HTMLElement>(commentId ? "a, button" : "a"),
+      ].find((el) => el?.isConnected) ??
+      document.querySelector<HTMLElement>('nav:is([aria-label="Statuses"], [aria-label="Waiting on you"]) [aria-current="page"], [role="textbox"][aria-label="Comment"]');
   };
   // Approved: unmounted with its row. Focus was on it, so it would be lost to the page.
   useEffect(

@@ -469,15 +469,18 @@ test("posts and comments held for approval wait as their own kind, oldest first,
   await prisma.comment.create({ data: { projectId: project.id, postId: await idOf(held.number), authorId: owner.id, body: "Spam reply", heldAt: ago(1) } });
 
   const home = await homeOverview(project.id, project.slug, "held");
-  expect(home.kinds.map((kind) => [kind.key, kind.total])).toEqual([
-    ["held", 2],
-    ["triage", 1],
+  expect(home.kinds.map((kind) => [kind.key, kind.total, kind.href])).toEqual([
+    ["held", 2, `${base}/feedback?show=held`],
+    ["triage", 1, `${base}/feedback`],
   ]);
   expect(home.attention).toMatchObject([
     { kind: "held", title: "Buy cheap watches", href: `${base}/p/${held.number}`, held: { number: held.number, title: "Buy cheap watches" } },
-    { kind: "held", title: "“Me too”", detail: "Comment on Dark mode", href: `${base}/p/${published.number}`, held: { number: published.number, commentId: comment.id } },
+    { kind: "held", title: "“Me too”", about: "Comment on Dark mode", href: `${base}/p/${published.number}`, held: { number: published.number, title: "comment “Me too”", commentId: comment.id } },
   ]);
   expect(home.attention[0]!.held!.commentId).toBeUndefined();
+  // Only comments held: Feedback's list has none of them, so no "See held posts".
+  await prisma.post.deleteMany({ where: { projectId: project.id, number: held.number } });
+  expect((await homeOverview(project.id, project.slug, "held")).kinds[0]).toMatchObject({ key: "held", total: 1, href: "" });
 
   const { post } = await call(getTeamPost, team, { number: published.number });
   expect(post.comments.map((c) => [c.body, c.held])).toEqual([["Me too", true]]);
