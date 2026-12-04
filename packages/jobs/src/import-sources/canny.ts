@@ -107,6 +107,8 @@ type CannyPost = {
   eta?: string | null;
   /** Whether everyone sees its ETA (else only the team). */
   etaPublic?: boolean | null;
+  /** Its tags (its category stays out: Tuti's posts have none). */
+  tags?: { name?: string | null }[] | null;
   created: string;
 };
 type CannyComment = {
@@ -184,6 +186,7 @@ const postOf = (post: CannyPost): FeaturebasePost => ({
   eta: post.etaPublic === true ? eta(post.eta) : null,
   inReview: false,
   portalHidden: false,
+  tags: post.tags,
 });
 
 const commentOf = (comment: CannyComment): FeaturebaseComment => ({

@@ -318,6 +318,25 @@ test("importing again makes a board an earlier import brought Public Private, on
   expect((await prisma.board.findFirstOrThrow({ where: { projectId: project.id, name: "Bugs" }, select: { postVisibility: true } })).postVisibility).toBe("PUBLIC");
 });
 
+test("posts' tags come by name, one the project has in another case reused; importing again adds none twice", async () => {
+  await prisma.postTag.create({ data: { projectId: project.id, name: "BILLING" } });
+  await importFeedback();
+  const tagsOf = async () =>
+    (await prisma.post.findMany({ where: { projectId: project.id, taggings: { some: {} } }, orderBy: { number: "asc" }, select: { title: true, taggings: { orderBy: { tag: { name: "asc" } }, select: { tag: { select: { name: true } } } } } })).map(
+      (post) => [post.title, post.taggings.map(({ tag }) => tag.name)],
+    );
+  const tagged = [
+    ["Dark mode", ["BILLING", "Mobile"]],
+    ["Export fails on Safari", ["Mobile"]],
+  ];
+  expect(await tagsOf()).toEqual(tagged);
+  expect(await prisma.postTag.count({ where: { projectId: project.id } })).toBe(2);
+
+  await importFeedback();
+  expect(await tagsOf()).toEqual(tagged);
+  expect(await prisma.postTag.count({ where: { projectId: project.id } })).toBe(2);
+});
+
 test("a page run twice, at once or again later, and a second import, bring nothing twice", async () => {
   const started = await importFeedback();
   const before = await made();

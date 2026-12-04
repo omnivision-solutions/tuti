@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import { importSummary } from "@/lib/import-parts";
 import { getImport, startImport } from "@/server/operations/imports";
 import { call } from "@/test/call";
-import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { actAs, createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
 /** Imports from Canny (docs/plan.md, Import from Canny), against the Canny and S3 fakes. */
@@ -84,6 +84,49 @@ test("contacts: Canny's users (not its admins) as the project's users, with thei
     { externalId: "canny:c0000000000000000000u002", email: "e2e-canny-tobias@example.com", properties: {}, user: { name: "Tobias Quill" } },
     { externalId: "canny:c0000000000000000000u003", email: null, properties: {}, user: { name: "Juno Park" } },
   ]);
+});
+
+test("feedback: posts' tags come by name, one the project has in another case reused; their categories stay out; importing again adds none twice", async () => {
+  await prisma.postTag.create({ data: { projectId: project.id, name: "BILLING" } });
+  await importParts(["contacts", "feedback"]);
+  const tagsOf = () =>
+    prisma.post.findMany({ where: { projectId: project.id }, orderBy: { number: "asc" }, select: { title: true, taggings: { orderBy: { tag: { name: "asc" } }, select: { tag: { select: { name: true } } } } } });
+  const tagged = [
+    // Lowered as Postgres lowers it (JavaScript's final sigma isn't), and cut short of a split emoji.
+    { title: "Dark mode", taggings: [{ tag: { name: "BILLING" } }, { tag: { name: "Mobile" } }, { tag: { name: "x".repeat(39) } }, { tag: { name: "ΣΟΦΟΣ" } }] },
+    // Its blank tag left out, Mobile once, and a name past 40 characters cut there (no space left at its end).
+    { title: "CSV export", taggings: [{ tag: { name: "Enterprise customers on annual contract" } }, { tag: { name: "Mobile" } }] },
+    { title: "Quarterly planning", taggings: [] },
+    { title: "Keyboard shortcuts", taggings: [] },
+  ];
+  expect(await tagsOf()).toEqual(tagged);
+  expect((await prisma.postTag.findMany({ where: { projectId: project.id }, orderBy: { name: "asc" } })).map((tag) => tag.name)).toEqual(["BILLING", "Enterprise customers on annual contract", "Mobile", "x".repeat(39), "ΣΟΦΟΣ"]);
+
+  await importParts(["contacts", "feedback"]);
+  expect(await tagsOf()).toEqual(tagged);
+  expect(await prisma.postTag.count({ where: { projectId: project.id } })).toBe(5);
+});
+
+test("feedback: a tag deleted while the import tags posts with it goes first, and the import goes on without it", async () => {
+  const billing = await prisma.postTag.create({ data: { projectId: project.id, name: "Billing" } });
+  // Contacts first, so while the tag is held only Feedback has work to do.
+  await importParts(["contacts"]);
+  // The tag held while the delete, then the import's posts page, queue for it: the delete goes first, then the page finds it gone (Dark mode keeps Mobile).
+  let deleted: Promise<unknown> | undefined;
+  let imported: Promise<unknown> | undefined;
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM post_tag WHERE id = ${billing.id} FOR UPDATE`;
+    deleted = prisma.postTag.delete({ where: { id: billing.id } }).then(() => null);
+    await untilWaitingOnLock(1);
+    imported = importParts(["contacts", "feedback"]);
+    await untilWaitingOnLock(2);
+  }, { timeout: 30_000 });
+  await deleted;
+  expect(await imported).toMatchObject({ state: "done", error: null, counts: { posts: { imported: 4 } } });
+  expect(await prisma.postTagging.findMany({ where: { post: { projectId: project.id } }, select: { post: { select: { title: true } }, tag: { select: { name: true } } } })).toEqual(
+    expect.arrayContaining([{ post: { title: "Dark mode" }, tag: { name: "Mobile" } }]),
+  );
+  expect(await prisma.postTag.findFirst({ where: { projectId: project.id, name: { equals: "billing", mode: "insensitive" } } })).toBeNull();
 });
 
 test("feedback: boards, posts with their statuses, public ETA and images, votes, comments and the team's internal ones as notes; a private board's left out", async () => {

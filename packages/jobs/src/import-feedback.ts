@@ -292,12 +292,28 @@ async function guestUser(tx: Tx, job: ImportJob, externalId: string): Promise<st
   return known?.userId;
 }
 
+/**
+ * A new post's tags by name, each the project's tag of that name whatever its case, made when it has none (as tags.create:
+ * a name is the project's once, by the unique index on lower(name), lowered by Postgres as it is). Names past 40 characters are
+ * cut there (never through an emoji).
+ */
+async function tagPost(tx: Tx, job: ImportJob, postId: string, tags: FeaturebasePost["tags"]) {
+  const names = [...new Map((tags ?? []).map((tag) => (tag.name ?? "").trim().slice(0, 40).replace(/[\uD800-\uDBFF]$/, "").trim()).filter(Boolean).map((name) => [name.toLowerCase(), name])).values()];
+  if (!names.length) {
+    return;
+  }
+  await tx.postTag.createMany({ data: names.map((name) => ({ projectId: job.projectId, name })), skipDuplicates: true });
+  // Held until this commits, as posts.setTags holds them: one deleted meanwhile is gone first, or after with its taggings.
+  const ids = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM post_tag WHERE "projectId" = ${job.projectId} AND lower(name) IN (SELECT lower(n) FROM unnest(${names}::text[]) n) ORDER BY id FOR SHARE`;
+  await tx.postTagging.createMany({ data: ids.map(({ id }) => ({ postId, tagId: id })), skipDuplicates: true });
+}
+
 /** Where the posts step got to: Featurebase's page (its cursor) and the last of its posts done (null: none yet). */
 type PostsAt = { page: string | null; after: { id: string; createdAt: string } | null };
 
 /**
  * Posts in date order (numbered so), a few at a time, with their boards: content (images copied first, outside the
- * lock), author, date, status (with its event, as sample content writes one) and ETA, and the author's vote, as Tuti
+ * lock), author, date, status (with its event, as sample content writes one), ETA and tags, and the author's vote, as Tuti
  * gives every author (Featurebase counts it among the voters too). Merged posts aren't listed: Featurebase moved their
  * votes and comments already.
  */
@@ -402,6 +418,7 @@ async function postsPage(job: ImportJob, cursor: string | null): Promise<StepPag
           select: { id: true },
         });
         await remember(tx, job, "post", post.id, created.id);
+        await tagPost(tx, job, created.id, post.tags);
         tally(job.counts, "posts", null);
         tally(job.counts, "votes", null);
         countMedia(job, content);

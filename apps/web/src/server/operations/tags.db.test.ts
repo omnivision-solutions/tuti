@@ -64,6 +64,20 @@ test("a tag deleted while a post's tags change: one goes first, the other after,
   expect((await team.posts.get({ project: project.slug, number: 1 })).tags).toEqual([]);
 });
 
+test("a tag made while an import page holds the project waits for it: the page's tag of that name and the new one are one, no deadlock", async () => {
+  const { project, team } = await setUp();
+  let created: Promise<unknown> | undefined;
+  // As an import page saves: the project held, then its posts' tags made by name.
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM project WHERE id = ${project.id} FOR UPDATE`;
+    created = team.tags.create({ project: project.slug, name: "Android" });
+    await untilWaitingOnLock(1);
+    await tx.postTag.createMany({ data: [{ projectId: project.id, name: "android" }], skipDuplicates: true });
+  });
+  expect(await created).toMatchObject({ name: "android" });
+  expect(await prisma.postTag.count({ where: { projectId: project.id, name: { equals: "android", mode: "insensitive" } } })).toBe(1);
+});
+
 test("a merged post's tags don't change: the post it's merged into has them", async () => {
   const { project, team, billing } = await setUp();
   await team.posts.merge({ project: project.slug, number: 3, into: 1 });

@@ -344,6 +344,7 @@ const post = (id: string, boardId: string, title: string, author: Row | null, cr
   inReview: false,
   portalHidden: false,
   access: { userIds: [], companyExternalIds: [] },
+  tags: [],
   ...rest,
 });
 const comment = (id: string, postId: string | null, author: Row, content: string, createdAt: string, rest: Row = {}) => ({
@@ -366,7 +367,7 @@ const voter = (person: Row, createdAt: string) => ({ object: "contact", ...perso
 
 /**
  * Made-up feedback: five boards (one with the new project's board's name and its own words, one only admins see, one
- * for a segment, one some roles can't see); posts in date order with statuses by name and by type, an ETA, an image, an admin's and a guest's,
+ * for a segment, one some roles can't see); posts in date order with statuses by name and by type, an ETA, an image, tags on two, an admin's and a guest's,
  * and four left out (on a hidden board, waiting for moderation, hidden from the portal, for one person); their voters
  * (the author among them, as Featurebase counts them, a guest author too; a voter made after the post; an admin; a guest); and comments:
  * a public one with an image, a reply, the team's private one, a user's private one, and ones left out (spam,
@@ -388,8 +389,9 @@ function feedbackFixtures(): Pick<FeaturebaseFixtures, "boards" | "posts" | "com
         eta: "2024-06-15T00:00:00.000Z",
         upvotes: 4,
         commentCount: 2,
+        tags: [{ object: "post_tag", id: "pt1", name: "Mobile" }, { object: "post_tag", id: "pt2", name: "billing" }],
       }),
-      post("65f0000000000000000000p2", "65f0000000000000000000b2", "Export fails on Safari", FERN, "2024-02-01T10:00:00.000Z", { status: status("Fixing", "active"), upvotes: 2 }),
+      post("65f0000000000000000000p2", "65f0000000000000000000b2", "Export fails on Safari", FERN, "2024-02-01T10:00:00.000Z", { status: status("Fixing", "active"), upvotes: 2, tags: [{ object: "post_tag", id: "pt1", name: "Mobile" }] }),
       post("65f0000000000000000000p3", "65f0000000000000000000b3", "Quarterly planning", OLIVE, "2024-02-02T10:00:00.000Z"),
       post("65f0000000000000000000p4", "65f0000000000000000000b1", "Waiting for a moderator", TOBIAS, "2024-02-03T10:00:00.000Z", { inReview: true }),
       post("65f0000000000000000000p5", "65f0000000000000000000b1", "Hidden from the portal", TOBIAS, "2024-02-04T10:00:00.000Z", { portalHidden: true }),
