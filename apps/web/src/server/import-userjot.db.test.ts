@@ -876,6 +876,20 @@ test("inbox: one marked as spam when it's read is counted once, however often it
   expect(done.counts.conversations).toEqual({ imported: 2, leftOut: { "marked as spam": 2 } });
 });
 
+test("inbox: one assigned to a teammate UserJot no longer has is held by the placeholder their replies are under, named as there", async () => {
+  const hello = fake.fixtures.conversations.find((c) => c.id === "conv_hello")!;
+  const dana = { id: "ident_dana", type: "team", name: "Dana Gone", email: null, avatar_url: null, member: null };
+  hello.assignee = dana;
+  fake.fixtures.timeline.conv_hello!.push({ id: "tl_dana", conversation_id: "conv_hello", sequence: 99, type: "message", visibility: "public", actor: dana, created_at: "2025-04-01T12:00:00.000Z", body: "On it.", attachments: [], edited_at: null });
+  await importParts(["contacts", "inbox"]);
+  const conversation = await prisma.conversation.findFirstOrThrow({
+    where: { projectId: project.id, subject: "Exporting" },
+    select: { assigneeId: true, heldBy: { select: { id: true, name: true } }, messages: { where: { body: { contains: "On it." } }, select: { authorId: true } } },
+  });
+  expect(conversation).toMatchObject({ assigneeId: null, heldBy: { name: "Dana Gone" } });
+  expect(conversation.messages[0]!.authorId).toBe(conversation.heldBy!.id);
+});
+
 test("inbox: one brought before and listed as spam since is left as it was, counted as already here", async () => {
   await importParts(["contacts", "inbox"]);
   fake.fixtures.conversations.find((c) => c.id === "conv_hello")!.status = "spam";

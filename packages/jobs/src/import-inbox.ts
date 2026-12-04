@@ -397,7 +397,9 @@ async function saveConversation(tx: Tx, job: ImportJob, read: Read, users: Map<s
   const { conversation: c, messages } = read;
   const userId = (read.contactId && users.get(read.contactId)) || null;
   // Held by a teammate there: assigned when they're on the team, else held by their placeholder (handed over when they join).
-  const held = c.adminAssigneeId ? await adminMember(tx, job, c.adminAssigneeId) : null;
+  // Their name and address as their own messages give them, so a placeholder is named as they are there.
+  const seen = c.conversationParts?.find((part) => part.author?.id === c.adminAssigneeId)?.author ?? {};
+  const held = c.adminAssigneeId ? await adminMember(tx, job, c.adminAssigneeId, seen) : null;
   const spoken = messages.filter((m) => !m.note);
   const { conversationCount: number } = await tx.project.update({ where: { id: job.projectId }, data: { conversationCount: { increment: 1 } }, select: { conversationCount: true } });
   // From what the user can see (the subject shows in the widget and their emails): never a note.

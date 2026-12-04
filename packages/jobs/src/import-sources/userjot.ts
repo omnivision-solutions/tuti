@@ -412,7 +412,8 @@ const conversationOf = (c: UserjotConversation, timeline: UserjotEntry[]): Featu
     state: c.status !== "open" ? "closed" : c.snoozed_until && Date.parse(c.snoozed_until) > Date.now() ? "snoozed" : "open",
     spam: c.status === "spam",
     snoozedUntil: c.snoozed_until,
-    adminAssigneeId: c.assignee?.type === "team" ? (c.assignee.member?.id ?? null) : null,
+    // A teammate without a member there by their identity, as their messages' author (partAuthorOf): one placeholder.
+    adminAssigneeId: c.assignee?.type === "team" ? (c.assignee.member?.id ?? c.assignee.id) : null,
     participants: c.participants.filter((p) => p.type === "customer").map((p) => ({ id: personId(p), type: "customer" })),
     source: { channel, subject: c.subject },
     createdAt: c.created_at,
