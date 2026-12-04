@@ -578,7 +578,7 @@ test("a part turned off in the UserJot workspace is refused at the start, saying
   fake.fixtures.workspace.modules = { conversations: false };
   expect(await refusal(start(["contacts", "inbox"]))).toEqual({
     status: 400,
-    code: "part_off",
+    code: "cant_read",
     message: "Inbox is turned off in your UserJot workspace. Turn it on in UserJot, or leave Inbox out.",
   });
   expect(await prisma.dataImport.count({ where: { projectId: project.id } })).toBe(0);
