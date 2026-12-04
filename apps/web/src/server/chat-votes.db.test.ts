@@ -615,3 +615,21 @@ test("a guest's confirm, where guests can't post, is asked to sign in, and the c
   expect(posted.author.guestKey).not.toBeNull();
   expect((await thread(guest)).at(-1)!.body).toBe("Erledigt: „Dunkelmodus“ erscheint in Funktionswünsche, sobald das Team es freigibt.");
 });
+
+// The Inbox says the vote was theirs through the AI (inbox.conversation's byAi): for a guest too, whose vote is their
+// guest user's, found by the conversation's visitor.
+test("a guest's vote from a card reads as theirs, through the AI, in the Inbox", async () => {
+  const { project, owner, ask, thread, confirm } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { guestsOn: true } });
+  const post = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: 1, title: "Dark mode", body: "" } });
+  model.embeddings.setVector("Dark mode", along(0.9));
+  await embedPosts([post]);
+  reads(0.9);
+  model.decide({ duplicate_0: { duplicate: 0.9, related: 0.05, different: 0.05 } }, REQUEST);
+  const { visitor } = await ask({}, "e2e-guest@example.com");
+  const [, offer] = await thread({ visitor });
+  expect(offer).toMatchObject({ card: { kind: "vote" } });
+  expect(await confirm(offer!.id, { visitor })).toEqual({ postNumber: 1 });
+  const { conversation } = await (await callerAs(owner)).inbox.conversation({ project: project.slug, number: 1 });
+  expect(conversation!.posts.map((p) => [p.title, p.byAi])).toEqual([["Dark mode", "vote"]]);
+});

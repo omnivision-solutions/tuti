@@ -124,7 +124,8 @@ export const getInboxConversation = defineOperation({
         ),
         team: z.array(z.object({ userId: z.string(), name: z.string(), email: z.string(), image: z.string().nullable() })),
         marking: z.object({ blockSender: z.string().nullable(), blockDomain: z.string().nullable(), unblocks: z.string().nullable(), removesRule: z.string().nullable() }),
-        posts: z.array(z.object({ number: z.number().int(), title: z.string(), status: z.string() })),
+        // `byAi`: the person's vote or post on it, made through the AI's card in this conversation (chat-votes.ts).
+        posts: z.array(z.object({ number: z.number().int(), title: z.string(), status: z.string(), byAi: z.enum(["vote", "post"]).optional() })),
         related: z.array(z.object({ number: z.number().int(), title: z.string(), status: z.string() })),
         activityCount: z.number().int(),
         activity: activityOutput,
@@ -184,7 +185,7 @@ export const getInboxConversation = defineOperation({
           visitorHash: true,
           createdAt: true,
           user: { select: { name: true, email: true, deletedAt: true, ssoIdentity: { select: { externalId: true, email: true } } } },
-          posts: { orderBy: { createdAt: "asc" }, select: { post: { select: { number: true, title: true, status: true } } } },
+          posts: { orderBy: { createdAt: "asc" }, select: { post: { select: { id: true, number: true, title: true, status: true } } } },
           _count: { select: { messages: true, events: true } },
           // The latest ones, newest first (put in order below).
           messages: {
@@ -237,12 +238,13 @@ export const getInboxConversation = defineOperation({
     // Out of credits: the AI's buttons show, disabled (the layout says why, from the same read). A GET gives no free
     // credits (aiPausedRead): a project not given them yet isn't paused, and its first AI action gives them.
     const paused = aiEnabled() && (await aiPausedRead(projectId));
-    const [signed, related, marking] = await Promise.all([
+    const [signed, related, marking, byAi] = await Promise.all([
       // Signed as the page renders: an image is shown, any other file is saved under its name.
       attachmentLinks(conversation.messages.flatMap((m) => m.attachments)),
       postsLikeConversation(projectId, conversation),
       // What marking it as spam, or not, would do beyond it: for owners and admins, whose the blocked list is.
       spamChoices(prisma, { ...conversation, projectId }, admin),
+      postsByAi(conversation.id),
     ]);
     const links = new Map(signed.map((a) => [a.id, a]));
 
@@ -394,7 +396,7 @@ export const getInboxConversation = defineOperation({
         })),
         team: team.map((m) => ({ userId: m.userId, name: m.user.name, email: m.user.email, image: m.user.image })),
         marking,
-        posts: conversation.posts.map((linked) => linked.post),
+        posts: conversation.posts.map(({ post: { id, ...post } }) => ({ ...post, byAi: byAi.get(id) })),
         related: related.map((p) => ({ number: p.number, title: p.title, status: p.status })),
         activityCount: conversation._count.events,
         activity: await conversationActivity(conversation.id),
@@ -417,3 +419,32 @@ export const getInboxConversation = defineOperation({
     };
   },
 });
+
+/**
+ * The posts the person voted for or posted through the AI's cards in a conversation (chat-votes.ts: a card done), by id,
+ * each followed through merges to the post it went into, as the conversation's link was. Posted: their own post, not
+ * one it was merged into, where it's their vote that moved. Voted: while their vote (or their guest's) is there and it came with the card
+ * (a vote from before it, which the card left as it was, wasn't the AI's). A post over a vote on one.
+ */
+async function postsByAi(conversationId: string): Promise<Map<string, "vote" | "post">> {
+  const rows = await prisma.$queryRaw<{ id: string; kind: "vote" | "post" }[]>`
+    WITH RECURSIVE chain AS (
+      SELECT m."aiCard"->>'kind' AS kind, m."createdAt" AS offered, p.id, p."duplicateOfId", 0 AS hops
+      FROM conversation_message m JOIN post p ON p.id = m."aiCard"->'done'->>'postId'
+      WHERE m."conversationId" = ${conversationId} AND m."aiCard" IS NOT NULL
+      UNION ALL
+      SELECT c.kind, c.offered, p.id, p."duplicateOfId", c.hops + 1 FROM chain c JOIN post p ON p.id = c."duplicateOfId" WHERE c.hops < 10
+    ),
+    ended AS (
+      SELECT id, offered, CASE WHEN kind = 'post' AND hops = 0 THEN 'post' ELSE 'vote' END AS kind FROM chain WHERE "duplicateOfId" IS NULL
+    )
+    SELECT id, kind FROM ended
+    WHERE kind = 'post' OR EXISTS (
+      SELECT 1 FROM vote v JOIN "user" u ON u.id = v."userId" JOIN conversation c ON c.id = ${conversationId}
+      WHERE v."postId" = ended.id AND v."createdAt" >= ended.offered
+        -- Theirs: signed in, or as the guest the widget's visitor is (server/guests.ts: keyed by its visitor's hash).
+        AND (u.id = c."userId" OR (u."guestProjectId" = c."projectId" AND u."guestKey" = c."visitorHash")))
+    ORDER BY kind DESC`;
+  // Votes first ("vote" sorts after "post"), so a post on the same one overwrites it.
+  return new Map(rows.map((row) => [row.id, row.kind]));
+}

@@ -356,7 +356,7 @@ export default async function ConversationPage(props: PageProps<"/app/[project]/
             count={conversation.activityCount}
             first={conversation.activity}
           />
-          <ConversationPosts projectSlug={slug} number={conversation.number} posts={posts} related={conversation.related} />
+          <ConversationPosts projectSlug={slug} number={conversation.number} personName={personName} posts={posts} related={conversation.related} />
           <DetailSection title="Conversation attributes" count={3} icon={ListIcon}>
             <dl className="grid grid-cols-[auto_1fr] gap-2 text-sm">
               <dt>Channel</dt>

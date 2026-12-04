@@ -702,7 +702,7 @@ test("on a phone the title keeps Close and details, and the sheet's assignment m
   await expect(meta(owner)).toContainText("Closed");
 });
 
-test("beside a conversation, the companies its person is at, each opening its page; on a phone in the details sheet", async ({ browser }, testInfo) => {
+test("beside a conversation, the companies its person is at, each opening its page, and the post they voted for through the AI; on a phone in the details sheet", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -718,8 +718,27 @@ test("beside a conversation, the companies its person is at, each opening its pa
   const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL });
   await db.connect();
   await db.query(`UPDATE project SET "textCompaniesMovedAt" = now() WHERE slug = $1`, [slug]);
+  // Ada voted for a post through the AI's card in the chat (chat-votes.ts: done, her vote, the conversation linked).
+  await api("/posts", { board: "feature-requests", title: "Dark mode", author: { id: "user-42" } });
+  await api("/conversations/1/posts", { post: 1 });
+  await db.query(
+    `INSERT INTO conversation_message (id, "projectId", "conversationId", author, channel, body, "aiCard")
+     SELECT 'e2e-card-' || c.id, c."projectId", c.id, 'AI', 'WIDGET', 'Add your vote?',
+       jsonb_build_object('kind', 'vote', 'postId', p.id, 'title', p.title, 'board', 'Feature requests', 'done', jsonb_build_object('postId', p.id), 'told', true)
+     FROM conversation c JOIN project pr ON pr.id = c."projectId" JOIN post p ON p."projectId" = pr.id AND p.number = 1
+     WHERE pr.slug = $1 AND c.number = 1`,
+    [slug],
+  );
+  await db.query(
+    `INSERT INTO vote ("postId", "userId", "projectId")
+     SELECT p.id, c."userId", c."projectId" FROM conversation c JOIN project pr ON pr.id = c."projectId" JOIN post p ON p."projectId" = pr.id AND p.number = 1
+     WHERE pr.slug = $1 AND c.number = 1`,
+    [slug],
+  );
   await db.end();
   await owner.goto(`/app/${slug}/inbox/1`);
+  await expect(owner.getByRole("region", { name: "Linked posts" }).getByRole("listitem")).toHaveText([/^Dark mode.*Voted by Ada Lovelace via the AI$/]);
+  await checkpoint(owner, "ai-linked-post", { fullPage: false });
   const company = owner.getByRole("complementary", { name: "About them" }).getByRole("group", { name: "Company" });
   await expect(company.getByRole("link")).toHaveText(["Hooli", "Globex Corporation"]);
   await expect(company).toHaveText("Hooli, Globex Corporation");
@@ -731,6 +750,9 @@ test("beside a conversation, the companies its person is at, each opening its pa
   await owner.locator('[data-inbox-conversation] [data-slot="pane-header"]').getByRole("button", { name: "Show details" }).click();
   const sheet = owner.getByRole("dialog", { name: "Conversation details" });
   await expect(sheet.getByRole("group", { name: "Company" }).getByRole("link")).toHaveText(["Hooli", "Globex Corporation"]);
+  await expect(sheet.getByRole("region", { name: "Linked posts" })).toContainText("Voted by Ada Lovelace via the AI");
+  await sheet.getByRole("region", { name: "Linked posts" }).scrollIntoViewIfNeeded();
+  await checkpoint(owner, "phone-ai-linked-post", { fullPage: false });
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await checkpoint(owner, "phone-person-companies", { fullPage: false });
   await sheet.getByRole("link", { name: "Globex Corporation" }).click();
