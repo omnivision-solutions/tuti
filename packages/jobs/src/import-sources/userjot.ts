@@ -1,7 +1,7 @@
 import { parseVideoUrl, videoEmbedUrl } from "@tuti/content";
 import { Marked, type Tokens } from "marked";
 
-import type { FeaturebaseAdmin, FeaturebaseChangelog, FeaturebaseContact, Page } from "../featurebase";
+import type { FeaturebaseAdmin, FeaturebaseChangelog, FeaturebaseContact, FeaturebaseConversation, FeaturebasePart, FeaturebasePartAuthor, Page } from "../featurebase";
 import type { ImportCompany, ImportSourceDefinition } from "./index";
 import { retryAfterMs } from "./website";
 
@@ -32,7 +32,7 @@ const PAGE = 100;
 /** Companies a page: each with a read of its members, so a page's reads fit its time (imports.ts PAGE_READ_MS). */
 const COMPANIES_PAGE = 25;
 
-type Query = Record<string, string | number | null | undefined>;
+type Query = Record<string, string | number | string[] | null | undefined>;
 
 /**
  * A client for one API token. What fails for a while (429, 5xx, no answer) is tried again, after Retry-After or 0.5s
@@ -44,8 +44,9 @@ export function userjot(token: string, deadline: number, wait = (ms: number) => 
   return async function get<T>(path: string, query: Query = {}): Promise<T> {
     const url = new URL(`${base}/${path}`);
     for (const [name, value] of Object.entries(query)) {
-      if (value !== null && value !== undefined) {
-        url.searchParams.set(name, String(value));
+      // A list as the name repeated (statuses=open&statuses=spam).
+      for (const one of Array.isArray(value) ? value : value === null || value === undefined ? [] : [value]) {
+        url.searchParams.append(name, String(one));
       }
     }
     let last: UserjotError | null = null;
@@ -161,6 +162,82 @@ const entryOf = (entry: UserjotChangelog, requestIds: string[]): FeaturebaseChan
   };
 };
 
+/** Someone on a conversation (its participants, assignee, and its timeline's actors, whose member is a summary). */
+type UserjotActor = {
+  id: string;
+  type: "customer" | "team" | "ai" | "system";
+  name: string;
+  email: string | null;
+  member: (Pick<UserjotMember, "id" | "external_id" | "type"> & Partial<UserjotMember>) | null;
+};
+/** A conversation (GET /conversations). */
+type UserjotConversation = {
+  id: string;
+  status: "open" | "resolved" | "archived" | "spam";
+  source: string;
+  subject: string | null;
+  participants: UserjotActor[];
+  assignee: UserjotActor | null;
+  snoozed_until: string | null;
+  created_at: string;
+  updated_at: string;
+};
+/** A timeline entry (GET /conversations/{id}/timeline): only messages and notes are brought. */
+type UserjotEntry = {
+  id: string;
+  type: string;
+  actor: UserjotActor;
+  created_at: string;
+  body?: string;
+  attachments?: { name: string; url: string }[];
+};
+
+/** Someone without a member there (an email's sender, a visitor): a lead by this id, so two of them are never one. */
+const IDENTITY = "identity:";
+/** Their contact id: their member's, else their identity's. */
+const personId = (actor: UserjotActor) => actor.member?.id ?? IDENTITY + actor.id;
+
+/** Who wrote an entry: a customer (a contact), a teammate (an admin), else UserJot's AI agent or its automation (the AI's). */
+const authorOf = (actor: UserjotActor): FeaturebasePartAuthor =>
+  actor.type === "customer"
+    ? { id: personId(actor), type: "customer", name: actor.name, email: actor.email }
+    : actor.type === "team"
+      ? { id: actor.member?.id ?? actor.id, type: "admin", name: actor.name, email: actor.email }
+      : { type: "bot" };
+
+/** A message or note as a conversation part; any other entry (handoffs, assignments, resolved, reopened) isn't one. */
+function partOf(entry: UserjotEntry, channel: string): FeaturebasePart[] {
+  const author = authorOf(entry.actor);
+  const partType = entry.type === "note" ? "admin_note" : entry.type !== "message" ? null : author.type === "customer" ? "user_msg" : author.type === "admin" ? "admin_msg" : "bot_msg";
+  if (!partType) {
+    return [];
+  }
+  // Its attachments' addresses are signed and expire: the inbox step copies them as it reads the conversation.
+  return [{ id: entry.id, partType, createdAt: entry.created_at, bodyHtml: userjotMarkdown(entry.body ?? ""), channel, author, files: (entry.attachments ?? []).map((a) => ({ url: a.url, name: a.name })) }];
+}
+
+/**
+ * A conversation with its timeline: open (snoozed while it's snoozed), resolved and archived closed; spam marked so
+ * the inbox step leaves it out. One the team started came to the person by email.
+ */
+const conversationOf = (c: UserjotConversation, timeline: UserjotEntry[]): FeaturebaseConversation => {
+  const channel = c.source === "widget" ? "widget" : "email";
+  return {
+    id: c.id,
+    title: c.subject,
+    state: c.status !== "open" ? "closed" : c.snoozed_until && Date.parse(c.snoozed_until) > Date.now() ? "snoozed" : "open",
+    spam: c.status === "spam",
+    snoozedUntil: c.snoozed_until,
+    adminAssigneeId: c.assignee?.type === "team" ? (c.assignee.member?.id ?? null) : null,
+    participants: c.participants.filter((p) => p.type === "customer").map((p) => ({ id: personId(p), type: "customer" })),
+    source: { channel, subject: c.subject },
+    createdAt: c.created_at,
+    updatedAt: c.updated_at,
+    lastActivityAt: c.updated_at,
+    conversationParts: timeline.flatMap((entry) => partOf(entry, channel)),
+  };
+};
+
 const adminOf = (member: UserjotMember): FeaturebaseAdmin => ({ id: member.id, name: nameOf(member), email: member.email, profilePicture: member.avatar_url });
 
 export const userjotSource: ImportSourceDefinition = {
@@ -192,6 +269,17 @@ export const userjotSource: ImportSourceDefinition = {
       }
       throw error;
     };
+    /** Null for one deleted in UserJot since it was listed. */
+    const unlessGone = <T>(read: Promise<T>) =>
+      read.catch((error: unknown) => {
+        if (error instanceof UserjotError && error.status === 404) {
+          return null;
+        }
+        throw error;
+      });
+    // The people on the conversations read, by their contact id: a participant as their member, someone without a
+    // member (an email's sender, a visitor) as a lead by their address, as Featurebase's leads come.
+    const people = new Map<string, FeaturebaseContact>();
     const moreOf = (body: Members, cursor: string | null) => (body.members.length > 0 && body.next_cursor && body.next_cursor !== cursor ? body.next_cursor : null);
     return {
       checkCredential: () => get("workspace"),
@@ -200,6 +288,7 @@ export const userjotSource: ImportSourceDefinition = {
         // Its companies too: they're the part's last pages.
         contacts: () => Promise.all([get("members", { type: "user", limit: 1 }), get("companies", { limit: 1 })]),
         changelog: () => get("changelogs", { limit: 1 }),
+        inbox: () => get("conversations", { limit: 1 }),
         // It reads only what's here: nothing to check.
         avatars: async () => undefined,
       },
@@ -236,6 +325,44 @@ export const userjotSource: ImportSourceDefinition = {
             items.push(entryOf(entry, linked.requests.map((request) => request.id)));
           }
           return { items, next: from >= 0 && from + limit < entries.length ? JSON.stringify(keyOf(page.at(-1)!)) : null };
+        },
+        // Every status asked for, as the default leaves spam out: spam is counted as left out.
+        conversations: async (cursor, limit) => {
+          const body = await get<{ conversations: UserjotConversation[]; next_cursor: string | null }>("conversations", {
+            statuses: ["open", "resolved", "archived", "spam"],
+            limit,
+            cursor,
+          });
+          return { items: body.conversations.map((c) => conversationOf(c, [])), next: body.conversations.length > 0 && body.next_cursor !== cursor ? body.next_cursor : null };
+        },
+        // With its whole timeline, oldest first.
+        conversation: async (id) => {
+          const path = `conversations/${encodeURIComponent(id)}`;
+          const found = await unlessGone(get<{ conversation: UserjotConversation }>(path));
+          const timeline = found && (await unlessGone(all<"entries", UserjotEntry>(`${path}/timeline`, "entries", { types: ["message", "note"] })));
+          if (!found || !timeline) {
+            return null;
+          }
+          const c = found.conversation;
+          for (const p of c.participants.filter((p) => p.type === "customer")) {
+            people.set(personId(p), p.member ? userjotContact(p.member as UserjotMember) : { id: personId(p), type: "lead", email: p.email, name: p.name });
+          }
+          for (const { actor } of timeline.filter((entry) => entry.actor.type === "customer" && !people.has(personId(entry.actor)))) {
+            // One with a member is read as one (contact), for their traits.
+            if (!actor.member) {
+              people.set(personId(actor), { id: personId(actor), type: "lead", email: actor.email, name: actor.name });
+            }
+          }
+          return conversationOf(c, timeline);
+        },
+        // Someone on a conversation read, else a member.
+        contact: async (id) => {
+          const known = people.get(id);
+          if (known || id.startsWith(IDENTITY)) {
+            return known ?? null;
+          }
+          const found = await unlessGone(get<{ member: UserjotMember }>(`members/${encodeURIComponent(id)}`));
+          return found && userjotContact(found.member);
         },
         // A page is a companies' page, each with its first page of members; then, a page each, the further members of
         // those with more. The cursor, as JSON: the companies' page after it (false: none) and those with more members,

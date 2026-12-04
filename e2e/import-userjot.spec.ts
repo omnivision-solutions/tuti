@@ -7,7 +7,7 @@ import { checkpoints } from "./checkpoint";
 import { APP_URL, portalUrl } from "./env";
 import { createProject, signUp } from "./helpers";
 
-test("in Settings → Import from UserJot, a bad token is refused on its row, and a good one brings the team as invitations, the users with their traits and their companies, and the changelog", async ({ browser }, testInfo) => {
+test("in Settings → Import from UserJot, a bad token is refused on its row, and a good one brings the team as invitations, the users with their traits, their companies, the changelog and the inbox", async ({ browser }, testInfo) => {
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Pat Owner");
@@ -16,10 +16,10 @@ test("in Settings → Import from UserJot, a bad token is refused on its row, an
   await owner.getByRole("radio", { name: "UserJot", exact: true }).check();
   await expect(owner.getByRole("link", { name: /^Get your API key.*opens in a new tab/ })).toHaveAttribute("href", "https://feedback.userjot.com/help/articles/rest-api");
   // Only what this import brings so far.
-  for (const part of ["Feedback", "Help center", "Inbox"]) {
+  for (const part of ["Feedback", "Help center"]) {
     await expect(owner.getByRole("checkbox", { name: part, exact: true })).toHaveCount(0);
   }
-  for (const part of ["Team", "Contacts", "Changelog", "Profile pictures"]) {
+  for (const part of ["Team", "Contacts", "Changelog", "Inbox", "Profile pictures"]) {
     await owner.getByRole("checkbox", { name: part, exact: true }).check();
   }
   await checkpoint(owner, "settings-userjot");
@@ -36,7 +36,7 @@ test("in Settings → Import from UserJot, a bad token is refused on its row, an
   await key.fill(FAKE_USERJOT_KEY);
   await owner.getByRole("button", { name: "Start import" }).click();
   const status = owner.getByRole("status").filter({ hasText: "UserJot" });
-  await expect(status).toContainText("Imported from UserJot. 2 invitations, 3 contacts, 2 companies, 3 changelog entries, 2 images in the changelog, 1 profile picture brought across.", { timeout: 30_000 });
+  await expect(status).toContainText("Imported from UserJot. 2 invitations, 4 contacts, 2 companies, 3 changelog entries, 2 images in the changelog, 3 conversations, 1 attachment, 1 profile picture brought across. Left out: 1 conversation marked as spam; 1 attachment that couldn't be fetched.", { timeout: 30_000 });
   await checkpoint(owner, "settings-userjot-imported");
 
   // The customer, by their id in the team's app, with their traits.
@@ -53,4 +53,17 @@ test("in Settings → Import from UserJot, a bad token is refused on its row, an
   await expect(visitor.getByText("Faster sync")).toHaveCount(0);
   await expect(visitor.getByText("Login fix")).toHaveCount(0);
   await checkpoint(visitor, "portal-userjot-changelog");
+
+  // The inbox: Mira's conversation with the AI agent's reply as the AI's, the team's note and reply; spam left out.
+  await owner.goto(`/app/${slug}/inbox`);
+  await expect(owner.getByRole("link", { name: /^Spam/ })).toContainText("0");
+  // Snoozed there till 2099, so snoozed here.
+  await owner.getByRole("link", { name: /^Snoozed/ }).click();
+  await owner.getByRole("link", { name: /Exporting/ }).first().click();
+  await expect(owner.getByText("Yes: Settings → Export.", { exact: true })).toBeVisible();
+  await expect(owner.getByText("Mira is on the Pro plan.", { exact: true })).toBeVisible();
+  await expect(owner.getByText("It's under Settings → Export, as CSV.", { exact: true })).toBeVisible();
+  await checkpoint(owner, "app-userjot-inbox");
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(owner, "app-userjot-inbox-phone");
 });

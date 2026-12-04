@@ -244,3 +244,97 @@ test("changelog: an entry deleted in UserJot after its page was brought skips no
   expect(done.counts.changelogEntries).toEqual({ imported: 3, leftOut: {} });
   expect((await entriesOf()).map((entry) => entry.title)).toEqual(["Login fix", "Dark mode is here", "Faster sync"]);
 });
+
+const conversationsOf = () =>
+  prisma.conversation.findMany({
+    where: { projectId: project.id },
+    orderBy: { number: "asc" },
+    select: {
+      subject: true,
+      status: true,
+      origin: true,
+      snoozedUntil: true,
+      email: true,
+      user: { select: { name: true, ssoIdentity: { select: { email: true } } } },
+      assignee: { select: { name: true } },
+      heldBy: { select: { name: true } },
+      messages: {
+        orderBy: { createdAt: "asc" },
+        select: { author: true, note: true, channel: true, body: true, authorUser: { select: { name: true } }, attachments: { select: { filename: true, contentType: true } }, attachmentsDropped: true },
+      },
+    },
+  });
+
+test("inbox: conversations with their messages, notes and files, the AI agent's as the AI's, status, snooze and assignee; spam left out; nothing emailed; importing twice adds nothing", async () => {
+  const emailed = mailbox.emails.length;
+  // The admin is on the team here (by their verified address); the owner isn't.
+  // (One database a file: the changelog's test may have signed them up.)
+  const arlo = (await prisma.user.findUnique({ where: { email: "e2e-userjot-arlo@example.com" } })) ?? (await signUp("Arlo Here", "e2e-userjot-arlo@example.com"));
+  await prisma.teamMember.create({ data: { projectId: project.id, userId: arlo.id, role: "MEMBER" } });
+  const done = await importParts(["contacts", "inbox"]);
+  expect(done).toMatchObject({
+    state: "done",
+    error: null,
+    counts: {
+      // Sam, who wrote by email without a member there, came with their conversation.
+      contacts: { imported: 4 },
+      conversations: { imported: 3, leftOut: { "marked as spam": 1 } },
+      // The expired one couldn't be copied.
+      attachments: { imported: 1, leftOut: { "that couldn't be fetched": 1 } },
+    },
+  });
+  const conversations = await conversationsOf();
+  expect(conversations).toEqual([
+    {
+      subject: "Exporting",
+      // The team replied last.
+      status: "WAITING",
+      origin: "WIDGET",
+      snoozedUntil: new Date("2099-01-01T09:00:00.000Z"),
+      email: null,
+      user: { name: "Mira Fenwick", ssoIdentity: { email: "e2e-userjot-mira@example.com" } },
+      assignee: { name: "Arlo Here" },
+      heldBy: null,
+      // The handoff and the assignment aren't messages.
+      messages: [
+        { author: "USER", note: false, channel: "WIDGET", body: "Can I export?", authorUser: { name: "Mira Fenwick" }, attachments: [{ filename: "screenshot.png", contentType: "image/png" }], attachmentsDropped: 0 },
+        { author: "AI", note: false, channel: "WIDGET", body: "Yes: Settings → Export.", authorUser: null, attachments: [], attachmentsDropped: 0 },
+        { author: "TEAM", note: true, channel: "WIDGET", body: "Mira is on the Pro plan.", authorUser: { name: "Olive Owner" }, attachments: [], attachmentsDropped: 0 },
+        { author: "TEAM", note: false, channel: "WIDGET", body: "It's under Settings → Export, as CSV.", authorUser: { name: "Arlo Here" }, attachments: [], attachmentsDropped: 0 },
+      ],
+    },
+    {
+      subject: "Invoice",
+      status: "CLOSED",
+      origin: "EMAIL",
+      snoozedUntil: null,
+      email: null,
+      user: { name: "Sam Sender", ssoIdentity: { email: "e2e-userjot-sam@example.com" } },
+      assignee: null,
+      heldBy: null,
+      messages: [
+        { author: "USER", note: false, channel: "EMAIL", body: "Could you resend my invoice?", authorUser: { name: "Sam Sender" }, attachments: [], attachmentsDropped: 1 },
+        { author: "TEAM", note: false, channel: "EMAIL", body: "Here it is.", authorUser: { name: "Olive Owner" }, attachments: [], attachmentsDropped: 0 },
+      ],
+    },
+    {
+      subject: "Your trial",
+      status: "CLOSED",
+      origin: "EMAIL",
+      snoozedUntil: null,
+      email: null,
+      user: { name: "Tobias Quill", ssoIdentity: { email: "e2e-userjot-tobias@example.com" } },
+      assignee: null,
+      heldBy: null,
+      messages: [{ author: "TEAM", note: false, channel: "EMAIL", body: "How is your trial going?", authorUser: { name: "Olive Owner" }, attachments: [], attachmentsDropped: 0 }],
+    },
+  ]);
+  // Sam's address proves nothing: a lead, never matched to anyone by it.
+  expect(await prisma.importedRecord.count({ where: { projectId: project.id, kind: "lead", externalId: "identity:ident_sam sender" } })).toBe(1);
+  expect(mailbox.emails.length).toBe(emailed);
+
+  const again = await importParts(["contacts", "inbox"]);
+  expect(again.counts.conversations).toEqual({ imported: 0, leftOut: { "already brought across earlier": 3, "marked as spam": 1 } });
+  expect(again.counts.messages).toBeUndefined();
+  expect(await conversationsOf()).toEqual(conversations);
+});

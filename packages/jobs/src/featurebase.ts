@@ -310,6 +310,8 @@ export type FeaturebaseConversation = {
   id: string;
   title?: string | null;
   state: "open" | "closed" | "snoozed";
+  /** Marked as spam there: left out, counted. */
+  spam?: boolean;
   snoozedUntil?: string | null;
   adminAssigneeId?: string | null;
   participants?: { id: string; type: string }[] | null;

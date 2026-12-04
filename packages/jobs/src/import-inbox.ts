@@ -103,7 +103,7 @@ export async function conversationsPage(job: ImportJob, cursor: string | null): 
   // Closed ones older than Tuti keeps would be deleted by the daily history job: counted, not imported.
   const days = historyKeptDays();
   const tooOld = (c: FeaturebaseConversation) => c.state === "closed" && days !== null && lastActive(c).getTime() < Date.now() - days * DAY_MS;
-  const kept = items.filter((c) => !tooOld(c));
+  const kept = items.filter((c) => !tooOld(c) && !c.spam);
   const known = await recorded(prisma, job, kept.map((c) => c.id));
   const here = await broughtBefore(prisma, job, [...known.keys()]);
   const changed = (c: FeaturebaseConversation) => {
@@ -147,7 +147,11 @@ export async function conversationsPage(job: ImportJob, cursor: string | null): 
       if (already > 0) {
         tally(job.counts, "conversations", ALREADY_HERE, already);
       }
-      const old = items.length - kept.length;
+      const spam = items.filter((c) => c.spam).length;
+      if (spam > 0 && !again) {
+        tally(job.counts, "conversations", "marked as spam", spam);
+      }
+      const old = items.filter((c) => !c.spam && tooOld(c)).length;
       if (old > 0 && !again) {
         tally(job.counts, "conversations", `closed more than ${days} days ago, past what Tuti keeps`, old);
       }

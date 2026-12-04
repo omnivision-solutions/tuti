@@ -218,14 +218,15 @@ export const IMPORT_SOURCES = {
   },
   userjot: {
     name: "UserJot",
-    description: "Bring your team, users, their companies and changelog across with an API token.",
-    parts: ["team", "contacts", "changelog", "avatars"],
+    description: "Bring your team, users, their companies, changelog and inbox across with an API token.",
+    parts: ["team", "contacts", "changelog", "inbox", "avatars"],
     // Its companies are records of their own, with their members; its entries have authors.
     partDescriptions: {
       contacts: "Your users, with their traits, and their companies, as Users and Companies.",
       changelog: "Your entries, published at their dates (drafts and scheduled ones as drafts), with their covers, images and videos, by their first author; tags like New, Improved and Fixed become Tuti's. Nothing is emailed.",
+      inbox: "Your conversations with their messages, notes and files, your AI agent's replies as the AI's, who each is assigned to and snoozes; spam stays out. Nothing is emailed.",
     },
-    partBrings: { contacts: "Your users and their companies", changelog: "Your entries, with their covers and images" },
+    partBrings: { contacts: "Your users and their companies", changelog: "Your entries, with their covers and images", inbox: "Your conversations, with their notes and files" },
     credential: {
       kind: "key",
       // UserJot's help article on its API says where tokens are made.
