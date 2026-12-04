@@ -113,10 +113,6 @@ export function CommentForm({
         );
       }
       const details = guest === "ask" ? guestDetailsOf(formData) : undefined;
-      // The server's own check first, so what was typed isn't sent to be refused.
-      if (details && !guestEmailTaken(details)) {
-        return { error: t("guestEmailInvalid") };
-      }
       return client.comments.create
         .mutate({
           project: post!.project,
@@ -185,9 +181,24 @@ export function CommentForm({
   // or the switch ticks and then unticks), as the comments' Reply and Like, so an early click waits for them; and while
   // a comment is sent, as its box is, since the reset after it would undo a pick made meanwhile.
   const locked = !hydrated || pending || sent;
+  const kept = keepingFields(action);
 
   return (
-    <form {...keepingFields(action)} className="flex flex-col gap-2">
+    <form
+      {...kept}
+      onSubmit={(event) => {
+        // A guest's email by the server's own check first, on the field: refused there, it would only say so under the box.
+        if (guest === "ask" && !guestEmailTaken(guestDetailsOf(new FormData(event.currentTarget)))) {
+          event.preventDefault();
+          const email = event.currentTarget.elements.namedItem("guestEmail") as HTMLInputElement;
+          email.setCustomValidity(t("guestEmailInvalid"));
+          email.reportValidity();
+          return;
+        }
+        kept.onSubmit(event);
+      }}
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="postId" value={postId} />
       {replyTo && <input type="hidden" name="replyTo" value={replyTo} />}
       {/* The team's form: a reply (to everyone who sees the post) or an internal note, picked above the box. */}

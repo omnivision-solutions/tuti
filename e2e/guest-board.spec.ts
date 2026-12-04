@@ -73,8 +73,15 @@ test("a guest comments and votes on a post's page, asked for a name and email on
   const guest = await newPerson(browser, portalUrl(slug));
   await guest.goto("/feedback/feature-requests/dark-mode-1");
   await guest.getByRole("textbox", { name: "Comment" }).fill("Me too, please");
+  // Images too, as anyone signed in.
+  await expect(guest.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name: "Image" })).toBeVisible();
   await guest.getByLabel("Name (optional)").fill("Sam Guest");
-  await guest.getByLabel("Email (optional)").fill("e2e-sam@example.com");
+  // An address the server would refuse is refused on the field, before sending.
+  const email = guest.getByLabel("Email (optional)");
+  await email.fill("e2e-sam@localhost");
+  await guest.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(email).toHaveJSProperty("validationMessage", "Enter a valid email");
+  await email.fill("e2e-sam@example.com");
   await checkpoint(guest, "comment-as-guest");
   await guest.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(guest.getByText("Sent for approval")).toBeVisible();
