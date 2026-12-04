@@ -282,6 +282,8 @@ export type FeaturebaseChangelog = {
   commentCount?: number;
   /** The posts it ships, by their ids in the source (Canny links them; Featurebase's list doesn't say). */
   postIds?: string[] | null;
+  /** Who wrote it, an admin of the source's (adminMember); none: whoever started the import (Featurebase's list doesn't say). */
+  author?: { id: string; name?: string | null; email?: string | null } | null;
   createdAt?: string | null;
   updatedAt?: string | null;
 };

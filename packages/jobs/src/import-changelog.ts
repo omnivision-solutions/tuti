@@ -6,7 +6,7 @@ import { MAX_ENTRY_LENGTH } from "@tuti/shared";
 import type { FeaturebaseChangelog } from "./featurebase";
 import { MEDIA_LEFT_OUT } from "./import-docs";
 import { mediaImporter } from "./import-media";
-import { ALREADY_HERE, type ImportJob, type StepPage, tally } from "./imports";
+import { adminMember, ALREADY_HERE, type ImportJob, loadAdmins, type StepPage, tally } from "./imports";
 
 /**
  * The changelog from Featurebase (docs/plan.md, Switching from Featurebase): the entries everyone may see, in date order
@@ -144,6 +144,10 @@ export async function changelogPage(job: ImportJob, cursor: string | null): Prom
     done++;
   }
   const items = rest.slice(0, done);
+  // Their authors are looked up in the page's transaction: the source's admins read before it.
+  if (items.some((entry) => entry.author && copied.has(entry.id))) {
+    await loadAdmins(job);
+  }
   return {
     next:
       done < rest.length
@@ -189,7 +193,8 @@ export async function changelogPage(job: ImportJob, cursor: string | null): Prom
             coverId: cover && "mediaId" in cover ? cover.mediaId : null,
             // Moved back to a draft since, too: publishing it here mustn't email it again.
             subscribersEmailedAt: entry.emailSentToSubscribers ? date : null,
-            createdById: job.startedById,
+            // Its author there: the team member, or their placeholder (UserJot's first author; its others aren't kept).
+            createdById: entry.author ? (await adminMember(tx, job, entry.author.id, entry.author)).userId : job.startedById,
             createdAt: dateOf(entry.createdAt) ?? date,
             updatedAt: dateOf(entry.updatedAt) ?? date,
           },

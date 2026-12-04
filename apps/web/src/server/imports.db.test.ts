@@ -637,7 +637,7 @@ test("a Featurebase admin is the team member with their verified email, else a p
   expect(await prisma.user.findUniqueOrThrow({ where: { id: gone.userId } })).toMatchObject({ name: "Gil Gone", placeholderFor: null });
 });
 
-/** A placeholder for the fixtures' former admin, who wrote a post and a comment, voted for two posts, and held four conversations. */
+/** A placeholder for the fixtures' former admin, who wrote a post, a comment and a changelog entry, voted for two posts, and held four conversations. */
 async function placeholderWithHistory() {
   const job = await pageJob();
   const { userId: placeholder } = await inPage((tx) => adminMember(tx, job, "65f0000000000000000000a2"));
@@ -646,6 +646,7 @@ async function placeholderWithHistory() {
     [1, 2].map((number) => prisma.post.create({ data: { projectId: project.id, boardId: board, authorId: number === 1 ? placeholder : owner.id, number, title: `Post ${number}` } })),
   );
   await prisma.comment.create({ data: { projectId: project.id, postId: both!.id, authorId: placeholder, body: "Thanks!" } });
+  await prisma.changelogEntry.create({ data: { projectId: project.id, number: 1, title: "Dark mode", createdById: placeholder } });
   await prisma.vote.createMany({ data: [theirs!, both!].map((post) => ({ projectId: project.id, postId: post.id, userId: placeholder })) });
   await prisma.post.updateMany({ where: { projectId: project.id }, data: { voteCount: 1 } });
   const conversations = await Promise.all(
@@ -708,6 +709,7 @@ test("a placeholder's admin who joins the team takes over what they wrote, their
     [theirs, both].map((post) => ({ postId: post.id, userId: joiner.id })).sort((a, b) => (a.postId < b.postId ? -1 : 1)),
   );
   expect(await prisma.comment.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ authorId: joiner.id });
+  expect(await prisma.changelogEntry.findFirstOrThrow({ where: { projectId: project.id } })).toMatchObject({ createdById: joiner.id });
   const after = await prisma.conversation.findMany({ where: { projectId: project.id }, orderBy: { number: "asc" }, select: { number: true, assigneeId: true, heldById: true } });
   expect(after).toEqual([
     { number: kept!.number, assigneeId: teammate.id, heldById: null },

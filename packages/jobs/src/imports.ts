@@ -746,6 +746,7 @@ export async function handOverPlaceholders(tx: Tx, projectId: string, userId: st
     await tx.postNote.updateMany({ where: { authorId: from }, data: { authorId: userId } });
     await tx.media.updateMany({ where: { uploaderId: from }, data: { uploaderId: userId } });
     await tx.article.updateMany({ where: { createdById: from }, data: { createdById: userId } });
+    await tx.changelogEntry.updateMany({ where: { createdById: from }, data: { createdById: userId } });
     await tx.articleRevision.updateMany({ where: { authorId: from }, data: { authorId: userId } });
     await tx.conversationMessage.updateMany({ where: { authorId: from }, data: { authorId: userId } });
     // The conversations they held, if nobody was assigned since (new code clears heldById on any change of assignee,

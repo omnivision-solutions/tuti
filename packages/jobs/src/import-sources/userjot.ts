@@ -1,4 +1,7 @@
-import type { FeaturebaseAdmin, FeaturebaseContact, Page } from "../featurebase";
+import { parseVideoUrl, videoEmbedUrl } from "@tuti/content";
+import { marked } from "marked";
+
+import type { FeaturebaseAdmin, FeaturebaseChangelog, FeaturebaseContact, Page } from "../featurebase";
 import type { ImportCompany, ImportSourceDefinition } from "./index";
 import { retryAfterMs } from "./website";
 
@@ -111,6 +114,48 @@ export const userjotContact = (member: UserjotMember): FeaturebaseContact => ({
   customFields: member.traits,
 });
 
+/** A changelog entry (GET /changelogs), with its first author and its tags. */
+type UserjotChangelog = {
+  id: string;
+  title: string;
+  body: string;
+  cover: { url: string } | null;
+  status: "draft" | "published";
+  publish_at: string;
+  created_at: string;
+  updated_at: string;
+  tags: { id: string; name: string }[];
+  authors: UserjotMember[];
+};
+
+/** Its Markdown as HTML: a video embed, a link to it alone on its line, as an embed (htmlToContent makes it Tuti's). */
+export const userjotMarkdown = (body: string) =>
+  marked.parse(
+    body.replace(/^[ \t]*\[[^\]\n]*\]\(([^)\s]+)\)[ \t]*$/gm, (line, url: string) => {
+      const video = parseVideoUrl(url);
+      return video ? `<iframe src="${videoEmbedUrl(video)}"></iframe>` : line;
+    }),
+    { async: false },
+  );
+
+/** Its linked requests, `postIds`, as "Shipped in"; one published for later (scheduled) comes as a draft. */
+const entryOf = (entry: UserjotChangelog, requestIds: string[]): FeaturebaseChangelog => {
+  const [author] = entry.authors;
+  return {
+    id: entry.id,
+    title: entry.title,
+    content: userjotMarkdown(entry.body),
+    featuredImage: entry.cover?.url ?? null,
+    date: entry.publish_at,
+    state: entry.status === "published" && Date.parse(entry.publish_at) <= Date.now() ? "live" : "draft",
+    categories: entry.tags,
+    postIds: requestIds,
+    author: author ? { id: author.id, name: nameOf(author), email: author.email } : null,
+    createdAt: entry.created_at,
+    updatedAt: entry.updated_at,
+  };
+};
+
 const adminOf = (member: UserjotMember): FeaturebaseAdmin => ({ id: member.id, name: nameOf(member), email: member.email, profilePicture: member.avatar_url });
 
 export const userjotSource: ImportSourceDefinition = {
@@ -142,6 +187,7 @@ export const userjotSource: ImportSourceDefinition = {
       }
       throw error;
     };
+    let changelogs: UserjotChangelog[] | null = null;
     const moreOf = (body: Members, cursor: string | null) => (body.members.length > 0 && body.next_cursor && body.next_cursor !== cursor ? body.next_cursor : null);
     return {
       checkCredential: () => get("workspace"),
@@ -149,6 +195,7 @@ export const userjotSource: ImportSourceDefinition = {
         team: () => get("members", { type: "admin", limit: 1 }),
         // Its companies too: they're the part's last pages.
         contacts: () => Promise.all([get("members", { type: "user", limit: 1 }), get("companies", { limit: 1 })]),
+        changelog: () => get("changelogs", { limit: 1 }),
         // It reads only what's here: nothing to check.
         avatars: async () => undefined,
       },
@@ -160,6 +207,26 @@ export const userjotSource: ImportSourceDefinition = {
         contacts: async (cursor) => {
           const body = await get<{ members: UserjotMember[]; next_cursor: string | null }>("members", { type: "user", limit: PAGE, cursor });
           return { items: body.members.map(userjotContact), next: body.members.length > 0 && body.next_cursor !== cursor ? body.next_cursor : null };
+        },
+        changelog: async (cursor, limit) => {
+          // ponytail: its list promises no order, so every entry is read once per connection and sorted oldest first
+          // (by publish_at); read them by date if a changelog grows to thousands.
+          changelogs ??= (await all<"changelogs", UserjotChangelog>("changelogs", "changelogs")).sort(
+            (a, b) => Date.parse(a.publish_at) - Date.parse(b.publish_at) || a.id.localeCompare(b.id),
+          );
+          const from = Number(cursor ?? 0);
+          const items: FeaturebaseChangelog[] = [];
+          // One at a time, not all at once against its rate limit; one deleted since links nothing.
+          for (const entry of changelogs.slice(from, from + limit)) {
+            const linked = await get<{ requests: { id: string }[] }>(`changelogs/${encodeURIComponent(entry.id)}/requests`).catch((error: unknown) => {
+              if (error instanceof UserjotError && error.status === 404) {
+                return { requests: [] };
+              }
+              throw error;
+            });
+            items.push(entryOf(entry, linked.requests.map((request) => request.id)));
+          }
+          return { items, next: from + limit < changelogs.length ? String(from + limit) : null };
         },
         // A page is a companies' page, each with its first page of members; then, a page each, the further members of
         // those with more. The cursor, as JSON: the companies' page after it (false: none) and those with more members,

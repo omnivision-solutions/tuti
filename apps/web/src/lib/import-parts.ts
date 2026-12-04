@@ -218,13 +218,15 @@ export const IMPORT_SOURCES = {
   },
   userjot: {
     name: "UserJot",
-    description: "Bring your team, users and their companies across with an API token.",
-    parts: ["team", "contacts", "avatars"],
-    // Its companies are records of their own, with their members.
+    description: "Bring your team, users, their companies and changelog across with an API token.",
+    parts: ["team", "contacts", "changelog", "avatars"],
+    // Its companies are records of their own, with their members; its entries have authors.
     partDescriptions: {
       contacts: "Your users, with their traits, and their companies, as Users and Companies.",
+      changelog:
+        "Your entries, published at their dates (drafts and scheduled ones as drafts), with their covers, images and videos, by their first author; tags like New, Improved and Fixed become Tuti's, and each is linked to the posts it shipped (a published one only to those already completed) when Feedback comes in with it or before. Nothing is emailed.",
     },
-    partBrings: { contacts: "Your users and their companies" },
+    partBrings: { contacts: "Your users and their companies", changelog: "Your entries, with their covers and images" },
     credential: {
       kind: "key",
       // UserJot's help article on its API says where tokens are made.
