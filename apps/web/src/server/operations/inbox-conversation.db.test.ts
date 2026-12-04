@@ -63,11 +63,13 @@ test("inbox.conversation says which linked posts the person voted for or posted 
     titles.map((title, k) => prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: k + 1, title, body: "" } })),
   );
   const { id } = await prisma.conversation.create({ data: { projectId: project.id, number: 1, subject: "Ideas", userId: sam.id, origin: "WIDGET" } });
-  const vote = (k: number, createdAt?: Date) => prisma.vote.create({ data: { postId: posts[k]!.id, userId: sam.id, projectId: project.id, createdAt } });
-  // Zapier: their vote from yesterday, before the card, which left it as it was.
-  await vote(7, new Date(Date.now() - 86_400_000));
+  // Every card offered at `offered`; each vote dated against it.
+  const offered = new Date("2026-01-02T00:00:00Z");
+  const vote = (k: number, createdAt: Date) => prisma.vote.create({ data: { postId: posts[k]!.id, userId: sam.id, projectId: project.id, createdAt } });
+  // Zapier: their vote from the day before, before the card, which left it as it was.
+  await vote(7, new Date("2026-01-01T00:00:00Z"));
   const told = { board: "Feature requests", told: true };
-  const card = (aiCard: object) => prisma.conversationMessage.create({ data: { projectId: project.id, conversationId: id, author: "AI", channel: "WIDGET", body: "Add your vote?", aiCard } });
+  const card = (aiCard: object) => prisma.conversationMessage.create({ data: { projectId: project.id, conversationId: id, author: "AI", channel: "WIDGET", body: "Add your vote?", aiCard, createdAt: offered } });
   const voteCard = (k: number, done = true) => card({ kind: "vote", postId: posts[k]!.id, title: titles[k], ...told, ...(done && { done: { postId: posts[k]!.id } }) });
   const postCard = (k: number) => card({ kind: "post", title: titles[k], boardId: project.boards[0]!.id, tagIds: [], ...told, done: { postId: posts[k]!.id } });
   await voteCard(0);
@@ -78,8 +80,9 @@ test("inbox.conversation says which linked posts the person voted for or posted 
   await voteCard(4);
   await postCard(5);
   await voteCard(7);
-  // Their votes through the cards (and on their own posts); the one on Webhooks taken back.
-  for (const k of [0, 2, 5]) await vote(k);
+  // Their votes through the cards (and on their own posts), one as the card was offered; the one on Webhooks taken back.
+  await vote(0, offered);
+  for (const k of [2, 5]) await vote(k, new Date("2026-01-02T00:01:00Z"));
   await prisma.conversationPost.createMany({ data: [0, 2, 3, 4, 5, 7].map((k) => ({ conversationId: id, postId: posts[k]!.id })) });
   // The team merges the voted post, and their post, into others: the links, and the votes, move with them.
   const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
