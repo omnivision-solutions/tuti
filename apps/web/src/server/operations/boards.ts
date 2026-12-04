@@ -366,15 +366,16 @@ export const feedbackSettings = defineOperation({
     .describe("Feedback's settings, as changed"),
   example: { moderation: "guests", holdComments: true },
   run: async ({ projectId }, input) => {
-    // A private portal takes no guests (authorize refuses them there whatever this says), so they aren't turned on there.
-    if (input.guests && (await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { portalAccess: true } })).portalAccess === "PRIVATE") {
+    // A private portal takes no guests (authorize refuses them there whatever this says), so they aren't turned on there:
+    // in the write itself, so a portal made private meanwhile (portal.update turns guests off as it does) can't be missed.
+    const { count } = await prisma.project.updateMany({
+      where: { id: projectId, ...(input.guests && { portalAccess: { not: "PRIVATE" } }) },
+      data: { guestsOn: input.guests, moderation: input.moderation && MODERATION[input.moderation], moderateComments: input.holdComments },
+    });
+    if (!count) {
       throw new OperationError(409, "private_portal", "Guests can't post or vote on a private portal");
     }
-    const project = await prisma.project.update({
-      where: { id: projectId },
-      data: { guestsOn: input.guests, moderation: input.moderation && MODERATION[input.moderation], moderateComments: input.holdComments },
-      select: { guestsOn: true, moderation: true, moderateComments: true },
-    });
+    const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { guestsOn: true, moderation: true, moderateComments: true } });
     return { guests: project.guestsOn, moderation: moderationName(project.moderation), holdComments: project.moderateComments };
   },
 });

@@ -105,6 +105,8 @@ export const updatePortal = defineOperation({
       where: { id: projectId },
       data: {
         ...(input.access && { portalAccess: input.access === "private" ? "PRIVATE" : "PUBLIC" }),
+        // A private portal takes no guests: off with it, so making it public again doesn't bring them back.
+        ...(input.access === "private" && { guestsOn: false }),
         ...(input.home && { portalHome: input.home.toUpperCase() as Uppercase<PortalHomePage> }),
       },
     });
