@@ -213,7 +213,9 @@ export const userjotSource: ImportSourceDefinition = {
           const order = (a: [string, string], b: [string, string]) => Date.parse(a[0]) - Date.parse(b[0]) || a[1].localeCompare(b[1]);
           const keyOf = (entry: UserjotChangelog): [string, string] => [entry.publish_at, entry.id];
           const entries = (await all<"changelogs", UserjotChangelog>("changelogs", "changelogs")).sort((a, b) => order(keyOf(a), keyOf(b)));
-          // The cursor is the last entry read (its date and id): those after it, so one deleted or moved before it since skips none.
+          // The cursor is the last entry read (its date and id): those after it, so one deleted since skips none.
+          // ponytail: one not yet brought that the team re-dates to before the cursor mid-import is missed (importing
+          // again brings it); hand back what sorts before the cursor on the last page if that ever matters.
           const after = cursor ? (JSON.parse(cursor) as [string, string]) : null;
           const from = after ? entries.findIndex((entry) => order(keyOf(entry), after) > 0) : 0;
           const page = from < 0 ? [] : entries.slice(from, from + limit);
