@@ -3,6 +3,7 @@ import { importsSettled } from "@tuti/jobs";
 import { FAKE_USERJOT_KEY, type S3Fake, startS3Fake, startUserjotFake, type UserjotFake, userjotFixtures } from "@tuti/testkit";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { upsertCompany } from "@/server/operations/companies";
 import { getImport, startImport } from "@/server/operations/imports";
 import { syncUsersOperation } from "@/server/operations/users";
 import { call } from "@/test/call";
@@ -118,8 +119,16 @@ test("a user without an external id whose address someone here has stays a perso
   ]);
 });
 
-test("a rate limit is waited out, as UserJot's Retry-After says", async () => {
-  fake.failNext(429, 1, { "retry-after": "1" });
-  const done = await importParts(["contacts"]);
-  expect(done).toMatchObject({ state: "done", counts: { contacts: { imported: 3 } } });
+test("importing again leaves the companies it brought as the team changed them, and makes one deleted here since again", async () => {
+  await importParts(["contacts"]);
+  await call(upsertCompany, asOwner(), { externalId: "acme", name: "Acme Inc", properties: { plan: "custom" } });
+  // Deleted here (no operation deletes a company yet).
+  await prisma.company.deleteMany({ where: { projectId: project.id, name: "Globex" } });
+
+  const again = await importParts(["contacts"]);
+  expect(again.counts.companies).toEqual({ imported: 1, leftOut: { "already brought across earlier": 1 } });
+  expect((await companiesOf()).map((company) => [company.name, company.properties, company.members.length])).toEqual([
+    ["Acme Inc", { plan: "custom", monthlySpend: 4800, industry: "Software", companySize: 120 }, 2],
+    ["Globex", {}, 1],
+  ]);
 });

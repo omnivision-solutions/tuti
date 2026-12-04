@@ -150,25 +150,26 @@ export const userjotSource: ImportSourceDefinition = {
           return { items: body.members.map(userjotContact), next: body.members.length > 0 && body.next_cursor !== cursor ? body.next_cursor : null };
         },
         // A page is one company with a page of its members; the cursor where it got to: the companies' page, the
-        // company there (by its id) and its members' cursor, as JSON.
+        // company there (its id and place) and its members' cursor, as JSON.
         companies: async (cursor): Promise<Page<ImportCompany>> => {
-          const [at, id, after] = (cursor ? JSON.parse(cursor) : [null, null, null]) as [string | null, string | null, string | null];
+          const [at, id, place, after] = (cursor ? JSON.parse(cursor) : [null, null, 0, null]) as [string | null, string | null, number, string | null];
           if (companies?.cursor !== at) {
             companies = { cursor: at, page: get("companies", { limit: PAGE, cursor: at }) };
           }
           const page = await companies.page;
-          // One gone since the last page: its members' cursor means nothing for the next.
-          const found = id === null ? 0 : page.companies.findIndex((company) => company.id === id);
-          const i = found < 0 ? 0 : found;
+          // One gone since the last page: the one now in its place is next, its members from their start.
+          const found = id === null ? -1 : page.companies.findIndex((company) => company.id === id);
+          const i = found < 0 ? place : found;
+          const from = found < 0 ? null : after;
           const company = page.companies[i];
           const following = page.companies.length > 0 && page.next_cursor !== at ? page.next_cursor : null;
           if (!company) {
-            return { items: [], next: following && JSON.stringify([following, null, null]) };
+            return { items: [], next: following && JSON.stringify([following, null, 0, null]) };
           }
-          const members = await get<{ members: UserjotMember[]; next_cursor: string | null }>(`companies/${encodeURIComponent(company.id)}/members`, { limit: PAGE, cursor: found < 0 ? null : after });
-          const more = members.members.length > 0 && members.next_cursor && members.next_cursor !== after ? members.next_cursor : null;
+          const members = await get<{ members: UserjotMember[]; next_cursor: string | null }>(`companies/${encodeURIComponent(company.id)}/members`, { limit: PAGE, cursor: from });
+          const more = members.members.length > 0 && members.next_cursor && members.next_cursor !== from ? members.next_cursor : null;
           const then = page.companies[i + 1];
-          const next = more ? [at, company.id, more] : then ? [at, then.id, null] : following ? [following, null, null] : null;
+          const next = more ? [at, company.id, i, more] : then ? [at, then.id, i + 1, null] : following ? [following, null, 0, null] : null;
           return {
             items: [
               {
@@ -177,7 +178,7 @@ export const userjotSource: ImportSourceDefinition = {
                 name: company.name,
                 domain: company.domain,
                 properties: company.traits,
-                first: found < 0 || after === null,
+                first: from === null,
                 memberIds: members.members.map((member) => member.id),
               },
             ],

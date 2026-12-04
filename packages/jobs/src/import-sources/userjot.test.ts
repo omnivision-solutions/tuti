@@ -70,3 +70,16 @@ test("companies come one a page with a page of their members, every company and 
     ["Globex", true, ["mem_juno"]],
   ]);
 });
+
+test("a company deleted in UserJot between pages: the one in its place is next, from its first members", async () => {
+  fake.fixtures.companies.push({ id: "co_initech", external_id: null, name: "Initech", domain: null, logo_url: null, traits: {}, created_at: "2025-01-01T00:00:00.000Z" });
+  fake.fixtures.companyMembers.co_initech = ["mem_juno"];
+  fake.pageSize = 3;
+  // Each page connects again, as an import's do.
+  const first = await readers().companies!(null);
+  expect(first.items.map((company) => company.name)).toEqual(["Acme"]);
+  fake.fixtures.companies.splice(1, 1);
+  const second = await readers().companies!(first.next);
+  expect(second.items.map((company) => [company.name, company.first, company.memberIds])).toEqual([["Initech", true, ["mem_juno"]]]);
+  expect(second.next).toBeNull();
+});

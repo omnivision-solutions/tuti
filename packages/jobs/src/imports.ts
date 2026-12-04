@@ -584,30 +584,38 @@ async function contactsPage(job: ImportJob, cursor: string | null): Promise<Step
  * Each company as the companies API writes it (saveCompany: by its external id, else its name; its domain and
  * properties), and its members the contacts step brought put at it as the API puts them (source API); members it
  * didn't bring (the team, people not in the contacts' list) are left out. A company is remembered (ImportedRecord
- * "company"), so importing again counts it as already here, and its memberships are only added, never twice.
+ * "company"): one an earlier import (or page) brought isn't written again, so what the team changed since stays, and
+ * only its new members are added; one deleted here since is made again.
  */
 async function importCompanies(tx: Tx, job: ImportJob, companies: ImportCompany[]) {
   for (const company of companies) {
-    const name = company.name.trim().slice(0, MAX_PROPERTY_TEXT);
-    if (!name) {
+    const record = await tx.importedRecord.findFirst({ where: { projectId: job.projectId, source: job.source, kind: "company", externalId: company.id }, select: { id: true, localId: true } });
+    let id = record && (await tx.company.findFirst({ where: { id: record.localId, projectId: job.projectId }, select: { id: true } }))?.id;
+    if (id) {
       if (company.first) {
-        tally(job.counts, "companies", "without a name");
-      }
-      continue;
-    }
-    const domain = company.domain?.trim().toLowerCase();
-    const { id } = await saveCompany(tx, job.projectId, {
-      id: company.externalId?.trim() || undefined,
-      name,
-      domain: domain && domain.length <= 253 && COMPANY_DOMAIN.test(domain) ? domain : undefined,
-      properties: Object.fromEntries(Object.entries(propertyChanges(company.properties)).filter(([, value]) => value !== null)),
-    });
-    if (company.first) {
-      const known = await tx.importedRecord.findFirst({ where: { projectId: job.projectId, source: job.source, kind: "company", externalId: company.id }, select: { id: true } });
-      if (known) {
         tally(job.counts, "companies", ALREADY_HERE);
-      } else {
-        await tx.importedRecord.create({ data: { projectId: job.projectId, source: job.source, kind: "company", externalId: company.id, localId: id } });
+      }
+    } else {
+      const name = company.name.trim().slice(0, MAX_PROPERTY_TEXT);
+      if (!name) {
+        if (company.first) {
+          tally(job.counts, "companies", "without a name");
+        }
+        continue;
+      }
+      const domain = company.domain?.trim().toLowerCase();
+      ({ id } = await saveCompany(tx, job.projectId, {
+        id: company.externalId?.trim() || undefined,
+        name,
+        domain: domain && domain.length <= 253 && COMPANY_DOMAIN.test(domain) ? domain : undefined,
+        properties: Object.fromEntries(Object.entries(propertyChanges(company.properties)).filter(([, value]) => value !== null)),
+      }));
+      // Deleted here since: remembered as the company made now.
+      if (record) {
+        await tx.importedRecord.delete({ where: { id: record.id } });
+      }
+      await tx.importedRecord.create({ data: { projectId: job.projectId, source: job.source, kind: "company", externalId: company.id, localId: id } });
+      if (company.first) {
         tally(job.counts, "companies", null);
       }
     }
