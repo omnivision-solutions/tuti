@@ -86,6 +86,14 @@ test("reading again replaces a source's sections in one go; a read that fails ke
   expect(await sourceOf(id)).toMatchObject({ state: "FAILED", pages: 6 });
   expect(await chunksOf(id)).toEqual(first);
 
+  // A page failing for a while (a 503, after its retries): the read fails rather than a short one replacing the whole one.
+  site.failing.set("/docs/billing/plans", 503);
+  await call(readKnowledgeAgain, asOwner(), { id });
+  await knowledgeReadsSettled();
+  expect(await sourceOf(id)).toMatchObject({ state: "FAILED", error: `${new URL(site.origin).hostname} answered 503.`, pages: 6 });
+  expect(await chunksOf(id)).toEqual(first);
+  site.failing.clear();
+
   // A page gone since: the next read's sections replace all of the old ones.
   site.failing.set("/docs/billing/refunds", 404);
   await call(readKnowledgeAgain, asOwner(), { id });
@@ -151,9 +159,60 @@ test("the weekly job reads again websites last read a week ago, not files nor we
   await knowledgeReadsSettled();
 
   expect(await sourceOf(due.id)).toMatchObject({ state: "READY", pages: 6 });
-  expect((await sourceOf(due.id)).readAt!.getTime()).toBeGreaterThan(Date.now() - 60_000);
+  expect((await sourceOf(due.id)).readAt!.getTime()).toBeGreaterThan(due.readAt!.getTime());
   expect(await sourceOf(recent.id)).toMatchObject({ readAt: recent.readAt, pages: 0 });
   expect(await sourceOf(file.id)).toMatchObject({ readAt: file.readAt });
+});
+
+test("one read of a source at a time: Read again while one holds it starts none, and a read whose hold is gone writes nothing", async () => {
+  const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "held", url: site.url, state: "READING", readingSince: new Date() } });
+
+  await call(readKnowledgeAgain, asOwner(), { id: source.id });
+  await knowledgeReadsSettled();
+  expect(site.requests).toEqual([]);
+  expect(await sourceOf(source.id)).toMatchObject({ state: "READING", pages: 0 });
+
+  // A read started under an earlier hold (since taken over by this one), then one whose source is removed.
+  await handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: new Date(Date.now() - 3_600_000).toISOString() }, log);
+  const { readingSince } = await prisma.knowledgeSource.findUniqueOrThrow({ where: { id: source.id } });
+  await call(removeKnowledge, asOwner(), { id: source.id });
+  await handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: readingSince!.toISOString() }, log);
+  expect(site.requests).toEqual([]);
+  expect(await prisma.knowledgeChunk.count({ where: { projectId: project.id } })).toBe(0);
+});
+
+test("a read that died holding its source is failed by the hourly job, a file's too, and a website's is read again", async () => {
+  const hourAgo = new Date(Date.now() - 61 * 60_000);
+  const file = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "FILE", name: "notes.txt", state: "READING", readingSince: hourAgo } });
+  const website = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READING", readingSince: hourAgo } });
+
+  await handlers.knowledgeReadsDue({}, log);
+  await knowledgeReadsSettled();
+
+  expect(await sourceOf(file.id)).toMatchObject({ state: "FAILED", error: "Tuti couldn't finish reading it. Try again." });
+  expect(await sourceOf(website.id)).toMatchObject({ state: "READY", pages: 6 });
+});
+
+test("the same website or file twice is refused", async () => {
+  const media = await prisma.media.create({ data: { projectId: project.id, uploaderId: owner.id, size: 20, status: "READY", filename: "notes.txt" } });
+  s3.objects.set(fileKey(media.id), { body: Buffer.from("Open on weekdays."), contentType: "text/plain" });
+  await addWebsite();
+  await call(addKnowledgeFile, asOwner(), { mediaId: media.id });
+  await knowledgeReadsSettled();
+
+  await expect(call(addKnowledgeWebsite, asOwner(), { url: site.url })).rejects.toMatchObject({ status: 409 });
+  await expect(call(addKnowledgeFile, asOwner(), { mediaId: media.id })).rejects.toMatchObject({ status: 409 });
+  expect(await prisma.knowledgeSource.count({ where: { projectId: project.id } })).toBe(2);
+});
+
+test("a source whose read couldn't be started is added, failed, for Read again", async () => {
+  // Jobs on Hatchet, which isn't set up here: queuing the read fails.
+  vi.stubEnv("JOBS_DRIVER", "hatchet");
+  vi.stubEnv("HATCHET_CLIENT_TOKEN", "");
+  const { source } = await call(addKnowledgeWebsite, asOwner(), { url: site.url });
+
+  expect(source).toMatchObject({ state: "FAILED", error: "Tuti couldn't start reading it. Try again." });
+  expect(await sourceOf(source.id)).toMatchObject({ state: "FAILED" });
 });
 
 test("a website at a private address is refused", async () => {

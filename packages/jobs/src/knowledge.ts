@@ -87,17 +87,22 @@ export async function startKnowledgeRead(sourceId: string): Promise<boolean> {
 }
 
 /**
- * Each hour: starts the read of websites last read a week ago (or never), that no read holds, the longest unread first;
- * files aren't read again. One that fails to start stops none of the others.
+ * Each hour: a read that died holding its source (dropped from the queue, out of time, its worker stopped) is failed, so
+ * the source says so; then starts the read of websites last read a week ago (or never), that no read holds, the longest
+ * unread first; files aren't read again. One that fails to start stops none of the others.
  */
 export async function knowledgeReadsDue(log: JobLogger): Promise<JobResult> {
   const now = Date.now();
+  const { count: died } = await prisma.knowledgeSource.updateMany({
+    where: { readingSince: { lt: new Date(now - READ_STALE_MS) } },
+    data: { state: "FAILED", error: "Tuti couldn't finish reading it. Try again.", readingSince: null },
+  });
   const due = await prisma.knowledgeSource.findMany({
     where: {
       kind: "WEBSITE",
       AND: [
         { OR: [{ readAt: null }, { readAt: { lt: new Date(now - READ_EVERY_MS) } }] },
-        { OR: [{ readingSince: null }, { readingSince: { lt: new Date(now - READ_STALE_MS) } }] },
+        { readingSince: null },
       ],
     },
     orderBy: [{ readAt: { sort: "asc", nulls: "first" } }, { id: "asc" }],
@@ -113,7 +118,7 @@ export async function knowledgeReadsDue(log: JobLogger): Promise<JobResult> {
       log.warn(`Starting knowledge source ${id}'s read failed: ${String(error)}`);
     }
   }
-  return { started, failed };
+  return { started, failed, died };
 }
 
 type Page = { page: string; title: string; doc: Doc };
@@ -124,7 +129,7 @@ async function htmlDoc(html: string): Promise<Doc> {
   return "error" in content ? fromPlainText((await htmlText(html)).text) : content.doc;
 }
 
-/** A website's start page and the pages found under it, MAX_KNOWLEDGE_PAGES at most; a page that can't be read is left out. */
+/** A website's start page and the pages found under it, MAX_KNOWLEDGE_PAGES at most; a page that's gone is left out. */
 async function readWebsite(address: string): Promise<Page[]> {
   const deadline = Date.now() + knowledgeRead.budgetMs;
   // Its start page is read as well as the pages found (which never include it); some found may be gone.
@@ -145,11 +150,12 @@ async function readWebsite(address: string): Promise<Page[]> {
     try {
       article = await reader.article(id, null, 0);
     } catch (error) {
-      // Out of time, or asked to wait: what's read so far is kept. Anything else is this page's alone.
-      if (error instanceof SiteError && (error.reason === "late" || error.reason === "wait")) {
-        break;
+      // Refused (robots.txt) or answered with a 4xx: gone, left out. Anything else (out of time, asked to wait, a 5xx, a
+      // 429, no answer) fails the read, so the last whole one's sections stay rather than a short one replacing them.
+      if (error instanceof SiteError && (error.reason === "refused" || (!error.reason && error.status >= 400 && error.status < 500 && error.status !== 429))) {
+        continue;
       }
-      continue;
+      throw error;
     }
     if (article) {
       pages.push({ page: id, title: article.title ?? "", doc: await htmlDoc(article.body ?? "") });

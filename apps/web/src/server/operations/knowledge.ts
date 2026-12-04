@@ -1,6 +1,7 @@
 import { fileExtension } from "@tuti/content";
 import { prisma } from "@tuti/db";
 import { KNOWLEDGE_FILE_TYPES, MAX_KNOWLEDGE_FILE_BYTES, MAX_KNOWLEDGE_PAGES, MAX_KNOWLEDGE_SOURCES, startKnowledgeRead } from "@tuti/jobs";
+import { log } from "@tuti/shared";
 import { checkWebhookUrl, HOST_NOT_FOUND } from "@tuti/shared/webhook-url";
 import { z } from "zod";
 
@@ -50,7 +51,12 @@ async function addSource(projectId: string, data: { kind: "WEBSITE" | "FILE"; na
   if (created instanceof OperationError) {
     throw created;
   }
-  await startKnowledgeRead(created.id);
+  try {
+    await startKnowledgeRead(created.id);
+  } catch (error) {
+    // Added all the same, marked failed (startKnowledgeRead): Read again starts it.
+    log.error("Starting a knowledge source's read failed", { sourceId: created.id, error });
+  }
   return { source: toOutput(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id: created.id }, select: sourceSelect })) };
 }
 
