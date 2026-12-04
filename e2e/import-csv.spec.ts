@@ -36,6 +36,7 @@ test("Settings → Import brings CSV files: each mapped by the AI and corrected,
   await expect(people.getByRole("combobox", { name: "Email" })).toContainText("Email");
   await expect(people.getByRole("combobox", { name: "Plan" })).toContainText("Property");
   await expect(people.getByText("Pro, Free")).toBeVisible();
+  await expect(people.getByLabel("People", { exact: true })).toHaveAccessibleDescription(/people\.csv/);
 
   // A posts file with a row without a title: refused under it, as the server says it, and nothing starts.
   const posts = owner.getByRole("group", { name: "Posts" });

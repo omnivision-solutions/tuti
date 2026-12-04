@@ -130,7 +130,7 @@ export function CsvImport({ projectSlug, onStarted, again }: { projectSlug: stri
                       accept=".csv,text/csv"
                       aria-disabled={busy || undefined}
                       aria-invalid={fileError ? true : undefined}
-                      aria-describedby={fileError ? `${id}-error` : undefined}
+                      aria-describedby={fileError ? `${id}-name ${id}-error` : `${id}-name`}
                       onClick={(event) => busy && event.preventDefault()}
                       onChange={(event) => void pick(kind, event.target)}
                       className="peer sr-only"
@@ -142,7 +142,7 @@ export function CsvImport({ projectSlug, onStarted, again }: { projectSlug: stri
                     >
                       Choose file
                     </span>
-                    <span className="min-w-0 flex-1 truncate px-1.5 text-sm text-muted-foreground">{file?.name ?? "No file chosen"}</span>
+                    <span id={`${id}-name`} className="min-w-0 flex-1 truncate px-1.5 text-sm text-muted-foreground">{file?.name ?? "No file chosen"}</span>
                     {file && file.state !== "reading" && (
                       <Button type="button" variant="ghost" size="icon-sm" disabled={pending} aria-label={`Remove the ${kind} file`} onClick={() => remove(kind)}>
                         <XIcon aria-hidden />
