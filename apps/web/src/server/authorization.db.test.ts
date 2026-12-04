@@ -1252,6 +1252,8 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "imports.csvMapping": {
     allowed: "ADMIN",
     scope: "write",
+    // Another project's team can't read this project's upload.
+    takesIds: true,
     call: (caller, slug, f) => {
       model.otherwiseDecide({ "*": { email: 0.9, name: 0.04, company: 0.03, property: 0.02, none: 0.01 } }, '"file":"people"');
       return caller.imports.csvMapping({ project: slug, mediaId: f.csvId, kind: "people" });

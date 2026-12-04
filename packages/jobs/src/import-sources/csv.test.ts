@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { columnDates, csvTable, csvText, mappingByName, mappingFromPicks, mappingProblem, parseCsv, rowsProblem } from "./csv";
+import { byDate, columnDates, csvTable, csvText, mappingByName, mappingFromPicks, mappingProblem, parseCsv, rowsProblem, uniqueIds } from "./csv";
 
 test("RFC 4180: quoted fields hold commas, line breaks and doubled quotes; CRLF, LF and CR end rows; a byte-order mark is dropped", () => {
   expect(parseCsv('a,b\r\n1,2\r\n')).toEqual([["a", "b"], ["1", "2"]]);
@@ -9,7 +9,7 @@ test("RFC 4180: quoted fields hold commas, line breaks and doubled quotes; CRLF,
     ["two\r\nlines", "", "x"],
   ]);
   expect(parseCsv("a\rb")).toEqual([["a"], ["b"]]);
-  expect(parseCsv("﻿email\nx@example.com")).toEqual([["email"], ["x@example.com"]]);
+  expect(parseCsv("﻿email\ne2e-x@example.com")).toEqual([["email"], ["e2e-x@example.com"]]);
   // An empty quoted field at the end is still a field; a quote inside an unquoted one is kept.
   expect(parseCsv('a,""')).toEqual([["a", ""]]);
   expect(parseCsv('5" screen,b')).toEqual([['5" screen', "b"]]);
@@ -23,7 +23,7 @@ test("a file's text: UTF-8 (its byte-order mark dropped), UTF-16 by its mark, el
 });
 
 test("a table: blank lines left out, ragged rows refused by their row numbers, an empty file or one without rows refused", () => {
-  expect(csvTable(" Email ,Name\n\na@example.com,Ann\n")).toEqual({ header: ["Email", "Name"], rows: [["a@example.com", "Ann"]] });
+  expect(csvTable(" Email ,Name\n\ne2e-a@example.com,Ann\n")).toEqual({ header: ["Email", "Name"], rows: [["e2e-a@example.com", "Ann"]] });
   expect(() => csvTable("a,b\n1,2\n1\n1,2,3\n")).toThrow("Rows 3 and 4 have a different number of columns from the header (2).");
   expect(() => csvTable("a,b\n1\n")).toThrow("Row 2 has a different number of columns from the header (2).");
   expect(() => csvTable("")).toThrow("The file is empty.");
@@ -75,8 +75,25 @@ test("a column's dates: ISO (a time without a zone in UTC); day first when one o
 
 test("rows: none comes in without what its file needs, or with an address that isn't one, unsaid", () => {
   const table = (text: string) => csvTable(text);
-  expect(rowsProblem("people", table("Email,Name\nAnn Lee <ANN@example.com>,Ann\n,Bo\n,Cy\n"), ["email", "name"])).toBe("Rows 3 and 4 have no “email”.");
+  expect(rowsProblem("people", table("Email,Name\nAnn Lee <e2e-ANN@example.com>,Ann\n,Bo\n,Cy\n"), ["email", "name"])).toBe("Rows 3 and 4 have no “email”.");
   expect(rowsProblem("people", table("Email\nn/a\n"), ["email"])).toBe("Row 2: “email” isn't an email address.");
-  expect(rowsProblem("posts", table("Title,Voters\nA,\"a@example.com; Bo <bo@example.com>\"\nB,lots\n"), ["title", "voters"])).toBe("Row 3: “voters” holds something that isn't an email address.");
-  expect(rowsProblem("posts", table("Title,Author\nA,\nB,b@example.com\n"), ["title", "authorEmail"])).toBeNull();
+  expect(rowsProblem("posts", table("Title,Voters\nA,\"e2e-a@example.com; Bo <e2e-bo@example.com>\"\nB,lots\n"), ["title", "voters"])).toBe("Row 3: “voters” holds something that isn't an email address.");
+  expect(rowsProblem("posts", table("Title,Author\nA,\nB,e2e-b@example.com\n"), ["title", "authorEmail"])).toBeNull();
+});
+
+test("oldest first, undated ones after them all, each in the file's order", () => {
+  const items = ["2024-03-01T00:00:00.000Z", "", "2023-01-01T00:00:00.000Z", "", "2024-03-01T00:00:00.000Z"].map((createdAt, i) => ({ createdAt, i }));
+  expect(byDate(items).map(({ i }) => i)).toEqual([2, 0, 4, 1, 3]);
+});
+
+test("ids from repeated keys never meet one the file gives itself", () => {
+  expect(uniqueIds(["id:a", "id:a", "id:a#2"])).toEqual(["id:a", "id:a#2", "id:a#2#2"]);
+  expect(uniqueIds(["id:a#2", "id:a", "id:a"])).toEqual(["id:a#2", "id:a", "id:a#3"]);
+});
+
+test("an address is checked within a length, whatever the cell holds", () => {
+  const long = `${"a".repeat(50_000)}@${"b.".repeat(50_000)}`;
+  const started = Date.now();
+  expect(rowsProblem("people", { header: ["Email"], rows: [[long]] }, ["email"])).toBe("Row 2: “email” isn't an email address.");
+  expect(Date.now() - started).toBeLessThan(1000);
 });

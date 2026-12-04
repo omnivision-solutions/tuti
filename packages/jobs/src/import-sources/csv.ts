@@ -4,6 +4,7 @@ import { fileKey } from "@tuti/content/media";
 import { prisma } from "@tuti/db";
 import { aiEnabled, decide, type DecisionQuestion, decisionsAvailable, log } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
+import { z } from "zod";
 
 import { importsMeter } from "../ai-usage";
 
@@ -341,12 +342,18 @@ function records(table: CsvTable, fields: CsvMapping) {
   });
 }
 
-const EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
-/** An address as given (lowercase), or null for anything that isn't one. */
+/** As the API takes an address (users.sync, conversations.start): zod's check, within 320 characters. */
+const EMAIL = z.email().max(320);
+/** An address as given (lowercase), or null for anything that isn't one; "Ann Lee <ann@example.com>": the address in it. */
 const emailOf = (value: string | undefined) => {
-  // "Ann Lee <ann@example.com>": the address in it.
-  const email = (/<([^<>]*)>\s*$/.exec(value ?? "")?.[1] ?? value)?.trim().toLowerCase();
-  return email && EMAIL.test(email) ? email : null;
+  const text = value?.trim() ?? "";
+  // Longer than any address with a name: never checked.
+  if (text.length > 400) {
+    return null;
+  }
+  const open = text.lastIndexOf("<");
+  const email = (text.endsWith(">") && open >= 0 ? text.slice(open + 1, -1) : text).trim().toLowerCase();
+  return email && EMAIL.safeParse(email).success ? email : null;
 };
 /** A cell's several values (voters, tags): split by commas, semicolons or line breaks. */
 const several = (value: string | undefined) => (value ?? "").split(/[,;\n]+/).map((item) => item.trim()).filter(Boolean);
@@ -433,12 +440,40 @@ const titleKey = (title: string) => title.trim().toLowerCase().replace(/\s+/g, "
 
 /** The board posts without one come into. */
 const NO_BOARD = "Feedback";
-/** The most people one contacts page brings. */
-const PEOPLE_PAGE = 500;
+/** The most rows one page of people or comments brings, each page saved in its own transaction. Tests shorten it. */
+export const CSV_PAGE = { rows: 100 };
 
-/** Oldest first; undated ones after, in the file's order. */
-const byDate = <T extends { createdAt: string }>(items: T[]) =>
-  items.map((item, i) => ({ item, i })).sort((a, b) => (a.item.createdAt || "~").localeCompare(b.item.createdAt || "~") || a.i - b.i).map(({ item }) => item);
+/** Oldest first (ISO 8601 compares as text); undated ones ("") after them all, each kept in the file's order. */
+export const byDate = <T extends { createdAt: string }>(items: T[]) =>
+  items
+    .map((item, i) => ({ item, i }))
+    .sort((a, b) => {
+      const [x, y] = [a.item.createdAt, b.item.createdAt];
+      return x && y ? (x < y ? -1 : x > y ? 1 : a.i - b.i) : x ? -1 : y ? 1 : a.i - b.i;
+    })
+    .map(({ item }) => item);
+
+/**
+ * Ids for records keyed by what they hold, each taken once: a repeated key gets `#2`, `#3`… past any id already given,
+ * so a file holding `a`, `a` and `a#2` gives `a`, `a#2` and `a#2#2`. The same file gives the same ids each time.
+ */
+export function uniqueIds(keys: string[]): string[] {
+  const taken = new Set<string>();
+  return keys.map((key) => {
+    let id = key;
+    for (let n = 2; taken.has(id); n++) {
+      id = `${key}#${n}`;
+    }
+    taken.add(id);
+    return id;
+  });
+}
+
+/** A page of a list from a numeric cursor (its first row), CSV_PAGE.rows long. */
+function pageOf<T>(all: T[], cursor: string | null) {
+  const from = Number(cursor ?? 0);
+  return { items: all.slice(from, from + CSV_PAGE.rows), next: from + CSV_PAGE.rows < all.length ? String(from + CSV_PAGE.rows) : null };
+}
 
 /**
  * Each file's table, by its upload (an upload never changes), kept for the worker's next pages: every page connects
@@ -499,15 +534,13 @@ async function readPeople(state: CsvImportState) {
 async function readPosts(state: CsvImportState) {
   const rows = (await rowsOf(state, "posts")).filter(({ values }) => values.title);
   const dateOf = columnDates(rows.map(({ values }) => values.createdAt));
-  // By their id column, else their title (a second post of the same title numbered).
-  const seen = new Map<string, number>();
-  const posts = rows.map(({ values }) => {
-    const key = values.id ? `id:${values.id}` : `title:${titleKey(values.title!)}`;
-    const n = (seen.get(key) ?? 0) + 1;
-    seen.set(key, n);
+  // By their id column with their title (two spreadsheets both numbering their posts 1, 2, 3 never meet), else their
+  // title alone; a second post of the same key numbered.
+  const ids = uniqueIds(rows.map(({ values }) => (values.id ? `id:${hashId(values.id, titleKey(values.title!))}` : `title:${titleKey(values.title!)}`)));
+  const posts = rows.map(({ values }, i) => {
     const createdAt = dateOf(values.createdAt);
     const post: FeaturebasePost = {
-      id: n === 1 ? key : `${key}#${n}`,
+      id: ids[i]!,
       title: values.title!,
       content: textHtml(values.details, null),
       boardId: titleKey(values.board ?? NO_BOARD),
@@ -529,7 +562,15 @@ async function readPosts(state: CsvImportState) {
       boards.set(titleKey(name), { id: titleKey(name), name });
     }
   }
+  // A comment's post by the id column's value: the first post with it.
+  const byIdColumn = new Map<string, string>();
+  rows.forEach(({ values }, i) => {
+    if (values.id && !byIdColumn.has(values.id)) {
+      byIdColumn.set(values.id, ids[i]!);
+    }
+  });
   return {
+    byIdColumn,
     boards: [...boards.values()],
     posts: byDate(posts.map(({ post }) => post)),
     voters: new Map(posts.map(({ post, voters }) => [post.id, voters.map((email): FeaturebaseVoter => ({ ...leadOf(email), type: "lead" }))])),
@@ -537,50 +578,51 @@ async function readPosts(state: CsvImportState) {
 }
 
 /**
- * The comments file's comments (oldest first), each on the post it names: one this project's CSV imports brought (this
- * one's posts step, or an earlier import's), by its id column, else by its title (case and spacing aside; the first of
- * that title). One on no such post is on a post left out.
+ * A page of the comments file's comments (oldest first; `cursor`: the first row of it), each on the post it names: by
+ * the id column of this import's posts file (an id means nothing outside its own file), else by title among the posts
+ * this project's CSV imports brought (this one's or an earlier one's; case and spacing aside; the first of that title).
+ * One on no such post is on a post left out.
  */
-async function readComments(state: CsvImportState, projectId: string | undefined) {
+async function readComments(state: CsvImportState, projectId: string | undefined, cursor: string | null, byIdColumn: Map<string, string>) {
   const rows = (await rowsOf(state, "comments")).filter(({ values }) => values.post && values.text);
-  const refs = [...new Set(rows.map(({ values }) => values.post!.trim()))];
+  const dateOf = columnDates(rows.map(({ values }) => values.createdAt));
+  const ids = uniqueIds(rows.map(({ values }) => hashId(values.post!, values.authorEmail ?? "", values.text!, values.createdAt ?? "")));
+  const all = byDate(rows.map(({ values }, i) => ({ id: ids[i]!, values, ref: values.post!.trim(), createdAt: dateOf(values.createdAt) })));
+  const { items, next } = pageOf(all, cursor);
+  const refs = [...new Set(items.map(({ ref }) => ref))];
   // As a post's title is kept: at most 120 characters.
   const keyOf = (ref: string) => titleKey(ref.slice(0, 120));
-  const found = projectId
-    ? await prisma.$queryRaw<{ externalId: string; title: string }[]>`
+  const found =
+    projectId && refs.length > 0
+      ? await prisma.$queryRaw<{ externalId: string; title: string }[]>`
         SELECT r."externalId", regexp_replace(lower(trim(p.title)), '[[:space:]]+', ' ', 'g') AS title FROM imported_record r JOIN post p ON p.id = r."localId"
         WHERE r."projectId" = ${projectId} AND r.source = 'CSV' AND r.kind = 'post'
-          AND (r."externalId" = ANY(${refs.map((ref) => `id:${ref}`)}::text[]) OR regexp_replace(lower(trim(p.title)), '[[:space:]]+', ' ', 'g') = ANY(${refs.map(keyOf)}::text[]))
+          AND regexp_replace(lower(trim(p.title)), '[[:space:]]+', ' ', 'g') = ANY(${refs.map(keyOf)}::text[])
         ORDER BY p.number`
-    : [];
-  const byId = new Set(found.map((row) => row.externalId));
+      : [];
   const byTitle = new Map<string, string>();
   for (const row of found) {
     if (!byTitle.has(row.title)) {
       byTitle.set(row.title, row.externalId);
     }
   }
-  const postOf = (ref: string) => (byId.has(`id:${ref}`) ? `id:${ref}` : (byTitle.get(keyOf(ref)) ?? `missing:${ref}`));
-  const dateOf = columnDates(rows.map(({ values }) => values.createdAt));
-  const counted = new Map<string, number>();
-  return byDate(
-    rows.map(({ values }): FeaturebaseComment => {
-      const id = hashId(values.post!, values.authorEmail ?? "", values.text!, values.createdAt ?? "");
-      const n = (counted.get(id) ?? 0) + 1;
-      counted.set(id, n);
-      return {
-        id: n === 1 ? id : `${id}#${n}`,
+  const postOf = (ref: string) => byIdColumn.get(ref) ?? byTitle.get(keyOf(ref)) ?? `missing:${ref}`;
+  return {
+    items: items.map(
+      ({ id, values, ref, createdAt }): FeaturebaseComment => ({
+        id,
         content: textHtml(values.text, null),
-        postId: postOf(values.post!.trim()),
+        postId: postOf(ref),
         author: authorOf(values.authorEmail),
-        createdAt: dateOf(values.createdAt),
+        createdAt,
         isPrivate: false,
         inReview: false,
         isSpam: false,
         isDeleted: false,
-      };
-    }),
-  );
+      }),
+    ),
+    next,
+  };
 }
 
 /** The state an import was started with, or a CsvError for one that isn't (it never is: the start writes it). */
@@ -606,11 +648,7 @@ export const csvSource: ImportSourceDefinition = {
       checks: { contacts: async () => undefined, feedback: async () => undefined },
       read: {
         admins: async () => [],
-        contacts: async (cursor) => {
-          const from = Number(cursor ?? 0);
-          const all = [...(await peopleOnce()).values()];
-          return { items: all.slice(from, from + PEOPLE_PAGE), next: from + PEOPLE_PAGE < all.length ? String(from + PEOPLE_PAGE) : null };
-        },
+        contacts: async (cursor) => pageOf([...(await peopleOnce()).values()], cursor),
         contact: async (id) => (id.startsWith("email:") ? leadOf(id.slice("email:".length), await peopleOnce()) : null),
         boards: async () => (await postsOnce()).boards,
         posts: async () => ({ items: (await postsOnce()).posts, next: null }),
@@ -619,7 +657,7 @@ export const csvSource: ImportSourceDefinition = {
           const voters = (await postsOnce()).voters.get(postId);
           return voters ? { items: voters, next: null } : null;
         },
-        comments: async () => ({ items: await readComments(stateOf(state), projectId), next: null }),
+        comments: async (cursor) => readComments(stateOf(state), projectId, cursor, (await postsOnce()).byIdColumn),
       },
     };
   },

@@ -1,9 +1,9 @@
 import { fileKey } from "@tuti/content/media";
 import { prisma } from "@tuti/db";
-import { continueImport, IMPORT_KEY, importsSettled } from "@tuti/jobs";
+import { continueImport, CSV_PAGE, IMPORT_KEY, IMPORT_RUN, IMPORT_SOURCES, importsSettled } from "@tuti/jobs";
 import { sealValue } from "@tuti/shared/signed";
 import { type ModelFake, type S3Fake, startModelFake, startS3Fake } from "@tuti/testkit";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { csvMapping, getImport, startImport } from "@/server/operations/imports";
 import { call } from "@/test/call";
@@ -67,7 +67,7 @@ test("the mapping: the decision model's, from the header and three rows only, ea
   for (const [name, value] of Object.entries(model.env)) {
     vi.stubEnv(name, value);
   }
-  const id = await upload("Subject,Body,Upvoted by,Row\nA,a,x@example.com,1\nB,b,,2\nC,c,,3\nFourth row,d,,4\n");
+  const id = await upload("Subject,Body,Upvoted by,Row\nA,a,e2e-x@example.com,1\nB,b,,2\nC,c,,3\nFourth row,d,,4\n");
   const options = ["id", "title", "details", "board", "status", "createdAt", "authorEmail", "voters", "tags", "none"];
   const choice = (field: string) => ({ ...Object.fromEntries(options.map((option) => [option, 0.01])), [field]: 0.9 });
   model.decide({ column_1: choice("title"), column_2: choice("details"), column_3: choice("voters"), column_4: { ...choice("title"), title: 0.5 } });
@@ -75,7 +75,7 @@ test("the mapping: the decision model's, from the header and three rows only, ea
     columns: [
       { name: "Subject", field: "title", values: ["A", "B", "C"] },
       { name: "Body", field: "details", values: ["a", "b", "c"] },
-      { name: "Upvoted by", field: "voters", values: ["x@example.com", "", ""] },
+      { name: "Upvoted by", field: "voters", values: ["e2e-x@example.com", "", ""] },
       // Picked as the title too, less likely: left out.
       { name: "Row", field: null, values: ["1", "2", "3"] },
     ],
@@ -166,23 +166,72 @@ test("people, posts with their voters, tags and statuses, and comments; importin
   expect(await tables()).toEqual(before);
 });
 
-test("posts with an id column: comments find them by id or by title, in the same import or a later one", async () => {
+const startCsv = async (files: object) => {
+  await call(startImport, asOwner(), { source: "csv", key: "", parts: ["contacts", "feedback"], publicPosts: true, csv: files });
+  await importsSettled();
+  return (await call(getImport, asOwner(), {})).import!;
+};
+const commentsOn = () =>
+  prisma.post.findMany({ where: { projectId: project.id }, orderBy: { number: "asc" }, select: { title: true, voteCount: true, comments: { orderBy: { body: "asc" }, select: { body: true } } } });
+
+test("posts with an id column: comments find them by id within their own posts file, or by title in a later import", async () => {
   const posts = { mediaId: await upload("ID,Title\n17,Dark mode\n18,CSV export\n"), fields: ["id", "title"] };
-  const comments = (text: string) => ({ mediaId: "", fields: ["post", "text"], text });
-  const start = async (files: object) => {
-    await call(startImport, asOwner(), { source: "csv", key: "", parts: ["contacts", "feedback"], csv: files });
-    await importsSettled();
-  };
-  const first = comments("Post,Comment\nDark mode,By title\n17,By id\n");
-  await start({ posts, comments: { mediaId: await upload(first.text), fields: first.fields } });
-  // A comments file alone, later: by the posts the first import brought.
-  const later = comments("Post,Comment\n18,Later by id\ncsv  EXPORT,Later by title\n");
-  await start({ comments: { mediaId: await upload(later.text), fields: later.fields } });
-  const bodies = await prisma.post.findMany({ where: { projectId: project.id }, orderBy: { number: "asc" }, select: { title: true, comments: { orderBy: { body: "asc" }, select: { body: true } } } });
-  expect(bodies).toEqual([
-    { title: "Dark mode", comments: [{ body: "By id" }, { body: "By title" }] },
-    { title: "CSV export", comments: [{ body: "Later by id" }, { body: "Later by title" }] },
+  await startCsv({ posts, comments: { mediaId: await upload("Post,Comment\nDark mode,By title\n17,By id\n"), fields: ["post", "text"] } });
+  // A comments file alone, later: by the titles of the posts the first import brought; an id means nothing without its file.
+  const later = await startCsv({ comments: { mediaId: await upload("Post,Comment\n18,Later by id\ncsv  EXPORT,Later by title\n"), fields: ["post", "text"] } });
+  expect(later.counts.comments).toEqual({ imported: 1, leftOut: { "on posts left out": 1 } });
+  expect(await commentsOn()).toEqual([
+    { title: "Dark mode", voteCount: 1, comments: [{ body: "By id" }, { body: "By title" }] },
+    { title: "CSV export", voteCount: 1, comments: [{ body: "Later by title" }] },
   ]);
+});
+
+test("two spreadsheets numbering their posts alike stay apart, each with its own votes and comments; a file repeating an id keeps each row", async () => {
+  const file = (rows: string) => ({ mediaId: "", text: `ID,Title,Voters\n${rows}` });
+  const first = file("1,Dark mode,e2e-ann@example.com\n2,CSV export,\n");
+  await startCsv({
+    posts: { mediaId: await upload(first.text), fields: ["id", "title", "voters"] },
+    comments: { mediaId: await upload("Post,Comment\n1,On dark mode\n"), fields: ["post", "text"] },
+  });
+  // Another tool's export: the same numbers, other posts, and one id given three times (one of them as "a#2").
+  const second = file("1,Webhooks,e2e-bo@example.com\na,Zapier,\na,Slack,\na#2,Teams,\n");
+  await startCsv({
+    posts: { mediaId: await upload(second.text), fields: ["id", "title", "voters"] },
+    comments: { mediaId: await upload("Post,Comment\n1,On webhooks\n"), fields: ["post", "text"] },
+  });
+  const expected = [
+    { title: "Dark mode", voteCount: 2, comments: [{ body: "On dark mode" }] },
+    { title: "CSV export", voteCount: 1, comments: [] },
+    { title: "Webhooks", voteCount: 2, comments: [{ body: "On webhooks" }] },
+    { title: "Zapier", voteCount: 1, comments: [] },
+    { title: "Slack", voteCount: 1, comments: [] },
+    { title: "Teams", voteCount: 1, comments: [] },
+  ];
+  expect(await commentsOn()).toEqual(expected);
+  // The second file again: nothing doubled.
+  await startCsv({ posts: { mediaId: await upload(second.text), fields: ["id", "title", "voters"] } });
+  expect(await commentsOn()).toEqual(expected);
+});
+
+test("people and comments come a page at a time, each page its own run: resumed mid-comments, each comes once", async () => {
+  const was = { rows: CSV_PAGE.rows, ms: IMPORT_RUN.ms };
+  CSV_PAGE.rows = 1;
+  IMPORT_RUN.ms = 0;
+  onTestFinished(() => {
+    CSV_PAGE.rows = was.rows;
+    IMPORT_RUN.ms = was.ms;
+  });
+  const comments = { mediaId: await upload("Post,Comment,Date\nDark mode,First,2024-01-11\nDark mode,Second,2024-01-12\nCSV export,Third,2024-02-02\n"), fields: ["post", "text", "createdAt"] };
+  const state = { files: { comments } };
+  const posts = { mediaId: await upload(POSTS), fields: ["title", "details", "board", "status", "createdAt", "authorEmail", "voters", "tags"] };
+  const done = await startCsv({ people: { mediaId: await upload(PEOPLE), fields: ["email", "name", "company", "property"] }, posts, comments });
+  expect(done.counts).toMatchObject({ contacts: { imported: 3, leftOut: {} }, comments: { imported: 3, leftOut: {} } });
+  // The comments' reader from its second page: the rest, oldest first, on the posts the import brought.
+  const { read } = IMPORT_SOURCES.CSV.connect("csv", { deadline: Date.now() + 60_000, state, projectId: project.id });
+  const second = await read.comments!("1");
+  expect(second.items.map((comment) => comment.content)).toEqual(["<p>Second</p>"]);
+  expect(second.next).toBe("2");
+  expect((await read.comments!("2")).next).toBeNull();
 });
 
 test("a file that can't be read any more fails the import for good, saying why", async () => {
