@@ -97,3 +97,12 @@ test("a user the project's app deleted shows as Deleted user, with no address (t
   expect(html).not.toContain(".invalid");
   expect(html).not.toContain("e2e-dee");
 });
+
+test("before the project's text companies are records, beside a conversation their `company` property is their company, by their account or their verified address", async () => {
+  const project = await createProject(await signUp());
+  const userId = await upsertProjectUser(project.id, "dee-4", { name: "Dee", email: "e2e-dee@example.com", properties: { company: "Acme" } });
+  const companies = async (person: Person) => (await personPanel(project.id, person)).companies;
+  expect(await companies({ userId, email: null, emailVerified: true })).toEqual([{ name: "Acme", domain: null }]);
+  expect(await companies({ userId: null, email: "e2e-dee@example.com", emailVerified: true })).toEqual([{ name: "Acme", domain: null }]);
+  expect(await companies({ userId: null, email: "e2e-dee@example.com", emailVerified: false })).toEqual([]);
+});

@@ -721,6 +721,8 @@ test("beside a conversation, the companies its person is at, each opening its pa
   const company = owner.getByRole("complementary", { name: "About them" }).getByRole("group", { name: "Company" });
   await expect(company.getByRole("link")).toHaveText(["Hooli", "Globex Corporation"]);
   await expect(company).toHaveText("Hooli, Globex Corporation");
+  // The line stands for the `company` property, which isn't listed again.
+  await expect(owner.getByRole("complementary", { name: "About them" }).getByRole("definition")).toHaveCount(0);
   await checkpoint(owner, "person-companies", { fullPage: false });
   await owner.setViewportSize({ width: 390, height: 844 });
   await owner.reload();

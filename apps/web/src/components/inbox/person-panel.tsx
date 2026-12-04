@@ -189,6 +189,8 @@ export function PersonPanel({
   // Their own page: what they did in numbers, then who they are beside it in full.
   // Their page's card beside what they did, when it has something (their properties, groups, a note); else what they
   // did takes the width.
+  // Beside a conversation, the companies line stands for their `company` property.
+  const panelProperties = details.companies.length > 0 ? allProperties.filter((property) => property.key !== "company") : allProperties;
   const hasProfile = !user || !!blocked || !!lookalike || (id !== null && (groups.length > 0 || allProperties.length > 0));
   return page ? (
     <div className="flex flex-col gap-6">
@@ -208,7 +210,8 @@ export function PersonPanel({
           Number(!!name) +
           Number(!!shownEmail) +
           Number(id !== null) +
-          allProperties.length +
+          details.companies.length +
+          panelProperties.length +
           groups.length +
           postCount +
           voteCount
@@ -226,7 +229,7 @@ export function PersonPanel({
                 {details.companies.map((company, i) => (
                   <span key={company.name}>
                     {i > 0 && ", "}
-                    <Link href={`/app/${slug}/users/companies/${encodeURIComponent(company.name)}`} title={company.domain ?? undefined} className="hover:underline">
+                    <Link href={`/app/${slug}/users/companies/${encodeURIComponent(company.name)}`} className="hover:underline">
                       {company.name}
                     </Link>
                   </span>
@@ -236,7 +239,7 @@ export function PersonPanel({
           )}
           {identity}
           {groupBadges}
-          {properties(allProperties, "Properties")}
+          {properties(panelProperties, "Properties")}
           {user && (
             <>
               <Section title="Posts" count={postCount}>
