@@ -6,7 +6,7 @@ import { z } from "zod";
 import { rowLine } from "@/lib/format";
 
 import { type AiAnswer, askPerson } from "./ai-turn";
-import { confirmCard, shownCard } from "./chat-votes";
+import { confirmCard, type ShownCard, shownCards } from "./chat-votes";
 import { attachmentLinks, checkUploads, claimUploads, startUpload, type Uploader } from "./attachments";
 import { countEmailedLink } from "./email-link-limits";
 import { type Context, OperationError } from "./operations/define";
@@ -142,7 +142,7 @@ export async function widgetConversation(who: Person, number: number): Promise<
       /** The AI's answer from the docs: its sources, and the question its thumbs rate (`helpful`, as they rated it). */
       answer: { questionId: string; sources: AiAnswer["sources"]; helpful: boolean | null } | null;
       /** The AI's card on a feature request (chat-votes.ts): a vote for a post, or a new post, and whether it's done. */
-      card: ReturnType<typeof shownCard>;
+      card: ShownCard | null;
       attachments: { id: string; filename: string; contentType: string; size: number; image: boolean; url: string | null }[];
       /** Imported from another tool, attachments that weren't brought across (shown, so no message is an empty bubble). */
       dropped: number;
@@ -183,11 +183,12 @@ export async function widgetConversation(who: Person, number: number): Promise<
   ]);
   // Their files and the team's, with links signed for a while (images shown, other files saved under their name).
   const answers = new Map(messages.flatMap((m) => (m.aiAnswer ? [[m.id, m.aiAnswer as AiAnswer] as const] : [])));
-  const [links, rated] = await Promise.all([
+  const [links, rated, cards] = await Promise.all([
     attachmentLinks(messages.flatMap((m) => m.attachments)).then((all) => new Map(all.map((a) => [a.id, a]))),
     prisma.docsQuestion
       .findMany({ where: { projectId: who.projectId, id: { in: [...answers.values()].map((a) => a.questionId) } }, select: { id: true, helpful: true } })
       .then((all) => new Map(all.map((q) => [q.id, q.helpful]))),
+    shownCards(who.projectId, messages.filter((m) => m.author === "AI")),
   ]);
   const withAi = conversation.handledBy === "AI" && !conversation.spam;
   return {
@@ -209,7 +210,7 @@ export async function widgetConversation(who: Person, number: number): Promise<
       body: answers.get(m.id)?.text ?? m.body,
       ai: m.author === "AI",
       answer: answers.has(m.id) ? { questionId: answers.get(m.id)!.questionId, sources: answers.get(m.id)!.sources, helpful: rated.get(answers.get(m.id)!.questionId) ?? null } : null,
-      card: m.author === "AI" ? shownCard(m.aiCard) : null,
+      card: cards.get(m.id) ?? null,
       original: m.author !== "USER" ? m.teamText : null,
       language: m.author !== "USER" && m.teamText !== null ? m.language : null,
       attachments: m.attachments.map((a) => links.get(a.id)!),

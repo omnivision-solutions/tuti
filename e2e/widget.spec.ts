@@ -1613,7 +1613,7 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   const widget = visitor.frameLocator('iframe[title="Feedback"]');
   await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
   await expect(widget.getByText("Ask anything: you'll get an answer right away, and a person if you need one.")).toBeVisible();
-  await nextDecision({ person: 0.05, reply: 0.9 }, question);
+  await nextDecision({ person: 0.05, reply: 0.9, feature: 0.05 }, question);
   // The answer held till "Answering…" is seen, so the turn can't finish first.
   const writing = `writing-${slug}`;
   await heldModelReply(JSON.stringify({ answer: "Owners and admins send invites from the Team page.", sources: ["s1"] }), question, writing);
@@ -1640,7 +1640,7 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await checkpoint(visitor, "widget-messages-ai-answer");
 
   // A follow-up in the reply box: answered in the thread too, Ask a person under it.
-  await nextDecision({ person: 0.05, reply: 0.9 }, followUp);
+  await nextDecision({ person: 0.05, reply: 0.9, feature: 0.05 }, followUp);
   await nextModelReply(JSON.stringify({ answer: "Yes: pick Admin when you invite them.", sources: ["s1"] }), followUp);
   await widget.getByRole("textbox", { name: "Reply" }).fill(followUp);
   await widget.getByRole("button", { name: "Send" }).click();
@@ -1700,6 +1700,114 @@ test("a new message in the widget's Messages starts a conversation the AI answer
   await expect(thread).toContainText("Can I pay by invoice?");
   await expect(widget.getByText(/^We'll reply here/)).toBeVisible();
   await expect(widget.getByText("Answering…")).toHaveCount(0);
+});
+
+test("a feature request in the widget's Messages gets the AI's card: someone the page signs in adds their vote, then posts what nobody has asked for; a visitor is asked to sign in, and told once the post is gone", async ({ browser }, testInfo) => {
+  // The AI's turn waits a few seconds for more messages, once per person.
+  test.setTimeout(120_000);
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  await api("/support", { inbox: true }, "PATCH");
+  // Something in the docs, so the AI takes new conversations.
+  const article = await api("/articles", { title: "Themes", body: "Settings → Appearance has the light theme." });
+  await api(`/articles/${article.slug}/publish`, {});
+  // The post their requests match, by meaning (the decision model then calls it the same).
+  const visitorAsks = `Could you add a dark theme? ${slug}`;
+  const samAsks = `Please add dark mode, my eyes hurt at night ${slug}`;
+  const title = `Dark mode ${slug}`;
+  await similar(visitorAsks, title, 0.9);
+  await similar(samAsks, title, 0.9);
+  await api("/posts", { board: "feature-requests", title });
+  const asks = async (request: string) => {
+    await nextDecision({ person: 0.05, reply: 0.9, feature: 0.9 }, request);
+    await nextDecision({ duplicate_0: { duplicate: 0.9, related: 0.05, different: 0.05 } }, request);
+  };
+  const offer = `Someone's asked for this already: “${title}” on Feature requests. Add your vote?`;
+  const open = async (page: Page) => {
+    await page.goto(sitePage("customer.localhost", slug));
+    await page.getByRole("button", { name: "Feedback" }).click();
+    const widget = page.frameLocator('iframe[title="Feedback"]');
+    await widget.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Messages" }).click();
+    return widget;
+  };
+
+  // A visitor the page doesn't sign in: the card, and pressing it asks them to sign in (guests are off).
+  const visitor = await (await browser.newContext()).newPage();
+  const asVisitor = await open(visitor);
+  await asks(visitorAsks);
+  await asVisitor.getByRole("textbox", { name: "Your email" }).fill(`e2e-visitor-${slug}@example.com`);
+  await asVisitor.getByRole("textbox", { name: "Message" }).fill(visitorAsks);
+  await asVisitor.getByRole("button", { name: "Send" }).click();
+  const visitorCard = asVisitor.getByRole("list", { name: "Messages" }).getByRole("listitem").filter({ hasText: offer });
+  await expect(visitorCard).toContainText("AI ·", { timeout: 30_000 });
+  await visitorCard.getByRole("button", { name: "Add my vote" }).click();
+  await expect(visitorCard.getByRole("alert")).toHaveText("Sign in to add your vote.");
+  // On the portal, in a new tab, coming back to the post to vote there.
+  const signIn = visitorCard.getByRole("link", { name: "Sign in" });
+  await expect(signIn).toHaveAttribute("target", "_blank");
+  await expect(signIn).toHaveAttribute("href", new RegExp(`/sign-in\\?next=${encodeURIComponent(`/feedback/feature-requests/dark-mode-${slug}-1`)}$`));
+  await expect(signIn).toBeFocused();
+  await expect(visitorCard.getByRole("button", { name: "Add my vote" })).toHaveCount(0);
+  await checkpoint(visitor, "widget-vote-card-sign-in");
+
+  // Their card again, once the team has made its post theirs alone: pressed, it says the post is gone. (Public again after.)
+  await api("/posts/1", { visibility: "team" }, "PATCH");
+  const gone = await open(visitor);
+  await gone.getByRole("button", { name: visitorAsks }).click();
+  const goneCard = gone.getByRole("list", { name: "Messages" }).getByRole("listitem").filter({ hasText: offer });
+  await goneCard.getByRole("button", { name: "Add my vote" }).click();
+  const unavailable = goneCard.getByText("That post isn't available any more.");
+  await expect(unavailable).toBeFocused();
+  await expect(goneCard.getByRole("button", { name: "Add my vote" })).toHaveCount(0);
+  await expect(goneCard.getByText("Voted", { exact: true })).toHaveCount(0);
+  await api("/posts/1", { visibility: "public" }, "PATCH");
+
+  // Someone the customer's page signs in, on a phone: their card, then their vote, and the AI says so.
+  await owner.goto(`/app/${slug}/settings/sso`);
+  await owner.getByRole("switch", { name: "Single sign-on" }).click();
+  ssoSecrets.set(slug, await owner.getByRole("alert").filter({ hasText: "Copy your secret key now" }).locator("code").innerText());
+  const sam = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  const asSam = await open(sam);
+  await asks(samAsks);
+  await asSam.getByRole("button", { name: "New message" }).click();
+  await asSam.getByRole("textbox", { name: "Message" }).fill(samAsks);
+  await asSam.getByRole("button", { name: "Send" }).click();
+  const thread = asSam.getByRole("list", { name: "Messages" });
+  const card = thread.getByRole("listitem").filter({ hasText: offer });
+  await expect(card).toContainText("AI ·", { timeout: 30_000 });
+  const addVote = card.getByRole("button", { name: "Add my vote" });
+  await expect(addVote).toBeInViewport();
+  await checkpoint(sam, "widget-vote-card-phone");
+  await addVote.click();
+  const voted = card.getByText("Voted", { exact: true });
+  await expect(voted).toBeVisible();
+  // The focus moves from the button to what replaced it.
+  await expect(voted).toBeFocused();
+  await expect(addVote).toHaveCount(0);
+  await expect(thread.getByRole("listitem").last()).toContainText(`Done: your vote is on “${title}”.`);
+  await checkpoint(sam, "widget-vote-card-voted-phone");
+
+  // Something nobody has asked for: a new post's card. Pressing it failing (here, the request is cut off) says so, and
+  // it can be pressed again: Posted.
+  const slackAsks = `Can you add a Slack integration? ${slug}`;
+  const slackTitle = `Slack integration ${slug}`;
+  await nextDecision({ person: 0.05, reply: 0.9, feature: 0.9 }, slackAsks);
+  await nextModelReply(slackTitle, slackAsks);
+  await asSam.getByRole("textbox", { name: "Reply" }).fill(slackAsks);
+  await asSam.getByRole("button", { name: "Send" }).click();
+  const postCard = thread.getByRole("listitem").filter({ hasText: `Nobody's asked for this yet. Add it to Feature requests as “${slackTitle}”?` });
+  await expect(postCard).toContainText("AI ·", { timeout: 30_000 });
+  const confirms = "**/api/trpc/widgetMessages.confirm**";
+  await sam.route(confirms, (route) => route.abort());
+  await postCard.getByRole("button", { name: "Post it" }).click();
+  await expect(postCard.getByRole("alert")).toHaveText("Couldn't send it. Check your connection and try again.");
+  await sam.unroute(confirms);
+  await postCard.getByRole("button", { name: "Post it" }).click();
+  await expect(postCard.getByText("Posted", { exact: true })).toBeVisible();
+  await expect(thread.getByRole("listitem").last()).toContainText(`Done: “${slackTitle}” is on Feature requests.`);
 });
 
 test("someone signed in on the portal opens What's new in its widget: what's new to them stays marked while their visit is recorded", async ({ browser }, testInfo) => {

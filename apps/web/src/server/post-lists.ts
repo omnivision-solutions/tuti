@@ -37,6 +37,7 @@ const teamPostSelect = {
   sample: true,
   visibility: true,
   authorId: true,
+  heldAt: true,
   // A line of it under the title, and how old it is.
   body: true,
   createdAt: true,
@@ -118,22 +119,36 @@ function inOrder<T extends { id: string }>(ids: string[], posts: T[]) {
   return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
-/** The team's Feedback list: the page's ids, then their posts. */
-export async function teamPosts(projectId: string, filters: PostFilters, scope: TeamPostScope = {}) {
+/**
+ * The team's Feedback list: the page's ids, then their posts. The posts held for approval (`held`), or the published ones,
+ * as the tabs count them.
+ */
+export async function teamPosts(projectId: string, filters: PostFilters, scope: TeamPostScope & { held?: boolean } = {}) {
   return upToPage(filters, async (page) => {
-    const where = Prisma.sql`${teamPostFilter(projectId, scope)} ${filters.status ? Prisma.sql`AND p.status = ${filters.status}::"PostStatus"` : Prisma.empty}`;
+    const where = Prisma.sql`${teamPostFilter(projectId, scope)} AND p."heldAt" IS ${scope.held ? Prisma.sql`NOT NULL` : Prisma.sql`NULL`}
+      ${filters.status ? Prisma.sql`AND p.status = ${filters.status}::"PostStatus"` : Prisma.empty}`;
     const ids = await pageIds(projectId, filters.sort, where, page);
     return inOrder(ids, await prisma.post.findMany({ where: { id: { in: ids } }, select: teamPostSelect }));
   });
 }
 
-/** Feedback's tab counts: posts in `scope` by status, the possible duplicates among them, and all of them. */
+/**
+ * Feedback's tab counts: published posts in `scope` by status, the possible duplicates among them, and all of them; and
+ * the posts held for approval, apart.
+ */
 export async function teamPostCounts(projectId: string, scope: TeamPostScope) {
-  const rows = await prisma.$queryRaw<{ status: PostStatus; posts: number; duplicates: number }[]>`
-    SELECT p.status, COUNT(*)::int AS posts, (COUNT(*) FILTER (WHERE ${possibleDuplicate}))::int AS duplicates
-    FROM post p WHERE ${teamPostFilter(projectId, { ...scope, duplicatesOnly: false })} AND p."heldAt" IS NULL GROUP BY p.status`;
+  const rows = await prisma.$queryRaw<{ status: PostStatus; posts: number; duplicates: number; held: number }[]>`
+    SELECT p.status, (COUNT(*) FILTER (WHERE p."heldAt" IS NULL))::int AS posts,
+      (COUNT(*) FILTER (WHERE p."heldAt" IS NULL AND ${possibleDuplicate}))::int AS duplicates,
+      (COUNT(*) FILTER (WHERE p."heldAt" IS NOT NULL))::int AS held
+    FROM post p WHERE ${teamPostFilter(projectId, { ...scope, duplicatesOnly: false })} GROUP BY p.status`;
   const sum = (count: (row: (typeof rows)[number]) => number) => rows.reduce((total, row) => total + count(row), 0);
-  return { of: (status: PostStatus) => rows.find((row) => row.status === status)?.posts ?? 0, all: sum((row) => row.posts), duplicates: sum((row) => row.duplicates) };
+  return {
+    of: (status: PostStatus) => rows.find((row) => row.status === status)?.posts ?? 0,
+    all: sum((row) => row.posts),
+    duplicates: sum((row) => row.duplicates),
+    held: sum((row) => row.held),
+  };
 }
 
 /**

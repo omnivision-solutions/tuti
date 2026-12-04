@@ -22,6 +22,7 @@ import { createPostAlong, MAX_POST_TITLE } from "./operations/create";
 import { type Context, OperationError, runOperation } from "./operations/define";
 import { setVote } from "./operations/more";
 import { canSeePost, PORTAL_BOARDS, SIGNED_OUT_VIEWER, visiblePostsSql } from "./post-visibility";
+import { boardPath, postPath } from "@/lib/post-urls";
 
 /**
  * The AI turns chat requests into votes (docs/plan.md, "Level with UserJot", AV1): in its turn in the widget's Messages,
@@ -169,14 +170,43 @@ async function pickTags(projectId: string, request: string, ai: Ai): Promise<str
 
 /**
  * What the widget shows of a card: its kind, the post's title, the board, and whether it's done: finished (`told`), not
- * just voted or posted, so one whose finish failed still offers its button, and the next press finishes it.
+ * just voted or posted, so one whose finish failed still offers its button, and the next press finishes it. `gone`: done
+ * with nothing voted for (its post gone before the press). `path`: where on the portal they'd do it themselves, for the
+ * card's sign-in: the post (by the card's title, so nothing it's called since shows), or its board with the title to post;
+ * none once anyone reading the portal can't see it (as matchingPost offers only those), so it never names a Team only board.
  */
-export function shownCard(stored: unknown): { kind: "vote" | "post"; title: string; board: string; done: boolean } | null {
-  if (!stored) {
-    return null;
+export type ShownCard = { kind: "vote" | "post"; title: string; board: string; done: boolean; gone: boolean; path: string | null };
+
+/** The cards among a conversation's messages (`aiCard`), as the widget shows them (ShownCard), by message id. */
+export async function shownCards(projectId: string, messages: { id: string; aiCard: unknown }[]): Promise<Map<string, ShownCard>> {
+  const cards = messages.flatMap((m) => (m.aiCard ? [{ id: m.id, card: m.aiCard as StoredCard }] : []));
+  if (cards.length === 0) {
+    return new Map();
   }
-  const card = stored as StoredCard;
-  return { kind: card.kind, title: card.title, board: card.board, done: !!card.told };
+  const [posts, boards] = await Promise.all([
+    prisma.post.findMany({
+      where: { projectId, id: { in: cards.flatMap(({ card }) => (card.kind === "vote" ? [card.postId] : [])) }, visibility: "PUBLIC", heldAt: null, board: PORTAL_BOARDS },
+      select: { id: true, number: true, board: { select: { slug: true } } },
+    }),
+    prisma.board.findMany({
+      where: { projectId, id: { in: cards.flatMap(({ card }) => (card.kind === "post" ? [card.boardId] : [])) }, ...PORTAL_BOARDS },
+      select: { id: true, slug: true },
+    }),
+  ]);
+  const path = (card: StoredCard) => {
+    if (card.kind === "vote") {
+      const post = posts.find((p) => p.id === card.postId);
+      return post ? postPath({ title: card.title, number: post.number, board: post.board }) : null;
+    }
+    const board = boards.find((b) => b.id === card.boardId);
+    return board ? `${boardPath(board)}?${new URLSearchParams({ title: card.title })}` : null;
+  };
+  return new Map(
+    cards.map(({ id, card }) => [
+      id,
+      { kind: card.kind, title: card.title, board: card.board, done: !!card.told, gone: !!card.told && card.done?.postId === null, path: path(card) },
+    ]),
+  );
 }
 
 /** How long a confirm holds a card: one that crashed before its vote or post may be pressed again after it. */

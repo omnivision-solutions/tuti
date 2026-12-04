@@ -211,7 +211,7 @@ function ScreenshotEditor({ source, onCancel, onDone }: { source: Source; onCanc
 
   useEffect(() => first.current?.focus(), []);
   // Escape cancels wherever the focus is while it's open (drawing leaves it on the page), never closing the panel too:
-  // the panel's own Escape listens on the window, after the document.
+  // the panel's own Escape closes only once the key has been handled, and not when it was (preventDefault).
   // Cancelled (or gone) while Add's export is still being written: what it writes is dropped, never attached.
   const live = useRef(true);
   useEffect(() => {

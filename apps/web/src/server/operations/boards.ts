@@ -7,6 +7,7 @@ import { BOARD_TEXT_LIMITS } from "@/lib/board-texts";
 import { ACTIVE_STATUSES } from "@/lib/post-filters";
 import { SLUG_PATTERN } from "@/lib/project-slugs";
 import { portalAddress } from "@/server/custom-domains";
+import { PUBLISHED } from "@/server/post-visibility";
 
 import { teamPostCounts } from "../post-lists";
 import { actingUserId, type Context, defineOperation, OperationError } from "./define";
@@ -66,7 +67,7 @@ export const getFeedbackMenu = defineOperation({
     const { projectId } = context;
     const [boards, perBoard, counts, project, admin] = await Promise.all([
       prisma.board.findMany({ where: { projectId }, orderBy: { createdAt: "asc" }, select: { id: true, slug: true, name: true } }),
-      prisma.post.groupBy({ by: ["boardId"], where: { projectId, duplicateOfId: null }, _count: true }),
+      prisma.post.groupBy({ by: ["boardId"], where: { projectId, duplicateOfId: null, ...PUBLISHED }, _count: true }),
       input.counts === false ? null : teamPostCounts(projectId, {}),
       prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { plan: true } }),
       isAdmin(context),
@@ -111,6 +112,8 @@ export const getBoardsPage = defineOperation({
         off: z.boolean(),
         posts: z.number(),
         open: z.number(),
+        // Held for approval: not in its counts, but a board with any can't be deleted.
+        held: z.number(),
         translations: z
           .object({
             rows: z.array(z.object({ language: z.string(), native: z.string(), name: z.string().nullable(), description: z.string().nullable().optional(), keepUpToDate: z.boolean() })),
@@ -123,14 +126,15 @@ export const getBoardsPage = defineOperation({
   }),
   run: async (context) => {
     const { projectId } = context;
-    const [project, boards, counts, admin] = await Promise.all([
+    const [project, boards, counts, held, admin] = await Promise.all([
       prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, plan: true, language: true } }),
       prisma.board.findMany({
         where: { projectId },
         orderBy: { createdAt: "asc" },
         select: { id: true, name: true, slug: true, description: true, postButton: true, titlePlaceholder: true, detailsPlaceholder: true, postVisibility: true, off: true, translations: true },
       }),
-      prisma.post.groupBy({ by: ["boardId", "status"], where: { projectId, duplicateOfId: null }, _count: true }),
+      prisma.post.groupBy({ by: ["boardId", "status"], where: { projectId, duplicateOfId: null, ...PUBLISHED }, _count: true }),
+      prisma.post.groupBy({ by: ["boardId"], where: { projectId, duplicateOfId: null, heldAt: { not: null } }, _count: true }),
       isAdmin(context),
     ]);
     const count = (id: string, statuses?: PostStatus[]) => counts.filter((c) => c.boardId === id && (!statuses || statuses.includes(c.status))).reduce((n, c) => n + c._count, 0);
@@ -144,6 +148,7 @@ export const getBoardsPage = defineOperation({
         ...board,
         posts: count(board.id),
         open: count(board.id, ACTIVE_STATUSES),
+        held: held.find((row) => row.boardId === board.id)?._count ?? 0,
         // A board readers don't see (off, or the team's alone) isn't translated, as a sample collection isn't: no Keep up to date.
         translations:
           languages.length > 0

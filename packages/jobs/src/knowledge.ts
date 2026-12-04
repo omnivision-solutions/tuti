@@ -1,0 +1,280 @@
+import { type Doc, fileExtension, fileKey, fromPlainText, toChunks } from "@tuti/content";
+import { htmlText, htmlToContent } from "@tuti/content/html";
+import { Prisma, prisma } from "@tuti/db";
+import { articleChunkText, embed, EMBEDDING_MODEL, embeddingsEnabled, type JobInput, log as serverLog, toVectorLiteral } from "@tuti/shared";
+import { mediaStorage } from "@tuti/shared/storage";
+import { marked } from "marked";
+
+import { pageId, site, SiteError } from "./import-sources/website";
+import { enqueue, type JobLogger, type JobResult } from "./index";
+
+/**
+ * Websites and files as AI knowledge (docs/plan.md): a source is read into sections, embedded as articles' are
+ * (articles.ts, which records no AI usage for embeddings, so neither does this), and its sections are replaced in one
+ * transaction once a read finishes, so readers only ever see a whole read. A website is crawled with the help center
+ * importer's reader (import-sources/website.ts: public addresses only, robots.txt, its pace, its sitemap) and read again
+ * weekly; a file once (files don't change). One read of a source at a time: its `readingSince` is the hold.
+ */
+
+/** Sources a project may have. */
+export const MAX_KNOWLEDGE_SOURCES = 5;
+/** Pages a website's read stores at most (its start page and the pages found under it). */
+export const MAX_KNOWLEDGE_PAGES = 200;
+/** A file's largest size. */
+export const MAX_KNOWLEDGE_FILE_BYTES = 10 * 1024 * 1024;
+/**
+ * The files read, by extension: what uploads take (UPLOAD_FILE_TYPES) and is text. PDF waits for a PDF text library;
+ * HTML is read too, though uploads don't take it yet.
+ */
+export const KNOWLEDGE_FILE_TYPES = ["txt", "md", "csv", "html"];
+/** How often a website is read again. */
+export const READ_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
+/** A read that held its source this long died (its job waits up to an hour for its turn, then has 30 minutes): the next may take it. */
+export const READ_STALE_MS = 2 * 60 * 60 * 1000;
+/**
+ * How long a read asks for pages, the pages it stores at most, and the sources the hourly job starts at most (the rest the
+ * next hour). Changeable for tests.
+ */
+export const knowledgeRead = { budgetMs: 20 * 60_000, maxPages: MAX_KNOWLEDGE_PAGES, duePerRun: 50 };
+/** Texts in one embeddings request, and sections in one INSERT. */
+const BATCH = 100;
+
+/** A read that failed for a reason the team is told. */
+class ReadError extends Error {}
+
+/**
+ * Takes the source's hold for a read, unless one holds it: when it was taken, or null. Shown as reading meanwhile. In the
+ * caller's transaction, if given (knowledge.readAgain claims under the project's lock, beside counting the read), then
+ * queued once it commits (queueKnowledgeRead).
+ */
+export async function claimKnowledgeRead(sourceId: string, db: Pick<Prisma.TransactionClient, "$queryRaw"> = prisma): Promise<Date | null> {
+  const claimed = await db.$queryRaw<{ readingSince: Date }[]>`
+    UPDATE knowledge_source SET "readingSince" = now() AT TIME ZONE 'UTC', state = 'READING', error = NULL
+    WHERE id = ${sourceId}
+      AND ("readingSince" IS NULL OR "readingSince" < now() AT TIME ZONE 'UTC' - ${READ_STALE_MS} * interval '1 millisecond')
+    RETURNING "readingSince"`;
+  return claimed[0]?.readingSince ?? null;
+}
+
+/** Lets the hold go with what the read found, if it's still the hold taken at `claimedAt`. */
+const releaseRead = (sourceId: string, claimedAt: Date, data: Prisma.KnowledgeSourceUpdateManyMutationInput) =>
+  prisma.knowledgeSource.updateMany({ where: { id: sourceId, readingSince: claimedAt }, data: { ...data, readingSince: null } });
+
+/** Inline (JOBS_DRIVER=inline), reads run here one after another, without the request that started them waiting. */
+let inlineReads: Promise<unknown> = Promise.resolve();
+
+/** Resolves once every read started inline here has ended: for tests. */
+export async function knowledgeReadsSettled(): Promise<void> {
+  for (let tail = inlineReads; ; tail = inlineReads) {
+    await tail;
+    if (tail === inlineReads) {
+      return;
+    }
+  }
+}
+
+/** Starts a read of the source: false when one holds it already. */
+export async function startKnowledgeRead(sourceId: string): Promise<boolean> {
+  const claimedAt = await claimKnowledgeRead(sourceId);
+  if (!claimedAt) {
+    return false;
+  }
+  await queueKnowledgeRead(sourceId, claimedAt);
+  return true;
+}
+
+/** Queues the read of a source claimed at `claimedAt` (claimKnowledgeRead); one that can't be is failed, for Read again, and thrown. */
+export async function queueKnowledgeRead(sourceId: string, claimedAt: Date): Promise<void> {
+  const input = { sourceId, claimedAt: claimedAt.toISOString() };
+  if (process.env.JOBS_DRIVER === "inline") {
+    inlineReads = inlineReads.then(() => enqueue("readKnowledgeSource", input)).catch((error: unknown) => serverLog.error("A knowledge source's read failed", { error, sourceId }));
+    return;
+  }
+  try {
+    await enqueue("readKnowledgeSource", input);
+  } catch (error) {
+    await releaseRead(sourceId, claimedAt, { state: "FAILED", error: "Tuti couldn't start reading it. Try again." });
+    throw error;
+  }
+}
+
+/**
+ * Each hour: a read that died holding its source (dropped from the queue, out of time, its worker stopped) is failed, so
+ * the source says so; then starts the read of websites last read a week ago (or never), that no read holds, the longest
+ * unread first; files aren't read again. One that fails to start stops none of the others.
+ */
+export async function knowledgeReadsDue(log: JobLogger): Promise<JobResult> {
+  const now = Date.now();
+  const { count: died } = await prisma.knowledgeSource.updateMany({
+    where: { readingSince: { lt: new Date(now - READ_STALE_MS) } },
+    data: { state: "FAILED", error: "Tuti couldn't finish reading it. Try again.", readingSince: null },
+  });
+  const due = await prisma.knowledgeSource.findMany({
+    where: {
+      kind: "WEBSITE",
+      AND: [
+        { OR: [{ readAt: null }, { readAt: { lt: new Date(now - READ_EVERY_MS) } }] },
+        { readingSince: null },
+      ],
+    },
+    orderBy: [{ readAt: { sort: "asc", nulls: "first" } }, { id: "asc" }],
+    select: { id: true },
+    take: knowledgeRead.duePerRun,
+  });
+  let [started, failed] = [0, 0];
+  for (const { id } of due) {
+    try {
+      started += Number(await startKnowledgeRead(id));
+    } catch (error) {
+      failed++;
+      log.warn(`Starting knowledge source ${id}'s read failed: ${String(error)}`);
+    }
+  }
+  return { started, failed, died };
+}
+
+type Page = { page: string; title: string; doc: Doc };
+
+/** HTML as a document (headings start sections); HTML too long to be content, as its text. */
+async function htmlDoc(html: string): Promise<Doc> {
+  const content = await htmlToContent("article", html);
+  return "error" in content ? fromPlainText((await htmlText(html)).text) : content.doc;
+}
+
+/** A website's start page and the pages found under it, knowledgeRead.maxPages at most; a page that's gone is left out. */
+async function readWebsite(address: string): Promise<Page[]> {
+  const deadline = Date.now() + knowledgeRead.budgetMs;
+  // Its start page is read as well as the pages found (which never include it); some found may be gone.
+  const reader = site(address, deadline, undefined, knowledgeRead.maxPages);
+  const { page: home } = await reader.home();
+  // A step's worth of finding pages has all the read's time: not done, it failed for a while partway through the links
+  // (a 5xx, a 429, no answer), or ran out of time.
+  const found = await reader.find();
+  if (!found.done) {
+    throw new SiteError(0, "", found.waitMs ? "wait" : "late");
+  }
+  const ids = [pageId(home.url), ...(await reader.list()).pages.map((p) => p.id)];
+  const pages: Page[] = [];
+  for (const id of ids) {
+    if (pages.length >= knowledgeRead.maxPages) {
+      break;
+    }
+    let article;
+    try {
+      article = await reader.article(id, null, 0);
+    } catch (error) {
+      // Refused (robots.txt) or answered with a 4xx: gone, left out. Out of time: what's read is kept (a site whose
+      // Crawl-delay doesn't let every page fit in the time is read as far as it does, every time). Anything else (asked to
+      // wait, a 5xx, a 429, no answer) fails the read, so the last whole one's sections stay rather than a short one's.
+      if (error instanceof SiteError && (error.reason === "refused" || (!error.reason && error.status >= 400 && error.status < 500 && error.status !== 429))) {
+        continue;
+      }
+      if (error instanceof SiteError && error.reason === "late") {
+        break;
+      }
+      throw error;
+    }
+    if (article) {
+      pages.push({ page: id, title: article.title ?? "", doc: await htmlDoc(article.body ?? "") });
+    }
+  }
+  return pages;
+}
+
+/** An uploaded file's text. ponytail: read as UTF-8; a file saved in another encoding reads garbled. */
+async function readFile(media: { id: string; filename: string | null; status: string } | null): Promise<Page[]> {
+  const storage = mediaStorage();
+  if (!storage) {
+    throw new ReadError("File uploads aren't set up on this server.");
+  }
+  if (!media?.filename || media.status !== "READY") {
+    throw new ReadError("The file is gone. Remove it and add it again.");
+  }
+  const text = new TextDecoder().decode(await storage.get(fileKey(media.id), MAX_KNOWLEDGE_FILE_BYTES));
+  const extension = fileExtension(media.filename);
+  const doc = extension === "md" ? await htmlDoc(marked.parse(text, { async: false })) : extension === "html" ? await htmlDoc(text) : fromPlainText(text);
+  return [{ page: media.filename, title: media.filename, doc }];
+}
+
+/**
+ * Why a website's read failed, for the team: the crawler words its errors for the help center import (which goes on from
+ * where it stopped), so those are said here as they are for a source (read whole, again next week or on Read again).
+ */
+function siteFailure(error: SiteError, host: string): string {
+  const again = "Tuti tries again next week, or now with Read again.";
+  if (error.reason === "late") {
+    return `${host} took too long to read. ${again}`;
+  }
+  if (error.reason === "wait" || (!error.reason && (error.status === 0 || error.status === 429 || error.status >= 500))) {
+    return `${host} isn't answering at the moment. ${again}`;
+  }
+  // Refused: robots.txt closing the address (the crawler names the path), else not a public https:// address (it, or one
+  // it redirects to).
+  if (error.reason === "refused" && !error.message.includes("robots.txt")) {
+    return `Tuti reads public https:// websites only, and ${host} isn't one (or sends Tuti to one that isn't).`;
+  }
+  // Its start page gone, an address that doesn't exist, another answer: as the crawler says it.
+  return error.message;
+}
+
+/**
+ * The read, for the job holding its source (startKnowledgeRead): its pages in sections, embedded, then put in place of the
+ * source's sections in one transaction, still under its hold (a source removed or taken again meanwhile keeps what it
+ * has). A failed read keeps the sections of the last one that worked, and says why.
+ */
+export async function readKnowledgeSource({ sourceId, claimedAt }: JobInput<"readKnowledgeSource">, log: JobLogger): Promise<JobResult> {
+  const held = new Date(claimedAt);
+  const source = await prisma.knowledgeSource.findFirst({
+    where: { id: sourceId, readingSince: held },
+    select: { projectId: true, kind: true, url: true, media: { select: { id: true, filename: true, status: true } } },
+  });
+  if (!source) {
+    return { skipped: true };
+  }
+  try {
+    if (!embeddingsEnabled()) {
+      throw new ReadError("This server has no AI set up to read sources.");
+    }
+    const pages = source.kind === "WEBSITE" ? await readWebsite(source.url!) : await readFile(source.media);
+    const chunks = pages.flatMap(({ page, title, doc }) => toChunks(doc).flatMap((chunk) => (chunk.text.trim() ? [{ page, title, ...chunk }] : [])));
+    if (chunks.length === 0) {
+      throw new ReadError("Tuti found no text to read there.");
+    }
+    const vectors: number[][] = [];
+    for (let i = 0; i < chunks.length; i += BATCH) {
+      vectors.push(...(await embed(chunks.slice(i, i + BATCH).map((chunk) => articleChunkText(chunk.title, chunk)))));
+    }
+    const written = await prisma.$transaction(
+      async (tx) => {
+        // Locked, so a remove or a newer read can't slip in between this check and the write.
+        await tx.$queryRaw`SELECT 1 FROM knowledge_source WHERE id = ${sourceId} FOR UPDATE`;
+        if (!(await tx.knowledgeSource.count({ where: { id: sourceId, readingSince: held } }))) {
+          return false;
+        }
+        await tx.knowledgeChunk.deleteMany({ where: { sourceId } });
+        for (let i = 0; i < chunks.length; i += BATCH) {
+          const rows = chunks.slice(i, i + BATCH).map(
+            (chunk, j) =>
+              Prisma.sql`(gen_random_uuid()::text, ${sourceId}, ${source.projectId}, ${chunk.page}, ${chunk.title}, ${i + j}, ${chunk.heading}, ${chunk.text}, ${EMBEDDING_MODEL}, ${toVectorLiteral(vectors[i + j]!)}::vector)`,
+          );
+          await tx.$executeRaw`
+            INSERT INTO knowledge_chunk (id, "sourceId", "projectId", page, title, position, heading, text, model, embedding)
+            VALUES ${Prisma.join(rows)}`;
+        }
+        await tx.knowledgeSource.update({ where: { id: sourceId }, data: { state: "READY", error: null, readAt: new Date(), pages: pages.length, readingSince: null } });
+        return true;
+      },
+      { timeout: 60_000 },
+    );
+    return written ? { pages: pages.length, chunks: chunks.length } : { skipped: true };
+  } catch (error) {
+    // What the site said (refused, not answering, out of time) is the team's to know, in this feature's words; anything else is Tuti's.
+    const told = error instanceof ReadError || error instanceof SiteError;
+    if (!told) {
+      log.warn(`Reading knowledge source ${sourceId} failed: ${String(error)}`);
+    }
+    const message = error instanceof SiteError ? siteFailure(error, new URL(source.url!).hostname) : told ? error.message : "Tuti couldn't read it. Try again later.";
+    await releaseRead(sourceId, held, { state: "FAILED", error: message, readAt: new Date() });
+    return { failed: true };
+  }
+}

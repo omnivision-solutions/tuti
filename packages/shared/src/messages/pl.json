@@ -765,7 +765,14 @@
     "chatPosted": "Gotowe: „{title}” jest w {board}.",
     "chatPostHeld": "Gotowe: „{title}” pojawi się w {board}, gdy zespół to zatwierdzi.",
     "chatVotedQuietly": "Gotowe: Twój głos został oddany.",
-    "chatPostedQuietly": "Gotowe: zespół ma Twoją prośbę."
+    "chatPostedQuietly": "Gotowe: zespół ma Twoją prośbę.",
+    "chatAddVote": "Dodaj mój głos",
+    "chatPostIt": "Opublikuj",
+    "chatVotedCard": "Zagłosowano",
+    "chatPostedCard": "Opublikowano",
+    "chatSignInToVote": "<link>Zaloguj się</link>, aby dodać swój głos.",
+    "chatSignInToPost": "<link>Zaloguj się</link>, aby to opublikować.",
+    "chatCardGone": "Ten wpis nie jest już dostępny."
   },
   "editor": {
     "formatting": "Formatowanie",

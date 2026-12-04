@@ -231,8 +231,8 @@ export const groups = [
   },
   {
     name: "Docs",
-    description: "The help center: articles in collections and tabs, search, and the AI answers drawn from them.",
-    prefixes: ["articles", "collections", "tabs", "docs", "docsHome", "assistant"],
+    description: "The help center: articles in collections and tabs, search, and the AI answers drawn from them and from websites and files.",
+    prefixes: ["articles", "collections", "tabs", "docs", "docsHome", "assistant", "knowledge"],
   },
   {
     name: "API references",

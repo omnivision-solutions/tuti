@@ -5,7 +5,7 @@ import { prisma } from "@tuti/db";
 import { billingFile, type BrowserUseFake, configFile, type DnsFake, FAKE_FEATUREBASE_KEY, type FeaturebaseFake, startBrowserUseFake, startFeaturebaseFake, type GithubFake, type ModelFake, type S3Fake, type SiteFake, startDnsFake, startGithubFake, startModelFake, startS3Fake, startSiteFake, startStripeFake, startWebhookReceiver, type StripeFake, type WebhookReceiver } from "@tuti/testkit";
 import { type ApiDoc, readSpec, settle } from "@tuti/shared/api-reference";
 import { type SesFake, startSesFake } from "@tuti/testkit/ses";
-import { hashInvitationToken, importsSettled, languageTranslationsDone, releasePlanLicense, translationSource } from "@tuti/jobs";
+import { hashInvitationToken, importsSettled, knowledgeReadsSettled, languageTranslationsDone, releasePlanLicense, translationSource } from "@tuti/jobs";
 import { contentHash } from "@tuti/shared";
 import { afterAll, afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 
@@ -333,6 +333,12 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "invitations.revoke": (f) => ({ id: f.pendingInvitationId }),
   "invitations.send": (f) => ({ id: f.unsentInvitationId }),
   "invitations.sendAll": () => ({}),
+  // Read in the background against the local site (which has no such page) or without media storage, failing; waited for (below).
+  "knowledge.addFile": (f) => ({ mediaId: f.knowledgeFileId }),
+  "knowledge.addWebsite": () => ({ url: `${site.origin}/matrix-added` }),
+  "knowledge.list": () => ({}),
+  "knowledge.readAgain": (f) => ({ id: f.knowledgeSourceId }),
+  "knowledge.remove": (f) => ({ id: f.knowledgeSourceId }),
   "languages.add": () => ({ code: "fr" }),
   "languages.change": () => ({ code: "de", instructions: "Use du." }),
   "languages.cost": () => ({ code: "de", action: "retranslate" }),
@@ -891,6 +897,10 @@ async function createFixture(own: "domain" | "site" = "domain") {
   // An uploaded CSV file (imports.csvMapping), made two hours ago so it counts toward no hourly upload limit.
   const csv = await prisma.media.create({ data: { projectId: project.id, uploaderId: owner.id, size: 40, status: "READY", filename: "people.csv", createdAt: new Date(Date.now() - 2 * 60 * 60_000) } });
   s3.objects.set(fileKey(csv.id), { body: Buffer.from("Email,Name\ne2e-csv@example.com,Casey\n"), contentType: "text/csv" });
+  // A knowledge source (its project's only one) and a finished text file to add as another, made two hours ago (as the upload above).
+  await prisma.knowledgeSource.deleteMany({ where: { projectId: project.id } });
+  const knowledgeSource = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "matrix", url: `${site.origin}/matrix-knowledge`, state: "READY" } });
+  const knowledgeFile = await prisma.media.create({ data: { projectId: project.id, uploaderId: owner.id, size: 20, status: "READY", filename: "matrix.txt", createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) } });
   const screenshotRun = await prisma.screenshotRun.create({
     data: { projectId: project.id, startedById: owner.id, state: "DONE", screenshots: { create: { projectId: project.id, position: 0, show: marker, failed: "Not reached" } } },
   });
@@ -922,6 +932,8 @@ async function createFixture(own: "domain" | "site" = "domain") {
     screenshotRunId: screenshotRun.id,
     uploadId: upload.id,
     csvId: csv.id,
+    knowledgeSourceId: knowledgeSource.id,
+    knowledgeFileId: knowledgeFile.id,
     linkId: link.id,
     commentId: comment.id,
     heldCommentId: heldComment.id,
@@ -1238,4 +1250,5 @@ test.each(operations.map((operation) => ({ name: operation.name, operation })))(
   }
   // What it queued in the background (inline here) is done before the next case.
   await languageTranslationsDone();
+  await knowledgeReadsSettled();
 });
