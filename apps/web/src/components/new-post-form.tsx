@@ -172,19 +172,19 @@ export function NewPostForm({
       doc.content = [...(doc.content ?? []), { type: "image", attrs: { mediaId: uploaded.mediaId, alt: widget("screenshot") } }];
       content = JSON.stringify(doc);
     }
-    const result: FormState = await client.posts.create
+    const result: FormState & { held?: boolean } = await client.posts.create
       .mutate(
         { project: projectSlug, board: boardSlug, title: value("title") ?? "", content, body: value("body"), ...(guest && { guest: guestDetailsOf(formData) }) },
         widgetCall(widgetToken),
       )
       .then(
-        () => ({}),
+        ({ held }) => ({ held }),
         (error: unknown) => ({ error: errorMessage(error) }),
       );
     if (!result.error) {
       searched.current = "";
       latestQuery.current++;
-      toast.success(t("feedbackPosted"));
+      toast.success(t(result.held ? "postHeld" : "feedbackPosted"));
       // The board again with the post on it, and the form emptied, in one commit (never an empty box before the post shows).
       startTransition(() => {
         setSubmitted((n) => n + 1);

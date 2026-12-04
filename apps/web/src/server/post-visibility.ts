@@ -1,4 +1,4 @@
-import { type PostVisibility, Prisma } from "@tuti/db";
+import { type PostVisibility, Prisma, prisma } from "@tuti/db";
 
 import type { Actor } from "./operations/define";
 import { onTeam } from "./session";
@@ -94,7 +94,19 @@ export async function postViewer(projectId: string, userId: string | null | unde
   return { team: !asReader && (await onTeam(projectId, userId)), userId };
 }
 
-/** An operation's caller as a viewer: API keys act for the team; a visitor views as people signed out do; the widget's person as a reader. */
-export function actorPostViewer(actor: Actor, projectId: string): Promise<PostViewer> {
-  return actor.kind === "apiKey" ? Promise.resolve(TEAM_VIEWER) : actor.kind === "user" ? postViewer(projectId, actor.userId, !!actor.viaWidget) : postViewer(projectId, null);
+/**
+ * An operation's caller as a viewer: API keys act for the team; a visitor views as people signed out do, or as the guest
+ * they've been here (server/guests.ts: their own posts, held ones too); the widget's person as a reader.
+ */
+export async function actorPostViewer(actor: Actor, projectId: string): Promise<PostViewer> {
+  if (actor.kind === "visitor") {
+    return guestViewer(projectId, actor.guest);
+  }
+  return actor.kind === "apiKey" ? TEAM_VIEWER : postViewer(projectId, actor.userId, !!actor.viaWidget);
+}
+
+/** Someone signed out as a viewer: the guest whose key (server/guests.ts) is `guestKey` in the project, if they've been one; else signed out. */
+export async function guestViewer(projectId: string, guestKey: string | undefined): Promise<PostViewer> {
+  const guest = guestKey ? await prisma.user.findUnique({ where: { guestProjectId_guestKey: { guestProjectId: projectId, guestKey } }, select: { id: true } }) : null;
+  return guest ? { team: false, userId: guest.id } : SIGNED_OUT_VIEWER;
 }

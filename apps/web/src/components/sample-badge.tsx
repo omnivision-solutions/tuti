@@ -17,7 +17,7 @@ export function SampleBadge() {
 /** A post held for the team's approval (heldAt), as its author sees it: nobody else does yet. */
 export function HeldBadge() {
   return (
-    <Badge variant="outline" className="text-muted-foreground">
+    <Badge variant="outline" className="shrink-0 text-muted-foreground">
       <Clock3Icon aria-hidden />
       {useTranslations("feedback")("waitingForApproval")}
     </Badge>

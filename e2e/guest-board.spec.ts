@@ -34,6 +34,7 @@ test("a guest votes and posts on the portal's board, asked for a name and email 
   await box.getByLabel("Title").fill("Offline mode");
   await expect(box.getByLabel("Name (optional)")).toBeHidden();
   await box.getByRole("button", { name: "Submit post" }).click();
+  await expect(guest.getByText("Sent for approval")).toBeVisible();
   const offline = guest.getByRole("listitem").filter({ hasText: "Offline mode" });
   await expect(offline.getByText("Waiting for approval")).toBeVisible();
   await expect(offline).toContainText("Sam Guest");

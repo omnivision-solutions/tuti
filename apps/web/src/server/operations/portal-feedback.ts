@@ -33,18 +33,18 @@ export const portalBoard = z.object({ slug: z.string(), name: z.string(), lang: 
 /** A board in Feedback's list of them: with its description and how many of its ideas the reader sees aren't done yet. */
 const listedBoard = portalBoard.extend({ description: z.string().nullable(), _count: z.object({ posts: z.number() }) });
 /** An idea as a line shows it (the overview's top ideas, a search's results): its title, status and votes, and whether the reader voted. */
-const idea = z.object({ number: z.number(), title: z.string(), status: z.enum(POST_STATUSES), voteCount: z.number(), voted: z.boolean(), board: z.object({ slug: z.string() }) });
-/** An idea as a board's list shows it: a line of it, who posted it and when, its comments' count. */
-const card = idea.extend({
-  body: z.string(),
-  commentCount: z.number(),
-  sample: z.boolean(),
-  visibility: z.enum(POST_VISIBILITIES),
-  createdAt: date,
-  author: person,
+const idea = z.object({
+  number: z.number(),
+  title: z.string(),
+  status: z.enum(POST_STATUSES),
+  voteCount: z.number(),
+  voted: z.boolean(),
+  board: z.object({ slug: z.string() }),
   /** Waiting for the team's approval (heldAt): only its author and the team see it. */
   held: z.boolean(),
 });
+/** An idea as a board's list shows it: a line of it, who posted it and when, its comments' count. */
+const card = idea.extend({ body: z.string(), commentCount: z.number(), sample: z.boolean(), visibility: z.enum(POST_VISIBILITIES), createdAt: date, author: person });
 /** A shipped idea under the list, and when it shipped. */
 const shippedIdea = z.object({ number: z.number(), title: z.string(), shippedAt: date, board: z.object({ slug: z.string() }) });
 /** Where the reader stands for Get updates: signed in (their address, to confirm it), may vote, would the shipped email reach them. */
@@ -60,7 +60,7 @@ const readerFields = {
 
 type ListedPost = Awaited<ReturnType<typeof boardPosts>>["posts"][number];
 /** A board list's post as an idea's line: whether they voted, never who (the votes' ids). */
-const asIdea = ({ number, title, status, voteCount, votes, board }: ListedPost) => ({ number, title, status, voteCount, voted: votes.length > 0, board });
+const asIdea = ({ number, title, status, voteCount, votes, board, heldAt }: ListedPost) => ({ number, title, status, voteCount, voted: votes.length > 0, board, held: !!heldAt });
 const asCard = (post: ListedPost) => ({
   ...asIdea(post),
   body: post.body,
@@ -69,7 +69,6 @@ const asCard = (post: ListedPost) => ({
   visibility: post.visibility,
   createdAt: post.createdAt,
   author: post.author,
-  held: !!post.heldAt,
 });
 type Listed = Awaited<ReturnType<typeof boardsWithCounts>>[number];
 /** A board as Feedback lists it (boardsWithCounts): never its id or its translations. */
@@ -93,7 +92,8 @@ const SHIPPED_SHOWN = 3;
  * Who's reading: signed in or not, their address (Get updates' confirm link), and whether they may vote here (not
  * someone a project's single sign-on signed in elsewhere), with whether the shipped email would reach them (Get updates).
  */
-async function reader({ projectId, actor }: Context, guestId: string | null) {
+async function reader(context: Context) {
+  const { projectId, actor } = context;
   const session = await getSession();
   // Not by their guest key: a first visit's page has none yet (proxy.ts sets the cookie as it answers), their first vote has.
   const guests = !session && actor.kind === "visitor" && (await guestsOn(projectId));
@@ -105,18 +105,8 @@ async function reader({ projectId, actor }: Context, guestId: string | null) {
     // Its status only: never the address or unsubscribe token an emailed one carries.
     reach: reach ? { status: reach.status } : null,
     guests,
-    guest: !!guestId,
+    guest: guests && !!(await existingGuest(context)),
   };
-}
-
-/**
- * Who's reading, as a viewer of posts (currentPostViewer); signed out, the guest they've been here (server/guests.ts):
- * their own posts (held ones too) and votes are theirs. With that guest's id (never sent).
- */
-async function viewing(context: Context) {
-  const viewer = await currentPostViewer(context.projectId);
-  const guestId = viewer.team || viewer.userId ? null : await existingGuest(context);
-  return { viewer: guestId ? { team: false, userId: guestId } : viewer, guestId };
 }
 
 /** Boards' names and descriptions in the page's language where they're translated (docs/plan.md L14). */
@@ -150,8 +140,8 @@ export const getPortalFeedback = defineOperation({
   }),
   run: async (context, input) => {
     const { projectId } = context;
-    const { viewer, guestId } = await viewing(context);
-    const [boards, who, portal] = await Promise.all([boardsWithCounts(projectId, viewer), reader(context, guestId), project(projectId)]);
+    const viewer = await currentPostViewer(projectId);
+    const [boards, who, portal] = await Promise.all([boardsWithCounts(projectId, viewer), reader(context), project(projectId)]);
     const q = input.q?.trim().slice(0, 255) || undefined;
     const filters = parsePostFilters(asParams(input), TEAM_SORTS, "trending");
     const several = boards.length > 1;
@@ -205,7 +195,7 @@ export const getPortalBoard = defineOperation({
   }),
   run: async (context, input) => {
     const { projectId } = context;
-    const { viewer, guestId } = await viewing(context);
+    const viewer = await currentPostViewer(projectId);
     const found = await prisma.board.findFirst({
       where: { projectId, slug: input.board },
       // What the page shows of it (and what decides who sees it): never its whole row.
@@ -231,7 +221,7 @@ export const getPortalBoard = defineOperation({
       const moved = !found && (await prisma.boardRedirect.findFirst({ where: { projectId, slug: input.board }, select: { board: { select: { slug: true, postVisibility: true, off: true, projectId: true } } } }));
       return { ...empty, moved: moved && seesBoard(viewer, moved.board) ? moved.board.slug : null };
     }
-    const [who, named] = await Promise.all([reader(context, guestId), names(context)]);
+    const [who, named] = await Promise.all([reader(context), names(context)]);
     const q = input.q?.trim().slice(0, 255) || undefined;
     // Mine (`?sort=mine`): what they posted or voted for, newest first; only for someone who may vote here.
     const mine = !!who.voter && input.sort === "mine";

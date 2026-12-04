@@ -10,7 +10,9 @@ import { type Reader, SIGNED_OUT } from "@/lib/read-access";
 import { storedProperties } from "@tuti/shared/user-properties";
 
 import type { Actor } from "./operations/define";
-import type { PostViewer } from "./post-visibility";
+import { guestViewer, type PostViewer } from "./post-visibility";
+import { READER_COOKIE } from "@/lib/reader-cookie";
+import { readerGuestKey } from "@/server/auth/visitor-session";
 import { canReadPortal, PREVIEW_READER_COOKIE, previewReader, WIDGET_READER_COOKIE } from "@/server/auth/portal-readers";
 import { widgetTokenUser } from "@/server/auth/widget-session";
 
@@ -117,7 +119,11 @@ export async function slugReader(slug: string): Promise<Reader> {
  */
 export async function currentPostViewer(projectId: string): Promise<PostViewer> {
   const [{ userId }, read] = await Promise.all([reader(projectId), currentReader(projectId)]);
-  return read === null ? { team: true, userId } : { team: false, userId: read.signedIn ? userId : null };
+  if (read === null) {
+    return { team: true, userId };
+  }
+  // Nobody at all: the guest they've been here (server/guests.ts), by the portal's reader cookie.
+  return userId ? { team: false, userId: read.signedIn ? userId : null } : guestViewer(projectId, readerGuestKey((await cookies()).get(READER_COOKIE)?.value));
 }
 
 /**

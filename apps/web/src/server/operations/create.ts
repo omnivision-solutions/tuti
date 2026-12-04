@@ -147,7 +147,9 @@ export const createPost = defineOperation({
   guests: true,
   errors: [404, 409],
   input: createPostInput,
-  output: z.object(postShape).describe("The post created"),
+  output: z
+    .object({ ...postShape, held: z.boolean().describe("Held for the team's approval: only its author and the team see it until it's approved").meta({ examples: [false] }) })
+    .describe("The post created"),
   example: {
     board: "feature-requests",
     title: "Dark mode",
@@ -222,7 +224,7 @@ async function postAs(context: Context, input: z.infer<typeof createPostInput>, 
   } else if (hold === "ask") {
     writingCheckAfter("post", post.id);
   }
-  return created;
+  return { ...created, held };
 }
 
 /**
