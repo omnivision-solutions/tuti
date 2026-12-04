@@ -148,6 +148,19 @@ test("comments: a merged request's are read on the one it was merged into, repli
   expect(fake.requests.some((request) => request.startsWith("GET /v1/requests/req_dupe/comments"))).toBe(false);
 });
 
+test("a request's comments past one page come a page each over further pages, each page reading its requests once", async () => {
+  fake.pageSize = 2;
+  const pages: string[][] = [];
+  for (let cursor: string | null = null, first = true; first || cursor; first = false) {
+    const before = fake.requests.length;
+    const page = await readers().comments!(cursor);
+    expect(fake.requests.slice(before).filter((request) => request.startsWith("GET /v1/requests?"))).toHaveLength(1);
+    pages.push(page.items.map((comment) => comment.id));
+    cursor = page.next;
+  }
+  expect(pages).toEqual([["cmt_plan", "cmt_note", "cmt_reply"], ["cmt_dupe"], [], ["cmt_anon"]]);
+});
+
 test("a private request without an author is seen by nobody it names: it stays out, never public", async () => {
   fake.fixtures.requests[1]!.author = null;
   const { items } = await readers().posts!(null);
