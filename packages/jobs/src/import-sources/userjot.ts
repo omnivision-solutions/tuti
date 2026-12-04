@@ -1,5 +1,5 @@
 import { parseVideoUrl, videoEmbedUrl } from "@tuti/content";
-import { marked } from "marked";
+import { Marked, type Tokens } from "marked";
 
 import type { FeaturebaseAdmin, FeaturebaseChangelog, FeaturebaseContact, Page } from "../featurebase";
 import type { ImportCompany, ImportSourceDefinition } from "./index";
@@ -128,15 +128,20 @@ type UserjotChangelog = {
   authors: UserjotMember[];
 };
 
-/** Its Markdown as HTML: a video embed, a link to it alone on its line, as an embed (htmlToContent makes it Tuti's). */
-export const userjotMarkdown = (body: string) =>
-  marked.parse(
-    body.replace(/^[ \t]*\[[^\]\n]*\]\(([^)\s]+)\)[ \t]*$/gm, (line, url: string) => {
-      const video = parseVideoUrl(url);
-      return video ? `<iframe src="${videoEmbedUrl(video)}"></iframe>` : line;
-    }),
-    { async: false },
-  );
+/**
+ * Its Markdown as HTML: a video embed, a paragraph that is only a link to the video, as an embed (htmlToContent makes it
+ * Tuti's). Judged on the parsed paragraphs, so a link alone on a line inside a code block stays as it's written.
+ */
+const markdown = new Marked({
+  renderer: {
+    paragraph(token) {
+      const [link, ...rest] = token.tokens.filter((t) => !(t.type === "text" && t.raw.trim() === ""));
+      const video = link?.type === "link" && rest.length === 0 ? parseVideoUrl((link as Tokens.Link).href) : null;
+      return video ? `<iframe src="${videoEmbedUrl(video)}"></iframe>\n` : false;
+    },
+  },
+});
+export const userjotMarkdown = (body: string) => markdown.parse(body, { async: false });
 
 /** Its linked requests, `postIds`, as "Shipped in"; one published for later (scheduled) comes as a draft. */
 const entryOf = (entry: UserjotChangelog, requestIds: string[]): FeaturebaseChangelog => {
