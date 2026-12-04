@@ -49,7 +49,8 @@ const along = (similarity: number) => [similarity, Math.sqrt(1 - similarity ** 2
 async function setup() {
   const owner = await signUp("Olive Owner");
   const project = await createProject(owner);
-  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
+  // On (off by default until the widget shows the card, AV2).
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true, chatVotes: true } });
   const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
   // A published article near the request, so the AI answers here (a message that isn't a feature request gets its answer).
   const text = "Settings → Appearance has the light theme.";
@@ -131,6 +132,8 @@ test("with no match, a new-post card with the tags the decision model picks; two
   const other = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: 1, title: "Invoices as PDF", body: "" } });
   await prisma.project.update({ where: { id: project.id }, data: { postCount: 1 } });
   model.embeddings.setVector("Invoices as PDF", along(0.5));
+  // The new post, once made, is checked for duplicates (postCreated): far from the other one, so nothing's asked.
+  model.embeddings.setVector("Dark mode", [0, 0, 1]);
   await embedPosts([{ ...other, body: "" }]);
 
   reads(0.9);
@@ -175,7 +178,8 @@ test("with no match, a new-post card with the tags the decision model picks; two
     where: { projectId_number: { projectId: project.id, number: 2 } },
     select: { title: true, body: true, authorId: true, voteCount: true, heldAt: true, taggings: { select: { tagId: true } } },
   });
-  expect(posted).toEqual({ title: "Dark mode", body: REQUEST, authorId: userId, voteCount: 1, heldAt: null, taggings: [{ tagId: design!.id }] });
+  // Their chat stays private: the title alone goes on the board.
+  expect(posted).toEqual({ title: "Dark mode", body: "", authorId: userId, voteCount: 1, heldAt: null, taggings: [{ tagId: design!.id }] });
   expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(2);
   expect(await linked()).toEqual([2]);
   expect((await thread()).map((m) => m.body)).toEqual([REQUEST, offer!.body, "Done: “Dark mode” is on Feature requests."]);
@@ -201,14 +205,15 @@ test("a message that isn't a feature request gets the docs' answer, no card; wit
   expect(Object.keys(model.decisions[0]!.questions)).toEqual(["person", "reply"]);
 });
 
-test("a guest's confirm, where guests can't post or vote, is asked to sign in, and the card stays to press", async () => {
+test("a guest's confirm, where guests can't post or vote, is asked to sign in, and the card stays to press; the AI's line is in the project's language", async () => {
   const { project, ask, thread, confirm } = await setup();
+  await prisma.project.update({ where: { id: project.id }, data: { language: "de" } });
   reads(0.9);
-  model.reply("Dark mode", undefined, REQUEST);
+  model.reply("Dunkelmodus", undefined, REQUEST);
   const { visitor } = await ask({}, "e2e-guest@example.com");
   const guest = { visitor };
   const [, offer] = await thread(guest);
-  expect(offer!.card).toMatchObject({ kind: "post", done: false });
+  expect(offer).toMatchObject({ body: "Das hat noch niemand gewünscht. Als „Dunkelmodus“ zu Feature requests hinzufügen?", card: { kind: "post", done: false } });
   expect(await confirm(offer!.id, guest)).toEqual({ error: "Sign in to do this" });
   expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
   // Not claimed: the press after signing in isn't told it's busy.

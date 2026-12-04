@@ -262,7 +262,7 @@ export async function readMessage(
 /** What the widget shows of the AI's answer (`conversation_message.aiAnswer`): its text, sources, and question (the thumbs). */
 export type AiAnswer = { questionId: string; text: string; sources: DocsAnswer["sources"] };
 
-type Message = { id: string; author: "USER" | "TEAM" | "AI"; body: string; channel: MessageChannel; createdAt: Date; handedOverAt: Date | null };
+type Message = { id: string; author: "USER" | "TEAM" | "AI"; body: string; channel: MessageChannel; createdAt: Date; handedOverAt: Date | null; pageLanguage: string | null };
 
 /** The question (the user's messages since the last reply) and the turns before it, from the conversation's messages, oldest first. */
 function turnsOf(messages: Message[]): { question: string; earlier: Turn[] } {
@@ -314,12 +314,13 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
       spam: true,
       handledBy: true,
       userId: true,
+      language: true,
       messages: {
         // Tuti's own lines (W8's notes, before W16) are nobody's turn.
         where: { note: false, author: { in: ["USER", "TEAM", "AI"] } },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: MESSAGES_READ,
-        select: { id: true, author: true, body: true, channel: true, createdAt: true, handedOverAt: true },
+        select: { id: true, author: true, body: true, channel: true, createdAt: true, handedOverAt: true, pageLanguage: true },
       },
     },
   });
@@ -383,7 +384,7 @@ async function turn(conversationId: string): Promise<TurnOutcome> {
       return "nothing";
     }
     if (read?.feature) {
-      const offer = await chatCard(projectId, question, read.ai).catch((error: unknown) => {
+      const offer = await chatCard(projectId, question, read.ai, [conversation.language, latest.pageLanguage]).catch((error: unknown) => {
         log.warn("Offering a vote for a feature request failed: the AI answers from the docs", { projectId, conversationId, error });
         return null;
       });
@@ -452,7 +453,7 @@ export async function askPerson(projectId: string, conversation: { id: string; n
       where: { conversationId: conversation.id, note: false, author: { in: ["USER", "TEAM", "AI"] } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: MESSAGES_READ,
-      select: { id: true, author: true, body: true, channel: true, createdAt: true, handedOverAt: true },
+      select: { id: true, author: true, body: true, channel: true, createdAt: true, handedOverAt: true, pageLanguage: true },
     })
   ).reverse() as Message[];
   const latest = messages.findLast((message) => message.author === "USER");

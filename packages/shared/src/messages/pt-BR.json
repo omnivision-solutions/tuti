@@ -758,7 +758,12 @@
     "arrow": "Seta",
     "undo": "Desfazer",
     "addScreenshot": "Adicionar",
-    "couldntOpenImage": "Não foi possível abrir a imagem"
+    "couldntOpenImage": "Não foi possível abrir a imagem",
+    "chatVoteOffer": "Alguém já pediu isso: “{title}” em {board}. Adicionar seu voto?",
+    "chatPostOffer": "Ninguém pediu isso ainda. Adicionar a {board} como “{title}”?",
+    "chatVoted": "Pronto: seu voto está em “{title}”.",
+    "chatPosted": "Pronto: “{title}” está em {board}.",
+    "chatPostHeld": "Pronto: “{title}” vai aparecer em {board} assim que a equipe aprovar."
   },
   "editor": {
     "formatting": "Formatação",

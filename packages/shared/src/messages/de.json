@@ -758,7 +758,12 @@
     "arrow": "Pfeil",
     "undo": "Rückgängig",
     "addScreenshot": "Hinzufügen",
-    "couldntOpenImage": "Das Bild ließ sich nicht öffnen"
+    "couldntOpenImage": "Das Bild ließ sich nicht öffnen",
+    "chatVoteOffer": "Das wurde schon gewünscht: „{title}“ in {board}. Möchtest du deine Stimme hinzufügen?",
+    "chatPostOffer": "Das hat noch niemand gewünscht. Als „{title}“ zu {board} hinzufügen?",
+    "chatVoted": "Erledigt: Deine Stimme ist bei „{title}“.",
+    "chatPosted": "Erledigt: „{title}“ ist jetzt in {board}.",
+    "chatPostHeld": "Erledigt: „{title}“ erscheint in {board}, sobald das Team es freigibt."
   },
   "editor": {
     "formatting": "Formatierung",

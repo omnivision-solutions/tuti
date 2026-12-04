@@ -758,7 +758,12 @@
     "arrow": "Strzałka",
     "undo": "Cofnij",
     "addScreenshot": "Dodaj",
-    "couldntOpenImage": "Nie udało się otworzyć obrazu"
+    "couldntOpenImage": "Nie udało się otworzyć obrazu",
+    "chatVoteOffer": "Ktoś już o to prosił: „{title}” w {board}. Dodać swój głos?",
+    "chatPostOffer": "Nikt jeszcze o to nie prosił. Dodać do {board} jako „{title}”?",
+    "chatVoted": "Gotowe: Twój głos jest przy „{title}”.",
+    "chatPosted": "Gotowe: „{title}” jest w {board}.",
+    "chatPostHeld": "Gotowe: „{title}” pojawi się w {board}, gdy zespół to zatwierdzi."
   },
   "editor": {
     "formatting": "Formatowanie",

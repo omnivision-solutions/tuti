@@ -758,7 +758,12 @@
     "arrow": "Arrow",
     "undo": "Undo",
     "addScreenshot": "Add",
-    "couldntOpenImage": "Couldn't open that image"
+    "couldntOpenImage": "Couldn't open that image",
+    "chatVoteOffer": "Someone's asked for this already: “{title}” on {board}. Add your vote?",
+    "chatPostOffer": "Nobody's asked for this yet. Add it to {board} as “{title}”?",
+    "chatVoted": "Done: your vote is on “{title}”.",
+    "chatPosted": "Done: “{title}” is on {board}.",
+    "chatPostHeld": "Done: “{title}” will be on {board} once the team approves it."
   },
   "editor": {
     "formatting": "Formatting",

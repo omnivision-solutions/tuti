@@ -92,7 +92,7 @@ test("a first message in Messages starts a conversation the AI has: answered in 
   // Answering while its turn is due; no "we'll reply" while the AI has it.
   expect(await opened()).toMatchObject({ withAi: true, answering: true, messages: [{ ai: false, body: QUESTION, answer: null }] });
 
-  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
   model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
   expect(await turn()).toBe("answered");
   // Unseen till it's shown: the launcher's dot, for a panel closed while it answered. Their list says it's answered.
@@ -112,7 +112,7 @@ test("a first message in Messages starts a conversation the AI has: answered in 
   // A follow-up gets its own turn and answer.
   expect(await widgetSendMessage(project.slug, auth, 1, FOLLOW_UP)).toEqual({});
   expect(await opened()).toMatchObject({ answering: true });
-  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, FOLLOW_UP);
+  model.decide({ person: 0.05, reply: 0.9 }, FOLLOW_UP);
   model.reply(answer("Export only makes CSV."), undefined, FOLLOW_UP);
   expect(await turn()).toBe("answered");
   expect((await opened()).messages.map((m) => [m.ai, m.body])).toEqual([
@@ -192,7 +192,7 @@ test("a message that needs no reply ends the turn with none, and the open thread
       expect(heard).toContain("marker-connected");
     });
     heard.length = 0;
-    model.decide({ person: 0.05, reply: 0.1, feature: 0.05 }, "Thanks!");
+    model.decide({ person: 0.05, reply: 0.1 }, "Thanks!");
     expect(await turn()).toBe("nothing");
     await notifyInboxNow({ ...change, conversationId: "marker" });
     await vi.waitFor(() => expect(heard).toContain("marker"));
@@ -209,7 +209,7 @@ test("kept with the AI by a workflow, Ask a person is gone, and pressing it agai
   await call(createWorkflow, team, { name: "Everyone stays with the AI", trigger: "about_to_hand_over", conditions: [], actions: [{ kind: "dont_hand_over" }] });
   actAs(null);
   await widgetStartConversation(project.slug, auth, QUESTION);
-  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
   model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
   await turn();
   model.reply("They want to export.", undefined, QUESTION);
@@ -227,7 +227,7 @@ test("kept with the AI by a workflow, Ask a person is gone, and pressing it agai
 test("Ask a person pressed twice at once hands it over once, paying for one summary", async () => {
   const { project, auth, conversation, turn } = await setup();
   await widgetStartConversation(project.slug, auth, QUESTION);
-  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
+  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
   model.reply(answer("Go to Settings → Export."), undefined, QUESTION);
   await turn();
   const asked = model.requests.length;

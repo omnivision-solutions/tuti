@@ -758,7 +758,12 @@
     "arrow": "Pijl",
     "undo": "Ongedaan maken",
     "addScreenshot": "Toevoegen",
-    "couldntOpenImage": "Die afbeelding kon niet worden geopend"
+    "couldntOpenImage": "Die afbeelding kon niet worden geopend",
+    "chatVoteOffer": "Iemand heeft hier al om gevraagd: ‘{title}’ in {board}. Je stem toevoegen?",
+    "chatPostOffer": "Niemand heeft hier nog om gevraagd. Toevoegen aan {board} als ‘{title}’?",
+    "chatVoted": "Klaar: je stem staat op ‘{title}’.",
+    "chatPosted": "Klaar: ‘{title}’ staat in {board}.",
+    "chatPostHeld": "Klaar: ‘{title}’ komt in {board} zodra het team het goedkeurt."
   },
   "editor": {
     "formatting": "Opmaak",

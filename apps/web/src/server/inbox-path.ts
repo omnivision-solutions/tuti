@@ -430,7 +430,7 @@ export async function handOver(
 }
 
 /** The first of `codes` (BCP 47) the portal's messages are written in, by its language where the region isn't ("pt" is pt-BR); else English. */
-function messagesLanguage(codes: (string | null)[]): Language {
+export function messagesLanguage(codes: (string | null)[]): Language {
   for (const code of codes) {
     const found = code && (isLanguage(code) ? code : LANGUAGE_CODES.find((one) => one.split("-")[0] === code.split("-")[0]!.toLowerCase()));
     if (found) {

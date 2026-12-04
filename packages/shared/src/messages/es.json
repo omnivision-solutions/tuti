@@ -758,7 +758,12 @@
     "arrow": "Flecha",
     "undo": "Deshacer",
     "addScreenshot": "Añadir",
-    "couldntOpenImage": "No se pudo abrir esa imagen"
+    "couldntOpenImage": "No se pudo abrir esa imagen",
+    "chatVoteOffer": "Alguien ya lo ha pedido: «{title}» en {board}. ¿Añadir tu voto?",
+    "chatPostOffer": "Nadie lo ha pedido todavía. ¿Añadirlo a {board} como «{title}»?",
+    "chatVoted": "Hecho: tu voto está en «{title}».",
+    "chatPosted": "Hecho: «{title}» está en {board}.",
+    "chatPostHeld": "Hecho: «{title}» aparecerá en {board} cuando el equipo lo apruebe."
   },
   "editor": {
     "formatting": "Formato",
