@@ -5,7 +5,7 @@ import type { TRPC_ERROR_CODE_KEY } from "@trpc/server/rpc";
 import superjson from "superjson";
 
 import { mayReadPortal } from "../auth/portal-readers";
-import { readerGuestKey, visitorHash } from "../auth/visitor-session";
+import { guestTokenKey, readerGuestKey, visitorHash } from "../auth/visitor-session";
 import { widgetTokenUser } from "../auth/widget-session";
 import { type Actor, type Operation, OperationError } from "../operations/define";
 import type { TrpcContext } from "./context";
@@ -149,9 +149,10 @@ export async function projectOf(ctx: TrpcContext, slug: string | undefined, acce
       return { actor: { kind: "user", userId: who.userId, viaWidget: true } as Actor, projectId: project.id, role: null, mayRead: mayRead(project.id) };
     }
     const hash = who?.kind === "visitor" ? visitorHash(project.id, who.token) : null;
-    // The guest they'd be (server/guests.ts): by the widget's visitor token, else the portal's reader cookie.
-    const guest = who?.kind === "visitor" ? (hash ?? undefined) : readerGuestKey(ctx.guestCookie);
-    let actor: Actor = { kind: "visitor", visitorHash: hash, ...(guest && { guest }) };
+    // The guest they'd be (server/guests.ts): by the widget's visitor or guest token, else the portal's reader cookie.
+    const byToken = who?.kind === "visitor" ? (hash ?? guestTokenKey(project.id, who.token) ?? undefined) : undefined;
+    const guest = byToken ?? (who?.kind === "visitor" ? undefined : readerGuestKey(ctx.guestCookie));
+    let actor: Actor = { kind: "visitor", visitorHash: hash, ...(guest && { guest }), ...(guest && !byToken && { guestByCookie: true as const }) };
     if (who?.kind === "widget") {
       const userId = await widgetTokenUser(project.id, who.token);
       if (!userId && !readers) {

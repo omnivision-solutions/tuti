@@ -268,13 +268,20 @@ export function WidgetFeedback({
   const widgetGuest = () =>
     guestToken
       ? Promise.resolve(guestToken)
-      : (making.current ??= client.widgetSession.guest.mutate({}, alone).then(({ token: made }) => {
-          if (made) {
-            guestTokens.write(projectSlug, made);
-            setMadeGuest(made);
-          }
-          return made;
-        }));
+      : (making.current ??= client.widgetSession.guest.mutate({}, alone).then(
+          ({ token: made }) => {
+            if (made) {
+              guestTokens.write(projectSlug, made);
+              setMadeGuest(made);
+            }
+            return made;
+          },
+          // Failed (the network, the server): acting without it, the server's refusal says so; the next try asks again.
+          () => {
+            making.current = null;
+            return null;
+          },
+        ));
   // Each call as the page's person (their token), else as their guest's token where they have one.
   const as = (guestNow = guestToken) => widgetCall(token, token ? null : guestNow);
   // Nobody's signed in (as far as the page said, or didn't within its time), and guests are welcome: they act as one.

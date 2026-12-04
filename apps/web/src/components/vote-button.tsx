@@ -82,7 +82,7 @@ export function VoteButton({
    * `voted` itself); a guest's first vote with the details they gave (`guest`).
    */
   vote?: (voted: boolean, guest?: GuestDetails) => Promise<{ error?: string }>;
-  /** Signed out, a link to sign in (in a new tab: the widget's) instead of a disabled button; with `guest`, the guest dialog's. */
+  /** Signed out, a link to sign in (in a new tab: the widget's) instead of a disabled button. */
   signInHref?: string;
   /** On a portal, signed out: a link to its sign-in page that comes back here (signed in but unable to vote, `disabled`). */
   signedOut?: boolean;
@@ -158,7 +158,7 @@ export function VoteButton({
       <GuestVoteDialog
         open={asking}
         onOpenChange={setAsking}
-        signInHref={signInHref}
+        signIn={!vote}
         onVote={(details) => {
           setAsking(false);
           send(true, details);

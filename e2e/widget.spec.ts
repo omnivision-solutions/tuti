@@ -3840,8 +3840,8 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   const darkMode = ideas.getByRole("listitem").filter({ hasText: "Dark mode" });
   await darkMode.getByRole("button", { name: "Upvote (1 vote)" }).click();
   const asking = panel.getByRole("dialog", { name: "Vote as a guest" });
-  // Signing in instead is on the portal, in a new tab: the panel signs in only by the customer's page.
-  await expect(asking.getByRole("link", { name: "Sign in" })).toHaveAttribute("target", "_blank");
+  // No signing in instead: the customer's page signs people in to the widget (below).
+  await expect(asking.getByRole("link", { name: "Sign in" })).toHaveCount(0);
   await asking.getByLabel("Name (optional)").fill("Sam Guest");
   await checkpoint(visitor, "widget-vote-as-guest", { fullPage: false });
   // The count shows at once; the vote's answer makes them a known guest.
@@ -3885,5 +3885,19 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   const exported = otherIdeas.getByRole("listitem").filter({ hasText: "Export to CSV" });
   await expect(exported.getByText("Waiting for approval")).toBeVisible();
   await checkpoint(other, "widget-held-post-phone", { toasts: false });
+
+  // Last (every visitor of the site is then signed in): the customer's page signs Sam in (single sign-on) in the same browser: their vote and held post are the account's.
+  const secret = `tsso_${randomUUID()}`;
+  await query(`UPDATE project SET "ssoSecret" = $2 WHERE slug = $1`, [slug, secret]);
+  ssoSecrets.set(slug, secret);
+  await visitor.reload();
+  await visitor.getByRole("button", { name: "Feedback" }).click();
+  await panel.getByRole("navigation", { name: "Widget" }).getByRole("link", { name: "Feedback" }).click();
+  await expect(panel.getByText("Posting as Sam from Acme")).toBeVisible();
+  await panel.getByRole("button", { name: "Mine", exact: true }).click();
+  await expect(offline.getByText("Waiting for approval")).toBeVisible();
+  await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
+  const [author] = await query(`SELECT u.name FROM post p JOIN "user" u ON u.id = p."authorId" WHERE p.title = 'Offline mode' AND p."projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
+  expect(author).toEqual({ name: "Sam from Acme" });
   await Promise.all([visitor.context().close(), other.context().close()]);
 });

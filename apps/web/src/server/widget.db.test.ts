@@ -430,6 +430,15 @@ test("with guests on, the widget makes a visitor a guest's token, and its list t
   expect(others.ideas.map((idea) => [idea.title, idea.voted])).toEqual([["Dark mode", false]]);
   expect((await list(someoneElse, true)).ideas).toEqual([]);
 
+  // The portal's cookie guest (the panel on the portal's own site sends the cookie) isn't who the widget reads as: it acts by its token.
+  const byCookie = await as({ cookie: `tuti_reader=${randomUUID()}` });
+  await byCookie.votes.set({ project: project.slug, number: posts, voted: true });
+  expect(await byCookie.widgetIdeas.list({ project: project.slug })).toMatchObject({ guest: false, ideas: [expect.objectContaining({ title: "Dark mode", voted: false })] });
+
+  // Only ever a guest's key: never a visitor in Messages (whose tokens come with an email and its limits).
+  await prisma.project.update({ where: { id: project.id }, data: { supportInbox: true } });
+  await expect(asSam.widgetMessages.upload({ project: project.slug, filename: "a.png", contentType: "image/png", size: 1000 })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+
   // Signing in on the widget with the guest's token: what they did is the account's.
   const signIn = await visitor(sam);
   const { person } = await signIn.widgetSession.signIn({ token: await ssoToken() });

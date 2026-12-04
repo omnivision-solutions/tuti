@@ -13,6 +13,7 @@ import { signValue, verifyValue } from "@/lib/signed";
  */
 
 const PURPOSE = "visitor";
+const GUEST_PURPOSE = "guest";
 const TTL_SECONDS = 30 * 24 * 60 * 60;
 
 const hashOf = (id: string) => createHash("sha256").update(id).digest("hex");
@@ -27,6 +28,20 @@ export function newVisitor(projectId: string, now = Date.now()) {
 export function visitorHash(projectId: string, token: string, now = Date.now()): string | null {
   const fields = verifyValue(PURPOSE, String(token), now);
   return fields?.length === 2 && fields[0] === projectId && fields[1] ? hashOf(fields[1]) : null;
+}
+
+/**
+ * A guest's token in the widget (widgetSession.guest; server/guests.ts): signed as a visitor's is, for one project, for 30
+ * days, but for its own purpose: only ever a guest's key, never a visitor in Messages (whose tokens come with an email).
+ */
+export function newGuestToken(projectId: string, now = Date.now()): string {
+  return signValue(GUEST_PURPOSE, [projectId, randomBytes(18).toString("base64url")], TTL_SECONDS, now);
+}
+
+/** The guest's key for a guest token (newGuestToken), if it's valid, unexpired and for this project. */
+export function guestTokenKey(projectId: string, token: string, now = Date.now()): string | null {
+  const fields = verifyValue(GUEST_PURPOSE, String(token), now);
+  return fields?.length === 2 && fields[0] === projectId && fields[1] ? hashOf(`guest:${fields[1]}`) : null;
 }
 
 /**

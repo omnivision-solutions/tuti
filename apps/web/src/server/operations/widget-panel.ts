@@ -10,7 +10,7 @@ import { REACTIONS, type Reaction } from "@/lib/reactions";
 
 import { WIDGET_READER_COOKIE } from "../auth/portal-readers";
 import { verifySsoToken } from "../auth/sso";
-import { newVisitor } from "../auth/visitor-session";
+import { newGuestToken } from "../auth/visitor-session";
 import { widgetToken } from "../auth/widget-session";
 import { existingGuest, guestsOn, handOverGuests } from "../guests";
 import { canActIn } from "../membership";
@@ -105,7 +105,7 @@ export const widgetSignOut = defineOperation({
 });
 
 /**
- * A guest's key in the widget (server/guests.ts): a new visitor token, which the panel keeps in its own storage and sends
+ * A guest's key in the widget (server/guests.ts): a new guest token (never a visitor's in Messages), which the panel keeps in its own storage and sends
  * with what it does as a guest (a cookie in its frame is third-party, blocked or partitioned). None where the project
  * doesn't take guests. It's only who they'd be: nothing exists until they act, within the guests' limits.
  */
@@ -119,7 +119,7 @@ export const widgetGuest = defineOperation({
   access: "public",
   input: z.object({}),
   output: z.object({ token: z.string().nullable() }),
-  run: async ({ projectId }) => ({ token: projectId && (await guestsOn(projectId)) ? newVisitor(projectId).token : null }),
+  run: async ({ projectId }) => ({ token: projectId && (await guestsOn(projectId)) ? newGuestToken(projectId) : null }),
 });
 
 /**
@@ -145,16 +145,18 @@ export const listWidgetIdeas = defineOperation({
   }),
   run: async (context, { mine }) => {
     const { actor, projectId } = context;
-    // Not by their guest key: as the portal's board (portal-feedback.ts), a first visit's panel may have no cookie yet.
+    // Not by their guest key: a first visit's panel has no token yet (widgetSession.guest makes it on their first action).
     const guests = actor.kind === "visitor" && !actor.staleWidget && (await guestsOn(projectId));
-    return { ideas: await ideasFor(actor, projectId, mine), guests, guest: guests && !!(await existingGuest(context)) };
+    // Only by the widget's token: it acts by that, so it never reads as the portal's cookie's guest.
+    const reader = actor.kind === "visitor" && actor.guestByCookie ? { ...context, actor: { kind: "visitor" as const, visitorHash: actor.visitorHash } } : context;
+    return { ideas: await ideasFor(reader.actor, projectId, mine), guests, guest: guests && !!(await existingGuest(reader)) };
   },
 });
 
 async function ideasFor(actor: Actor, projectId: string, mine: boolean): Promise<WidgetIdea[]> {
   const userId = actor.kind === "user" && (await canActIn(actor.userId, projectId)) ? actor.userId : null;
   // The widget's person: a reader whatever their role (Actor's viaWidget); a visitor as the guest they've been here, if
-  // any (by the panel's reader cookie: their own posts, held ones too, and their votes).
+  // any (by the widget's token: their own posts, held ones too, and their votes).
   const viewer =
     actor.kind === "visitor" ? await actorPostViewer(actor, projectId) : await postViewer(projectId, userId, actor.kind === "user" && !!actor.viaWidget);
   if (mine && !viewer.userId) {

@@ -27,10 +27,12 @@ export type Actor =
       /** Sent as the widget's person with a token that didn't check out (expired, or not this project's): nobody, as signed out. */
       staleWidget?: true;
       /**
-       * The guest they'd be (server/guests.ts): the hash of the widget's visitor token, or of the portal's reader cookie.
-       * Acting as one only where the operation takes guests and the project has them on (authorize).
+       * The guest they'd be (server/guests.ts): the hash of the widget's visitor or guest token, or of the portal's reader
+       * cookie. Acting as one only where the operation takes guests and the project has them on (authorize).
        */
       guest?: string;
+      /** `guest` is by the reader cookie, not a token the widget sent (the widget's list goes by its token only). */
+      guestByCookie?: true;
     };
 export type ApiKeyActor = Extract<Actor, { kind: "apiKey" }>;
 
