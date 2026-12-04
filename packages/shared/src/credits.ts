@@ -28,6 +28,9 @@ export const creditsPerUsageDollar = () => config().credits.perUsageDollar;
 /** Credits each email past the plan's monthly allowance spends (credits.perEmail). */
 export const creditsPerEmail = () => config().credits.perEmail;
 
+/** Credits each website page read through Firecrawl spends (credits.perWebsitePage). */
+export const creditsPerWebsitePage = () => config().credits.perWebsitePage;
+
 /** Whole days a top-up's credits last (credits.topupExpiryDays); null: for good (0). */
 export function topupExpiryDays(): number | null {
   return config().credits.topupExpiryDays || null;

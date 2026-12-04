@@ -26,7 +26,7 @@ export { checkPushReceipts, PUSH_TEXT_MAX, RECEIPT_AFTER_MS } from "./push";
 import { githubPullRequest, githubRelease } from "./github";
 import { imageUploaded } from "./images";
 import { knowledgeReadsDue, readKnowledgeSource } from "./knowledge";
-export { claimKnowledgeRead, KNOWLEDGE_FILE_TYPES, knowledgeRead, knowledgeReadsDue, knowledgeReadsSettled, MAX_KNOWLEDGE_FILE_BYTES, MAX_KNOWLEDGE_PAGES, MAX_KNOWLEDGE_SOURCES, queueKnowledgeRead, readKnowledgeSource, startKnowledgeRead } from "./knowledge";
+export { claimKnowledgeRead, firecrawlRead, KNOWLEDGE_FILE_TYPES, knowledgeRead, knowledgeReadsDue, knowledgeReadsSettled, MAX_KNOWLEDGE_FILE_BYTES, MAX_KNOWLEDGE_PAGES, MAX_KNOWLEDGE_SOURCES, queueKnowledgeRead, readKnowledgeSource, startKnowledgeRead } from "./knowledge";
 import { failStaleImports, importStep, resumeImports } from "./imports";
 import { postCreated } from "./post-created";
 import { translateMessage } from "./conversation-translation";

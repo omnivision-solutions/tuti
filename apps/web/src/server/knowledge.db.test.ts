@@ -1,10 +1,11 @@
 import { fileKey } from "@tuti/content";
 import { type Prisma, prisma } from "@tuti/db";
-import { crawlPace, handlers, knowledgeRead, knowledgeReadsSettled } from "@tuti/jobs";
-import { FAKE_OPENAI_KEY, type HelpCenterFake, type OpenAIFake, type S3Fake, startHelpCenterFake, startOpenAIFake, startS3Fake } from "@tuti/testkit";
+import { crawlPace, creditBalance, firecrawlRead, grantCredits, handlers, knowledgeRead, knowledgeReadsSettled } from "@tuti/jobs";
+import { creditsOn, FAKE_OPENAI_KEY, type FirecrawlFake, type HelpCenterFake, type OpenAIFake, type S3Fake, startFirecrawlFake, startHelpCenterFake, startOpenAIFake, startS3Fake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { addKnowledgeFile, addKnowledgeWebsite, KNOWLEDGE_READS_PER_DAY, listKnowledge, READ_AGAIN_AFTER_MS, readKnowledgeAgain, removeKnowledge } from "@/server/operations/knowledge";
+import { getUsage } from "@/server/operations/usage";
 import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 
@@ -36,23 +37,26 @@ vi.mock("@tuti/shared/hatchet", () => ({
 let site: HelpCenterFake;
 let openai: OpenAIFake;
 let s3: S3Fake;
+let firecrawl: FirecrawlFake;
 let owner: TestUser;
 let project: Awaited<ReturnType<typeof createProject>>;
 const log = { info: () => {}, warn: () => {} };
 const budgetMs = knowledgeRead.budgetMs;
 
 beforeAll(async () => {
-  [site, openai, s3] = await Promise.all([startHelpCenterFake(), startOpenAIFake(), startS3Fake()]);
+  [site, openai, s3, firecrawl] = await Promise.all([startHelpCenterFake(), startOpenAIFake(), startS3Fake(), startFirecrawlFake()]);
   crawlPace.ms = 0;
 });
-afterAll(() => Promise.all([site.close(), openai.close(), s3.close()]));
+afterAll(() => Promise.all([site.close(), openai.close(), s3.close(), firecrawl.close()]));
 afterEach(() => {
   vi.unstubAllEnvs();
   knowledgeRead.budgetMs = budgetMs;
-  knowledgeRead.maxPages = 200;
+  knowledgeRead.maxPages = 50;
   site.sitemap = true;
   site.retryAfter = null;
   site.redirectStartTo = null;
+  Object.assign(firecrawl, { pages: [], scrapingFor: 0, failStart: null, failCrawls: false, starts: [], requests: [] });
+  firecrawlRead.waitMs = 5 * 60_000;
 });
 beforeEach(async () => {
   vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "true");
@@ -104,8 +108,103 @@ test("a website's start page and the pages under it are read into sections, with
   ]);
 });
 
-test("a site with more pages than the limit stops at it: 200, here 20 (each page read is two HTML parses and an embedding)", async () => {
-  expect(knowledgeRead.maxPages).toBe(200);
+test("without a Firecrawl key, a website is read with Tuti's crawler and Firecrawl is never asked", async () => {
+  vi.stubEnv("FIRECRAWL_URL", firecrawl.env.FIRECRAWL_URL);
+  const id = await addWebsite();
+
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
+  expect(firecrawl.requests).toEqual([]);
+});
+
+/** Firecrawl's crawl of the site: its pages as Firecrawl gives them (Markdown, a client-rendered pricing page among them). */
+function withFirecrawl() {
+  vi.stubEnv("FIRECRAWL_URL", firecrawl.env.FIRECRAWL_URL);
+  vi.stubEnv("FIRECRAWL_API_KEY", firecrawl.env.FIRECRAWL_API_KEY);
+  firecrawl.pages = [
+    { url: site.url, title: "Docs", markdown: "Welcome to the docs." },
+    { url: `${site.origin}/docs/pricing/`, title: "Pricing", markdown: "Plans for every team.\n\n## Refunds\n\nWithin **30 days**." },
+  ];
+}
+
+test("with a Firecrawl key, a website is read through Firecrawl's crawl, within the page limit, each page under its address", async () => {
+  withFirecrawl();
+  const id = await addWebsite();
+
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", error: null, pages: 2 });
+  expect((await chunksOf(id)).map(({ page, title, heading, text }) => ({ page, title, heading, text }))).toEqual([
+    { page: site.url, title: "Docs", heading: "", text: "Welcome to the docs." },
+    { page: `${site.origin}/docs/pricing`, title: "Pricing", heading: "", text: "Plans for every team." },
+    { page: `${site.origin}/docs/pricing`, title: "Pricing", heading: "Refunds", text: "Within 30 days." },
+  ]);
+  expect(firecrawl.starts).toEqual([{ url: site.url, limit: 50, scrapeOptions: { formats: ["markdown"], onlyMainContent: true } }]);
+  // Tuti's crawler never asked the site; with credits off, nothing is charged.
+  expect(site.requests).toEqual([]);
+  expect(await prisma.aiUsage.count({ where: { projectId: project.id } })).toBe(0);
+  expect(await prisma.knowledgeSource.findUniqueOrThrow({ where: { id }, select: { firecrawlId: true } })).toEqual({ firecrawlId: null });
+});
+
+test("a Firecrawl crawl that outlasts a run is read on by the next, the same crawl", async () => {
+  withFirecrawl();
+  firecrawlRead.waitMs = 0;
+  firecrawl.scrapingFor = 1;
+  const id = await addWebsite();
+
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 2 });
+  expect(firecrawl.starts).toHaveLength(1);
+  const reads = firecrawl.requests.filter((r) => r.startsWith("GET /v2/crawl/"));
+  expect(reads).toHaveLength(2);
+  expect(new Set(reads).size).toBe(1);
+});
+
+test("Firecrawl failing (a 5xx, out of credits, a failed crawl) reads the site with Tuti's crawler", async () => {
+  withFirecrawl();
+  const id = await addWebsite();
+  for (const fail of [() => (firecrawl.failStart = 503), () => (firecrawl.failStart = 402), () => (firecrawl.failCrawls = true)]) {
+    firecrawl.failStart = null;
+    firecrawl.failCrawls = false;
+    fail();
+    site.requests = [];
+    await readAgain(id);
+    expect(await sourceOf(id)).toMatchObject({ state: "READY", error: null, pages: 6 });
+    expect(site.requests).toContain("/docs/billing/refunds");
+  }
+});
+
+test("with credits on, each page Firecrawl returns is charged credits.perWebsitePage; Tuti's crawler's pages are free", async () => {
+  withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2 }));
+  await grantCredits(project.id, "MANUAL", 100, {});
+  const id = await addWebsite();
+
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 2 });
+  expect((await creditBalance(project.id)).balance).toBe(96);
+  expect((await prisma.aiUsage.findMany({ where: { projectId: project.id }, select: { feature: true } })).map((row) => row.feature)).toEqual(["website_pages", "website_pages"]);
+  expect((await call(getUsage, asOwner(), {})).months[0]!.features).toEqual([expect.objectContaining({ feature: "website_pages", requests: 2, credits: 4 })]);
+
+  // Firecrawl down: read with Tuti's crawler, at no charge.
+  firecrawl.failStart = 503;
+  await readAgain(id);
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
+  expect((await creditBalance(project.id)).balance).toBe(96);
+});
+
+test("Firecrawl is asked for no more pages than the balance pays for, and a project out of credits is read with Tuti's crawler", async () => {
+  withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
+  await grantCredits(project.id, "MANUAL", 10, {});
+  const id = await addWebsite();
+  expect(firecrawl.starts.map((start) => start.limit)).toEqual([4]);
+  expect((await creditBalance(project.id)).balance).toBe(5);
+
+  await prisma.creditGrant.updateMany({ where: { projectId: project.id }, data: { remaining: 0 } });
+  firecrawl.requests = [];
+  await readAgain(id);
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
+  expect(firecrawl.requests).toEqual([]);
+});
+
+test("a site with more pages than the limit stops at it: 50, here 20 (each page read is two HTML parses and an embedding)", async () => {
+  expect(knowledgeRead.maxPages).toBe(50);
   knowledgeRead.maxPages = 20;
   site.extraPages = 30;
   const id = await addWebsite();

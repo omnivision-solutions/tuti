@@ -82,7 +82,7 @@ export type AiFeature = (typeof AI_FEATURES)[number];
  * the help center editor's AI edits (with the changelog's model: one writing model for the team's editors) and imports
  * (a CSV file's mapping, by the decision model).
  */
-export const USAGE_FEATURES = [...AI_FEATURES, "duplicates", "screenshots", "images", "spam", "help_center", "imports"] as const;
+export const USAGE_FEATURES = [...AI_FEATURES, "duplicates", "screenshots", "images", "spam", "help_center", "imports", "website_pages"] as const;
 export type UsageFeature = (typeof USAGE_FEATURES)[number];
 
 /**

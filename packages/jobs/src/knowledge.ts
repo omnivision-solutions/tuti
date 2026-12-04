@@ -1,10 +1,12 @@
 import { type Doc, fileExtension, fileKey, fromPlainText, toChunks } from "@tuti/content";
 import { htmlText, htmlToContent } from "@tuti/content/html";
 import { Prisma, prisma } from "@tuti/db";
-import { articleChunkText, embed, EMBEDDING_MODEL, embeddingsEnabled, type JobInput, log as serverLog, toVectorLiteral } from "@tuti/shared";
+import { articleChunkText, creditsEnabled, creditsPerWebsitePage, embed, EMBEDDING_MODEL, embeddingsEnabled, type JobInput, log as serverLog, toVectorLiteral } from "@tuti/shared";
 import { mediaStorage } from "@tuti/shared/storage";
+import { checkWebhookUrl } from "@tuti/shared/webhook-url";
 import { marked } from "marked";
 
+import { chargeCredits, creditBalance, emailIfCreditsLow, toCredits } from "./credits";
 import { pageId, site, SiteError } from "./import-sources/website";
 import { enqueue, type JobLogger, type JobResult } from "./index";
 
@@ -12,14 +14,15 @@ import { enqueue, type JobLogger, type JobResult } from "./index";
  * Websites and files as AI knowledge (docs/plan.md): a source is read into sections, embedded as articles' are
  * (articles.ts, which records no AI usage for embeddings, so neither does this), and its sections are replaced in one
  * transaction once a read finishes, so readers only ever see a whole read. A website is crawled with the help center
- * importer's reader (import-sources/website.ts: public addresses only, robots.txt, its pace, its sitemap) and read again
- * weekly; a file once (files don't change). One read of a source at a time: its `readingSince` is the hold.
+ * importer's reader (import-sources/website.ts: public addresses only, robots.txt, its pace, its sitemap), or through
+ * Firecrawl where the server has a key (readWithFirecrawl), and read again weekly; a file once (files don't change). One
+ * read of a source at a time: its `readingSince` is the hold.
  */
 
 /** Sources a project may have. */
 export const MAX_KNOWLEDGE_SOURCES = 5;
 /** Pages a website's read stores at most (its start page and the pages found under it). */
-export const MAX_KNOWLEDGE_PAGES = 200;
+export const MAX_KNOWLEDGE_PAGES = 50;
 /** A file's largest size. */
 export const MAX_KNOWLEDGE_FILE_BYTES = 10 * 1024 * 1024;
 /**
@@ -36,6 +39,12 @@ export const READ_STALE_MS = 2 * 60 * 60 * 1000;
  * next hour). Changeable for tests.
  */
 export const knowledgeRead = { budgetMs: 20 * 60_000, maxPages: MAX_KNOWLEDGE_PAGES, duePerRun: 50 };
+/**
+ * A read through Firecrawl: how long one run waits for its crawl (then the next run, queued, reads on), how often it asks
+ * meanwhile, and how long after its hold was taken it stops waiting and crawls the site itself (within READ_STALE_MS, with
+ * the crawler's budget to spare). Changeable for tests.
+ */
+export const firecrawlRead = { waitMs: 5 * 60_000, pollMs: 10_000, giveUpMs: 60 * 60_000 };
 /** Texts in one embeddings request, and sections in one INSERT. */
 const BATCH = 100;
 
@@ -49,7 +58,7 @@ class ReadError extends Error {}
  */
 export async function claimKnowledgeRead(sourceId: string, db: Pick<Prisma.TransactionClient, "$queryRaw"> = prisma): Promise<Date | null> {
   const claimed = await db.$queryRaw<{ readingSince: Date }[]>`
-    UPDATE knowledge_source SET "readingSince" = now() AT TIME ZONE 'UTC', state = 'READING', error = NULL
+    UPDATE knowledge_source SET "readingSince" = now() AT TIME ZONE 'UTC', state = 'READING', error = NULL, "firecrawlId" = NULL
     WHERE id = ${sourceId}
       AND ("readingSince" IS NULL OR "readingSince" < now() AT TIME ZONE 'UTC' - ${READ_STALE_MS} * interval '1 millisecond')
     RETURNING "readingSince"`;
@@ -58,7 +67,7 @@ export async function claimKnowledgeRead(sourceId: string, db: Pick<Prisma.Trans
 
 /** Lets the hold go with what the read found, if it's still the hold taken at `claimedAt`. */
 const releaseRead = (sourceId: string, claimedAt: Date, data: Prisma.KnowledgeSourceUpdateManyMutationInput) =>
-  prisma.knowledgeSource.updateMany({ where: { id: sourceId, readingSince: claimedAt }, data: { ...data, readingSince: null } });
+  prisma.knowledgeSource.updateMany({ where: { id: sourceId, readingSince: claimedAt }, data: { ...data, readingSince: null, firecrawlId: null } });
 
 /** Inline (JOBS_DRIVER=inline), reads run here one after another, without the request that started them waiting. */
 let inlineReads: Promise<unknown> = Promise.resolve();
@@ -134,6 +143,7 @@ export async function knowledgeReadsDue(log: JobLogger): Promise<JobResult> {
 }
 
 type Page = { page: string; title: string; doc: Doc };
+type Source = { id: string; projectId: string };
 
 /** HTML as a document (headings start sections); HTML too long to be content, as its text. */
 async function htmlDoc(html: string): Promise<Doc> {
@@ -141,8 +151,158 @@ async function htmlDoc(html: string): Promise<Doc> {
   return "error" in content ? fromPlainText((await htmlText(html)).text) : content.doc;
 }
 
-/** A website's start page and the pages found under it, knowledgeRead.maxPages at most; a page that's gone is left out. */
-async function readWebsite(address: string): Promise<Page[]> {
+/** Firecrawl couldn't be used for a read: why, for the log (never its address or key). */
+class FirecrawlError extends Error {}
+
+type FirecrawlCrawl = {
+  status?: string;
+  next?: string | null;
+  data?: { markdown?: string; metadata?: { title?: string | string[]; url?: string; sourceURL?: string; statusCode?: number } }[];
+};
+
+/** Firecrawl's API (FIRECRAWL_URL, else its cloud) at `path`, or at a `next` address it gave (only under that same address: it gets the key). */
+async function firecrawl(path: string, key: string, body?: object): Promise<FirecrawlCrawl & { id?: string }> {
+  const base = (process.env.FIRECRAWL_URL?.trim() || "https://api.firecrawl.dev").replace(/\/+$/, "");
+  const url = path.startsWith("/") ? `${base}${path}` : path;
+  if (!url.startsWith(`${base}/`)) {
+    throw new FirecrawlError("it gave a next page elsewhere");
+  }
+  let response;
+  try {
+    response = await fetch(url, {
+      method: body ? "POST" : "GET",
+      headers: { authorization: `Bearer ${key}`, ...(body && { "content-type": "application/json" }) },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    throw new FirecrawlError("no answer");
+  }
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new FirecrawlError(`it answered ${response.status}`);
+  }
+  return (await response.json()) as FirecrawlCrawl & { id?: string };
+}
+
+/**
+ * A website through Firecrawl: its crawl of the start page and the pages under it (Firecrawl's default scope: the
+ * address's own and deeper paths on its host, robots.txt kept), knowledgeRead.maxPages at most, each page's main content
+ * as Markdown, read as files' Markdown is. The crawl runs at Firecrawl: started once a hold (its id kept on the source),
+ * asking for `limit` pages at most, then waited for up to firecrawlRead.waitMs a run; null when it's still going, for the
+ * next run. Once it's done, the pages Firecrawl returned are charged (chargeWebsitePages).
+ */
+async function readWithFirecrawl(source: Source, held: Date, address: string, key: string, crawlId: string | null, limit: number): Promise<Page[] | null> {
+  const sourceId = source.id;
+  if (!crawlId) {
+    const started = await firecrawl("/v2/crawl", key, { url: address, limit, scrapeOptions: { formats: ["markdown"], onlyMainContent: true } });
+    if (typeof started.id !== "string" || !started.id) {
+      throw new FirecrawlError("it started no crawl");
+    }
+    crawlId = started.id;
+    await prisma.knowledgeSource.updateMany({ where: { id: sourceId, readingSince: held }, data: { firecrawlId: crawlId } });
+  }
+  const until = Date.now() + firecrawlRead.waitMs;
+  let crawl = await firecrawl(`/v2/crawl/${encodeURIComponent(crawlId)}`, key);
+  while (crawl.status !== "completed") {
+    if (crawl.status === "failed" || crawl.status === "cancelled") {
+      throw new FirecrawlError(`its crawl ${crawl.status}`);
+    }
+    if (Date.now() + firecrawlRead.pollMs > until) {
+      return null;
+    }
+    await new Promise((resolve) => setTimeout(resolve, firecrawlRead.pollMs));
+    crawl = await firecrawl(`/v2/crawl/${encodeURIComponent(crawlId)}`, key);
+  }
+  const pages: Page[] = [];
+  const seen = new Set<string>();
+  let returned = 0;
+  for (;;) {
+    returned += crawl.data?.length ?? 0;
+    for (const { markdown, metadata = {} } of crawl.data ?? []) {
+      const at = metadata.url ?? metadata.sourceURL;
+      if (pages.length >= knowledgeRead.maxPages || !markdown?.trim() || !at || !URL.canParse(at) || (metadata.statusCode ?? 200) >= 400) {
+        continue;
+      }
+      const id = pageId(at);
+      if (!id.startsWith("http") || seen.has(id)) {
+        continue;
+      }
+      seen.add(id);
+      const title = Array.isArray(metadata.title) ? metadata.title[0] : metadata.title;
+      pages.push({ page: id, title: title?.trim() ?? "", doc: await htmlDoc(marked.parse(markdown, { async: false })) });
+    }
+    if (!crawl.next || pages.length >= knowledgeRead.maxPages) {
+      await chargeWebsitePages(source.projectId, returned);
+      return pages;
+    }
+    crawl = await firecrawl(crawl.next, key);
+  }
+}
+
+/**
+ * A website's pages: through Firecrawl where the server has a key (FIRECRAWL_API_KEY), null while its crawl is still
+ * going; else, and when Firecrawl fails (no answer, an error such as out of credits, a failed crawl, no pages), with
+ * Tuti's crawler. An address that isn't public goes to the crawler as well, which refuses it as it does without one.
+ */
+async function readWebsite(source: Source, held: Date, address: string, crawlId: string | null, log: JobLogger): Promise<Page[] | null> {
+  const key = process.env.FIRECRAWL_API_KEY?.trim();
+  const sourceId = source.id;
+  // With credits on, as many pages as the project's balance pays for; none: Tuti's crawler (free) reads it.
+  const limit = crawlId ? knowledgeRead.maxPages : await firecrawlLimit(source.projectId);
+  if (key && limit > 0 && (await checkWebhookUrl(address).then(() => true, () => false))) {
+    try {
+      const pages = await readWithFirecrawl(source, held, address, key, crawlId, limit);
+      if (pages?.length) {
+        return pages;
+      }
+      if (pages === null && Date.now() - held.getTime() < firecrawlRead.giveUpMs) {
+        return null;
+      }
+      throw new FirecrawlError(pages === null ? "its crawl took too long" : "it found no pages");
+    } catch (error) {
+      log.warn(`Firecrawl couldn't read knowledge source ${sourceId} (${error instanceof FirecrawlError ? error.message : String(error)}): reading it with Tuti's crawler`);
+    }
+  }
+  return crawlWebsite(address);
+}
+
+/** Pages a read through Firecrawl may ask for: knowledgeRead.maxPages, or fewer with credits on, what the project's balance pays for. */
+async function firecrawlLimit(projectId: string): Promise<number> {
+  const perPage = creditsPerWebsitePage();
+  if (!creditsEnabled() || perPage <= 0) {
+    return knowledgeRead.maxPages;
+  }
+  const { balance } = await creditBalance(projectId);
+  return Math.max(0, Math.min(knowledgeRead.maxPages, Math.floor(balance / perPage)));
+}
+
+/**
+ * With credits on, charges the project credits.perWebsitePage for each page Firecrawl returned (what it bills), under
+ * the project's lock (chargeCredits), recorded as AI usage is (`website_pages`, a row a page, for Usage). A failed write
+ * is logged, never thrown, as the AI's meter does: Firecrawl has billed already.
+ */
+async function chargeWebsitePages(projectId: string, pages: number): Promise<void> {
+  if (!creditsEnabled() || pages === 0) {
+    return;
+  }
+  const perPage = toCredits(creditsPerWebsitePage());
+  try {
+    await prisma.$transaction(async (tx) => {
+      await chargeCredits(tx, projectId, perPage.times(pages));
+      await tx.aiUsage.createMany({
+        data: Array.from({ length: pages }, () => ({ projectId, feature: "website_pages", kind: "crawl", model: "firecrawl", inputTokens: 0, outputTokens: 0, credits: perPage })),
+      });
+    });
+  } catch (error) {
+    serverLog.error("Charging website pages read failed", { projectId, pages, error });
+    return;
+  }
+  await emailIfCreditsLow(projectId).catch((error: unknown) => serverLog.error("Emailing that credits are low failed", { projectId, error }));
+}
+
+/** A website's start page and the pages found under it, with Tuti's crawler, knowledgeRead.maxPages at most; a page that's gone is left out. */
+async function crawlWebsite(address: string): Promise<Page[]> {
   const deadline = Date.now() + knowledgeRead.budgetMs;
   // Its start page is read as well as the pages found (which never include it); some found may be gone.
   const reader = site(address, deadline, undefined, knowledgeRead.maxPages);
@@ -226,7 +386,7 @@ export async function readKnowledgeSource({ sourceId, claimedAt }: JobInput<"rea
   const held = new Date(claimedAt);
   const source = await prisma.knowledgeSource.findFirst({
     where: { id: sourceId, readingSince: held },
-    select: { projectId: true, kind: true, url: true, media: { select: { id: true, filename: true, status: true } } },
+    select: { projectId: true, kind: true, url: true, firecrawlId: true, media: { select: { id: true, filename: true, status: true } } },
   });
   if (!source) {
     return { skipped: true };
@@ -235,7 +395,12 @@ export async function readKnowledgeSource({ sourceId, claimedAt }: JobInput<"rea
     if (!embeddingsEnabled()) {
       throw new ReadError("This server has no AI set up to read sources.");
     }
-    const pages = source.kind === "WEBSITE" ? await readWebsite(source.url!) : await readFile(source.media);
+    const pages = source.kind === "WEBSITE" ? await readWebsite({ id: sourceId, projectId: source.projectId }, held, source.url!, source.firecrawlId, log) : await readFile(source.media);
+    if (!pages) {
+      // Its Firecrawl crawl is still going: the next run, under the same hold, reads on.
+      await queueKnowledgeRead(sourceId, held);
+      return { crawling: true };
+    }
     const chunks = pages.flatMap(({ page, title, doc }) => toChunks(doc).flatMap((chunk) => (chunk.text.trim() ? [{ page, title, ...chunk }] : [])));
     if (chunks.length === 0) {
       throw new ReadError("Tuti found no text to read there.");
@@ -261,7 +426,7 @@ export async function readKnowledgeSource({ sourceId, claimedAt }: JobInput<"rea
             INSERT INTO knowledge_chunk (id, "sourceId", "projectId", page, title, position, heading, text, model, embedding)
             VALUES ${Prisma.join(rows)}`;
         }
-        await tx.knowledgeSource.update({ where: { id: sourceId }, data: { state: "READY", error: null, readAt: new Date(), pages: pages.length, readingSince: null } });
+        await tx.knowledgeSource.update({ where: { id: sourceId }, data: { state: "READY", error: null, readAt: new Date(), pages: pages.length, readingSince: null, firecrawlId: null } });
         return true;
       },
       { timeout: 60_000 },

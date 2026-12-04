@@ -16,6 +16,7 @@ export const AI_FEATURE_NAMES: Record<UsageFeature | "emails", string> = {
   images: "AI images",
   help_center: "Help center edits",
   imports: "Imports (CSV mapping)",
+  website_pages: "Website pages read",
   emails: "Emails",
 };
 
