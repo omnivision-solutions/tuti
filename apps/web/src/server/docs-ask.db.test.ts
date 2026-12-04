@@ -1,7 +1,7 @@
 import { prisma } from "@tuti/db";
 import { apiReferenceChanged } from "@tuti/jobs";
 import { ANSWER_MIN_SIMILARITY, answersEnabled, articleChunkText } from "@tuti/shared";
-import { type ModelFake, type OpenAIFake, startModelFake } from "@tuti/testkit";
+import { creditsOn, type ModelFake, type OpenAIFake, startModelFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import type { z } from "zod";
 
@@ -227,6 +227,164 @@ paths:
     const suggested = await call(suggestReply, as(), { number: 1 });
     expect(suggested.status).toBe("suggested");
     expect(suggested.draft).toMatch(/^Send a POST to \/posts\.\n\n- Create a post \(POST \/posts\): .*\/docs\/reference\/create-a-post$/);
+  });
+});
+
+describe("a knowledge source (a website's pages, a file)", () => {
+  /** A source, read: each of its pages one section, this similar to QUESTION (as readKnowledgeSource stores them; KS1's tests read them). */
+  async function addSource(kind: "WEBSITE" | "FILE", pages: { page: string; title: string; text: string; similarity: number }[], projectId = project.id) {
+    const source = await prisma.knowledgeSource.create({
+      data: { projectId, kind, name: pages[0]!.page, url: kind === "WEBSITE" ? pages[0]!.page : null, state: "READY", pages: pages.length },
+      select: { id: true },
+    });
+    for (const [position, { page, title, text, similarity }] of pages.entries()) {
+      const vector = `[${[...along(similarity), ...Array<number>(1534).fill(0)].join(",")}]`;
+      await prisma.$executeRaw`
+        INSERT INTO knowledge_chunk (id, "sourceId", "projectId", page, title, position, heading, text, model, embedding)
+        VALUES (gen_random_uuid()::text, ${source.id}, ${projectId}, ${page}, ${title}, ${position}, '', ${text}, 'fake', ${vector}::vector)`;
+    }
+    return source.id;
+  }
+
+  test("answers cite a website's page by its address and a file by its name; the log's articleIds keep articles only", async () => {
+    await addSource("WEBSITE", [{ page: "https://acme.example/pricing", title: "Pricing", text: "Teams invite colleagues on any plan.", similarity: 0.8 }]);
+    await addSource("FILE", [{ page: "handbook.pdf", title: "handbook.pdf", text: "Invite a colleague from Settings.", similarity: 0.7 }]);
+    model.reply(reply("Invite them from Settings, on any plan.", ["s1", "s2"]));
+
+    const answer = await ask();
+    expect(answer).toMatchObject({ status: "answered", answer: "Invite them from Settings, on any plan." });
+    expect(answer.sources).toEqual([
+      { slug: "https://acme.example/pricing", title: "Pricing", url: "https://acme.example/pricing", kind: "website" },
+      { slug: "handbook.pdf", title: "handbook.pdf", url: null, kind: "file" },
+    ]);
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: unknown[] };
+    expect(sent.sections).toEqual([
+      { id: "s1", webPage: "Pricing", heading: "", text: "Teams invite colleagues on any plan." },
+      { id: "s2", file: "handbook.pdf", heading: "", text: "Invite a colleague from Settings." },
+    ]);
+    expect((await logged())[0]!.articleIds).toEqual([]);
+  });
+
+  test("a page two sources both read (a site and a page of it) is cited once", async () => {
+    const page = { page: "https://acme.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.8 };
+    await addSource("WEBSITE", [page]);
+    // Read at different times, so each source holds its own text for the page: both reach the model.
+    await addSource("WEBSITE", [{ ...page, text: "Invite colleagues from the Team page.", similarity: 0.7 }]);
+    model.reply(reply("Invite colleagues from Team.", ["s1", "s2"]));
+
+    expect((await ask()).sources).toEqual([{ slug: page.page, title: "Team", url: page.page, kind: "website" }]);
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: unknown[] };
+    expect(sent.sections).toHaveLength(2);
+  });
+
+  test("two files of the same name, both drawn on, are both cited", async () => {
+    const file = { page: "handbook.md", title: "handbook.md", text: "Invite colleagues from Team.", similarity: 0.8 };
+    await addSource("FILE", [file]);
+    await addSource("FILE", [{ ...file, similarity: 0.7 }]);
+    model.reply(reply("Invite colleagues from Team.", ["s1", "s2"]));
+
+    const file1 = { slug: "handbook.md", title: "handbook.md", url: null, kind: "file" };
+    expect((await ask()).sources).toEqual([file1, file1]);
+  });
+
+  test("when the model fails or credits run out, the closest articles are offered, not the team's website pages or files", async () => {
+    await addSource("FILE", [{ page: "handbook.md", title: "handbook.md", text: "Invite a colleague from Settings.", similarity: 0.9 }]);
+    const inviting = await write("Inviting your team", "Owners invite people from the Team page.", 0.6);
+    model.fail(500);
+    expect(await ask()).toMatchObject({ status: "failed", answer: null, sources: [{ slug: inviting }] });
+
+    // Out of credits (none granted, with credits on): "These articles may help", articles only, without asking the AI.
+    vi.stubEnv("TUTI_CONFIG", creditsOn());
+    expect(await ask()).toMatchObject({ status: "unavailable", answer: null, sources: [{ slug: inviting }] });
+  });
+
+  test("where an article answers too, the article comes first, even when a source's page is closer", async () => {
+    await addSource("WEBSITE", [{ page: "https://acme.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.9 }]);
+    const inviting = await write("Inviting your team", "Owners invite people from the Team page.", 0.6);
+    model.reply(reply("Owners invite people from the Team page.", ["s1", "s2"]));
+
+    const answer = await ask();
+    expect(answer.sources.map((source) => source.slug)).toEqual([inviting, "https://acme.example/team"]);
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { id: string }[] };
+    expect(sent.sections[0]).toMatchObject({ id: "s1", article: "Inviting your team" });
+    expect(model.requests[0]!.system).toContain("Where an article and a website page or file both answer, answer from the article.");
+  });
+
+  test("an article keeps its slot however many sources' sections are closer, a page two sources read taking one", async () => {
+    // Six closer sections of one site, and a page of it that a second source read too.
+    const pages = Array.from({ length: 6 }, (_, i) => ({ page: `https://acme.example/team-${i}`, title: `Team ${i}`, text: `Invite colleagues, way ${i}.`, similarity: 0.9 - i * 0.01 }));
+    await addSource("WEBSITE", pages);
+    await addSource("WEBSITE", [pages[0]!]);
+    const inviting = await write("Inviting your team", "Owners invite people from the Team page.", 0.6);
+    model.reply(reply("Owners invite people from the Team page.", ["s1", "s2"]));
+
+    const answer = await ask();
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { article?: string; webPage?: string }[] };
+    // Six slots: the article first (it leaves four of the articles' empty), then five of the site's sections, each page once.
+    expect(sent.sections.map((section) => section.article ?? section.webPage)).toEqual(["Inviting your team", ...[0, 1, 2, 3, 4].map((i) => `Team ${i}`)]);
+    expect(answer.sources.map((source) => source.slug)).toEqual([inviting, "https://acme.example/team-0"]);
+  });
+
+  test("a close source's section still reaches the model, after the articles, however many articles loosely match", async () => {
+    const slugs = [];
+    for (let i = 0; i < 6; i++) {
+      slugs.push(await write(`Plans ${i}`, `Plan detail ${i}.`, 0.5 - i * 0.01));
+    }
+    await addSource("WEBSITE", [{ page: "https://acme.example/pricing", title: "Pricing", text: "Teams invite colleagues on any plan.", similarity: 0.85 }]);
+    model.reply(reply("Teams invite colleagues on any plan.", ["s5", "s6"]));
+
+    const answer = await ask();
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { article?: string; webPage?: string }[] };
+    // Six slots: the five closest articles, then the source (one passes the threshold, so it takes one of its two).
+    expect(sent.sections.map((section) => section.article ?? section.webPage)).toEqual([...[0, 1, 2, 3, 4].map((i) => `Plans ${i}`), "Pricing"]);
+    expect(answer.sources.map((source) => source.slug)).toEqual([slugs[4], "https://acme.example/pricing"]);
+  });
+
+  test("a source removed, before or while the model writes, is never cited", async () => {
+    const removed = await addSource("WEBSITE", [{ page: "https://acme.example/old", title: "Old", text: "Invite colleagues.", similarity: 0.8 }]);
+    await prisma.knowledgeSource.delete({ where: { id: removed } });
+    // Nothing close enough left: the model isn't asked.
+    expect(await ask()).toMatchObject({ status: "no_answer", sources: [] });
+
+    const source = await addSource("WEBSITE", [{ page: "https://acme.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.8 }]);
+    model.reply(reply("Invite colleagues from Team.", ["s1"]), () => prisma.knowledgeSource.delete({ where: { id: source } }));
+    expect(await ask()).toMatchObject({ status: "no_answer", answer: null, sources: [] });
+  });
+
+  test("a page gone from its source's latest read while the model writes is never cited, though the source stays", async () => {
+    const source = await addSource("WEBSITE", [{ page: "https://acme.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.8 }]);
+    // Read again meanwhile (as readKnowledgeSource swaps a source's sections): the page is gone, another one is there.
+    model.reply(reply("Invite colleagues from Team.", ["s1"]), () =>
+      prisma.$transaction([
+        prisma.knowledgeChunk.deleteMany({ where: { sourceId: source } }),
+        prisma.$executeRaw`
+          INSERT INTO knowledge_chunk (id, "sourceId", "projectId", page, title, position, heading, text, model, embedding)
+          SELECT gen_random_uuid()::text, ${source}, ${project.id}, 'https://acme.example/pricing', 'Pricing', 0, '', 'Plans.', 'fake', embedding
+          FROM (SELECT ${`[${[1, ...Array<number>(1535).fill(0)].join(",")}]`}::vector AS embedding) v`,
+      ]),
+    );
+
+    expect(await ask()).toMatchObject({ status: "no_answer", answer: null, sources: [] });
+    expect(await prisma.knowledgeSource.count({ where: { id: source } })).toBe(1);
+  });
+
+  test("another project's source is never used", async () => {
+    const other = await createProject(owner);
+    await addSource("WEBSITE", [{ page: "https://other.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.95 }], other.id);
+
+    expect(await ask()).toMatchObject({ status: "no_answer", sources: [] });
+    expect(model.requests).toEqual([]);
+  });
+
+  test("a support reply drafted from a source links a website's page and names a file", async () => {
+    vi.stubEnv("TUTI_CONFIG", "");
+    await addSource("WEBSITE", [{ page: "https://acme.example/team", title: "Team", text: "Invite colleagues from Team.", similarity: 0.8 }]);
+    await addSource("FILE", [{ page: "handbook.pdf", title: "handbook.pdf", text: "Invite a colleague from Settings.", similarity: 0.7 }]);
+    await call(createConversation, as(), { email: "e2e-sam@example.com", body: QUESTION });
+    model.reply(reply("Invite them from Team.", ["s1", "s2"]));
+
+    const suggested = await call(suggestReply, as(), { number: 1 });
+    expect(suggested.draft).toBe("Invite them from Team.\n\n- Team: https://acme.example/team\n- handbook.pdf");
   });
 });
 

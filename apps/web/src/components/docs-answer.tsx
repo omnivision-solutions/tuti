@@ -199,7 +199,8 @@ export function AnswerText({ text }: { text: string }) {
 
 /**
  * The articles an answer cites, linked (an AI-only one, which has no page, by name): to their pages, or
- * `href` (the widget's own article view); `onOpen` when one is opened.
+ * `href` (the widget's own article view); `onOpen` when one is opened. The team's website pages and files it cites too: a
+ * page at its own address, in a new tab, a file by name.
  */
 export function AnswerSources({
   sources,
@@ -219,13 +220,14 @@ export function AnswerSources({
     <div className="flex flex-col gap-1">
       <h2 className="text-sm font-semibold">{t("sources")}</h2>
       <ul aria-label={t("sources")} className="flex flex-col gap-1 text-sm">
-        {sources.map((source) => {
+        {sources.map((source, index) => {
           const lang = source.language ?? team;
-          const inPlace = href?.(source.slug);
+          // A team's website page or file (`kind`) is never a help center page: its own page, or its name.
+          const inPlace = source.kind ? null : href?.(source.slug);
           // On its own page: only a web page's address is a link (never `javascript:` or another scheme).
           const page = inPlace === null && source.url !== null ? webPage(source.url) : undefined;
           return (
-            <li key={source.slug}>
+            <li key={`${index} ${source.slug}`}>
               {source.url === null || page === null ? (
                 <span lang={lang} className="break-words">
                   {source.title}

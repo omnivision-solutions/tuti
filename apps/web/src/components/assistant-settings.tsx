@@ -78,7 +78,7 @@ export function AssistantSettings({ projectSlug, settings, limits, decisions }: 
           <label htmlFor="assistant-instructions" className="font-medium">
             Instructions
           </label>
-          <InfoTip>Answers come only from your published articles and API reference.</InfoTip>
+          <InfoTip>Answers come only from your published articles, API reference, and the websites and files in Sources.</InfoTip>
         </div>
         <Textarea
           id="assistant-instructions"

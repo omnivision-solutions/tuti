@@ -14,6 +14,7 @@ import {
 import { languageOfPage } from "../portal-language";
 import { messagesPerson, type WidgetPerson } from "../widget-person";
 import { type Context, defineOperation, OperationError } from "./define";
+import { answerSource } from "./docs-ask";
 
 /**
  * The widget's Messages (docs/plan.md, Support inbox), for whoever's here: the widget's person by their token, the
@@ -130,7 +131,7 @@ export const getWidgetMessages = defineOperation({
         answer: z
           .object({
             questionId: z.string(),
-            sources: z.array(z.object({ slug: z.string(), title: z.string(), url: z.string().nullable(), language: z.string().optional() })),
+            sources: z.array(answerSource),
             helpful: z.boolean().nullable(),
           })
           .nullable(),

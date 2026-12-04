@@ -349,6 +349,11 @@ export type AnswerSection = {
   operation?: true;
   /** A translation's section (docs/plan.md L10): the language it's in (its slug and title are its own there). */
   language?: string;
+  /**
+   * A knowledge source's section (a website's page or a file, docs/plan.md KS2): its source, `articleId` its source and page
+   * (one citation a page), `slug` the page's address or the file's name.
+   */
+  knowledge?: { sourceId: string; kind: "WEBSITE" | "FILE" };
 };
 
 /**
@@ -393,15 +398,55 @@ export async function answerSections(
       AND c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY}
     ORDER BY c.embedding <=> ${vector}::vector, a.title, c.position
     LIMIT ${limit}`;
-  const [articles, operations] = await Promise.all([sections, operationsByMeaning(projectId, vector, ANSWER_MIN_SIMILARITY, limit, reader)]);
-  return [
+  const [articles, operations, knowledge] = await Promise.all([
+    sections,
+    operationsByMeaning(projectId, vector, ANSWER_MIN_SIMILARITY, limit, reader),
+    knowledgeSections(projectId, vector, limit),
+  ]);
+  // Up to SOURCE_SLOTS for the sources' closest sections, the rest for articles (and operations), closest first; either
+  // side fills what the other leaves empty. Neither crowds the other out, and where both answer the articles come first.
+  const docs = [
     ...articles.map(({ distance, ...section }) => ({ distance, section })),
     ...translated.map(({ distance, ...section }) => ({ distance, section })),
     ...operations.map((entry) => ({ distance: entry.distance, section: operationSection(entry) })),
   ]
     .sort((a, b) => a.distance - b.distance)
-    .slice(0, limit)
+    .slice(0, limit - Math.min(SOURCE_SLOTS, knowledge.length))
     .map(({ section }) => section);
+  return [...docs, ...knowledge.slice(0, limit - docs.length)];
+}
+
+/** How many of an answer's sections are kept for the team's websites and files, when theirs pass the threshold. */
+const SOURCE_SLOTS = 2;
+
+/**
+ * The project's knowledge sources' sections (websites' pages and files) closest to the question's `vector`, as answerSections's.
+ * Every reader's: the team added them for the AI to answer from. ponytail: scans all of the project's chunks, like meaningMatches.
+ */
+async function knowledgeSections(projectId: string, vector: string, limit: number): Promise<AnswerSection[]> {
+  const rows = await prisma.$queryRaw<{ sourceId: string; kind: "WEBSITE" | "FILE"; page: string; title: string; heading: string; text: string; distance: number }[]>`
+    SELECT c."sourceId", s.kind, c.page, c.title, c.heading, c.text, c.embedding <=> ${vector}::vector AS distance
+    FROM knowledge_chunk c
+    JOIN knowledge_source s ON s.id = c."sourceId"
+    WHERE c."projectId" = ${projectId} AND s."projectId" = ${projectId}
+      AND c.embedding <=> ${vector}::vector <= ${1 - ANSWER_MIN_SIMILARITY}
+    ORDER BY c.embedding <=> ${vector}::vector, c.title, c.position
+    LIMIT ${limit * 2}`;
+  // A website's page two sources both read (a site and a page of it) takes one slot: the closest source's section. Not a
+  // file's: two files of the same name are two files.
+  const seen = new Set<string>();
+  return rows
+    .filter(({ kind, page, heading, text }) => kind !== "WEBSITE" || (!seen.has(`${page}\n${heading}\n${text}`) && seen.add(`${page}\n${heading}\n${text}`)))
+    .slice(0, limit)
+    .map(({ sourceId, kind, page, title, heading, text }) => ({
+      articleId: `${sourceId} ${page}`,
+      slug: page,
+      title,
+      listing: "EVERYWHERE" as const,
+      heading,
+      text,
+      knowledge: { sourceId, kind },
+    }));
 }
 
 /**
