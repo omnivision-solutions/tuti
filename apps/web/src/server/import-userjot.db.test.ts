@@ -25,6 +25,7 @@ const limits = { ...CHANGELOG_PAGE };
 afterEach(() => {
   Object.assign(CHANGELOG_PAGE, limits);
   fake.onRequest = undefined;
+  vi.restoreAllMocks();
 });
 beforeEach(async () => {
   for (const [name, value] of Object.entries({ ...fake.env, ...s3.env, WEBHOOK_ALLOW_PRIVATE_URLS: "true" })) {
@@ -369,4 +370,35 @@ test("inbox: a conversation marked as spam after it was listed is left out when 
   const done = await importParts(["contacts", "inbox"]);
   expect(done.counts.conversations).toEqual({ imported: 2, leftOut: { "marked as spam": 2 } });
   expect((await conversationsOf()).map((c) => c.subject)).toEqual(["Exporting", "Your trial"]);
+});
+
+test("inbox: one marked as spam when it's read is counted once, however often its page is read again", async () => {
+  // The page's reading runs out of time after Invoice, so the page (all four on one) is read again from its start.
+  fake.pageSize = 100;
+  const now = Date.now.bind(Date);
+  let ahead = 0;
+  vi.spyOn(Date, "now").mockImplementation(() => now() + ahead);
+  // Spam when it's read, not yet when it's listed, each time.
+  const hello = fake.fixtures.conversations.find((c) => c.id === "conv_hello")!;
+  fake.onRequest = (request) => {
+    hello.status = request.startsWith("GET /v1/conversations/conv_hello") ? "spam" : "open";
+    if (request.startsWith("GET /v1/conversations/conv_email/timeline")) {
+      ahead = 95_000;
+    }
+  };
+  const done = await importParts(["contacts", "inbox"]);
+  expect(done.counts.conversations).toEqual({ imported: 2, leftOut: { "marked as spam": 2 } });
+});
+
+test("inbox: one brought before and marked as spam since is left as it was, counted as already here", async () => {
+  await importParts(["contacts", "inbox"]);
+  const hello = fake.fixtures.conversations.find((c) => c.id === "conv_hello")!;
+  hello.updated_at = new Date().toISOString();
+  fake.onRequest = (request) => {
+    if (request.startsWith("GET /v1/conversations/conv_hello")) {
+      hello.status = "spam";
+    }
+  };
+  const again = await importParts(["contacts", "inbox"]);
+  expect(again.counts.conversations).toEqual({ imported: 0, leftOut: { "already brought across earlier": 3, "marked as spam": 1 } });
 });

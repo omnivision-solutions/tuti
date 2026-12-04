@@ -112,8 +112,9 @@ export async function conversationsPage(job: ImportJob, cursor: string | null): 
     return before !== undefined && lastActive(c) > before.seen;
   };
   const read: Read[] = [];
-  // Marked as spam since it was listed: left out, counted as spam.
-  let spamSince = 0;
+  // Marked as spam since it was listed: left out, counted as spam once an import (a record of it, `countedIn` this
+  // import, so a re-read of the page doesn't count it again).
+  const spamSince: string[] = [];
   for (const listed of kept.filter((c) => !known.has(c.id) || changed(c))) {
     if (read.length > 0 && Date.now() - started > READ_FOR_MS) {
       cut = true;
@@ -122,7 +123,10 @@ export async function conversationsPage(job: ImportJob, cursor: string | null): 
     // Read and its files copied at once: their signed addresses expire within the hour. One deleted since is skipped.
     const conversation = await job.read.conversation!(listed.id);
     if (conversation?.spam) {
-      spamSince++;
+      // One brought before is counted already here; it stays as it was brought.
+      if (!known.has(listed.id)) {
+        spamSince.push(listed.id);
+      }
     } else if (conversation) {
       read.push(await readConversation(job, conversation, started + COPY_FOR_MS, here.get(listed.id)?.since));
     }
@@ -152,7 +156,19 @@ export async function conversationsPage(job: ImportJob, cursor: string | null): 
       if (already > 0) {
         tally(job.counts, "conversations", ALREADY_HERE, already);
       }
-      const spam = (again ? 0 : items.filter((c) => c.spam).length) + spamSince;
+      const counted = await tx.importedRecord.findMany({
+        where: { projectId: job.projectId, source: job.source, kind: "conversation-spam", externalId: { in: spamSince }, countedIn: job.id },
+        select: { externalId: true },
+      });
+      const newlySpam = spamSince.filter((id) => !counted.some((row) => row.externalId === id));
+      for (const externalId of newlySpam) {
+        await tx.importedRecord.upsert({
+          where: { projectId_source_kind_externalId: { projectId: job.projectId, source: job.source, kind: "conversation-spam", externalId } },
+          create: { projectId: job.projectId, source: job.source, kind: "conversation-spam", externalId, localId: "", countedIn: job.id },
+          update: { countedIn: job.id },
+        });
+      }
+      const spam = (again ? 0 : items.filter((c) => c.spam).length) + newlySpam.length;
       if (spam > 0) {
         tally(job.counts, "conversations", "marked as spam", spam);
       }
