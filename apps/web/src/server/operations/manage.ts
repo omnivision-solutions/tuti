@@ -261,13 +261,17 @@ export async function mergePosts(fromId: string, toId: string): Promise<number> 
     }
     // Both posts locked first, in a fixed order, and checked again under the lock: a merge of either, or a link
     // to either (conversations.linkPost), waits for this one, and nothing merged meanwhile is merged twice or into.
-    const locked = await tx.$queryRaw<{ id: string; duplicateOfId: string | null }[]>`
-      SELECT id, "duplicateOfId" FROM post WHERE id IN (${from}, ${to}) ORDER BY id FOR NO KEY UPDATE`;
+    const locked = await tx.$queryRaw<{ id: string; duplicateOfId: string | null; held: boolean }[]>`
+      SELECT id, "duplicateOfId", "heldAt" IS NOT NULL AS held FROM post WHERE id IN (${from}, ${to}) ORDER BY id FOR NO KEY UPDATE`;
     if (locked.find((row) => row.id === from)?.duplicateOfId) {
       throw new OperationError(409, "already_merged", "This post was already merged");
     }
     if (locked.find((row) => row.id === to)?.duplicateOfId) {
       throw new OperationError(409, "target_merged", "The post to merge into was just merged into another: try again");
+    }
+    // Rejecting it would delete what moved onto it: approve it first.
+    if (locked.find((row) => row.id === to)?.held) {
+      throw new OperationError(409, "merge_into_held", "That post is waiting for approval: approve it before merging into it");
     }
     await tx.$executeRaw`
       INSERT INTO vote ("postId", "userId", "projectId", "createdAt")

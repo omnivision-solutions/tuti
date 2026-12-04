@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 
 import { type Moderation, prisma } from "@tuti/db";
-import { handlers } from "@tuti/jobs";
+import { COMMENT_BATCH_MINUTES, handlers } from "@tuti/jobs";
 import { configFile, type ModelFake, startModelFake, startWebhookReceiver, type WebhookReceiver } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { feedbackSettings } from "@/server/operations/boards";
 import { createComment, createPost } from "@/server/operations/create";
-import { approveComment, approvePost, rejectComment, rejectPost } from "@/server/operations/manage";
+import { approveComment, approvePost, mergePost, rejectComment, rejectPost } from "@/server/operations/manage";
 import { call } from "@/test/call";
 import { createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
@@ -146,8 +146,12 @@ test("approving a comment publishes it once, approved twice at once: counted, se
   const dave = await signUp("Dave");
   await moderate("EVERYONE_OUTSIDE_TEAM", true);
   const remark = await comment(dave, number, "Me too");
+  const before = Date.now();
   await Promise.all([call(approveComment, team(), { number, id: remark.id }), call(approveComment, as(teammate), { number, id: remark.id })]);
   expect(told("comment.created", "Me too")).toBe(1);
+  // Due to Carol with any others a few minutes on, as a new comment is.
+  const { authorEmailDueAt } = await prisma.comment.findUniqueOrThrow({ where: { id: remark.id }, select: { authorEmailDueAt: true } });
+  expect(authorEmailDueAt!.getTime()).toBeGreaterThanOrEqual(before + COMMENT_BATCH_MINUTES * 60_000);
   expect(await prisma.post.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number } }, select: { commentCount: true } })).toEqual({ commentCount: 1 });
   // Due with the others by then, as a new comment's is: the cron sends it once the batch's wait is over.
   await prisma.comment.update({ where: { id: remark.id }, data: { authorEmailDueAt: new Date(Date.now() - 1000) } });
@@ -173,4 +177,24 @@ test("this release refuses turning guests on, or holding everyone outside the te
   }
   expect(await call(feedbackSettings, team(), {})).toEqual({ guests: false, moderation: "guests", holdComments: false });
   expect(await call(feedbackSettings, team(), { moderation: "off", holdComments: true })).toEqual({ guests: false, moderation: "off", holdComments: true });
+});
+
+test("the team's API key is never held: its own posts, or those it writes for someone from the app", async () => {
+  await moderate("EVERYONE_OUTSIDE_TEAM", true);
+  await prisma.spamRule.create({ data: { projectId: project.id, field: "subject_or_body", matcher: "contains", value: "casino" } });
+  const key = { actor: { kind: "apiKey" as const, keyId: "matrix", projectId: project.id, scope: "write" as const, createdById: owner.id }, projectId: project.id };
+  const author = { id: "app-user-1", name: "Sam" };
+  const imported = await call(createPost, key, { board: "feature-requests", title: "Casino theme", author });
+  expect(await heldAt(imported.number)).toBeNull();
+  const { id } = await call(createComment, key, { number: imported.number, body: "Casino night", author });
+  expect(await prisma.comment.findUniqueOrThrow({ where: { id }, select: { heldAt: true } })).toEqual({ heldAt: null });
+});
+
+test("nothing is merged into a held post, so rejecting it never takes another post's votes and comments with it", async () => {
+  const published = await post(owner, "Calendar sync");
+  await moderate("EVERYONE_OUTSIDE_TEAM");
+  const held = await post(carol);
+  await expect(call(mergePost, team(), { number: published.number, into: held.number })).rejects.toMatchObject({ status: 409, code: "merge_into_held" });
+  await call(approvePost, team(), { number: held.number });
+  await expect(call(mergePost, team(), { number: published.number, into: held.number })).resolves.toMatchObject({ into: held.number });
 });
