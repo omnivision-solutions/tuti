@@ -422,23 +422,26 @@ export const getInboxConversation = defineOperation({
 
 /**
  * The posts the person voted for or posted through the AI's cards in a conversation (chat-votes.ts: a card done), by id,
- * each followed through merges to the post it went into, as the conversation's link was; a vote only while it's there; a
- * post over a vote on one.
+ * each followed through merges to the post it went into, as the conversation's link was. Posted: their own post, not
+ * one it was merged into, where it's their vote that moved. Voted: while their vote is there and it came with the card
+ * (a vote from before it, which the card left as it was, wasn't the AI's). A post over a vote on one.
  */
 async function postsByAi(conversationId: string): Promise<Map<string, "vote" | "post">> {
   const rows = await prisma.$queryRaw<{ id: string; kind: "vote" | "post" }[]>`
     WITH RECURSIVE chain AS (
-      SELECT m."aiCard"->>'kind' AS kind, p.id, p."duplicateOfId", 0 AS hops
+      SELECT m."aiCard"->>'kind' AS kind, m."createdAt" AS offered, p.id, p."duplicateOfId", 0 AS hops
       FROM conversation_message m JOIN post p ON p.id = m."aiCard"->'done'->>'postId'
       WHERE m."conversationId" = ${conversationId} AND m."aiCard" IS NOT NULL
       UNION ALL
-      SELECT c.kind, p.id, p."duplicateOfId", c.hops + 1 FROM chain c JOIN post p ON p.id = c."duplicateOfId" WHERE c.hops < 10
+      SELECT c.kind, c.offered, p.id, p."duplicateOfId", c.hops + 1 FROM chain c JOIN post p ON p.id = c."duplicateOfId" WHERE c.hops < 10
+    ),
+    ended AS (
+      SELECT id, offered, CASE WHEN kind = 'post' AND hops = 0 THEN 'post' ELSE 'vote' END AS kind FROM chain WHERE "duplicateOfId" IS NULL
     )
-    SELECT id, kind FROM chain
-    WHERE "duplicateOfId" IS NULL
-      -- A vote they've taken back since says nothing (a merge moves votes too).
-      AND (kind = 'post' OR EXISTS (
-        SELECT 1 FROM vote v JOIN conversation c ON c.id = ${conversationId} WHERE v."postId" = chain.id AND v."userId" = c."userId"))
+    SELECT id, kind FROM ended
+    WHERE kind = 'post' OR EXISTS (
+      SELECT 1 FROM vote v JOIN conversation c ON c.id = ${conversationId}
+      WHERE v."postId" = ended.id AND v."userId" = c."userId" AND v."createdAt" >= ended.offered)
     ORDER BY kind DESC`;
   // Votes first ("vote" sorts after "post"), so a post on the same one overwrites it.
   return new Map(rows.map((row) => [row.id, row.kind]));
