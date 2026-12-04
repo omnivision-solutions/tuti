@@ -422,6 +422,14 @@ export const jobs = {
     input: z.object({}),
     cron: "41 * * * *",
   },
+  /** Brings each project's text companies across to company records, once (docs/plan.md, Companies as records, CO1b). */
+  moveTextCompanies: {
+    name: "move-text-companies",
+    input: z.object({}),
+    cron: "*/10 * * * *",
+    // One run at a time: the next waits rather than moving the same project beside it (inline, it joins the run going).
+    concurrencyKey: "'move-text-companies'",
+  },
 } as const satisfies Record<string, JobOptions>;
 
 export type JobKey = keyof typeof jobs;

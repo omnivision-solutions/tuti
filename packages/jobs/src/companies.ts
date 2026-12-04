@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 
-import type { Prisma } from "@tuti/db";
+import { Prisma, prisma } from "@tuti/db";
 
 import { mergeProperties, type PropertyChanges, storedProperties } from "@tuti/shared/user-properties";
+
+import { withLockRetries } from "./lock-retries";
 
 /**
  * Companies as records (docs/plan.md, "Companies as records"): a project's companies and who's at them. Every writer
@@ -141,4 +143,100 @@ export async function setTextCompany(tx: Prisma.TransactionClient, projectId: st
   if (companyId) {
     await tx.companyMember.create({ data: { companyId, userId, source: "TEXT" } });
   }
+}
+
+/** People a batch of moveTextCompanies takes at once, each batch its own transaction, so a big project holds no long locks. */
+const MOVE_BATCH = 500;
+
+/**
+ * Brings a project's text companies across (CO1b): each person's TEXT membership set from their `company` text now
+ * (replaced, or removed without one), leaving be those movesNone names, checked in the statement that writes. Each batch locks its people (by their id in the app, as syncs lock them), so a sync or
+ * sign-in changing them waits. Run again, it changes nothing. Then marks the project moved: companies.list reads records.
+ */
+export async function moveProjectTextCompanies(projectId: string, batch = MOVE_BATCH) {
+  let [after, changed] = ["", 0];
+  for (;;) {
+    // Again when Postgres aborts it for its locks (as syncUsers): a batch run twice comes out the same.
+    const moved = await withLockRetries(() => prisma.$transaction((tx) => moveBatch(tx, projectId, after, batch), { timeout: 60_000 }));
+    changed += moved.changed;
+    if (moved.rows.length < batch) {
+      break;
+    }
+    after = moved.rows.at(-1)!.externalId;
+  }
+  await prisma.project.update({ where: { id: projectId }, data: { textCompaniesMovedAt: new Date() } });
+  return changed;
+}
+
+/**
+ * Whom the move leaves be, as SQL over a person's user id and text company name: anyone SSO, `identify` or the API set
+ * companies for, and anyone whose TEXT membership is already at a company of that name or at one with an external id
+ * (its name is the API's or the token's now: renamed, it still holds the people its text brought).
+ */
+const movesNone = (userId: Prisma.Sql, name: Prisma.Sql, projectId: string) => Prisma.sql`EXISTS (
+  SELECT 1 FROM company_member m JOIN company c ON c.id = m."companyId"
+  WHERE m."userId" = ${userId} AND c."projectId" = ${projectId}
+    AND (m.source <> 'TEXT' OR c."externalId" IS NOT NULL OR lower(btrim(c.name)) = lower(${name}))
+)`;
+
+/** One batch of moveProjectTextCompanies: the project's next people after `after` (their id in the app). */
+async function moveBatch(tx: Prisma.TransactionClient, projectId: string, after: string, batch: number) {
+  const rows = await tx.$queryRaw<{ userId: string; externalId: string; text: unknown }[]>`
+    SELECT "userId", "externalId", attributes -> 'company' AS text FROM sso_identity
+    WHERE "projectId" = ${projectId} AND "externalId" > ${after} ORDER BY "externalId" LIMIT ${batch} FOR UPDATE`;
+  const names = rows.map((row) => textCompanyName(row.text));
+  // Those left be named first (their people locked, it holds), so no company is made for them alone.
+  const kept = new Set(
+    (
+      await tx.$queryRaw<{ userId: string }[]>`
+        SELECT w."userId" FROM unnest(${rows.map((row) => row.userId)}::text[], ${names}::text[]) AS w("userId", name)
+        WHERE ${movesNone(Prisma.sql`w."userId"`, Prisma.sql`w.name`, projectId)}`
+    ).map((row) => row.userId),
+  );
+  const moving = rows.map((row, i) => ({ userId: row.userId, name: names[i]! })).filter((row) => !kept.has(row.userId));
+  const named = await companiesNamed(tx, projectId, moving.flatMap((row) => (row.name === null ? [] : [row.name])));
+  const companyIds = moving.map((row) => (row.name === null ? null : named.get(row.name.toLowerCase())!));
+  // Checked again where it writes.
+  const [{ changed }] = await tx.$queryRaw<[{ changed: number }]>`
+    WITH wanted AS (
+      SELECT * FROM unnest(${moving.map((row) => row.userId)}::text[], ${companyIds}::text[], ${moving.map((row) => row.name)}::text[]) AS w("userId", "companyId", name)
+      WHERE NOT ${movesNone(Prisma.sql`w."userId"`, Prisma.sql`w.name`, projectId)}
+    ),
+    gone AS (
+      DELETE FROM company_member m USING company c, wanted w
+      WHERE c.id = m."companyId" AND c."projectId" = ${projectId} AND m."userId" = w."userId" AND m.source = 'TEXT'
+        AND m."companyId" IS DISTINCT FROM w."companyId"
+      RETURNING 1
+    ),
+    added AS (
+      INSERT INTO company_member ("companyId", "userId", source)
+      SELECT "companyId", "userId", 'TEXT' FROM wanted WHERE "companyId" IS NOT NULL
+      ON CONFLICT DO NOTHING RETURNING 1
+    )
+    SELECT ((SELECT count(*) FROM gone) + (SELECT count(*) FROM added))::int AS changed`;
+  return { rows, changed };
+}
+
+/** A run of moveTextCompanies still going in this process, which another call (the inline timer's next) joins. */
+let moving: Promise<{ projects: number; changed: number }> | null = null;
+
+/**
+ * The job (move-text-companies): moves every project not moved yet (moveProjectTextCompanies), one at a time, those
+ * with the fewest people first, so a huge one holds up no other. A call while a run is going joins it (on Hatchet, the
+ * task's concurrency keeps to one run).
+ * ponytail: a project starts again from its first person on each run until it's marked; keep a cursor per project if
+ * one ever takes past the task's hour (millions of people).
+ */
+export function moveTextCompanies(): Promise<{ projects: number; changed: number }> {
+  moving ??= (async () => {
+    const due = await prisma.$queryRaw<{ id: string }[]>`
+      SELECT p.id FROM project p WHERE p."textCompaniesMovedAt" IS NULL
+      ORDER BY (SELECT count(*) FROM sso_identity s WHERE s."projectId" = p.id), p.id`;
+    let changed = 0;
+    for (const { id } of due) {
+      changed += await moveProjectTextCompanies(id);
+    }
+    return { projects: due.length, changed };
+  })().finally(() => (moving = null));
+  return moving;
 }

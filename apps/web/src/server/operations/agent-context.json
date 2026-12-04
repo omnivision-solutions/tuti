@@ -205,7 +205,7 @@
   "usage.get": ["calendar","charged","cost","credits","dollars","feature","first","gave","instead","month","newest","price","project","provider","requests","server","tokens","unpriced","whose"],
   "users.delete": ["account","address","changelog","comments","conversations","delete","deleted","details","follows","forgotten","likes","posts","project","reactions","sessions","stay","subscription","user","users","votes"],
   "users.get": ["email","groups","name","project","properties","reader","users"],
-  "users.list": ["activity","company","conversations","counts","email","every","finds","first","group","groups","keeps","last","latest","list","name","page","people","posts","project","properties","property","puts","reader","seen","sends","signs","sort","sync","total","users","votes","whoever"],
+  "users.list": ["activity","company","conversations","counts","email","every","finds","first","group","groups","keeps","last","latest","list","name","page","people","posts","project","properties","puts","reader","seen","sends","signs","sort","sync","total","users","votes","whoever"],
   "users.sync": ["1000","address","avatar","booleans","change","changes","conditions","created","email","given","groups","keeping","lists","many","match","name","names","nothing","null","numbers","ones","portal","project","properties","reader","removes","rest","sets","signed","someone","strings","tokens","updated","user","users","verified"],
   "votes.set": ["back","behalf","creator","post","someone","take","vote"],
   "widget.get": ["colour","corner","first","goes","greeting","heading","hidden","home","icon","label","launcher","links","messages","name","onportal","panel","parts","portal","project","quick","settings","shows","title","turned","whether","widget"],

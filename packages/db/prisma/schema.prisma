@@ -216,6 +216,9 @@ model Project {
   ssoSignInUrl                   String?
   /// Who's asking: the number property (Users, from the app: MRR, seats…) totalled over a post's voters for the team; none until picked.
   askingProperty                 String?
+  /// When users' text `company` properties were brought across to company records (CO1b, moveTextCompanies); until then
+  /// companies.list groups users by the text.
+  textCompaniesMovedAt           DateTime?
   /// The users' properties Users shows as columns, in order (users.sync's `properties`; project.update).
   userColumns                    String[]     @default(["company", "plan"])
   /// How the team shows its users' properties, by name: a name of its own and a format (lib/property-formats.ts).

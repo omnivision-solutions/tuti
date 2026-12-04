@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { prisma } from "@tuti/db";
-import { companyWithId, saveCompany, syncUsersIn } from "@tuti/jobs";
+import { companyWithId, handlers, moveProjectTextCompanies, saveCompany, syncUsersIn } from "@tuti/jobs";
 import { SignJWT } from "jose";
 import { beforeEach, expect, test } from "vitest";
 import type { z } from "zod";
@@ -14,7 +14,7 @@ import { widgetSignIn } from "@/test/widget-panel";
 import { createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 
 import { getCompany, setCompanyMembers, upsertCompany } from "./companies";
-import { deleteUser, syncUsersOperation } from "./users";
+import { deleteUser, listCompanies, syncUsersOperation } from "./users";
 
 /** Companies as records (docs/plan.md, "Companies as records"): who sets them, and who's at them. */
 
@@ -206,6 +206,56 @@ test("a deleted user leaves their companies; the companies stay", async () => {
   expect((await call(getCompany, team(), { company: acme.id })).users).toBe(0);
 });
 
+/** Sets someone's text `company` alone, as a release before CO1 wrote it (no membership). */
+async function writeTextAlone(id: string, company: string | undefined, projectId = project.id) {
+  const identity = await prisma.ssoIdentity.findUniqueOrThrow({ where: { projectId_externalId: { projectId, externalId: id } } });
+  await prisma.ssoIdentity.update({ where: { id: identity.id }, data: { properties: company === undefined ? {} : { company } } });
+}
+
+test("the job sets each person's text membership from their company now, skipping anyone SSO, identify or the API set; again, it changes nothing", async () => {
+  await sync([
+    { id: "ada", properties: { company: "Acme" } },
+    { id: "bea", properties: { company: "Acme" } },
+    { id: "cy", properties: { company: "Globex" } },
+    { id: "eve", properties: { company: "Acme" } },
+    { id: "fay", properties: { company: "Acme" } },
+  ]);
+  await signIn("dee", { company: { name: "Hooli" } });
+  await signIn("gus", { company: { id: "umbrella", name: "Umbrella" } }, "IDENTIFY");
+  await setMembers((await upsert({ externalId: "pied", name: "Pied" })).id, ["fay"]);
+  // What an older release left: a changed text, a cleared one, one with no membership, and texts beside other sources'.
+  await writeTextAlone("ada", "Initech");
+  await writeTextAlone("bea", undefined);
+  await prisma.companyMember.deleteMany({ where: { user: { ssoIdentity: { externalId: "eve" } }, company: { projectId: project.id } } });
+  await writeTextAlone("eve", "acme");
+  for (const id of ["dee", "fay", "gus"]) {
+    await writeTextAlone(id, "Acme");
+  }
+  // Another project's person, left by an older release too.
+  const other = await createProject(owner);
+  await call(syncUsersOperation, team(other.id), { users: [{ id: "ada", properties: { company: "Acme" } }] });
+  await prisma.companyMember.deleteMany({ where: { company: { projectId: other.id } } });
+
+  // Two at a time: seven people in four batches.
+  expect(await moveProjectTextCompanies(project.id, 2)).toBe(4);
+  const moved = ["ada → Initech by TEXT", "cy → Globex by TEXT", "dee → Hooli by SSO", "eve → Acme by TEXT", "fay → pied by API", "gus → umbrella by IDENTIFY"];
+  expect(await memberships()).toEqual(moved);
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).textCompaniesMovedAt).not.toBeNull();
+  expect(await prisma.companyMember.count({ where: { company: { projectId: other.id } } })).toBe(0);
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: other.id } })).textCompaniesMovedAt).toBeNull();
+  const before = await prisma.companyMember.findMany({ where: { company: { projectId: project.id } }, orderBy: [{ userId: "asc" }, { source: "asc" }] });
+  expect(await moveProjectTextCompanies(project.id, 2)).toBe(0);
+  expect(await prisma.companyMember.findMany({ where: { company: { projectId: project.id } }, orderBy: [{ userId: "asc" }, { source: "asc" }] })).toEqual(before);
+  // The job moves the projects not moved yet, and leaves a moved one be.
+  await writeTextAlone("ada", "Zeta");
+  await handlers.moveTextCompanies({}, { info: () => {}, warn: () => {} });
+  expect(await memberships()).toEqual(moved);
+  expect(await prisma.companyMember.findMany({ where: { company: { projectId: other.id } }, select: { source: true, company: { select: { name: true } } } })).toEqual([
+    { source: "TEXT", company: { name: "Acme" } },
+  ]);
+  expect((await prisma.project.findUniqueOrThrow({ where: { id: other.id } })).textCompaniesMovedAt).not.toBeNull();
+});
+
 /** Holds a transaction open after `work` (its locks held) until the returned `release` is called. */
 async function heldOpen(work: (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0]) => Promise<unknown>) {
   let done!: () => void;
@@ -223,6 +273,66 @@ async function heldOpen(work: (tx: Parameters<Parameters<typeof prisma.$transact
   await worked;
   return { release, transaction };
 }
+
+test("the job leaves people at a text company the API took over and renamed", async () => {
+  await sync([
+    { id: "ada", properties: { company: "Acme" } },
+    { id: "bea", properties: { company: "acme" } },
+  ]);
+  await upsert({ externalId: "acme-1", name: "Acme" });
+  await upsert({ externalId: "acme-1", name: "Acme Corporation" });
+  await moveProjectTextCompanies(project.id);
+  expect(await memberships()).toEqual(["ada → acme-1 by TEXT", "bea → acme-1 by TEXT"]);
+  expect(await companies()).toEqual([{ externalId: "acme-1", name: "Acme Corporation" }]);
+  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme Corporation", users: 2, votes: 0, total: null }]);
+});
+
+test("the job moves the projects with the fewest people first, so a big one holds up no other", async () => {
+  const big = await createProject(owner);
+  await call(syncUsersOperation, team(big.id), { users: [{ id: "ada", properties: { company: "Acme" } }, { id: "bea", properties: { company: "Acme" } }] });
+  const small = await createProject(owner);
+  await call(syncUsersOperation, team(small.id), { users: [{ id: "cy", properties: { company: "Acme" } }] });
+  // Every other project in this file moved, so these two are the job's.
+  await prisma.project.updateMany({ where: { id: { notIn: [big.id, small.id] } }, data: { textCompaniesMovedAt: new Date() } });
+  const held = await heldOpen((tx) => tx.$queryRaw`SELECT id FROM sso_identity WHERE "projectId" = ${big.id} FOR UPDATE`);
+  const run = handlers.moveTextCompanies({}, { info: () => {}, warn: () => {} });
+  await untilWaitingOnLock();
+  const movedAt = async (id: string) => (await prisma.project.findUniqueOrThrow({ where: { id } })).textCompaniesMovedAt;
+  expect(await movedAt(small.id)).not.toBeNull();
+  expect(await movedAt(big.id)).toBeNull();
+  held.release();
+  await held.transaction;
+  expect(await run).toEqual({ projects: 2, changed: 0 });
+  expect(await movedAt(big.id)).not.toBeNull();
+});
+
+test("the job's batch, aborted for a deadlock with a sync making the same company, is run again", async () => {
+  await sync([{ id: "ada" }]);
+  await writeTextAlone("ada", "Zed");
+  // Another writer makes Zed (uncommitted), the job waits on it while holding Ada, then the writer wants Ada.
+  let made!: () => void;
+  const making = new Promise<void>((resolve) => (made = resolve));
+  const writer = prisma
+    .$transaction(
+      async (tx) => {
+        await tx.$executeRaw`INSERT INTO company (id, "projectId", name, "updatedAt") VALUES (${randomUUID()}, ${project.id}, 'Zed', now())`;
+        made();
+        await untilWaitingOnLock();
+        await tx.$queryRaw`SELECT id FROM sso_identity WHERE "projectId" = ${project.id} AND "externalId" = 'ada' FOR UPDATE`;
+      },
+      { timeout: 20_000 },
+    )
+    .catch(() => {});
+  await making;
+  await moveProjectTextCompanies(project.id);
+  await writer;
+  expect(await memberships()).toEqual(["ada → Zed by TEXT"]);
+});
+
+test("a second call while the job runs joins that run", async () => {
+  const [first, second] = await Promise.all([handlers.moveTextCompanies({}, { info: () => {}, warn: () => {} }), handlers.moveTextCompanies({}, { info: () => {}, warn: () => {} })]);
+  expect(second).toBe(first);
+});
 
 test("two first sign-ins at once naming the same company make one company with both people", async () => {
   const first = await heldOpen((tx) => syncUsersIn(tx, project.id, [{ externalId: "ada", companies: { source: "SSO", companies: [{ name: "Acme" }] } }]));

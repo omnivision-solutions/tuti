@@ -13,7 +13,7 @@ import { MAX_USERS_PER_SYNC } from "./users";
  * Companies as records (docs/plan.md, "Companies as records"): the API's way to set them (companies.upsert,
  * companies.setMembers) and read one (companies.get). SSO tokens and the widget's `identify` set them too
  * (server/auth/sso.ts), and users' text `company` property (packages/jobs/src/project-users.ts). companies.list
- * (users.ts) still groups users by that text until the records hold everyone's (CO1b).
+ * (users.ts) reads them once the project's text companies are brought across (CO1b), the text until then.
  */
 
 const companyOutput = z
