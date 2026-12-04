@@ -1,10 +1,16 @@
 import { prisma } from "@tuti/db";
+import { moveProjectTextCompanies } from "@tuti/jobs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 
 import { generateMetadata } from "@/app/app/(workspace)/[project]/p/[number]/page";
 import { FeedbackPane } from "@/components/feedback-pane";
+import { call } from "@/test/call";
 import { actAs, callerNow, createProject, signUp } from "@/test/helpers";
+
+import { updateProject } from "./more";
+import { getTeamPost } from "./team-post";
+import { deleteUser, syncUsersOperation } from "./users";
 
 /** A post's page (posts.team) and Feedback's pane beside the list (posts.pane), as they read through the router. */
 
@@ -44,4 +50,73 @@ test("a post's page is titled with the post for the team; an address with no pos
   // Someone off the team, though they may post here (a public post): not its title, a page that isn't there.
   actAs(await signUp("Outsider"));
   await expect(title("1")).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+});
+
+test.each([
+  { from: "the text", moved: false },
+  { from: "the records", moved: true },
+])("a post's voters by company, from $from: each person once, names as one whatever their case and spaces, with Who's asking's total; the deleted left out", async ({ moved }) => {
+  const { owner, project } = await setUp();
+  const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  // Ada also signs in to the portal with her own account, at the address the app gave her (verified): one person.
+  const portalAda = await signUp("Ada");
+  await prisma.user.update({ where: { id: portalAda.id }, data: { emailVerified: true } });
+  await call(syncUsersOperation, team, {
+    users: [
+      { id: "a", name: "Ada", email: portalAda.email, properties: { company: "Acme", mrr: 100 } },
+      // Spelled otherwise: the same company, named as most of the project's users spell it (Fay doesn't vote).
+      { id: "b", name: "Bea", properties: { company: " acme ", mrr: 50 } },
+      { id: "f", name: "Fay", properties: { company: "Acme" } },
+      { id: "c", name: "Cy", properties: { company: "Globex", mrr: 10 } },
+      { id: "d", name: "Dee", properties: { company: "Initech" } },
+      { id: "e", name: "Eve" },
+    ],
+  });
+  // An older release's people: their text alone. Until it's moved, read from the text; then from the records the job made.
+  await prisma.companyMember.deleteMany({ where: { company: { projectId: project.id } } });
+  if (moved) {
+    await moveProjectTextCompanies(project.id);
+  }
+  const post = await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: 1 } });
+  const identities = await prisma.ssoIdentity.findMany({ where: { projectId: project.id } });
+  await prisma.vote.createMany({
+    data: [...identities.filter((identity) => identity.externalId !== "f").map((identity) => identity.userId), portalAda.id].map((userId) => ({ projectId: project.id, postId: post.id, userId })),
+  });
+  const companies = async () => (await call(getTeamPost, team, { number: 1 })).companies;
+  expect(await companies()).toEqual({
+    count: 3,
+    top: [
+      { name: "Acme", voters: 2, total: null },
+      { name: "Globex", voters: 1, total: null },
+      { name: "Initech", voters: 1, total: null },
+    ],
+  });
+  await call(updateProject, team, { askingProperty: "mrr" });
+  await call(deleteUser, team, { user: "c" });
+  expect(await companies()).toEqual({
+    count: 2,
+    top: [
+      { name: "Acme", voters: 2, total: 150 },
+      { name: "Initech", voters: 1, total: null },
+    ],
+  });
+});
+
+test("a post's page lists the first few of its voters' companies, the most voters first, and how many there are", async () => {
+  const { owner, project } = await setUp();
+  const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  const names = ["Acme", "Acme", "Globex", "Hooli", "Initech", "Stark", "Umbrella", "Wayne"];
+  await call(syncUsersOperation, team, { users: names.map((company, i) => ({ id: `u${i}`, name: `Person ${i}`, properties: { company } })) });
+  const post = await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number: 1 } });
+  const identities = await prisma.ssoIdentity.findMany({ where: { projectId: project.id } });
+  await prisma.vote.createMany({ data: identities.map(({ userId }) => ({ projectId: project.id, postId: post.id, userId })) });
+  const { companies } = await call(getTeamPost, team, { number: 1 });
+  expect(companies.count).toBe(7);
+  expect(companies.top.map((company) => [company.name, company.voters])).toEqual([
+    ["Acme", 2],
+    ["Globex", 1],
+    ["Hooli", 1],
+    ["Initech", 1],
+    ["Stark", 1],
+  ]);
 });

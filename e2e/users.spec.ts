@@ -291,6 +291,39 @@ test("the team syncs its users over the API and finds them on the Users page, by
   await expect(owner.getByRole("searchbox", { name: "Search users" })).toHaveValue("cipher");
 });
 
+test("a post's page lists its voters' companies with Who's asking's total, and opens one", async ({ browser }, testInfo) => {
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const owner = await signUp(browser, APP_URL, "Olive Owner");
+  await createProject(owner, "Acme", slug);
+  const api = await apiFor(owner, slug);
+  const companies = ["Acme", "Acme", "Globex", "Initech", "Umbrella", "Hooli", "Stark Industries"];
+  await api("/users", { users: companies.map((company, i) => ({ id: `user-${i}`, name: `Person ${i}`, properties: { company, mrr: 100 * (i + 1) } })) });
+  await api("/project", { askingProperty: "mrr" }, "PATCH");
+  await api("/posts", { board: "feature-requests", title: "SSO" });
+  for (const i of companies.keys()) {
+    await api("/posts/1/vote", { voted: true, author: { id: `user-${i}` } });
+  }
+
+  await owner.goto(`/app/${slug}/p/1`);
+  // The most voters first, then by name; the first five, then how many more.
+  const list = owner.getByRole("list", { name: "Companies", exact: true });
+  await expect(list.getByRole("listitem")).toHaveText(["Acme · 2 voters300 MRR", "Globex · 1 voter300 MRR", "Hooli · 1 voter600 MRR", "Initech · 1 voter400 MRR", "Stark Industries · 1 voter700 MRR"]);
+  const more = owner.getByRole("complementary", { name: "Properties" }).getByText("1 more", { exact: true });
+  await expect(more).toBeVisible();
+  await more.scrollIntoViewIfNeeded();
+  await checkpoint(owner, "post-companies");
+  // On a phone, after the post.
+  await owner.setViewportSize({ width: 390, height: 844 });
+  const phone = owner.getByRole("main").getByRole("list", { name: "Companies", exact: true });
+  await phone.scrollIntoViewIfNeeded();
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await checkpoint(owner, "post-companies-phone");
+  await phone.getByRole("link", { name: "Acme" }).click();
+  await expect(owner).toHaveURL(`${APP_URL}/app/${slug}/users/companies/Acme`);
+  await expect(owner.getByRole("heading", { name: "Acme", exact: true })).toBeAttached();
+});
+
 test("who's asking: Feedback totals the property the team picks over each post's voters, and lists what a group voted for", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const checkpoint = checkpoints(testInfo);

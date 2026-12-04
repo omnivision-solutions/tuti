@@ -137,9 +137,22 @@ export async function teamPostCounts(projectId: string, scope: TeamPostScope) {
 }
 
 /**
+ * Who's asking's people: each post's voters (`postId`, `identity`, `attributes`), each voter as one of the project's
+ * users (their own identity, else the oldest with their address), each of those once (two accounts can be the same user).
+ */
+export const postAskers = (projectId: string, postIds: string[]) => Prisma.sql`
+  SELECT DISTINCT ON ("postId", identity) "postId", identity, attributes FROM (
+    SELECT DISTINCT ON (v."postId", v."userId") v."postId", s.id AS identity, s.attributes
+    FROM vote v ${voterIdentities(projectId)}
+    WHERE v."postId" = ANY(${postIds})
+    -- Their own identity first, then the oldest with their address.
+    ORDER BY v."postId", v."userId", (s."userId" = v."userId") DESC, s."createdAt"
+  ) voter
+  ORDER BY "postId", identity`;
+
+/**
  * Who's asking: each post's total of `property` (a number property of the project's users) over its
- * voters: each voter as one of the project's users (their own identity, else the oldest with their
- * address), each of those once (two accounts can be the same user); posts with none aren't in it.
+ * voters (postAskers); posts with none aren't in it.
  */
 export async function voterTotals(projectId: string, property: string | null, postIds: string[]): Promise<Map<string, number>> {
   if (!property || postIds.length === 0) {
@@ -147,16 +160,7 @@ export async function voterTotals(projectId: string, property: string | null, po
   }
   // As text: numbers JavaScript can hold may add up past what float8 can (then it's Infinity, not an error).
   const rows = await prisma.$queryRaw<{ postId: string; total: string }[]>`
-    SELECT "postId", SUM((attributes ->> ${property}::text)::numeric)::text AS total FROM (
-      SELECT DISTINCT ON ("postId", identity) "postId", attributes FROM (
-        SELECT DISTINCT ON (v."postId", v."userId") v."postId", s.id AS identity, s.attributes
-        FROM vote v ${voterIdentities(projectId)}
-        WHERE v."postId" = ANY(${postIds})
-        -- Their own identity first, then the oldest with their address.
-        ORDER BY v."postId", v."userId", (s."userId" = v."userId") DESC, s."createdAt"
-      ) voter
-      ORDER BY "postId", identity
-    ) asker
+    SELECT "postId", SUM((attributes ->> ${property}::text)::numeric)::text AS total FROM (${postAskers(projectId, postIds)}) asker
     WHERE jsonb_typeof(attributes -> ${property}::text) = 'number'
     GROUP BY "postId"`;
   return new Map(rows.map((row) => [row.postId, Number(row.total)]));

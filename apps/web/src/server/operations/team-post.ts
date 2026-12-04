@@ -1,4 +1,4 @@
-import { type PostStatus, type PostVisibility, prisma } from "@tuti/db";
+import { type PostStatus, type PostVisibility, Prisma, prisma } from "@tuti/db";
 import { historySince, seenAs, visibleConversations } from "@tuti/jobs";
 import { z } from "zod";
 
@@ -8,12 +8,13 @@ import { postPath } from "@/lib/post-urls";
 import { displayDoc } from "../content";
 import { portalAddress } from "../custom-domains";
 import { mediaUrls } from "../media-urls";
-import { howShipped, likeFirst, postNeighbours, postsLike, postVoters, votersToEmail, voterTotals } from "../post-lists";
+import { howShipped, likeFirst, postAskers, postNeighbours, postsLike, postVoters, votersToEmail, voterTotals } from "../post-lists";
 import { TEAM_VIEWER } from "../post-visibility";
 import { emailedOnMove } from "./code-changes";
 import { conversationPerson } from "./conversations";
 import { defineOperation, OperationError } from "./define";
 import { postTags } from "./read";
+import { companyMembers } from "./users";
 
 /** A post's page for the team (`posts.team`) and Feedback's pane beside the list (`posts.pane`): what each reads. */
 
@@ -53,7 +54,29 @@ async function around(projectId: string, post: { id: string; status: PostStatus 
   };
 }
 
-const project = (projectId: string) => prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, askingProperty: true, propertyFormats: true } });
+const project = (projectId: string) =>
+  prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { slug: true, askingProperty: true, propertyFormats: true, textCompaniesMovedAt: true } });
+
+/** How many of a post's voters' companies its page lists; past them, "N more". */
+export const COMPANIES_SHOWN = 5;
+
+/**
+ * A post's voters by company: the companies its voters are at (companyMembers, as companies.list has them, of its
+ * voters only), each with how many of its voters are there (as Who's asking counts them: postAskers) and their total of
+ * `property`; the first COMPANIES_SHOWN, the most voters first, and how many there are.
+ */
+async function voterCompanies(projectId: string, property: string | null, moved: boolean, postId: string) {
+  const total = property
+    ? Prisma.sql`sum(CASE WHEN jsonb_typeof(a.attributes -> ${property}::text) = 'number' THEN (a.attributes ->> ${property}::text)::numeric END)::text`
+    : Prisma.sql`NULL::text`;
+  // The total as text, as voterTotals has it.
+  const rows = await prisma.$queryRaw<{ name: string; voters: number; total: string | null; count: number }[]>`
+    WITH a AS (${postAskers(projectId, [postId])})
+    SELECT m.name, count(*)::int AS voters, ${total} AS total, (count(*) OVER ())::int AS count
+    FROM a JOIN (${companyMembers(projectId, moved, Prisma.sql`SELECT identity FROM a`)}) m ON m.identity = a.identity
+    GROUP BY m.name ORDER BY voters DESC, m.name LIMIT ${COMPANIES_SHOWN}`;
+  return { count: rows[0]?.count ?? 0, top: rows.map(({ name, voters, total }) => ({ name, voters, total: total === null ? null : Number(total) })) };
+}
 
 /**
  * Feedback's pane: the post a row opened, beside the list, to triage it there (its text, its properties, its voters and a
@@ -232,9 +255,11 @@ export const getTeamPost = defineOperation({
     /** What it may be merged into (not once it's merged), and the duplicates suggested for it. */
     candidates: z.array(postRef),
     suggestions: z.array(z.object({ id: z.string(), similarity: z.number(), duplicate: postRef, original: postRef })),
+    /** The companies its voters are at: how many, and the first few, the most voters first, with their total of `askingProperty` (null without one). */
+    companies: z.object({ count: z.number(), top: z.array(z.object({ name: z.string(), voters: z.number(), total: z.number().nullable() })) }),
   }),
   run: async ({ actor, projectId }, input) => {
-    const [{ slug, askingProperty, propertyFormats }, history] = await Promise.all([project(projectId), historySince(projectId)]);
+    const [{ slug, askingProperty, propertyFormats, textCompaniesMovedAt }, history] = await Promise.all([project(projectId), historySince(projectId)]);
     const linked = { spam: false, AND: [visibleConversations(history)] };
     const userId = actor.kind === "user" ? actor.userId : null;
     const post = await prisma.post.findUnique({
@@ -296,7 +321,7 @@ export const getTeamPost = defineOperation({
       visibility: seenAs({ visibility: row.visibility, board: _ }),
     });
     const shown = displayDoc(post);
-    const [beside, shipped, like, neighbours, toEmail, portal, postMedia, commentMedia, candidates, suggestions, tags, projectTags] = await Promise.all([
+    const [beside, shipped, like, neighbours, toEmail, portal, postMedia, commentMedia, candidates, suggestions, tags, projectTags, companies] = await Promise.all([
       around(projectId, post, askingProperty),
       howShipped(post.id),
       merged ? [] : postsLike(projectId, post, TEAM_VIEWER),
@@ -331,6 +356,7 @@ export const getTeamPost = defineOperation({
           }),
       postTags(post.id),
       prisma.postTag.findMany({ where: { projectId }, orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, name: true } }),
+      voterCompanies(projectId, askingProperty, textCompaniesMovedAt !== null, post.id),
     ]);
     return {
       askingProperty,
@@ -379,6 +405,7 @@ export const getTeamPost = defineOperation({
         candidates.map(seen),
       ),
       suggestions: suggestions.map(({ post: duplicate, original, ...suggestion }) => ({ ...suggestion, duplicate: seen(duplicate), original: seen(original) })),
+      companies,
     };
   },
 });

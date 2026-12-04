@@ -222,13 +222,13 @@ export const listUsers = defineOperation({
     if (input.company) {
       // As companies.list has them: once the project's text companies are brought across (CO1b), the members of its
       // records of that name, compared as a text company is matched (trimmed, lowercase), so the text a caller holds for
-      // someone still finds them; else the text.
+      // someone still finds them; else the text, compared the same way.
       const { textCompaniesMovedAt } = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { textCompaniesMovedAt: true } });
       filters.push(
         textCompaniesMovedAt
           ? Prisma.sql`EXISTS (SELECT 1 FROM company_member m JOIN company c ON c.id = m."companyId"
               WHERE m."userId" = s."userId" AND c."projectId" = ${projectId} AND ${companyKey(Prisma.sql`c.name`)} = ${companyKey(Prisma.sql`${input.company}`)}) AND u."deletedAt" IS NULL`
-          : Prisma.sql`jsonb_typeof(s.attributes -> 'company') = 'string' AND s.attributes ->> 'company' = ${input.company}`,
+          : Prisma.sql`jsonb_typeof(s.attributes -> 'company') = 'string' AND ${companyKey(Prisma.sql`s.attributes ->> 'company'`)} = ${companyKey(Prisma.sql`${input.company}`)}`,
       );
     }
     if (input.group !== undefined) {
@@ -541,6 +541,50 @@ export const deleteUser = defineOperation({
  */
 export const companyKey = (name: Prisma.Sql) => Prisma.sql`lower(btrim(${name}))`;
 
+/**
+ * Each person (`identity`, their sso_identity) at each of the project's companies once, as companies.list groups them:
+ * by the name trimmed and lowercase (companyKey), as users.list's `company` and a company's page find them, so "Acme" and
+ * "acme " are one company. From the records once the project's text companies are brought across (CO1b:
+ * moveTextCompanies, `moved`): named as the oldest such company names itself, with the oldest such company's domain
+ * that has one; each person once though several sources (or several companies of that name) put them there, and no
+ * deleted user (a release before CO1's users.delete left their memberships). Until then, by the text, named as most of
+ * the project's users spell it (trimmed; ties alphabetically), with no domain. `identities` (a query of sso_identity
+ * ids), when given, keeps those people only, read first: what it costs follows them, not the project.
+ */
+export function companyMembers(projectId: string, moved: boolean, identities?: Prisma.Sql) {
+  const only = identities ? Prisma.sql`AND s.id IN (${identities})` : Prisma.empty;
+  if (moved) {
+    return Prisma.sql`
+      WITH mine AS (
+        SELECT DISTINCT ${companyKey(Prisma.sql`c.name`)} AS key, s.id AS identity
+        FROM sso_identity s JOIN "user" u ON u.id = s."userId" AND u."deletedAt" IS NULL
+          JOIN company_member m ON m."userId" = s."userId" JOIN company c ON c.id = m."companyId" AND c."projectId" = ${projectId}
+        WHERE s."projectId" = ${projectId} ${only}
+      ),
+      named AS (
+        SELECT ${companyKey(Prisma.sql`name`)} AS key, (array_agg(name ORDER BY "createdAt", id))[1] AS name,
+          (array_agg(domain ORDER BY "createdAt", id) FILTER (WHERE domain IS NOT NULL))[1] AS domain
+        FROM company WHERE "projectId" = ${projectId} AND ${companyKey(Prisma.sql`name`)} IN (SELECT key FROM mine) GROUP BY 1
+      )
+      SELECT named.name, named.domain, mine.identity FROM mine JOIN named USING (key)`;
+  }
+  const text = Prisma.sql`btrim(s.attributes ->> 'company')`;
+  const key = companyKey(Prisma.sql`s.attributes ->> 'company'`);
+  const hasText = Prisma.sql`s."projectId" = ${projectId} AND jsonb_typeof(s.attributes -> 'company') = 'string' AND ${text} <> ''`;
+  // ponytail: the spelling is counted over the project's users of those names; only until the project's text companies
+  // are moved (minutes after a deploy), then the records.
+  return Prisma.sql`
+    WITH mine AS (SELECT ${key} AS key, s.id AS identity FROM sso_identity s WHERE ${hasText} ${only}),
+    named AS (
+      SELECT DISTINCT ON (key) key, name FROM (
+        SELECT ${key} AS key, ${text} AS name, count(*) AS users FROM sso_identity s
+        WHERE ${hasText} AND ${key} IN (SELECT key FROM mine) GROUP BY 1, 2
+      ) spelling
+      ORDER BY key, users DESC, name
+    )
+    SELECT named.name, NULL::text AS domain, mine.identity FROM mine JOIN named USING (key)`;
+}
+
 export const COMPANY_SORTS = ["users", "votes", "total"] as const;
 
 export const listCompanies = defineOperation({
@@ -591,31 +635,11 @@ export const listCompanies = defineOperation({
     const total = askingProperty
       ? Prisma.sql`sum(CASE WHEN jsonb_typeof(attributes -> ${askingProperty}::text) = 'number' THEN (attributes ->> ${askingProperty}::text)::numeric END)`
       : Prisma.sql`NULL::numeric`;
-    // Each person at each company once, with their properties and accounts. From the records once the project's text
-    // companies are brought across (CO1b: moveTextCompanies): by the company's name trimmed and lowercase, as users.list's
-    // `company` finds them, shown as the oldest such company names itself; each person once though several sources (or
-    // several companies of that name) put them there, and no deleted user (a
-    // release before CO1's users.delete left their memberships). Its domain is the oldest such company's that has one.
-    // Until then, by the text, with no domain.
-    const person = Prisma.sql`person AS (${
-      textCompaniesMovedAt
-        ? Prisma.sql`
-          SELECT m.name, m.domain, s.attributes, who.ids
-          FROM (
-            SELECT DISTINCT n.name, n.domain, m."userId" FROM company_member m JOIN company c ON c.id = m."companyId"
-              JOIN (
-                SELECT ${companyKey(Prisma.sql`name`)} AS key, (array_agg(name ORDER BY "createdAt", id))[1] AS name,
-                  (array_agg(domain ORDER BY "createdAt", id) FILTER (WHERE domain IS NOT NULL))[1] AS domain
-                FROM company WHERE "projectId" = ${projectId} GROUP BY 1
-              ) n ON n.key = ${companyKey(Prisma.sql`c.name`)}
-            WHERE c."projectId" = ${projectId}
-          ) m
-            JOIN "user" u ON u.id = m."userId" AND u."deletedAt" IS NULL
-            JOIN sso_identity s ON s."userId" = m."userId" AND s."projectId" = ${projectId} ${accountsOf}`
-        : Prisma.sql`
-          SELECT s.attributes ->> 'company' AS name, NULL::text AS domain, s.attributes, who.ids FROM sso_identity s ${accountsOf}
-          WHERE s."projectId" = ${projectId} AND jsonb_typeof(s.attributes -> 'company') = 'string' AND s.attributes ->> 'company' <> ''`
-    }),
+    // Each person at each company once (companyMembers), with their properties and accounts.
+    const person = Prisma.sql`person AS (
+        SELECT m.name, m.domain, s.attributes, who.ids FROM (${companyMembers(projectId, textCompaniesMovedAt !== null)}) m
+          JOIN sso_identity s ON s.id = m.identity ${accountsOf}
+      ),
       company AS (SELECT name, domain, count(*)::int AS users, ${total} AS total FROM person GROUP BY name, domain)`;
     // A company's votes: each once, though two of its users share an account (the same address, verified), on posts none
     // of their accounts wrote, as a user's are counted; of the companies in `scope`.
