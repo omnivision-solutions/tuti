@@ -343,7 +343,8 @@ test("a customer's site shows the widget: feedback and what's new", async ({ bro
   await widget.getByLabel("Title").fill("Export to CSV");
   // With an image, uploaded through tRPC from the widget (its own provider, for the portal's signed-in reader).
   const uploaded = trpcRequest(ada, "uploads.create");
-  await widget.locator('input[type="file"]').setInputFiles({ name: "csv.png", mimeType: "image/png", buffer: await ada.screenshot({ clip: { x: 0, y: 0, width: 200, height: 120 } }) });
+  // The details editor's image input (it takes several; "Attach an image", the screenshot's, takes one).
+  await widget.locator('input[type="file"][multiple]').setInputFiles({ name: "csv.png", mimeType: "image/png", buffer: await ada.screenshot({ clip: { x: 0, y: 0, width: 200, height: 120 } }) });
   await uploaded;
   const inEditor = widget.getByRole("textbox", { name: "Details" }).locator("img");
   await expect.poll(() => inEditor.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
