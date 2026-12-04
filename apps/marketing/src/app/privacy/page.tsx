@@ -35,7 +35,7 @@ export default function PrivacyPage() {
       <ul>
         <li><strong>Account details:</strong> your name, email address, password (stored only as a hash) and, if you sign in with Google or GitHub, your name, email and picture from them.</li>
         <li><strong>Content:</strong> what you and your teammates, customers and visitors put into the Service: posts, comments, votes, articles, changelog entries, messages, emails to support addresses and uploaded files.</li>
-        <li><strong>Connected services:</strong> if you connect a GitHub repository, the pull requests, releases and files the GitHub App can read.</li>
+        <li><strong>Connected services:</strong> if you connect a GitHub repository, the pull requests, releases and files the GitHub App can read; if you connect Slack, the messages sent to Tuti from it and the names and email addresses Slack gives for their authors and senders.</li>
         <li><strong>Billing:</strong> your plan and payment history. Card details go straight to Stripe; we never see or store them.</li>
         <li><strong>Technical data:</strong> IP address, browser and device details, and logs of requests and errors, used to run, secure and debug the Service, and to count page visits.</li>
       </ul>
