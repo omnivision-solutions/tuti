@@ -77,3 +77,49 @@ test("the team approves a post held for approval and rejects another from Feedba
   await expect(bo.getByRole("link", { name: "Dark mode" })).toBeVisible();
   await expect(bo.getByRole("link", { name: "Buy cheap watches" })).toHaveCount(0);
 });
+
+test("the team approves a held comment from Home's Waiting on you and rejects another on its post", async ({ browser }, testInfo) => {
+  test.setTimeout(60_000);
+  const checkpoint = checkpoints(testInfo);
+  const slug = `e2e-${randomUUID().slice(0, 8)}`;
+  const team = await signUp(browser, APP_URL, "Tess Team");
+  await createProject(team, "Acme", slug);
+  const ada = await signUp(browser, portalUrl(slug), "Ada");
+  await ada.goto("/feedback/feature-requests");
+  await postFeedback(ada, "Dark mode");
+  // From here everyone outside the team is held, comments too (Settings → Feedback's setting isn't on this screen).
+  await query(`UPDATE project SET moderation = 'EVERYONE_OUTSIDE_TEAM', "moderateComments" = true WHERE slug = $1`, [slug]);
+  await ada.goto("/feedback/feature-requests/dark-mode-1");
+  for (const text of ["Please add it to the mobile app too", "Cheap watches here"]) {
+    await ada.getByRole("textbox", { name: "Comment" }).fill(text);
+    await ada.getByRole("button", { name: "Comment", exact: true }).click();
+    await expect.poll(async () => (await query(`SELECT 1 FROM comment WHERE body = $1 AND "heldAt" IS NOT NULL`, [text])).length).toBe(1);
+  }
+
+  await team.goto(`/app/${slug}`);
+  const waiting = team.getByRole("region", { name: "Waiting on you" });
+  await expect(waiting.getByRole("navigation", { name: "Waiting on you" }).getByRole("link", { name: /^Awaiting approval/ })).toContainText("2");
+  await expect(waiting.getByText("Comment on Dark mode")).toHaveCount(2);
+  await waiting.scrollIntoViewIfNeeded();
+  await checkpoint(team, "home-awaiting-approval", { fullPage: false });
+  await team.setViewportSize({ width: 390, height: 844 });
+  await checkpoint(team, "home-awaiting-approval-phone");
+  await team.setViewportSize({ width: 1280, height: 720 });
+
+  // Approved right on Home: published, and gone from the list.
+  await waiting.getByRole("button", { name: "Approve comment on Dark mode" }).first().click();
+  await expect(team.getByText("Comment approved")).toBeVisible();
+  await expect(waiting.getByText("Comment on Dark mode")).toHaveCount(1);
+
+  // The other opens its post, marked there, with Approve and Reject.
+  await waiting.getByRole("link", { name: "“Cheap watches here”" }).click();
+  await team.waitForURL(`**/app/${slug}/p/1`);
+  await expect(team.getByText("Please add it to the mobile app too")).toBeVisible();
+  await expect(team.getByText("Awaiting approval")).toHaveCount(1);
+  await checkpoint(team, "post-held-comment");
+  await team.getByRole("button", { name: "Reject comment by Ada" }).click();
+  await team.getByRole("alertdialog", { name: "Reject this comment?" }).getByRole("button", { name: "Reject comment" }).click();
+  await expect(team.getByText("Comment rejected")).toBeVisible();
+  await expect(team.getByText("Cheap watches here")).toHaveCount(0);
+  await expect(team.getByText("Awaiting approval")).toHaveCount(0);
+});

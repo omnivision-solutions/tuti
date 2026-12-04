@@ -231,6 +231,8 @@ export const getTeamPost = defineOperation({
           liked: z.boolean(),
           /** The one the team pinned (posts.pinComment). */
           pinned: z.boolean(),
+          /** Held for approval (comments.approve, comments.reject). */
+          held: z.boolean(),
         }),
       ),
       notes: z.array(z.object({ id: z.string(), body: z.string(), content: doc, createdAt: date, author: person })),
@@ -387,8 +389,8 @@ export const getTeamPost = defineOperation({
           return { number: conversation.number, subject: conversation.subject, status: conversation.status, person: who.name ?? who.email ?? "Unknown" };
         }),
         events: post.events.map(({ actor: by, ...event }) => ({ ...event, by: by?.name ?? null })),
-        // A held comment is never shown pinned: readers don't see it.
-        comments: post.comments.map(({ _count, likes, heldAt, ...comment }) => ({ ...comment, likes: _count.likes, liked: likes.length > 0, pinned: comment.id === post.pinnedCommentId && !heldAt })),
+        // A held comment is never shown pinned: readers don't see it. `held`: awaiting approval (Approve and Reject on it).
+        comments: post.comments.map(({ _count, likes, heldAt, ...comment }) => ({ ...comment, held: heldAt !== null, likes: _count.likes, liked: likes.length > 0, pinned: comment.id === post.pinnedCommentId && !heldAt })),
         notes: post.notes,
         doc: shown,
       },

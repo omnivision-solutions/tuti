@@ -53,7 +53,7 @@ async function homeNumbers(projectId: string, plan: PlanKey, picked: string[]) {
 }
 
 /** "Waiting on you"'s kinds, its filters' `?show=`. */
-export const HOME_KINDS = ["replies", "review", "triage", "duplicates", "docs"] as const;
+export const HOME_KINDS = ["replies", "review", "held", "triage", "duplicates", "docs"] as const;
 export type HomeKind = (typeof HOME_KINDS)[number];
 
 export type HomeNumbers = NonNullable<Awaited<ReturnType<typeof homeNumbers>>>;

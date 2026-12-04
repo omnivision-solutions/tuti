@@ -1,11 +1,12 @@
 import { answersEnabled, codeChangesEnabled } from "@tuti/shared";
-import { CopyIcon, GitPullRequestIcon, InboxIcon, LightbulbIcon, SearchXIcon } from "lucide-react";
+import { CopyIcon, GitPullRequestIcon, HourglassIcon, InboxIcon, LightbulbIcon, SearchXIcon } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode } from "react";
 import { redirect } from "next/navigation";
 
 import { ResumeAllButton, ScheduledButtons } from "@/components/code-changes";
 import { GoesOut } from "@/components/goes-out";
+import { HeldPostActions } from "@/components/held-post-actions";
 import { EmptyState } from "@/components/empty-state";
 import { FilterPills } from "@/components/filter-pills";
 import { ItemList, ItemRow } from "@/components/item-list";
@@ -26,7 +27,7 @@ import { serverCaller } from "@/server/trpc/server";
 const FEEDBACK_FILTERS = ["status", "board", "sort"];
 
 /** Each kind's icon in "Waiting on you", its sidebar's where it has one. */
-const KIND_ICONS = { replies: InboxIcon, review: GitPullRequestIcon, triage: LightbulbIcon, duplicates: CopyIcon, docs: SearchXIcon };
+const KIND_ICONS = { replies: InboxIcon, review: GitPullRequestIcon, held: HourglassIcon, triage: LightbulbIcon, duplicates: CopyIcon, docs: SearchXIcon };
 
 /** A project's Home, where the app opens it: Get set up, its last 30 days' numbers, what needs the team, trending feedback, and Autopilot's paused merges. */
 export default async function HomePage(props: PageProps<"/app/[project]">) {
@@ -155,9 +156,14 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
                           {item.scheduled && (
                             <ScheduledButtons projectSlug={slug} actionIds={item.scheduled.ids} emails={item.scheduled.emails} posts={item.scheduled.posts} warning={item.scheduled.warning} className="contents" />
                           )}
-                          <Link href={item.href} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                            {item.action}
-                          </Link>
+                          {/* Held: published or deleted right here; its title opens it. */}
+                          {item.held ? (
+                            <HeldPostActions projectSlug={slug} number={item.held.number} title={item.held.title} commentId={item.held.commentId} />
+                          ) : (
+                            <Link href={item.href} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                              {item.action}
+                            </Link>
+                          )}
                         </>
                       }
                     />
@@ -174,7 +180,7 @@ export default async function HomePage(props: PageProps<"/app/[project]">) {
                 ))}
             </div>
           ) : overview.started ? (
-            <EmptyState title="You're all caught up" description="Conversations to answer, Autopilot's updates, new posts, possible duplicates and failed searches show up here." />
+            <EmptyState title="You're all caught up" description="Conversations to answer, Autopilot's updates, new posts, posts and comments to approve, possible duplicates and failed searches show up here." />
           ) : (
             <EmptyState
               title="Nothing here yet"

@@ -32,12 +32,14 @@ export type AttentionItem = {
   /** Autopilot's updates going out by themselves, with when the first goes (Publish now, Stop). */
   /** `warning`: what Publish now's confirm says instead of completing's (a progress update's). */
   scheduled?: { ids: string[]; dueAt: string; emails: number; posts: number; warning?: string };
+  /** Held for approval: Approve and Reject on the row (a comment's with its id), in place of its action. */
+  held?: { number: number; title: string; commentId?: string };
 };
 
 /**
  * A project's Home (docs/plan.md, the redesign's step 3; its numbers are operations/home.ts's): what
  * waits on the team as one list, oldest first (conversations needing a reply, Autopilot's posts and articles to review,
- * posts to triage, possible duplicates, docs searches that found nothing), each with its action: with `show`, that kind's
+ * posts and comments held for approval, posts to triage, possible duplicates, docs searches that found nothing), each with its action: with `show`, that kind's
  * first few (as its own list ranks them: the oldest; Autopilot's in To review's order, the searches the most searched);
  * without, the most recent few across kinds. With how many of each kind (its filter) and its list; "Get set up" while a step is neither done nor skipped (verifying the person's own email
  * isn't a step: the strip above every page in /app asks for it), with sample content offered until the project has content of its own; and the ideas with the most
@@ -59,7 +61,10 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
   const toTriage = { projectId, sample: false, duplicateOfId: null, heldAt: null, status: "OPEN" as const };
   // As Feedback's Possible duplicates lists them: neither post merged since; neither held.
   const duplicate = { projectId, status: "PENDING" as const, post: { duplicateOfId: null, heldAt: null }, original: { duplicateOfId: null, heldAt: null } };
-  const [replies, replyCount, triage, triageCount, duplicates, duplicateCount, targets, failedSearches, failedQueries, setup, trendingVotes, started, [firstEmail], portal] =
+  // Held for approval (Feedback's Awaiting approval lists the posts); a comment on a post still held waits for its post.
+  const heldPost = { projectId, sample: false, duplicateOfId: null, heldAt: { not: null } };
+  const heldComment = { projectId, heldAt: { not: null }, post: { sample: false, heldAt: null } };
+  const [replies, replyCount, triage, triageCount, duplicates, duplicateCount, targets, failedSearches, failedQueries, setup, trendingVotes, started, [firstEmail], portal, heldPosts, heldPostCount, heldComments, heldCommentCount] =
     await Promise.all([
     // Set back to Open by hand, one has no `waitingSince`: its last message says how long. Both kinds' oldest, merged below.
     Promise.all([
@@ -118,6 +123,10 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
     // may be gone since (past the plan's history): still done.
     prisma.$queryRaw<[{ found: boolean }]>`SELECT EXISTS (SELECT 1 FROM inbound_email i LEFT JOIN conversation c ON c.id = i."conversationId" WHERE i."projectId" = ${projectId} AND i.status = 'ADDED' AND i.recipient NOT LIKE 'support+%' AND (c.id IS NULL OR c.origin = 'EMAIL')) AS found`,
     portalAddress(slug),
+    prisma.post.findMany({ where: heldPost, orderBy: { heldAt: order }, take: ATTENTION, select: { number: true, title: true, heldAt: true } }),
+    prisma.post.count({ where: heldPost }),
+    prisma.comment.findMany({ where: heldComment, orderBy: { heldAt: order }, take: ATTENTION, select: { id: true, body: true, heldAt: true, post: { select: { number: true, title: true } } } }),
+    prisma.comment.count({ where: heldComment }),
   ]);
 
   // Publish now on what completes a post emails people: Home asks first, saying how many.
@@ -175,6 +184,28 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
           }),
         };
       }),
+    },
+    {
+      key: "held",
+      title: "Awaiting approval",
+      total: heldPostCount + heldCommentCount,
+      // ponytail: comments past the first few aren't on that list; they're on their posts.
+      href: `${base}/feedback?show=held`,
+      items: [
+        ...heldPosts.map((p): AttentionItem => ({ key: `h${p.number}`, kind: "held", at: p.heldAt!, title: p.title, action: "Open", href: `${base}/p/${p.number}`, held: { number: p.number, title: p.title } })),
+        ...heldComments.map((c): AttentionItem => ({
+          key: `hc${c.id}`,
+          kind: "held",
+          at: c.heldAt!,
+          title: `“${c.body.length > 120 ? `${c.body.slice(0, 120).trimEnd()}…` : c.body}”`,
+          detail: `Comment on ${c.post.title}`,
+          action: "Open",
+          href: `${base}/p/${c.post.number}`,
+          held: { number: c.post.number, title: `comment on ${c.post.title}`, commentId: c.id },
+        })),
+      ]
+        .sort((a, b) => (show ? a.at.getTime() - b.at.getTime() : b.at.getTime() - a.at.getTime()))
+        .slice(0, ATTENTION),
     },
     {
       key: "triage",

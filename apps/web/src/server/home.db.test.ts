@@ -4,6 +4,7 @@ import { prisma } from "@tuti/db";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { createPost } from "@/server/operations/create";
+import { getTeamPost } from "@/server/operations/team-post";
 import { getProject } from "@/server/operations/more";
 import { addSampleContent, setProjectUses } from "@/test/projects";
 import { call } from "@/test/call";
@@ -451,4 +452,33 @@ test("searches that found nothing, the most searched first as Insights lists the
   await prisma.docsFailedSearchDay.deleteMany({ where: { projectId: project.id, query: { startsWith: "other" } } });
   await prisma.docsFailedSearchDay.create({ data: { projectId: project.id, day: ago(-1), query: "hellp", count: 1 } });
   expect((await searches()).titles).toEqual(["“refund” 3 searches", "“hellp” 1 search"]);
+});
+
+test("posts and comments held for approval wait as their own kind, oldest first, each with what Approve and Reject need; the post page marks a held comment", async () => {
+  const owner = await signUp("Olive Owner");
+  const project = await createProject(owner);
+  actAs(owner);
+  const team = { actor: { kind: "user" as const, userId: owner.id }, projectId: project.id };
+  const base = `/app/${project.slug}`;
+  const idOf = async (number: number) => (await prisma.post.findFirstOrThrow({ where: { projectId: project.id, number } })).id;
+  const published = await call(createPost, team, { board: "feature-requests", title: "Dark mode" });
+  const held = await call(createPost, team, { board: "feature-requests", title: "Buy cheap watches" });
+  await prisma.post.updateMany({ where: { projectId: project.id, number: held.number }, data: { heldAt: ago(2) } });
+  const comment = await prisma.comment.create({ data: { projectId: project.id, postId: await idOf(published.number), authorId: owner.id, body: "Me too", heldAt: ago(1) } });
+  // On a post still held: it waits for its post.
+  await prisma.comment.create({ data: { projectId: project.id, postId: await idOf(held.number), authorId: owner.id, body: "Spam reply", heldAt: ago(1) } });
+
+  const home = await homeOverview(project.id, project.slug, "held");
+  expect(home.kinds.map((kind) => [kind.key, kind.total])).toEqual([
+    ["held", 2],
+    ["triage", 1],
+  ]);
+  expect(home.attention).toMatchObject([
+    { kind: "held", title: "Buy cheap watches", href: `${base}/p/${held.number}`, held: { number: held.number, title: "Buy cheap watches" } },
+    { kind: "held", title: "“Me too”", detail: "Comment on Dark mode", href: `${base}/p/${published.number}`, held: { number: published.number, commentId: comment.id } },
+  ]);
+  expect(home.attention[0]!.held!.commentId).toBeUndefined();
+
+  const { post } = await call(getTeamPost, team, { number: published.number });
+  expect(post.comments.map((c) => [c.body, c.held])).toEqual([["Me too", true]]);
 });
