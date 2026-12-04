@@ -291,7 +291,9 @@ async function openForm(slack: SlackConfig, install: Install, payload: Payload) 
   };
   const opened = await slackApi(slack, "views.open", { trigger_id: trigger, view: JSON.stringify(view) }, install.token).catch((error: unknown) => ({ ok: false, error: String(error) }));
   if (!opened.ok) {
+    // Said to them, or the shortcut would do nothing they can see.
     log.warn("Slack didn't open the Send to Tuti form", { error: opened.error });
+    await replyPrivately(slack, payload, UNANSWERED);
   }
   return new Response(null, { status: 200 });
 }

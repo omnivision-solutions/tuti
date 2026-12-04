@@ -189,6 +189,11 @@ describe("Send to Tuti", () => {
     expect(await prisma.post.count({ where: { projectId: project.id } })).toBe(0);
     expect(await prisma.slackThread.count({ where: { projectId: project.id } })).toBe(0);
     expect(await prisma.ssoIdentity.count({ where: { projectId: project.id } })).toBe(0);
+    // The form itself not opening: said, not silent.
+    slack.refusing.set("views.open", "internal_error");
+    await send(shortcut());
+    expect(slack.responses.at(-1)).toMatchObject({ response_type: "ephemeral", text: "Slack didn't answer. Try again." });
+    slack.refusing.clear();
   });
 
   test("a teammate's address counts only verified, or as the project's invite was sent to it", async () => {
