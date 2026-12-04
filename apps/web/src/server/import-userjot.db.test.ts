@@ -1,15 +1,16 @@
 import { prisma } from "@tuti/db";
-import { importsSettled } from "@tuti/jobs";
+import { CHANGELOG_PAGE, importsSettled } from "@tuti/jobs";
 import { FAKE_USERJOT_KEY, type S3Fake, startS3Fake, startUserjotFake, type UserjotFake, userjotFixtures } from "@tuti/testkit";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { setCompanyMembers, upsertCompany } from "@/server/operations/companies";
 import { getImport, startImport } from "@/server/operations/imports";
 import { deleteUser, syncUsersOperation } from "@/server/operations/users";
 import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
+import { mailbox } from "@/test/mailbox";
 
-/** Imports from UserJot (docs/plan.md, Import from UserJot, U1), against the UserJot and S3 fakes. */
+/** Imports from UserJot (docs/plan.md, Import from UserJot, U1 and U3), against the UserJot and S3 fakes. */
 
 let fake: UserjotFake;
 let s3: S3Fake;
@@ -20,6 +21,11 @@ beforeAll(async () => {
   [fake, s3] = await Promise.all([startUserjotFake(), startS3Fake()]);
 });
 afterAll(() => Promise.all([fake.close(), s3.close()]));
+const limits = { ...CHANGELOG_PAGE };
+afterEach(() => {
+  Object.assign(CHANGELOG_PAGE, limits);
+  fake.onRequest = undefined;
+});
 beforeEach(async () => {
   for (const [name, value] of Object.entries({ ...fake.env, ...s3.env, WEBHOOK_ALLOW_PRIVATE_URLS: "true" })) {
     vi.stubEnv(name, value);
@@ -170,4 +176,71 @@ test("a company without a name is left out, counted once however many pages of m
     ["Globex", null],
     ["Odd Co", null],
   ]);
+});
+
+/** Posts Feedback brought from UserJot's requests (by their ids there), as it records them. */
+async function importedPosts(posts: { request: string; title: string; status: "PLANNED" | "COMPLETED" }[]) {
+  for (const [index, post] of posts.entries()) {
+    const made = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: index + 1, title: post.title, status: post.status } });
+    await prisma.importedRecord.create({ data: { projectId: project.id, source: "USERJOT", kind: "post", externalId: post.request, localId: made.id } });
+  }
+}
+const entriesOf = async () => {
+  const entries = await prisma.changelogEntry.findMany({
+    where: { projectId: project.id },
+    orderBy: { number: "asc" },
+    select: { title: true, body: true, content: true, tags: true, publishedAt: true, coverId: true, subscribersEmailedAt: true, createdById: true, posts: { select: { post: { select: { title: true } } } } },
+  });
+  const names = new Map((await prisma.user.findMany({ where: { id: { in: entries.map((entry) => entry.createdById!) } }, select: { id: true, name: true } })).map((user) => [user.id, user.name]));
+  return entries.map(({ createdById, content, ...entry }) => ({ ...entry, by: names.get(createdById!), videos: ((content as { content?: { type: string; attrs?: unknown }[] } | null)?.content ?? []).filter((node) => node.type === "video").map((node) => node.attrs) }));
+};
+
+test("changelog: entries oldest first, published at their dates, scheduled ones and drafts as drafts, covers, videos, tags, their first author and the posts they shipped; nothing emailed; importing twice adds nothing", async () => {
+  const emailed = mailbox.emails.length;
+  // The admin is on the team here (by their verified address); the owner and a former admin aren't.
+  const arlo = await signUp("Arlo Here", "e2e-userjot-arlo@example.com");
+  await prisma.teamMember.create({ data: { projectId: project.id, userId: arlo.id, role: "MEMBER" } });
+  await importedPosts([
+    { request: "req_dark", title: "Dark mode", status: "PLANNED" },
+    { request: "req_crash", title: "Crash on login", status: "PLANNED" },
+  ]);
+  const done = await importParts(["changelog"]);
+  expect(done).toMatchObject({ state: "done", error: null, counts: { changelogEntries: { imported: 3, leftOut: {} }, changelogImages: { imported: 2, leftOut: {} } } });
+  const entries = await entriesOf();
+  expect(entries).toEqual([
+    // A draft, by someone who's left: their placeholder.
+    { title: "Login fix", body: "Logging in works again.", tags: ["FIXED"], publishedAt: null, coverId: null, subscribersEmailedAt: null, by: "Fern Former", videos: [], posts: [{ post: { title: "Crash on login" } }] },
+    // Published: "Shipped in" only posts already completed.
+    { title: "Dark mode is here", body: "Easy on the eyes.\nDark mode", tags: ["NEW"], publishedAt: new Date("2025-03-01T09:00:00.000Z"), coverId: null, subscribersEmailedAt: null, by: "Olive Owner", videos: [], posts: [] },
+    // Scheduled: a draft, its first author the teammate they are here.
+    {
+      title: "Faster sync",
+      body: expect.stringContaining("Sync is twice as fast."),
+      tags: ["IMPROVED"],
+      publishedAt: null,
+      coverId: expect.any(String),
+      subscribersEmailedAt: null,
+      by: "Arlo Here",
+      videos: [{ provider: "youtube", id: "dQw4w9WgXcQ" }],
+      posts: [{ post: { title: "Dark mode" } }],
+    },
+  ]);
+  expect(mailbox.emails.length).toBe(emailed);
+
+  const again = await importParts(["changelog"]);
+  expect(again.counts).toEqual({ changelogEntries: { imported: 0, leftOut: { "already brought across earlier": 3 } } });
+  expect(await entriesOf()).toEqual(entries);
+});
+
+test("changelog: an entry deleted in UserJot after its page was brought skips none of the later ones", async () => {
+  CHANGELOG_PAGE.entries = 1;
+  // The oldest, gone from UserJot as soon as its page has read it.
+  fake.onRequest = (request) => {
+    if (request.startsWith("GET /v1/changelogs/cl_draft/requests")) {
+      fake.fixtures.changelogs = fake.fixtures.changelogs.filter((entry) => entry.id !== "cl_draft");
+    }
+  };
+  const done = await importParts(["changelog"]);
+  expect(done.counts.changelogEntries).toEqual({ imported: 3, leftOut: {} });
+  expect((await entriesOf()).map((entry) => entry.title)).toEqual(["Login fix", "Dark mode is here", "Faster sync"]);
 });

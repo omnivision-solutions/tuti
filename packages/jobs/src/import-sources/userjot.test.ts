@@ -1,7 +1,7 @@
 import { FAKE_USERJOT_KEY, startUserjotFake, type UserjotFake, userjotFixtures } from "@tuti/testkit";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { userjot, UserjotError, userjotSource } from "./userjot";
+import { userjot, UserjotError, userjotMarkdown, userjotSource } from "./userjot";
 
 let fake: UserjotFake;
 const waits: number[] = [];
@@ -112,4 +112,14 @@ test("each part's check reads its lists once: Contacts its users and its compani
   await checks.team!();
   await checks.contacts!();
   expect(fake.requests.sort()).toEqual(["GET /v1/companies?limit=1", "GET /v1/members?type=admin&limit=1", "GET /v1/members?type=user&limit=1"]);
+});
+
+test("a changelog's video link alone in its paragraph becomes an embed; one in a code block stays as written", () => {
+  const link = "[Video](https://www.youtube.com/watch?v=dQw4w9WgXcQ)";
+  const html = userjotMarkdown(`Intro\n\n${link}\n\n\`\`\`md\n${link}\n\`\`\`\n\nSee ${link} here.`);
+  expect(html.match(/<iframe /g)).toHaveLength(1);
+  expect(html).toContain(`<code class="language-md">${link}`);
+  expect(html).toContain('See <a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ">Video</a> here.');
+  // Indented four spaces: a code block too.
+  expect(userjotMarkdown(`Code:\n\n    ${link}\n`)).toBe(`<p>Code:</p>\n<pre><code>${link}\n</code></pre>\n`);
 });

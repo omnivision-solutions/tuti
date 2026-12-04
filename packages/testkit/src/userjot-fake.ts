@@ -138,13 +138,30 @@ const article = (id: string, title: string, collectionId: string, body: string, 
   live: true,
   ...rest,
 });
+const changelog = (id: string, title: string, publish_at: string, rest: Row): Row => ({
+  id,
+  title,
+  slug: id.replace("cl_", ""),
+  url: `https://example.userjot.com/updates/${id.replace("cl_", "")}`,
+  body: "",
+  html: "",
+  short: null,
+  cover: null,
+  status: "published",
+  publish_at,
+  created_at: CREATED,
+  updated_at: CREATED,
+  tags: [],
+  authors: [],
+  ...rest,
+});
 const actor = (type: string, who: Row | null, name: string) => ({ id: who ? String(who.id) : `${type}_actor`, type, name, email: who?.email ?? null, avatar_url: null, member: who && { id: who.id, external_id: who.external_id, type: who.type } });
 
 /**
  * Made-up UserJot data: an owner and an admin (the team), three users (one with an id in the team's app, traits and an
  * avatar; one with an address only; one with neither) and a guest (not in the members' list); two companies, one with
- * an external id and traits; two boards (one private), a tag, requests with votes and comments; a changelog entry
- * linked to a request; a help collection with an article; a conversation with its timeline.
+ * an external id and traits; two boards (one private), a tag, requests with votes and comments; changelog entries
+ * linked to a request, one scheduled and a draft; a help collection with an article; a conversation with its timeline.
  */
 export function userjotFixtures(): UserjotFixtures {
   return {
@@ -211,8 +228,23 @@ export function userjotFixtures(): UserjotFixtures {
         tags: [{ id: "cltag_new", name: "New" }],
         authors: [brief(OWNER)],
       },
+      // Published for later (scheduled), with a cover, a video and two authors.
+      changelog("cl_soon", "Faster sync", "2099-01-01T09:00:00.000Z", {
+        body: "Sync is twice as fast.\n\n[YouTube video](https://www.youtube.com/embed/dQw4w9WgXcQ)",
+        cover: { id: "asset_cover", url: `${FILES}cover.png`, name: "cover.png", content_type: "image/png", size_bytes: 120, kind: "image", image: { width: 96, height: 64 }, created_at: CREATED },
+        short: "Sync, faster.",
+        tags: [{ id: "cltag_improved", name: "Improved" }],
+        authors: [brief(ADMIN), brief(OWNER)],
+      }),
+      // A draft dated before the others, by someone no longer on the team.
+      changelog("cl_draft", "Login fix", "2025-02-15T09:00:00.000Z", {
+        status: "draft",
+        body: "Logging in works again.",
+        tags: [{ id: "cltag_fixed", name: "Fixed" }],
+        authors: [brief(member("mem_former", "admin", "Fern", "Former", "e2e-userjot-fern@example.com"))],
+      }),
     ],
-    changelogRequests: { cl_dark: ["req_dark"] },
+    changelogRequests: { cl_dark: ["req_dark"], cl_soon: ["req_dark"], cl_draft: ["req_crash"] },
     collections: [
       {
         id: "col_start",
@@ -335,6 +367,7 @@ export async function startUserjotFake(): Promise<UserjotFake> {
   const files = new Map([
     ["mira.png", PNG],
     ["dark.png", PNG],
+    ["cover.png", PNG],
   ]);
   let failing: { status: number; times: number; headers: Record<string, string> } | undefined;
   const server = createServer((req, res) => {
