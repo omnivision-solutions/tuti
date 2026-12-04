@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { columnDates, csvTable, csvText, mappingByName, mappingFromPicks, mappingProblem, parseCsv } from "./csv";
+import { columnDates, csvTable, csvText, mappingByName, mappingFromPicks, mappingProblem, parseCsv, rowsProblem } from "./csv";
 
 test("RFC 4180: quoted fields hold commas, line breaks and doubled quotes; CRLF, LF and CR end rows; a byte-order mark is dropped", () => {
   expect(parseCsv('a,b\r\n1,2\r\n')).toEqual([["a", "b"], ["1", "2"]]);
@@ -68,4 +68,15 @@ test("a column's dates: ISO (a time without a zone in UTC); day first when one o
   const monthFirst = columnDates(["04/03/2024", "12/31/2023"]);
   expect(monthFirst("04/03/2024")).toBe("2024-04-03T00:00:00.000Z");
   expect([monthFirst("02/31/2024"), monthFirst("soon"), monthFirst(""), monthFirst(undefined)]).toEqual(["", "", "", ""]);
+  // Two-digit years and AM or PM, by the same rule.
+  const short = columnDates(["25/12/23 9:05 PM", "04/03/24"]);
+  expect([short("25/12/23 9:05 PM"), short("04/03/24"), short("01/01/99 12:30 am")]).toEqual(["2023-12-25T21:05:00.000Z", "2024-03-04T00:00:00.000Z", "1999-01-01T00:30:00.000Z"]);
+});
+
+test("rows: none comes in without what its file needs, or with an address that isn't one, unsaid", () => {
+  const table = (text: string) => csvTable(text);
+  expect(rowsProblem("people", table("Email,Name\nAnn Lee <ANN@example.com>,Ann\n,Bo\n,Cy\n"), ["email", "name"])).toBe("Rows 3 and 4 have no “email”.");
+  expect(rowsProblem("people", table("Email\nn/a\n"), ["email"])).toBe("Row 2: “email” isn't an email address.");
+  expect(rowsProblem("posts", table("Title,Voters\nA,\"a@example.com; Bo <bo@example.com>\"\nB,lots\n"), ["title", "voters"])).toBe("Row 3: “voters” holds something that isn't an email address.");
+  expect(rowsProblem("posts", table("Title,Author\nA,\nB,b@example.com\n"), ["title", "authorEmail"])).toBeNull();
 });

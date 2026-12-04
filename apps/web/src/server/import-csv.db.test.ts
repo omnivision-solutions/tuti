@@ -216,6 +216,11 @@ test("a file that can't be read, or a mapping that can't be used, is refused, sa
     code: "bad_mapping",
     message: "The posts file: Pick the column for “title”.",
   });
+  expect(await start({ posts: { mediaId: await upload("Title,Details\nA,a\n,b\n"), fields: ["title", "details"] } })).toEqual({
+    status: 400,
+    code: "bad_file",
+    message: "The posts file: Row 3 has no “title”.",
+  });
   // Another project's upload, or one that isn't a CSV file, isn't there.
   const other = await createProject(owner);
   const theirs = await prisma.media.create({ data: { projectId: other.id, uploaderId: owner.id, size: 4, status: "READY", filename: "x.csv" } });

@@ -427,7 +427,11 @@ export function importNote(run: ImportView) {
     return run.state === "failed" ? run.error : null;
   }
   // Whatever it waits for: the tool's rate limit, its trouble or silence, or a failure of Tuti's own (the database).
-  const waiting = run.resumesAt && `Paused for now, waiting for ${IMPORT_SOURCES[run.source].name} to answer again (or for a hiccup of Tuti's to pass). It picks up again by itself.`;
+  const waiting =
+    run.resumesAt &&
+    (IMPORT_SOURCES[run.source].credential.kind === "file"
+      ? "Paused for now: Tuti couldn't read your files. It picks up again by itself."
+      : `Paused for now, waiting for ${IMPORT_SOURCES[run.source].name} to answer again (or for a hiccup of Tuti's to pass). It picks up again by itself.`);
   return [importAt(run) && `${importAt(run)}.`, waiting].filter(Boolean).join(" ") || null;
 }
 

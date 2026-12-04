@@ -185,6 +185,32 @@ export function mappingProblem(kind: CsvKind, header: string[], fields: CsvMappi
   return missing ? `Pick the column for “${missing}”.` : null;
 }
 
+/** Fields that hold addresses: one, or several in a cell (voters). */
+const ADDRESSES: Record<string, "one" | "several"> = { email: "one", authorEmail: "one", voters: "several" };
+
+/**
+ * Why the file's rows can't come in by a usable mapping (null: they can), naming the rows, so none is dropped unsaid: a
+ * row without a value its file needs (a person's address, a post's title, a comment's post and text), or with an address
+ * that isn't one.
+ */
+export function rowsProblem(kind: CsvKind, table: CsvTable, fields: CsvMapping): string | null {
+  const column = (field: string) => fields.indexOf(field);
+  for (const field of REQUIRED[kind]) {
+    const empty = table.rows.flatMap((row, i) => (row[column(field)]!.trim() ? [] : [i + 2]));
+    if (empty.length > 0) {
+      return `${rowNumbers(empty)} ${empty.length === 1 ? "has" : "have"} no “${field}”.`;
+    }
+  }
+  for (const [field, how] of Object.entries(ADDRESSES)) {
+    const at = column(field);
+    const bad = at < 0 ? [] : table.rows.flatMap((row, i) => ((how === "one" ? [row[at]!] : several(row[at])).every((value) => !value.trim() || emailOf(value)) ? [] : [i + 2]));
+    if (bad.length > 0) {
+      return `${rowNumbers(bad)}: “${field}” ${how === "one" ? "isn't an email address" : "holds something that isn't an email address"}.`;
+    }
+  }
+  return null;
+}
+
 /** Column names (lowercase, letters and digits only) that say each field, for the mapping without the model. */
 const NAMES: Record<CsvKind, Record<string, string[]>> = {
   people: {
@@ -318,7 +344,8 @@ function records(table: CsvTable, fields: CsvMapping) {
 const EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 /** An address as given (lowercase), or null for anything that isn't one. */
 const emailOf = (value: string | undefined) => {
-  const email = value?.trim().replace(/^<|>$/g, "").toLowerCase();
+  // "Ann Lee <ann@example.com>": the address in it.
+  const email = (/<([^<>]*)>\s*$/.exec(value ?? "")?.[1] ?? value)?.trim().toLowerCase();
   return email && EMAIL.test(email) ? email : null;
 };
 /** A cell's several values (voters, tags): split by commas, semicolons or line breaks. */
@@ -360,13 +387,14 @@ const STATUSES: Record<string, string> = {
 const statusName = (value: string | undefined) => STATUSES[(value ?? "").trim().toLowerCase().replace(/[-_]+/g, " ")] ?? "open";
 
 /** Day, month and year by slashes, dots or dashes, maybe with a time. */
-const NUMERIC_DATE = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/;
+const NUMERIC_DATE = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2}),?(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap]m)?)?$/i;
 /** An ISO 8601 date and time without a zone. */
 const ZONELESS = /^\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?$/;
 
 /**
  * A column's dates as ISO 8601, "" for none or one that can't be read (undated posts come in at the time they're
- * imported, after the dated ones): ISO 8601 (a time without a zone in UTC); day, month and year with the day first when
+ * imported, after the dated ones): ISO 8601 (a time without a zone in UTC); day, month and year (two or four digits, a
+ * time maybe with AM or PM) with the day first when
  * any of the column's dates says so (its first number past 12), else the month first; anything else as Date reads it.
  * ponytail: a date that can't be read isn't counted; count it once teams send odd ones.
  */
@@ -380,9 +408,13 @@ export function columnDates(column: (string | undefined)[]): (value: string | un
     const numeric = NUMERIC_DATE.exec(text);
     let date: Date;
     if (numeric) {
-      const [, first, second, year, hours, minutes, seconds] = numeric.map(Number) as number[];
+      const [, first, second, written, hour, minutes, seconds] = numeric.map(Number) as number[];
       const [day, month] = dayFirst ? [first!, second!] : [second!, first!];
-      date = new Date(Date.UTC(year!, month - 1, day, hours || 0, minutes || 0, seconds || 0));
+      // Two digits: this century's up to 69, else the last's (as spreadsheets read them).
+      const year = written! < 100 ? written! + (written! < 70 ? 2000 : 1900) : written!;
+      const meridiem = numeric[7]?.toLowerCase();
+      const hours = meridiem ? (hour! % 12) + (meridiem === "pm" ? 12 : 0) : hour || 0;
+      date = new Date(Date.UTC(year, month - 1, day, hours, minutes || 0, seconds || 0));
       // 31/02 rolls over into March: not a date.
       if (date.getUTCDate() !== day || date.getUTCMonth() !== month - 1) {
         return "";

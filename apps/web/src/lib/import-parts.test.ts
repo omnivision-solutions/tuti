@@ -113,6 +113,8 @@ test("under an import's title: the part under way, that it's waiting for its too
   expect(importNote(run({ source: "website", parts: ["docs"], step: "docs-content", resumesAt: "2026-11-24T10:00:00.000Z" }))).toBe(
     "Part 1 of 1. Paused for now, waiting for your help center to answer again (or for a hiccup of Tuti's to pass). It picks up again by itself.",
   );
+  // Uploaded files don't answer: Tuti couldn't read them.
+  expect(importNote(run({ source: "csv", parts: ["contacts"], resumesAt: "2026-11-24T10:00:00.000Z" }))).toBe("Part 1 of 1. Paused for now: Tuti couldn't read your files. It picks up again by itself.");
   expect(importNote(run({ state: "failed", error: "Featurebase couldn't be reached." }))).toBe("Featurebase couldn't be reached.");
   expect(importNote(run({ state: "done", step: null }))).toBeNull();
 });

@@ -20,6 +20,7 @@ import {
   nextStep,
   offeredLanguage,
   resumeImport,
+  rowsProblem,
 } from "@tuti/jobs";
 import { isLanguage, LANGUAGES, log } from "@tuti/shared";
 import { MESSAGES } from "@tuti/shared/messages";
@@ -461,6 +462,10 @@ async function csvImport(projectId: string, csv: z.infer<typeof csvInput>): Prom
     const problem = mappingProblem(kind, table.header, file.fields);
     if (problem) {
       throw new OperationError(400, "bad_mapping", `The ${kind} file: ${problem}`);
+    }
+    const rows = rowsProblem(kind, table, file.fields);
+    if (rows) {
+      throw new OperationError(400, "bad_file", `The ${kind} file: ${rows}`);
     }
     files[kind] = { mediaId: file.mediaId, fields: file.fields };
   }
