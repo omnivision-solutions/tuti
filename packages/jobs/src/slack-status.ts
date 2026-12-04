@@ -2,7 +2,8 @@ import { type PostStatus, prisma } from "@tuti/db";
 import { log as logger, type JobInput } from "@tuti/shared";
 import { openSlackToken, slackApi, slackConfig, slackEscape, SlackUnavailable } from "@tuti/shared/slack";
 
-import { portalPostUrl } from "./events";
+import { portalPostUrl, postGeneration } from "./events";
+import { emailedAs } from "./post-audience";
 import { portalAddress } from "./portal-address";
 import { enqueue, type JobLogger, type JobResult } from "./index";
 
@@ -16,11 +17,11 @@ const threadsOf = (postId: string) => ({ OR: [{ postId }, { post: { duplicateOfI
  * After a status change commits (its post_event `eventId`): queues its post in Slack, if the post (or one merged into
  * it) came from Slack and the move is to a status said there. Never fails the change: a job not queued is logged.
  */
-export async function queueSlackStatus(postId: string, eventId: string, to: PostStatus) {
+export async function queueSlackStatus(postId: string, eventId: string, to: PostStatus, generation: number) {
   try {
     if (SAID[to] && (await prisma.slackThread.count({ where: threadsOf(postId) })) > 0) {
       // ponytail: no resubmit cron; a post Hatchet never took is lost (logged). Add one if that happens.
-      await enqueue("slackStatusPosted", { eventId, postId });
+      await enqueue("slackStatusPosted", { eventId, postId, generation });
     }
   } catch (error) {
     logger.warn("Couldn't post a status change in Slack", { postId, eventId, error });
@@ -35,24 +36,27 @@ export async function queueSlackStatus(postId: string, eventId: string, to: Post
  * fails the run for a retry, while a refusal (an archived channel, the bot removed) or no answer is logged and let go.
  * Nothing once the post has moved again (its job, one at a time per post, says the newer status).
  */
-export async function slackStatusPosted({ eventId }: JobInput<"slackStatusPosted">, log: JobLogger): Promise<JobResult> {
+export async function slackStatusPosted({ eventId, generation }: JobInput<"slackStatusPosted">, log: JobLogger): Promise<JobResult> {
   const slack = slackConfig();
   const event = await prisma.postEvent.findUnique({
     where: { id: eventId },
-    select: { to: true, post: { select: { id: true, projectId: true, number: true, title: true, sample: true, heldAt: true, board: { select: { slug: true } }, project: { select: { slug: true } } } } },
+    select: { to: true, post: { select: { id: true, projectId: true, number: true, title: true, sample: true, heldAt: true, visibility: true, board: { select: { slug: true, off: true } }, project: { select: { slug: true } } } } },
   });
   const said = event && SAID[event.to];
   if (!slack) {
     log.warn(`Slack status post skipped (event ${eventId}): the worker has no SLACK_CLIENT_ID, SLACK_CLIENT_SECRET and SLACK_SIGNING_SECRET`);
     return { skipped: true };
   }
-  if (!event || !said || event.post.sample || event.post.heldAt) {
+  // Not for sample content, nor a post only the team sees (Team only, on a board turned off, or held for approval: emailedAs):
+  // a Slack thread may have people outside the team (the message's author, a shared channel's guests).
+  const as = event && emailedAs(event.post);
+  if (!event || !said || event.post.sample || as === "TEAM") {
     return { skipped: true };
   }
   const { post } = event;
-  // Only while it's the post's latest move: a retry after the post moved on would end the thread on a status it no longer has.
-  const latest = await prisma.postEvent.findFirst({ where: { postId: post.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true } });
-  if (latest?.id !== eventId) {
+  // Only while it's the post's latest move (postGeneration, counted under the post's lock, not by clocks): a retry after
+  // the post moved on would end the thread on a status it no longer has.
+  if ((await postGeneration(post.id)) !== generation) {
     return { skipped: true };
   }
   const install = await prisma.slackInstallation.findUnique({ where: { projectId: post.projectId }, select: { teamId: true, botToken: true } });
@@ -60,7 +64,8 @@ export async function slackStatusPosted({ eventId }: JobInput<"slackStatusPosted
     return { skipped: true };
   }
   const threads = await prisma.slackThread.findMany({
-    where: { projectId: post.projectId, teamId: install.teamId, ...threadsOf(post.id) },
+    // A private post's title only in its own thread (its author's), never in those of posts merged into it.
+    where: { projectId: post.projectId, teamId: install.teamId, ...(as === "PRIVATE" ? { postId: post.id } : threadsOf(post.id)) },
     select: { id: true, channelId: true, threadTs: true },
   });
   const text = `${said}: <${portalPostUrl(await portalAddress(post.project.slug), post)}|${slackEscape(post.title)}>`;

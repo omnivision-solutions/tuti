@@ -31,6 +31,8 @@ export type SlackFake = {
   responses: Record<string, unknown>[];
   /** Web API methods Slack answers with a 500 (an outage), until taken out. */
   failing: Set<string>;
+  /** Web API methods whose calls Slack takes (recorded) but never answers: the connection closed, as a reset after it acted. */
+  hangingUp: Set<string>;
   /** Web API methods Slack refuses, as it does: HTTP 200 with `ok: false` and this error (internal_error, missing_scope…), until taken out. */
   refusing: Map<string, string>;
   /**
@@ -64,6 +66,7 @@ export async function startSlackFake(): Promise<SlackFake> {
   };
   const calls: SlackFake["calls"] = [];
   const failing = new Set<string>();
+  const hangingUp = new Set<string>();
   const refusing = new Map<string, string>();
   const users = new Map<string, FakeSlackUser>();
   const responses: Record<string, unknown>[] = [];
@@ -111,6 +114,9 @@ export async function startSlackFake(): Promise<SlackFake> {
         holds.delete(method);
         held.arrived();
         await held.released;
+      }
+      if (hangingUp.has(method)) {
+        return req.socket.destroy();
       }
       if (failing.has(method)) {
         return send(500, { ok: false, error: "fatal_error" });
@@ -197,5 +203,5 @@ export async function startSlackFake(): Promise<SlackFake> {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   env.SLACK_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { env, code, calls, users, responseUrl: `${env.SLACK_URL}/_fake/response`, responses, failing, refusing, hold, close: () => new Promise((resolve) => server.close(() => resolve())) };
+  return { env, code, calls, users, responseUrl: `${env.SLACK_URL}/_fake/response`, responses, failing, hangingUp, refusing, hold, close: () => new Promise((resolve) => server.close(() => resolve())) };
 }

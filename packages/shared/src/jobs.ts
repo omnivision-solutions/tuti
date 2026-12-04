@@ -278,7 +278,8 @@ export const jobs = {
   /** A post made from Slack moved to Planned, In progress or Completed (its post_event): say so in its Slack thread (SL3). */
   slackStatusPosted: {
     name: "slack-status-posted",
-    input: z.object({ eventId: z.string(), postId: z.string() }),
+    // `generation`: the post's moves counted with this one (postGeneration).
+    input: z.object({ eventId: z.string(), postId: z.string(), generation: z.number().int() }),
     retries: 5,
     // As post-shipped: rides out a Slack outage.
     backoff: { factor: 5, maxSeconds: 60 * 60 },

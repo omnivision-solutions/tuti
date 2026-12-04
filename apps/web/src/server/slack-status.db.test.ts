@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { prisma } from "@tuti/db";
-import { handlers } from "@tuti/jobs";
+import { handlers, postGeneration } from "@tuti/jobs";
 import { type SlackFake, startSlackFake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -54,6 +54,12 @@ async function fromSlack(title: string, thread: string, teamId = team) {
 /** A status menu's change (posts.update through the router). */
 const move = async (number: number, status: "planned" | "in_progress" | "under_review") => (await callerNow()).posts.update({ project: project.slug, number, status });
 
+/** The job of the post's latest move, as it was queued, to run again later (a retry). */
+async function retryOf(postId: string) {
+  const [event, generation] = await Promise.all([prisma.postEvent.findFirstOrThrow({ where: { postId }, orderBy: { createdAt: "desc" } }), postGeneration(postId)]);
+  return () => handlers.slackStatusPosted({ eventId: event.id, postId, generation }, console);
+}
+
 const posted = () => slack.calls.filter((c) => c.method === "chat.postMessage").map((c) => ({ thread: c.body.thread_ts, text: c.body.text }));
 
 test("a status change posts in its thread, once, and a Slack outage neither fails the change nor loses the post", async () => {
@@ -62,28 +68,26 @@ test("a status change posts in its thread, once, and a Slack outage neither fail
   await move(dark.number, "planned");
   expect(posted()).toEqual([{ thread: "1733300000.000100", text: expect.stringMatching(/^Planned: <https?:\/\/[^|]+\/dark-mode-more-1\|Dark &lt;mode&gt; &amp; more>$/) }]);
   // The job run again (a retry) posts nothing more.
-  const planned = await prisma.postEvent.findFirstOrThrow({ where: { postId: dark.id, to: "PLANNED" } });
-  await handlers.slackStatusPosted({ eventId: planned.id, postId: dark.id }, console);
+  await (await retryOf(dark.id))();
   expect(posted()).toHaveLength(1);
 
   // Slack down (its call recorded, answered with a 500): the change goes through; the job's retry posts it.
   slack.failing.add("chat.postMessage");
   await expect(move(dark.number, "in_progress")).resolves.toMatchObject({ status: "in_progress" });
   slack.failing.clear();
-  const started = await prisma.postEvent.findFirstOrThrow({ where: { postId: dark.id, to: "IN_PROGRESS" } });
-  await handlers.slackStatusPosted({ eventId: started.id, postId: dark.id }, console);
+  await (await retryOf(dark.id))();
   expect(posted().map((p) => p.text.split(":")[0])).toEqual(["Planned", "In progress", "In progress"]);
   // Moved back to Planned while Slack is down, then on to Under review: the Planned move's late retry says nothing.
   slack.failing.add("chat.postMessage");
   await move(dark.number, "planned");
   slack.failing.clear();
+  const replanned = await retryOf(dark.id);
   await move(dark.number, "under_review");
-  const replanned = await prisma.postEvent.findFirstOrThrow({ where: { postId: dark.id, to: "PLANNED" }, orderBy: { createdAt: "desc" } });
-  await handlers.slackStatusPosted({ eventId: replanned.id, postId: dark.id }, console);
+  await replanned();
   expect(posted()).toHaveLength(4);
 });
 
-test("a post that never reached Slack is tried again", async () => {
+test("a post that never reached Slack is tried again, one Slack took but never answered isn't", async () => {
   const dark = await fromSlack("Dark mode", "1733300000.000800");
   // Nothing listening there: the connection is refused.
   const closed = createServer();
@@ -94,9 +98,15 @@ test("a post that never reached Slack is tried again", async () => {
   await move(dark.number, "planned");
   vi.stubEnv("SLACK_URL", slack.env.SLACK_URL);
   expect(posted()).toEqual([]);
-  const planned = await prisma.postEvent.findFirstOrThrow({ where: { postId: dark.id, to: "PLANNED" } });
-  await handlers.slackStatusPosted({ eventId: planned.id, postId: dark.id }, console);
+  await (await retryOf(dark.id))();
   expect(posted()).toHaveLength(1);
+
+  // Taken, then the connection closed without an answer: it may have been posted, so it isn't again.
+  slack.hangingUp.add("chat.postMessage");
+  await move(dark.number, "in_progress");
+  slack.hangingUp.clear();
+  await (await retryOf(dark.id))();
+  expect(posted()).toHaveLength(2);
 });
 
 test("a thread Slack refuses to post in is let go, not tried again", async () => {
@@ -104,19 +114,28 @@ test("a thread Slack refuses to post in is let go, not tried again", async () =>
   slack.refusing.set("chat.postMessage", "is_archived");
   await move(dark.number, "planned");
   slack.refusing.clear();
-  const planned = await prisma.postEvent.findFirstOrThrow({ where: { postId: dark.id, to: "PLANNED" } });
-  await handlers.slackStatusPosted({ eventId: planned.id, postId: dark.id }, console);
+  await (await retryOf(dark.id))();
   expect(posted()).toHaveLength(1);
 });
 
-test("nothing is posted for a post held for approval or sample content", async () => {
+test("nothing is posted for a post held for approval, sample content or a Team only post; a private post's title only in its own thread", async () => {
   const held = await fromSlack("Held", "1733300000.000600");
   const sample = await fromSlack("Sample", "1733300000.000700");
+  const teamOnly = await fromSlack("Team only", "1733300000.000900");
   await prisma.post.update({ where: { id: held.id }, data: { heldAt: new Date() } });
   await prisma.post.update({ where: { id: sample.id }, data: { sample: true } });
-  await move(held.number, "planned");
-  await move(sample.number, "planned");
+  await prisma.post.update({ where: { id: teamOnly.id }, data: { visibility: "TEAM" } });
+  for (const { number } of [held, sample, teamOnly]) {
+    await move(number, "planned");
+  }
   expect(posted()).toEqual([]);
+
+  const secret = await fromSlack("Acme's SSO", "1733300000.001000");
+  const merged = await fromSlack("SSO", "1733300000.001100");
+  await prisma.post.update({ where: { id: secret.id }, data: { visibility: "PRIVATE" } });
+  await prisma.post.update({ where: { id: merged.id }, data: { duplicateOfId: secret.id, status: "CLOSED" } });
+  await move(secret.number, "planned");
+  expect(posted().map((p) => p.thread)).toEqual(["1733300000.001000"]);
 });
 
 test("publishing a changelog entry posts Completed in the thread of its post and of posts merged into it", async () => {

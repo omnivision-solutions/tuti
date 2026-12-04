@@ -18,6 +18,7 @@ import {
   queueClaimed,
   queueDeliveries,
   queueSlackStatus,
+  postGeneration,
   recordEvent,
   removePullRequest,
   RUNNING_DRAFT_TITLE,
@@ -1705,7 +1706,7 @@ export const publishChangelogEntry = defineOperation({
       const deliveries: string[] = [];
       const completed: string[] = [];
       // Every post it completed, sample and held ones too (the Slack job leaves those out), for their Slack threads.
-      const moved: { postId: string; eventId: string }[] = [];
+      const moved: { postId: string; eventId: string; generation: number }[] = [];
       // Its posts as they are now: each locked and read in this transaction, so a status
       // the team changed a moment ago is the one that counts.
       // Locked in id order, so two entries sharing posts can't deadlock publishing at once.
@@ -1727,7 +1728,7 @@ export const publishChangelogEntry = defineOperation({
           data: { postId, actorId: actingUserId(actor), from: current.status, to: "COMPLETED", changelogEntryId: entry.id },
           select: { id: true },
         });
-        moved.push({ postId, eventId: event.id });
+        moved.push({ postId, eventId: event.id, generation: await postGeneration(postId, tx) });
         // Sample content, or a post held for approval: no webhook.
         if (current.sample || current.held) {
           continue;
@@ -1761,8 +1762,8 @@ export const publishChangelogEntry = defineOperation({
           log.warn("Couldn't queue a post's shipped emails", { postId, error });
         }
       }
-      for (const { postId, eventId } of shipped.moved) {
-        await queueSlackStatus(postId, eventId, "COMPLETED");
+      for (const { postId, eventId, generation } of shipped.moved) {
+        await queueSlackStatus(postId, eventId, "COMPLETED", generation);
       }
       if (shipped.emailing) {
         try {

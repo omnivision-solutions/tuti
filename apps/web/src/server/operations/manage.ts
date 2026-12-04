@@ -126,8 +126,8 @@ export const updatePost = defineOperation({
     if (updated.status !== previous) {
       await postStatusChanged(projectId, post.id, result, previous, { email: !quiet, generation });
     }
-    if (eventId) {
-      await queueSlackStatus(post.id, eventId, updated.status);
+    if (eventId && generation !== null) {
+      await queueSlackStatus(post.id, eventId, updated.status, generation);
     }
     return result;
   },
