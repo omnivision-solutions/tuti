@@ -1,4 +1,5 @@
 import type { ImportSource } from "@tuti/db";
+import type { CSV_FIELDS, CsvKind } from "@tuti/jobs";
 
 import type { ImportView } from "@/server/operations/imports";
 
@@ -246,6 +247,27 @@ export type ImportSourceInfo = {
   credential: { kind: "key"; keysUrl: string; help: string } | { kind: "url"; help: string } | { kind: "file"; help: string };
 };
 export type ImportSourceKey = keyof typeof IMPORT_SOURCES;
+
+/**
+ * Settings → Import's CSV files: each kind's label, what it holds (its ⓘ), and what each field it maps a column to is
+ * called (@tuti/jobs CSV_FIELDS; typecheck fails till each has one).
+ */
+export const CSV_FILES = {
+  people: { label: "People", info: "Email, name and company; any other column is kept as a property.", fields: { email: "Email", name: "Name", company: "Company", property: "Property" } },
+  posts: {
+    label: "Posts",
+    info: "Title, details, board, status, date, author's email, voters' emails and tags.",
+    fields: { id: "Post id", title: "Title", details: "Details", board: "Board", status: "Status", createdAt: "Date", authorEmail: "Author's email", voters: "Voters' emails", tags: "Tags" },
+  },
+  comments: { label: "Comments", info: "The post's title or id, author's email, text and date.", fields: { post: "Post title or id", authorEmail: "Author's email", text: "Text", createdAt: "Date" } },
+} as const satisfies { [K in CsvKind]: { label: string; info: string; fields: Record<keyof (typeof CSV_FIELDS)[K], string> } };
+
+/**
+ * The tools a screen offers: Settings → Import all of them, but CSV files only with media storage (they're uploaded);
+ * the first run (`firstRun`) only those with a key or an address.
+ */
+export const offeredSources = (firstRun: boolean, mediaStorage: boolean) =>
+  (Object.entries(IMPORT_SOURCES) as [ImportSourceKey, ImportSourceInfo][]).filter(([, source]) => source.credential.kind !== "file" || (!firstRun && mediaStorage));
 
 /** The tool these imported records came from (their stored sources, `FERNDESK`), by name; null for none or more than one. */
 export function oneTool(sources: string[]) {
