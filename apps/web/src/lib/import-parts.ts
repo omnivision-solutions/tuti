@@ -262,6 +262,13 @@ export const CSV_FILES = {
   comments: { label: "Comments", info: "The post's title or id, author's email, text and date.", fields: { post: "Post title or id", authorEmail: "Author's email", text: "Text", createdAt: "Date" } },
 } as const satisfies { [K in CsvKind]: { label: string; info: string; fields: Record<keyof (typeof CSV_FIELDS)[K], string> } };
 
+/**
+ * The tools a screen offers: Settings → Import all of them, but CSV files only with media storage (they're uploaded);
+ * the first run (`firstRun`) only those with a key or an address.
+ */
+export const offeredSources = (firstRun: boolean, mediaStorage: boolean) =>
+  (Object.entries(IMPORT_SOURCES) as [ImportSourceKey, ImportSourceInfo][]).filter(([, source]) => source.credential.kind !== "file" || (!firstRun && mediaStorage));
+
 /** The tool these imported records came from (their stored sources, `FERNDESK`), by name; null for none or more than one. */
 export function oneTool(sources: string[]) {
   const names = new Set(sources.map((source) => IMPORT_SOURCES[source.toLowerCase() as ImportSourceKey].name));

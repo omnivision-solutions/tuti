@@ -1,12 +1,13 @@
 "use client";
 
-import { ChevronDownIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { SettingBlock, SettingRow, SettingsCard } from "@/components/settings-card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 import { CSV_FILES } from "@/lib/import-parts";
@@ -14,6 +15,8 @@ import { uploadFile } from "@/lib/upload-image";
 
 type Kind = keyof typeof CSV_FILES;
 const KINDS = Object.keys(CSV_FILES) as Kind[];
+/** The select's value for a column left out (a field's name never is). */
+const LEAVE_OUT = "";
 
 /** A picked file: being read, refused (`error`), or read with its columns and the mapping the team is correcting. */
 type CsvFile =
@@ -33,12 +36,11 @@ export function CsvImport({ projectSlug, onStarted, again }: { projectSlug: stri
   const [publicPosts, setPublicPosts] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  // The latest pick per file: a slow upload of one picked before doesn't overwrite it.
-  const picks = useRef<Partial<Record<Kind, File>>>({});
   const set = (kind: Kind, file: CsvFile | undefined) => setFiles((all) => ({ ...all, [kind]: file }));
 
-  const pick = async (kind: Kind, file: File | undefined) => {
-    picks.current[kind] = file;
+  // A file's input is off while it's read, so nothing picked after it can be overwritten by it.
+  const pick = async (kind: Kind, input: HTMLInputElement) => {
+    const file = input.files?.[0];
     setError(null);
     if (!file) {
       return set(kind, undefined);
@@ -53,9 +55,17 @@ export function CsvImport({ projectSlug, onStarted, again }: { projectSlug: stri
       return { state: "mapped", mediaId: uploaded.mediaId, columns: mapping.columns, options: mapping.fields, fields: mapping.columns.map((column) => column.field) };
     };
     const result = await read().catch((error: unknown): CsvFile => ({ state: "error", error: errorMessage(error) }));
-    if (picks.current[kind] === file) {
-      set(kind, result);
+    // Refused, the same file can be picked again (an input fires no change for the file it holds).
+    if (result.state === "error") {
+      input.value = "";
     }
+    set(kind, result);
+  };
+  const remove = (kind: Kind) => {
+    const input = document.getElementById(`csv-${kind}`) as HTMLInputElement;
+    input.value = "";
+    set(kind, undefined);
+    input.focus();
   };
 
   const mapped = KINDS.flatMap((kind) => (files[kind]?.state === "mapped" ? [[kind, files[kind]] as const] : []));
@@ -79,6 +89,8 @@ export function CsvImport({ projectSlug, onStarted, again }: { projectSlug: stri
           const file = kind && files[kind];
           if (kind && file?.state === "mapped") {
             set(kind, { ...file, error: message });
+            // Said under its file, maybe out of view: focus goes there (the input is described by it).
+            document.getElementById(`csv-${kind}`)?.focus();
           } else {
             setError(message);
           }
@@ -97,21 +109,32 @@ export function CsvImport({ projectSlug, onStarted, again }: { projectSlug: stri
           const file = files[kind];
           const fileError = file?.state === "error" ? file.error : file?.state === "mapped" ? file.error : undefined;
           const id = `csv-${kind}`;
+          // The file's fields by name, then Leave out.
+          const items: Record<string, string> = file?.state === "mapped" ? { ...Object.fromEntries(file.options.map((option) => [option, (CSV_FILES[kind].fields as Record<string, string>)[option] ?? option])), [LEAVE_OUT]: "Leave out" } : {};
           return (
             <div key={kind} data-slot="csv-file" aria-label={CSV_FILES[kind].label} role="group">
               <SettingRow label={CSV_FILES[kind].label} htmlFor={id} info={CSV_FILES[kind].info}>
                 <div className="flex w-72 flex-col gap-1.5">
-                  <input
-                    id={id}
-                    type="file"
-                    accept=".csv,text/csv"
-                    disabled={pending}
-                    aria-invalid={fileError ? true : undefined}
-                    aria-describedby={fileError ? `${id}-error` : undefined}
-                    onChange={(event) => void pick(kind, event.target.files?.[0])}
-                    className="w-full min-w-0 text-sm file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-input file:bg-card file:px-2.5 file:py-1.5 file:text-sm file:font-medium file:text-foreground"
-                  />
-                  {file?.state === "reading" && <p className="text-sm text-muted-foreground">Reading…</p>}
+                  <div className="flex items-center gap-1">
+                    <input
+                      id={id}
+                      type="file"
+                      accept=".csv,text/csv"
+                      disabled={pending || file?.state === "reading"}
+                      aria-invalid={fileError ? true : undefined}
+                      aria-describedby={fileError ? `${id}-error` : undefined}
+                      onChange={(event) => void pick(kind, event.target)}
+                      className="w-full min-w-0 text-sm file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-input file:bg-card file:px-2.5 file:py-1.5 file:text-sm file:font-medium file:text-foreground"
+                    />
+                    {file && file.state !== "reading" && (
+                      <Button type="button" variant="ghost" size="icon-sm" disabled={pending} aria-label={`Remove the ${kind} file`} onClick={() => remove(kind)}>
+                        <XIcon aria-hidden />
+                      </Button>
+                    )}
+                  </div>
+                  <p role="status" className="text-sm text-muted-foreground empty:hidden">
+                    {file?.state === "reading" ? "Reading…" : file?.state === "mapped" ? <span className="sr-only">{`${file.columns.length} columns mapped`}</span> : null}
+                  </p>
                   {fileError && <FieldError id={`${id}-error`}>{fileError}</FieldError>}
                 </div>
               </SettingRow>
@@ -126,23 +149,23 @@ export function CsvImport({ projectSlug, onStarted, again }: { projectSlug: stri
                           </p>
                           <p className="truncate text-sm text-muted-foreground">{column.values.slice(0, 2).filter(Boolean).join(", ") || "—"}</p>
                         </div>
-                        <span className="relative flex shrink-0 items-center @min-[34rem]/settings:w-48">
-                          <select
-                            aria-labelledby={`${id}-column-${i}`}
-                            value={file.fields[i] ?? ""}
-                            disabled={pending}
-                            onChange={(event) => set(kind, { ...file, error: undefined, fields: file.fields.map((field, j) => (j === i ? event.target.value || null : field)) })}
-                            className="h-9 w-full cursor-pointer appearance-none rounded-lg border border-input bg-card py-1 pr-8 pl-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-background [&>option]:bg-popover [&>option]:text-popover-foreground"
-                          >
-                            {file.options.map((option) => (
-                              <option key={option} value={option}>
-                                {(CSV_FILES[kind].fields as Record<string, string>)[option] ?? option}
-                              </option>
+                        <Select
+                          items={items}
+                          value={file.fields[i] ?? LEAVE_OUT}
+                          disabled={pending}
+                          onValueChange={(value) => set(kind, { ...file, error: undefined, fields: file.fields.map((field, j) => (j === i ? (value as string) || null : field)) })}
+                        >
+                          <SelectTrigger aria-labelledby={`${id}-column-${i}`} className="w-full shrink-0 @min-[34rem]/settings:w-48">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {Object.entries(items).map(([value, label]) => (
+                              <SelectItem key={value} value={value}>
+                                {label}
+                              </SelectItem>
                             ))}
-                            <option value="">Leave out</option>
-                          </select>
-                          <ChevronDownIcon aria-hidden className="pointer-events-none absolute right-2.5 size-4 text-muted-foreground" />
-                        </span>
+                          </SelectContent>
+                        </Select>
                       </li>
                     ))}
                   </ul>

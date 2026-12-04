@@ -2,7 +2,7 @@ import type { ImportSource } from "@tuti/db";
 import { IMPORT_SOURCES as JOB_SOURCES } from "@tuti/jobs";
 import { expect, test } from "vitest";
 
-import { homeInvitationsToSend, importAt, importBrief, importNote, IMPORT_PARTS, IMPORT_SOURCES, type ImportSourceInfo, importProgress, importSummary, kindCount, missingNeed, onHome, oneTool, partBrings, partDescription, pickPart } from "./import-parts";
+import { homeInvitationsToSend, importAt, importBrief, importNote, IMPORT_PARTS, IMPORT_SOURCES, type ImportSourceInfo, importProgress, importSummary, kindCount, missingNeed, onHome, offeredSources, oneTool, partBrings, partDescription, pickPart } from "./import-parts";
 
 // The parts as the plan has them, Feedback and Inbox needing Contacts (only Contacts is built so far).
 const parts = { contacts: { needs: [] }, feedback: { needs: ["contacts"] }, docs: { needs: [] }, inbox: { needs: ["contacts"] } };
@@ -191,4 +191,10 @@ test("the tool imported records came from, by name: none when they came from mor
   expect(oneTool(["FERNDESK", "FERNDESK"])).toBe("Ferndesk");
   expect(oneTool(["FEATUREBASE", "FERNDESK"])).toBeNull();
   expect(oneTool([])).toBeNull();
+});
+
+test("CSV files are offered only in Settings → Import, and only where files can be uploaded", () => {
+  const offers = (firstRun: boolean, mediaStorage: boolean) => offeredSources(firstRun, mediaStorage).some(([key]) => key === "csv");
+  expect([offers(false, true), offers(false, false), offers(true, true)]).toEqual([true, false, false]);
+  expect(offeredSources(true, true).length).toBe(Object.keys(IMPORT_SOURCES).length - 1);
 });

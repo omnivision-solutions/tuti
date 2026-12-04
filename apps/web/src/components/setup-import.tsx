@@ -16,7 +16,7 @@ import { ImportSourceLogo } from "@/components/import-source-logo";
 import { Input } from "@/components/ui/input";
 import { SettingBlock, SettingRow, SettingsCard } from "@/components/settings-card";
 import { Segmented } from "@/components/ui/segmented";
-import { IMPORT_PARTS, IMPORT_SOURCES, type ImportPart, type ImportSourceInfo, type ImportSourceKey, importNote, importProgress, importSummary, importTitle, partBrings, partDescription, pickPart } from "@/lib/import-parts";
+import { IMPORT_PARTS, IMPORT_SOURCES, type ImportPart, type ImportSourceInfo, type ImportSourceKey, importNote, importProgress, importSummary, importTitle, offeredSources, partBrings, partDescription, pickPart } from "@/lib/import-parts";
 import { cn } from "@/lib/utils";
 import { errorMessage, useTRPCClient } from "@/components/trpc";
 import type { ImportView } from "@/server/operations/imports";
@@ -167,10 +167,8 @@ export function RefreshWhile({ on }: { on: boolean }) {
   return null;
 }
 
-/** The tools Settings → Import offers: all of them. */
-const ALL = Object.entries(IMPORT_SOURCES) as [ImportSourceKey, ImportSourceInfo][];
-/** The tools the first run offers: those with a key or an address (CSV files are Settings → Import's). */
-const OFFERED = ALL.filter(([, source]) => source.credential.kind !== "file");
+/** The tools the first run offers. */
+const OFFERED = offeredSources(true, false);
 
 /**
  * The first run's "Where are you coming from?": starting fresh, or a tool to import from (IMPORT_SOURCES) as tiles of a
@@ -196,7 +194,7 @@ export function SetupImport({
   const [pending, startTransition] = useTransition();
   // The first run's "Choose what to import", closed to begin with.
   const [choosing, setChoosing] = useState(false);
-  const tools = next ? OFFERED : ALL;
+  const tools = next ? OFFERED : offeredSources(false, mediaStorage);
   // The latest import's tool, if this screen offers it.
   const offered = tools.find(([key]) => key === latest?.source)?.[0];
   const [from, setFrom] = useState<"fresh" | ImportSourceKey>(offered ?? (next ? "fresh" : tools[0]![0]));
