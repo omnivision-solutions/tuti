@@ -15,6 +15,7 @@ import { alone, errorMessage, useTRPCClient, widgetCall } from "@/components/trp
 import { VoteButton } from "@/components/vote-button";
 import { heardSignOut } from "@/lib/heard-sign-out";
 import { latestOnly } from "@/lib/latest-only";
+import { guestTokenFor, readGuestToken, subscribeGuestTokens } from "@/lib/widget-guest-token";
 import { type KnownVotes, withAnswer } from "@/lib/widget-votes";
 import { WIDGET_LABEL } from "@/lib/portal-look";
 import { postPath } from "@/lib/post-urls";
@@ -28,37 +29,6 @@ type SignedIn = { id: string; token: string; name: string; named: boolean; email
 type SignInResult = { signedIn: SignedIn } | { error: string } | { signedOut: true } | { pending: true } | { signingOut: true };
 
 
-/**
- * A guest's visitor token (widgetSession.guest), in the panel's own storage (partitioned per embedding site; the
- * customer's page can't read it), and in memory too where storage is blocked. Its own, not Messages' visitor's: that one
- * comes with an email. Forgotten a day before the token expires (30 days): they're a new guest then.
- */
-const guestTokens = {
-  key: (projectSlug: string) => `tuti:guest:${projectSlug}`,
-  memory: new Map<string, string>(),
-  read(projectSlug: string): string | null {
-    const key = guestTokens.key(projectSlug);
-    let raw: string | null = null;
-    try {
-      raw = window.localStorage.getItem(key);
-    } catch {}
-    try {
-      const { token, at } = JSON.parse(raw ?? guestTokens.memory.get(key) ?? "null") ?? {};
-      return typeof token === "string" && Date.now() - at < 29 * 86_400_000 ? token : null;
-    } catch {
-      return null;
-    }
-  },
-  write(projectSlug: string, token: string) {
-    const key = guestTokens.key(projectSlug);
-    const raw = JSON.stringify({ token, at: Date.now() });
-    guestTokens.memory.set(key, raw);
-    try {
-      window.localStorage.setItem(key, raw);
-    } catch {}
-  },
-};
-const unchanging = () => () => {};
 
 /** A sign-in exchange that failed (the network, the server): said in the panel's language where it's shown. */
 const SIGN_IN_FAILED = "sign-in-failed";
@@ -107,7 +77,7 @@ function onIdentify(event: MessageEvent) {
     // A failed exchange (the network, the server) signs nobody in, not whoever was before.
     () =>
       // With their guest's token, if they've been one here: what the guest did becomes theirs (server/guests.ts).
-      client.widgetSession.signIn.mutate({ token }, { context: { ...widgetCall(null, guestTokens.read(first.projectSlug)).context, alone: true } }).then(
+      client.widgetSession.signIn.mutate({ token }, { context: { ...widgetCall(null, readGuestToken(first.projectSlug)).context, alone: true } }).then(
         ({ person, refused }) => person ?? { error: refused ?? SIGN_IN_FAILED },
         () => ({ error: SIGN_IN_FAILED }),
       ),
@@ -266,28 +236,17 @@ export function WidgetFeedback({
     setGuestsFor(token);
     setGuests((before) => (before === "known" ? "ask" : before));
   }
-  // Their guest's visitor token: kept from before (none as the page is read), or made on their first vote or post.
-  const storedGuest = useSyncExternalStore(unchanging, () => guestTokens.read(projectSlug), () => null);
-  const [madeGuest, setMadeGuest] = useState<string | null>(null);
-  const guestToken = madeGuest ?? storedGuest;
+  // Their guest's token: kept from before (none as the page is read), here or in another tab, or made on their first vote
+  // or post (one at a time here; guestTokenFor keeps one another tab made meanwhile).
+  const guestToken = useSyncExternalStore(subscribeGuestTokens, () => readGuestToken(projectSlug), () => null);
   const making = useRef<Promise<string | null> | null>(null);
   const widgetGuest = () =>
-    guestToken
-      ? Promise.resolve(guestToken)
-      : (making.current ??= client.widgetSession.guest.mutate({}, alone).then(
-          ({ token: made }) => {
-            if (made) {
-              guestTokens.write(projectSlug, made);
-              setMadeGuest(made);
-            }
-            return made;
-          },
-          // Failed (the network, the server): nothing's sent (see `vote`, and the form's); the next try asks again.
-          () => {
-            making.current = null;
-            return null;
-          },
-        ));
+    (making.current ??= guestTokenFor(projectSlug, () => client.widgetSession.guest.mutate({}, alone).then(({ token: made }) => made))
+      // Failed (the network, the server): nothing's sent (see `vote`, and the form's); the next try asks again.
+      .catch(() => null)
+      .finally(() => {
+        making.current = null;
+      }));
   // Each call as the page's person (their token), else as their guest's token where they have one.
   const as = (guestNow = guestToken) => widgetCall(token, token ? null : guestNow);
   // Nobody's signed in (as far as the page said, or didn't within its time), and guests are welcome: they act as one.
@@ -434,9 +393,16 @@ export function WidgetFeedback({
               <li key={idea.id} className="flex items-center gap-3 py-3">
                 {voteFor(idea)}
                 <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-                  <a href={link(postPath(idea))} target="_blank" rel="noreferrer" lang={team} className="font-medium break-words hover:underline">
-                    {idea.title}
-                  </a>
+                  {/* Held: its page on the portal is only theirs where they're this guest, which a new tab isn't. */}
+                  {idea.held ? (
+                    <span lang={team} className="font-medium break-words">
+                      {idea.title}
+                    </span>
+                  ) : (
+                    <a href={link(postPath(idea))} target="_blank" rel="noreferrer" lang={team} className="font-medium break-words hover:underline">
+                      {idea.title}
+                    </a>
+                  )}
                   {/* Where it stands, once that says something: Trending's open ideas leave it out (most are). */}
                   {idea.held && <HeldBadge />}
                   {(mine || idea.status !== "OPEN") && (

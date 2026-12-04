@@ -11,6 +11,12 @@ export const BASE_HEADER = "x-tuti-base";
  * currentReader (server/portal-access.ts) shows the team the page as people signed out see it.
  */
 export const PREVIEW = { param: "preview", value: "signed-out", header: "x-tuti-preview" } as const;
+/**
+ * The widget's panel (/widget): its page's request (set by proxy.ts) and every call from it (the tRPC client) say so, so
+ * none of them is the reader cookie's guest (server/guests.ts: the widget's guest is its guest token's only). Trusted from
+ * the browser: it can only ever show less.
+ */
+export const WIDGET_PANEL = { header: "x-tuti-widget", value: "1" } as const;
 
 /** "Preview as a reader": page `path` on the portal (`portal`: its address) as people signed out see it. */
 export const previewUrl = ({ portal }: { portal: string }, path: string) => `${portal}${path}?${new URLSearchParams({ [PREVIEW.param]: PREVIEW.value })}`;

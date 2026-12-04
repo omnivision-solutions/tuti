@@ -3817,6 +3817,7 @@ test("on a public portal, an announcement for some reader groups lights the laun
 });
 
 test("with guests on, a visitor nobody signed in votes and posts from the widget as a guest, and sees their held post waiting", async ({ browser }, testInfo) => {
+  test.setTimeout(60_000);
   const checkpoint = checkpoints(testInfo);
   const slug = `e2e-${randomUUID().slice(0, 8)}`;
   const owner = await signUp(browser, APP_URL, "Olive Owner");
@@ -3858,6 +3859,9 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(panel.getByText("Sent for approval")).toBeVisible();
   const offline = ideas.getByRole("listitem").filter({ hasText: "Offline mode" });
   await expect(offline.getByText("Waiting for approval")).toBeVisible();
+  // Not a link: on the portal, in a new tab, they aren't this guest, so its page isn't theirs to open.
+  await expect(offline).toContainText("Offline mode");
+  await expect(offline.getByRole("link")).toHaveCount(0);
   await checkpoint(visitor, "widget-held-post", { toasts: false });
   // Mine: what they posted and voted for.
   await panel.getByRole("button", { name: "Mine", exact: true }).click();
@@ -3904,5 +3908,36 @@ test("with guests on, a visitor nobody signed in votes and posts from the widget
   await expect(darkMode.getByRole("button", { name: "Remove vote (2 votes)" })).toBeVisible();
   const [author] = await query(`SELECT u.name FROM post p JOIN "user" u ON u.id = p."authorId" WHERE p.title = 'Offline mode' AND p."projectId" = (SELECT id FROM project WHERE slug = $1)`, [slug]);
   expect(author).toEqual({ name: "Sam from Acme" });
+
+  // The page signs Sam out: their guest is the account's now, so the next vote asks again.
+  await visitor.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => null): void } }).Tuti.identify(() => null));
+  await expect(panel.getByText("Posting as Sam from Acme")).toBeHidden();
+  await darkMode.getByRole("button", { name: "Upvote (2 votes)" }).click();
+  const askedAgain = panel.getByRole("dialog", { name: "Vote as a guest" });
+  await expect(askedAgain).toBeVisible();
+  const votedAgain = visitor.waitForResponse((response) => callsTrpc(response.request(), "votes.set"));
+  await askedAgain.getByRole("button", { name: "Upvote" }).click();
+  expect((await votedAgain).ok()).toBe(true);
+
+  // Signed in and straight out again, before the signed-in list comes (held here): asked again all the same.
+  let releaseLists!: () => void;
+  const listsReleased = new Promise<void>((resolve) => (releaseLists = resolve));
+  await visitor.route(PANEL_CALLS, async (route) => {
+    if (callsTrpc(route.request(), "widgetIdeas.list")) {
+      await listsReleased;
+    }
+    await route.fallback();
+  });
+  await visitor.evaluate((path) => (window as unknown as { Tuti: { identify(getToken: () => Promise<string>): void } }).Tuti.identify(() => fetch(path).then((r) => r.text())), `/token/${slug}`);
+  await expect(panel.getByText("Posting as Sam from Acme")).toBeVisible();
+  await visitor.evaluate(() => (window as unknown as { Tuti: { identify(getToken: () => null): void } }).Tuti.identify(() => null));
+  await expect(panel.getByText("Posting as Sam from Acme")).toBeHidden();
+  releaseLists();
+  await visitor.unroute(PANEL_CALLS);
+  // A new guest again: Trending, no Mine (theirs went to the account), and the vote asks.
+  const upvote = darkMode.getByRole("button", { name: /^Upvote/ });
+  await expect(upvote).toBeVisible();
+  await upvote.click();
+  await expect(askedAgain).toBeVisible();
   await Promise.all([visitor.context().close(), other.context().close()]);
 });

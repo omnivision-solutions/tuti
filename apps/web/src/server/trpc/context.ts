@@ -2,6 +2,7 @@ import { prisma, type TeamRole } from "@tuti/db";
 import { isLanguage, type Language } from "@tuti/shared";
 
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
+import { WIDGET_PANEL } from "@/lib/portal-base";
 import { READER_COOKIE } from "@/lib/reader-cookie";
 
 import type { OperationError } from "../operations/define";
@@ -48,6 +49,11 @@ export type TrpcContext = {
    * or in the widget without a visitor token (server/guests.ts). A cookie, so a mutation with it comes from the page's own site.
    */
   guestCookie?: string;
+  /**
+   * From the widget's panel (WIDGET_PANEL): `guestCookie` is never the guest it acts or reads as (its guest token is),
+   * only one its sign-in hands over.
+   */
+  widgetPanel?: true;
   /** Each project's membership, read once per request however many procedures ask (keyed by slug). */
   memberships: Map<string, Promise<{ projectId: string; role: TeamRole } | null>>;
   /**
@@ -56,6 +62,9 @@ export type TrpcContext = {
    */
   unreadable?: OperationError;
 };
+
+/** Whether the request says it's from the widget's panel (WIDGET_PANEL). */
+export const fromWidgetPanel = (headers: Headers) => headers.get(WIDGET_PANEL.header) === WIDGET_PANEL.value;
 
 /** A request's cookies, read by name. */
 function cookieJar(headers: Headers): (name: string) => string | undefined {
@@ -171,7 +180,7 @@ async function whoCalls(headers: Headers, refresh: boolean): Promise<TrpcContext
     : person && { kind: "visitor", token: person.token };
   // Signed out (with or without the widget's visitor token): a widget's sign-in hands over the guest either finds.
   const guestCookie = who?.kind === "session" ? undefined : readerCookie(headers);
-  return { who, reader, sameSite: fromOwnSite(headers), memberships, ...(guestCookie && { guestCookie }) };
+  return { who, reader, sameSite: fromOwnSite(headers), memberships, ...(guestCookie && { guestCookie }), ...(fromWidgetPanel(headers) && { widgetPanel: true as const }) };
 }
 
 /**

@@ -31,8 +31,11 @@ export type Actor =
        * cookie. Acting as one only where the operation takes guests and the project has them on (authorize).
        */
       guest?: string;
-      /** `guest` is by the reader cookie, not a token the widget sent (the widget's list goes by its token only). */
-      guestByCookie?: true;
+      /**
+       * The portal's reader cookie's guest, where `guest` is the widget's guest token's: the widget's sign-in hands over
+       * both (widgetSession.signIn), as both are the browser's.
+       */
+      cookieGuest?: string;
     };
 export type ApiKeyActor = Extract<Actor, { kind: "apiKey" }>;
 

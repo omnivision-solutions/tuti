@@ -149,10 +149,11 @@ export async function projectOf(ctx: TrpcContext, slug: string | undefined, acce
       return { actor: { kind: "user", userId: who.userId, viaWidget: true } as Actor, projectId: project.id, role: null, mayRead: mayRead(project.id) };
     }
     const hash = who?.kind === "visitor" ? visitorHash(project.id, who.token) : null;
-    // The guest they'd be (server/guests.ts): by the widget's visitor or guest token, else the portal's reader cookie.
-    const byToken = who?.kind === "visitor" ? (hash ?? guestTokenKey(project.id, who.token) ?? undefined) : undefined;
-    const guest = byToken ?? (who?.kind === "visitor" ? undefined : readerGuestKey(ctx.guestCookie));
-    let actor: Actor = { kind: "visitor", visitorHash: hash, ...(guest && { guest }), ...(guest && !byToken && { guestByCookie: true as const }) };
+    // The guest they'd be (server/guests.ts): by the widget's visitor or guest token, else the portal's reader cookie (never
+    // from the widget's panel: its guest is its token's).
+    const guest =
+      who?.kind === "visitor" ? (hash ?? guestTokenKey(project.id, who.token) ?? undefined) : ctx.widgetPanel ? undefined : readerGuestKey(ctx.guestCookie);
+    let actor: Actor = { kind: "visitor", visitorHash: hash, ...(guest && { guest }) };
     if (who?.kind === "widget") {
       const userId = await widgetTokenUser(project.id, who.token);
       if (!userId && !readers) {

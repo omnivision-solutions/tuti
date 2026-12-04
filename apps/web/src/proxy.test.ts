@@ -154,6 +154,16 @@ test("“Preview as a reader”: only a portal page's own ?preview=signed-out as
   expect(await preview("/docs/billing?preview=yes", { "x-tuti-preview": "signed-out" })).toBe("");
 });
 
+test("the widget's panel: its page's own request says so, never another page's, whatever the request sends", async () => {
+  const panel = async (path: string, headers: Record<string, string> = {}) =>
+    (await proxy(new NextRequest(`http://acme.tuti.example${path}`, { headers: { host: "acme.tuti.example", ...headers } }))).headers.get(
+      "x-middleware-request-x-tuti-widget",
+    );
+  expect(await panel("/widget?tab=feedback")).toBe("1");
+  expect(await panel("/feedback/ideas")).toBe("");
+  expect(await panel("/feedback/ideas", { "x-tuti-widget": "1" })).toBe("");
+});
+
 test("Customize's preview: a portal page with its param (kept on the links it follows) or framed, never a header the request sends", async () => {
   const customizing = async (path: string, headers: Record<string, string> = {}) =>
     (await proxy(new NextRequest(`http://acme.tuti.example${path}`, { headers: { host: "acme.tuti.example", ...headers } }))).headers.get(

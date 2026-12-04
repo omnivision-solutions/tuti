@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { alone, TrpcProvider, useTRPCClient } from "@/components/trpc";
 import { PAGE_LANGUAGE_HEADER } from "@/lib/language-addresses";
-import { PREVIEW } from "@/lib/portal-base";
+import { PREVIEW, WIDGET_PANEL } from "@/lib/portal-base";
 
 /** The app's tRPC client says the page's language on a language's address (a save there keeps it as the reader's), and a reader preview. */
 
@@ -55,6 +55,14 @@ test("a call from a page previewed as a reader (?preview=signed-out) says so; fr
   expect((await sentFrom("/de/docs?preview=signed-out")).get(PREVIEW.header)).toBe(PREVIEW.value);
   expect((await sentFrom("/docs/billing")).has(PREVIEW.header)).toBe(false);
   expect((await sentFrom("/docs/billing?preview=other")).has(PREVIEW.header)).toBe(false);
+});
+
+test("a call from the widget's panel says so (never the reader cookie's guest), in a language too; from any other page, nothing", async () => {
+  expect((await sentFrom("/widget")).get(WIDGET_PANEL.header)).toBe(WIDGET_PANEL.value);
+  expect((await sentFrom("/de/widget?tab=feedback")).get(WIDGET_PANEL.header)).toBe(WIDGET_PANEL.value);
+  expect((await sentFrom("/portal/widget", false, "/portal")).get(WIDGET_PANEL.header)).toBe(WIDGET_PANEL.value);
+  expect((await sentFrom("/feedback/ideas")).has(WIDGET_PANEL.header)).toBe(false);
+  expect((await sentFrom("/docs/widget")).has(WIDGET_PANEL.header)).toBe(false);
 });
 
 test("a call sent `alone` (the widget's sign-in) goes in a request of its own, never batched with another made in the same tick", async () => {

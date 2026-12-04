@@ -71,10 +71,10 @@ export const widgetSignIn = defineOperation({
     if ("error" in verified) {
       return { person: null, refused: "Couldn't sign you in" };
     }
-    // Signed in from the browser a guest was in (the widget's reader cookie, or its visitor token where it sent one):
+    // Signed in from the browser a guest was in (its reader cookie, and the widget's guest or visitor token where it sent one):
     // what the guest did becomes theirs. Only that browser's: the cookie and the token are its own.
     if (actor.kind === "visitor") {
-      for (const key of new Set([actor.guest, actor.visitorHash ?? undefined])) {
+      for (const key of new Set([actor.guest, actor.cookieGuest, actor.visitorHash ?? undefined])) {
         await handOverGuests(key, verified.userId, { projectId: project.id });
       }
     }
@@ -147,9 +147,8 @@ export const listWidgetIdeas = defineOperation({
     const { actor, projectId } = context;
     // Not by their guest key: a first visit's panel has no token yet (widgetSession.guest makes it on their first action).
     const guests = actor.kind === "visitor" && !actor.staleWidget && (await guestsOn(projectId));
-    // Only by the widget's token: it acts by that, so it never reads as the portal's cookie's guest.
-    const reader = actor.kind === "visitor" && actor.guestByCookie ? { ...context, actor: { kind: "visitor" as const, visitorHash: actor.visitorHash } } : context;
-    return { ideas: await ideasFor(reader.actor, projectId, mine), guests, guest: guests && !!(await existingGuest(reader)) };
+    // As the widget's guest token's guest only: the panel says it's the panel (WIDGET_PANEL), so never the cookie's.
+    return { ideas: await ideasFor(actor, projectId, mine), guests, guest: guests && !!(await existingGuest(context)) };
   },
 });
 

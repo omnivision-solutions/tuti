@@ -8,7 +8,7 @@ import { languageFrom } from "@/lib/language-addresses";
 
 import { type Operation, OperationError } from "../operations/define";
 import { getSession } from "../session";
-import { readerCookie, readerCookies, sessionContext, type TrpcContext } from "./context";
+import { fromWidgetPanel, readerCookie, readerCookies, sessionContext, type TrpcContext } from "./context";
 import { createCallerFactory } from "./init";
 import { appRouter } from "./router";
 
@@ -79,7 +79,12 @@ async function pageContext(): Promise<TrpcContext> {
   const session = await getSession();
   // Signed out: the guest they'd be (server/guests.ts), so a board shows them their own posts and votes.
   const guestCookie = session ? undefined : readerCookie(said);
-  return { ...sessionContext(session, readerCookies(said)), ...(guestCookie && { guestCookie }), ...(language && { pageLanguage: language }) };
+  return {
+    ...sessionContext(session, readerCookies(said)),
+    ...(guestCookie && { guestCookie }),
+    ...(language && { pageLanguage: language }),
+    ...(fromWidgetPanel(said) && { widgetPanel: true as const }),
+  };
 }
 
 export const serverCaller = cache(async (signIn = "/app/auth/sign-in") => {
