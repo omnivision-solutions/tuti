@@ -1,4 +1,4 @@
-import { Prisma, prisma } from "@tuti/db";
+import { type PostVisibility, Prisma, prisma } from "@tuti/db";
 import {
   type Ai,
   complete,
@@ -21,7 +21,7 @@ import { boardNames } from "./portal-labels";
 import { createPostAlong, MAX_POST_TITLE } from "./operations/create";
 import { type Context, OperationError, runOperation } from "./operations/define";
 import { setVote } from "./operations/more";
-import { PORTAL_BOARDS, SIGNED_OUT_VIEWER, visiblePostsSql } from "./post-visibility";
+import { canSeePost, PORTAL_BOARDS, SIGNED_OUT_VIEWER, visiblePostsSql } from "./post-visibility";
 
 /**
  * The AI turns chat requests into votes (docs/plan.md, "Level with UserJot", AV1): in its turn in the widget's Messages,
@@ -100,7 +100,8 @@ async function sayer(projectId: string, languages: (string | null)[]) {
   const t = createTranslator({ locale: language, messages: MESSAGES[language], namespace: "widget" });
   const named = await boardNames({ language, defaultLanguage: project.language });
   return {
-    say: (key: "chatVoteOffer" | "chatPostOffer" | "chatVoted" | "chatPosted" | "chatPostHeld", values: { title: string; board: string }) => t(key, values),
+    say: (key: "chatVoteOffer" | "chatPostOffer" | "chatVoted" | "chatPosted" | "chatPostHeld" | "chatVotedQuietly" | "chatPostedQuietly", values?: { title: string; board: string }) =>
+      t(key, values),
     boardName: (board: { name: string; description: string | null; translations: unknown }) => named(board).name,
   };
 }
@@ -187,9 +188,9 @@ const CLAIM_MS = 2 * 60_000;
  * portal's limits, spam check and hold apply and only someone who may vote or post there can. Then it's finished (finish):
  * the conversation linked to the post and the AI saying so. The card is claimed first, so presses at once do it once, and
  * a new post marks it done in the post's own transaction, so a card makes one post however it's pressed; a press on a
- * card done finishes what's left (a finish that failed) and answers as done. Returns the post's number.
+ * card done finishes what's left (a finish that failed) and answers as done. Returns the post's number, where they may see it (finish).
  */
-export async function confirmCard(context: Context, conversationId: string, messageId: string): Promise<{ postNumber: number }> {
+export async function confirmCard(context: Context, conversationId: string, messageId: string): Promise<{ postNumber: number | null }> {
   const [claimed] = await prisma.$queryRaw<{ aiCard: StoredCard }[]>`
     UPDATE conversation_message SET "aiCard" = "aiCard" || jsonb_build_object('claimedAt', now())
     WHERE id = ${messageId} AND "conversationId" = ${conversationId} AND author = 'AI' AND "aiCard" IS NOT NULL
@@ -232,12 +233,15 @@ export async function confirmCard(context: Context, conversationId: string, mess
 
 /**
  * Finishes a card done: the conversation linked to its post, a new post's tags, and the AI's line saying so (`told`), once.
- * Every step may run again (a finish that failed is finished by the next press); none runs twice.
+ * Every step may run again (a finish that failed is finished by the next press); none runs twice. The post is the one
+ * its vote or post went to, or the one that was merged into since; the line names it, and its board, only where the
+ * person may still see it (canSeePost, never a Team only board): else, or with no post left, a line naming nothing.
+ * Returns the post's number where they may see it.
  */
-async function finish(context: Context, conversationId: string, messageId: string): Promise<{ postNumber: number }> {
+async function finish(context: Context, conversationId: string, messageId: string): Promise<{ postNumber: number | null }> {
   const { projectId } = context;
   const [conversation] = await prisma.$queryRaw<{ language: string | null }[]>`SELECT "language" FROM "conversation" WHERE "id" = ${conversationId}`;
-  const { say } = await sayer(projectId, [conversation?.language ?? null, context.pageLanguage ?? null]);
+  const { say, boardName } = await sayer(projectId, [conversation?.language ?? null, context.pageLanguage ?? null]);
   return prisma.$transaction(async (tx) => {
     // The conversation, then the card: one finish at a time.
     const [locked] = await tx.$queryRaw<{ number: number; userId: string | null; visitorHash: string | null; email: string | null }[]>`
@@ -245,36 +249,50 @@ async function finish(context: Context, conversationId: string, messageId: strin
     const [message] = await tx.$queryRaw<{ aiCard: StoredCard }[]>`SELECT "aiCard" FROM conversation_message WHERE id = ${messageId} FOR UPDATE`;
     const card = message!.aiCard;
     // The post, held till this commits (a merge waits for it, as for conversations.linkPost); merged meanwhile, the post
-    // it went into, as a merge moves the links and tags it had. Deleted meanwhile, nothing to link or say.
-    let post: { id: string; number: number; title: string; heldAt: Date | null } | null = null;
+    // it went into, as a merge moves the links and tags it had. Deleted meanwhile (or merged on past MERGES), none.
+    type Row = { id: string; number: number; title: string; authorId: string; visibility: PostVisibility; heldAt: Date | null; duplicateOfId: string | null; boardId: string };
+    let post: Row | null = null;
     let next = card.done?.postId ?? null;
-    for (let hops = 0; next && hops < 10; hops++) {
-      const [row] = await tx.$queryRaw<{ id: string; number: number; title: string; heldAt: Date | null; duplicateOfId: string | null }[]>`
-        SELECT id, number, title, "heldAt", "duplicateOfId" FROM post WHERE id = ${next} FOR SHARE`;
+    for (let hops = 0; next && hops < MERGES; hops++) {
+      const [row] = await tx.$queryRaw<Row[]>`
+        SELECT id, number, title, "authorId", visibility, "heldAt", "duplicateOfId", "boardId" FROM post WHERE id = ${next} FOR SHARE`;
       next = row?.duplicateOfId ?? null;
       post = row && !next ? row : null;
     }
-    if (card.told || !locked || !post) {
-      return { postNumber: post?.number ?? 0 };
+    const board = post ? await tx.board.findUnique({ where: { id: post.boardId }, select: { name: true, description: true, translations: true, off: true, postVisibility: true } }) : null;
+    // Their own new post they see as its author; a post they voted for, or one merged into since, as anyone reading the portal.
+    const own = card.kind === "post" && post?.id === card.done?.postId;
+    const seen = !!post && !!board && board.postVisibility !== "TEAM" && canSeePost({ team: false, userId: own ? post.authorId : null }, { ...post, board });
+    const shown = { postNumber: seen ? post!.number : null };
+    if (card.told || !locked) {
+      return shown;
     }
     await tx.$executeRaw`UPDATE conversation_message SET "aiCard" = ("aiCard" - 'claimedAt') || '{"told": true}'::jsonb WHERE id = ${messageId}`;
-    if (card.kind === "post" && card.tagIds.length > 0) {
-      // The team's tags the AI picked (the person can't tag): those still there, held till this commits (as posts.setTags holds them).
-      const tags = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM post_tag WHERE "projectId" = ${projectId} AND id IN (${Prisma.join(card.tagIds)}) ORDER BY id FOR SHARE`;
-      await tx.postTagging.createMany({ data: tags.map((tag) => ({ postId: post.id, tagId: tag.id })), skipDuplicates: true });
+    if (post) {
+      if (card.kind === "post" && card.tagIds.length > 0) {
+        // The team's tags the AI picked (the person can't tag): those still there, held till this commits (as posts.setTags holds them).
+        const tags = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM post_tag WHERE "projectId" = ${projectId} AND id IN (${Prisma.join(card.tagIds)}) ORDER BY id FOR SHARE`;
+        await tx.postTagging.createMany({ data: tags.map((tag) => ({ postId: post.id, tagId: tag.id })), skipDuplicates: true });
+      }
+      // Linked whether or not they see it: the team does.
+      await tx.conversationPost.createMany({ data: { conversationId, postId: post.id }, skipDuplicates: true });
     }
-    await tx.conversationPost.createMany({ data: { conversationId, postId: post.id }, skipDuplicates: true });
     const [{ last }] = await tx.$queryRaw<[{ last: Date | null }]>`
       SELECT MAX("createdAt") AS last FROM "conversation_message" WHERE "conversationId" = ${conversationId}`;
     const at = new Date(Math.max(Date.now(), last ? last.getTime() + 1 : 0));
-    const body = say(card.kind === "vote" ? "chatVoted" : post.heldAt ? "chatPostHeld" : "chatPosted", { title: post.title, board: card.board });
+    const body = !seen
+      ? say(card.kind === "vote" ? "chatVotedQuietly" : "chatPostedQuietly")
+      : say(card.kind === "vote" ? "chatVoted" : post!.heldAt ? "chatPostHeld" : "chatPosted", { title: post!.title, board: boardName(board!) });
     await tx.conversationMessage.create({ data: { projectId, conversationId, author: "AI", authorId: null, channel: "WIDGET", body, followsCard: true, createdAt: at } });
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: at, activeAt: at } });
     await notifyInbox(tx, { projectId, conversationId, ...locked });
-    return { postNumber: post.number };
+    return shown;
   });
 }
+
+/** Merges a finish follows from a card's post, at most. */
+const MERGES = 10;
 
 /** Their vote for the card's post, as votes.set; its number. */
 async function vote(context: Context, card: Extract<AiCard, { kind: "vote" }>): Promise<number> {

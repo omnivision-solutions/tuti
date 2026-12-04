@@ -419,7 +419,7 @@ export async function widgetAskPerson(who: Person, number: number): Promise<Resu
  * They confirm the AI's card (`messageId`) in one of their conversations (chat-votes.ts: confirmCard, as the router's
  * caller, `context`): their vote or post. Anyone else's conversation is missing to them.
  */
-export async function widgetConfirmCard(context: Context, who: Person, number: number, messageId: string): Promise<Result<{ postNumber: number }>> {
+export async function widgetConfirmCard(context: Context, who: Person, number: number, messageId: string): Promise<Result<{ postNumber: number | null }>> {
   const conversation = await theirConversation(who, number);
   if (!conversation) {
     return { error: "Conversation not found" };

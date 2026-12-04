@@ -763,7 +763,9 @@
     "chatPostOffer": "Niemand heeft hier nog om gevraagd. Toevoegen aan {board} als ‘{title}’?",
     "chatVoted": "Klaar: je stem staat op ‘{title}’.",
     "chatPosted": "Klaar: ‘{title}’ staat in {board}.",
-    "chatPostHeld": "Klaar: ‘{title}’ komt in {board} zodra het team het goedkeurt."
+    "chatPostHeld": "Klaar: ‘{title}’ komt in {board} zodra het team het goedkeurt.",
+    "chatVotedQuietly": "Klaar: je stem is geteld.",
+    "chatPostedQuietly": "Klaar: het team heeft je verzoek."
   },
   "editor": {
     "formatting": "Opmaak",

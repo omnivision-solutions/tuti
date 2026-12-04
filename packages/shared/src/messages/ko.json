@@ -763,7 +763,9 @@
     "chatPostOffer": "아직 아무도 요청하지 않았어요. {board}에 “{title}”(으)로 추가할까요?",
     "chatVoted": "완료: “{title}”에 투표했어요.",
     "chatPosted": "완료: “{title}”이(가) {board}에 올라갔어요.",
-    "chatPostHeld": "완료: 팀이 승인하면 “{title}”이(가) {board}에 올라가요."
+    "chatPostHeld": "완료: 팀이 승인하면 “{title}”이(가) {board}에 올라가요.",
+    "chatVotedQuietly": "완료: 투표했어요.",
+    "chatPostedQuietly": "완료: 요청이 팀에 전달됐어요."
   },
   "editor": {
     "formatting": "서식",

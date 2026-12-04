@@ -763,7 +763,9 @@
     "chatPostOffer": "Nobody's asked for this yet. Add it to {board} as “{title}”?",
     "chatVoted": "Done: your vote is on “{title}”.",
     "chatPosted": "Done: “{title}” is on {board}.",
-    "chatPostHeld": "Done: “{title}” will be on {board} once the team approves it."
+    "chatPostHeld": "Done: “{title}” will be on {board} once the team approves it.",
+    "chatVotedQuietly": "Done: your vote is in.",
+    "chatPostedQuietly": "Done: the team has your request."
   },
   "editor": {
     "formatting": "Formatting",

@@ -763,7 +763,9 @@
     "chatPostOffer": "Nikt jeszcze o to nie prosił. Dodać do {board} jako „{title}”?",
     "chatVoted": "Gotowe: Twój głos jest przy „{title}”.",
     "chatPosted": "Gotowe: „{title}” jest w {board}.",
-    "chatPostHeld": "Gotowe: „{title}” pojawi się w {board}, gdy zespół to zatwierdzi."
+    "chatPostHeld": "Gotowe: „{title}” pojawi się w {board}, gdy zespół to zatwierdzi.",
+    "chatVotedQuietly": "Gotowe: Twój głos został oddany.",
+    "chatPostedQuietly": "Gotowe: zespół ma Twoją prośbę."
   },
   "editor": {
     "formatting": "Formatowanie",

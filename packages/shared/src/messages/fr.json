@@ -763,7 +763,9 @@
     "chatPostOffer": "Personne ne l’a encore demandé. L’ajouter à {board} sous le titre « {title} » ?",
     "chatVoted": "C’est fait : votre vote est sur « {title} ».",
     "chatPosted": "C’est fait : « {title} » est dans {board}.",
-    "chatPostHeld": "C’est fait : « {title} » apparaîtra dans {board} dès que l’équipe l’aura approuvé."
+    "chatPostHeld": "C’est fait : « {title} » apparaîtra dans {board} dès que l’équipe l’aura approuvé.",
+    "chatVotedQuietly": "C’est fait : votre vote est pris en compte.",
+    "chatPostedQuietly": "C’est fait : l’équipe a bien reçu votre demande."
   },
   "editor": {
     "formatting": "Mise en forme",

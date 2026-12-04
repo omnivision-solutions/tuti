@@ -230,6 +230,7 @@ export const confirmWidgetCard = defineOperation({
   method: "POST",
   scope: "write",
   input: z.object({ number, message: z.string().min(1).max(64) }),
-  output: z.object({ postNumber: z.number().int() }),
+  // Null where the post is gone, or they may no longer see it (merged into a private one, say).
+  output: z.object({ postNumber: z.number().int().nullable() }),
   run: async (context, { number, message }) => answered(await widgetConfirmCard(context, await here(context), number, message)),
 });

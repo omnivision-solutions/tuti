@@ -17,6 +17,7 @@ import { runAiTurn } from "./ai-turn";
 import { mailSubdomain } from "./inbound";
 import { createPostAlong } from "./operations/create";
 import { createArticle, publishArticle } from "./operations/docs";
+import type { Context } from "./operations/define";
 import { mergePost } from "./operations/manage";
 import { upsertProjectUser } from "./project-users";
 
@@ -290,6 +291,70 @@ test("a card's post merged between the vote and its finish: the conversation lin
   expect(await linked()).toEqual([2]);
   expect(await prisma.vote.count({ where: { postId: original!.id, userId } })).toBe(1);
   expect((await thread()).at(-1)!.body).toBe("Done: your vote is on “Night theme”.");
+});
+
+/**
+ * A vote card for "Dark mode" (#1) confirmed while the database refuses the conversation's link, so it's voted but not
+ * finished; then `meanwhile` (as the team), and the next press, whose answer is returned with the thread.
+ */
+async function votedThenFinished(meanwhile: (s: Awaited<ReturnType<typeof setup>> & { team: Context }) => Promise<unknown>) {
+  const setUp = await setup();
+  const { project, owner, ask, thread, confirm, conversation } = setUp;
+  const post = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: 1, title: "Dark mode", body: "" } });
+  await prisma.project.update({ where: { id: project.id }, data: { postCount: 1 } });
+  model.embeddings.setVector("Dark mode", along(0.9));
+  await embedPosts([post]);
+  reads(0.9);
+  model.decide({ duplicate_0: { duplicate: 0.9, related: 0.05, different: 0.05 } }, REQUEST);
+  await ask();
+  const [, offer] = await thread();
+  await linksRefused((await conversation()).id, async () => expect(await confirm(offer!.id)).toHaveProperty("error"));
+  await meanwhile({ ...setUp, team: { actor: { kind: "user", userId: owner.id }, projectId: project.id } });
+  const pressed = await confirm(offer!.id);
+  return { ...setUp, pressed, offer: offer!, shown: await thread() };
+}
+
+test("merged since into a post they can't see, the card finishes without naming it: linked for the team", async () => {
+  const { pressed, shown, linked } = await votedThenFinished(async ({ project, owner, team }) => {
+    await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number: 2, title: "Secret roadmap", body: "", visibility: "PRIVATE" } });
+    await prisma.project.update({ where: { id: project.id }, data: { postCount: 2 } });
+    await call(mergePost, team, { number: 1, into: 2 });
+  });
+  expect(pressed).toEqual({ postNumber: null });
+  expect(await linked()).toEqual([2]);
+  expect(shown.at(-1)).toMatchObject({ body: "Done: your vote is in." });
+  expect(shown[1]!.card).toMatchObject({ done: true });
+  expect(JSON.stringify(shown)).not.toContain("Secret roadmap");
+});
+
+test("its post deleted since, the card still finishes, once, naming nothing", async () => {
+  const { pressed, shown, linked, confirm, offer, thread } = await votedThenFinished(({ project }) => prisma.post.deleteMany({ where: { projectId: project.id } }));
+  expect(pressed).toEqual({ postNumber: null });
+  expect(await linked()).toEqual([]);
+  expect(shown.at(-1)).toMatchObject({ body: "Done: your vote is in." });
+  expect(shown[1]!.card).toMatchObject({ done: true });
+  expect(await confirm(offer.id)).toEqual({ postNumber: null });
+  expect(await thread()).toHaveLength(shown.length);
+});
+
+test("a new post merged since into one on another board: the AI names that post and its board, translated", async () => {
+  const { project, owner, ask, thread, confirm, conversation, linked } = await setup();
+  reads(0.9);
+  model.reply("Dark mode", undefined, REQUEST);
+  await ask();
+  const [, offer] = await thread();
+  expect(offer!.card).toMatchObject({ kind: "post", board: "Feature requests" });
+  await linksRefused((await conversation()).id, async () => expect(await confirm(offer!.id)).toHaveProperty("error"));
+  // Their post is #1; the team merges it into #2, on another board (named in German there, the conversation's language).
+  const ideas = await prisma.board.create({ data: { projectId: project.id, slug: "ideas", name: "Ideas", translations: { de: { name: "Ideen", auto: false, source: null } } } });
+  await prisma.post.create({ data: { projectId: project.id, boardId: ideas.id, authorId: owner.id, number: 2, title: "Night theme", body: "" } });
+  await prisma.project.update({ where: { id: project.id }, data: { postCount: 2 } });
+  await prisma.conversation.update({ where: { id: (await conversation()).id }, data: { language: "de" } });
+  await call(mergePost, { actor: { kind: "user", userId: owner.id }, projectId: project.id }, { number: 1, into: 2 });
+
+  expect(await confirm(offer!.id)).toEqual({ postNumber: 2 });
+  expect(await linked()).toEqual([2]);
+  expect((await thread()).at(-1)!.body).toBe("Erledigt: „Night theme“ ist jetzt in Ideen.");
 });
 
 test("the vote card never offers a post the person can't see: private, held, merged, on a board turned off or Team only", async () => {
