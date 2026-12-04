@@ -2,7 +2,7 @@
 
 import { XIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { type TransitionStartFunction, useEffect, useRef, useState } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
@@ -31,13 +31,25 @@ type CsvFile = Read & { name: string };
  * mapped (imports.csvMapping: the AI's or by the columns' names) as a table of choices the team corrects; Start import
  * sends them with their mappings (imports.start). A refusal naming a file ("The posts file: …") shows under that file.
  */
-export function CsvImport({ projectSlug, onStarted, again }: { projectSlug: string; onStarted: (id: string) => void; again: boolean }) {
+export function CsvImport({
+  projectSlug,
+  onStarted,
+  again,
+  pending,
+  startTransition,
+}: {
+  projectSlug: string;
+  onStarted: (id: string) => void;
+  again: boolean;
+  /** The screen's transition, so its tools can't be switched while a start is checked. */
+  pending: boolean;
+  startTransition: TransitionStartFunction;
+}) {
   const router = useRouter();
   const trpc = useTRPCClient();
   const [files, setFiles] = useState<Partial<Record<Kind, CsvFile>>>({});
   const [publicPosts, setPublicPosts] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
   // A refused file's input, focused once the start is over (it's off till then).
   const refused = useRef<Kind | null>(null);
   useEffect(() => {
@@ -57,6 +69,9 @@ export function CsvImport({ projectSlug, onStarted, again }: { projectSlug: stri
       return;
     }
     setError(null);
+    if (!file.name.toLowerCase().endsWith(".csv")) {
+      return set(kind, { name: file.name, state: "error", error: "Choose a .csv file." });
+    }
     set(kind, { name: file.name, state: "reading" });
     const read = async (): Promise<Read> => {
       const uploaded = await uploadFile(trpc, projectSlug, file);
