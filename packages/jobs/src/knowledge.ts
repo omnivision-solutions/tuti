@@ -23,8 +23,8 @@ export const MAX_KNOWLEDGE_PAGES = 200;
 /** A file's largest size. */
 export const MAX_KNOWLEDGE_FILE_BYTES = 10 * 1024 * 1024;
 /**
- * The files read, by extension: what uploads take (UPLOAD_FILE_TYPES) and is text. PDF waits for a PDF text library;
- * HTML is read too, though uploads don't take it yet.
+ * The files read, by extension: what uploads take (UPLOAD_FILE_TYPES) and is text.
+ * HTML is read too, though uploads don't take it.
  */
 export const KNOWLEDGE_FILE_TYPES = ["txt", "md", "csv", "html"];
 /** How often a website is read again. */
