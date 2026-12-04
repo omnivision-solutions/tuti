@@ -583,8 +583,9 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   await expect(editor).toBeHidden();
   await expect(widget.getByLabel("Title")).toBeVisible();
   await picker.setInputFiles(image);
-  // It opens on the blur.
+  // It opens on the blur; the post waits until it's added.
   await expect(editor.getByRole("button", { name: "Blur" })).toHaveAttribute("aria-pressed", "true");
+  await expect(widget.getByRole("button", { name: "Submit post" })).toBeDisabled();
   const drag = async (from: [number, number], to: [number, number]) => {
     const box = (await editor.locator("canvas").boundingBox())!;
     await visitor.mouse.move(box.x + box.width * from[0], box.y + box.height * from[1]);
@@ -599,6 +600,7 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   await checkpoint(visitor, "widget-screenshot-editor");
   await editor.getByRole("button", { name: "Add" }).click();
   await expect(widget.getByRole("img", { name: "Screenshot" })).toBeVisible();
+  await expect(widget.getByRole("button", { name: "Remove Screenshot" })).toBeFocused();
   await widget.getByRole("button", { name: "Submit post" }).click();
   await expect(widget.getByText("Feedback posted")).toBeVisible();
   await expect(widget.getByRole("img", { name: "Screenshot" })).toHaveCount(0);
@@ -606,7 +608,7 @@ test("someone a customer's site signs in attaches an image to a post from the wi
   // On the portal, the post shows it.
   await owner.goto(`${portalUrl(slug)}/feedback/feature-requests`);
   await owner.getByRole("link", { name: "The chart is cut off" }).click();
-  const shown = owner.getByRole("main").locator("figure.rich-image img");
+  const shown = owner.getByRole("main").locator("figure.rich-image").getByRole("img", { name: "Screenshot" });
   await expect.poll(() => shown.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await checkpoint(owner, "portal-post-with-screenshot");
 });

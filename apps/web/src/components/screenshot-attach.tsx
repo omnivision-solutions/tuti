@@ -50,7 +50,7 @@ async function captureTab(): Promise<Source> {
  * "Attach a screenshot" in the widget's post form: the tab captured (or, where it can't be, "Attach an image"), marked
  * up with a blur, a box or an arrow, then kept as `shot` until the post goes.
  */
-export function ScreenshotAttach({ shot, onShot }: { shot: Shot | null; onShot: (shot: Shot | null) => void }) {
+export function ScreenshotAttach({ shot, onShot, onEditing }: { shot: Shot | null; onShot: (shot: Shot | null) => void; onEditing: (editing: boolean) => void }) {
   const t = useTranslations("widget");
   const capture = useCanCapture();
   // Refused or not allowed here (an older loader's frame, a site's own policy): a file instead.
@@ -58,76 +58,95 @@ export function ScreenshotAttach({ shot, onShot }: { shot: Shot | null; onShot: 
   const [source, setSource] = useState<Source | null>(null);
   const [error, setError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  // Where the focus goes once the control in use is gone: the preview's Remove after Add, else the attach button.
+  const focusAfter = useRef<string | null>(null);
+  // While the editor's open the post waits (Submit post off): a screenshot not yet added would be left out.
+  const edit = (next: Source | null, focus?: string) => {
+    focusAfter.current = focus ?? null;
+    setSource(next);
+    onEditing(!!next);
+  };
 
   // Each preview's address goes once it's replaced or removed.
   useEffect(() => () => void (shot && URL.revokeObjectURL(shot.url)), [shot]);
+  useEffect(() => {
+    const focus = focusAfter.current;
+    focusAfter.current = null;
+    if (focus) {
+      root.current?.querySelector<HTMLElement>(focus)?.focus();
+    }
+  }, [source, shot]);
 
-  if (source) {
-    return (
-      <ScreenshotEditor
-        source={source}
-        onCancel={() => setSource(null)}
-        onDone={(blob) => {
-          setSource(null);
-          onShot({ blob, url: URL.createObjectURL(blob) });
-        }}
-      />
-    );
-  }
-  if (shot) {
-    return (
-      <div className="relative w-fit">
-        {/* eslint-disable-next-line @next/next/no-img-element -- a local preview (an object URL), not a served image. */}
-        <img src={shot.url} alt={t("screenshot")} className="max-h-32 rounded-md border" />
-        <Button type="button" size="icon-xs" variant="secondary" aria-label={t("removeFile", { name: t("screenshot") })} className="absolute top-1 right-1" onClick={() => onShot(null)}>
-          <XIcon aria-hidden />
-        </Button>
-      </div>
-    );
-  }
+  const remove = () => {
+    focusAfter.current = "button";
+    onShot(null);
+  };
+
   return (
-    // The ghost buttons' icons in line with the text above.
-    <div className="-ml-2.5 flex flex-wrap items-center gap-2">
-      {capture && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={async () => {
-            setError(null);
-            await captureTab().then(setSource, () => setCaptureFailed(true));
+    <div ref={root}>
+      {source ? (
+        <ScreenshotEditor
+          source={source}
+          onCancel={() => edit(null, "button")}
+          onDone={(blob) => {
+            edit(null, "[data-remove]");
+            onShot({ blob, url: URL.createObjectURL(blob) });
           }}
-        >
-          <CameraIcon aria-hidden />
-          {t("attachScreenshot")}
-        </Button>
+        />
+      ) : shot ? (
+        <div className="relative w-fit">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a local preview (an object URL), not a served image. */}
+          <img src={shot.url} alt={t("screenshot")} className="max-h-32 rounded-md border" />
+          <Button type="button" size="icon-xs" variant="secondary" aria-label={t("removeFile", { name: t("screenshot") })} data-remove className="absolute top-1 right-1" onClick={remove}>
+            <XIcon aria-hidden />
+          </Button>
+        </div>
+      ) : (
+        // The ghost buttons' icons in line with the text above.
+        <div className="-ml-2.5 flex flex-wrap items-center gap-2">
+          {capture && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={async () => {
+                setError(null);
+                await captureTab().then((captured) => edit(captured), () => setCaptureFailed(true));
+              }}
+            >
+              <CameraIcon aria-hidden />
+              {t("attachScreenshot")}
+            </Button>
+          )}
+          {(!capture || captureFailed) && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => picker.current?.click()}>
+              <ImageIcon aria-hidden />
+              {t("attachImage")}
+            </Button>
+          )}
+          <input
+            ref={picker}
+            type="file"
+            hidden
+            aria-label={t("attachImage")}
+            accept={UPLOAD_IMAGE_TYPES.join(",")}
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) {
+                return;
+              }
+              setError(null);
+              await createImageBitmap(file).then(
+                (image) => edit({ image, width: image.width, height: image.height }),
+                () => setError(t("couldntOpenImage")),
+              );
+            }}
+          />
+          {error && <p className="basis-full pl-2.5 text-sm text-destructive">{error}</p>}
+        </div>
       )}
-      {(!capture || captureFailed) && (
-        <Button type="button" variant="ghost" size="sm" onClick={() => picker.current?.click()}>
-          <ImageIcon aria-hidden />
-          {t("attachImage")}
-        </Button>
-      )}
-      <input
-        ref={picker}
-        type="file"
-        hidden
-        aria-label={t("attachImage")}
-        accept={UPLOAD_IMAGE_TYPES.join(",")}
-        onChange={async (event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (!file) {
-            return;
-          }
-          setError(null);
-          await createImageBitmap(file).then(
-            (image) => setSource({ image, width: image.width, height: image.height }),
-            () => setError(t("couldntOpenImage")),
-          );
-        }}
-      />
-      {error && <p className="basis-full pl-2.5 text-sm text-destructive">{error}</p>}
     </div>
   );
 }
@@ -158,7 +177,9 @@ function ScreenshotEditor({ source, onCancel, onDone }: { source: Source; onCanc
     }
   }, [source, marks, draft]);
 
-  const at = (event: React.PointerEvent<HTMLCanvasElement>) => toImage(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect(), size);
+  // From its content's corner (inside its border), at the size it's shown.
+  const at = ({ nativeEvent, currentTarget }: React.PointerEvent<HTMLCanvasElement>) =>
+    toImage(nativeEvent.offsetX, nativeEvent.offsetY, { left: 0, top: 0, width: currentTarget.clientWidth, height: currentTarget.clientHeight }, size);
 
   return (
     <div
@@ -190,7 +211,8 @@ function ScreenshotEditor({ source, onCancel, onDone }: { source: Source; onCanc
         width={size.width}
         height={size.height}
         aria-label={t("screenshot")}
-        className="h-auto w-full cursor-crosshair touch-none rounded-md border"
+        // Within the panel's height too (keeping its shape), so Add stays in reach on a phone: touches on it draw, never scroll.
+        className="h-auto max-h-[60dvh] w-auto max-w-full cursor-crosshair touch-none self-center rounded-md border"
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId);
           const point = at(event);
@@ -217,8 +239,12 @@ function ScreenshotEditor({ source, onCancel, onDone }: { source: Source; onCanc
           size="sm"
           disabled={!!draft}
           onClick={() =>
-            // WebP where the browser writes it (smaller), else PNG.
-            canvas.current?.toBlob((blob) => blob && onDone(blob), "image/webp", 0.9)
+            // WebP where the browser writes it, else JPEG (Safari's PNG of a photo can pass the upload's size cap).
+            canvas.current?.toBlob(
+              (blob) => (blob?.type === "image/webp" ? onDone(blob) : canvas.current?.toBlob((jpeg) => jpeg && onDone(jpeg), "image/jpeg", 0.9)),
+              "image/webp",
+              0.9,
+            )
           }
         >
           {t("addScreenshot")}

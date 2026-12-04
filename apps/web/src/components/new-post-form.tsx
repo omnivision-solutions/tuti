@@ -112,6 +112,7 @@ export function NewPostForm({
   const [submitted, setSubmitted] = useState(0);
   const [similar, setSimilar] = useState<SimilarPost[]>([]);
   const [shot, setShot] = useState<Shot | null>(null);
+  const [editingShot, setEditingShot] = useState(false);
   const widget = useTranslations("widget");
   const latestQuery = useRef(0);
   // The title last looked for (prefilled, or typed).
@@ -149,7 +150,7 @@ export function NewPostForm({
       }
       // At the end of the post: after its details, or the post's only content.
       const doc = content ? (JSON.parse(content) as { type: string; content?: unknown[] }) : { type: "doc", content: [] };
-      doc.content = [...(doc.content ?? []), { type: "image", attrs: { mediaId: uploaded.mediaId } }];
+      doc.content = [...(doc.content ?? []), { type: "image", attrs: { mediaId: uploaded.mediaId, alt: widget("screenshot") } }];
       content = JSON.stringify(doc);
     }
     const result: FormState = await client.posts.create
@@ -339,8 +340,8 @@ export function NewPostForm({
                 uploads={mediaUrls ? { projectSlug, mediaUrls } : undefined}
               />
             )}
-            {expanded && screenshots && <ScreenshotAttach shot={shot} onShot={setShot} />}
-            <Button type="submit" disabled={pending} className={cn(!oneLine && "self-end")}>
+            {expanded && screenshots && <ScreenshotAttach shot={shot} onShot={setShot} onEditing={setEditingShot} />}
+            <Button type="submit" disabled={pending || editingShot} className={cn(!oneLine && "self-end")}>
               {pending ? t("posting") : (postButton ?? t("submitPost"))}
             </Button>
           </>
