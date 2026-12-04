@@ -59,7 +59,7 @@ afterEach(() => {
   site.sitemap = true;
   site.retryAfter = null;
   site.redirectStartTo = null;
-  Object.assign(firecrawl, { pages: [], scrapingFor: 0, failStart: null, failCrawls: false, next: null, starts: [], requests: [] });
+  Object.assign(firecrawl, { pages: [], scrapingFor: 0, failStart: null, failCrawls: false, next: null, perPart: 0, failParts: null, starts: [], requests: [] });
   Object.assign(firecrawlRead, { waitMs: 5 * 60_000, giveUpMs: 60 * 60_000 });
 });
 beforeEach(async () => {
@@ -174,14 +174,34 @@ test("Firecrawl failing (a 5xx, out of credits, a failed crawl) reads the site w
   }
 });
 
-test("a crawl still going an hour after the read began is left, and Tuti's crawler reads the site", async () => {
+test("a crawl still going an hour after the read began is cancelled, and Tuti's crawler reads the site", async () => {
   withFirecrawl();
-  Object.assign(firecrawlRead, { waitMs: 0, giveUpMs: 0 });
+  // Past the give-up whatever the database's clock says against this one's.
+  Object.assign(firecrawlRead, { waitMs: 0, giveUpMs: -Infinity });
   firecrawl.scrapingFor = 5;
   const id = await addWebsite();
 
   expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
-  expect(firecrawl.requests.filter((r) => r.startsWith("GET"))).toHaveLength(1);
+  const [read, ...rest] = firecrawl.requests.filter((r) => !r.startsWith("POST"));
+  expect([read, ...rest]).toEqual([read, read!.replace(/^GET/, "DELETE")]);
+});
+
+test("a crawl's pages in two parts are all read and charged; a later part failing still charges those that came", async () => {
+  withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2 }));
+  await grantCredits(project.id, "MANUAL", 200, {});
+  firecrawl.perPart = 1;
+  const id = await addWebsite();
+
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 2 });
+  expect([...new Set((await chunksOf(id)).map((c) => c.page))]).toEqual([site.url, `${site.origin}/docs/pricing`]);
+  expect(firecrawl.requests.filter((r) => r.endsWith("?skip=1"))).toHaveLength(1);
+  expect((await creditBalance(project.id)).balance).toBe(196);
+
+  firecrawl.failParts = 503;
+  await readAgain(id);
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
+  expect((await creditBalance(project.id)).balance).toBe(194);
 });
 
 test("a crawl with no page Tuti can use (empty, gone) is read with Tuti's crawler; a next page elsewhere never gets the key", async () => {
@@ -253,7 +273,20 @@ test("Firecrawl is used only while the balance pays for a whole read; under it, 
   expect((await creditBalance(project.id)).balance).toBe(120);
 });
 
-test("a read that died mid-crawl leaves its crawl: the next read starts its own", async () => {
+test("a project's crawls still going count against its balance: a second site is read with Tuti's crawler when the balance covers one", async () => {
+  withFirecrawl();
+  vi.stubEnv("TUTI_CONFIG", creditsOn({ perWebsitePage: 2.5 }));
+  await grantCredits(project.id, "MANUAL", 200, {});
+  await prisma.knowledgeSource.create({
+    data: { projectId: project.id, kind: "WEBSITE", name: "crawling", url: "https://public.test/docs", state: "READING", readingSince: new Date(), firecrawlId: "00000000-0000-4000-8000-000000000001" },
+  });
+  const id = await addWebsite();
+
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
+  expect(firecrawl.requests).toEqual([]);
+});
+
+test("a read that died mid-crawl has its crawl cancelled: the next read starts its own", async () => {
   withFirecrawl();
   const id = await addWebsite();
   await prisma.knowledgeSource.update({ where: { id }, data: { state: "READING", readingSince: new Date(Date.now() - 3 * 3_600_000), firecrawlId: "00000000-0000-4000-8000-000000000000" } });
@@ -264,6 +297,7 @@ test("a read that died mid-crawl leaves its crawl: the next read starts its own"
   expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 2 });
   expect(firecrawl.starts).toHaveLength(2);
   expect(firecrawl.requests).not.toContain("GET /v2/crawl/00000000-0000-4000-8000-000000000000");
+  expect(firecrawl.requests).toContain("DELETE /v2/crawl/00000000-0000-4000-8000-000000000000");
 });
 
 test("a site with more pages than the limit stops at it: 50, here 20 (each page read is two HTML parses and an embedding)", async () => {

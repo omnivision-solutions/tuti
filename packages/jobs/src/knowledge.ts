@@ -51,26 +51,37 @@ const BATCH = 100;
 /** A read that failed for a reason the team is told. */
 class ReadError extends Error {}
 
+/** Inline (JOBS_DRIVER=inline), reads run here one after another, without the request that started them waiting. */
+let inlineReads: Promise<unknown> = Promise.resolve();
+
 /**
  * Takes the source's hold for a read, unless one holds it: when it was taken, or null. Shown as reading meanwhile. In the
  * caller's transaction, if given (knowledge.readAgain claims under the project's lock, beside counting the read), then
- * queued once it commits (queueKnowledgeRead).
+ * queued once it commits (queueKnowledgeRead). A Firecrawl crawl a read that died left going is cancelled (best effort,
+ * where this process has the key).
  */
 export async function claimKnowledgeRead(sourceId: string, db: Pick<Prisma.TransactionClient, "$queryRaw"> = prisma): Promise<Date | null> {
-  const claimed = await db.$queryRaw<{ readingSince: Date }[]>`
-    UPDATE knowledge_source SET "readingSince" = now() AT TIME ZONE 'UTC', state = 'READING', error = NULL, "firecrawlId" = NULL
-    WHERE id = ${sourceId}
-      AND ("readingSince" IS NULL OR "readingSince" < now() AT TIME ZONE 'UTC' - ${READ_STALE_MS} * interval '1 millisecond')
-    RETURNING "readingSince"`;
+  const claimed = await db.$queryRaw<{ readingSince: Date; firecrawlId: string | null }[]>`
+    UPDATE knowledge_source k SET "readingSince" = now() AT TIME ZONE 'UTC', state = 'READING', error = NULL, "firecrawlId" = NULL
+    FROM (SELECT id, "firecrawlId" FROM knowledge_source WHERE id = ${sourceId} FOR UPDATE) old
+    WHERE k.id = old.id
+      AND (k."readingSince" IS NULL OR k."readingSince" < now() AT TIME ZONE 'UTC' - ${READ_STALE_MS} * interval '1 millisecond')
+    RETURNING k."readingSince", old."firecrawlId"`;
+  const left = claimed[0]?.firecrawlId;
+  const key = process.env.FIRECRAWL_API_KEY?.trim();
+  if (left && key) {
+    // Not awaited: the caller may hold the project's lock. Inline, among the reads knowledgeReadsSettled waits for.
+    const cancelling = cancelCrawl(left, key);
+    if (process.env.JOBS_DRIVER === "inline") {
+      inlineReads = Promise.all([inlineReads, cancelling]);
+    }
+  }
   return claimed[0]?.readingSince ?? null;
 }
 
 /** Lets the hold go with what the read found, if it's still the hold taken at `claimedAt`. */
 const releaseRead = (sourceId: string, claimedAt: Date, data: Prisma.KnowledgeSourceUpdateManyMutationInput) =>
   prisma.knowledgeSource.updateMany({ where: { id: sourceId, readingSince: claimedAt }, data: { ...data, readingSince: null, firecrawlId: null } });
-
-/** Inline (JOBS_DRIVER=inline), reads run here one after another, without the request that started them waiting. */
-let inlineReads: Promise<unknown> = Promise.resolve();
 
 /** Resolves once every read started inline here has ended: for tests. */
 export async function knowledgeReadsSettled(): Promise<void> {
@@ -161,7 +172,7 @@ type FirecrawlCrawl = {
 };
 
 /** Firecrawl's API (FIRECRAWL_URL, else its cloud) at `path`, or at a `next` address it gave (only under that same address: it gets the key). */
-async function firecrawl(path: string, key: string, body?: object): Promise<FirecrawlCrawl & { id?: string }> {
+async function firecrawl(path: string, key: string, body?: object, method = body ? "POST" : "GET"): Promise<FirecrawlCrawl & { id?: string }> {
   const base = (process.env.FIRECRAWL_URL?.trim() || "https://api.firecrawl.dev").replace(/\/+$/, "");
   const url = path.startsWith("/") ? `${base}${path}` : path;
   if (!url.startsWith(`${base}/`)) {
@@ -170,7 +181,7 @@ async function firecrawl(path: string, key: string, body?: object): Promise<Fire
   let response;
   try {
     response = await fetch(url, {
-      method: body ? "POST" : "GET",
+      method,
       headers: { authorization: `Bearer ${key}`, ...(body && { "content-type": "application/json" }) },
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
@@ -185,12 +196,20 @@ async function firecrawl(path: string, key: string, body?: object): Promise<Fire
   return (await response.json()) as FirecrawlCrawl & { id?: string };
 }
 
+/** Cancels a crawl no read waits for any more, so Firecrawl stops crawling (and billing) it; best effort. */
+async function cancelCrawl(crawlId: string, key: string): Promise<void> {
+  await firecrawl(`/v2/crawl/${encodeURIComponent(crawlId)}`, key, undefined, "DELETE").catch((error: unknown) =>
+    serverLog.warn("Cancelling a Firecrawl crawl failed", { reason: error instanceof FirecrawlError ? error.message : String(error) }),
+  );
+}
+
 /**
  * A website through Firecrawl: its crawl of the start page and the pages under it (Firecrawl's default scope: the
  * address's own and deeper paths on its host, robots.txt kept), knowledgeRead.maxPages at most, each page's main content
  * as Markdown, read as files' Markdown is. The crawl runs at Firecrawl: started once a hold (its id kept on the source),
  * asking for `limit` pages at most, then waited for up to firecrawlRead.waitMs a run; null when it's still going, for the
- * next run. Once it's done, the pages Firecrawl returned are charged (chargeWebsitePages).
+ * next run, until firecrawlRead.giveUpMs after the hold was taken: then it's cancelled, as it is when asking for its status
+ * fails. Once it's done, the pages Firecrawl returned are charged (chargeWebsitePages), even when reading them fails.
  */
 async function readWithFirecrawl(source: Source, held: Date, address: string, key: string, crawlId: string | null, limit: number): Promise<Page[] | null> {
   const sourceId = source.id;
@@ -203,16 +222,29 @@ async function readWithFirecrawl(source: Source, held: Date, address: string, ke
     await prisma.knowledgeSource.updateMany({ where: { id: sourceId, readingSince: held }, data: { firecrawlId: crawlId } });
   }
   const until = Date.now() + firecrawlRead.waitMs;
-  let crawl = await firecrawl(`/v2/crawl/${encodeURIComponent(crawlId)}`, key);
-  while (crawl.status !== "completed") {
-    if (crawl.status === "failed" || crawl.status === "cancelled") {
-      throw new FirecrawlError(`its crawl ${crawl.status}`);
+  let crawl: FirecrawlCrawl = {};
+  try {
+    for (;;) {
+      crawl = await firecrawl(`/v2/crawl/${encodeURIComponent(crawlId)}`, key);
+      if (crawl.status === "completed") {
+        break;
+      }
+      if (crawl.status === "failed" || crawl.status === "cancelled") {
+        throw new FirecrawlError(`its crawl ${crawl.status}`);
+      }
+      if (Date.now() + firecrawlRead.pollMs > until) {
+        if (Date.now() - held.getTime() < firecrawlRead.giveUpMs) {
+          return null;
+        }
+        throw new FirecrawlError("its crawl took too long");
+      }
+      await new Promise((resolve) => setTimeout(resolve, firecrawlRead.pollMs));
     }
-    if (Date.now() + firecrawlRead.pollMs > until) {
-      return null;
+  } catch (error) {
+    if (crawl.status !== "failed" && crawl.status !== "cancelled") {
+      await cancelCrawl(crawlId, key);
     }
-    await new Promise((resolve) => setTimeout(resolve, firecrawlRead.pollMs));
-    crawl = await firecrawl(`/v2/crawl/${encodeURIComponent(crawlId)}`, key);
+    throw error;
   }
   const pages: Page[] = [];
   const seen = new Set<string>();
@@ -227,8 +259,9 @@ async function readWithFirecrawl(source: Source, held: Date, address: string, ke
     return hosts.get(key)!;
   };
   let returned = 0;
-  for (;;) {
-    returned += crawl.data?.length ?? 0;
+  try {
+    for (;;) {
+      returned += crawl.data?.length ?? 0;
     for (const { markdown, metadata = {} } of crawl.data ?? []) {
       const at = metadata.url ?? metadata.sourceURL;
       if (pages.length >= knowledgeRead.maxPages || !markdown?.trim() || !at || !URL.canParse(at) || (metadata.statusCode ?? 200) >= 400) {
@@ -242,11 +275,14 @@ async function readWithFirecrawl(source: Source, held: Date, address: string, ke
       const title = Array.isArray(metadata.title) ? metadata.title[0] : metadata.title;
       pages.push({ page: id, title: title?.trim() ?? "", doc: await htmlDoc(marked.parse(markdown, { async: false })) });
     }
-    if (!crawl.next || pages.length >= knowledgeRead.maxPages) {
-      await chargeWebsitePages(source.projectId, returned);
-      return pages;
+      if (!crawl.next || pages.length >= knowledgeRead.maxPages) {
+        return pages;
+      }
+      crawl = await firecrawl(crawl.next, key);
     }
-    crawl = await firecrawl(crawl.next, key);
+  } finally {
+    // Firecrawl billed every page it returned, whether or not this read gets to use them.
+    await chargeWebsitePages(source.projectId, returned);
   }
 }
 
@@ -259,17 +295,17 @@ async function readWebsite(source: Source, held: Date, address: string, crawlId:
   const key = process.env.FIRECRAWL_API_KEY?.trim();
   const sourceId = source.id;
   // With credits on, only when the project's balance pays for every page; else Tuti's crawler (free) reads it.
-  const limit = crawlId ? knowledgeRead.maxPages : await firecrawlLimit(source.projectId);
+  const limit = crawlId ? knowledgeRead.maxPages : await firecrawlLimit(source);
   if (key && limit > 0 && (await checkWebhookUrl(address).then(() => true, () => false))) {
     try {
       const pages = await readWithFirecrawl(source, held, address, key, crawlId, limit);
       if (pages?.length) {
         return pages;
       }
-      if (pages === null && Date.now() - held.getTime() < firecrawlRead.giveUpMs) {
+      if (pages === null) {
         return null;
       }
-      throw new FirecrawlError(pages === null ? "its crawl took too long" : "it found no pages");
+      throw new FirecrawlError("it found no pages");
     } catch (error) {
       log.warn(`Firecrawl couldn't read knowledge source ${sourceId} (${error instanceof FirecrawlError ? error.message : String(error)}): reading it with Tuti's crawler`);
     }
@@ -279,17 +315,21 @@ async function readWebsite(source: Source, held: Date, address: string, crawlId:
 
 /**
  * Pages a read through Firecrawl asks for: knowledgeRead.maxPages; with credits on, 0 (Tuti's crawler reads it, free)
- * unless the project's balance pays for them all, so a low balance never shrinks a site's read to a few pages.
+ * unless the project's balance, less what its other crawls still going may cost (a whole read each, uncharged till they
+ * end), pays for them all, so a low balance never shrinks a site's read to a few pages.
  */
-async function firecrawlLimit(projectId: string): Promise<number> {
+async function firecrawlLimit({ id, projectId }: Source): Promise<number> {
   const perPage = creditsPerWebsitePage();
   if (!creditsEnabled() || perPage <= 0) {
     return knowledgeRead.maxPages;
   }
-  // ponytail: the balance as the read starts, nothing set aside: a project's reads running at once (3 at most on the
-  // server) may each spend it, ending it up to their pages below 0 (as AI already running does); reserve if that matters.
-  const { balance } = await creditBalance(projectId);
-  return balance >= knowledgeRead.maxPages * perPage ? knowledgeRead.maxPages : 0;
+  // ponytail: a crawl counts once its id is kept; two of a project's reads starting at the same moment (3 at most on the
+  // server) may both pass, ending the balance up to a read below 0; reserve credits at the start if that matters.
+  const [{ balance }, crawling] = await Promise.all([
+    creditBalance(projectId),
+    prisma.knowledgeSource.count({ where: { projectId, id: { not: id }, firecrawlId: { not: null }, readingSince: { not: null } } }),
+  ]);
+  return balance - crawling * knowledgeRead.maxPages * perPage >= knowledgeRead.maxPages * perPage ? knowledgeRead.maxPages : 0;
 }
 
 /**

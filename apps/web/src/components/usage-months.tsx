@@ -44,7 +44,7 @@ export function UsageMonths({ months }: { months: inferRouterOutputs<AppRouter>[
               <thead className="text-left text-xs text-muted-foreground">
                 <tr className="*:px-4 *:pt-3 *:pb-1 *:font-medium @min-[34rem]/settings:*:px-5">
                   <th>Feature</th>
-                  <th className="text-right">Requests or emails</th>
+                  <th className="text-right">Count</th>
                   <th className="hidden text-right sm:table-cell">Tokens</th>
                   <th className="text-right">{inCredits ? "Credits" : "Cost"}</th>
                 </tr>
