@@ -520,6 +520,7 @@ model Project {
   signInLinks              SignInLink[]
   apiKeys                  ApiKey[]
   githubInstallation       GithubInstallation?
+  slackInstallation        SlackInstallation?
   postLinks                PostLink[]
   webhooks                 Webhook[]
   media                    Media[]                  @relation("projectMedia")
@@ -895,6 +896,32 @@ model GithubInstallation {
 
   @@index([installationId])
   @@map("github_installation")
+}
+
+/// The project's Slack app install (docs/plan.md, Level with UserJot, Slack): one project per Slack workspace, or per
+/// organisation for an organisation-wide install. A workspace admin's install from another project moves it there: this
+/// row then keeps only `disconnectedAt`, for the Integrations page to say so.
+model SlackInstallation {
+  id                String    @id @default(cuid())
+  projectId         String    @unique
+  /// The workspace's team id (T…), or for an organisation-wide install the organisation's enterprise id (E…): what a
+  /// request from Slack is matched by. Null once another project took it over.
+  teamId            String?   @unique
+  teamName          String
+  /// The workspace's organisation (Enterprise Grid), if any.
+  enterpriseId      String?
+  enterpriseInstall Boolean   @default(false)
+  /// The bot's token, sealed (sealValue, "slack-bot-token"). Null once another project took it over.
+  botToken          String?
+  botUserId         String?
+  /// When a workspace admin's install moved Slack to another project.
+  disconnectedAt    DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("slack_installation")
 }
 
 /// A repository the team added to a project: its pull requests and releases link to and close that

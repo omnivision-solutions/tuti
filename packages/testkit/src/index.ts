@@ -21,3 +21,4 @@ export * from "./api-fake";
 export * from "./config-file";
 export * from "./expo-push-fake";
 export * from "./browser-use-fake";
+export * from "./slack-fake";

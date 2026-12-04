@@ -479,6 +479,10 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // Like domain.set: admins only in the app.
   "site.set": () => ({ url: `${site.origin}/help` }),
   "site.verify": () => ({}),
+  "slack.connect": () => ({}),
+  "slack.finish": () => ({ state: "not-a-state" }),
+  "slack.remove": () => ({}),
+  "slack.status": () => ({}),
   "spam.get": () => ({}),
   "spam.try": () => ({ sender: "e2e-matrix-kim@example.com", subject: "Facebook Admin", text: "Your page will be disabled." }),
   "spam.update": () => ({ addRules: [{ field: "subject_or_body", matcher: "contains", value: "facebook admin" }], block: ["spam.example"], allow: ["e2e-matrix-forms@example.com"] }),
@@ -1106,6 +1110,13 @@ test.each(allOperations.filter((operation) => operation.internal).map((operation
   for (const [key, value] of Object.entries(github.env)) {
     // Add changes… reads the merged pull requests from GitHub.
     vi.stubEnv(key, ["github.refreshRepositories", "changelog.addChanges", "changelog.addPicked"].includes(operation.name) ? value : "");
+  }
+  // Slack's app for Add to Slack (its authorize page is built, never visited), and an install for Remove to delete.
+  for (const key of ["SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "SLACK_SIGNING_SECRET"]) {
+    vi.stubEnv(key, operation.name === "slack.connect" ? "matrix" : "");
+  }
+  if (operation.name === "slack.remove") {
+    await prisma.slackInstallation.create({ data: { projectId: project.id, teamId: "T-matrix", teamName: "Acme", botToken: "sealed" } });
   }
   // Adding a pull request would analyse it (queued, asking the model after the test): off, as a team turns it off and as
   // changelog.addPullRequests' case does.

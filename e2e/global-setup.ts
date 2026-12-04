@@ -3,7 +3,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join } from "node:path";
 
-import { startCannyFake, startCloudflareFake, startDnsFake, startFeaturebaseFake, startFerndeskFake, startFrillFake, startGithubFake, startGoogleFake, startHelpCenterFake, startIntercomFake, startModelFake, startNoltFake, startOpenAIFake, startS3Fake, startSiteFake, startStripeFake, startAppsumoFake, startBrowserUseFake } from "@tuti/testkit";
+import { startCannyFake, startCloudflareFake, startDnsFake, startFeaturebaseFake, startFerndeskFake, startFrillFake, startGithubFake, startGoogleFake, startHelpCenterFake, startIntercomFake, startModelFake, startNoltFake, startOpenAIFake, startS3Fake, startSiteFake, startStripeFake, startAppsumoFake, startBrowserUseFake, startSlackFake } from "@tuti/testkit";
 import { startMigratedPostgres } from "@tuti/testkit/postgres";
 import { startSesFake } from "@tuti/testkit/ses";
 import { startSmtpFake } from "@tuti/testkit/smtp";
@@ -119,6 +119,9 @@ export default async function globalSetup() {
   // Browser Use's cloud browser, for Screenshots; journeys steer its runs by what they ask for (FAKE_UNREACHABLE, FAKE_SLOW, FAKE_CANT_SIGN_IN), never by scripting the next run, which a journey beside them could take.
   const browserUse = await startBrowserUseFake();
   process.env.E2E_BROWSER_USE_URL = browserUse.url;
+  // Slack's authorize page and Web API, for Add to Slack; journeys say who installs it next through /_fake/next-install (e2e/slack.spec.ts).
+  const slack = await startSlackFake();
+  process.env.E2E_SLACK_URL = slack.env.SLACK_URL;
   const postgres = await startMigratedPostgres("tuti_e2e");
   // Journeys spend a project's credits, and grant them with the operator's script (e2e/credits.ts).
   process.env.E2E_DATABASE_URL = postgres.url;
@@ -147,6 +150,7 @@ export default async function globalSetup() {
     ...frill.env,
     ...nolt.env,
     ...browserUse.env,
+    ...slack.env,
     NODE_ENV: "production",
     // start.sh would otherwise take its settings from Infisical: the journeys' servers use only these.
     INFISICAL_TOKEN: "",
@@ -161,7 +165,7 @@ export default async function globalSetup() {
 
   return async () => {
     servers.forEach((server) => server.kill());
-    await Promise.all([postgres.stop(), smtp.close(), openai.close(), model.close(), s3.close(), github.close(), google.close(), dns.close(), cloudflare.close(), site.close(), stripe.close(), appsumo.close(), ses.close(), featurebase.close(), intercom.close(), ferndesk.close(), canny.close(), helpCenter.close(), frill.close(), nolt.close(), browserUse.close()]);
+    await Promise.all([postgres.stop(), smtp.close(), openai.close(), model.close(), s3.close(), github.close(), google.close(), dns.close(), cloudflare.close(), site.close(), stripe.close(), appsumo.close(), ses.close(), featurebase.close(), intercom.close(), ferndesk.close(), canny.close(), helpCenter.close(), frill.close(), nolt.close(), browserUse.close(), slack.close()]);
     // Every scripted reply was used, and nothing asked the model unscripted.
     model.done();
   };
