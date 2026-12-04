@@ -2,15 +2,16 @@ import { isDeepStrictEqual } from "node:util";
 
 import { type HtmlContent, htmlToContent, type LeftOut, type LeftOutReason, type MediaImporter } from "@tuti/content/html";
 import { Prisma, prisma } from "@tuti/db";
-import { articleLimit, isLanguage, type Language, LANGUAGE_CODES, LANGUAGES, languageLimit, MAX_ARTICLE_LENGTH } from "@tuti/shared";
+import { articleLimit, isLanguage, planIncludes, type Language, LANGUAGE_CODES, LANGUAGES, languageLimit, MAX_ARTICLE_LENGTH } from "@tuti/shared";
 import { destinationKey, MAX_IMPORTED_REDIRECTS, MAX_REDIRECTS, portalPage, redirectFrom, redirectKey, reservedPath } from "@tuti/shared/portal-redirects";
 
 import { recordRevision } from "./article-layers";
 import { lostAfterMs, translationSource, versionPublished } from "./article-translation";
 import { freeDocsSlug, freeLanguageSlug } from "./docs-slugs";
-import type { ArticleVersion, FeaturebaseArticle } from "./featurebase";
+import type { ArticleVersion, FeaturebaseArticle, FeaturebaseCollection } from "./featurebase";
 import { mediaImporter } from "./import-media";
 import { IMPORT_SOURCES } from "./import-sources";
+import { type LabelTranslations, labelSource } from "./label-translation";
 import { adminMember, ALREADY_HERE, type ImportJob, loadAdmins, type StepPage, tally } from "./imports";
 import { enqueue } from "./index";
 import { portalAddress } from "./portal-address";
@@ -155,6 +156,9 @@ async function articleRows(db: Tx, ids: string[]) {
   return rows.map(({ deletedAt, ...row }) => [row.id, { ...row, deleted: deletedAt !== null, saved: saved.some((s) => s.id === row.id) }] as const);
 }
 
+/** Keywords as an article keeps them: up to 20, each up to 60 characters, once each. */
+const keywordsOf = (words: string[]) => [...new Set(words.map((word) => word.trim().slice(0, 60)).filter(Boolean))].slice(0, 20);
+
 /** An article's title as the import gives it. */
 const titleOf = (version: { title?: string | null }) => version.title?.trim().slice(0, 120) || "Untitled";
 
@@ -212,6 +216,7 @@ async function collectionsPage(job: ImportJob): Promise<StepPage> {
     save: async (tx) => {
       await keep(tx);
       const known = await recorded(tx, job, "collection");
+      const { language } = await tx.project.findUniqueOrThrow({ where: { id: job.projectId }, select: { language: true } });
       const firstTab = await tx.docsTab.findFirst({ where: { projectId: job.projectId }, orderBy: [{ order: "asc" }, { name: "asc" }], select: { id: true } });
       const local = new Map([...known].map(([id, row]) => [id, row.id]));
       const made: { externalId: string; localId: string }[] = [];
@@ -241,7 +246,9 @@ async function collectionsPage(job: ImportJob): Promise<StepPage> {
         const order = nextOrder.get(parentId)!;
         nextOrder.set(parentId, order + 1);
         const name = collection.name?.trim().slice(0, 60) || "Untitled";
-        const icon = collection.icon?.type === "predefined" ? FEATUREBASE_ICONS[collection.icon.value] : undefined;
+        const description = collection.description?.trim().slice(0, 300) ?? "";
+        // A Lucide name (another source's): one the installed Lucide doesn't have draws nothing, as the schema allows.
+        const icon = collection.icon?.type === "predefined" ? FEATUREBASE_ICONS[collection.icon.value] : collection.icon?.type === "lucide" ? collection.icon.value : undefined;
         const { id } = await tx.collection.create({
           data: {
             projectId: job.projectId,
@@ -249,8 +256,9 @@ async function collectionsPage(job: ImportJob): Promise<StepPage> {
             tabId,
             slug: await freeDocsSlug(tx, job.projectId, slugOf(collection) || name, "collection"),
             name,
-            description: collection.description?.trim().slice(0, 300) ?? "",
+            description,
             icon: icon ?? null,
+            translations: labelVersions(collection, name, description, language) as Prisma.InputJsonValue,
             order,
             createdAt: dateOf(collection.createdAt) ?? new Date(),
           },
@@ -263,6 +271,21 @@ async function collectionsPage(job: ImportJob): Promise<StepPage> {
       await remember(tx, job, "collection-ref", refs(made, byId));
     },
   };
+}
+
+/**
+ * A collection's name and description in the source's other languages, as translations the team wrote (never made again
+ * by the translate job): in the languages Tuti offers, but the portal's default.
+ */
+function labelVersions(collection: FeaturebaseCollection, name: string, description: string, language: string): LabelTranslations {
+  const source = labelSource(name, description);
+  return Object.fromEntries(
+    (collection.versions ?? []).flatMap((version) => {
+      const code = offeredLanguage(version.locale);
+      const there = version.name?.trim().slice(0, 60);
+      return code && code !== language && there ? [[code, { name: there, description: version.description?.trim().slice(0, 300) ?? "", auto: false, source }]] : [];
+    }),
+  );
 }
 
 /**
@@ -290,6 +313,8 @@ async function makeArticles(tx: Tx, job: ImportJob, articles: FeaturebaseArticle
         description: article.description?.trim().slice(0, 300) ?? "",
         collectionId: collections.get(article.parentId ?? "")?.id ?? null,
         order: orderOf(article.order),
+        noindex: article.noindex ?? false,
+        listing: article.unlisted ? "UNLISTED" : "EVERYWHERE",
         createdById: author?.userId ?? null,
         createdAt: dateOf(article.createdAt) ?? new Date(),
       },
@@ -558,7 +583,8 @@ async function saveVersions(
     const doc = text.content.doc;
     const sections = metaOf(versionSections(doc, null, parts)) as Prisma.InputJsonValue;
     const description = version.description?.trim().slice(0, 300) ?? "";
-    // Published with the article; else its draft, which the team publishes once the article is. Its address either way:
+    const live = article.published && !version.draft;
+    // Published with the article (unless it's a draft in the source's language); else its draft, which the team publishes once the article is. Its address either way:
     // the source's slug in its language where it's free (an import's redirects point at it).
     // Made searchable once saved; a marker as a publish's, so the retry job does it if that's lost.
     const marker = new Date(Date.now() + lostAfterMs());
@@ -569,7 +595,7 @@ async function saveVersions(
         language: code,
         automatic: false,
         description,
-        ...(article.published
+        ...(live
           ? { title: text.title, content: doc, body: text.content.text, sections, sourceHash: source.hash, publishedAt: article.at, retryAt: marker, tries: 1 }
           : { draft: { title: text.title, titleEdited: true, content: doc, sections } as Prisma.InputJsonValue }),
       },
@@ -579,7 +605,7 @@ async function saveVersions(
     const slug = await freeLanguageSlug(tx, project.id, code, wanted || text.title, { id, articleId: article.id, slug: null }, article.slug);
     await tx.articleTranslation.update({ where: { id }, data: { slug, customSlug: Boolean(wanted) } });
     keep(version, `/${code.toLowerCase()}/docs/${slug}`);
-    if (!article.published) {
+    if (!live) {
       continue;
     }
     published.push({ id, marker });
@@ -633,7 +659,7 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
     });
   // `draftLost`: why its unpublished changes didn't come (the published version did), said in the summary.
   // `drafted`: it has a draft that differs, not converted (the team asked for drafts: only its published text is kept).
-  const texts: { article: FeaturebaseArticle; live: Text | { error: string }; draft: Text | null; draftLost: string | null; drafted: boolean; versions: VersionText[] }[] = [];
+  const texts: { article: FeaturebaseArticle; live: Text | { error: string }; draft: Text | null; draftLost: string | null; drafted: boolean; versions: VersionText[]; keywords?: string[] | null }[] = [];
   // How many of `todo` this run got to (one a source no longer has too): the page is read again for the rest.
   let reached = 0;
   // How long the source asked to be left, when it did after this page had work to save (StepPage's `waitMs`).
@@ -716,7 +742,7 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
       throw error;
     }
     const differs = draft && !("error" in draft) && !("error" in live) && !isDeepStrictEqual([draft.title, draft.content.doc], [live.title, live.content.doc]);
-    texts.push({ article: item, live, draft: differs ? (draft as Text) : null, draftLost: draft && "error" in draft ? draft.error : null, drafted: Boolean(draftVersion) && !job.publishArticles && (draftVersion!.title !== article.title || draftVersion!.body !== article.body), versions });
+    texts.push({ article: item, live, draft: differs ? (draft as Text) : null, draftLost: draft && "error" in draft ? draft.error : null, drafted: Boolean(draftVersion) && !job.publishArticles && (draftVersion!.title !== article.title || draftVersion!.body !== article.body), versions, keywords: article.keywords });
   }
   const next = reached < todo.length ? `${AGAIN}${listCursor ?? ""}` : listNext;
   if (!next) {
@@ -787,7 +813,9 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
           count("articles", `${text.live.error} (they're empty drafts)`);
           continue;
         }
-        const everyone = isDeepStrictEqual(article.visibleBy ?? ["everyone"], ["everyone"]);
+        // Only the team's: published for the team (reader groups, none of them) where the plan has groups, else a draft.
+        const forTeam = Boolean(article.teamOnly) && planIncludes(plan, "privatePortal");
+        const everyone = isDeepStrictEqual(article.visibleBy ?? ["everyone"], ["everyone"]) && (!article.teamOnly || forTeam);
         const wasPublished = article.isPublished ?? article.state === "live";
         // The team asked for drafts (a source that can't say who may read each one): they publish them once they've checked.
         const held = wasPublished && everyone && !job.publishArticles;
@@ -810,7 +838,15 @@ async function contentPage(job: ImportJob, cursor: string | null): Promise<StepP
         const at = dateOf(article.updatedAt) ?? dateOf(article.createdAt) ?? new Date();
         const saved = await tx.article.update({
           where: { id: local.id },
-          data: { title, content: content.doc, body: content.text, publishedAt: publish ? at : null, updatedAt: at },
+          data: {
+            title,
+            content: content.doc,
+            body: content.text,
+            publishedAt: publish ? at : null,
+            updatedAt: at,
+            ...(text.keywords && { keywords: keywordsOf(text.keywords) }),
+            ...(forTeam && { access: "GROUPS" as const, noAccess: "HIDE" as const }),
+          },
           select: { collectionId: true },
         });
         // Dated as in Featurebase, unless the article has a revision here already (the empty one a restore records): then

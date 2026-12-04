@@ -1,6 +1,6 @@
 import { prisma } from "@tuti/db";
-import { CHANGELOG_PAGE, importsSettled } from "@tuti/jobs";
-import { FAKE_USERJOT_KEY, type S3Fake, startS3Fake, startUserjotFake, type UserjotFake, userjotFixtures } from "@tuti/testkit";
+import { CHANGELOG_PAGE, importsSettled, portalAddress } from "@tuti/jobs";
+import { billingFile, FAKE_USERJOT_KEY, type S3Fake, startS3Fake, startUserjotFake, type UserjotFake, userjotFixtures } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { setCompanyMembers, upsertCompany } from "@/server/operations/companies";
@@ -10,7 +10,7 @@ import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 import { mailbox } from "@/test/mailbox";
 
-/** Imports from UserJot (docs/plan.md, Import from UserJot, U1 and U3), against the UserJot and S3 fakes. */
+/** Imports from UserJot (docs/plan.md, Import from UserJot, U1, U3 and U4), against the UserJot and S3 fakes. */
 
 let fake: UserjotFake;
 let s3: S3Fake;
@@ -243,4 +243,97 @@ test("changelog: an entry deleted in UserJot after its page was brought skips no
   const done = await importParts(["changelog"]);
   expect(done.counts.changelogEntries).toEqual({ imported: 3, leftOut: {} });
   expect((await entriesOf()).map((entry) => entry.title)).toEqual(["Login fix", "Dark mode is here", "Faster sync"]);
+});
+
+const helpArticles = () =>
+  prisma.article.findMany({
+    where: { projectId: project.id },
+    orderBy: { title: "asc" },
+    select: {
+      title: true,
+      slug: true,
+      description: true,
+      keywords: true,
+      noindex: true,
+      listing: true,
+      access: true,
+      noAccess: true,
+      body: true,
+      content: true,
+      publishedAt: true,
+      collection: { select: { name: true } },
+      changes: { select: { body: true } },
+      translations: { orderBy: { language: "asc" }, select: { language: true, title: true, slug: true, description: true, body: true, publishedAt: true, draft: true } },
+    },
+  });
+type Node = { type: string; attrs?: Record<string, unknown>; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: Node[]; text?: string };
+const nodesOf = (node: Node): Node[] => [node, ...(node.content ?? []).flatMap(nodesOf)];
+const linksIn = (doc: unknown) => nodesOf(doc as Node).flatMap((node) => (node.marks ?? []).filter((mark) => mark.type === "link").map((mark) => mark.attrs?.href));
+
+test("help center: collections nested, with their names in German; articles as they were, with their blocks, image, keywords, unpublished changes, German version and links; unlisted, noindex and team-only kept; importing twice adds nothing", async () => {
+  const done = await importParts(["docs"]);
+  expect(done).toMatchObject({ state: "done", error: null, counts: { collections: { imported: 2, leftOut: {} }, articles: { imported: 4, leftOut: {} }, translations: { imported: 2 } } });
+
+  const collections = await prisma.collection.findMany({ where: { projectId: project.id }, orderBy: { name: "asc" }, select: { name: true, slug: true, description: true, icon: true, translations: true, parent: { select: { name: true } } } });
+  expect(collections).toEqual([
+    // An emoji isn't an icon Tuti has: left out.
+    { name: "Advanced", slug: "advanced", description: "", icon: null, translations: {}, parent: { name: "Getting started" } },
+    {
+      name: "Getting started",
+      slug: "getting-started",
+      description: "The basics.",
+      icon: "rocket",
+      translations: { de: { name: "Erste Schritte", description: "Die Grundlagen.", auto: false, source: expect.any(String) } },
+      parent: null,
+    },
+  ]);
+
+  const portal = await portalAddress(project.slug);
+  const articles = await helpArticles();
+  const byTitle = (title: string) => articles.find((a) => a.title === title)!;
+  expect(articles.map((a) => a.title)).toEqual(["Coming soon", "Internal runbook", "Setup", "Welcome"]);
+  // Published with what readers see; its draft (a later version) as its unpublished changes; its German version published
+  // too, its French one a draft there, so a draft translation.
+  const welcome = byTitle("Welcome");
+  expect(welcome).toMatchObject({
+    slug: "welcome",
+    description: "Where to begin.",
+    keywords: ["intro", "first steps"],
+    noindex: false,
+    listing: "EVERYWHERE",
+    access: "INHERIT",
+    publishedAt: expect.any(Date),
+    collection: { name: "Getting started" },
+    changes: { body: "Start here, now with more." },
+    translations: [
+      { language: "de", title: "Willkommen", slug: "willkommen", description: "Wo man anfängt.", body: "Fang hier an.", publishedAt: expect.any(Date), draft: null },
+      { language: "fr", title: "", slug: "bienvenue", description: "Where to begin.", body: "", publishedAt: null, draft: expect.objectContaining({ title: "Bienvenue" }) },
+    ],
+  });
+  const welcomeNodes = nodesOf(welcome.content as Node);
+  // The note, in a quote, its words kept; the image a copy in the project's media.
+  expect(JSON.stringify(welcomeNodes.find((node) => node.type === "blockquote"))).toContain("Read ");
+  expect(welcomeNodes.find((node) => node.type === "image")?.attrs?.mediaId).toEqual(expect.any(String));
+  expect(linksIn(welcome.content)).toEqual([`${portal}/docs/setup`]);
+  // Unlisted and kept from search engines; its accordion as details, its link to a collection on the help center's address pointed here.
+  const setup = byTitle("Setup");
+  expect(setup).toMatchObject({ listing: "UNLISTED", noindex: true, publishedAt: expect.any(Date), collection: { name: "Advanced" } });
+  expect(nodesOf(setup.content as Node).map((node) => node.type)).toContain("details");
+  expect(setup.body).toContain("Have your API key.");
+  expect(linksIn(setup.content)).toEqual([`${portal}/docs/getting-started`]);
+  // For the team: published, readable by no reader group, hidden from everyone else.
+  expect(byTitle("Internal runbook")).toMatchObject({ publishedAt: expect.any(Date), access: "GROUPS", noAccess: "HIDE" });
+  expect(byTitle("Coming soon")).toMatchObject({ publishedAt: null, body: "Not ready." });
+
+  const again = await importParts(["docs"]);
+  expect(again.counts).toMatchObject({ collections: { imported: 0, leftOut: { "already brought across earlier": 2 } }, articles: { imported: 0, leftOut: { "already brought across earlier": 4 } } });
+  expect(await helpArticles()).toEqual(articles);
+  expect(await prisma.collection.count({ where: { projectId: project.id } })).toBe(2);
+});
+
+test("a team-only article on a plan without reader groups comes as a draft, as one only some people could see", async () => {
+  vi.stubEnv("BILLING_CONFIG", billingFile());
+  const done = await importParts(["docs"]);
+  expect(done.counts).toMatchObject({ privateDrafts: { imported: 1 } });
+  expect((await helpArticles()).find((a) => a.title === "Internal runbook")).toMatchObject({ publishedAt: null, access: "INHERIT" });
 });

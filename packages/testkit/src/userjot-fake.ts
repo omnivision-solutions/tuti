@@ -24,8 +24,15 @@ export type UserjotFixtures = {
   changelogs: Row[];
   changelogRequests: Record<string, string[]>;
   collections: Row[];
-  /** Each with its `body` and `html` (the single article's; lists leave them out). */
+  /** A collection's name and description in another language, by `<id>:<locale>` (without one, it falls back to its own). */
+  collectionNames: Record<string, Row>;
+  /**
+   * Each in its default language, with its `body` and `html` (the single article's; lists leave them out): what readers
+   * see of a published one, and its draft unless `articleTexts` has another.
+   */
   articles: Row[];
+  /** An article's text in a language and state, by `<id>:<locale>:<published|draft>`, over its row (a language in its `locales`). */
+  articleTexts: Record<string, Row>;
   conversations: Row[];
   timeline: Record<string, Row[]>;
 };
@@ -155,13 +162,35 @@ const changelog = (id: string, title: string, publish_at: string, rest: Row): Ro
   authors: [],
   ...rest,
 });
+const collection = (id: string, slug: string, name: string, rest: Row = {}): Row => ({
+  id,
+  slug,
+  path: `/collections/${slug}`,
+  url: `https://example.userjot.com/help/collections/${slug}`,
+  name,
+  description: null,
+  icon: null,
+  parent_id: null,
+  position: 0,
+  article_count: 1,
+  locale: "en",
+  original_locale: "en",
+  created_at: CREATED,
+  updated_at: CREATED,
+  ...rest,
+});
+const locales = (...rows: [string, string, number, number | null][]) =>
+  rows.map(([locale, status, version, published_version]) => ({ locale, status, version, published_version, published_at: published_version ? CREATED : null }));
 const actor = (type: string, who: Row | null, name: string) => ({ id: who ? String(who.id) : `${type}_actor`, type, name, email: who?.email ?? null, avatar_url: null, member: who && { id: who.id, external_id: who.external_id, type: who.type } });
 
 /**
  * Made-up UserJot data: an owner and an admin (the team), three users (one with an id in the team's app, traits and an
  * avatar; one with an address only; one with neither) and a guest (not in the members' list); two companies, one with
  * an external id and traits; two boards (one private), a tag, requests with votes and comments; changelog entries
- * linked to a request, one scheduled and a draft; a help collection with an article; a conversation with its timeline.
+ * linked to a request, one scheduled and a draft; a help center (two collections, one inside the other, with a name in
+ * German; a published article with UserJot's blocks, an image, keywords, unpublished changes, a German version and a
+ * French draft; an unlisted one kept from search engines that links to the others; one for the team; a draft); a
+ * conversation with its timeline.
  */
 export function userjotFixtures(): UserjotFixtures {
   return {
@@ -246,24 +275,30 @@ export function userjotFixtures(): UserjotFixtures {
     ],
     changelogRequests: { cl_dark: ["req_dark"], cl_soon: ["req_dark"], cl_draft: ["req_crash"] },
     collections: [
-      {
-        id: "col_start",
-        slug: "getting-started",
-        path: "/collections/getting-started",
-        url: "https://example.userjot.com/help/collections/getting-started",
-        name: "Getting started",
-        description: null,
-        icon: null,
-        parent_id: null,
-        position: 0,
-        article_count: 1,
-        locale: "en",
-        original_locale: "en",
-        created_at: CREATED,
-        updated_at: CREATED,
-      },
+      collection("col_start", "getting-started", "Getting started", { icon: "Rocket", description: "The basics." }),
+      collection("col_advanced", "advanced", "Advanced", { icon: "⚙️", parent_id: "col_start" }),
     ],
-    articles: [article("art_welcome", "Welcome", "col_start", "Start here.")],
+    collectionNames: { "col_start:de": { name: "Erste Schritte", description: "Die Grundlagen.", locale: "de" } },
+    articles: [
+      article("art_welcome", "Welcome", "col_start", `Start here.\n\n<Note>\nRead **this** first.\n</Note>\n\n![The dashboard](${FILES}guide.png)\n\nThen see [setup](/articles/setup).`, {
+        description: "Where to begin.",
+        keywords: ["intro", "first steps"],
+        version: 2,
+        locales: locales(["en", "published", 2, 1], ["de", "published", 1, 1], ["fr", "draft", 1, null]),
+      }),
+      article("art_setup", "Setup", "col_advanced", `<Accordion title="Before you start">\nHave your <kbd>API</kbd> key.\n</Accordion>\n\nBack to [the basics](https://example.userjot.com/help/collections/getting-started).`, {
+        visibility: "unlisted",
+        allow_indexing: false,
+        position: 1,
+      }),
+      article("art_internal", "Internal runbook", "col_start", "For the team only.", { visibility: "team", position: 2 }),
+      article("art_draft", "Coming soon", "col_start", "Not ready.", { status: "draft", published_version: null, published_at: null, position: 3, locales: locales(["en", "draft", 1, null]) }),
+    ],
+    articleTexts: {
+      "art_welcome:en:draft": { title: "Welcome!", body: "Start here, now with more." },
+      "art_welcome:fr:draft": { title: "Bienvenue", slug: "bienvenue", body: "Commencez ici." },
+      "art_welcome:de:published": { title: "Willkommen", slug: "willkommen", description: "Wo man anfängt.", body: "Fang hier an.", url: "https://example.userjot.com/de/help/articles/willkommen" },
+    },
     conversations: [
       {
         id: "conv_hello",
@@ -354,9 +389,22 @@ const ROUTES: Route[] = [
     /^\/changelogs\/([^/]+)\/requests$/,
     ([id], _, f, send) => (byId(f.changelogs, id) ? send(200, { requests: (f.changelogRequests[id!] ?? []).flatMap((r) => [byId(f.requests, r)].filter((row) => row !== undefined)) }) : notFound(send, "Changelog")),
   ],
-  [/^\/help\/collections$/, (_, __, f, send) => send(200, { collections: f.collections })],
+  [/^\/help\/collections$/, (_, q, f, send) => send(200, { collections: f.collections.map((row) => ({ ...row, ...f.collectionNames[`${String(row.id)}:${q.get("locale")}`] })) })],
   [/^\/help\/articles$/, (_, q, f, __, paged) => paged("articles", f.articles.filter((row) => !q.get("collection_id") || row.collection_id === q.get("collection_id")).map(listed))],
-  [/^\/help\/articles\/([^/]+)$/, ([id], _, f, send) => (byId(f.articles, id) ? send(200, { article: byId(f.articles, id) }) : notFound(send, "Article"))],
+  // A language it's in (its default without one), its draft unless asked for what readers see (404 when that isn't published).
+  [
+    /^\/help\/articles\/([^/]+)$/,
+    ([id], q, f, send) => {
+      const row = byId(f.articles, id);
+      const locale = q.get("locale") ?? String(row?.default_locale);
+      const state = q.get("state") ?? "draft";
+      const there = (row?.locales as Row[] | undefined)?.find((l) => l.locale === locale);
+      if (!row || !there || (state === "published" && there.status !== "published")) {
+        return notFound(send, "Article");
+      }
+      send(200, { article: { ...row, ...f.articleTexts[`${id}:${locale}:${state}`], locale, state } });
+    },
+  ],
   [/^\/conversations$/, (_, __, f, ___, paged) => paged("conversations", f.conversations)],
   [/^\/conversations\/([^/]+)$/, ([id], _, f, send) => (byId(f.conversations, id) ? send(200, { conversation: byId(f.conversations, id) }) : notFound(send, "Conversation"))],
   [/^\/conversations\/([^/]+)\/timeline$/, ([id], _, f, send, paged) => (byId(f.conversations, id) ? paged("entries", f.timeline[id!] ?? []) : notFound(send, "Conversation"))],
@@ -368,6 +416,7 @@ export async function startUserjotFake(): Promise<UserjotFake> {
     ["mira.png", PNG],
     ["dark.png", PNG],
     ["cover.png", PNG],
+    ["guide.png", PNG],
   ]);
   let failing: { status: number; times: number; headers: Record<string, string> } | undefined;
   const server = createServer((req, res) => {
