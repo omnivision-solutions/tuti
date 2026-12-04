@@ -94,7 +94,7 @@ test("an answer citing the team's website page shows it under the answer at its 
     INSERT INTO knowledge_chunk (id, "sourceId", "projectId", page, title, position, heading, text, model, embedding)
     VALUES (gen_random_uuid()::text, ${source.id}, ${project.id}, ${page}, 'Export', 0, '', 'Export makes a CSV.', 'fake', ${vector}::vector)`;
   expect(await widgetStartConversation(project.slug, auth, QUESTION)).toEqual({ number: 1 });
-  model.decide({ person: 0.05, reply: 0.9 }, QUESTION);
+  model.decide({ person: 0.05, reply: 0.9, feature: 0.05 }, QUESTION);
   model.reply(JSON.stringify({ answer: "Go to Settings → Export.", sources: ["s1", "s2"] }), undefined, QUESTION);
   expect(await turn()).toBe("answered");
 
