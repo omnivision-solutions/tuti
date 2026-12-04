@@ -296,6 +296,21 @@ describe("a knowledge source (a website's pages, a file)", () => {
     expect(model.requests[0]!.system).toContain("Where an article and a website page or file both answer, answer from the article.");
   });
 
+  test("an article keeps its slot however many sources' sections are closer, a page two sources read taking one", async () => {
+    // Six closer sections of one site, and a page of it that a second source read too.
+    const pages = Array.from({ length: 6 }, (_, i) => ({ page: `https://acme.example/team-${i}`, title: `Team ${i}`, text: `Invite colleagues, way ${i}.`, similarity: 0.9 }));
+    await addSource("WEBSITE", pages);
+    await addSource("WEBSITE", [pages[0]!]);
+    const inviting = await write("Inviting your team", "Owners invite people from the Team page.", 0.6);
+    model.reply(reply("Owners invite people from the Team page.", ["s1", "s2"]));
+
+    const answer = await ask();
+    const sent = JSON.parse(model.requests[0]!.user.slice(model.requests[0]!.user.indexOf("{"))) as { sections: { article?: string; webPage?: string }[] };
+    // Six slots: the article first, then five of the site's sections, each page once.
+    expect(sent.sections.map((section) => section.article ?? section.webPage)).toEqual(["Inviting your team", ...[0, 1, 2, 3, 4].map((i) => `Team ${i}`)]);
+    expect(answer.sources.map((source) => source.slug)).toEqual([inviting, "https://acme.example/team-0"]);
+  });
+
   test("a source removed, before or while the model writes, is never cited", async () => {
     const removed = await addSource("WEBSITE", [{ page: "https://acme.example/old", title: "Old", text: "Invite colleagues.", similarity: 0.8 }]);
     await prisma.knowledgeSource.delete({ where: { id: removed } });
