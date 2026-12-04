@@ -222,7 +222,7 @@ export const groups = [
   {
     name: "Feedback",
     description: "Boards of posts that people vote and comment on, and the roadmap made from them.",
-    prefixes: ["boards", "posts", "comments", "votes", "duplicates", "subscriptions", "roadmap", "links", "tags"],
+    prefixes: ["boards", "feedback", "posts", "comments", "votes", "duplicates", "subscriptions", "roadmap", "links", "tags"],
   },
   {
     name: "Changelog",

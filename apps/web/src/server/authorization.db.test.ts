@@ -525,6 +525,22 @@ type ProcedureCase = Omit<Case, "call" | "takesIds"> & {
   call: (caller: Caller, slug: string, fixture: Fixture) => Promise<unknown>;
 };
 
+/** Post #9, held for approval (posts.approve, posts.reject). */
+const heldPost = (f: Fixture) =>
+  prisma.post.upsert({
+    where: { projectId_number: { projectId: f.projectId, number: 9 } },
+    create: { projectId: f.projectId, boardId: f.boardId, authorId: users.OWNER.id, number: 9, title: "Held", body: "", heldAt: new Date() },
+    update: { heldAt: new Date() },
+  });
+/** A comment on the fixture's post #1, held for approval (comments.approve, comments.reject). */
+const heldCommentId = (f: Fixture) => `held-${f.postId}`;
+const heldComment = (f: Fixture) =>
+  prisma.comment.upsert({
+    where: { id: heldCommentId(f) },
+    create: { id: heldCommentId(f), projectId: f.projectId, postId: f.postId, authorId: users.OWNER.id, body: "Held", heldAt: new Date() },
+    update: { heldAt: new Date() },
+  });
+
 /** The allowed member's phone, under their app session, for devices.remove. */
 const memberPhone = async () => {
   const session = await prisma.session.findFirstOrThrow({ where: { userId: users.MEMBER.id }, orderBy: { createdAt: "desc" }, select: { id: true } });
@@ -1057,9 +1073,12 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   },
   // A post's comment and its like, from the portal's and the team's post pages: anyone who may act in the project.
   "commandMenu.search": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.commandMenu.search({ project: slug, q: "matrix" }) },
+  // Feedback's "Awaiting approval": the team's. The fixture's comment held again for each caller.
+  "comments.approve": { allowed: "MEMBER", scope: "write", takesIds: true, seed: heldComment, call: (caller, slug, f) => caller.comments.approve({ project: slug, number: 1, id: heldCommentId(f) }) },
   "comments.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.comments.create({ project: slug, number: 1, body: "Me too" }) },
   "comments.like": { allowed: "signed in", refusesSsoUsers: true, takesIds: true, scope: "write", call: (caller, slug, f) => caller.comments.like({ project: slug, number: 1, id: f.commentId, liked: true }) },
   "comments.list": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.comments.list({ project: slug, number: 1 }) },
+  "comments.reject": { allowed: "MEMBER", scope: "write", takesIds: true, seed: heldComment, call: (caller, slug, f) => caller.comments.reject({ project: slug, number: 1, id: heldCommentId(f) }) },
   "companies.get": { allowed: "MEMBER", scope: "read", takesIds: true, call: (caller, slug, f) => caller.companies.get({ project: slug, company: f.companyId }) },
   "companies.list": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.companies.list({ project: slug }) },
   "companies.page": { allowed: "MEMBER", scope: "read", call: (caller, slug) => caller.companies.page({ project: slug, name: "Matrix company" }) },
@@ -1202,6 +1221,8 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
   "feedback.portalBoard": { allowed: "public", scope: "read", call: (caller, slug) => caller.feedback.portalBoard({ project: slug, board: "feature-requests" }) },
   "feedback.portalOverview": { allowed: "public", scope: "read", call: (caller, slug) => caller.feedback.portalOverview({ project: slug }) },
   "feedback.portalPost": { allowed: "public", scope: "read", call: (caller, slug) => caller.feedback.portalPost({ project: slug, number: 1 }) },
+  // Settings → Feedback's guests and hold: owners and admins.
+  "feedback.settings": { allowed: "ADMIN", scope: "write", call: (caller, slug) => caller.feedback.settings({ project: slug, holdComments: true }) },
   // Back for the next caller once one disconnected it.
   "github.disconnect": {
     allowed: "ADMIN",
@@ -1410,6 +1431,8 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     call: (caller, slug) => caller.portalReaders.remove({ project: slug, email: "e2e-reader@example.com" }),
   },
   // Posting from the portal's and the widget's form: signed in, never another project's SSO user.
+  // Feedback's "Awaiting approval": the team's. Post #9, held again for each caller.
+  "posts.approve": { allowed: "MEMBER", scope: "write", seed: heldPost, call: (caller, slug) => caller.posts.approve({ project: slug, number: 9 }) },
   "posts.create": { allowed: "signed in", refusesSsoUsers: true, scope: "write", call: (caller, slug) => caller.posts.create({ project: slug, board: "feature-requests", title: matrixIdea() }) },
   "posts.get": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.posts.get({ project: slug, number: 1 }) },
   "posts.list": { allowed: "signed in", refusesSsoUsers: true, scope: "read", call: (caller, slug) => caller.posts.list({ project: slug }) },
@@ -1431,6 +1454,7 @@ const procedures: { [N in RoleChecked]: ProcedureCase } = {
     seed: (f) => prisma.post.updateMany({ where: { projectId: f.projectId }, data: { pinnedCommentId: null } }),
     call: (caller, slug, f) => caller.posts.pinComment({ project: slug, number: 1, comment: f.commentId }),
   },
+  "posts.reject": { allowed: "MEMBER", scope: "write", seed: heldPost, call: (caller, slug) => caller.posts.reject({ project: slug, number: 9 }) },
   // A post's tags: the team's.
   "posts.setTags": {
     allowed: "MEMBER",

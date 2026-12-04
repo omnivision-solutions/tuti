@@ -1,10 +1,13 @@
-import { type PostStatus, prisma } from "@tuti/db";
-import { postGeneration, postStatusChanged } from "@tuti/jobs";
+import { type PostStatus, type Prisma, prisma } from "@tuti/db";
+import { COMMENT_BATCH_MINUTES, EMAILED_AS_SQL, postGeneration, postStatusChanged } from "@tuti/jobs";
 import { z } from "zod";
 
 import { fromApiVisibility, VISIBILITIES } from "../post-visibility";
 import { lockSampleContent } from "../sample-content";
-import { noSuchComment, orNoSuchComment } from "./create";
+import { displayDoc } from "../content";
+import { emitEvent } from "../events";
+import { onTeam } from "../session";
+import { noSuchComment, orNoSuchComment, postPublished } from "./create";
 import { actingUserId, defineOperation, OperationError } from "./define";
 import { findPost, fromApiStatus, postNumber, postShape, postSummarySelect, projectPortal, STATUSES, summary } from "./read";
 
@@ -258,13 +261,17 @@ export async function mergePosts(fromId: string, toId: string): Promise<number> 
     }
     // Both posts locked first, in a fixed order, and checked again under the lock: a merge of either, or a link
     // to either (conversations.linkPost), waits for this one, and nothing merged meanwhile is merged twice or into.
-    const locked = await tx.$queryRaw<{ id: string; duplicateOfId: string | null }[]>`
-      SELECT id, "duplicateOfId" FROM post WHERE id IN (${from}, ${to}) ORDER BY id FOR NO KEY UPDATE`;
+    const locked = await tx.$queryRaw<{ id: string; duplicateOfId: string | null; held: boolean }[]>`
+      SELECT id, "duplicateOfId", "heldAt" IS NOT NULL AS held FROM post WHERE id IN (${from}, ${to}) ORDER BY id FOR NO KEY UPDATE`;
     if (locked.find((row) => row.id === from)?.duplicateOfId) {
       throw new OperationError(409, "already_merged", "This post was already merged");
     }
     if (locked.find((row) => row.id === to)?.duplicateOfId) {
       throw new OperationError(409, "target_merged", "The post to merge into was just merged into another: try again");
+    }
+    // Rejecting it would delete what moved onto it: approve it first.
+    if (locked.find((row) => row.id === to)?.held) {
+      throw new OperationError(409, "merge_into_held", "That post is waiting for approval: approve it before merging into it");
     }
     await tx.$executeRaw`
       INSERT INTO vote ("postId", "userId", "projectId", "createdAt")
@@ -307,3 +314,164 @@ export async function mergePosts(fromId: string, toId: string): Promise<number> 
   }, { timeout: 30_000 });
   return target.number;
 }
+
+/** A post or comment that isn't held for approval (any more): approved, or published from the start. */
+const notHeld = (what: string) => new OperationError(409, "not_held", `This ${what} isn't waiting for approval`);
+
+export const approvePost = defineOperation({
+  name: "posts.approve",
+  title: "Approve a post",
+  summary: "Publish a post held for approval, as if it were posted now: webhooks, duplicate checks and counts. Approving one already published changes nothing",
+  method: "POST",
+  path: "/posts/{number}/approve",
+  scope: "write",
+  access: "team",
+  errors: [404],
+  input: z.object({ number: postNumber.describe("The post's number").meta({ examples: [42] }) }),
+  output: z.object(postShape).describe("The post, published"),
+  example: { number: 42 },
+  run: async ({ projectId }, { number }) => {
+    await publishHeldPost(projectId, (await findPost(projectId, number)).id);
+    return summary(await findPost(projectId, number), await projectPortal(projectId));
+  },
+});
+
+/**
+ * Publishes a held post as if it were posted now (approved, or let through by the spam filter's model), once: only the
+ * update that clears its hold does, two at once one. `claim`: what else that update needs (still due for the model's
+ * check). Returns whether this one did.
+ */
+export async function publishHeldPost(projectId: string, id: string, claim: Prisma.PostWhereInput = {}): Promise<boolean> {
+  const { count } = await prisma.post.updateMany({ where: { id, heldAt: { not: null }, ...claim }, data: { heldAt: null, spamCheckDueAt: null, createdAt: new Date() } });
+  if (count === 0) {
+    return false;
+  }
+  const { number } = await prisma.post.findUniqueOrThrow({ where: { id }, select: { number: true } });
+  const [post, portal] = await Promise.all([findPost(projectId, number), projectPortal(projectId)]);
+  // A merged one is its original's now: nothing new to tell.
+  if (!post.duplicateOf) {
+    await postPublished(projectId, id, summary(post, portal));
+  }
+  return true;
+}
+
+export const rejectPost = defineOperation({
+  name: "posts.reject",
+  title: "Reject a post",
+  summary: "Delete a post held for approval, with its votes and comments. Only one still held: a published post stays (409 `not_held`)",
+  method: "POST",
+  path: "/posts/{number}/reject",
+  scope: "write",
+  access: "team",
+  errors: [404, 409],
+  input: z.object({ number: postNumber.describe("The post's number").meta({ examples: [42] }) }),
+  output: z.object({ deleted: z.number().describe("The number of the post deleted").meta({ examples: [42] }) }).describe("The post rejected"),
+  example: { number: 42 },
+  run: async ({ projectId }, { number }) => {
+    const { id } = await findPost(projectId, number);
+    // Its uploads go with release-media, as any no longer used.
+    const { count } = await prisma.post.deleteMany({ where: { id, heldAt: { not: null } } });
+    if (count === 0) {
+      throw notHeld("post");
+    }
+    return { deleted: number };
+  },
+});
+
+const commentInput = z.object({
+  number: postNumber.describe("The post's number").meta({ examples: [42] }),
+  id: z.string().min(1).max(64).describe("The comment's id (comments.list)").meta({ examples: ["cm3k9a1bc0002ab12cd34ef56"] }),
+});
+
+export const approveComment = defineOperation({
+  name: "comments.approve",
+  title: "Approve a comment",
+  summary: "Publish a comment held for approval, as if it were written now: emailed, sent to webhooks and counted. Approving one already published changes nothing",
+  method: "POST",
+  path: "/posts/{number}/comments/{id}/approve",
+  scope: "write",
+  access: "team",
+  errors: [404],
+  input: commentInput,
+  output: z.object({ approved: z.string().describe("The id of the comment approved").meta({ examples: ["cm3k9a1bc0002ab12cd34ef56"] }) }).describe("The comment approved"),
+  example: { number: 42, id: "cm3k9a1bc0002ab12cd34ef56" },
+  run: async ({ projectId }, input) => {
+    await publishHeldComment(projectId, await findPost(projectId, input.number), input.id);
+    return { approved: input.id };
+  },
+});
+
+/**
+ * Publishes a held comment as if it were written now (approved, or let through by the spam filter's model), once, as
+ * publishHeldPost does: counted, emailed to its post's author, and sent to webhooks while its post is published.
+ */
+export async function publishHeldComment(
+  projectId: string,
+  post: Awaited<ReturnType<typeof findPost>>,
+  commentId: string,
+  claim: Prisma.CommentWhereInput = {},
+): Promise<boolean> {
+  const approved = await prisma.$transaction(async (tx) => {
+    // The post locked first, as every writer of its comments takes it (comments.create), and read under the lock: the
+    // post approved since it was found is published now, and its comment is told of.
+    const [locked] = await tx.$queryRaw<{ sample: boolean; held: boolean; authorId: string | null; seen: string }[]>`
+      SELECT sample, "heldAt" IS NOT NULL AS held, "authorId", ${EMAILED_AS_SQL} AS seen FROM post WHERE id = ${post.id} FOR NO KEY UPDATE`;
+    const comment = await tx.comment.findFirst({ where: { id: commentId, postId: post.id }, select: { heldAt: true, authorId: true } });
+    if (!comment) {
+      throw noSuchComment();
+    }
+    // Only the approval that clears it publishes it: two at once, one does.
+    const now = new Date();
+    const told = !!locked && !locked.sample && locked.seen !== "TEAM";
+    const { count } = await tx.comment.updateMany({
+      where: { id: commentId, heldAt: { not: null }, ...claim },
+      data: {
+        heldAt: null,
+        spamCheckDueAt: null,
+        createdAt: now,
+        // Emailed to the post's author with any others by then, as a new comment is (comments.create).
+        ...(told && locked.authorId && locked.authorId !== comment.authorId && { authorEmailDueAt: new Date(now.getTime() + COMMENT_BATCH_MINUTES * 60_000) }),
+      },
+    });
+    if (count > 0) {
+      await tx.post.update({ where: { id: post.id }, data: { commentCount: { increment: 1 } } });
+    }
+    return { published: count > 0, told: count > 0 && !!locked && !locked.sample && !locked.held };
+  });
+  if (approved.told) {
+    const [comment, portal] = await Promise.all([
+      prisma.comment.findUniqueOrThrow({ where: { id: commentId }, select: { id: true, body: true, content: true, createdAt: true, parentId: true, asReader: true, authorId: true, author: { select: { name: true } } } }),
+      projectPortal(projectId),
+    ]);
+    const team = !comment.asReader && (await onTeam(projectId, comment.authorId));
+    const { url, title } = summary(post, portal);
+    await emitEvent(projectId, "comment.created", {
+      post: { number: post.number, title, url },
+      comment: { id: comment.id, author: { name: comment.author.name, team }, body: comment.body, content: displayDoc(comment), createdAt: comment.createdAt.toISOString(), replyTo: comment.parentId },
+    });
+  }
+  return approved.published;
+}
+
+export const rejectComment = defineOperation({
+  name: "comments.reject",
+  title: "Reject a comment",
+  summary: "Delete a comment held for approval; replies to it stay. Only one still held: a published comment stays (409 `not_held`)",
+  method: "POST",
+  path: "/posts/{number}/comments/{id}/reject",
+  scope: "write",
+  access: "team",
+  errors: [404, 409],
+  input: commentInput,
+  output: z.object({ deleted: z.string().describe("The id of the comment deleted").meta({ examples: ["cm3k9a1bc0002ab12cd34ef56"] }) }).describe("The comment rejected"),
+  example: { number: 42, id: "cm3k9a1bc0002ab12cd34ef56" },
+  run: async ({ projectId }, input) => {
+    const post = await findPost(projectId, input.number);
+    // Never counted while held: deleting it leaves the post's count as it is. Its uploads go with release-media.
+    const { count } = await prisma.comment.deleteMany({ where: { id: input.id, postId: post.id, heldAt: { not: null } } });
+    if (count === 0) {
+      throw (await prisma.comment.count({ where: { id: input.id, postId: post.id } })) ? notHeld("comment") : noSuchComment();
+    }
+    return { deleted: input.id };
+  },
+});

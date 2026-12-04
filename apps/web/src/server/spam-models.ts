@@ -157,24 +157,13 @@ async function inputOf(conversationId: string) {
     // A teammate has decided: nothing to ask.
     return { projectId, input: null };
   }
-  const since = await historySince(projectId);
-  const marked = (spam: boolean) =>
-    prisma.conversation.findMany({
-      // From the conversations themselves, as the plan's history shows them: an example is gone with its conversation.
-      where: { AND: [visibleConversations(since), { projectId, spam, spamMarkedAt: { not: null }, id: { not: conversationId } }] },
-      orderBy: { spamMarkedAt: "desc" },
-      take: EXAMPLES,
-      select: { subject: true, messages: firstMessage },
-    });
-  const [spam, notSpam, email] = await Promise.all([
-    marked(true),
-    marked(false),
+  const [examples, email] = await Promise.all([
+    markedExamples(projectId, conversationId),
     prisma.inboundEmail.findFirst({ where: { projectId, conversationId }, orderBy: { createdAt: "asc" }, select: { replyTo: true } }),
   ]);
   const sender = conversation.email ?? conversation.user?.email.toLowerCase() ?? null;
   const name = conversation.name ?? conversation.user?.name ?? null;
   const text = conversation.messages[0]?.body ?? "";
-  const example = (row: { subject: string; messages: { body: string }[] }) => ({ subject: row.subject, text: (row.messages[0]?.body ?? "").slice(0, EXAMPLE_CHARS) });
   const input: SpamInput = {
     sender,
     name,
@@ -182,25 +171,72 @@ async function inputOf(conversationId: string) {
     text: text.slice(0, MESSAGE_CHARS),
     signals: spamSignals({ name, sender, text, replyTo: email?.replyTo }),
     guidance: conversation.project.spamGuidance,
-    examples: { spam: spam.map(example), notSpam: notSpam.map(example) },
+    examples,
   };
   return { projectId, input };
+}
+
+/** The latest conversations the team marked each way (but `except`), as the models read them. */
+async function markedExamples(projectId: string, except?: string): Promise<SpamInput["examples"]> {
+  const since = await historySince(projectId);
+  const marked = (spam: boolean) =>
+    prisma.conversation.findMany({
+      // From the conversations themselves, as the plan's history shows them: an example is gone with its conversation.
+      where: { AND: [visibleConversations(since), { projectId, spam, spamMarkedAt: { not: null }, ...(except && { id: { not: except } }) }] },
+      orderBy: { spamMarkedAt: "desc" },
+      take: EXAMPLES,
+      select: { subject: true, messages: firstMessage },
+    });
+  const example = (row: { subject: string; messages: { body: string }[] }) => ({ subject: row.subject, text: (row.messages[0]?.body ?? "").slice(0, EXAMPLE_CHARS) });
+  const [spam, notSpam] = await Promise.all([marked(true), marked(false)]);
+  return { spam: spam.map(example), notSpam: notSpam.map(example) };
+}
+
+/** The part of the day's cap posts' and comments' checks may use: the rest is the Inbox's (reserveFor). */
+export const WRITING_SHARE = 0.5;
+
+/**
+ * Check 6 on a post or comment someone outside the team writes (docs/plan.md, Guest posting and voting): asked while it's
+ * written, as it's held then or never (server/moderation.ts), where spamVerdict left it to the models. Spam at SPAM_AT or
+ * more; fails open like a conversation's check (a model down, the day's cap reached: not spam).
+ */
+export async function judgeWriting(projectId: string, writing: { name: string | null; subject: string; text: string }): Promise<boolean> {
+  const model = spamModel();
+  if (!model) {
+    return false;
+  }
+  const [project, examples] = await Promise.all([
+    prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { spamGuidance: true } }),
+    markedExamples(projectId),
+  ]);
+  const input: SpamInput = {
+    sender: null,
+    name: writing.name,
+    subject: writing.subject,
+    text: writing.text.slice(0, MESSAGE_CHARS),
+    signals: spamSignals({ name: writing.name, sender: null, text: writing.text }),
+    guidance: project.spamGuidance,
+    examples,
+  };
+  return (await judgeSpam(input, model, reserveFor(projectId, WRITING_SHARE)))?.spam ?? false;
 }
 
 /**
  * The day's cap (UTC), per project: a request is recorded (`spam`, never charged) before it's sent, under a lock of the
  * project's, only while today's are under `spam.requestsPerDay`, so a burst of mail can't all see room at once. Its
- * meter fills the row in once it's answered; one never answered is given back.
+ * meter fills the row in once it's answered; one never answered is given back. `share`: the part of the cap a caller may
+ * fill (posts' and comments' checks stop at half, so a burst of them never leaves the Inbox's mail unchecked).
+ * ponytail: one count for both, so the Inbox may still use it all; a cap of their own if posts' checks need the whole of it.
  */
 const reserveFor =
-  (projectId: string): Reserve =>
+  (projectId: string, share = 1): Reserve =>
   async (model) => {
     const now = new Date();
     const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const id = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(40, hashtext(${projectId}))`;
       const used = await tx.aiUsage.count({ where: { projectId, feature: "spam", createdAt: { gte: today } } });
-      if (used >= config().spam.requestsPerDay) {
+      if (used >= Math.floor(config().spam.requestsPerDay * share)) {
         return null;
       }
       const row = await tx.aiUsage.create({

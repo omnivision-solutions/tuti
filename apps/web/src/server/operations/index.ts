@@ -53,6 +53,7 @@ import {
 import {
   createBoard,
   deleteBoard,
+  feedbackSettings,
   getBoardsPage,
   getFeedbackMenu,
   setBoardOff,
@@ -352,8 +353,12 @@ import {
   getWidgetLive,
 } from "./live";
 import {
+  approveComment,
+  approvePost,
   mergePost,
   pinComment,
+  rejectComment,
+  rejectPost,
   updatePost,
 } from "./manage";
 import {
@@ -891,6 +896,10 @@ export const all = [
   updatePost,
   mergePost,
   pinComment,
+  approvePost,
+  rejectPost,
+  approveComment,
+  rejectComment,
   setPostTags,
   listTags,
   createTag,
@@ -994,6 +1003,7 @@ export const all = [
   updateTabTranslation,
   getBoardsPage,
   getFeedbackMenu,
+  feedbackSettings,
   getFeedbackList,
   createBoard,
   updateBoard,

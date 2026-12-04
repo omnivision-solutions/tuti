@@ -38,6 +38,9 @@ export async function orNoSuchComment<T>(commentId: string | (() => string), wri
   }
 }
 
+/** The hold for approval (server/moderation.ts): imported when used, as the spam filter's models reach operations that import this file. */
+const moderation = () => import("@/server/moderation");
+
 /** Longest plain text a post or comment may have (rich content is capped by size too). */
 export const MAX_TEXT_LENGTH = 5000;
 
@@ -168,7 +171,9 @@ export const createPost = defineOperation({
     }
     const userId = await authorId(context, input.author, { kind: "post", details: input.guest });
     // Before anything is written: a lookup failing after the post is saved would fail a request that did save it.
-    const portal = await projectPortal(projectId);
+    const { holdsNew, spamCheckDue, writingCheckAfter } = await moderation();
+    const [portal, hold] = await Promise.all([projectPortal(projectId), holdsNew(context, userId, { kind: "post", subject: input.title, text: text.text })]);
+    const held = hold !== "publish";
 
     const post = await saving(() =>
       prisma.$transaction(async (tx) => {
@@ -191,6 +196,8 @@ export const createPost = defineOperation({
           visibility: input.visibility ? fromApiVisibility(input.visibility) : board.postVisibility,
           voteCount: 1,
           votes: { create: { userId, projectId } },
+          heldAt: held ? new Date() : null,
+          spamCheckDueAt: hold === "ask" ? spamCheckDue() : null,
         },
         select: { ...postSummarySelect, id: true },
       });
@@ -199,19 +206,29 @@ export const createPost = defineOperation({
       }),
     );
 
-    // Background work must never block or fail the request.
-    try {
-      await enqueue("postCreated", { projectId, postId: post.id });
-    } catch (error) {
-      log.error("Enqueueing the post-created job failed", { error, postId: post.id });
-    }
     const created = summary(post, portal);
-    await emitEvent(projectId, "post.created", created);
     // Its news is emailed to them: in this page's language where they have none (rememberPageLanguage).
     await rememberPageLanguage(context.actor, userId, projectId, context.pageLanguage);
+    // Held for approval: published, with all this, when the team approves it (posts.approve).
+    if (!held) {
+      await postPublished(projectId, post.id, created);
+    } else if (hold === "ask") {
+      writingCheckAfter("post", post.id);
+    }
     return created;
   },
 });
+
+/** What a new post sets off once it's published (written, or approved): its embedding and duplicate check, and webhooks. */
+export async function postPublished(projectId: string, postId: string, created: ReturnType<typeof summary>) {
+  // Background work must never block or fail the request.
+  try {
+    await enqueue("postCreated", { projectId, postId });
+  } catch (error) {
+    log.error("Enqueueing the post-created job failed", { error, postId });
+  }
+  await emitEvent(projectId, "post.created", created);
+}
 
 export const createComment = defineOperation({
   name: "comments.create",
@@ -298,7 +315,14 @@ export const createComment = defineOperation({
     if (teamOnly && !(await actorOnTeam(context.actor, projectId))) {
       throw new OperationError(403, "forbidden", teamOnly);
     }
-    const portal = await projectPortal(projectId);
+    const { holdsNew, spamCheckDue, writingCheckAfter } = await moderation();
+    const [portal, hold] = await Promise.all([
+      projectPortal(projectId),
+      // Never a note, nor a reply emailed to voters: the team's own.
+      // No subject of its own: its post's title would hold every comment on a post the rules match.
+      teamOnly ? ("publish" as const) : holdsNew(context, userId, { kind: "comment", subject: "", text: text.text }),
+    ]);
+    const held = hold !== "publish";
     if (input.internal) {
       // Whether its author is on the team now, as comments.list says it (a key's creator may have left): read
       // before saving, so a failure here can't follow a saved note (a retry would save it twice).
@@ -339,7 +363,8 @@ export const createComment = defineOperation({
         }
         const parentId = parent ? (parent.parentId ?? parent.id) : null;
         target = parentId ?? target;
-        const told = !post.sample && emailedAs(post) !== "TEAM";
+        // Held for approval: nobody's told till it's approved (comments.approve).
+        const told = !held && !post.sample && emailedAs(post) !== "TEAM";
         const created = await tx.comment.create({
           // Emailed to voters: due from now (reply-emailed sends it; the cron brings back one that didn't). Someone else's
           // comment is emailed to the post's author a few minutes on, with any others by then (comment-emails-due).
@@ -352,12 +377,17 @@ export const createComment = defineOperation({
             content: text.doc,
             asReader,
             parentId,
+            heldAt: held ? new Date() : null,
+            spamCheckDueAt: hold === "ask" ? spamCheckDue() : null,
             ...(input.emailVoters && told && { votersEmailDueAt: new Date() }),
             ...(told && post.authorId && post.authorId !== userId && { authorEmailDueAt: new Date(Date.now() + COMMENT_BATCH_MINUTES * 60_000) }),
           },
           select: { id: true, body: true, content: true, createdAt: true, parentId: true, author: { select: { name: true } } },
         });
-        await tx.post.update({ where: { id: post.id }, data: { commentCount: { increment: 1 } } });
+        // A held one isn't counted till it's approved.
+        if (!held) {
+          await tx.post.update({ where: { id: post.id }, data: { commentCount: { increment: 1 } } });
+        }
         await attachMedia(tx, projectId, text.mediaIds);
         return created;
       });
@@ -376,8 +406,11 @@ export const createComment = defineOperation({
     const { url, number, title } = summary(post, portal);
     // The post's news is emailed to them now: in this page's language where they have none (rememberPageLanguage).
     await rememberPageLanguage(context.actor, userId, projectId, context.pageLanguage);
-    // Sample content, or a post held for approval: no webhook.
-    if (post.sample || post.heldAt) {
+    // Sample content, a post held for approval, or this comment held: no webhook.
+    if (post.sample || post.heldAt || held) {
+      if (hold === "ask") {
+        writingCheckAfter("comment", comment.id);
+      }
       return created;
     }
     await emitEvent(projectId, "comment.created", { post: { number, title, url }, comment: created });

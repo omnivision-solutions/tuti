@@ -1,4 +1,4 @@
-import { type PostStatus, Prisma, prisma } from "@tuti/db";
+import { type Moderation, type PostStatus, Prisma, prisma } from "@tuti/db";
 import { queueLabels } from "@tuti/jobs";
 import { aiEnabled, boardLimit, effectivePlan, isLanguage, LANGUAGES, planDisplay, type PlanKey, upgradeFor } from "@tuti/shared";
 import { z } from "zod";
@@ -329,5 +329,53 @@ export const deleteBoard = defineOperation({
       await tx.board.delete({ where: { id: board.id } });
     });
     return {};
+  },
+});
+
+const MODERATION = { off: "OFF", guests: "GUESTS", everyone_outside_team: "EVERYONE_OUTSIDE_TEAM" } as const;
+const moderationName = (stored: Moderation) => (Object.keys(MODERATION) as (keyof typeof MODERATION)[]).find((key) => MODERATION[key] === stored)!;
+
+/**
+ * Settings → Feedback's guests and hold for approval (docs/plan.md, Guest posting and voting). Fields left out stay as
+ * they are; none reads them.
+ */
+export const feedbackSettings = defineOperation({
+  name: "feedback.settings",
+  title: "Feedback settings",
+  summary: "Read or change who may post and vote without signing in, and what's held for the team's approval. Fields left out stay as they are",
+  method: "PATCH",
+  path: "/feedback/settings",
+  scope: "write",
+  access: "admin",
+  errors: [409],
+  input: z.object({
+    guests: z.boolean().optional().describe("Whether people may post, vote and comment without signing in (never on a private portal)").meta({ examples: [false] }),
+    moderation: z
+      .enum(Object.keys(MODERATION) as [keyof typeof MODERATION, ...(keyof typeof MODERATION)[]])
+      .optional()
+      .describe("Whose new posts are held for approval: nobody's, guests', or everyone's outside the team. Whatever's judged spam is held anyway")
+      .meta({ examples: ["guests"] }),
+    holdComments: z.boolean().optional().describe("Whether comments are held too, by the same setting").meta({ examples: [false] }),
+  }),
+  output: z
+    .object({
+      guests: z.boolean().describe("Whether people may post, vote and comment without signing in").meta({ examples: [false] }),
+      moderation: z.enum(Object.keys(MODERATION) as [keyof typeof MODERATION]).describe("Whose new posts are held for approval").meta({ examples: ["guests"] }),
+      holdComments: z.boolean().describe("Whether comments are held too").meta({ examples: [false] }),
+    })
+    .describe("Feedback's settings, as changed"),
+  example: { moderation: "guests", holdComments: true },
+  run: async ({ projectId }, input) => {
+    // Not yet: the previous release, still serving requests while this one deploys, would publish what these hold (it
+    // takes no guests, and holds nothing). GM4, the release after, removes this refusal with Settings → Feedback's screen.
+    if (input.guests || input.moderation === "everyone_outside_team") {
+      throw new OperationError(409, "not_yet", input.guests ? "Guests can be turned on from Tuti's next release" : "Holding everyone's posts comes with Tuti's next release");
+    }
+    const project = await prisma.project.update({
+      where: { id: projectId },
+      data: { guestsOn: input.guests, moderation: input.moderation && MODERATION[input.moderation], moderateComments: input.holdComments },
+      select: { guestsOn: true, moderation: true, moderateComments: true },
+    });
+    return { guests: project.guestsOn, moderation: moderationName(project.moderation), holdComments: project.moderateComments };
   },
 });

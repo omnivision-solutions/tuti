@@ -213,9 +213,11 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "collections.updateTranslation": () => ({ slug: "guides", language: "de", keepUpToDate: false, name: "Anleitungen" }),
   // The app's command menu (⌘K), searching for what the fixture names.
   "commandMenu.search": () => ({ q: "matrix" }),
+  "comments.approve": (f) => ({ number: 1, id: f.heldCommentId }),
   "comments.create": () => ({ number: 1, body: "From the matrix" }),
   "comments.like": (f) => ({ number: 1, id: f.commentId, liked: true }),
   "comments.list": () => ({ number: 1 }),
+  "comments.reject": (f) => ({ number: 1, id: f.heldCommentId }),
   "companies.get": (f) => ({ company: f.companyId }),
   "companies.list": () => ({}),
   "companies.page": () => ({ name: "acme" }),
@@ -289,6 +291,8 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   "feedback.portalBoard": () => ({ board: "feature-requests", q: "matrix", sort: "mine", page: 2 }),
   "feedback.portalOverview": () => ({ q: "matrix" }),
   "feedback.portalPost": () => ({ number: 1 }),
+  // Off with comments held: changed, never to what this release refuses (guests on, everyone held).
+  "feedback.settings": () => ({ moderation: "off", holdComments: true }),
   "github.disconnect": () => ({}),
   "github.refreshRepositories": () => ({}),
   // Removing the fixture's repository (adding needs it listed by GitHub: app/api/github/github.db.test.ts).
@@ -386,6 +390,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // Like portal.update: admins only in the app.
   "portalReaders.list": () => ({}),
   "portalReaders.remove": () => ({ email: "e2e-reader@example.com" }),
+  "posts.approve": () => ({ number: 9 }),
   "posts.create": () => ({ board: "feature-requests", title: "From the matrix" }),
   "posts.get": () => ({ number: 1 }),
   "posts.list": () => ({}),
@@ -393,6 +398,7 @@ const cases: Record<OperationName, (f: Fixture) => Record<string, unknown>> = {
   // Internal (tRPC only): through the caller, below.
   "posts.pane": () => ({ number: 1 }),
   "posts.pinComment": () => ({ number: 1, comment: null }),
+  "posts.reject": () => ({ number: 9 }),
   "posts.setTags": (f) => ({ number: 1, add: [f.tagId] }),
   // Internal (tRPC only): through the caller, below.
   "posts.similar": () => ({ title: "Dark mode please" }),
@@ -789,6 +795,9 @@ async function createFixture(own: "domain" | "site" = "domain") {
     data: { projectId: project.id, name: `${marker} workflow`, trigger: "conversation_started", position: 1, actions: [{ kind: "mark_priority" }] },
   });
   const comment = await prisma.comment.create({ data: { projectId: project.id, postId: first!.id, authorId: owner.id, body: "A comment to like" } });
+  // Held for approval (posts.approve, posts.reject, comments.approve, comments.reject): post #9 and a comment on #1.
+  await prisma.post.create({ data: { projectId: project.id, boardId: board.id, authorId: owner.id, number: 9, title: `${marker} held`, body: "", heldAt: new Date() } });
+  const heldComment = await prisma.comment.create({ data: { projectId: project.id, postId: first!.id, authorId: owner.id, body: "A comment held", heldAt: new Date() } });
   const link = await prisma.postLink.create({
     data: {
       projectId: project.id,
@@ -901,6 +910,7 @@ async function createFixture(own: "domain" | "site" = "domain") {
     csvId: csv.id,
     linkId: link.id,
     commentId: comment.id,
+    heldCommentId: heldComment.id,
     companyId: company.id,
     entryCommentId: entryComment.id,
     suggestionId: suggestion.id,

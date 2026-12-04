@@ -402,6 +402,12 @@ model Project {
   spamPhrases                    String[]     @default([])
   /// The team's guidance for the spam filter's models (checks 6 and 7, server/spam-models.ts): a line in its own words.
   spamGuidance                   String       @default("")
+  /// Guests (docs/plan.md, Guest posting and voting): people not signed in may post, vote and comment (server/guests.ts).
+  guestsOn                       Boolean      @default(false)
+  /// What's held for approval (`heldAt` on posts and comments): nothing, guests' or everyone's outside the team.
+  moderation                     Moderation   @default(GUESTS)
+  /// Comments are held too, by the same setting; otherwise only posts.
+  moderateComments               Boolean      @default(false)
   /// Unused: where "Ask a person" emailed questions before it started conversations in the
   /// inbox. Kept while the previous release reads them; dropped in a later one.
   supportEmail                   String?
@@ -1205,6 +1211,9 @@ model Post {
   /// Held for approval (docs/plan.md, Moderation): seen only by its author and the team, never emailed, sent to webhooks
   /// or counted; null: published.
   heldAt              DateTime?
+  /// Held while the spam filter's model checks it (server/moderation.ts): published by its verdict, or by the inbox-due
+  /// job once this is past, unless it's spam; null: nothing to ask.
+  spamCheckDueAt      DateTime?
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 
@@ -1243,6 +1252,7 @@ model Post {
   @@index([authorId])
   @@index([ownerId])
   @@map("post")
+  @@index([spamCheckDueAt], where: raw("\"spamCheckDueAt\" IS NOT NULL"))
 }
 
 /// A tag the team sorts posts by ("Billing", "Mobile"): the team's alone, never shown to readers (the portal, the widget,
@@ -1893,6 +1903,8 @@ model Comment {
   /// Held for approval (docs/plan.md, Moderation): seen only by its author and the team, never emailed, counted or
   /// pinned; null: published.
   heldAt              DateTime?
+  /// Held while the spam filter's model checks it, as a post's (Post.spamCheckDueAt).
+  spamCheckDueAt      DateTime?
 
   project     Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
   post        Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
@@ -1909,6 +1921,7 @@ model Comment {
   @@index([votersEmailDueAt])
   @@index([authorEmailDueAt])
   @@map("comment")
+  @@index([spamCheckDueAt], where: raw("\"spamCheckDueAt\" IS NOT NULL"))
 }
 
 /// Someone's like of a comment: one each.
@@ -3205,6 +3218,13 @@ enum DocsNoAnswerCause {
 enum PortalAccess {
   PUBLIC
   PRIVATE
+}
+
+/// What a project holds for approval (Project.moderation).
+enum Moderation {
+  OFF
+  GUESTS
+  EVERYONE_OUTSIDE_TEAM
 }
 
 enum PortalHome {

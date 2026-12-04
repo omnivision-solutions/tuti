@@ -19,13 +19,10 @@ import { type Actor, OperationError } from "./operations/define";
  * Not a "use server" module on purpose: its exports must never be callable from browsers.
  */
 
-/**
- * Whether the project takes guests: no project does yet. Guests come with the hold for approval (GM3), whose migration
- * adds the setting this reads, so no release before the hold can take one. Until then every guest is refused.
- */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- the project whose setting GM3's migration adds
+/** Whether the project takes guests (Settings → Feedback; off by default). */
 export async function guestsOn(projectId: string): Promise<boolean> {
-  return false;
+  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { guestsOn: true } });
+  return !!project?.guestsOn;
 }
 
 export type GuestActionKind = "post" | "vote" | "comment" | "upload";
