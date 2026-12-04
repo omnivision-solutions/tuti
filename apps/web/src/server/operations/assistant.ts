@@ -37,6 +37,8 @@ export type AssistantSettings = {
   length: AssistantLength;
   instructions: string;
   offLimits: string[];
+  /** The AI turns a feature asked for in the widget's chat into a vote or a post, once the person confirms (chat-votes.ts). */
+  chatVotes: boolean;
 };
 
 /** A visitor's or a team's address: trimmed, lowercase, valid. */
@@ -64,6 +66,7 @@ export async function assistantSettings(projectId: string): Promise<AssistantSet
       assistantLength: true,
       assistantInstructions: true,
       assistantOffLimits: true,
+      chatVotes: true,
     },
   });
   return {
@@ -71,6 +74,7 @@ export async function assistantSettings(projectId: string): Promise<AssistantSet
     length: project.assistantLength.toLowerCase() as AssistantLength,
     instructions: foldTone(project.assistantTone, project.assistantInstructions),
     offLimits: project.assistantOffLimits,
+    chatVotes: project.chatVotes,
   };
 }
 
@@ -81,6 +85,9 @@ export async function assistantSettings(projectId: string): Promise<AssistantSet
 export const limitHeaders = async (actor: Actor) => (actor.kind === "apiKey" ? new Headers() : await headers());
 
 /** AssistantSettings, as assistant.get and assistant.update return them. */
+const CHAT_VOTES_LINE =
+  "Whether the AI, where it answers in the widget's Messages, offers to add the person's vote (or a new post) when they ask for a feature, done once they confirm. Only where the server's AI provider has OpenRouter's Decisions API";
+
 const settingsOutput = z
   .object({
     tone: z.literal("").describe("Deprecated, and always empty: a tone is part of `instructions`").meta({ examples: [""] }),
@@ -93,13 +100,14 @@ const settingsOutput = z
       .array(z.string())
       .describe("Topics the AI doesn't answer: a question that names one gets “I can't help with that here” without asking the AI")
       .meta({ examples: [["refund", "legal advice"]] }),
+    chatVotes: z.boolean().describe(CHAT_VOTES_LINE).meta({ examples: [true] }),
   })
   .meta({ id: "AssistantSettings", description: "How the docs' AI answers. None of it overrides answering only from the docs" });
 
 export const getAssistantSettings = defineOperation({
   name: "assistant.get",
   title: "Get AI answers' settings",
-  summary: "Get how the docs' AI answers: answer length, instructions and off-limits topics",
+  summary: "Get how the docs' AI answers: answer length, instructions, off-limits topics and whether it adds votes from chat",
   method: "GET",
   path: "/assistant",
   scope: "read",
@@ -112,7 +120,8 @@ export const getAssistantSettings = defineOperation({
 export const updateAssistantSettings = defineOperation({
   name: "assistant.update",
   title: "Update AI answers' settings",
-  summary: "Set how the docs' AI answers: answer length, instructions and off-limits topics. None of it overrides answering only from the docs",
+  summary:
+    "Set how the docs' AI answers: answer length, instructions, off-limits topics and whether it adds votes from chat. Fields left out stay as they are. None of it overrides answering only from the docs",
   method: "PATCH",
   path: "/assistant",
   scope: "write",
@@ -150,6 +159,7 @@ export const updateAssistantSettings = defineOperation({
       .describe(
         `Up to ${MAX_OFF_LIMITS_TOPICS} topics the AI doesn't answer, each up to ${MAX_OFF_LIMITS_TOPIC} characters; replaces the list. A question that names an off-limits topic (as whole words, in any case) gets “I can't help with that here” without asking the AI`,
       ),
+    chatVotes: z.boolean().optional().describe(CHAT_VOTES_LINE).meta({ examples: [false] }),
   }),
   output: settingsOutput.describe("The AI answers' settings, as saved"),
   example: {
@@ -175,6 +185,7 @@ export const updateAssistantSettings = defineOperation({
           // With the tone cleared in the same update, so it's never folded in twice.
           ...(instructions !== undefined && { assistantInstructions: instructions, assistantTone: "" }),
           ...(input.offLimits !== undefined && { assistantOffLimits: [...new Set(input.offLimits)] }),
+          ...(input.chatVotes !== undefined && { chatVotes: input.chatVotes }),
         },
       });
     };

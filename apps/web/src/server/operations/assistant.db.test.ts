@@ -21,7 +21,7 @@ beforeEach(async () => {
 const team = (projectId = project.id) => ({ actor: { kind: "user" as const, userId: owner.id }, projectId });
 const get = (projectId = project.id) => call(getAssistantSettings, team(projectId), {});
 const update = (input: z.input<typeof updateAssistantSettings.input>) => call(updateAssistantSettings, team(), input);
-const DEFAULTS = { tone: "", length: "medium", instructions: "", offLimits: [] };
+const DEFAULTS = { tone: "", length: "medium", instructions: "", offLimits: [], chatVotes: false };
 
 /** What's stored, and a project as the previous release left it: a tone in its own column. */
 const stored = () => prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { assistantTone: true, assistantInstructions: true } });
@@ -38,9 +38,15 @@ test("the team sets each setting, trimmed; each change leaves the rest, and anot
     length: "short",
     instructions: "Call it Acme.",
     offLimits: ["refund", "legal advice"],
+    chatVotes: false,
   });
-  expect(await update({ length: "detailed" })).toEqual({ tone: "", length: "detailed", instructions: "Call it Acme.", offLimits: ["refund", "legal advice"] });
+  expect(await update({ length: "detailed" })).toEqual({ tone: "", length: "detailed", instructions: "Call it Acme.", offLimits: ["refund", "legal advice"], chatVotes: false });
   expect(await update({ offLimits: [] })).toMatchObject({ instructions: "Call it Acme.", offLimits: [] });
+  // Add votes from chat: the column the AI's turn reads (ai-turn.ts), on and off again, the rest left as it was.
+  expect(await update({ chatVotes: true })).toEqual({ tone: "", length: "detailed", instructions: "Call it Acme.", offLimits: [], chatVotes: true });
+  expect(await prisma.project.findUniqueOrThrow({ where: { id: project.id }, select: { chatVotes: true } })).toEqual({ chatVotes: true });
+  expect(await update({ length: "short" })).toMatchObject({ chatVotes: true });
+  expect(await update({ chatVotes: false })).toMatchObject({ length: "short", chatVotes: false });
   expect(await get(other.id)).toEqual(DEFAULTS);
 });
 
