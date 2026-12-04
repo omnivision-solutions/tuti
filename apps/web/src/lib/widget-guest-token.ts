@@ -67,3 +67,11 @@ export async function guestTokenFor(projectSlug: string, mint: () => Promise<str
   writeGuestToken(projectSlug, made);
   return made;
 }
+
+/**
+ * The guest token a widget call sends: none while someone's signed in, by the customer's page (`token`) or on the portal
+ * itself (`portalSignedIn`), so it never reads as a guest while it acts as their account.
+ */
+export function guestTokenToSend({ token, portalSignedIn, guestToken }: { token: string | null; portalSignedIn: boolean; guestToken: string | null }): string | null {
+  return token || portalSignedIn ? null : guestToken;
+}

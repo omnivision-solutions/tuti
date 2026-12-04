@@ -15,7 +15,7 @@ import { alone, errorMessage, useTRPCClient, widgetCall } from "@/components/trp
 import { VoteButton } from "@/components/vote-button";
 import { heardSignOut } from "@/lib/heard-sign-out";
 import { latestOnly } from "@/lib/latest-only";
-import { guestTokenFor, readGuestToken, subscribeGuestTokens } from "@/lib/widget-guest-token";
+import { guestTokenFor, guestTokenToSend, readGuestToken, subscribeGuestTokens } from "@/lib/widget-guest-token";
 import { type KnownVotes, withAnswer } from "@/lib/widget-votes";
 import { WIDGET_LABEL } from "@/lib/portal-look";
 import { postPath } from "@/lib/post-urls";
@@ -248,7 +248,8 @@ export function WidgetFeedback({
         making.current = null;
       }));
   // Each call as the page's person (their token), else as their guest's token where they have one.
-  const as = (guestNow = guestToken) => widgetCall(token, token ? null : guestNow);
+  const sentGuest = guestTokenToSend({ token, portalSignedIn, guestToken });
+  const as = (guestNow = sentGuest) => widgetCall(token, guestTokenToSend({ token, portalSignedIn, guestToken: guestNow }));
   // Nobody's signed in (as far as the page said, or didn't within its time), and guests are welcome: they act as one.
   const guest = known && !viewer ? guests : undefined;
   // Who votes here: what's known of their votes is theirs only.
@@ -274,7 +275,7 @@ export function WidgetFeedback({
 
   // Again for whoever the page signs in (their votes), for Mine, and after posting; replies to older asks are ignored.
   useEffect(() => {
-    const key = `${token}:${guestToken}:${mine}:${posted}`;
+    const key = `${token}:${sentGuest}:${mine}:${posted}`;
     if (key === listed.current) {
       return;
     }
@@ -294,7 +295,7 @@ export function WidgetFeedback({
       () => ask === latest.current && setList({ for: `${token}:${mine}`, ideas: [], failed: true }),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `identity` changes with `token`; `answered` only sets state; `as` with the tokens.
-  }, [projectSlug, token, guestToken, mine, posted]);
+  }, [projectSlug, token, sentGuest, mine, posted]);
   // Until the list asked for comes, or while someone's being signed in, nobody's list (or votes) shows.
   const loading = pending || list.for !== `${token}:${mine}`;
 
@@ -351,7 +352,7 @@ export function WidgetFeedback({
           signedOut={!viewer && !guest}
           guest={guest}
           widgetGuest={widgetGuest}
-          widgetGuestToken={guestToken}
+          widgetGuestToken={sentGuest}
           onPosted={() => setPosted((n) => n + 1)}
           similarVote={(post) => voteFor({ ...post, board: { slug: post.boardSlug } })}
           widgetToken={token}

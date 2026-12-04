@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { guestTokenFor, readGuestToken } from "./widget-guest-token";
+import { guestTokenFor, guestTokenToSend, readGuestToken } from "./widget-guest-token";
 
 test("a guest token is made once and kept; one another tab kept while it was being made stays, and the one made here goes unused", async () => {
   let minted = 0;
@@ -19,4 +19,11 @@ test("a guest token is made once and kept; one another tab kept while it was bei
   expect(await guestTokenFor("initech", async () => null)).toBeNull();
   expect(readGuestToken("initech")).toBeNull();
   expect(await guestTokenFor("initech", mint)).toBe(`made-${minted}`);
+});
+
+test("a widget call sends the guest token only while nobody's signed in, by the customer's page or on the portal itself", () => {
+  expect(guestTokenToSend({ token: null, portalSignedIn: false, guestToken: "guest" })).toBe("guest");
+  expect(guestTokenToSend({ token: "widget", portalSignedIn: false, guestToken: "guest" })).toBeNull();
+  expect(guestTokenToSend({ token: null, portalSignedIn: true, guestToken: "guest" })).toBeNull();
+  expect(guestTokenToSend({ token: null, portalSignedIn: false, guestToken: null })).toBeNull();
 });

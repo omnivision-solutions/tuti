@@ -12,7 +12,7 @@ import { WIDGET_READER_COOKIE } from "../auth/portal-readers";
 import { verifySsoToken } from "../auth/sso";
 import { newGuestToken } from "../auth/visitor-session";
 import { widgetToken } from "../auth/widget-session";
-import { existingGuest, guestsOn, handOverGuests } from "../guests";
+import { guestKnown, guestsOn, handOverGuests } from "../guests";
 import { canActIn } from "../membership";
 import { boardPosts } from "../post-lists";
 import { actorPostViewer, postViewer } from "../post-visibility";
@@ -148,7 +148,7 @@ export const listWidgetIdeas = defineOperation({
     // Not by their guest key: a first visit's panel has no token yet (widgetSession.guest makes it on their first action).
     const guests = actor.kind === "visitor" && !actor.staleWidget && (await guestsOn(projectId));
     // As the widget's guest token's guest only: the panel says it's the panel (WIDGET_PANEL), so never the cookie's.
-    return { ideas: await ideasFor(actor, projectId, mine), guests, guest: guests && !!(await existingGuest(context)) };
+    return { ideas: await ideasFor(actor, projectId, mine), guests, guest: guests && (await guestKnown(context)) };
   },
 });
 
