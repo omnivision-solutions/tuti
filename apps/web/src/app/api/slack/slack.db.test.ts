@@ -143,6 +143,21 @@ describe("Add to Slack", () => {
     expect(await status(project.id, owner)).toEqual({ workspace: "Acme", disconnected: false });
   });
 
+  test("a project connected to one workspace adding one another project holds: refused, and the token, maybe that project's, isn't revoked", async () => {
+    // Project A holds W2; project B, connected to W1, finishes an install from W2 (by W2's admin, so it gets past "taken").
+    const w2 = workspace();
+    await addSlack(project.slug, w2);
+    const held = await prisma.slackInstallation.findUniqueOrThrow({ where: { projectId: project.id } });
+    const { other } = await otherProject();
+    await addSlack(other.slug, ACME);
+    const calls = slack.calls.length;
+    expect(await addSlack(other.slug, { ...w2, user: { id: "U-ADMIN", admin: true } })).toBe(integrations(other.slug, "otherWorkspace"));
+    expect(slack.calls.slice(calls).map((c) => c.method)).not.toContain("auth.revoke");
+    expect(await prisma.slackInstallation.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ teamId: w2.team!.id, botToken: held.botToken });
+    expect(await prisma.slackInstallation.findUniqueOrThrow({ where: { projectId: other.id } })).toMatchObject({ teamId: ACME.team!.id });
+    expect(await status(project.id, owner)).toEqual({ workspace: "Acme", disconnected: false });
+  });
+
   test("another project's install from the same workspace is refused, without naming the project that has it", async () => {
     await addSlack(project.slug, ACME);
     const { other } = await otherProject();
