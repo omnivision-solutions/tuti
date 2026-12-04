@@ -39,10 +39,10 @@ test("once the project's text companies are moved, an Inbox row's companies come
   await prisma.user.update({ where: { id: owner.id }, data: { emailVerified: true } });
   const { id: projectId } = await createProject(owner);
   const ada = await upsertProjectUser(projectId, "ada", { name: "Ada", email: "e2e-ada@example.com", properties: { company: "Acme" } });
-  // Also at Globex (the API's, with a domain), and at a later "ACME " (another external id): one Acme, as Users groups them.
+  // At Globex first (the API's, with a domain), and at a later "ACME " (another external id): one Acme, as Users groups them.
   const globex = await prisma.company.create({ data: { projectId, externalId: "globex", name: "Globex", domain: "globex.com" } });
   const acme2 = await prisma.company.create({ data: { projectId, externalId: "acme-2", name: "ACME " } });
-  await prisma.companyMember.createMany({ data: [{ companyId: globex.id, userId: ada, source: "API", createdAt: new Date(Date.now() + 60_000) }, { companyId: acme2.id, userId: ada, source: "API" }] });
+  await prisma.companyMember.createMany({ data: [{ companyId: globex.id, userId: ada, source: "API", createdAt: new Date(Date.now() - 60_000) }, { companyId: acme2.id, userId: ada, source: "API" }] });
   // Their text says otherwise now (written alone, as a release before CO1 did): the records win.
   await prisma.ssoIdentity.updateMany({ where: { projectId, externalId: "ada" }, data: { properties: { company: "Initech" } } });
   // One a release before CO1 deleted, keeping their membership; one with the team owner's address.
@@ -64,9 +64,9 @@ test("once the project's text companies are moved, an Inbox row's companies come
 
   await prisma.project.update({ where: { id: projectId }, data: { textCompaniesMovedAt: new Date() } });
   const theirs = [
-    { name: "Acme", domain: null },
     { name: "Globex", domain: "globex.com" },
+    { name: "Acme", domain: null },
   ];
   expect(Object.fromEntries(await conversationCompanyRecords(projectId, rows))).toEqual({ own: theirs, address: theirs });
-  expect(Object.fromEntries(await conversationCompanies(projectId, rows))).toEqual({ own: "Acme, Globex", address: "Acme, Globex" });
+  expect(Object.fromEntries(await conversationCompanies(projectId, rows))).toEqual({ own: "Globex, Acme", address: "Globex, Acme" });
 });

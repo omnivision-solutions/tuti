@@ -220,7 +220,7 @@ export function PersonPanel({
           {profile}
           {details.companies.length > 0 && (
             // The companies they're at, each opening its page in Users.
-            <p aria-label="Company" className="-mt-2 flex min-w-0 items-baseline gap-1.5 text-sm">
+            <div role="group" aria-label="Company" className="-mt-2 flex min-w-0 items-baseline gap-1.5 text-sm">
               <Building2Icon aria-hidden className="size-3.5 shrink-0 self-center text-muted-foreground" />
               <span className="min-w-0 break-words">
                 {details.companies.map((company, i) => (
@@ -232,7 +232,7 @@ export function PersonPanel({
                   </span>
                 ))}
               </span>
-            </p>
+            </div>
           )}
           {identity}
           {groupBadges}

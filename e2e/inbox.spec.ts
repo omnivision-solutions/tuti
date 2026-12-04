@@ -709,7 +709,7 @@ test("beside a conversation, the companies its person is at, each opening its pa
   await api("/conversations", { user: { id: "ada", name: "Ada Lovelace", email: "e2e-ada@example.com" }, subject: "Invoices", body: "Where are our invoices?" });
   await api("/users", { users: [{ id: "ada", properties: { company: "Initech" } }] });
   // At two companies the team's app keeps (which replace the text's), read once the project's text companies are records.
-  for (const [externalId, name] of [["globex", "Globex Corporation"], ["hooli", "Hooli"]]) {
+  for (const [externalId, name] of [["hooli", "Hooli"], ["globex", "Globex Corporation"]]) {
     const { id } = await api("/companies", { externalId, name, domain: `${externalId}.com` });
     await api(`/companies/${id}/members`, { users: ["ada"] });
   }
@@ -718,15 +718,15 @@ test("beside a conversation, the companies its person is at, each opening its pa
   await db.query(`UPDATE project SET "textCompaniesMovedAt" = now() WHERE slug = $1`, [slug]);
   await db.end();
   await owner.goto(`/app/${slug}/inbox/1`);
-  const company = owner.getByRole("complementary", { name: "About them" }).getByLabel("Company");
-  await expect(company.getByRole("link")).toHaveText(["Globex Corporation", "Hooli"]);
-  await expect(company).toHaveText("Globex Corporation, Hooli");
+  const company = owner.getByRole("complementary", { name: "About them" }).getByRole("group", { name: "Company" });
+  await expect(company.getByRole("link")).toHaveText(["Hooli", "Globex Corporation"]);
+  await expect(company).toHaveText("Hooli, Globex Corporation");
   await checkpoint(owner, "person-companies", { fullPage: false });
   await owner.setViewportSize({ width: 390, height: 844 });
   await owner.reload();
   await owner.locator('[data-inbox-conversation] [data-slot="pane-header"]').getByRole("button", { name: "Show details" }).click();
   const sheet = owner.getByRole("dialog", { name: "Conversation details" });
-  await expect(sheet.getByLabel("Company").getByRole("link")).toHaveText(["Globex Corporation", "Hooli"]);
+  await expect(sheet.getByRole("group", { name: "Company" }).getByRole("link")).toHaveText(["Hooli", "Globex Corporation"]);
   expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await checkpoint(owner, "phone-person-companies", { fullPage: false });
   await sheet.getByRole("link", { name: "Globex Corporation" }).click();
