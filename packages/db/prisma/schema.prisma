@@ -1825,6 +1825,8 @@ model ConversationMessage {
   @@index([projectId(ops: raw("text_ops")), body(ops: raw("gin_trgm_ops"))], type: Gin, map: "conversation_message_project_body_trgm_idx")
   /// The same for the team's side of translated messages, which search reads beside `body`.
   @@index([projectId(ops: raw("text_ops")), teamText(ops: raw("gin_trgm_ops"))], type: Gin, map: "conversation_message_project_team_text_trgm_idx")
+  /// The AI's cards a project offered lately, counted as questions against the hourly limits on every one (askLimit).
+  @@index([projectId, createdAt], where: raw("\"aiCard\" IS NOT NULL"), map: "conversation_message_ai_card_idx")
   @@map("conversation_message")
 }
 

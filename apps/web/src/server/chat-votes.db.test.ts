@@ -16,7 +16,7 @@ import { widgetConfirmCard, widgetConversation, widgetSendMessage, widgetStartCo
 import { runAiTurn, userWaits } from "./ai-turn";
 import { mailSubdomain } from "./inbound";
 import { createPostAlong } from "./operations/create";
-import { ASKS_PER_ASKER_PER_HOUR } from "./operations/docs-ask";
+import { answerQuestion, ASKS_PER_ASKER_PER_HOUR, ASKS_PER_PROJECT_PER_HOUR } from "./operations/docs-ask";
 import { createArticle, publishArticle } from "./operations/docs";
 import { AUTOMATED_REPLIES_PER_HOUR } from "@/lib/workflows";
 
@@ -517,6 +517,53 @@ test("past the hourly limits on questions, a feature request gets no card", asyn
   model.reply("They want a dark mode.", undefined, REQUEST);
   expect((await ask()).turn).toBe("handed_over");
   expect((await thread()).every((m) => m.card === null)).toBe(true);
+});
+
+/** `count` of the AI's cards in a conversation, offered half an hour ago (within the hourly limits, before what's asked since). */
+const cardsIn = (projectId: string, conversationId: string, count: number) =>
+  prisma.conversationMessage.createMany({
+    data: Array.from({ length: count }, () => ({
+      projectId,
+      conversationId,
+      author: "AI" as const,
+      channel: "WIDGET" as const,
+      body: "Add your vote?",
+      aiCard: { kind: "vote", postId: "p", title: "Dark mode", board: "Feature requests" },
+      createdAt: new Date(Date.now() - 30 * 60_000),
+    })),
+  });
+
+/** A question to the docs as the asker, refused (429) with this message past the hourly limits. */
+const refusedAs = (projectId: string, askerId: string, message: string) =>
+  expect(answerQuestion(projectId, askerId, "Anything new?", "INBOX", null)).rejects.toMatchObject({ status: 429, message });
+
+test("the AI's cards count as questions against the asker's hourly limit: a signed-in person's next turn gets no card, and their next question is refused", async () => {
+  const { project, userId, auth, thread, conversation } = await setup();
+  // An earlier conversation of theirs with the asker's whole hour of cards (the turn's own would be past the reply cap).
+  const earlier = await prisma.conversation.create({ data: { projectId: project.id, number: 9, subject: "Earlier", userId, origin: "WIDGET" } });
+  await cardsIn(project.id, earlier.id, ASKS_PER_ASKER_PER_HOUR);
+  expect(await widgetStartConversation(project.slug, auth, REQUEST)).toMatchObject({ number: 1 });
+  reads(0.9);
+  model.reply("They want a dark mode.", undefined, REQUEST);
+  expect(await runAiTurn((await conversation()).id)).toBe("handed_over");
+  expect((await thread()).every((m) => m.card === null)).toBe(true);
+  await refusedAs(project.id, userId, "You've asked a lot of questions in the last hour. Try again later.");
+});
+
+test("a guest's cards count against their own limit, by their conversation: their next question is refused", async () => {
+  const { project } = await setup();
+  const started = await widgetStartConversation(project.slug, {}, REQUEST, "e2e-guest@example.com");
+  expect(started).toMatchObject({ number: 1 });
+  const { id } = await prisma.conversation.findUniqueOrThrow({ where: { projectId_number: { projectId: project.id, number: 1 } } });
+  await cardsIn(project.id, id, ASKS_PER_ASKER_PER_HOUR);
+  await refusedAs(project.id, id, "You've asked a lot of questions in the last hour. Try again later.");
+});
+
+test("the project's cards count against its hourly limit: anyone's next question is refused", async () => {
+  const { project, owner } = await setup();
+  const other = await prisma.conversation.create({ data: { projectId: project.id, number: 9, subject: "Busy", email: "e2e-busy@example.com", origin: "WIDGET" } });
+  await cardsIn(project.id, other.id, ASKS_PER_PROJECT_PER_HOUR);
+  await refusedAs(project.id, owner.id, "These docs have had a lot of questions in the last hour. Try again later.");
 });
 
 test("where a model fails on the card, the turn answers from the docs as it would have", async () => {
