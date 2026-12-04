@@ -225,9 +225,9 @@ export const IMPORT_SOURCES = {
     partDescriptions: {
       contacts: "Your users, with their traits, and their companies, as Users and Companies.",
       changelog: "Your entries, published at their dates (drafts and scheduled ones as drafts), with their covers, images and videos, by their first author; tags like New, Improved and Fixed become Tuti's. Nothing is emailed.",
-      docs: "Collections and articles, with their translations, images and the links between them. Drafts stay drafts, and articles for your team stay for your team.",
+      docs: "Collections and articles, with their images, the links between them and their translations in as many languages as your plan includes. Drafts stay drafts, and articles for your team stay for your team.",
     },
-    partBrings: { contacts: "Your users and their companies", changelog: "Your entries, with their covers and images", docs: "Collections and articles, with their translations" },
+    partBrings: { contacts: "Your users and their companies", changelog: "Your entries, with their covers and images", docs: "Collections and articles, with their images" },
     credential: {
       kind: "key",
       // UserJot's help article on its API says where tokens are made.

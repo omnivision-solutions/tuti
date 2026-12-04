@@ -164,16 +164,26 @@ test("an article's Markdown comes as HTML with its callouts as quotes, its accor
   expect(content.text).toContain("A tip.");
 });
 
-test("links to help pages are found by their slug: relative, on UserJot, or under /help/ on a custom domain; not another site's", () => {
+test("links to help pages are found by their slug: relative, or on the help center's own hosts (a translation's with its language); not another site's or another UserJot help center's", () => {
+  const hosts = new Set(["acme.userjot.com", "help.acme.example"]);
   const link = (href: string) => {
     const url = new URL(href, "https://source.invalid");
-    return userjotDocsLink(url.pathname, url);
+    return userjotDocsLink(url.pathname, url, hosts);
   };
   expect(link("/articles/setup")).toEqual({ kind: "article", ref: "setup" });
   expect(link("https://acme.userjot.com/help/collections/basics/")).toEqual({ kind: "collection", ref: "basics" });
   expect(link("https://help.acme.example/help/articles/setup.md")).toEqual({ kind: "article", ref: "setup" });
-  expect(link("https://support.other.example/articles/setup")).toBeNull();
+  expect(link("https://help.acme.example/de/help/articles/einrichtung")).toEqual({ kind: "article", ref: "einrichtung", language: "de" });
+  expect(link("https://support.other.example/help/articles/setup")).toBeNull();
+  expect(link("https://feedback.userjot.com/help/articles/setup")).toBeNull();
   expect(link("/pricing")).toBeNull();
+});
+
+test("the help center's hosts are its workspace's address and its listed articles'", async () => {
+  fake.fixtures.workspace.url = "https://help.acme.example";
+  const { read } = userjotSource.connect(FAKE_USERJOT_KEY, { deadline: Infinity });
+  await read.articles!(null);
+  expect([...(await read.docsHosts!())].sort()).toEqual(["example.userjot.com", "help.acme.example"]);
 });
 
 test("an article unpublished between the list's read and its text's is read again, not taken for gone", async () => {
@@ -184,6 +194,16 @@ test("an article unpublished between the list's read and its text's is read agai
   // Deleted: gone.
   fake.fixtures.articles = fake.fixtures.articles.filter((a) => a.id !== "art_setup");
   expect(await read.article!(listed!)).toBeNull();
+});
+
+test("a block or a heading's anchor in a code example, fenced, indented or inline, stays as written", () => {
+  const example = '<Note>Read this.</Note>\n## Title {#anchor}';
+  const fenced = userjotHtml(`Write:\n\n\`\`\`md\n${example}\n\`\`\``);
+  expect(fenced).toContain("&lt;Note&gt;Read this.&lt;/Note&gt;\n## Title {#anchor}");
+  expect(fenced).not.toContain("<blockquote>");
+  const indented = userjotHtml(`Write:\n\n${example.split("\n").map((line) => `    ${line}`).join("\n")}\n`);
+  expect(indented).toContain("&lt;Note&gt;Read this.&lt;/Note&gt;\n## Title {#anchor}");
+  expect(userjotHtml("Inline: `<Tip>a tip</Tip>`.")).toContain("<code>&lt;Tip&gt;a tip&lt;/Tip&gt;</code>");
 });
 
 test("an article whose text looks like the converter's own placeholders converts as written", () => {

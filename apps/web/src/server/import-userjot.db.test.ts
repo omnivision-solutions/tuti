@@ -337,3 +337,21 @@ test("a team-only article on a plan without reader groups comes as a draft, as o
   expect(done.counts).toMatchObject({ privateDrafts: { imported: 1 } });
   expect((await helpArticles()).find((a) => a.title === "Internal runbook")).toMatchObject({ publishedAt: null, access: "INHERIT" });
 });
+
+test("a German version's link to another German article comes to that version here; another site's page of the same slug stays as written", async () => {
+  // Setup's German version, on a later page than Welcome's; a plan with every language (an earlier test's stays stubbed).
+  vi.stubEnv("BILLING_CONFIG", undefined);
+  fake.pageSize = 1;
+  const setup = fake.fixtures.articles.find((a) => a.id === "art_setup")!;
+  setup.locales = [...(setup.locales as object[]), { locale: "de", status: "published", version: 1, published_version: 1, published_at: setup.created_at }];
+  const other = "https://support.other.example/help/articles/welcome";
+  fake.fixtures.articleTexts["art_setup:de:published"] = {
+    title: "Einrichtung",
+    slug: "einrichtung",
+    body: `Zuerst [willkommen](https://example.userjot.com/de/help/articles/willkommen), oder [anderswo](${other}).`,
+  };
+  await importParts(["docs"]);
+  const german = (await helpArticles()).find((a) => a.title === "Setup")!.translations.find((t) => t.language === "de")!;
+  const content = await prisma.articleTranslation.findFirstOrThrow({ where: { language: "de", slug: german.slug }, select: { content: true } });
+  expect(linksIn(content.content)).toEqual([`${await portalAddress(project.slug)}/de/docs/willkommen`, other]);
+});

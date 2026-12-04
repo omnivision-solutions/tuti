@@ -134,7 +134,7 @@ type UserjotChangelog = {
  * Its Markdown as HTML: a video embed, a paragraph that is only a link to the video, as an embed (htmlToContent makes it
  * Tuti's). Judged on the parsed paragraphs, so a link alone on a line inside a code block stays as it's written.
  */
-const markdown = new Marked({
+const markdownParser = new Marked({
   renderer: {
     paragraph(token) {
       const [link, ...rest] = token.tokens.filter((t) => !(t.type === "text" && t.raw.trim() === ""));
@@ -143,7 +143,7 @@ const markdown = new Marked({
     },
   },
 });
-export const userjotMarkdown = (body: string) => markdown.parse(body, { async: false });
+export const userjotMarkdown = (body: string) => markdownParser.parse(body, { async: false });
 
 /** Its linked requests, `postIds`, as "Shipped in"; one published for later (scheduled) comes as a draft. */
 const entryOf = (entry: UserjotChangelog, requestIds: string[]): FeaturebaseChangelog => {
@@ -197,17 +197,30 @@ const BLOCK = /<(Note|Tip|Warning|Accordion)((?:\s+[\w-]+\s*=\s*"[^"]*")*)\s*>((
  * An article's Markdown (GitHub's, with UserJot's <Note>, <Tip>, <Warning> and <Accordion title="…"> blocks, `{#id}`
  * after a heading and <kbd>) as HTML the import reads: callouts as quotes (Tuti has no callout of its own), an accordion
  * as collapsible details, keys as code, a heading's anchor left off (Tuti makes its own). Each block's Markdown is
- * rendered on its own and put back in its place, so what's inside it is never lost.
+ * rendered on its own and put back in its place, so what's inside it is never lost. Code (blocks and spans, as Markdown
+ * parses them) is set aside first and put back as written, so an example of a block or an anchor stays one.
  */
 export function userjotHtml(markdown: string): string {
-  // ponytail: a block written inside a code example is taken for one too; tell them apart if help centers need it.
   const blocks: string[] = [];
-  // Where each block goes, by a mark no article's text can hold.
+  const codes: string[] = [];
+  // Where each block and each piece of code goes, by a mark no article's text can hold.
   const mark = randomUUID();
-  let text = markdown.replace(/^(#{1,6}[ \t].*?)[ \t]*\{#[^}\s]+\}[ \t]*$/gm, "$1");
+  let text = "";
+  let from = 0;
+  // ponytail: code nested in a list or an HTML block isn't set aside (its raw isn't the source's); set it aside too if help centers need it.
+  markdownParser.walkTokens(markdownParser.lexer(markdown), (token) => {
+    const at = token.type === "code" || token.type === "codespan" ? markdown.indexOf(token.raw, from) : -1;
+    if (at >= 0) {
+      text += `${markdown.slice(from, at)}${mark}c${codes.push(token.raw) - 1}c`;
+      from = at + token.raw.length;
+    }
+  });
+  text = (text + markdown.slice(from)).replace(/^(#{1,6}[ \t].*?)[ \t]*\{#[^}\s]+\}[ \t]*$/gm, "$1");
+  const code = new RegExp(`${mark}c(\\d+)c`, "g");
+  const restore = (part: string) => part.replace(code, (_, i: string) => codes[Number(i)]!);
   for (let match = BLOCK.exec(text); match; match = BLOCK.exec(text)) {
     const [whole, tag, attributes = "", inner = ""] = match;
-    const html = userjotMarkdown(inner.trim());
+    const html = userjotMarkdown(restore(inner.trim()));
     const title = (/title\s*=\s*"([^"]*)"/.exec(attributes)?.[1] ?? "").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     blocks.push(tag === "Accordion" ? `<details><summary>${title}</summary>${html}</details>` : `<blockquote>${html}</blockquote>`);
     text = `${text.slice(0, match.index)}\n\n<div data-userjot-block="${mark}-${blocks.length - 1}"></div>\n\n${text.slice(match.index + whole.length)}`;
@@ -215,17 +228,18 @@ export function userjotHtml(markdown: string): string {
   // A block holds the ones inside it by their marks, always of lower numbers.
   const placed = new RegExp(`<div data-userjot-block="${mark}-(\\d+)"></div>`, "g");
   const expand = (html: string, below: number): string => html.replace(placed, (_, i: string) => (Number(i) < below ? expand(blocks[Number(i)]!, Number(i)) : ""));
-  return expand(userjotMarkdown(text), blocks.length).replace(/<(\/?)kbd>/gi, "<$1code>");
+  return expand(userjotMarkdown(restore(text)), blocks.length).replace(/<(\/?)kbd>/gi, "<$1code>");
 }
 
 /**
- * A help page by its address: `/articles/<slug>` or `/collections/<slug>`, as an article links it (no host), on UserJot's
- * own domain, or under `/help/` (where a custom domain has it). Another site's page of the same slug isn't one.
+ * A help page by its address: `/articles/<slug>` or `/collections/<slug>` (under `/help/`, and after a language, as a
+ * translation's: `/de/help/articles/<slug>`), as an article links it (no host) or on one of the help center's own
+ * `hosts`. Another site's page of the same slug isn't one, nor another UserJot help center's.
  */
-export function userjotDocsLink(path: string, url: URL): { kind: "article" | "collection"; ref: string } | null {
-  const [, kind, slug] = /^\/(?:[\w-]+\/){0,2}(articles|collections)\/([^/]+?)(?:\.md)?\/?$/.exec(path) ?? [];
-  const ours = url.hostname === "source.invalid" || url.hostname === "userjot.com" || url.hostname.endsWith(".userjot.com") || /\/help\/(?:articles|collections)\//.test(path);
-  return slug && ours ? { kind: kind === "articles" ? "article" : "collection", ref: decodeURIComponent(slug) } : null;
+export function userjotDocsLink(path: string, url: URL, hosts: ReadonlySet<string>): { kind: "article" | "collection"; ref: string; language?: string } | null {
+  const [, language, kind, slug] = /^\/(?:([a-z]{2}(?:[-_][A-Za-z]{2,4})?)\/)?(?:[\w-]+\/)?(articles|collections)\/([^/]+?)(?:\.md)?\/?$/.exec(path) ?? [];
+  const ours = url.hostname === "source.invalid" || hosts.has(url.hostname);
+  return slug && ours ? { kind: kind === "articles" ? "article" : "collection", ref: decodeURIComponent(slug), ...(language && { language }) } : null;
 }
 
 /** An icon as Tuti's (a Lucide name, kebab-case); an emoji is left out. */
@@ -277,7 +291,15 @@ export const userjotSource: ImportSourceDefinition = {
       (await unlessGone(get<{ article: UserjotArticle }>(articlePath(id), { locale, state })))?.article ?? null;
     /** Each listed article's languages, the first its own (the help center's default, where it's in that), for reading its text. */
     const languagesOf = new Map<string, { own: string; locales: UserjotArticleRow["locales"] }>();
+    /** The help center's hosts its listed articles' addresses are on (with the workspace's: docsHosts). */
+    const hosts = new Set<string>();
+    const addHost = (address: string | null | undefined) => {
+      if (URL.canParse(address ?? "")) {
+        hosts.add(new URL(address!).hostname);
+      }
+    };
     const articleOf = (row: UserjotArticleRow): FeaturebaseArticle => {
+      addHost(row.url);
       const has = (locale: string) => row.locales.some((l) => l.locale === locale);
       const own = has(row.default_locale) ? row.default_locale : has(row.original_locale) ? row.original_locale : row.locale;
       languagesOf.set(row.id, { own, locales: row.locales });
@@ -328,6 +350,11 @@ export const userjotSource: ImportSourceDefinition = {
             (lists) => lists.flat().map(adminOf),
           )),
         language,
+        // Its address (a verified custom domain, else its userjot.com subdomain) and those of the articles listed so far.
+        docsHosts: async () => {
+          addHost((await get<{ workspace: { url: string | null } }>("workspace")).workspace.url);
+          return hosts;
+        },
         // Every collection in one list, each with its name in the help center's other languages: those its articles are in.
         collections: async (): Promise<Page<FeaturebaseCollection>> => {
           const own = (await language()) ?? undefined;
