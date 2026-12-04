@@ -570,6 +570,11 @@ export const listCompanies = defineOperation({
               users: z.number().int().describe("How many of your users are at it").meta({ examples: [12] }),
               votes: z.number().int().describe("Its users' votes on others' posts, each counted once").meta({ examples: [30] }),
               total: z.number().nullable().describe("The sum of `property` over its users who have it as a number; null when none is picked or none of them has one").meta({ examples: [4800] }),
+              domain: z
+                .string()
+                .nullable()
+                .describe("Its domain: the oldest of its records that has one; null when none has")
+                .meta({ examples: ["acme.com"] }),
             })
             .meta({ description: "A company your users are at" }),
         )
@@ -590,26 +595,28 @@ export const listCompanies = defineOperation({
     // companies are brought across (CO1b: moveTextCompanies): by the company's name trimmed and lowercase, as users.list's
     // `company` finds them, shown as the oldest such company names itself; each person once though several sources (or
     // several companies of that name) put them there, and no deleted user (a
-    // release before CO1's users.delete left their memberships). Until then, by the text.
+    // release before CO1's users.delete left their memberships). Its domain is the oldest such company's that has one.
+    // Until then, by the text, with no domain.
     const person = Prisma.sql`person AS (${
       textCompaniesMovedAt
         ? Prisma.sql`
-          SELECT m.name, s.attributes, who.ids
+          SELECT m.name, m.domain, s.attributes, who.ids
           FROM (
-            SELECT DISTINCT n.name, m."userId" FROM company_member m JOIN company c ON c.id = m."companyId"
+            SELECT DISTINCT n.name, n.domain, m."userId" FROM company_member m JOIN company c ON c.id = m."companyId"
               JOIN (
-                SELECT DISTINCT ON (${companyKey(Prisma.sql`name`)}) ${companyKey(Prisma.sql`name`)} AS key, name FROM company WHERE "projectId" = ${projectId}
-                ORDER BY ${companyKey(Prisma.sql`name`)}, "createdAt", id
+                SELECT ${companyKey(Prisma.sql`name`)} AS key, (array_agg(name ORDER BY "createdAt", id))[1] AS name,
+                  (array_agg(domain ORDER BY "createdAt", id) FILTER (WHERE domain IS NOT NULL))[1] AS domain
+                FROM company WHERE "projectId" = ${projectId} GROUP BY 1
               ) n ON n.key = ${companyKey(Prisma.sql`c.name`)}
             WHERE c."projectId" = ${projectId}
           ) m
             JOIN "user" u ON u.id = m."userId" AND u."deletedAt" IS NULL
             JOIN sso_identity s ON s."userId" = m."userId" AND s."projectId" = ${projectId} ${accountsOf}`
         : Prisma.sql`
-          SELECT s.attributes ->> 'company' AS name, s.attributes, who.ids FROM sso_identity s ${accountsOf}
+          SELECT s.attributes ->> 'company' AS name, NULL::text AS domain, s.attributes, who.ids FROM sso_identity s ${accountsOf}
           WHERE s."projectId" = ${projectId} AND jsonb_typeof(s.attributes -> 'company') = 'string' AND s.attributes ->> 'company' <> ''`
     }),
-      company AS (SELECT name, count(*)::int AS users, ${total} AS total FROM person GROUP BY name)`;
+      company AS (SELECT name, domain, count(*)::int AS users, ${total} AS total FROM person GROUP BY name, domain)`;
     // A company's votes: each once, though two of its users share an account (the same address, verified), on posts none
     // of their accounts wrote, as a user's are counted; of the companies in `scope`.
     const votes = (scope: Prisma.Sql) => Prisma.sql`votes AS (
@@ -626,18 +633,18 @@ export const listCompanies = defineOperation({
     // (then it's Infinity, not an error).
     const rows =
       input.sort === "votes"
-        ? await prisma.$queryRaw<{ name: string; users: number; votes: number; total: string | null }[]>`
+        ? await prisma.$queryRaw<{ name: string; domain: string | null; users: number; votes: number; total: string | null }[]>`
             WITH ${person}, ${votes(Prisma.sql`company`)}
-            SELECT company.name, company.users, company.total::text AS total, coalesce(votes.votes, 0) AS votes
+            SELECT company.name, company.domain, company.users, company.total::text AS total, coalesce(votes.votes, 0) AS votes
             FROM company LEFT JOIN votes USING (name) ORDER BY votes DESC, company.users DESC, company.name ${page}`
-        : await prisma.$queryRaw<{ name: string; users: number; votes: number; total: string | null }[]>`
+        : await prisma.$queryRaw<{ name: string; domain: string | null; users: number; votes: number; total: string | null }[]>`
             WITH ${person},
             page AS (
               SELECT * FROM company
               ORDER BY ${input.sort === "total" ? Prisma.sql`total DESC NULLS LAST, ` : Prisma.empty}users DESC, name ${page}
             ),
             ${votes(Prisma.sql`page`)}
-            SELECT page.name, page.users, page.total::text AS total, coalesce(votes.votes, 0) AS votes
+            SELECT page.name, page.domain, page.users, page.total::text AS total, coalesce(votes.votes, 0) AS votes
             FROM page LEFT JOIN votes USING (name)
             ORDER BY ${input.sort === "total" ? Prisma.sql`page.total DESC NULLS LAST, ` : Prisma.empty}page.users DESC, page.name`;
     return {

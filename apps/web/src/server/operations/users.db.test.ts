@@ -361,16 +361,16 @@ test.each(paths)("companies, from $from: the users at each, their votes on other
   expect(await call(listCompanies, team(), {})).toEqual({
     property: null,
     companies: [
-      { name: "Acme", users: 2, votes: 2, total: null },
-      { name: "Globex", users: 1, votes: 0, total: null },
+      { name: "Acme", domain: null, users: 2, votes: 2, total: null },
+      { name: "Globex", domain: null, users: 1, votes: 0, total: null },
     ],
     nextCursor: null,
   });
   // With it, the total of the number over them (a value that isn't a number counts for nothing).
   await call(updateProject, team(), { askingProperty: "mrr" });
   const { companies } = await call(listCompanies, team(), { limit: 1 });
-  expect(companies).toEqual([{ name: "Acme", users: 2, votes: 2, total: 1500 }]);
-  expect((await call(listCompanies, team(), { limit: 1, cursor: 1 })).companies[0]).toEqual({ name: "Globex", users: 1, votes: 0, total: null });
+  expect(companies).toEqual([{ name: "Acme", domain: null, users: 2, votes: 2, total: 1500 }]);
+  expect((await call(listCompanies, team(), { limit: 1, cursor: 1 })).companies[0]).toEqual({ name: "Globex", domain: null, users: 1, votes: 0, total: null });
   // Numbers that add up past what a float can hold: Infinity, not an error.
   await sync([{ id: "g", name: "Gus", properties: { company: "Huge", mrr: Number.MAX_VALUE } }, { id: "h", name: "Hal", properties: { company: "Huge", mrr: Number.MAX_VALUE } }]);
   expect((await call(listCompanies, team(), {})).companies.find((company) => company.name === "Huge")?.total).toBe(Infinity);
@@ -402,14 +402,14 @@ test("from the records, a company lists its people whatever their text's case, a
     { id: "c", name: "Cy", properties: { company: "acme" } },
   ]);
   await moveCompanies(true);
-  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", users: 3, votes: 0, total: null }]);
+  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", domain: null, users: 3, votes: 0, total: null }]);
   expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(["a", "b", "c"]);
   // By the text a caller holds for one of them, too.
   expect((await list({ company: "ACME" })).users.map((user) => user.id)).toEqual(["a", "b", "c"]);
   // One a release before CO1 deleted kept their membership.
   const { userId } = await prisma.ssoIdentity.findUniqueOrThrow({ where: { projectId_externalId: { projectId: project.id, externalId: "c" } } });
   await prisma.user.update({ where: { id: userId }, data: { deletedAt: new Date() } });
-  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", users: 2, votes: 0, total: null }]);
+  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", domain: null, users: 2, votes: 0, total: null }]);
   expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(["a", "b"]);
 });
 
@@ -432,7 +432,7 @@ test("from the records, someone at a company by several sources, or at two compa
     const { userId } = await prisma.ssoIdentity.findFirstOrThrow({ where: { externalId: id, projectId: project.id } });
     await prisma.vote.create({ data: { postId: post.id, userId, projectId: project.id } });
   }
-  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", users: 2, votes: 2, total: 110 }]);
+  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", domain: null, users: 2, votes: 2, total: 110 }]);
   expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(["a", "b"]);
 });
 
@@ -449,14 +449,32 @@ test("from the records, companies whose names differ only in case are one row, n
   await call(setCompanyMembers, team(), { company: older, users: ["a", "b"] });
   await call(setCompanyMembers, team(), { company: newer, users: ["b", "c"] });
   const { companies } = await call(listCompanies, team(), {});
-  expect(companies).toEqual([{ name: "Acme", users: 3, votes: 0, total: null }]);
+  expect(companies).toEqual([{ name: "Acme", domain: null, users: 3, votes: 0, total: null }]);
   const { users, total } = await list({ company: companies[0]!.name });
   expect([users.map((user) => user.id), total]).toEqual([["a", "b", "c"], 3]);
   // A record named with spaces around it (no writer makes one; compared as the rest): in the same row, and listed.
   const spaced = await prisma.company.create({ data: { projectId: project.id, externalId: "acme-3", name: " Acme " } });
   await call(setCompanyMembers, team(), { company: spaced.id, users: ["d"] });
-  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", users: 4, votes: 0, total: null }]);
+  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", domain: null, users: 4, votes: 0, total: null }]);
   expect((await list({ company: "Acme" })).users.map((user) => user.id)).toEqual(["a", "b", "c", "d"]);
+});
+
+test("from the records, a company's row has the domain of its oldest record with one, and none before the move", async () => {
+  await sync([
+    { id: "a", name: "Ada", properties: { company: "Acme" } },
+    { id: "b", name: "Bea", properties: { company: "Globex" } },
+  ]);
+  await call(upsertCompany, team(), { name: "Globex", domain: "globex.com" });
+  // Before the move, by the text: no domain.
+  expect((await call(listCompanies, team(), {})).companies.map((c) => [c.name, c.domain])).toEqual([["Acme", null], ["Globex", null]]);
+  await moveCompanies(true);
+  // Acme's oldest record (Ada's text one, given an id) has none; the next oldest with one gives it, not the newest.
+  await call(upsertCompany, team(), { externalId: "acme-1", name: "Acme" });
+  const { id: second } = await call(upsertCompany, team(), { externalId: "acme-2", name: "ACME", domain: "acme.com" });
+  const { id: third } = await call(upsertCompany, team(), { externalId: "acme-3", name: "acme", domain: "acme.io" });
+  await call(setCompanyMembers, team(), { company: second, users: ["a"] });
+  await call(setCompanyMembers, team(), { company: third, users: ["a"] });
+  expect((await call(listCompanies, team(), {})).companies.map((c) => [c.name, c.domain])).toEqual([["Acme", "acme.com"], ["Globex", "globex.com"]]);
 });
 
 test.each(paths)("from $from, a company's votes count each once, though two of its users are the same person (one address, verified)", async ({ moved }) => {
@@ -473,7 +491,7 @@ test.each(paths)("from $from, a company's votes count each once, though two of i
     const post = await prisma.post.create({ data: { projectId: project.id, boardId: project.boards[0]!.id, authorId: owner.id, number, title: `Idea ${number}` } });
     await prisma.vote.create({ data: { postId: post.id, userId: portal.id, projectId: project.id } });
   }
-  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", users: 2, votes: 3, total: null }]);
+  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme", domain: null, users: 2, votes: 3, total: null }]);
 });
 
 test("delete forgets a user: their details, votes, follows, sessions and changelog subscription go; posts, comments and conversations stay as by Deleted user", async () => {

@@ -15,7 +15,7 @@ type Sort = (typeof COMPANY_SORTS)[number];
 
 /**
  * Users' Companies (companies.list): each company its users are at, how many, their votes and Who's asking's total over
- * them, the most first of the heading picked (users to start with); a company opens its users.
+ * them, the most first of the heading picked (users to start with); a company, with its domain, opens its page.
  */
 export async function CompaniesTable({
   slug,
@@ -74,9 +74,13 @@ export async function CompaniesTable({
               {companies.map((company) => (
                 <tr key={company.name} className="border-t [&>td]:px-2 [&>td]:py-2">
                   <td className="min-w-40">
-                    <Link href={`?${new URLSearchParams({ company: company.name })}`} className="font-medium break-words hover:underline">
-                      {company.name}
-                    </Link>
+                    {/* On phones, the domain under the name. */}
+                    <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
+                      <Link href={`/app/${slug}/users/companies/${encodeURIComponent(company.name)}`} className="font-medium break-words hover:underline">
+                        {company.name}
+                      </Link>
+                      {company.domain && <span className="text-xs break-all text-muted-foreground">{company.domain}</span>}
+                    </div>
                   </td>
                   <td className={cn("text-right tabular-nums", wide("users"))}>{company.users}</td>
                   <td className={cn("text-right tabular-nums", wide("votes"))}>{company.votes}</td>

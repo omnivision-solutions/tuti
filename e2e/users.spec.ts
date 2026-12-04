@@ -6,6 +6,7 @@ import { expect, test } from "./fixtures";
 
 import { checkpoints } from "./checkpoint";
 import { APP_URL, CLOUD_URL, cloudPortalUrl } from "./env";
+import { query } from "./db";
 import { apiFor, createProject, holdActions, isSave, signUp, trpcRequest } from "./helpers";
 import { sesComplaint } from "./ses";
 
@@ -161,16 +162,28 @@ test("the team syncs its users over the API and finds them on the Users page, by
   await rows.getByRole("link", { name: "Eve Percent" }).click();
   await expect(owner.getByRole("heading", { name: "Eve Percent", level: 1 })).toBeVisible();
   await expect(owner.getByText("id 50% off")).toBeVisible();
-  // Companies: the one Cy is at, with its users and votes; it opens its people.
+  // Companies, from the records once the project's text companies are moved (CO1b's job, every 10 minutes): the one Cy
+  // is at, with its domain, users and votes; it opens its page.
+  await query(`UPDATE project SET "textCompaniesMovedAt" = now() WHERE slug = $1`, [slug]);
+  await api("/companies", { name: "A company with a rather long name, Incorporated", domain: "long-name.example" });
   await owner.goto(`/app/${slug}/users`);
   await owner.getByRole("navigation", { name: "Users views" }).getByRole("link", { name: "Companies" }).click();
   await expect(owner).toHaveURL(/\?view=companies$/);
   const companyRows = owner.getByRole("main").getByRole("table").locator("tbody").getByRole("row");
   await expect(companyRows).toHaveCount(1);
-  await expect(companyRows.getByRole("cell")).toHaveText(["A company with a rather long name, Incorporated", "1", "0"]);
+  await expect(companyRows.getByRole("cell")).toHaveText(["A company with a rather long name, Incorporatedlong-name.example", "1", "0"]);
   await checkpoint(owner, "team-companies");
+  // On a phone, the domain under the name, nothing sideways.
+  await owner.setViewportSize({ width: 390, height: 844 });
+  const [companyName, companyDomain] = [companyRows.getByRole("link"), companyRows.getByText("long-name.example")];
+  expect((await companyDomain.boundingBox())!.y).toBeGreaterThanOrEqual((await companyName.boundingBox())!.y + (await companyName.boundingBox())!.height - 1);
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await checkpoint(owner, "team-companies-phone");
+  await owner.setViewportSize({ width: 1280, height: 720 });
   await companyRows.getByRole("link").click();
-  await expect(owner).toHaveURL(/\?company=A\+company/);
+  await expect(owner).toHaveURL(new RegExp(`/app/${slug}/users/companies/A%20company%20with%20a%20rather%20long%20name%2C%20Incorporated$`));
+  // Users still lists a company's people by its name.
+  await owner.goto(`/app/${slug}/users?company=${encodeURIComponent("A company with a rather long name, Incorporated")}`);
   await expect(owner.getByText("Users at A company with a rather long name, Incorporated")).toBeVisible();
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Cy Cipher");
