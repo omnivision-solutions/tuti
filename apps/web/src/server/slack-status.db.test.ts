@@ -61,7 +61,7 @@ test("a status change posts in its thread, once, and a Slack outage neither fail
   expect(posted()).toEqual([{ thread: "1733300000.000100", text: expect.stringMatching(/^Planned: <https?:\/\/[^|]+\/dark-mode-more-1\|Dark &lt;mode&gt; &amp; more>$/) }]);
   // The job run again (a retry) posts nothing more.
   const planned = await prisma.postEvent.findFirstOrThrow({ where: { postId: dark.id, to: "PLANNED" } });
-  await handlers.slackStatusPosted({ eventId: planned.id }, console);
+  await handlers.slackStatusPosted({ eventId: planned.id, postId: dark.id }, console);
   expect(posted()).toHaveLength(1);
 
   // Slack down (its call recorded, answered with a 500): the change goes through; the job's retry posts it.
@@ -69,8 +69,36 @@ test("a status change posts in its thread, once, and a Slack outage neither fail
   await expect(move(dark.number, "in_progress")).resolves.toMatchObject({ status: "in_progress" });
   slack.failing.clear();
   const started = await prisma.postEvent.findFirstOrThrow({ where: { postId: dark.id, to: "IN_PROGRESS" } });
-  await handlers.slackStatusPosted({ eventId: started.id }, console);
+  await handlers.slackStatusPosted({ eventId: started.id, postId: dark.id }, console);
   expect(posted().map((p) => p.text.split(":")[0])).toEqual(["Planned", "In progress", "In progress"]);
+  // Moved back to Planned while Slack is down, then on to Under review: the Planned move's late retry says nothing.
+  slack.failing.add("chat.postMessage");
+  await move(dark.number, "planned");
+  slack.failing.clear();
+  await move(dark.number, "under_review");
+  const replanned = await prisma.postEvent.findFirstOrThrow({ where: { postId: dark.id, to: "PLANNED" }, orderBy: { createdAt: "desc" } });
+  await handlers.slackStatusPosted({ eventId: replanned.id, postId: dark.id }, console);
+  expect(posted()).toHaveLength(4);
+});
+
+test("a thread Slack refuses to post in is let go, not tried again", async () => {
+  const dark = await fromSlack("Dark mode", "1733300000.000500");
+  slack.refusing.set("chat.postMessage", "is_archived");
+  await move(dark.number, "planned");
+  slack.refusing.clear();
+  const planned = await prisma.postEvent.findFirstOrThrow({ where: { postId: dark.id, to: "PLANNED" } });
+  await handlers.slackStatusPosted({ eventId: planned.id, postId: dark.id }, console);
+  expect(posted()).toHaveLength(1);
+});
+
+test("nothing is posted for a post held for approval or sample content", async () => {
+  const held = await fromSlack("Held", "1733300000.000600");
+  const sample = await fromSlack("Sample", "1733300000.000700");
+  await prisma.post.update({ where: { id: held.id }, data: { heldAt: new Date() } });
+  await prisma.post.update({ where: { id: sample.id }, data: { sample: true } });
+  await move(held.number, "planned");
+  await move(sample.number, "planned");
+  expect(posted()).toEqual([]);
 });
 
 test("publishing a changelog entry posts Completed in the thread of its post and of posts merged into it", async () => {

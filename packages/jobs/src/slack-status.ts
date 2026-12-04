@@ -20,7 +20,7 @@ export async function queueSlackStatus(postId: string, eventId: string, to: Post
   try {
     if (SAID[to] && (await prisma.slackThread.count({ where: threadsOf(postId) })) > 0) {
       // ponytail: no resubmit cron; a post Hatchet never took is lost (logged). Add one if that happens.
-      await enqueue("slackStatusPosted", { eventId });
+      await enqueue("slackStatusPosted", { eventId, postId });
     }
   } catch (error) {
     logger.warn("Couldn't post a status change in Slack", { postId, eventId, error });
@@ -33,6 +33,7 @@ export async function queueSlackStatus(postId: string, eventId: string, to: Post
  * of its workspace (one from a workspace the project had before gets nothing). Each thread is claimed before it's
  * posted in, so a retry never posts it twice; a Slack outage (an HTTP error: nothing was posted) releases the claim and
  * fails the run for a retry, while a refusal (an archived channel, the bot removed) or no answer is logged and let go.
+ * Nothing once the post has moved again (its job, one at a time per post, says the newer status).
  */
 export async function slackStatusPosted({ eventId }: JobInput<"slackStatusPosted">, log: JobLogger): Promise<JobResult> {
   const slack = slackConfig();
@@ -45,6 +46,11 @@ export async function slackStatusPosted({ eventId }: JobInput<"slackStatusPosted
     return { skipped: true };
   }
   const { post } = event;
+  // Only while it's the post's latest move: a retry after the post moved on would end the thread on a status it no longer has.
+  const latest = await prisma.postEvent.findFirst({ where: { postId: post.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true } });
+  if (latest?.id !== eventId) {
+    return { skipped: true };
+  }
   const install = await prisma.slackInstallation.findUnique({ where: { projectId: post.projectId }, select: { teamId: true, botToken: true } });
   if (!install?.botToken || !install.teamId) {
     return { skipped: true };
