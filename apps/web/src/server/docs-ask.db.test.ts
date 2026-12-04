@@ -298,7 +298,7 @@ describe("a knowledge source (a website's pages, a file)", () => {
 
   test("an article keeps its slot however many sources' sections are closer, a page two sources read taking one", async () => {
     // Six closer sections of one site, and a page of it that a second source read too.
-    const pages = Array.from({ length: 6 }, (_, i) => ({ page: `https://acme.example/team-${i}`, title: `Team ${i}`, text: `Invite colleagues, way ${i}.`, similarity: 0.9 }));
+    const pages = Array.from({ length: 6 }, (_, i) => ({ page: `https://acme.example/team-${i}`, title: `Team ${i}`, text: `Invite colleagues, way ${i}.`, similarity: 0.9 - i * 0.01 }));
     await addSource("WEBSITE", pages);
     await addSource("WEBSITE", [pages[0]!]);
     const inviting = await write("Inviting your team", "Owners invite people from the Team page.", 0.6);
