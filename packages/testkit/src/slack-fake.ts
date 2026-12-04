@@ -31,6 +31,12 @@ export type SlackFake = {
   responses: Record<string, unknown>[];
   /** Web API methods Slack answers with a 500 (an outage), until taken out. */
   failing: Set<string>;
+  /** Channels the bot isn't in (a private channel or a DM it wasn't added to): chat.postMessage there is refused, not_in_channel. */
+  outside: Set<string>;
+  /** Channels where chat.postMessage answers with a 500 (an outage there), until taken out. */
+  failingIn: Set<string>;
+  /** Web API methods whose calls Slack takes (recorded) but never answers: the connection closed, as a reset after it acted. */
+  hangingUp: Set<string>;
   /** Web API methods Slack refuses, as it does: HTTP 200 with `ok: false` and this error (internal_error, missing_scope…), until taken out. */
   refusing: Map<string, string>;
   /**
@@ -49,7 +55,7 @@ export function signSlackRequest(secret: string, body: string, timestamp = Math.
 
 /**
  * A local stand-in for Slack: the OAuth authorize page (`/oauth/v2/authorize`, back to `redirect_uri` with a code and
- * the `state`), and the Web API's `oauth.v2.access`, `auth.revoke`, `auth.test`, `users.info` and `views.open` (`/api/<method>`), answering as Slack
+ * the `state`), and the Web API's `oauth.v2.access`, `auth.revoke`, `auth.test`, `users.info`, `views.open` and `chat.postMessage` (`/api/<method>`), answering as Slack
  * does: HTTP 200 with `ok: false` and an `error` when it refuses.
  */
 export async function startSlackFake(): Promise<SlackFake> {
@@ -64,6 +70,9 @@ export async function startSlackFake(): Promise<SlackFake> {
   };
   const calls: SlackFake["calls"] = [];
   const failing = new Set<string>();
+  const hangingUp = new Set<string>();
+  const outside = new Set<string>();
+  const failingIn = new Set<string>();
   const refusing = new Map<string, string>();
   const users = new Map<string, FakeSlackUser>();
   const responses: Record<string, unknown>[] = [];
@@ -112,6 +121,9 @@ export async function startSlackFake(): Promise<SlackFake> {
         held.arrived();
         await held.released;
       }
+      if (hangingUp.has(method)) {
+        return req.socket.destroy();
+      }
       if (failing.has(method)) {
         return send(500, { ok: false, error: "fatal_error" });
       }
@@ -133,7 +145,7 @@ export async function startSlackFake(): Promise<SlackFake> {
           ok: true,
           access_token: accessToken,
           token_type: "bot",
-          scope: "commands,chat:write,users:read,users:read.email",
+          scope: "commands,chat:write,chat:write.public,users:read,users:read.email",
           bot_user_id: "UBOT",
           app_id: "AFAKE",
           team: install.team,
@@ -189,11 +201,19 @@ export async function startSlackFake(): Promise<SlackFake> {
       if (method === "views.open") {
         return send(200, { ok: true, view: { id: `V-${randomUUID()}` } });
       }
-      // chat.postMessage comes with status updates (SL3).
+      if (method === "chat.postMessage") {
+        if (failingIn.has(body.channel ?? "")) {
+          return send(500, { ok: false, error: "fatal_error" });
+        }
+        if (outside.has(body.channel ?? "")) {
+          return send(200, { ok: false, error: "not_in_channel" });
+        }
+        return send(200, { ok: true, channel: body.channel, ts: `${Date.now() / 1000}` });
+      }
       send(200, { ok: false, error: "unknown_method" });
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   env.SLACK_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { env, code, calls, users, responseUrl: `${env.SLACK_URL}/_fake/response`, responses, failing, refusing, hold, close: () => new Promise((resolve) => server.close(() => resolve())) };
+  return { env, code, calls, users, responseUrl: `${env.SLACK_URL}/_fake/response`, responses, failing, failingIn, hangingUp, outside, refusing, hold, close: () => new Promise((resolve) => server.close(() => resolve())) };
 }

@@ -17,6 +17,8 @@ import {
   postSummarySelect,
   queueClaimed,
   queueDeliveries,
+  queueSlackStatus,
+  postGeneration,
   recordEvent,
   removePullRequest,
   RUNNING_DRAFT_TITLE,
@@ -1703,6 +1705,9 @@ export const publishChangelogEntry = defineOperation({
           .count === 1;
       const deliveries: string[] = [];
       const completed: string[] = [];
+      // The posts it completed, for their Slack threads: never sample ones (skipped here; the job's own check is the second
+      // guard), held ones included (the job leaves those out).
+      const moved: { postId: string; eventId: string; generation: number }[] = [];
       // Its posts as they are now: each locked and read in this transaction, so a status
       // the team changed a moment ago is the one that counts.
       // Locked in id order, so two entries sharing posts can't deadlock publishing at once.
@@ -1720,9 +1725,13 @@ export const publishChangelogEntry = defineOperation({
         }
         await tx.post.update({ where: { id: postId }, data: { status: "COMPLETED", ...(!current.sample && { shippedEmailsDueAt: current.seen === "TEAM" ? null : new Date() }) } });
         // Its shipped emails are counted on this event: the entry's "told" (entryTold).
-        await tx.postEvent.create({
+        const event = await tx.postEvent.create({
           data: { postId, actorId: actingUserId(actor), from: current.status, to: "COMPLETED", changelogEntryId: entry.id },
+          select: { id: true },
         });
+        if (!current.sample) {
+          moved.push({ postId, eventId: event.id, generation: await postGeneration(postId, tx) });
+        }
         // Sample content, or a post held for approval: no webhook.
         if (current.sample || current.held) {
           continue;
@@ -1742,7 +1751,7 @@ export const publishChangelogEntry = defineOperation({
       if (!sample) {
         deliveries.push(...(await recordEvent(tx, projectId, "changelog.published", await entryView(withoutHeld(published), portal, counts))));
       }
-      return { deliveries, completed, emailing };
+      return { deliveries, completed, emailing, moved };
     });
     if (shipped) {
       // Its languages kept up to date (docs/plan.md L16), before its announcement, which waits for them a little.
@@ -1755,6 +1764,9 @@ export const publishChangelogEntry = defineOperation({
         } catch (error) {
           log.warn("Couldn't queue a post's shipped emails", { postId, error });
         }
+      }
+      for (const { postId, eventId, generation } of shipped.moved) {
+        await queueSlackStatus(postId, eventId, "COMPLETED", generation);
       }
       if (shipped.emailing) {
         try {

@@ -37,7 +37,7 @@ import { TEAM_VIEWER } from "./post-visibility";
 /** Sample content (server/sample-content.ts): what's added for the picks, that nothing goes out, and that removing takes exactly it. */
 
 // Whatever is queued or sent to webhooks, spied on.
-const jobs = vi.hoisted(() => ({ enqueue: vi.fn(), emitEvent: vi.fn(), recordEvent: vi.fn() }));
+const jobs = vi.hoisted(() => ({ enqueue: vi.fn(), emitEvent: vi.fn(), recordEvent: vi.fn(), queueSlackStatus: vi.fn() }));
 vi.mock("@tuti/jobs", async (importOriginal) => {
   const real = await importOriginal<typeof import("@tuti/jobs")>();
   return {
@@ -45,6 +45,7 @@ vi.mock("@tuti/jobs", async (importOriginal) => {
     enqueue: (...args: Parameters<typeof real.enqueue>) => (jobs.enqueue(...args), real.enqueue(...args)),
     emitEvent: (...args: Parameters<typeof real.emitEvent>) => (jobs.emitEvent(...args), real.emitEvent(...args)),
     recordEvent: (...args: Parameters<typeof real.recordEvent>) => (jobs.recordEvent(...args), real.recordEvent(...args)),
+    queueSlackStatus: (...args: Parameters<typeof real.queueSlackStatus>) => (jobs.queueSlackStatus(...args), real.queueSlackStatus(...args)),
   };
 });
 // Adding or removing sample content can be made to fail, to check the actions say so instead of throwing.
@@ -328,6 +329,24 @@ test("the sample people are the project's own accounts: an account at a look-ali
   expect(involved).not.toContain(lookalike.id);
   await removeSampleContent(project.slug);
   expect(await prisma.user.count({ where: { id: lookalike.id } })).toBe(1);
+});
+
+test("a sample post's moves queue no Slack status post, by the status menu or by publishing the sample update", async () => {
+  const { project, team } = await setup();
+  await addSampleContent(project.slug);
+  const { posts, entries } = await samples(project.id);
+  const open = posts.find((p) => p.status !== "COMPLETED")!;
+  await prisma.post.update({ where: { id: open.id }, data: { status: "OPEN" } });
+  jobs.queueSlackStatus.mockClear();
+  await call(updatePost, team, { number: open.number, status: "planned" });
+  expect((await prisma.post.findUniqueOrThrow({ where: { id: open.id } })).status).toBe("PLANNED");
+  // The sample update, unpublished and published again with the sample post back open and linked: it completes it.
+  await call(unpublishChangelogEntry, team, { number: entries[0]!.number });
+  await prisma.post.update({ where: { id: open.id }, data: { status: "OPEN" } });
+  await prisma.changelogEntryPost.createMany({ data: [{ entryId: entries[0]!.id, postId: open.id }], skipDuplicates: true });
+  await call(publishChangelogEntry, team, { number: entries[0]!.number });
+  expect((await prisma.post.findUniqueOrThrow({ where: { id: open.id } })).status).toBe("COMPLETED");
+  expect(jobs.queueSlackStatus).not.toHaveBeenCalled();
 });
 
 test("the team's update never takes a sample post (refused at save; linked anyway, publishing neither completes nor lists it), and the sample update published again emails nobody and isn't announced", async () => {

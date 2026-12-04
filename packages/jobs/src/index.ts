@@ -42,6 +42,8 @@ import { checkPushReceipts, conversationPush } from "./push";
 import { commentEmailsDue, commentsEmailed } from "./comment-email";
 import { replyEmailed, resubmitReplyEmails } from "./reply-email";
 import { postShipped, resubmitShippedEmails } from "./shipped";
+import { slackStatusPosted } from "./slack-status";
+export { queueSlackStatus } from "./slack-status";
 import { resubmitWebhookDeliveries, webhookDelivery } from "./webhooks";
 
 export { UNUSED_UPLOAD_HOURS } from "./cleanup";
@@ -160,6 +162,7 @@ export const handlers: { [K in JobKey]: (input: JobInput<K>, log: JobLogger) => 
   resumeImports: (_, log) => resumeImports(log),
   failStaleImports: () => failStaleImports(),
   postShipped,
+  slackStatusPosted,
   resubmitShippedEmails,
   replyEmailed,
   resubmitReplyEmails,
