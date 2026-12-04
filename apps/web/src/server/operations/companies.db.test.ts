@@ -14,7 +14,7 @@ import { widgetSignIn } from "@/test/widget-panel";
 import { createProject, signUp, type TestUser, untilWaitingOnLock } from "@/test/helpers";
 
 import { getCompany, setCompanyMembers, upsertCompany } from "./companies";
-import { deleteUser, syncUsersOperation } from "./users";
+import { deleteUser, listCompanies, syncUsersOperation } from "./users";
 
 /** Companies as records (docs/plan.md, "Companies as records"): who sets them, and who's at them. */
 
@@ -273,6 +273,19 @@ async function heldOpen(work: (tx: Parameters<Parameters<typeof prisma.$transact
   await worked;
   return { release, transaction };
 }
+
+test("the job leaves people at a text company the API took over and renamed", async () => {
+  await sync([
+    { id: "ada", properties: { company: "Acme" } },
+    { id: "bea", properties: { company: "acme" } },
+  ]);
+  await upsert({ externalId: "acme-1", name: "Acme" });
+  await upsert({ externalId: "acme-1", name: "Acme Corporation" });
+  await moveProjectTextCompanies(project.id);
+  expect(await memberships()).toEqual(["ada → acme-1 by TEXT", "bea → acme-1 by TEXT"]);
+  expect(await companies()).toEqual([{ externalId: "acme-1", name: "Acme Corporation" }]);
+  expect((await call(listCompanies, team(), {})).companies).toEqual([{ name: "Acme Corporation", users: 2, votes: 0, total: null }]);
+});
 
 test("the job moves the projects with the fewest people first, so a big one holds up no other", async () => {
   const big = await createProject(owner);
