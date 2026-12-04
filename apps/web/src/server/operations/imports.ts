@@ -379,9 +379,13 @@ export const startImport = defineOperation({
       refusal(source, error, { code: "bad_key", message: `${source.name} didn't accept this API key. Check you copied all of it, or make a new one.` }),
     );
     for (const part of parts) {
-      await connection.checks[part]!().catch((error: unknown) =>
-        refusal(source, error, { code: "cant_read", message: `This key can't read ${label(part)} in ${source.name}. Use a key that can, or leave ${label(part)} out.` }),
-      );
+      await connection.checks[part]!().catch((error: unknown) => {
+        // Turned off in the source's workspace (its check's `reason` "off"): no other key reads it either.
+        if ((error as { reason?: unknown }).reason === "off") {
+          throw new OperationError(400, "part_off", `${label(part)} is turned off in your ${source.name} workspace. Turn it on in ${source.name}, or leave ${label(part)} out.`);
+        }
+        return refusal(source, error, { code: "cant_read", message: `This key can't read ${label(part)} in ${source.name}. Use a key that can, or leave ${label(part)} out.` });
+      });
     }
     const said =
       parts.includes("docs") && connection.read.language

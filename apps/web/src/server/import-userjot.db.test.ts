@@ -574,6 +574,16 @@ test("held for approval: a read of the list cut short brings nothing on that pag
   expect(await held()).toEqual(["Guest idea"]);
 });
 
+test("a part turned off in the UserJot workspace is refused at the start, saying to turn it on there", async () => {
+  fake.fixtures.workspace.modules = { conversations: false };
+  expect(await refusal(start(["contacts", "inbox"]))).toEqual({
+    status: 400,
+    code: "part_off",
+    message: "Inbox is turned off in your UserJot workspace. Turn it on in UserJot, or leave Inbox out.",
+  });
+  expect(await prisma.dataImport.count({ where: { projectId: project.id } })).toBe(0);
+});
+
 test("Feedback's check reads the activity list: a token that can't is refused before anything comes", async () => {
   fake.onRequest = (request) => {
     if (request.startsWith("GET /v1/activity?types=request.created&types=request.comment.created&limit=1")) {

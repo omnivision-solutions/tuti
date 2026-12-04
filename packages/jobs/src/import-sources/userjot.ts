@@ -485,10 +485,10 @@ export const userjotSource: ImportSourceDefinition = {
           throw error;
         },
       ));
-    /** A part's check: refused (403) when the workspace has turned its module off, from the workspace already read. */
+    /** A part's check: refused (reason "off") when the workspace has turned its module off, from the workspace already read. */
     const moduleOn = (module: string) => async () => {
       if ((await readWorkspace()).modules?.[module] === false) {
-        throw new UserjotError(403, `${module} is turned off in UserJot`);
+        throw Object.assign(new UserjotError(403, `${module} is turned off in UserJot`), { reason: "off" });
       }
     };
     const addHost = (address: string | null | undefined) => {
