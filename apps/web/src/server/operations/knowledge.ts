@@ -1,5 +1,5 @@
 import { fileExtension } from "@tuti/content";
-import { prisma } from "@tuti/db";
+import { type Prisma, prisma } from "@tuti/db";
 import { KNOWLEDGE_FILE_TYPES, MAX_KNOWLEDGE_FILE_BYTES, MAX_KNOWLEDGE_PAGES, MAX_KNOWLEDGE_SOURCES, startKnowledgeRead } from "@tuti/jobs";
 import { log } from "@tuti/shared";
 import { checkWebhookUrl, HOST_NOT_FOUND } from "@tuti/shared/webhook-url";
@@ -50,12 +50,30 @@ async function addSource(projectId: string, data: { kind: "WEBSITE" | "FILE"; na
         return new OperationError(404, "not_found", "Upload not found");
       }
     }
-    return tx.knowledgeSource.create({ data: { projectId, ...data }, select: { id: true } });
+    // Last, so a refusal above counts nothing (the transaction commits whatever it returns).
+    return (await countRead(tx, projectId)) ?? tx.knowledgeSource.create({ data: { projectId, ...data }, select: { id: true } });
   });
   if (created instanceof OperationError) {
     throw created;
   }
   return startRead(created.id);
+}
+
+/** Reads the team may start a day in a project (adding a source, Read again): each is up to 200 pages fetched, and their text embedded. */
+export const KNOWLEDGE_READS_PER_DAY = 20;
+
+/**
+ * Counts a read the team starts against the project's daily limit, or refuses it (the 429 to return). Under the project's
+ * lock (the caller's transaction), so reads started at once can't overrun it together. The weekly reads aren't counted.
+ */
+async function countRead(tx: Prisma.TransactionClient, projectId: string): Promise<OperationError | null> {
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60_000);
+  await tx.knowledgeReadStart.deleteMany({ where: { projectId, createdAt: { lt: dayAgo } } });
+  if ((await tx.knowledgeReadStart.count({ where: { projectId } })) >= KNOWLEDGE_READS_PER_DAY) {
+    return new OperationError(429, "rate_limited", "This project has read a lot of sources today. Try again tomorrow.");
+  }
+  await tx.knowledgeReadStart.create({ data: { projectId } });
+  return null;
 }
 
 /** Starts the source's read and returns it. One that couldn't be queued is marked failed (startKnowledgeRead), for Read again. */
@@ -91,12 +109,12 @@ export const listKnowledge = defineOperation({
 export const addKnowledgeWebsite = defineOperation({
   name: "knowledge.addWebsite",
   title: "Add a website",
-  summary: `Add a public website for the AI to answer from: its page and up to ${MAX_KNOWLEDGE_PAGES} pages under it (its sitemap's, else its links'), within its robots.txt, read in the background and again weekly. Up to ${MAX_KNOWLEDGE_SOURCES} sources a project (409).`,
+  summary: `Add a public website for the AI to answer from: its page and up to ${MAX_KNOWLEDGE_PAGES} pages under it (its sitemap's, else its links'), within its robots.txt, read in the background and again weekly. Up to ${MAX_KNOWLEDGE_SOURCES} sources a project (409), and ${KNOWLEDGE_READS_PER_DAY} reads started a day (429).`,
   method: "POST",
   path: "/knowledge/websites",
   scope: "write",
   access: "admin",
-  errors: [409],
+  errors: [409, 429],
   input: z.object({ url: z.string().trim().max(2000).describe("The website's https:// address").meta({ examples: ["https://acme.com/pricing"] }) }),
   output: sourceResult,
   run: async ({ projectId }, input) => {
@@ -122,12 +140,12 @@ export const addKnowledgeWebsite = defineOperation({
 export const addKnowledgeFile = defineOperation({
   name: "knowledge.addFile",
   title: "Add a file",
-  summary: `Add an uploaded file for the AI to answer from: text, Markdown or CSV, up to ${MAX_KNOWLEDGE_FILE_BYTES / 1024 / 1024} MB, read in the background. Up to ${MAX_KNOWLEDGE_SOURCES} sources a project (409).`,
+  summary: `Add an uploaded file for the AI to answer from: text, Markdown or CSV, up to ${MAX_KNOWLEDGE_FILE_BYTES / 1024 / 1024} MB, read in the background. Up to ${MAX_KNOWLEDGE_SOURCES} sources a project (409), and ${KNOWLEDGE_READS_PER_DAY} reads started a day (429).`,
   method: "POST",
   path: "/knowledge/files",
   scope: "write",
   access: "admin",
-  errors: [404, 409],
+  errors: [404, 409, 429],
   input: z.object({ mediaId: z.string().max(100).describe("The file's upload (uploads.create with a name, then uploads.finish)").meta({ examples: ["cm3media0001"] }) }),
   output: sourceResult,
   run: async ({ projectId }, input) => {
@@ -168,7 +186,7 @@ export const removeKnowledge = defineOperation({
 export const readKnowledgeAgain = defineOperation({
   name: "knowledge.readAgain",
   title: "Read a knowledge source again",
-  summary: `Read a website again now, or a file whose read failed, in the background; what the last read found is used until it's done. One being read already carries on. Once every ${READ_AGAIN_AFTER_MS / 60_000} minutes a source (429); a file that was read doesn't change (409).`,
+  summary: `Read a website again now, or a file whose read failed, in the background; the last read's text is used until it's done. Not within ${READ_AGAIN_AFTER_MS / 60_000} minutes of a read that worked (429), nor a file that was read (409). With adding, ${KNOWLEDGE_READS_PER_DAY} reads a project a day (429).`,
   method: "POST",
   path: "/knowledge/{id}/read",
   scope: "write",
@@ -177,15 +195,27 @@ export const readKnowledgeAgain = defineOperation({
   input: z.object({ id: sourceId }),
   output: sourceResult,
   run: async ({ projectId }, { id }) => {
-    const source = await prisma.knowledgeSource.findFirst({ where: { id, projectId }, select: { kind: true, state: true, readAt: true } });
-    if (!source) {
-      throw new OperationError(404, "not_found", "There's no such source");
-    }
-    if (source.kind === "FILE" && source.state === "READY") {
-      throw new OperationError(409, "conflict", "This file is read already");
-    }
-    if (source.readAt && source.readAt.getTime() > Date.now() - READ_AGAIN_AFTER_MS) {
-      throw new OperationError(429, "rate_limited", "It was just read. Try again in a few minutes.");
+    const refused = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM project WHERE id = ${projectId} FOR UPDATE`;
+      const source = await tx.knowledgeSource.findFirst({ where: { id, projectId }, select: { kind: true, state: true, readAt: true } });
+      if (!source) {
+        return new OperationError(404, "not_found", "There's no such source");
+      }
+      // Being read: that read carries on, and nothing is counted.
+      if (source.state === "READING") {
+        return null;
+      }
+      if (source.kind === "FILE" && source.state === "READY") {
+        return new OperationError(409, "conflict", "This file is read already");
+      }
+      // The wait is after a read that worked: one that failed says to Read again now.
+      if (source.state === "READY" && source.readAt && source.readAt.getTime() > Date.now() - READ_AGAIN_AFTER_MS) {
+        return new OperationError(429, "rate_limited", "It was just read. Try again in a few minutes.");
+      }
+      return countRead(tx, projectId);
+    });
+    if (refused) {
+      throw refused;
     }
     return startRead(id);
   },

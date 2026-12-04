@@ -4,7 +4,7 @@ import { crawlPace, handlers, knowledgeRead, knowledgeReadsSettled } from "@tuti
 import { FAKE_OPENAI_KEY, type HelpCenterFake, type OpenAIFake, type S3Fake, startHelpCenterFake, startOpenAIFake, startS3Fake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { addKnowledgeFile, addKnowledgeWebsite, listKnowledge, READ_AGAIN_AFTER_MS, readKnowledgeAgain, removeKnowledge } from "@/server/operations/knowledge";
+import { addKnowledgeFile, addKnowledgeWebsite, KNOWLEDGE_READS_PER_DAY, listKnowledge, READ_AGAIN_AFTER_MS, readKnowledgeAgain, removeKnowledge } from "@/server/operations/knowledge";
 import { call } from "@/test/call";
 import { actAs, createProject, signUp, type TestUser } from "@/test/helpers";
 
@@ -284,6 +284,34 @@ test("Read again waits a few minutes after a read, and a file that was read isn'
   await knowledgeReadsSettled();
   await prisma.knowledgeSource.update({ where: { id: source.id }, data: { readAt: new Date(Date.now() - READ_AGAIN_AFTER_MS - 60_000) } });
   await expect(call(readKnowledgeAgain, asOwner(), { id: source.id })).rejects.toMatchObject({ status: 409, message: "This file is read already" });
+});
+
+test("Read again right after a read that failed starts it, as the failure says", async () => {
+  openai.failNext(500);
+  const id = await addWebsite();
+  expect(await sourceOf(id)).toMatchObject({ state: "FAILED" });
+
+  // Not refused (no wait after a failed read): it starts, and reads the site.
+  await call(readKnowledgeAgain, asOwner(), { id });
+  await knowledgeReadsSettled();
+  expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
+});
+
+test("the reads the team starts are limited a day: removing and adding a file again counts each time", async () => {
+  expect(KNOWLEDGE_READS_PER_DAY).toBe(20);
+  const media = await prisma.media.create({ data: { projectId: project.id, uploaderId: owner.id, size: 20, status: "READY", filename: "notes.txt" } });
+  s3.objects.set(fileKey(media.id), { body: Buffer.from("Open on weekdays."), contentType: "text/plain" });
+  for (let read = 0; read < KNOWLEDGE_READS_PER_DAY; read++) {
+    const { source } = await call(addKnowledgeFile, asOwner(), { mediaId: media.id });
+    await knowledgeReadsSettled();
+    await call(removeKnowledge, asOwner(), { id: source.id });
+  }
+  const embedded = openai.received;
+
+  await expect(call(addKnowledgeFile, asOwner(), { mediaId: media.id })).rejects.toMatchObject({ status: 429, message: "This project has read a lot of sources today. Try again tomorrow." });
+  await expect(call(addKnowledgeWebsite, asOwner(), { url: site.url })).rejects.toMatchObject({ status: 429 });
+  expect(await prisma.knowledgeSource.count({ where: { projectId: project.id } })).toBe(0);
+  expect(openai.received).toBe(embedded);
 });
 
 test("a site's failures are told in a source's words: not answering, out of time, not a public address", async () => {

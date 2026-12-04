@@ -39,6 +39,18 @@ CREATE TABLE "knowledge_chunk" (
     CONSTRAINT "knowledge_chunk_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE "knowledge_read_start" (
+    "id" TEXT NOT NULL,
+    "projectId" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "knowledge_read_start_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE INDEX "knowledge_read_start_projectId_createdAt_idx" ON "knowledge_read_start"("projectId", "createdAt");
+
 -- CreateIndex
 CREATE INDEX "knowledge_source_projectId_idx" ON "knowledge_source"("projectId");
 
@@ -59,3 +71,6 @@ ALTER TABLE "knowledge_chunk" ADD CONSTRAINT "knowledge_chunk_sourceId_fkey" FOR
 
 -- AddForeignKey
 ALTER TABLE "knowledge_chunk" ADD CONSTRAINT "knowledge_chunk_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "project"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "knowledge_read_start" ADD CONSTRAINT "knowledge_read_start_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "project"("id") ON DELETE CASCADE ON UPDATE CASCADE;

@@ -544,6 +544,7 @@ model Project {
   articleChunks            ArticleChunk[]
   knowledgeSources         KnowledgeSource[]
   knowledgeChunks          KnowledgeChunk[]
+  knowledgeReadStarts      KnowledgeReadStart[]
   apiOperationEntries      ApiOperationEntry[]
   collections              Collection[]
   docsTabs                 DocsTab[]
@@ -3389,6 +3390,19 @@ model KnowledgeSource {
 
   @@index([projectId])
   @@map("knowledge_source")
+}
+
+/// A read of a knowledge source the team started (adding one, Read again), counted against the project's daily limit
+/// (KNOWLEDGE_READS_PER_DAY): removing and adding a source again is a read too. Kept a day.
+model KnowledgeReadStart {
+  id        String   @id @default(cuid())
+  projectId String
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+  @@map("knowledge_read_start")
 }
 
 /// A section of a knowledge source's page or file, embedded as ArticleChunk is.
