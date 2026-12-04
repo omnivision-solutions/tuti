@@ -1,6 +1,7 @@
 import { fileKey } from "@tuti/content";
 import { type Prisma, prisma } from "@tuti/db";
 import { claimKnowledgeRead, crawlPace, creditBalance, firecrawlRead, grantCredits, handlers, knowledgeRead, knowledgeReadsSettled } from "@tuti/jobs";
+import type { JobInput } from "@tuti/shared";
 import { creditsOn, FAKE_OPENAI_KEY, type FirecrawlFake, type HelpCenterFake, type OpenAIFake, type S3Fake, startFirecrawlFake, startHelpCenterFake, startOpenAIFake, startS3Fake } from "@tuti/testkit";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -26,12 +27,16 @@ vi.mock("node:dns/promises", async (original) => {
     }) as typeof dns.lookup,
   };
 });
-// Hatchet as the web app reaches it, here a stand-in that refuses every run: only the test of a read that couldn't be
-// queued switches jobs off inline (with inline jobs a read is never queued, so it can't fail to be).
+// Hatchet as the web app reaches it, here a stand-in that refuses every run unless told to keep them: only the tests of
+// a read that couldn't be queued and of one queued again switch jobs off inline (with inline jobs a read is never queued).
+const hatchet = vi.hoisted(() => ({ runs: null as unknown[] | null }));
 vi.mock("@tuti/shared/hatchet", () => ({
   getHatchet: () => ({
-    runNoWait: async () => {
-      throw new Error("Hatchet isn't answering");
+    runNoWait: async (_name: string, input: unknown) => {
+      if (!hatchet.runs) {
+        throw new Error("Hatchet isn't answering");
+      }
+      hatchet.runs.push(input);
     },
   }),
 }));
@@ -61,6 +66,7 @@ afterEach(() => {
   site.redirectStartTo = null;
   Object.assign(firecrawl, { pages: [], scrapingFor: 0, failStart: null, failCrawls: false, next: null, perPart: 0, failParts: null, starts: [], requests: [] });
   Object.assign(firecrawlRead, { waitMs: 5 * 60_000, giveUpMs: 60 * 60_000 });
+  hatchet.runs = null;
 });
 beforeEach(async () => {
   vi.stubEnv("WEBHOOK_ALLOW_PRIVATE_URLS", "true");
@@ -284,6 +290,25 @@ test("a project's crawls still going count against its balance: a second site is
 
   expect(await sourceOf(id)).toMatchObject({ state: "READY", pages: 6 });
   expect(firecrawl.requests).toEqual([]);
+});
+
+test("a source removed, or its project deleted, while its Firecrawl crawl runs has the crawl cancelled by the read's next run", async () => {
+  withFirecrawl();
+  firecrawlRead.waitMs = 0;
+  firecrawl.scrapingFor = 5;
+  vi.stubEnv("JOBS_DRIVER", "hatchet");
+  for (const remove of [(id: string) => call(removeKnowledge, asOwner(), { id }), () => prisma.project.delete({ where: { id: project.id } })]) {
+    hatchet.runs = [];
+    firecrawl.requests = [];
+    const source = await prisma.knowledgeSource.create({ data: { projectId: project.id, kind: "WEBSITE", name: "site", url: site.url, state: "READY" } });
+    await handlers.readKnowledgeSource({ sourceId: source.id, claimedAt: (await claimKnowledgeRead(source.id))!.toISOString() }, log);
+    const [next] = hatchet.runs as JobInput<"readKnowledgeSource">[];
+    await remove(source.id);
+    await handlers.readKnowledgeSource(next!, log);
+
+    const [read] = firecrawl.requests.filter((r) => r.startsWith("GET /v2/crawl/"));
+    expect(firecrawl.requests).toEqual(["POST /v2/crawl", read, read!.replace(/^GET/, "DELETE")]);
+  }
 });
 
 test("a read that died mid-crawl has its crawl cancelled: the next read starts its own", async () => {

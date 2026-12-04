@@ -103,9 +103,9 @@ export async function startKnowledgeRead(sourceId: string): Promise<boolean> {
   return true;
 }
 
-/** Queues the read of a source claimed at `claimedAt` (claimKnowledgeRead); one that can't be is failed, for Read again, and thrown. */
-export async function queueKnowledgeRead(sourceId: string, claimedAt: Date): Promise<void> {
-  const input = { sourceId, claimedAt: claimedAt.toISOString() };
+/** Queues the read of a source claimed at `claimedAt` (claimKnowledgeRead), with its Firecrawl crawl still going if any; one that can't be is failed, for Read again, and thrown. */
+export async function queueKnowledgeRead(sourceId: string, claimedAt: Date, firecrawlId?: string): Promise<void> {
+  const input = { sourceId, claimedAt: claimedAt.toISOString(), firecrawlId };
   if (process.env.JOBS_DRIVER === "inline") {
     inlineReads = inlineReads.then(() => enqueue("readKnowledgeSource", input)).catch((error: unknown) => serverLog.error("A knowledge source's read failed", { error, sourceId }));
     return;
@@ -207,11 +207,11 @@ async function cancelCrawl(crawlId: string, key: string): Promise<void> {
  * A website through Firecrawl: its crawl of the start page and the pages under it (Firecrawl's default scope: the
  * address's own and deeper paths on its host, robots.txt kept), knowledgeRead.maxPages at most, each page's main content
  * as Markdown, read as files' Markdown is. The crawl runs at Firecrawl: started once a hold (its id kept on the source),
- * asking for `limit` pages at most, then waited for up to firecrawlRead.waitMs a run; null when it's still going, for the
- * next run, until firecrawlRead.giveUpMs after the hold was taken: then it's cancelled, as it is when asking for its status
+ * asking for `limit` pages at most, then waited for up to firecrawlRead.waitMs a run; its id when it's still going, for
+ * the next run, until firecrawlRead.giveUpMs after the hold was taken: then it's cancelled, as it is when asking for its status
  * fails. Once it's done, the pages Firecrawl returned are charged (chargeWebsitePages), even when reading them fails.
  */
-async function readWithFirecrawl(source: Source, held: Date, address: string, key: string, crawlId: string | null, limit: number): Promise<Page[] | null> {
+async function readWithFirecrawl(source: Source, held: Date, address: string, key: string, crawlId: string | null, limit: number): Promise<Page[] | string> {
   const sourceId = source.id;
   if (!crawlId) {
     const started = await firecrawl("/v2/crawl", key, { url: address, limit, scrapeOptions: { formats: ["markdown"], onlyMainContent: true } });
@@ -234,7 +234,7 @@ async function readWithFirecrawl(source: Source, held: Date, address: string, ke
       }
       if (Date.now() + firecrawlRead.pollMs > until) {
         if (Date.now() - held.getTime() < firecrawlRead.giveUpMs) {
-          return null;
+          return crawlId;
         }
         throw new FirecrawlError("its crawl took too long");
       }
@@ -287,11 +287,11 @@ async function readWithFirecrawl(source: Source, held: Date, address: string, ke
 }
 
 /**
- * A website's pages: through Firecrawl where the server has a key (FIRECRAWL_API_KEY), null while its crawl is still
+ * A website's pages: through Firecrawl where the server has a key (FIRECRAWL_API_KEY), its crawl's id while it's still
  * going; else, and when Firecrawl fails (no answer, an error such as out of credits, a failed crawl, no pages), with
  * Tuti's crawler. An address that isn't public goes to the crawler as well, which refuses it as it does without one.
  */
-async function readWebsite(source: Source, held: Date, address: string, crawlId: string | null, log: JobLogger): Promise<Page[] | null> {
+async function readWebsite(source: Source, held: Date, address: string, crawlId: string | null, log: JobLogger): Promise<Page[] | string> {
   const key = process.env.FIRECRAWL_API_KEY?.trim();
   const sourceId = source.id;
   // With credits on, only when the project's balance pays for every page; else Tuti's crawler (free) reads it.
@@ -299,11 +299,8 @@ async function readWebsite(source: Source, held: Date, address: string, crawlId:
   if (key && limit > 0 && (await checkWebhookUrl(address).then(() => true, () => false))) {
     try {
       const pages = await readWithFirecrawl(source, held, address, key, crawlId, limit);
-      if (pages?.length) {
+      if (typeof pages === "string" || pages.length) {
         return pages;
-      }
-      if (pages === null) {
-        return null;
       }
       throw new FirecrawlError("it found no pages");
     } catch (error) {
@@ -437,13 +434,18 @@ function siteFailure(error: SiteError, host: string): string {
  * source's sections in one transaction, still under its hold (a source removed or taken again meanwhile keeps what it
  * has). A failed read keeps the sections of the last one that worked, and says why.
  */
-export async function readKnowledgeSource({ sourceId, claimedAt }: JobInput<"readKnowledgeSource">, log: JobLogger): Promise<JobResult> {
+export async function readKnowledgeSource({ sourceId, claimedAt, firecrawlId }: JobInput<"readKnowledgeSource">, log: JobLogger): Promise<JobResult> {
   const held = new Date(claimedAt);
   const source = await prisma.knowledgeSource.findFirst({
     where: { id: sourceId, readingSince: held },
     select: { projectId: true, kind: true, url: true, firecrawlId: true, media: { select: { id: true, filename: true, status: true } } },
   });
   if (!source) {
+    // Removed (its project too, maybe) or taken again while its crawl ran: no read waits for that crawl any more.
+    const key = process.env.FIRECRAWL_API_KEY?.trim();
+    if (firecrawlId && key) {
+      await cancelCrawl(firecrawlId, key);
+    }
     return { skipped: true };
   }
   try {
@@ -451,9 +453,9 @@ export async function readKnowledgeSource({ sourceId, claimedAt }: JobInput<"rea
       throw new ReadError("This server has no AI set up to read sources.");
     }
     const pages = source.kind === "WEBSITE" ? await readWebsite({ id: sourceId, projectId: source.projectId }, held, source.url!, source.firecrawlId, log) : await readFile(source.media);
-    if (!pages) {
-      // Its Firecrawl crawl is still going: the next run, under the same hold, reads on.
-      await queueKnowledgeRead(sourceId, held);
+    if (typeof pages === "string") {
+      // Its Firecrawl crawl is still going: the next run, under the same hold, reads on (or cancels it if the source is gone).
+      await queueKnowledgeRead(sourceId, held, pages);
       return { crawling: true };
     }
     const chunks = pages.flatMap(({ page, title, doc }) => toChunks(doc).flatMap((chunk) => (chunk.text.trim() ? [{ page, title, ...chunk }] : [])));

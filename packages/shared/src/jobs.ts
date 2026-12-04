@@ -430,8 +430,11 @@ export const jobs = {
   /** Reads a knowledge source (docs/plan.md, Websites and files as AI knowledge); started holding its source (startKnowledgeRead). */
   readKnowledgeSource: {
     name: "read-knowledge-source",
-    /** `claimedAt`: when its source was taken, so it writes and lets go only under its own hold. */
-    input: z.object({ sourceId: z.string(), claimedAt: z.string() }),
+    /**
+     * `claimedAt`: when its source was taken, so it writes and lets go only under its own hold. `firecrawlId`: the
+     * Firecrawl crawl an earlier run of this read left going, cancelled if the source or its hold is gone.
+     */
+    input: z.object({ sourceId: z.string(), claimedAt: z.string(), firecrawlId: z.string().optional() }),
     retries: 0,
     concurrencyKey: "input.sourceId",
   },
