@@ -2,7 +2,7 @@ import { MESSAGES } from "@tuti/shared/messages";
 import { createTranslator } from "next-intl";
 import { expect, test } from "vitest";
 
-import { asking, askingTotal, backAtParts, conversationDay, emailVotersLabel, etaOnPortal, etaToast, firstLine, formatDate, formatDay, formatMonth, formatShortDate, shortDate, initial, longDuration, replyTime, replyTimeUnit, replyWhere, rowBy, rowLine, shortDuration, shortReplyTime, subjectFrom, timeAgo } from "./format";
+import { asking, askingTotal, backAtParts, conversationDay, emailVotersLabel, etaOnPortal, etaToast, firstLine, formatDate, formatDay, formatMonth, formatShortDate, heldCommentName, shortDate, initial, longDuration, replyTime, replyTimeUnit, replyWhere, rowBy, rowLine, shortDuration, shortReplyTime, subjectFrom, timeAgo } from "./format";
 
 test.each([
   ["2026-11-10T00:01:00Z", "2026-11-10T23:59:00Z", "Today · 10 November"],
@@ -210,4 +210,9 @@ test("a conversation waiting on the team says when they're back while they're aw
   // Back has passed: the usual line again.
   expect(replyWhere("e2e-v@example.com", 180_000, now, now, "en", t)).toBe("We'll reply here, usually in a few minutes. If you've left by then, we'll email you at e2e-v@example.com.");
   expect(replyWhere(null, null, null, now, "en", t)).toBe("We'll reply here.");
+});
+
+test("a held comment is named by its first words, or as an image's when it has none", () => {
+  expect(heldCommentName("Me too\nand more")).toBe("comment “Me too”");
+  expect(heldCommentName("")).toBe("comment with an image");
 });

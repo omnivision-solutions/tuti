@@ -481,7 +481,10 @@ test("posts and comments held for approval wait as their own kind, oldest first,
   // Only comments held: Feedback's list has none of them, so no "See held posts".
   await prisma.post.deleteMany({ where: { projectId: project.id, number: held.number } });
   expect((await homeOverview(project.id, project.slug, "held")).kinds[0]).toMatchObject({ key: "held", total: 1, href: "" });
+  // An image alone: named as one.
+  await prisma.comment.update({ where: { id: comment.id }, data: { body: "" } });
+  expect((await homeOverview(project.id, project.slug, "held")).attention).toMatchObject([{ title: "A comment with an image", held: { title: "comment with an image" } }]);
 
   const { post } = await call(getTeamPost, team, { number: published.number });
-  expect(post.comments.map((c) => [c.body, c.held])).toEqual([["Me too", true]]);
+  expect(post.comments.map((c) => [c.id, c.held])).toEqual([[comment.id, true]]);
 });

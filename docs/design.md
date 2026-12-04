@@ -866,7 +866,11 @@ Use these instead of hand-rolling layout:
   - What waits on the team across several kinds of thing (Home's "Waiting on you") is one list, oldest first: each row
     its kind's icon, its title, a muted "<kind> · <age>" line and its own button (Reply, Review, Triage, Merge, Write).
     Pills above it filter by kind ("All N", then each kind that has any, `?show=`); a kind's filter ends with "See all",
-    its own list. All shows the most recent few across kinds and no "See all".
+    its own list. All shows the most recent few across kinds and no "See all". Awaiting approval (held posts and
+    comments) has Approve and Reject (asking first) as Feedback's held rows do, in place of the button; a comment's title
+    is its words, its line "<kind> · Comment on <post> · <age>"; its filter ends with "See held posts" (Feedback's list)
+    only while posts are held. On the team's post page a held comment is marked "Awaiting approval" with Approve and
+    Reject under it, and no Reply, Like or Pin until approved.
   - A card or a pane's section listing several kinds of thing that aren't one queue (a pull request's activity page's
     Help center and Feedback) groups them by kind: each a group label, its rows, and a link to that kind's list where
     it shows only some; no kind badge per row.

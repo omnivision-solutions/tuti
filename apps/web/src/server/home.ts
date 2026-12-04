@@ -1,7 +1,7 @@
 import { Prisma, prisma } from "@tuti/db";
 import { answersEnabled } from "@tuti/shared";
 
-import { firstLine } from "@/lib/format";
+import { firstLine, heldCommentName } from "@/lib/format";
 import { githubConfig } from "@/lib/github";
 import { SETUP_STEP_KEYS } from "@/lib/project-uses";
 import { progressWarning, treeOrder } from "@/lib/autopilot-words";
@@ -201,12 +201,13 @@ export async function homeOverview(projectId: string, slug: string, show?: HomeK
           key: `hc${c.id}`,
           kind: "held",
           at: c.heldAt!,
-          title: `“${firstLine(c.body) ?? ""}”`,
+          // An image alone has no words: named as one.
+          title: firstLine(c.body) ? `“${firstLine(c.body)}”` : "A comment with an image",
           about: `Comment on ${c.post.title}`,
           action: "Open",
           href: `${base}/p/${c.post.number}`,
           // Named by its words, as on the post page: two on one post apart.
-          held: { number: c.post.number, title: `comment “${firstLine(c.body, 40) ?? ""}”`, commentId: c.id },
+          held: { number: c.post.number, title: heldCommentName(c.body), commentId: c.id },
         })),
       ]
         .sort((a, b) => (show ? a.at.getTime() - b.at.getTime() : b.at.getTime() - a.at.getTime()))
