@@ -15,7 +15,8 @@ const STATUSES = ["OPEN", "UNDER_REVIEW", "PLANNED", "IN_PROGRESS", "COMPLETED",
 const person = z.object({ name: z.string(), image: z.string().nullable() });
 
 /**
- * Feedback's list (the team's): a status's posts (none: every status), or the possible duplicates, on a board and voted
+ * Feedback's list (the team's): a status's posts (none: every status), or the possible duplicates, or the posts held
+ * for approval, on a board and voted
  * for by a reader group when they're the project's, matching a search; up to `page` pages. Each row with who's asking and
  * how many each move emails (asked first); the tabs' counts over the same board, group and search; the filters' boards
  * and groups.
@@ -31,6 +32,8 @@ export const getFeedbackList = defineOperation({
   input: z.object({
     status: z.enum(STATUSES).optional(),
     duplicates: z.boolean().optional(),
+    // The posts held for approval (every status) in place of the published ones.
+    held: z.boolean().optional(),
     board: z.string().max(200).optional(),
     group: z.string().max(200).optional(),
     q: z.string().max(255).optional(),
@@ -61,6 +64,7 @@ export const getFeedbackList = defineOperation({
         visibility: z.enum(["PUBLIC", "PRIVATE", "TEAM"]),
         board: z.string(),
         possibleDuplicate: z.boolean(),
+        held: z.boolean(),
         excerpt: z.string().nullable(),
         author: person,
         owner: person.nullable(),
@@ -71,7 +75,7 @@ export const getFeedbackList = defineOperation({
       }),
     ),
     more: z.boolean(),
-    counts: z.object({ all: z.number(), duplicates: z.number(), statuses: z.record(z.enum(STATUSES), z.number()) }),
+    counts: z.object({ all: z.number(), duplicates: z.number(), held: z.number(), statuses: z.record(z.enum(STATUSES), z.number()) }),
   }),
   run: async ({ projectId }, input) => {
     const project = await prisma.project.findUniqueOrThrow({
@@ -88,7 +92,7 @@ export const getFeedbackList = defineOperation({
     const group = project.readerGroups.find((g) => g.key === input.group);
     const scope = { board, q: input.q?.trim() || undefined, group: group && storedRule(group), tags: input.tags };
     const filters: PostFilters = { statusParam: "all", status: input.status, sort: input.sort ?? "top", board, page: input.page ?? 1 };
-    const [{ posts, more }, counts] = await Promise.all([teamPosts(projectId, filters, { ...scope, duplicatesOnly: input.duplicates }), teamPostCounts(projectId, scope)]);
+    const [{ posts, more }, counts] = await Promise.all([teamPosts(projectId, filters, { ...scope, duplicatesOnly: input.duplicates, held: input.held }), teamPostCounts(projectId, scope)]);
     // Who's asking, and how many moving each one to each status emails (asked first, from its row or picked with others:
     // none for a move that emails nobody, to Completed when it's completed already, say).
     const [totals, moves] = await Promise.all([voterTotals(projectId, project.askingProperty, posts.map((post) => post.id)), emailedOnMove(projectId, posts)]);
@@ -114,6 +118,7 @@ export const getFeedbackList = defineOperation({
         visibility: seenAs(post),
         board: post.board.name,
         possibleDuplicate: post._count.duplicateSuggestions > 0,
+        held: post.heldAt !== null,
         // A line of it is shown: no more than that goes into the page.
         excerpt: post.body.trim().slice(0, 200) || null,
         author: post.author,
@@ -124,7 +129,7 @@ export const getFeedbackList = defineOperation({
         emails: moves.get(post.id) ?? {},
       })),
       more,
-      counts: { all: counts.all, duplicates: counts.duplicates, statuses: Object.fromEntries(STATUSES.map((status) => [status, counts.of(status)])) as Record<PostStatus, number> },
+      counts: { all: counts.all, duplicates: counts.duplicates, held: counts.held, statuses: Object.fromEntries(STATUSES.map((status) => [status, counts.of(status)])) as Record<PostStatus, number> },
     };
   },
 });

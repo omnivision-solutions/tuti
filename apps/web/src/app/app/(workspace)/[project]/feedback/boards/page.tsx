@@ -116,7 +116,7 @@ export default async function BoardsPage(props: PageProps<"/app/[project]/feedba
                         off={board.off}
                         teamOnly={board.postVisibility === "TEAM"}
                         stuck={limit !== null && on > limit}
-                        deletable={board.posts === 0 && boards.length > 1}
+                        deletable={board.posts + board.held === 0 && boards.length > 1}
                       />
                     </div>
                 )}

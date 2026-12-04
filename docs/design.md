@@ -845,7 +845,9 @@ Use these instead of hand-rolling layout:
     a line of its own over the title instead; none when the list is one board's, as its title says it);
     at the right the owner's face (tablet width up) and the status menu, a quiet "⋯" (`PostStatusMenu
     badge={false}`): the tab says the status, and All, when it mixes them, is grouped under each status (its dot,
-    name as its tab's, Open's "Needs triage", and count) in the tabs' order. Where no tab or group heading names the status (Possible duplicates, a tab
+    name as its tab's, Open's "Needs triage", and count) in the tabs' order. A post held for approval is listed only on
+    Awaiting approval (the first pill, there while some are held), Approve and Reject (asking first) in place of the
+    status menu; Approve shows the label from tablet width up, both an icon alone on phones. Where no tab or group heading names the status (Possible duplicates, a tab
     only while there are some; All while it isn't grouped: one status, or more to load) the pill opens the menu, each
     status's group an `ItemGroup`. The list's pane header is its one toolbar (the job is triage: nothing else between
     the statuses and the rows): the view's name as its title, a round search field, one round "Filters" button (a
@@ -855,7 +857,7 @@ Use these instead of hand-rolling layout:
     50), "Clear", kept in `?tags=`; it reads "Tags N", or the one tag's name. The same with a post open or not, so the list
     never moves as one opens. Feedback's menu (`FeedbackMenu`, a `SectionPane`) beside it has the views (All posts,
     Roadmap), the boards (a + to add one, Manage boards) and Possible duplicates, with counts; no statuses (the pills
-    filter by them, with a board too: on a status's tab All posts, or the board, is the link marked); with a post open it shows only where there's room for three panes (80rem of the shell).
+    filter by them, with a board too: on a status's tab All posts, or the board, is the link marked; on Awaiting approval none); with a post open it shows only where there's room for three panes (80rem of the shell).
   - A post's vote count, first in its row, has the vote arrow over it (and
     "votes" for screen readers), so it doesn't read as a bare number (`VoteCount`, `VoteBox`).
   - Compact actions (a badge, one or two small buttons) stay on the right.

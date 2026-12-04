@@ -8,6 +8,7 @@ import { CopyButton } from "@/components/copy-button";
 import { EmptyState } from "@/components/empty-state";
 import { FeedbackKeys, ListScrollReset } from "@/components/feedback-keys";
 import { FeedbackPane } from "@/components/feedback-pane";
+import { HeldPostActions } from "@/components/held-post-actions";
 import { InOrderProvider } from "@/components/trpc";
 import { PaneSearch } from "@/components/pane-search";
 import { FeedbackBulk, FeedbackSelection, FiltersFold, PickedRow, SelectPost, VoteBox } from "@/components/feedback-selection";
@@ -52,11 +53,13 @@ const within = (key: string | undefined) => (key && key.length <= 200 ? key : un
 export default async function FeedbackPage(props: PageProps<"/app/[project]/feedback">) {
   const { project: slug } = await props.params;
   const searchParams = await props.searchParams;
-  const duplicatesOnly = first(searchParams.show) === "duplicates";
-  // No status: Needs triage; one without a tab (Closed, say): All. The duplicates tab: every status.
+  const show = first(searchParams.show);
+  const duplicatesOnly = show === "duplicates";
+  const heldOnly = show === "held";
+  // No status: Needs triage; one without a tab (Closed, say): All. The duplicates and Awaiting approval tabs: every status.
   const status = first(searchParams.status) ?? "open";
-  const tab = duplicatesOnly ? "duplicates" : TABS.some(([key]) => key === status) ? status : "all";
-  const filters = parsePostFilters({ ...searchParams, status: duplicatesOnly ? "all" : tab }, TEAM_SORTS);
+  const tab = duplicatesOnly ? "duplicates" : heldOnly ? "held" : TABS.some(([key]) => key === status) ? status : "all";
+  const filters = parsePostFilters({ ...searchParams, status: duplicatesOnly || heldOnly ? "all" : tab }, TEAM_SORTS);
   const q = first(searchParams.q)?.trim().slice(0, 255) || undefined;
   const caller = await serverCaller();
   // The project's tags; the address's (`?tags=<id>,<id>`) that are among them, as many as the list takes: posts with any.
@@ -74,6 +77,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
       project: slug,
       status: filters.status,
       duplicates: duplicatesOnly || undefined,
+      held: heldOnly || undefined,
       // The address may say anything: a board or group too long for any is none (all of them).
       board: within(filters.board),
       group: within(first(searchParams.group)),
@@ -101,7 +105,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
   const listed = groups.flatMap((group) => group.posts);
   // The status pill on each row wherever no tab or group heading names the status: Possible duplicates, and All while
   // it isn't grouped (one status, or more to load).
-  const mixedUngrouped = (tab === "all" || tab === "duplicates") && groups[0]?.status == null;
+  const mixedUngrouped = (tab === "all" || tab === "duplicates" || tab === "held") && groups[0]?.status == null;
 
   // The post open in the pane (`?post=<number>`), and the list's links with another one open, or none.
   const opened = Number(first(searchParams.post));
@@ -131,7 +135,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
       ...(tags.length > 0 && { tags: tags.join(",") }),
       ...(q && { q }),
       ...(filters.sort !== "top" && { sort: filters.sort }),
-      ...(to === "duplicates" ? { show: "duplicates" } : to !== "open" && { status: to }),
+      ...(to === "duplicates" || to === "held" ? { show: to } : to !== "open" && { status: to }),
     });
     return params.size > 0 ? `/app/${slug}/feedback?${params}` : `/app/${slug}/feedback`;
   };
@@ -140,6 +144,8 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
   kept.delete("q");
   const withoutSearch = kept.size > 0 ? `/app/${slug}/feedback?${kept}` : `/app/${slug}/feedback`;
   const tabs = [
+    // Only when some are held (or it's the one open): first, as nobody else sees them till they're approved.
+    ...(counts.held > 0 || tab === "held" ? [{ key: "held", title: "Awaiting approval", count: counts.held }] : []),
     ...TABS.map(([key, title]) => ({ key, title, count: counts.of(STATUS_PARAMS[key]!) })),
     { key: "all", title: "All", count: counts.all },
     // Only when there are some (or it's the one open).
@@ -192,7 +198,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                     {group && <input type="hidden" name="group" value={group.key} />}
                     {tags.length > 0 && <input type="hidden" name="tags" value={tags.join(",")} />}
                     {filters.sort !== "top" && <input type="hidden" name="sort" value={filters.sort} />}
-                    {duplicatesOnly ? <input type="hidden" name="show" value="duplicates" /> : tab !== "open" && <input type="hidden" name="status" value={tab} />}
+                    {duplicatesOnly || heldOnly ? <input type="hidden" name="show" value={tab} /> : tab !== "open" && <input type="hidden" name="status" value={tab} />}
                   </PaneSearch>
                   {/* Searching doesn't load a new page, so a screen reader hears what it found here (polite, there from the start). */}
                   <p role="status" className="sr-only">
@@ -243,7 +249,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
             {/* Another view of the list starts at its top; a post opened or closed beside it keeps its place. */}
             <ListScrollReset list={listKey.toString()} />
             {posts.length === 0 ? (
-              counts.all === 0 && !q && !board && !group && tags.length === 0 ? (
+              counts.all === 0 && counts.held === 0 && !q && !board && !group && tags.length === 0 ? (
                 <EmptyState
                   title="No feedback yet"
                   description="Share your portal with users, or connect your app with single sign-on in Settings."
@@ -261,7 +267,7 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                 />
               ) : (
                 <EmptyState
-                  title={q ? "No posts match your search" : board || group || tags.length > 0 ? "No posts match" : tab === "open" ? "Nothing to triage" : tab === "duplicates" ? "No possible duplicates" : "No posts here"}
+                  title={q ? "No posts match your search" : board || group || tags.length > 0 ? "No posts match" : tab === "open" ? "Nothing to triage" : tab === "duplicates" ? "No possible duplicates" : tab === "held" ? "Nothing awaiting approval" : "No posts here"}
                   description={
                     // A search: its title and Clear search say it.
                     q
@@ -270,6 +276,8 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                         ? "Try another board or tab."
                         : tab === "duplicates"
                         ? "Posts that may repeat an older one show here."
+                        : tab === "held"
+                        ? "Posts held for approval show here."
                         : "Posts show here when they have this status."
                   }
                   // The search taken off, the rest of the view kept.
@@ -366,6 +374,10 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                           // The group or the tab says the status: its menu a quiet button (the pill where they're mixed
                           // and ungrouped: Possible duplicates, and All while more of it is to load).
                           status={
+                            // Held: published or deleted first, its status after.
+                            post.held ? (
+                              <HeldPostActions projectSlug={slug} number={post.number} title={post.title} />
+                            ) : (
                             <PostStatusMenu
                               projectSlug={slug}
                               number={post.number}
@@ -373,7 +385,9 @@ export default async function FeedbackPage(props: PageProps<"/app/[project]/feed
                               completing={{ title: post.title, emails: post.emails }}
                               badge={mixedUngrouped}
                             />
+                            )
                           }
+                          held={post.held}
                         />
                       ))}
                     </ul>
