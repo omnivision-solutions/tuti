@@ -44,9 +44,12 @@ export async function lockSlackInstalls(tx: Prisma.TransactionClient, workspaceI
  */
 const LOCKED = { timeout: 30_000 };
 
-/** Another project took the workspace since the admin check (taken), or Slack doesn't take the new token (unconfirmed). */
+/**
+ * Another project took the workspace since the admin check (taken), Slack doesn't take the new token (unconfirmed), or
+ * the project has Slack from another workspace already (otherWorkspace).
+ */
 class Refused extends Error {
-  constructor(readonly result: "taken" | "unconfirmed") {
+  constructor(readonly result: "taken" | "unconfirmed" | "otherWorkspace") {
     super(result);
   }
 }
@@ -94,13 +97,15 @@ async function installerAdministers(slack: SlackConfig, token: string, userId: s
   return Boolean(roles.is_admin || roles.is_owner);
 }
 
-const RESULTS = ["connected", "taken", "unconfirmed", "expired"] as const;
+const RESULTS = ["connected", "taken", "unconfirmed", "expired", "otherWorkspace"] as const;
 
 /**
  * The OAuth callback's work (/api/slack/oauth): exchanges Slack's `code` for the bot's token and keeps it, sealed.
  * "expired": a state that isn't ours, is out of date, or isn't this project's or this person's; "unconfirmed": Slack
  * didn't give a token, or didn't answer whether the installer administers the workspace; "taken": the workspace is another project's and the installer isn't its admin or owner (that
- * project isn't named). A takeover leaves the other project only a note that Slack was disconnected.
+ * project isn't named); "otherWorkspace": the project has Slack from another workspace, to remove first (a stale tab or
+ * a second admin: nothing of it is replaced unrevoked). A takeover leaves the other project only a note that Slack was
+ * disconnected.
  */
 export const finishSlack = defineOperation({
   name: "slack.finish",
@@ -168,6 +173,18 @@ export const finishSlack = defineOperation({
         const takeover = holder !== null && holder.projectId !== projectId;
         if (takeover && (!administers || holder.projectId !== seen?.projectId)) {
           throw new Refused("taken");
+        }
+        // Connected from another workspace already: refused, to remove that first. The new token goes unused, so it's
+        // revoked here, under this workspace's lock, unless a project holds this workspace (Slack may hand them the same
+        // token).
+        const own = await tx.slackInstallation.findUnique({ where: { projectId }, select: { teamId: true, botToken: true } });
+        if (own?.botToken && own.teamId !== workspace.id) {
+          if (holder === null) {
+            await slackApi(slack, "auth.revoke", {}, token).catch((error: unknown) =>
+              log.warn("Revoking an unused Slack token failed", { projectId, error: String(error) }),
+            );
+          }
+          throw new Refused("otherWorkspace");
         }
         // Whether Slack still takes the token: one a Remove of this workspace revoked while this waited doesn't.
         const { ok } = await slackApi(slack, "auth.test", {}, token).catch(() => ({ ok: false }));

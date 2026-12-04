@@ -40,6 +40,7 @@ const SLACK_RESULTS: Record<string, string> = {
   taken: "That Slack workspace is connected to another project. A Slack admin can move it here.",
   expired: "That took too long. Try adding Slack again.",
   unconfirmed: "Slack didn't confirm the install. Try adding Slack again.",
+  otherWorkspace: "Slack is already added from another workspace. Remove it first.",
 };
 
 /** Settings → Integrations: GitHub (a row to connect it, or to its settings once connected), Slack (where the server has its app), and the tools on the way as a line of tiles. */

@@ -128,6 +128,21 @@ describe("Add to Slack", () => {
     expect(await prisma.slackInstallation.count({ where: { projectId: project.id } })).toBe(0);
   });
 
+  test("a project connected to one workspace can't add another: refused, the first stays, and the unused token is revoked", async () => {
+    await addSlack(project.slug, ACME);
+    const before = await prisma.slackInstallation.findUniqueOrThrow({ where: { projectId: project.id } });
+    const calls = slack.calls.length;
+    expect(await addSlack(project.slug, workspace())).toBe(integrations(project.slug, "otherWorkspace"));
+    expect(await prisma.slackInstallation.findUniqueOrThrow({ where: { projectId: project.id } })).toMatchObject({ teamId: ACME.team!.id, botToken: before.botToken });
+    const revoked = slack.calls.slice(calls).filter((c) => c.method === "auth.revoke");
+    expect(revoked).toHaveLength(1);
+    expect(revoked[0]!.token).not.toBe(openSlackToken(before.botToken!));
+    // Slack no longer takes it.
+    const checked = await fetch(`${slack.env.SLACK_URL}/api/auth.test`, { method: "POST", headers: { authorization: `Bearer ${revoked[0]!.token}` } });
+    expect(await checked.json()).toMatchObject({ ok: false });
+    expect(await status(project.id, owner)).toEqual({ workspace: "Acme", disconnected: false });
+  });
+
   test("another project's install from the same workspace is refused, without naming the project that has it", async () => {
     await addSlack(project.slug, ACME);
     const { other } = await otherProject();
